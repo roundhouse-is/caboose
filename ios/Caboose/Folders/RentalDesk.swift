@@ -15,7 +15,7 @@ struct RentalDesk: RentalBranch.Web {
         guard let u = URL(string: url), ["http", "https"].contains(u.scheme?.lowercased() ?? "") else { return nil }
         let got = await HealthPage.fetch(url, nil, conditional: false)
         if got.fault == HealthPage.robots || !(200..<300).contains(got.status) { return nil }
-        let text = Web.text(html: got.body, at: URL(string: got.url.isEmpty ? url : got.url) ?? u).text
+        let text = Web.facts(html: got.body, at: URL(string: got.url.isEmpty ? url : got.url) ?? u).text
         return text.isBlank ? nil : text
     }
     func ask(_ system: String, _ user: String) async -> String? { try? await work.model().ask(system, user) }

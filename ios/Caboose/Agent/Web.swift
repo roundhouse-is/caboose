@@ -187,6 +187,12 @@ nonisolated enum Web {
     struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "", signIn = false, form = false, via: [String] = []
         /// The check of the decision model did not take `text` for the main part of the page.
         var doubt = false
+        /// The words outside `text`, and what of them says how to reach the people of the page.
+        var beside = "", contact = ""
+        /// The page says of itself that it is not free, so that `text` may be only its start.
+        var paid = false
+        /// With the contact lines in the text, for a reader that looks for facts.
+        func facts() -> Page { var p = self; p.text = Web.withContact(text, contact); return p }
     }
 
     /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
@@ -220,10 +226,14 @@ nonisolated enum Web {
         let drawn = try await DrawnPage.shared.read(resp.url ?? url, most: most)
         return tagged(drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why, signIn: page.signIn, form: page.form))
     }
-    @concurrent static func read(html: String, at: URL, cut: Bool) async -> Page {
-        let t = text(html: html, at: at)
-        return Page(url: at.absoluteString, title: t.title, text: t.text, links: t.links, cut: cut, pictures: t.pictures, signIn: hasSignIn(html, t.text), form: hasForm(html))
+    /// `facts`: the page is read for its hours or prices, so its article alone is not enough.
+    @concurrent static func read(html: String, at: URL, cut: Bool, facts: Bool = false) async -> Page {
+        let t = text(html: html, at: at, facts: facts)
+        return Page(url: at.absoluteString, title: t.title, text: t.text, links: t.links, cut: cut, pictures: t.pictures, signIn: hasSignIn(html, t.text), form: hasForm(html), beside: t.beside, contact: t.contact, paid: isPaid(html))
     }
+    /// What publishers write into a page behind a paywall, for search engines.
+    private static let notFree = Pattern(#"(?i)"isAccessibleForFree"\s*:\s*"?false"#)
+    nonisolated static func isPaid(_ html: String) -> Bool { notFree.matches(html) }
 
     private static let passwordField = Pattern(#"(?i)<input\b[^>]*\btype\s*=\s*["']?password\b"#)
     private static let formField = Pattern(#"(?i)<(?:form|input)\b"#)
@@ -300,6 +310,16 @@ nonisolated enum Web {
         "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a", "nav", "header", "footer", "aside", "form"]
     /// Elements that a browser never puts inside a drawing: one that begins there ends the drawing.
     private static let notDrawn: Set<String> = keepTags.subtracting(["a"]).union(["span", "img", "b", "i", "em", "strong", "small"])
+    /// Elements that end where the next of their kind begins, with those that hold them.
+    private static let ends: [String: Set<String>] = ["li": ["ul", "ol"], "tr": ["table"], "td": ["tr", "table"], "th": ["tr", "table"], "dt": ["dl"], "dd": ["dl"]]
+    private static let afterP: Set<String> = keepTags.subtracting(["a", "code", "br", "body", "li", "td", "th", "tr", "dt", "dd", "figcaption", "summary"])
+    private static let cells: Set<String> = ["td", "th"], terms: Set<String> = ["dt", "dd"]
+    /// Whether the start of `next` ends an open `name` whose end tag was left out.
+    private static func endsBefore(_ name: String, _ next: String, _ inside: [String: Int]) -> Bool {
+        if name == "p" { return afterP.contains(next) }
+        guard let holders = ends[name] else { return false }
+        return (next == name || cells.contains(name) && cells.contains(next) || terms.contains(name) && terms.contains(next)) && !holders.contains { (inside[$0] ?? 0) > 0 }
+    }
     /// An end tag of these does not end a block that stands inside them.
     private static let inlineTags: Set<String> = ["a", "span", "b", "i", "em", "strong", "small", "code", "label", "p"]
     private static let dropRoles: Set<String> = ["navigation", "banner", "contentinfo", "complementary", "menu", "menubar", "tooltip", "dialog", "alertdialog", "button"]
@@ -331,7 +351,7 @@ nonisolated enum Web {
         let t = utf16(token), n = s.count
         if t.isEmpty || from < 0 || from + t.count > n { return nil }
         var i = from
-        while i <= n - t.count { if starts(s, i, token) { return i }; i += 1 }
+        while i <= n - t.count { if s[i] == t[0], starts(s, i, token) { return i }; i += 1 }
         return nil
     }
     private static func append(_ out: inout [UInt16], _ s: String) { out.append(contentsOf: s.utf16) }
@@ -409,7 +429,7 @@ nonisolated enum Web {
             while j < n && s[j] != 60 { j += 1 }
             if j >= n { return n }
             if starts(s, j, "<!--") {
-                let e = find(s, j + 4, "-->")
+                let e = find(s, j + 2, "-->")
                 i = e.map { $0 + 3 } ?? n
                 continue
             }
@@ -423,7 +443,7 @@ nonisolated enum Web {
                 i = c.end
             } else {
                 guard let t = startTag(s, j) else { i = j + 1; continue }
-                if name == "head" && !headTags.contains(t.name) { return j }
+                if name == "head" && !headTags.contains(t.name) || endsBefore(name, t.name, inside) { return j }
                 if name == "svg" && notDrawn.contains(t.name) && (inside["foreignobject"] ?? 0) == 0 { return j }
                 if rawTags.contains(t.name) { i = skipElement(s, t.end, t.name, t.selfClose && name == "svg", open); continue }
                 if !isVoid(t) { inside[t.name, default: 0] += 1 }
@@ -438,6 +458,12 @@ nonisolated enum Web {
         if name == "body" || name == "html" { return false }
         if dialogs && fieldTags.contains(name) { return true }
         if dropTags.contains(name) || (dialogs && overlay(name, attrs)) { return true }
+        if hidden(attrs) { return true }
+        if let role = attrs["role"]?.trimmingCharacters(in: .whitespaces).lowercased(), dropRoles.contains(role), dialogs || !dialogRoles.contains(role) { return true }
+        return false
+    }
+
+    private static func hidden(_ attrs: [String: String]) -> Bool {
         if attrs["hidden"] != nil || attrs["inert"] != nil { return true }
         if attrs["aria-hidden"]?.trimmingCharacters(in: .whitespaces).lowercased() == "true" { return true }
         if styleHidden.matches(attrs["style"] ?? "") { return true }
@@ -445,8 +471,15 @@ nonisolated enum Web {
             let tokens = classes.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
             if tokens.contains("hidden") || tokens.contains("sr-only") || tokens.contains("invisible") { return true }
         }
-        if let role = attrs["role"]?.trimmingCharacters(in: .whitespaces).lowercased(), dropRoles.contains(role), dialogs || !dialogRoles.contains(role) { return true }
         return false
+    }
+
+    /// More choices than this are a list of countries or years, not the sizes of a shoe.
+    private static let mostChoices = 20
+    private static func choices(_ s: [UInt16], _ from: Int, _ to: Int) -> String {
+        guard from < to else { return "" }
+        let all = matches(#"<option\b[^>]*>([^<]*)"#, text(s, from, to)).map { $0[1].trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return all.isEmpty || all.count > mostChoices ? "" : "<ul>" + all.map { "<li>" + $0.replacingOccurrences(of: ">", with: "&gt;") + "</li>" }.joined() + "</ul>"
     }
 
     private static func encodeAttr(_ s: String) -> String {
@@ -508,7 +541,7 @@ nonisolated enum Web {
         if !label.isEmpty { return label }
         if tinySvg(attrs) { return nil }
         guard let t = matches(#"(?is)<title\b[^>]*>(.*?)</title\s*>"#, inner).first.map({ $0[1] }) else { return nil }
-        let cap = decode(replace(#"<[^>]*>"#, "", t)).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        let cap = decode(replace(#"<[^<>]*>"#, "", t)).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         return cap.isEmpty ? nil : cap
     }
 
@@ -522,7 +555,7 @@ nonisolated enum Web {
             if lt >= n { out.append(contentsOf: s[i..<n]); break }
             if lt > i { out.append(contentsOf: s[i..<lt]) }
             if starts(s, lt, "<!--") {
-                let e = find(s, lt + 4, "-->")
+                let e = find(s, lt + 2, "-->")
                 i = e.map { $0 + 3 } ?? n
                 continue
             }
@@ -553,8 +586,10 @@ nonisolated enum Web {
                 i = end; continue
             }
             if drop(t.name, t.attrs, dialogs: dialogs) {
+                let end = skipElement(s, t.end, t.name, isVoid(t), open)
                 if fieldTags.contains(t.name) { append(&out, "<input>") }
-                i = skipElement(s, t.end, t.name, isVoid(t), open); continue
+                if t.name == "select", !hidden(t.attrs) { append(&out, choices(s, t.end, end)) }
+                i = end; continue
             }
             if dialogs && t.name == "input" {
                 let type = (t.attrs["type"] ?? "").trimmingCharacters(in: .whitespaces).lowercased()
@@ -577,33 +612,8 @@ nonisolated enum Web {
         return String(decoding: out, as: UTF16.self)
     }
 
-    private static func inner(_ html: String, _ name: String) -> String? {
-        let s = utf16(html), n = s.count
-        var i = 0, from = -1, depth = 0
-        while i < n {
-            var j = i
-            while j < n && s[j] != 60 { j += 1 }
-            if j >= n { break }
-            if starts(s, j, "</") {
-                guard let c = closeTag(s, j) else { i = j + 1; continue }
-                if c.name == name && from >= 0 {
-                    depth -= 1
-                    if depth == 0 { return text(s, from, j) }
-                }
-                i = c.end
-            } else {
-                guard let t = startTag(s, j) else { i = j + 1; continue }
-                if t.name == name {
-                    if from < 0 {
-                        if isVoid(t) { return "" }
-                        from = t.end; depth = 1
-                    } else if !isVoid(t) { depth += 1 }
-                }
-                i = t.end
-            }
-        }
-        return nil
-    }
+    /// What stands after `<body>`, also after an end tag that comes too early: a browser shows it too.
+    private static func bodyOf(_ cleaned: String) -> String { cleaned.range(of: "<body>").map { String(cleaned[$0.upperBound...]) } ?? cleaned }
 
     private static func replacing(_ pattern: String, _ s: String, _ f: ([String]) -> String) -> String {
         let r = regex(pattern), ns = s as NSString
@@ -619,7 +629,7 @@ nonisolated enum Web {
     }
 
     private static func inlineText(_ html: String) -> String {
-        decode(replace(#"<[^>]*>"#, "", html)).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        decode(replace(#"<[^<>]*>"#, "", html)).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func markdownTable(_ inner: String) -> String {
@@ -651,7 +661,7 @@ nonisolated enum Web {
         if !pics.isEmpty || true {
             h = replacing(#"(?is)<figure\b[^>]*>(.*?)</figure\s*>"#, source) { m in
                 let inner = m[1]
-                let cap = matches(#"(?is)<figcaption[^>]*>(.*?)</figcaption\s*>"#, inner).first.map { decode(replace(#"<[^>]*>"#, "", $0[1])).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) } ?? ""
+                let cap = matches(#"(?is)<figcaption[^>]*>(.*?)</figcaption\s*>"#, inner).first.map { decode(replace(#"<[^<>]*>"#, "", $0[1])).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) } ?? ""
                 guard let im = matches(imgRx, inner).first else { return "\n\n" + (cap.isEmpty ? inner : cap) + "\n\n" }
                 let alt = decode(im[2]).trimmingCharacters(in: .whitespaces)
                 let to = picture(decode(im[1]).trimmingCharacters(in: .whitespaces), alt, cap, true)
@@ -666,11 +676,11 @@ nonisolated enum Web {
             blocks.append(t); return "\n\n\u{E000}T\(blocks.count - 1)\u{E001}\n\n"
         }
         h = replacing(#"<pre>(.*?)</pre\s*>"#, h) { m in
-            let code = decode(replace(#"<[^>]*>"#, "", m[1])).replacingOccurrences(of: "\r", with: "").trimmingCharacters(in: CharacterSet.newlines)
+            let code = decode(replace(#"<[^<>]*>"#, "", m[1])).replacingOccurrences(of: "\r", with: "").trimmingCharacters(in: CharacterSet.newlines)
             blocks.append("```\n\(code)\n```"); return "\n\n\u{E000}T\(blocks.count - 1)\u{E001}\n\n"
         }
         h = replacing(#"<code>(.*?)</code\s*>"#, h) { m in
-            let code = decode(replace(#"<[^>]*>"#, "", m[1])).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+            let code = decode(replace(#"<[^<>]*>"#, "", m[1])).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
             blocks.append("`\(code)`"); return "\u{E000}I\(blocks.count - 1)\u{E001}"
         }
         h = replace(#"<h1\b[^>]*>"#, "\n\n# ", h)
@@ -679,7 +689,7 @@ nonisolated enum Web {
         h = replace(#"<li\b[^>]*>"#, "\n- ", h)
         h = replace(#"</t[dh]\s*>"#, " | ", h)
         h = replace(#"</?(p|div|section|article|main|ul|ol|table|tr|blockquote|pre|figure|figcaption|h[1-6]|dl|dt|dd|details|summary)\b[^>]*>|<br\s*/?>|<hr\s*/?>"#, "\n", h)
-        h = decode(replace(#"<[^>]*>"#, "", h))
+        h = decode(replace(#"<[^<>]*>"#, "", h))
         var out = "", blank = false
         for l in h.split(separator: "\n", omittingEmptySubsequences: false) {
             let t = l.split { $0 == " " || $0 == "\t" || $0 == "\u{a0}" || $0 == "\r" }.joined(separator: " ")
@@ -699,12 +709,52 @@ nonisolated enum Web {
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func text(html: String, at: URL? = nil, page: Bool = true) -> (title: String, text: String, links: [Link], pictures: [Picture]) {
+    private static func beside(_ body: String, _ text: String) -> String {
+        let had = Set(text.components(separatedBy: "\n"))
+        return pageText(body).components(separatedBy: "\n\n").map { $0.components(separatedBy: "\n").filter { !had.contains($0) }.joined(separator: "\n") }.filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
+    /// A mail address, a phone number, or hours like 9:00 - 17:00 and 9 am - 5 pm.
+    private static let reach = Pattern(#"(?i)[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w.,-])(?:\+\d|\(?0\d)[\d ()/.-]{5,}\d|(?<![\w.,-])\(?\d{3}\)?[ .-]{1,2}\d{3}[ .-]\d{4}(?!\d)|(?<!\d)\d{1,2}(?:[:.]\d{2})?\s*(?:[ap]\.?m\.?)?\s*[-\u2013\u2014]\s*\d{1,2}(?:[:.]\d{2}(?!\d)|\s*[ap]\.?m)"#)
+    private static let contactMost = 800
+    /// The street stands above the phone number, and the days above the hours.
+    private static let around = 2
+    private static let shortLine = 160
+
+    private static func contact(_ body: String, _ text: String, _ beside: String) -> String {
+        let lines = beside.components(separatedBy: "\n").filter { !$0.isEmpty }
+        var want = Set<Int>()
+        for (i, l) in lines.enumerated() where l.utf16.count <= shortLine && reach.matches(l) {
+            for k in max(0, i - around)...min(lines.count - 1, i + around) where lines[k].utf16.count <= shortLine { want.insert(k) }
+        }
+        var out: [String] = []
+        for k in want.sorted() where !out.contains(lines[k]) { out.append(lines[k]) }
+        // An address that only the link itself holds, under a word like "Call".
+        for m in matches(#"<a href="(?:mailto|tel):([^"?]+)"#, body) {
+            let a = decode(m[1]).replacingOccurrences(of: "%20", with: " ").trimmingCharacters(in: .whitespacesAndNewlines), number = digits(a)
+            guard a.contains(where: { $0.isNumber || $0 == "@" }), !text.contains(a), !out.contains(where: { $0.contains(a) || number.count > 5 && digits($0).contains(number) }) else { continue }
+            out.append(a)
+        }
+        var used = 0
+        return out.prefix { used += $0.utf16.count + 1; return used <= contactMost }.joined(separator: "\n")
+    }
+    private static func digits(_ s: String) -> String { s.filter(\.isNumber) }
+    static func withContact(_ text: String, _ contact: String) -> String {
+        contact.isEmpty ? text : "\(text)\n\nAlso on this page:\n\(contact)".trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A page read for its hours or prices: nothing but menus and forms is left out, and the contact lines are in its text.
+    static func facts(html: String, at: URL?) -> (title: String, text: String, links: [Link]) {
+        let t = text(html: html, at: at, facts: true)
+        return (t.title, withContact(t.text, t.contact), t.links)
+    }
+
+    static func text(html: String, at: URL? = nil, page: Bool = true, facts: Bool = false) -> (title: String, text: String, links: [Link], pictures: [Picture], beside: String, contact: String) {
         let title = matches(#"<title\b[^>]*>(.*?)</title\s*>"#, html).first.map { inlineText($0[1]) } ?? ""
         let cleaned = clean(html, dialogs: page)
-        let body = inner(cleaned, "body") ?? cleaned
+        let body = bodyOf(cleaned)
         // An own file is given whole: nothing in it is the decoration of a web page.
-        let part = page ? MainPart.of(body) { pageText($0) } : MainPart.Part(region: body, text: body)
+        let part = page ? MainPart.of(body, facts: facts) { pageText($0) } : MainPart.Part(region: body, text: body)
         var found: [Link] = []
         var seen = Set<String>()
         for html in [part.region, body] {
@@ -719,7 +769,8 @@ nonisolated enum Web {
         }
         var pics: [Picture] = []
         let bodyText = pageText(part.text, base: at, pics: &pics)
-        return (title, bodyText, found, pics)
+        let rest = page ? beside(body, bodyText) : ""
+        return (title, bodyText, found, pics, rest, page ? contact(body, bodyText, rest) : "")
     }
 
     /// One line without tags.

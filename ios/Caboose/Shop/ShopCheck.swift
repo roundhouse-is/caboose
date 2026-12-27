@@ -48,7 +48,7 @@ final class ShopCheck {
     }
 
     static func visible(html: String, url: URL) async -> String {
-        let page = await Web.read(html: html, at: url, cut: false)
+        let page = await Web.read(html: html, at: url, cut: false, facts: true)
         return ([page.title, page.text].filter { !$0.isEmpty }).joined(separator: "\n")
     }
 

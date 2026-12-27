@@ -12,6 +12,10 @@ nonisolated enum MainPart {
     private static let shell = 200
     /// A form has few words for each of its fields.
     private static let formWords = 200, fieldWords = 100
+    /// Deeper elements stand beside each other, as in a browser.
+    private static let depth = 512
+    /// A table with so many cells tells something: a part without it is not the whole.
+    private static let tableCells = 6
 
     private static let menu: Set<String> = ["nav", "header", "footer", "aside", "form"]
     private static let inline: Set<String> = ["a", "code"]
@@ -25,14 +29,14 @@ nonisolated enum MainPart {
         var to: Int, end: Int
         /// The node after the last one inside this one.
         var next = 0
-        var words = 0, running = 0, fields = 0, personal = 0, title = false, gone = false
+        var words = 0, running = 0, fields = 0, personal = 0, cells = 0, choices = false, title = false, gone = false
         init(_ name: String, _ parent: Int, _ start: Int, _ from: Int) { self.name = name; self.parent = parent; self.start = start; self.from = from; to = from; end = from }
     }
 
     private struct Tree {
         let html: [UInt16]
         var nodes = [Node("", -1, 0, 0)]
-        private var open = [0], chars = 0, linked = 0
+        private var open = [0], chars = 0, linked = 0, links = 0, lists = 0
 
         private mutating func flush() {
             let at = open.last { !inline.contains(nodes[$0].name) } ?? 0
@@ -43,6 +47,8 @@ nonisolated enum MainPart {
         private mutating func close(_ at: Int, _ to: Int, _ end: Int) {
             while open.count > at {
                 let n = open.removeLast()
+                if nodes[n].name == "a" { links -= 1 }
+                if nodes[n].choices { lists -= 1 }
                 nodes[n].to = to; nodes[n].end = open.count == at ? end : to; nodes[n].next = nodes.count
             }
         }
@@ -94,6 +100,8 @@ nonisolated enum MainPart {
 
         private static func space(_ c: UInt16) -> Bool { c == 32 || (c >= 9 && c <= 13) || c == 0xa0 }
         private mutating func count(_ from: Int, _ to: Int) {
+            // Choices are no words of the page: a form full of them stays a form.
+            if lists > 0 { return }
             var i = from, n = 0
             while i < to {
                 let c = html[i]
@@ -102,7 +110,7 @@ nonisolated enum MainPart {
                 i += 1
             }
             chars += n
-            if n > 0, open.contains(where: { nodes[$0].name == "a" }) { linked += n }
+            if links > 0 { linked += n }
         }
 
         private mutating func tag(_ name: String, _ closing: Bool, _ start: Int, _ end: Int, bare: Bool) {
@@ -123,15 +131,25 @@ nonisolated enum MainPart {
                 return
             }
             if let at = ends(name) { close(at, start, start) }
+            if open.count > depth { close(open.count - 1, start, start) }
             nodes.append(Node(name, open[open.count - 1], start, end))
             open.append(nodes.count - 1)
-            if name == "h1" { nodes[nodes.count - 1].title = true }
+            switch name {
+            case "a": links += 1
+            case "h1": nodes[nodes.count - 1].title = true
+            case "td", "th": nodes[nodes.count - 1].cells = 1
+            // The choices of a list, as the reader writes them.
+            case "ul": if start >= 7, html[(start - 7)..<start].elementsEqual("<input>".utf16) { nodes[nodes.count - 1].choices = true; lists += 1 }
+            default: break
+            }
         }
 
         private mutating func add(_ to: Int, _ n: Int, _ sign: Int) {
             nodes[to].words += sign * nodes[n].words; nodes[to].running += sign * nodes[n].running
             nodes[to].fields += sign * nodes[n].fields; nodes[to].personal += sign * nodes[n].personal
+            nodes[to].cells += sign * nodes[n].cells
             if sign > 0 && nodes[n].title { nodes[to].title = true }
+            if sign > 0 && nodes[n].choices { nodes[to].choices = true }
         }
         mutating func leaveOut(_ i: Int) {
             nodes[i].gone = true
@@ -157,8 +175,9 @@ nonisolated enum MainPart {
         }
     }
 
-    /// The main part of `body`. `read` makes the plain text of markup.
-    static func of(_ body: String, _ read: (String) -> String) -> Part {
+    /// The main part of `body`. `read` makes the plain text of markup. `facts`: a page read for its hours or prices, of which only menus and
+    /// forms are left out.
+    static func of(_ body: String, facts: Bool = false, _ read: (String) -> String) -> Part {
         var t = Tree(body)
         let whole = t.nodes[0].running
         var i = 1
@@ -166,10 +185,12 @@ nonisolated enum MainPart {
             let n = t.nodes[i]
             // Some sites put the whole page into one form or header.
             let holdsPage = (n.name == "form" || n.name == "header") && n.running >= shortArticle && n.running * 2 >= whole
-            if menu.contains(n.name) && !holdsPage { t.leaveOut(i); i = n.next } else { i += 1 }
+            // The choices of a product, and a booking or a questionnaire: there the form is what the page is about.
+            let isPage = n.name == "form" && (n.choices && n.personal == 0 || n.words * 2 >= t.nodes[0].words && t.nodes[0].running - n.running < shortArticle)
+            if menu.contains(n.name) && !holdsPage && !isPage { t.leaveOut(i); i = n.next } else { i += 1 }
         }
         i = 1
-        while i < t.nodes.count {
+        while !facts, i < t.nodes.count {
             if t.nodes[i].gone { i = t.nodes[i].next } else if isForm(t, i) { t.leaveOut(i); i = t.nodes[i].next } else { i += 1 }
         }
         var article = t.nodes.indices.first { t.nodes[$0].name == "article" && !t.hidden($0) }
@@ -183,7 +204,7 @@ nonisolated enum MainPart {
             let text = t.text(n)
             if read(text).count >= shell { return Part(region: t.region(n), text: text) }
         }
-        let best = byRunningText(t), text = t.text(best)
+        let best = facts ? 0 : byRunningText(t), text = t.text(best)
         return Part(region: t.region(best), text: !read(text).isEmpty || read(body).isEmpty ? text : body)
     }
 
@@ -194,7 +215,8 @@ nonisolated enum MainPart {
             t.nodes[0].running - n.running >= shortArticle && t.inside(i).count { t.nodes[$0].fields > 0 } != 1
     }
 
-    /// The smallest part that holds the title, most of the running text and a third of all words, or half of them when no title marks it.
+    /// The smallest part that holds the title, most of the running text and a third of all words, or half of them when no title marks it, and
+    /// the tables.
     private static func byRunningText(_ t: Tree) -> Int {
         let whole = t.nodes[0]
         if whole.running < shortArticle { return 0 }
@@ -202,7 +224,7 @@ nonisolated enum MainPart {
         var at = 0
         while let next = t.inside(at).first(where: { i in
             let n = t.nodes[i]
-            return holds.contains(n.name) && n.running * 10 >= whole.running * 7 && n.words * (titled ? 3 : 2) >= whole.words && (n.title || !titled)
+            return holds.contains(n.name) && n.running * 10 >= whole.running * 7 && n.words * (titled ? 3 : 2) >= whole.words && whole.cells - n.cells < tableCells && (n.title || !titled)
         }) { at = next }
         return at
     }

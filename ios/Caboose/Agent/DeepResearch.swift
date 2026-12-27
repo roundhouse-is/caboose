@@ -239,7 +239,7 @@ nonisolated enum DeepResearch {
         decideModel: String? = nil,
         decider: (@Sendable (String, String) async -> SupportVerdict)? = nil,
         search: @escaping @Sendable (String) async throws -> WebFound = Web.find,
-        fetch: @escaping @Sendable (String) async throws -> Web.Page = { try await PageReading.read($0) },
+        fetch: @escaping @Sendable (String) async throws -> Web.Page = { try await PageReading.read($0).facts() },
         told: @escaping @Sendable () -> [String] = { [] },
         away: (@Sendable () async -> Bool)? = nil,
         progress: @escaping @Sendable (DeepProgress) -> Void = { _ in },

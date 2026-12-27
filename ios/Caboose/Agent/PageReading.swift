@@ -95,6 +95,10 @@ extension PageReadingHost {
     /// Said with words that the check did not take for the main part.
     nonisolated static let doubt = "Note: a check did not take these words for the main part of this page. They may be a notice, a sign-in or another page. Use them only as far as they fit what was asked, and say so when the page itself is not here."
     nonisolated static let doubtSpoken = "This may not be the main part of the page."
+    /// Said when the page tells that it is not free.
+    nonisolated static let paid = "Note: this page says that it is not free to read. The words above may be only its start. If they are, say so."
+    nonisolated static let paidSpoken = "This page is not free to read. What follows may be only its start."
+    nonisolated static let beside = "This page has more words beside its main part, such as comments or a notice. To look there, call web_fetch with this url and search."
 
     static var host: PageReadingHost?
 

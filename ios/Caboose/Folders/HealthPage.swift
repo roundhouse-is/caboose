@@ -283,7 +283,7 @@ nonisolated enum HealthPage {
         if home.fault == robots { throw ToolFault(HealthWords.robotsRefused) }
         guard (200..<300).contains(home.status) else { throw ToolFault("The practice's page could not be read.") }
         let base = URL(string: home.url) ?? URL(string: site)
-        let doc = Web.text(html: home.body, at: base)
+        let doc = Web.facts(html: home.body, at: base)
         let links = doc.links
         let lines = links.map { "\($0.url)\t\($0.label)" }.joined(separator: "\n")
         let system = practicePage(language), input = linksInput(lines)
@@ -293,7 +293,7 @@ nonisolated enum HealthPage {
         let chosen = page.isEmpty ? homeUrl : page
         let chosenFetch = chosen == homeUrl ? home : await fetch(chosen, nil, conditional: false, now: now, zone: zone)
         let chosenBase = URL(string: chosenFetch.url.isEmpty ? chosen : chosenFetch.url) ?? URL(string: chosen)
-        let chosenDoc = chosen == homeUrl ? doc : Web.text(html: chosenFetch.body, at: chosenBase)
+        let chosenDoc = chosen == homeUrl ? doc : Web.facts(html: chosenFetch.body, at: chosenBase)
         var title = chosenDoc.title
         if title.isEmpty { title = URL(string: chosen)?.host ?? "" }
         var read: HealthCheck.PageResult?
@@ -393,7 +393,7 @@ extension FolderWork {
             return ""
         }
         let base = URL(string: got.url) ?? URL(string: info.page)
-        let doc = Web.text(html: got.body, at: base)
+        let doc = Web.facts(html: got.body, at: base)
         let text = doc.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? got.body.trimmingCharacters(in: .whitespacesAndNewlines) : doc.text
         guard !text.isEmpty else { return HealthPage.answered }
         let m = try? await model()

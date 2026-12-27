@@ -162,7 +162,7 @@ final class Research {
     private func read(_ s: ResearchNotes.Source) async throws -> ResearchNotes.Source {
         var s = s
         do {
-            let page = try await means.page(s.page.url)
+            let page = try await means.page(s.page.url).facts()
             try Task.checkCancellation()
             if notes.tokens >= budget.tokens { s.why = .enough; return s }
             let text = "\(asked)\n\n" + Web.marked("Page: \(page.title)\n\n\(page.text.prefix(budget.pageChars))")

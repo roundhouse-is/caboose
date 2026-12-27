@@ -113,7 +113,7 @@ enum DoctorDeskRun {
             let got = await HealthPage.fetch(hit.url, nil, conditional: false)
             if got.fault == HealthPage.robots || !(200..<300).contains(got.status) { continue }
             let base = got.url.isEmpty ? hit.url : got.url
-            let doc = Web.text(html: got.body, at: URL(string: base) ?? url)
+            let doc = Web.facts(html: got.body, at: URL(string: base) ?? url)
             let text = String((doc.text.isEmpty ? got.body : doc.text).prefix(12_000))
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
             let system = HealthRead.doctorFacts(kindWord, qlang)

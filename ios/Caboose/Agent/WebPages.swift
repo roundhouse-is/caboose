@@ -87,20 +87,23 @@ enum WebPages {
     @concurrent nonisolated static func show(_ p: Web.Page, _ search: String, _ parts: String, _ room: Int, looks: [String: PictureLook] = [:], described: Set<String> = [], vision: VisionAvail = .unknown, chosen: Int? = nil) async -> String {
         let chosenCount = chosen ?? p.pictures.count
         let shownText = p.text.contains("![") ? PagePictures.modelText(p.text, p.pictures, looks, described) : p.text
-        let page = Web.Page(url: p.url, title: p.title, text: shownText, links: p.links, cut: p.cut, why: p.why, pictures: p.pictures, readBy: p.readBy)
+        let page = Web.Page(url: p.url, title: p.title, text: Web.withContact(shownText, p.contact), links: p.links, cut: p.cut, why: p.why, pictures: p.pictures, readBy: p.readBy)
         var note: String
         if p.pictures.isEmpty { note = "" }
         else if vision == .no { note = "\n\n" + PageReading.noVisionLine(chosenCount > 0 ? chosenCount : p.pictures.count) }
         else if p.pictures.count > PagePictures.limit || (chosenCount > 0 && p.pictures.count > chosenCount) { note = "\n\n\(PageReading.morePictures)." }
         else { note = "" }
         if p.doubt { note += "\n\n" + PageReading.doubt }
+        if p.paid { note += "\n\n" + PageReading.paid }
+        let more = beside(p, search, room / 5)
         if page.text.isEmpty, !page.cut { return Web.render(page) + whyEmpty(page) + "\n\nThis page has no text of its own." + note }
         let whole = Web.render(page)
-        if !page.cut, whole.utf16.count <= room { return whole + note }
+        if !page.cut, whole.utf16.count <= room { return whole + more + note }
         let t = LongText(page.text, more: page.cut, size: part)
         let head = (page.title.isEmpty ? "" : "Title: \(page.title.prefix(200))\n") + "URL: \(page.url)\n\n", left = room - head.utf16.count
         if !search.isEmpty {
             let hits = WordSearch.find(t.parts, search, 12).map(\.part).reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
+            if hits.isEmpty, !more.isEmpty { return head + more.trimmingCharacters(in: .whitespacesAndNewlines) + note }
             guard let best = hits.first else { return head + "Nothing found for these words. Try other words in the language of the page, or read parts of it. It has \(t.total)." + headings(t, 0, room / 2) + note }
             // What follows the best place belongs to it more often than the next best place does.
             return head + fill(t, [best, best + 1] + hits.dropFirst(), min(room, found) - head.utf16.count) + note
@@ -110,8 +113,18 @@ enum WebPages {
             return want.isEmpty ? "Error: this page has parts 1 to \(t.parts.count)." : head + fill(t, want.map { $0 - 1 }, left) + note
         }
         let links = Web.links(page), extra = links.utf16.count <= room / 5 ? links : ""
-        return head + fill(t, Array(t.parts.indices), left - extra.utf16.count, ahead: room / 5) + extra + note
+        return head + fill(t, Array(t.parts.indices), left - extra.utf16.count, ahead: room / 5) + extra + more + note
     }
+
+    /// What of the words outside the main part speaks of `search`, or, without one, that there are such words.
+    nonisolated private static func beside(_ p: Web.Page, _ search: String, _ room: Int) -> String {
+        if search.isEmpty { return RunningText.of(p.beside) >= besideLeast ? "\n\n" + PageReading.beside : "" }
+        let t = LongText(p.beside, more: false, size: part)
+        let hits = WordSearch.find(t.parts, search, 12).map(\.part).reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }.prefix(2)
+        return hits.isEmpty ? "" : "\n\nBeside the main part of the page:\n" + hits.sorted().map { t.parts[$0] }.joined(separator: "\n").prefix(room)
+    }
+    /// Shorter than this it is a line of a footer.
+    nonisolated private static let besideLeast = 400
 
     /// The page could not be read, and no reader could get it. One line for the model: search results are not this page.
     nonisolated static func couldNot(_ url: String, why: String = "") -> String {
