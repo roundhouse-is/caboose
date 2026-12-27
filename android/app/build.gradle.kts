@@ -193,6 +193,8 @@ if (providers.gradleProperty("caboose.oneCompile").isPresent) {
  */
 tasks.withType<Test>().configureEach {
     timeout = Duration.ofMinutes(15)
+    // RegexSetsTest reads the sources of the iPhone app too. Without this Gradle takes an old result after a change there.
+    inputs.dir(rootDir.resolve("../ios/Caboose")).withPathSensitivity(PathSensitivity.RELATIVE)
     // Classes are shared out over several processes: half the processors, which is 2 on GitHub, and at most 8. Each has a heap of 512 MB.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 8)
     // Only failed tests are printed. The next run writes over the report, so the log has to say why one was red.
