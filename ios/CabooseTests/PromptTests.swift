@@ -76,6 +76,15 @@ struct PromptTests {
     func everyMessageHasTheTimeInAnyLanguage(_ text: String) {
         #expect(Prompt.tail(text, system: "", memories: [], now: friday + 18 * 86_400, zone: gmt).hasPrefix("\n\n[Background, do not mention unless asked. Now: Tue 29 Dec 2026, 10:00 Z. Next days: tomorrow Wed 30 Dec, the day after tomorrow Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan. Write"))
     }
+    /// Late in the evening, east of UTC, and over both changes of the clocks, one of them at midnight. Android has the same cases.
+    @Test(arguments: [("Pacific/Kiritimati", "2026-12-30T10:30:00Z", "Fri 1 Jan, the day after tomorrow Sat 2 Jan, Sun 3 Jan"),
+                      ("Europe/Vienna", "2027-03-26T22:59:00Z", "Sat 27 Mar, the day after tomorrow Sun 28 Mar, Mon 29 Mar"),
+                      ("Europe/Vienna", "2026-10-24T21:30:00Z", "Sun 25 Oct, the day after tomorrow Mon 26 Oct, Tue 27 Oct"),
+                      ("Africa/Cairo", "2026-04-22T22:10:00Z", "Fri 24 Apr, the day after tomorrow Sat 25 Apr, Sun 26 Apr")])
+    func theNextDaysAreThoseOfTheCalendarHere(_ zone: String, _ at: String, _ days: String) throws {
+        let t = Prompt.tail("hi", system: "", memories: [], now: try Date(at, strategy: .iso8601), zone: TimeZone(identifier: zone)!)
+        #expect(t.contains("Next days: tomorrow \(days), "), "\(t)")
+    }
     /// The name of a zone has a city in it, which models took for where the person is. The change of the clocks is said, so that a time months ahead is right.
     @Test(arguments: [("Europe/Vienna", "11:00 GMT+01:00, from 28 Mar GMT+02:00"), ("Europe/Lisbon", "10:00 GMT, from 28 Mar GMT+01:00"), ("Asia/Tokyo", "19:00 GMT+09:00")])
     func theTimeSaysHowFarItIsFromOthersAndNamesNoCity(_ zone: String, _ want: String) {

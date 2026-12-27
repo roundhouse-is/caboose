@@ -100,6 +100,15 @@ class PlanTest {
     }
     /** Without the word, a model said "tomorrow, Monday 28 December" on a Saturday in 11 of 12 answers, and set the reminder for it. With only that word, "übermorgen" was a day late. */
     @Test fun theNextDaysHaveTheirWeekdayAndTheFirstTwoTheirNames() = assertTrue(buildTail("hi", "sys", emptyList(), ZonedDateTime.of(2026, 12, 29, 23, 5, 0, 0, ZoneId.of("UTC"))).contains("UTC. Next days: tomorrow Wed 30 Dec, the day after tomorrow Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan."))
+    /** Late in the evening, east of UTC, and over both changes of the clocks, one of them at midnight. The iPhone has the same cases. */
+    @Test fun theNextDaysAreThoseOfTheCalendarHere() {
+        for ((zone, at, days) in listOf(
+            Triple("Pacific/Kiritimati", "2026-12-30T10:30:00Z", "Fri 1 Jan, the day after tomorrow Sat 2 Jan, Sun 3 Jan"),
+            Triple("Europe/Vienna", "2027-03-26T22:59:00Z", "Sat 27 Mar, the day after tomorrow Sun 28 Mar, Mon 29 Mar"),
+            Triple("Europe/Vienna", "2026-10-24T21:30:00Z", "Sun 25 Oct, the day after tomorrow Mon 26 Oct, Tue 27 Oct"),
+            Triple("Africa/Cairo", "2026-04-22T22:10:00Z", "Fri 24 Apr, the day after tomorrow Sat 25 Apr, Sun 26 Apr"),
+        )) buildTail("hi", "sys", emptyList(), java.time.Instant.parse(at).atZone(ZoneId.of(zone))).let { assertTrue(it, it.contains("Next days: tomorrow $days, ")) }
+    }
     /** The name of a zone has a city in it, which models took for where the person is. The change of the clocks is said, so that a time months ahead is right. */
     @Test fun theTimeSaysHowFarItIsFromOthersAndNamesNoCity() {
         fun said(zone: String, from: ZonedDateTime = at) = buildTail("hi", "sys", emptyList(), from.withZoneSameInstant(ZoneId.of(zone))).substringBefore(". Next days")
