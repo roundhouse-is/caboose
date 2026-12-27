@@ -197,7 +197,7 @@ object RunSteps {
     }
 
     fun gaveUp(name: String) = "$name did not finish"
-    const val GAVE_UP = "Android stopped this run ${WorkStep.MAX_STARTS} times before its end, so Caboose gave it up. Its chat shows what was done until then."
+    const val GAVE_UP = "This run was stopped ${WorkStep.MAX_STARTS} times before its end, so Caboose gave it up. Its chat shows what was done until then."
 }
 
 /**
@@ -211,7 +211,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         val a = dao.automation(inputData.getLong("id", -1)) ?: return Result.success().also { book.close() }
         val scheduled = !inputData.getBoolean("now", false)
         val st = Prefs.get(ctx).value
-        val waited = inputData.getBoolean("now", false) && !inputData.getBoolean("later", false)
+        val waited = inputData.getBoolean("now", false) && !inputData.getBoolean("later", false) && before == null
         runCatching { RunSteps.sweep(ctx) }
         if (book.over) {
             // It was stopped just after its end.
@@ -240,6 +240,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         // A job at the computer waits for a yes, on its card in the chat.
         var card = false
         var done = false
+        // It ended by a fault after it had done something.
+        var cut = false
         var steps: List<app.caboose.agent.ToolStep> = emptyList()
         val made = mutableListOf<app.caboose.documents.DocCard>()
         // What the end of the run puts into its chat.
@@ -288,22 +290,27 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            status = "fault"; out = StringBuilder((out.trim().toString() + "\n\n" + e.told("Something went wrong.")).trim())
+            // A server or a network that went away is a stop like any other: the next start goes on from the steps.
+            if (Reach.passes(e) && (steps.isNotEmpty() || !waited) && (book.start?.tries ?: 0) < WorkStep.MAX_STARTS) return Result.retry()
+            cut = steps.isNotEmpty()
+            status = if (steps.any { it.status == CutStep.UNSURE }) RunHistory.UNSURE else "fault"
+            out = StringBuilder((out.trim().toString() + "\n\n" + e.told("Something went wrong.")).trim())
+            if (cut) rows += answer(steps)
         }
         // Documents of an earlier start have no card yet. The chat is that of the run, so all of them are its own.
-        if (done && before != null) db.documents().of(convId).filter { d -> made.none { it.doc == d.id } }.forEach { d -> app.caboose.documents.DocTurn.card(db.documents(), d.id)?.let { made.add(it) } }
+        if ((done || cut) && before != null) db.documents().of(convId).filter { d -> made.none { it.doc == d.id } }.forEach { d -> app.caboose.documents.DocTurn.card(db.documents(), d.id)?.let { made.add(it) } }
         // It read what is under the lock, and a notice can be read on a locked phone.
         val told = app.caboose.folders.HealthChats.told(ctx, convId)
-        val title = if (!done && told) "${a.name} broke off" else if (!done) "${a.name} did not run" else if (tired) RunSteps.gaveUp(a.name) else if (asks) app.caboose.agent.RunCheck.title(a.name) else if (status == RunHistory.UNSURE) CutStep.title(a.name) else a.name
+        val title = if (!done && told) "${a.name} broke off" else if (!done && !cut) "${a.name} did not run" else if (tired || cut) RunSteps.gaveUp(a.name) else if (asks) app.caboose.agent.RunCheck.title(a.name) else if (status == RunHistory.UNSURE) CutStep.title(a.name) else a.name
         val said = out.toString().trim().ifBlank { "The run ended without an answer." }
         // Reply only where there is a server to answer it.
         val reply = RunReply.About(a.id, now, a.name, said).takeIf { Prefs.get(ctx).value.of(ModelJob.Chat).ready }
         val shown = if (!told) said else if (done && !tired) app.caboose.folders.HealthWords.RUN_READY else app.caboose.folders.HealthWords.RUN_BROKE
-        Notif.post(ctx, (a.id * 7 + 1).toInt(), title, shown, autoId = a.id, chat = convId.takeIf { done }, reply = reply)
+        Notif.post(ctx, (a.id * 7 + 1).toInt(), title, shown, autoId = a.id, chat = convId.takeIf { done || cut }, reply = reply)
         // All of the end at once, and after the notice, which only comes once more in its place: a run that is stopped here has either not ended or ended once.
         val updated = db.withTransaction {
             rows.forEach { dao.insert(it) }
-            if (done) made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
+            if (done || cut) made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
             book.ended()
             dao.automation(a.id)?.let { afterRun(it, a, scheduled, now, status, out.toString().trim().take(RunHistory.MAX_TEXT)) }?.also {
                 dao.update(it)

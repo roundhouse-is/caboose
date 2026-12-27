@@ -36,6 +36,9 @@ interface RunDao {
     @Query("SELECT * FROM automation_runs WHERE id IN (SELECT MAX(id) FROM automation_runs GROUP BY automationId)")
     suspend fun latestPerAutomationOnce(): List<AutomationRun>
     @Query("UPDATE automation_runs SET status = :status WHERE id = :id") suspend fun setStatus(id: Long, status: String)
+    /** The chats of the newest runs that have [status]. */
+    @Query("SELECT conversationId FROM automation_runs WHERE conversationId IS NOT NULL AND status = :status AND id IN (SELECT MAX(id) FROM automation_runs GROUP BY automationId)")
+    fun chatsThat(status: String): Flow<List<String>>
     /** Settles the runs that wrote [chat] and have [was]. Returns how many. */
     @Query("UPDATE automation_runs SET status = 'ok' WHERE conversationId = :chat AND status = :was") suspend fun answered(chat: String, was: String): Int
     @Query("UPDATE automations SET lastStatus = :status WHERE id = :id") suspend fun setAutomationStatus(id: Long, status: String)

@@ -502,6 +502,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The newest answer in [id] has been seen, so its row shows no dot. */
     fun see(id: String?, answerId: Long) {
         if (id == null || answerId <= 0 || temp != null) return
+        viewModelScope.launch { app.caboose.actions.ActionsStore.runLooked(saved, id) }
         prefs.update { s -> if ((s.chatSeen[id] ?: 0L) >= answerId) s else s.copy(chatSeen = s.chatSeen + (id to answerId)) }
     }
 

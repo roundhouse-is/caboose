@@ -1134,9 +1134,13 @@ object ActionsStore {
     }
 
     /** The person wrote in [chat], so a run there that asked them something waits no longer. One that missed an OK still does. */
-    suspend fun runAnswered(db: AppDb, chat: String) {
-        val latest = db.runs().latestPerAutomationOnce().firstOrNull { it.status == RunHistory.ASKS && it.conversationId == chat }
-        if (db.runs().answered(chat, RunHistory.ASKS) == 0) return
+    suspend fun runAnswered(db: AppDb, chat: String) = settle(db, chat, RunHistory.ASKS)
+    /** The person opened [chat], so a run there that needed a look has had it. */
+    suspend fun runLooked(db: AppDb, chat: String) = settle(db, chat, RunHistory.UNSURE)
+
+    private suspend fun settle(db: AppDb, chat: String, was: String) {
+        val latest = db.runs().latestPerAutomationOnce().firstOrNull { it.status == was && it.conversationId == chat }
+        if (db.runs().answered(chat, was) == 0) return
         latest?.let { db.runs().setAutomationStatus(it.automationId, "ok") }
         bump()
     }

@@ -95,6 +95,8 @@ object CutStep {
 
     /** The heading of the notice and of the row in Your turn. */
     fun title(run: String) = "$run needs a look"
+    /** The line of its chat in Chats. */
+    const val LOOK = "Needs a look"
     /** What App status says of it. */
     const val WAITS = "It was stopped during a step that may have been done already. Its chat shows which."
 

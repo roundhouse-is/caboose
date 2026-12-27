@@ -54,6 +54,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.actions.DayDesk
+import app.caboose.agent.CutStep
 import app.caboose.agent.Gates
 import app.caboose.agent.Meaning
 import app.caboose.data.*
@@ -93,6 +94,8 @@ internal fun ChatRow(
     folderName: String = "",
     writing: Boolean = false,
     unseen: Boolean = false,
+    /** A run here was stopped in a step that may have been done. */
+    look: Boolean = false,
     marked: Boolean = false,
     /** The matching line of a search result, with the words in [query] in bold. */
     match: String = "",
@@ -123,7 +126,7 @@ internal fun ChatRow(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (writing) Lamp(C.amber, pulse = true)
+                            if (writing || look) Lamp(C.amber, pulse = writing)
                             else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.green).semantics { contentDescription = "Answer ready" })
                             // Nothing cut: the bar of the chat may show only the start of it.
                             Text(shownTitle, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -133,6 +136,7 @@ internal fun ChatRow(
                     val textLine = when {
                         match.isNotBlank() -> match
                         writing -> "Writing an answer"
+                        look -> CutStep.LOOK
                         unseen -> "Answer ready"
                         else -> listOf(whenLabel(c.updatedAt), subtitle).filter { it.isNotBlank() }.joinToString(" · ")
                     }
@@ -225,6 +229,7 @@ fun ChatsScreen(
     val mems = remember(everyMem) { everyMem.filter { !it.never } }
     var going by remember { mutableStateOf<Set<String>>(emptySet()) }
     val convs = remember(saved, going) { saved.filter { it.id !in going } }
+    val looks by remember { AppDb.get(ctx).runs().chatsThat(RunHistory.UNSURE) }.collectAsStateWithLifecycle(emptyList())
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val lockRevision = AppLock.revision
@@ -334,6 +339,7 @@ fun ChatsScreen(
         subtitle = answerText[c.id].orEmpty(),
         folderName = folderNames[c.id].orEmpty(),
         writing = c.id in writingIds,
+        look = c.id in looks,
         unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id], s.seenFloor),
         marked = c.id == markedId,
         match = match,
@@ -466,6 +472,7 @@ fun ChatsScreen(
                             subtitle = answerText[c.id].orEmpty(),
                             folderName = folderNames[c.id].orEmpty(),
                             writing = c.id in writingIds,
+                            look = c.id in looks,
                             unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id], s.seenFloor),
                             marked = c.id == markedId,
                             focus = if (c.id == markedId) markedFocus else null,
@@ -530,6 +537,7 @@ fun RecentChatsSheet(
     val dao = remember { AppDb.get(ctx).dao() }
     val saved by dao.conversations().collectAsStateWithLifecycle(emptyList())
     val folders by remember { FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
+    val looks by remember { AppDb.get(ctx).runs().chatsThat(RunHistory.UNSURE) }.collectAsStateWithLifecycle(emptyList())
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val lockRevision = AppLock.revision
@@ -549,6 +557,7 @@ fun RecentChatsSheet(
                 Display("Recent chats", 28, modifier = Modifier.padding(bottom = 8.dp))
                 recent.forEach { c ->
                     val writing = c.id in writingIds
+                    val look = c.id in looks
                     val unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id], s.seenFloor)
                     val open = c.id == currentId
                     val shownTitle = chatShownTitle(ctx, c)
@@ -558,13 +567,14 @@ fun RecentChatsSheet(
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Open chat") { onOpenChat(c.id) }.padding(start = if (open) 12.dp else 2.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (writing) Lamp(C.amber, pulse = true)
+                                    if (writing || look) Lamp(C.amber, pulse = writing)
                                     else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.green).semantics { contentDescription = "Answer ready" })
                                     Text(shownTitle, style = T.bold, color = C.text)
                                 }
                                 val line = when {
                                     open -> "Open now"
                                     writing -> "Writing an answer"
+                                    look -> CutStep.LOOK
                                     unseen -> "Answer ready"
                                     else -> whenLabel(c.updatedAt)
                                 }

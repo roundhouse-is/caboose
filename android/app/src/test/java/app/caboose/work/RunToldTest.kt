@@ -57,6 +57,7 @@ import app.caboose.net.McpClient
 import app.caboose.net.Scored
 import app.caboose.net.parseModels
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
@@ -167,9 +168,9 @@ class RunToldTest {
 
     private suspend fun plan(prompt: String) = db.dao().insert(Automation(name = "Morning reading", prompt = prompt, kind = "daily", hour = 7, minute = 30))
 
+    private suspend fun start(id: Long, work: UUID) = TestListenableWorkerBuilder<AutomationWorker>(app).setId(work).setInputData(workDataOf("id" to id, "now" to true)).build().doWork()
     private suspend fun run(id: Long, work: UUID = UUID.randomUUID()): AutomationRun {
-        val w = TestListenableWorkerBuilder<AutomationWorker>(app).setId(work).setInputData(workDataOf("id" to id, "now" to true)).build()
-        assertEquals(ListenableWorker.Result.success(), w.doWork())
+        assertEquals(ListenableWorker.Result.success(), start(id, work))
         return db.runs().latestPerAutomationOnce().single { it.automationId == id }
     }
 
@@ -288,7 +289,8 @@ class RunToldTest {
             .setHeader("Content-Length", "9999").setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_END)
         try {
             answers = listOf(calls("calendar_read" to """{"from":"${LocalDate.now()}"}"""), broken, broken, broken, broken)
-            val id = plan("What appointments do I have?"); val r = run(id)
+            val id = plan("What appointments do I have?"); val work = UUID.randomUUID(); repeat(2) { assertEquals(ListenableWorker.Result.retry(), start(id, work)) }
+            val r = run(id, work)
             assertEquals("fault", r.status); assertTrue("the run keeps it: ${r.text}", "blood test" in r.text)
             assertEquals("Morning reading broke off" to HealthWords.RUN_BROKE, notice(id).title() to notice(id).big())
         } finally { folders.drop(health) }
@@ -673,6 +675,9 @@ class RunToldTest {
         val row = ActionsStore.snapshot(app, db).rows.single { (it.input.target as? ActionTarget.RunStop)?.automationId == id }.input
         assertEquals("Morning reading needs a look" to "Look", row.title to row.primaryButton)
         assertTrue(CutStep.WAITS in SelfHelpApp.report(app, "runs")!!)
+        assertEquals("its line in Chats", listOf(r.conversationId), db.runs().chatsThat(RunHistory.UNSURE).first())
+        ActionsStore.runLooked(db, r.conversationId!!)
+        assertEquals("opened, so it had its look", emptyList<String>(), db.runs().chatsThat(RunHistory.UNSURE).first())
         // Do it again is the person's word.
         val done = Agent(app).rerun(step, r.conversationId!!) { if (it is AgentEvent.Gate) Gates.resolve(Gates.openFlow.value.single().id, allow = true) }
         assertEquals("done", done.status); assertEquals(2, toolCalls.size)
@@ -730,6 +735,37 @@ class RunToldTest {
         db.workSteps().begin(old, "0.0", WorkStep.BEGUN, "", now - WorkStep.KEEP_MS - 1); db.workSteps().begin(young, "0.0", WorkStep.BEGUN, "", now - WorkStep.KEEP_MS + 60_000)
         RunSteps.sweep(app)
         assertEquals(0 to 1, db.workSteps().of(old).size to db.workSteps().of(young).size)
+    }
+
+    /** The server goes away after the first step: a stop like any other. */
+    @Test fun aRunWhoseServerWentAwayGoesOnWhenItIsBack() = runBlocking {
+        articles(mapOf("articles__save" to "auto"))
+        reply = { b -> if (b.messages().none { it.text("role") == "tool" }) calls(SAVE) else MockResponse().setResponseCode(503) }
+        val id = plan("Save the article of the day"); val work = UUID.randomUUID()
+        assertEquals(ListenableWorker.Result.retry(), start(id, work))
+        assertTrue("nobody is told yet", nm.activeNotifications.none { it.id == (id * 7 + 1).toInt() }); assertEquals(0, db.runs().allOnce().count { it.automationId == id })
+        reply = { words("It is saved.") }
+        val r = run(id, work)
+        assertEquals("ok" to "It is saved.", r.status to r.text); assertEquals("saved once", listOf("save"), toolCalls.toList())
+        assertEquals(listOf("user", "assistant"), db.dao().messagesOnce(r.conversationId!!).map { it.role })
+    }
+
+    @Test fun aServerThatStaysAwayEndsTheRunWithItsThirdStart() = runBlocking {
+        articles(mapOf("articles__save" to "auto"))
+        reply = { b -> if (b.messages().none { it.text("role") == "tool" }) calls(SAVE) else MockResponse().setResponseCode(503) }
+        val id = plan("Save the article of the day"); val work = UUID.randomUUID()
+        repeat(2) { assertEquals(ListenableWorker.Result.retry(), start(id, work)) }
+        val r = run(id, work)
+        assertEquals("fault", r.status); assertEquals("Morning reading did not finish", notice(id).title()); assertEquals(listOf("save"), toolCalls.toList())
+        assertEquals("its chat has what was done", listOf("done"), Json.decodeFromString<List<ToolStep>>(db.dao().messagesOnce(r.conversationId!!).last().toolJson!!).map { it.status })
+        assertEquals(emptyList<String>(), left(work))
+    }
+
+    @Test fun aKeyThatIsRefusedEndsTheRunAtOnce() = runBlocking {
+        articles(mapOf("articles__save" to "auto"))
+        reply = { b -> if (b.messages().none { it.text("role") == "tool" }) calls(SAVE) else MockResponse().setResponseCode(401) }
+        val id = plan("Save the article of the day"); val r = run(id)
+        assertEquals("fault", r.status); assertEquals("Morning reading did not finish", notice(id).title())
     }
 
     /** Red while a stopped run began from the top in another chat: the reminder was set twice. */

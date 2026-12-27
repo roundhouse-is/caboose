@@ -66,11 +66,11 @@ Android does not let the job of a run go on for as long as it likes. One started
 | The next start | Takes the rounds from the turn log and sends the same bytes again, so the model is asked only for what it has not said yet. A last answer that was not in the chat yet is taken as it is |
 | A cut step that only reads | Is done again without a word |
 | A cut step that looks first | A reminder, an event and a job at the computer are found by their words and time or by their number, and not made again |
-| Any other cut step that changes something | Is not done again by itself, also not when the model asks for the same. The step says "This may have been done already." with **Do it again**, and the run waits in **Your turn** as `unsure` |
+| Any other cut step that changes something | Is not done again by itself, also not when the model asks for the same. The step says "This may have been done already." with **Do it again**, and the run waits in **Your turn** as `unsure`. Its chat says "Needs a look" in Chats until it is opened |
 | After three starts | The run is given up. The notice and the chat say so, and what it did until then is in the chat |
 | When the rows go | With the end of the run, and after 7 days at the latest unless WorkManager still has the run. Not in a backup |
 
-A try that ends because the server cannot be reached before the run begins is not a start.
+A server that is away or busy, or a lost network, in the middle of a run is a stop like any other: the run waits for the network and goes on from its steps, inside the same three starts. Only what will not change, such as a refused key or a model that is gone, ends it at once, with what it did in the chat. Run now does this once it has done something; before that it answers at once. A try that ends because the server cannot be reached before the run begins is not a start.
 
 ## Plain reminders
 
