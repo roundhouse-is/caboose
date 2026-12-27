@@ -211,7 +211,8 @@ nonisolated enum DayLookup {
     static func mailEnd(_ last: Day, today: Day) -> Day { min(last, today) }
     static func mailAfter(_ last: Day) -> Day { last.plus(days: -(mailDays - 1)) }
 
-    private static func entry(_ w: LookupFolder, _ e: FolderEntry) -> Entry? {
+    private static func entry(_ w: LookupFolder, _ given: FolderEntry) -> Entry? {
+        let e = w.state.whole(given)
         guard kinds.contains(e.kind), e.current || !e.sure, let start = FolderCheck.date(e.value) else { return nil }
         let leg = Leg.of(e)
         let grounded = e.sure || (w.state.mail(e).map { PlanCheck.dayIn(e.value, FolderPapers.speaker($0, w.state.mails).text) } ?? true)

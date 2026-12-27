@@ -137,7 +137,8 @@ enum FolderAsk {
         guard l.type == Leg.car, b != l.from else { return "" }
         return "returned at " + [b.shown, b.address, b.phone].reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }.joined(separator: ", ")
     }
-    static func line(_ w: FolderWhole, _ e: FolderEntry, quotes: Bool) -> String {
+    static func line(_ w: FolderWhole, _ given: FolderEntry, quotes: Bool) -> String {
+        let e = w.state.whole(given)
         let value = FolderState.shown(e)
         var out = "- \(kind(e)): \(MailText.header(e.words))"
         if !value.isEmpty { out += (e.words.isEmpty ? "" : ": ") + MailText.header(value) }

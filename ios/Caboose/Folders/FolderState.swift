@@ -367,6 +367,11 @@ nonisolated struct FolderState: Sendable {
         }
         return old
     }
+    /// `e` with what the other parts of its rental tell, for a reader of one entry. Every other entry is as it is.
+    func whole(_ e: FolderEntry) -> FolderEntry {
+        guard parts(e).count > 1, let (start, leg) = effective(e) else { return e }
+        var e = e; e.value = start; e.plan = leg.text; return e
+    }
     /// True when a ticket for the part of this uncovered train is in the folder now.
     private func covered(_ e: FolderEntry) -> Bool {
         guard e.kind == .step, e.label == "cover", let part = CoverPart.parse(e.plan), let day = FolderCheck.date(part.start) else { return false }

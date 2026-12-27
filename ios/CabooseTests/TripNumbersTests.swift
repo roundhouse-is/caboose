@@ -81,8 +81,16 @@ struct TripNumbersTests {
         let cases = doc["cards"]?.items ?? []
         #expect(!cases.isEmpty)
         for c in cases {
-            let t = c["trip"], mails = mails(t), state = FolderState(mails, FolderState.settle(plans(t, mails), mails, zone: zone), zone: zone)
+            let t = c["trip"], mails = mails(t), stored = FolderState.settle(plans(t, mails), mails, zone: zone), state = FolderState(mails, stored, zone: zone)
             let trip = try #require(FolderTrip.of(state, zone, least: 1)), terms = AgreementTerms.of(state.given, mails: mails, zone: zone)
+            if let w = c["day"] {
+                let got = DayLookup.entries([LookupFolder(id: UUID(), shown: "Selvhaven", isHealth: false, created: at("2027-03-01"), state: state)], zone: zone)
+                #expect(got.map { [$0.words, $0.value, $0.end, $0.booking] } == [[s(w, "words"), s(w, "value"), s(w, "end"), s(w, "booking")]], "\(s(c, "id")) day")
+                let f = Folder(name: "Selvhaven", at: at("2027-03-01"))
+                f.state = .kept; f.kindName = Folder.tripKind; f.mails = mails; f.entries = stored
+                let text = FolderAsk.page(FolderWhole(f, zone: zone), room: 8_000)
+                #expect(got.contains { text.contains($0.shown) } && !text.contains("No longer so"), "\(s(c, "id")) chat: \(text)")
+            }
             for w in c["at"]?.items ?? [] {
                 let id = "\(s(c, "id")) \(s(w, "now"))", now = try #require(When.date(s(w, "now"), zone: zone)), today = Day(now, zone)
                 let card = try #require(MomentCard.of(trip, terms, now: now, today: today), "\(id)")
