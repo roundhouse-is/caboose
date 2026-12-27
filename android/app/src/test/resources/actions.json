@@ -113,15 +113,26 @@
     },
     {
       "id": "a-letter-of-a-chat-that-is-in-a-folder-too",
-      "why": "The same words for the same day are one row, that of the folder, also while it waits. Another day or other words stay.",
+      "why": "The same words for the same day on one letter are one row, that of the folder, also while it waits. Another day or another letter stays.",
       "items": [
-        { "id": "chat-letter", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-21" },
-        { "id": "folder-step", "kind": "folder_step", "title": "Send the form back", "fromKind": "Folder", "fromName": "Margaret", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-21" },
-        { "id": "chat-waits", "kind": "letter_step", "title": "Read the meter", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-22" },
-        { "id": "folder-waits", "kind": "folder_step", "title": "Read the meter", "fromKind": "Folder", "fromName": "Margaret", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-22", "snoozedUntil": "2026-12-20" },
-        { "id": "chat-other-day", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Gas", "at": 1765700000000, "dueDay": "2026-12-23" }
+        { "id": "chat-letter", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-21", "page": { "quote": "Please send the form back by 21 December.", "text": "Elm Water. Case 48213377. Please send the form back by 21 December." } },
+        { "id": "folder-step", "kind": "folder_step", "title": "Send the form back", "fromKind": "Folder", "fromName": "Margaret", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-21", "page": { "quote": "Send the form back by 21 December.", "text": "ELM WATER, Case 48213377. Please send the form back by 21 December." } },
+        { "id": "chat-waits", "kind": "letter_step", "title": "Read the meter", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-22", "page": { "quote": "Read the meter by 22 December.", "text": "Elm Water. Read the meter by 22 December." } },
+        { "id": "folder-waits", "kind": "folder_step", "title": "Read the meter", "fromKind": "Folder", "fromName": "Margaret", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-22", "snoozedUntil": "2026-12-20", "page": { "quote": "Read the meter by 22 December.", "text": "Elm Water Read the meter by 22 December." } },
+        { "id": "chat-other-day", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Gas", "at": 1765700000000, "dueDay": "2026-12-23", "page": { "quote": "Please send the form back by 21 December.", "text": "Elm Water. Case 48213377. Please send the form back by 21 December." } }
       ],
       "expect": { "count": 0, "overdueCount": 0, "groups": ["later"], "order": ["folder-step", "chat-other-day"], "overdueIds": [] }
+    },
+    {
+      "id": "two-letters-that-ask-for-the-same-on-one-day",
+      "why": "Done must not end a letter that is still open. Two invoices have another number, and without a page nobody knows.",
+      "items": [
+        { "id": "chat-invoice", "kind": "letter_step", "title": "Pay the invoice", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-21", "page": { "quote": "Please pay by 21 December.", "text": "Elm Water. Invoice 70012. Please pay by 21 December." } },
+        { "id": "folder-invoice", "kind": "folder_step", "title": "Pay the invoice", "fromKind": "Folder", "fromName": "Flat", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-21", "page": { "quote": "Please pay by 21 December.", "text": "Elm Water. Invoice 70013. Please pay by 21 December." } },
+        { "id": "chat-form", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Gas", "at": 1765700000000, "dueDay": "2026-12-22", "page": { "quote": "Send it.", "text": "Send it." } },
+        { "id": "folder-form", "kind": "folder_step", "title": "Send the form back", "fromKind": "Folder", "fromName": "Flat", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-22" }
+      ],
+      "expect": { "count": 0, "overdueCount": 0, "groups": ["later"], "order": ["chat-invoice", "folder-invoice", "chat-form", "folder-form"], "overdueIds": [] }
     },
     {
       "id": "within-group-order",

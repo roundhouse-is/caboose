@@ -60,7 +60,7 @@ An item is something the person, and only the person, can move forward. Each one
 
 By day, never by a guess of what matters most. `DayList` has the rule in both apps, and Chats, the Timetable, the widget and Live read it, so the first thing is the same everywhere. Both apps read its cases from `daylist.json`. A group with nothing in it is not shown.
 
-A letter that was scanned in a chat and then put into a folder is read twice. When both say the same words for the same day, it is one row, that of the folder. **Done** ends both, and **Undo** opens both.
+A letter that was scanned in a chat and then put into a folder is read twice. When both say the same words for the same day and it is the same letter, it is one row, that of the folder. The same letter means the same text, or the same sentence and the same long numbers: two invoices can ask for the same thing on one day, and **Done** must not end the one that is open. **Done** ends both, and **Undo** opens both.
 
 | Group | Holds | Order inside |
 |---|---|---|

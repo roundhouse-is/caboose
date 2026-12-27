@@ -38,6 +38,7 @@ import app.caboose.folders.People
 import app.caboose.folders.PeopleWork
 import app.caboose.letters.LetterKeep
 import app.caboose.letters.LetterNote
+import app.caboose.letters.LetterRun
 import app.caboose.letters.LetterSteps
 import app.caboose.mail.MailCore
 import app.caboose.mail.MailHub
@@ -201,6 +202,8 @@ object ActionsStore {
         val allFolders = db.folders().allOnce()
         val keptFolders = allFolders.filter { it.state == Folder.KEPT }.associateBy { it.id }
         val ownedReminders = HashSet<Long>()
+        // The paper under a step, read only when a letter and a folder ask for the same thing.
+        val pages = HashMap<String, () -> ActionPage>()
 
         for (m in db.dao().ofKind(LetterNote.KIND)) {
             val note = LetterNote.of(m) ?: continue
@@ -231,6 +234,7 @@ object ActionsStore {
                     target = ActionTarget.LetterStep(m.id, idx, note.folder),
                     health = health(m.conversationId),
                 )
+                if (!inKeptFolder) pages[key] = { ActionPage(item.quote, LetterRun.words(m, note)?.pages?.joinToString("\n").orEmpty()) }
             }
         }
 
@@ -304,6 +308,7 @@ object ActionsStore {
                     snoozedUntil = snoozed,
                     target = if (reply) ActionTarget.FolderReply(fid, entry.id) else ActionTarget.FolderStep(fid, entry.id),
                 )
+                state.mail(entry)?.takeIf { it.isPaper }?.let { p -> pages[out.last().id] = { ActionPage(entry.quote, p.text) } }
             }
 
             for (sub in BillSubs.of(BillCases.of(state, zone, today), today)) {
@@ -616,7 +621,7 @@ object ActionsStore {
             )
         }
 
-        return out.map { i -> if (i.health.isNotEmpty()) i else keptFolders[i.folderId.toLongOrNull()]?.takeIf { it.kind == Folder.HEALTH }?.let { i.copy(health = it.shown) } ?: i }
+        return ActionRules.paged(out, pages).map { i -> if (i.health.isNotEmpty()) i else keptFolders[i.folderId.toLongOrNull()]?.takeIf { it.kind == Folder.HEALTH }?.let { i.copy(health = it.shown) } ?: i }
     }
 
     /** Morning candidates for [today], used to fold morning notices into one. */

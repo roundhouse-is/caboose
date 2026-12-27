@@ -50,7 +50,8 @@ import UserNotifications
                     folderName: item["folderName"]?.text ?? "",
                     snoozedUntil: day(item["snoozedUntil"]?.text),
                     excluded: item["excluded"]?.flag ?? false,
-                    primaryButton: item["primaryButton"]?.text ?? ""
+                    primaryButton: item["primaryButton"]?.text ?? "",
+                    page: item["page"].map { ActionPage(quote: $0["quote"]?.text ?? "", text: $0["text"]?.text ?? "") }
                 )
             }
             let board = ActionRules.build(inputs, today: today)
@@ -279,12 +280,19 @@ import UserNotifications
         undoLetter()
         #expect(letterEntry.letter?.doneOn == nil)
 
-        // The same words for the same day in a folder and in a chat are one row, and Done ends both. Red while there were two.
+        // The same words for the same day on one letter in a folder and in a chat are one row, and Done ends both. Red while there were two.
         let same = f.entries[0].words, other = Entry(order: 2, role: .assistant, kind: .letter, text: "")
-        other.letter = LetterNote(letter: Letter(sender: "Elm Homes", items: [LetterItem(kind: .todo, words: same, value: today.iso, quote: "Please sign.")]))
+        other.letter = LetterNote(letter: Letter(sender: "Elm Homes", items: [LetterItem(kind: .todo, words: same, value: today.iso, quote: "Please sign.")]), words: try store.keep(FileText(pages: ["Elm Homes, case 48213377. Please sign."]).data, as: "txt"))
+        var paper = FolderMail(); paper.id = 1; paper.place = .inside; paper.paper = .camera; paper.subject = "Letter"; paper.at = .now
+        f.mails = f.mails.filter { $0.id != 1 } + [paper]
         other.chat = chat; store.context.insert(other); f.name = "New folder"; f.given = "Margaret"
         try store.context.save()
-        let one = desk.board(store: store, folders: app.folders, timetable: router.timetable, chats: [], today: today, zone: zone).rows.filter { $0.title == same }
+        func rows(_ text: String) -> [ActionRow] {
+            f.mails = f.mails.map { var m = $0; if m.id == 1 { m.text = text }; return m }
+            return desk.board(store: store, folders: app.folders, timetable: router.timetable, chats: [], today: today, zone: zone).rows.filter { $0.title == same }
+        }
+        #expect(rows("Elm Homes, case 48213378. Please sign.").count == 2, "another letter")
+        let one = rows("Elm Homes, case 48213377. Please sign.")
         let both = try #require(one.first)
         #expect(one.count == 1 && both.kind == .folderStep && both.fromText == "Margaret")
         let undoBoth = try #require(desk.done(both, store: store, folders: app.folders, today: today))

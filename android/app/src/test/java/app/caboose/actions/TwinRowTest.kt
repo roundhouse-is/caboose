@@ -7,9 +7,11 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
+import app.caboose.docs.DocText
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
+import app.caboose.folders.FolderMail
 import app.caboose.letters.Letter
 import app.caboose.letters.LetterItem
 import app.caboose.letters.LetterNote
@@ -36,15 +38,18 @@ class TwinRowTest {
         if (!WorkManager.isInitialized()) WorkManager.initialize(ctx, Configuration.Builder().build())
         val db = AppDb.get(ctx); val folders = FolderDesk.dao(ctx); val today = LocalDate.now()
         val f = folders.insert(Folder(name = "New folder", given = "Margaret", state = Folder.KEPT, createdAt = 1_000, checkedAt = 1_000, seenAt = 1_000))
-        folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", words = "Send the form back", who = "person", due = "$today", quote = "Send it.", source = FolderEntry.SAID, sourceId = -1, at = 1_000, fix = FolderEntry.MINE, fixedAt = 1_000)))
-        val step = folders.entriesOnce(f).single().id
+        val paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = "Letter", at = 1_000, text = "Elm Water, case 48213377. Send it.", place = FolderMail.IN, readAt = 1_000, paper = FolderMail.CAMERA))
+        folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", words = "Send the form back", who = "person", due = "$today", quote = "Send it.", sourceId = paper, at = 1_000)))
         db.dao().upsert(Conversation("twin", "Letter", 1_000, 1_000))
-        val letter = LetterNote(Letter("Elm Water", items = listOf(LetterItem(LetterItem.DO, "Send the form back", value = "$today", quote = "Send it."))))
-        val m = db.dao().insert(letter.row("twin", 1_000, null))
-        fun input(id: String, kind: ActionKind, target: ActionTarget) = ActionInput(id, kind, "Send the form back", "", "", 1_000, today, target = target)
-        val row = ActionRules.build(listOf(input("l", ActionKind.LETTER_STEP, ActionTarget.LetterStep(m, 0, 0)), input("f", ActionKind.FOLDER_STEP, ActionTarget.FolderStep(f, step))), today).rows.single()
+        val dir = java.io.File(ctx.cacheDir, "twin").apply { mkdirs() }
+        fun page(text: String) = dir.resolve("words.txt").writeText(DocText.ofPages(listOf(text)).encode())
+        val letter = LetterNote(Letter("Elm Water", items = listOf(LetterItem(LetterItem.DO, "Send the form back", value = "$today", quote = "Send it."))), words = "words.txt")
+        val m = db.dao().insert(letter.row("twin", 1_000, dir.resolve("words.txt").path))
+        suspend fun rows() = ActionsStore.snapshot(ctx, db, gates = emptyList(), mailAccounts = emptyList()).rows
+        page("Elm Water, case 48213378. Send it."); assertEquals("another letter", 2, rows().size)
+        page("Elm Water, case 48213377. Send it."); val row = rows().single()
         suspend fun card() = LetterNote.of(db.dao().message(m)!!)!!.doneOn
-        assertEquals("f", row.id)
+        assertEquals(ActionKind.FOLDER_STEP, row.input.kind); assertEquals("Margaret", row.input.fromName)
         val undo = ActionsStore.done(ctx, row, db)
         assertNotNull(undo); assertEquals("$today", card()); assertEquals(2, folders.entriesOnce(f).size)
         undo!!(); assertNull(card()); assertEquals(1, folders.entriesOnce(f).size)

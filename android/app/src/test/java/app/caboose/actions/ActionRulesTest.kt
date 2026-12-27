@@ -31,6 +31,7 @@ class ActionRulesTest {
         snoozedUntil = o.str("snoozedUntil")?.let(LocalDate::parse),
         excluded = o.flag("excluded"),
         primaryButton = o.str("primaryButton").orEmpty(),
+        page = o["page"]?.jsonObject?.let { ActionPage(it.str("quote")!!, it.str("text")!!) },
     )
 
     @Test fun `board cases match shared vectors`() {

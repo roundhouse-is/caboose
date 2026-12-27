@@ -181,6 +181,8 @@ final class ActionsDesk {
             }
         }
 
+        // The paper under a step, read only when a letter and a folder ask for the same thing.
+        var pages: [String: () -> ActionPage] = [:]
         let keptFolders = store.folders.filter { $0.state == .kept }
         let folderNames = Dictionary(uniqueKeysWithValues: keptFolders.map { ($0.id, $0.shown) })
         for f in keptFolders {
@@ -211,6 +213,7 @@ final class ActionsDesk {
                 let about = by.map { "turn:\(entry.id):\($0.iso)" } ?? "step:\(entry.id)"
                 let moved = told.moved[about].flatMap { Day($0) }
                 let snoozed = moved ?? laterStore.get(rowId, today: today)
+                if let p = s.mail(entry), p.isPaper { pages[rowId] = { ActionPage(quote: entry.quote, text: p.text) } }
                 out.append(
                     ActionInput(
                         id: rowId,
@@ -328,6 +331,7 @@ final class ActionsDesk {
                 guard let day = item.day else { continue }
                 let minute = FolderCheck.time(item.value).map { $0.hour * 60 + $0.minute }
                 let rowId = "letter:\(entry.id.uuidString):\(idx)"
+                if folderUUID == nil { pages[rowId] = { ActionPage(quote: item.quote, text: store.data(note.words).flatMap { FileText($0) }?.parts.joined(separator: "\n") ?? "") } }
                 out.append(
                     ActionInput(
                         id: rowId,
@@ -553,7 +557,7 @@ final class ActionsDesk {
         }
         out += ParcelDesk.rows(parcels, moment ?? Moment(Date.now, zone), region, zone)
         let names = Dictionary(uniqueKeysWithValues: keptFolders.filter(\.isHealth).map { ($0.id.uuidString, $0.shown) })
-        return out.map { i in
+        return ActionRules.paged(out, pages).map { i in
             guard i.health.isEmpty, let name = names[i.folderId] else { return i }
             var i = i
             i.health = name

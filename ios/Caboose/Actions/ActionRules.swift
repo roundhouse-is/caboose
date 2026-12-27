@@ -96,8 +96,22 @@ nonisolated struct ActionInput: Sendable {
     var locked: Bool = false
     /// The name of the health folder that it is of, itself or by its chat. While the lock is shut Chats says no more than that.
     var health: String = ""
+    /// The paper it stands on. Nil when that is not known, and then it is no other row's twin.
+    var page: ActionPage? = nil
     /// The same letter, scanned in a chat, asks for the same thing. It has no row of its own, and Done ends both.
     var twin: ActionTarget? = nil
+}
+
+/// The `text` of a paper, and the sentence of it that asks.
+nonisolated struct ActionPage: Sendable {
+    let quote: String, text: String
+    /// Every number of the page tells one letter from another, such as that of an invoice. The sentence is what two readings of one letter share.
+    func same(_ o: ActionPage) -> Bool {
+        let a = Self.plain(text), q = Self.plain(quote)
+        return !a.isEmpty && (a == Self.plain(o.text) || Self.numbers(text) == Self.numbers(o.text) && !q.isEmpty && q == Self.plain(o.quote))
+    }
+    private static func plain(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+    private static func numbers(_ s: String) -> Set<Substring> { Set(s.split { !("0"..."9").contains($0) }.filter { $0.count >= 4 }) }
 }
 
 nonisolated struct ActionRow: Identifiable, Sendable {
@@ -183,13 +197,25 @@ nonisolated enum ActionRules {
         return h * 60 + m
     }
 
+    private struct Asks: Hashable { let title: String, day: Day? }
+    private static func asks(_ i: ActionInput) -> Asks { Asks(title: i.title.trimmingCharacters(in: .whitespaces).lowercased(), day: i.dueDay) }
+
+    /// Fills in `page` from `pages`, by the ids of the rows, only where a letter and a folder ask for the same thing: it reads files.
+    static func paged(_ all: [ActionInput], _ pages: [String: () -> ActionPage]) -> [ActionInput] {
+        let had = all.filter { pages[$0.id] != nil }, both = Set(had.filter { $0.kind == .letterStep }.map(asks)).intersection(had.filter { $0.kind != .letterStep }.map(asks))
+        return all.map { i in
+            guard both.contains(asks(i)), let page = pages[i.id] else { return i }
+            var i = i; i.page = page(); return i
+        }
+    }
+
     /// One row for a letter that was scanned in a chat and then put into a folder, where it was read again: the folder's, when both say the
-    /// same words for the same day. A letter that is kept in a folder from its card is told by `folderId`.
+    /// same words for the same day and stand on one `ActionPage`. Two letters can ask for the same thing on one day, and Done must not end both.
+    /// A letter that is kept in a folder from its card is told by `folderId`.
     private static func paired(_ inputs: [ActionInput]) -> [ActionInput] {
-        func same(_ a: ActionInput, _ b: ActionInput) -> Bool { a.dueDay == b.dueDay && a.title.trimmingCharacters(in: .whitespaces).lowercased() == b.title.trimmingCharacters(in: .whitespaces).lowercased() }
-        var letters = inputs.filter { !$0.excluded && $0.kind == .letterStep && $0.folderId.isEmpty && $0.dueDay != nil }, gone = Set<String>()
+        var letters = inputs.filter { !$0.excluded && $0.kind == .letterStep && $0.folderId.isEmpty && $0.dueDay != nil && $0.page != nil }, gone = Set<String>()
         let out = inputs.map { i -> ActionInput in
-            guard !i.excluded, i.kind == .folderStep || i.kind == .folderReply, let n = letters.firstIndex(where: { same($0, i) }) else { return i }
+            guard !i.excluded, i.kind == .folderStep || i.kind == .folderReply, let page = i.page, let n = letters.firstIndex(where: { asks($0) == asks(i) && page.same($0.page!) }) else { return i }
             let letter = letters.remove(at: n); gone.insert(letter.id)
             var i = i; i.twin = letter.target; return i
         }

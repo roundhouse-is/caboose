@@ -100,9 +100,20 @@ data class ActionInput(
     val gateYes: String = "Allow once",
     /** The name of the health folder that it is of, itself or by its chat. While the lock is shut a question says no more than that, and nor does any other row on Chats. */
     val health: String = "",
+    /** The paper it stands on. Null when that is not known, and then it is no other row's twin. */
+    val page: ActionPage? = null,
     /** The same letter, scanned in a chat, asks for the same thing. It has no row of its own, and Done ends both. */
     val twin: ActionTarget.LetterStep? = null,
 )
+
+/** The [text] of a paper, and the sentence of it that asks. */
+data class ActionPage(val quote: String, val text: String) {
+    /** Every number of the page tells one letter from another, such as that of an invoice. The sentence is what two readings of one letter share. */
+    fun same(o: ActionPage): Boolean = plain(text).isNotEmpty() && (plain(text) == plain(o.text) || numbers(text) == numbers(o.text) && plain(quote).isNotEmpty() && plain(quote) == plain(o.quote))
+    private fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
+    private fun numbers(s: String) = long.findAll(s).map { it.value }.toSet()
+    private companion object { val long = Regex("[0-9]{4,}") }
+}
 
 data class ActionRow(
     val id: String,
@@ -170,17 +181,26 @@ object ActionRules {
     private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
+    private fun asks(i: ActionInput) = i.title.trim().lowercase() to i.dueDay
+
+    /** Fills in [ActionInput.page] from [pages], by the ids of the rows, only where a letter and a folder ask for the same thing: it reads files. */
+    fun paged(all: List<ActionInput>, pages: Map<String, () -> ActionPage>): List<ActionInput> {
+        val had = all.filter { it.id in pages }; val both = had.filter { it.kind == ActionKind.LETTER_STEP }.map(::asks).toSet() intersect had.filter { it.kind != ActionKind.LETTER_STEP }.map(::asks).toSet()
+        return all.map { i -> pages[i.id]?.takeIf { asks(i) in both }?.let { i.copy(page = it()) } ?: i }
+    }
+
     /**
      * One row for a letter that was scanned in a chat and then put into a folder, where it was read again: the folder's, when both say the
-     * same words for the same day. A letter that is kept in a folder from its card is told by [ActionInput.folderId].
+     * same words for the same day and stand on one [ActionPage]. Two letters can ask for the same thing on one day, and Done must not end both.
+     * A letter that is kept in a folder from its card is told by [ActionInput.folderId].
      */
     private fun paired(inputs: List<ActionInput>): List<ActionInput> {
-        fun key(i: ActionInput) = i.title.trim().lowercase() to i.dueDay
-        val letters = inputs.filter { !it.excluded && it.kind == ActionKind.LETTER_STEP && it.folderId.isEmpty() && it.dueDay != null }.groupByTo(HashMap(), ::key)
+        val letters = inputs.filterTo(ArrayList()) { !it.excluded && it.kind == ActionKind.LETTER_STEP && it.folderId.isEmpty() && it.dueDay != null && it.page != null }
         val gone = HashSet<String>()
         val out = inputs.map { i ->
             if (i.excluded || i.kind != ActionKind.FOLDER_STEP && i.kind != ActionKind.FOLDER_REPLY) return@map i
-            val letter = letters[key(i)]?.removeFirstOrNull() ?: return@map i
+            val letter = letters.firstOrNull { asks(it) == asks(i) && i.page?.same(it.page!!) == true } ?: return@map i
+            letters -= letter
             gone += letter.id
             i.copy(twin = letter.target as? ActionTarget.LetterStep)
         }
