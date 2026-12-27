@@ -232,7 +232,8 @@ import UIKit
         let clock = ContinuousClock(), first = clock.measure(draw), began = clock.now
         _ = await asks(a, b); let known = clock.now - began, later = (0..<20).map { _ in clock.measure(draw) }.sorted()[10]
         print("CARD with 500 bills: first drawing \(first), known after \(known), later drawings \(later)")
-        #expect(later < .milliseconds(5))
+        // Against the search on the same machine: a drawing that looks through all bills again takes about as long as `known`.
+        #expect(later < .milliseconds(5) + known / 50, "\(later) after \(known)")
     }
 
     // MARK: The word hangs on the file
