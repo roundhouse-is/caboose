@@ -245,6 +245,20 @@ jobs:
       - name: Xcode version
         id: xcode
         run: echo "version=$(xcodebuild -version | tr -s ' \n' '--')" >> "$GITHUB_OUTPUT"
+      # The keys of the caches below come from the object ids that git keeps of the inputs, and not from a walk of the
+      # disk: hashFiles over ios/** took longer than its 120 seconds once ios/build was full. A tree has the id of what
+      # is in it, so the keys name the same inputs as before. XcodeGen writes Caboose.xcodeproj from ios/project.yml
+      # and SwiftPM writes Package.resolved, so both follow from files in git.
+      - name: Keys of the caches
+        id: keys
+        run: |
+          set -euo pipefail
+          treesum() { git rev-parse "$@" | shasum -a 256 | cut -c1-64; }
+          line=$(treesum HEAD:line HEAD:Makefile)
+          swiftpm=$(treesum HEAD:ios/Hearing/Package.swift HEAD:ios/project.yml)
+          derived=$(treesum HEAD:ios HEAD:line HEAD:android/app/src/test/resources \
+            HEAD:android/app/src/main/res/font HEAD:WHATS-NEW.md HEAD:Makefile)
+          printf '%s=%s\n' line "$line" swiftpm "$swiftpm" derived "$derived" >> "$GITHUB_OUTPUT"
       # The line to a computer, built. It took 9 to 16 minutes of each run and seldom changes. The key holds every file
       # of line/, among them the version of Rust, the flags in the Makefile and the Xcode, and it has no restore-keys:
       # a library of other sources is never taken. The job `line` keeps nothing and builds from the start.
@@ -253,7 +267,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ios/build/libComputerLineFFI-*.a
-          key: line-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('line/**', 'Makefile') }}
+          key: line-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ steps.keys.outputs.line }}
       # The line is written in Rust. rustup takes the version from line/rust-toolchain.toml. The machines of
       # GitHub have it. One that has none gets this version, and a file with another sum ends the job here.
       - name: Rust
@@ -275,7 +289,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ios/build/SourcePackages
-          key: swiftpm-${{ runner.os }}-${{ hashFiles('ios/Hearing/Package.swift', 'ios/**/Package.resolved') }}
+          key: swiftpm-${{ runner.os }}-${{ steps.keys.outputs.swiftpm }}
           # Only the downloaded packages may come from an older key. They are checked by sum, so they cannot hide a break.
           restore-keys: swiftpm-${{ runner.os }}-
       - name: Build the line
@@ -294,7 +308,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ios/build/Build
-          key: derived-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/**', '!ios/build/**', 'android/app/src/test/resources/**', 'android/app/src/main/res/font/**', 'line/**', 'WHATS-NEW.md', 'Makefile') }}
+          key: derived-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ steps.keys.outputs.derived }}
       - name: Build the app and its tests
         env:
           IOS_TEST_FLAGS: -destination-timeout 300 -enableCodeCoverage NO COMPILER_INDEX_STORE_ENABLE=NO
