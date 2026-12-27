@@ -365,12 +365,12 @@ nonisolated enum BillRead {
                 let below = each[i].isEmpty && i + 1 < lines.count && each[i + 1].count == 1 && lines[i + 1].count(where: \.isLetter) <= 4, lineAt = below ? i + 1 : i, next = below ? lines[lineAt] : ""
                 if let c = BillSums.sums(after, behind: behind).last ?? (below ? each[lineAt].first : each[i].last ?? (coins.hit(after) ? BillCheck.one(after) : nil)), c > 0, !paper.net(c), !paper.tax(lineAt) { hits.append((c, lineAt, after, next)) }
             }
-            if let (c, lineAt, after, next) = hits.last {
+            if let (c, lineAt, after, next) = paper.plan ? hits.first : hits.last {
                 let l = lines[lineAt]
                 let all = each.flatMap(\.self), first = all.firstIndex(of: c) ?? 0
                 var sum = 0, adds = all.count { $0 == c } > 1
                 for (n, a) in all[..<first].reversed().enumerated() { sum += a; if n > 0, sum == c { adds = true } }
-                if each[lineAt].count > 1 { adds = false }
+                if each[lineAt].count > 1 || paper.plan { adds = false }
                 let coins = BillCoin.at(c, l, next.isEmpty || lineAt == 0 ? "" : lines[lineAt - 1], lines.joined(separator: "\n"))
                 return (lineAt, rank, c, adds, coins, coins.count == 1 ? coins[0] : "", BillSums.taxed.hit(l) ? each[lineAt].max() : nil)
             }

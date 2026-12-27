@@ -16,6 +16,10 @@ nonisolated struct BillSums {
     private var taxes: Set<Int> = [], gross: Set<Int> = []
     /// Each sum at the words of a total, of the first rank on the paper.
     private var printed: Set<Int> = []
+    /// True when the paper asks for the next rate of a plan and not for its whole sum. What it names as due goes first, an offer to pay in rates
+    /// asks for nothing, and a total that is made of the rate, such as one with a fee, is what is to pay.
+    private(set) var plan = false
+    private var rates: Set<String> = []
 
     init(_ lines: [String], behind: Bool = false) {
         let each = lines.map { Self.sums($0, behind: behind) }
@@ -27,6 +31,17 @@ nonisolated struct BillSums {
         func last(_ i: Int) -> Sum { let v = each[i].last!; return Sum(at: i, value: abs(v), signed: off.contains(i) ? -abs(v) : v) }
         all = lines.indices.flatMap { i in off.contains(i) ? [last(i)] : each[i].map { Sum(at: i, value: abs($0), signed: $0) } }
         ends = lines.indices.filter { !each[$0].isEmpty }.map(last)
+        let monthly = lines.indices.filter { i in
+            !each[i].isEmpty && !off.contains(i) && value(i) > 0 && Self.rate.hit(words[i]) && ![Self.notTotal, Self.earlier, Self.later, Self.offered].contains { $0.hit(words[i]) }
+                && !(i > 0 && each[i - 1].isEmpty && Self.offered.hit(lines[i - 1]))
+        }
+        let others = monthly.isEmpty ? [] : lines.indices.filter { !monthly.contains($0) && !each[$0].isEmpty && value($0) > 0 && common(words[$0]) != nil }
+        if let most = monthly.map(value).max(), let whole = others.map(value).max() {
+            plan = !others.contains { common(words[$0]) == 0 } && !lines.contains(where: Self.reminds.hit) && whole >= 2 * most
+                && !others.contains { o in runs(value(o)).contains { r in r.contains { monthly.contains($0.at) } } }
+        }
+        func texts(_ l: [Int]) -> Set<String> { Set(l.flatMap { words[$0] == lines[$0] ? [lines[$0]] : [words[$0], lines[$0 - 1]] }) }
+        if plan || others.isEmpty { rates = texts(monthly) }
         let said = lines.indices.map { each[$0].isEmpty ? nil : rank(words[$0]) }
         gross = Set(lines.indices.filter { said[$0] != nil }.map(of))
         let part = all.filter { t in !off.contains(t.at) && t.value > 0 && Self.taxed.hit(words[t.at]) && gross.contains { t.value * 100 <= $0 * Self.mostTax } }.map(\.value)
@@ -80,7 +95,8 @@ nonisolated struct BillSums {
     }
 
     /// 0 for words that name what is to pay, 1 and 2 for a total, 3 for a rest of which nothing was taken off, or nil for a line that names no total.
-    func rank(_ line: String) -> Int? {
+    func rank(_ line: String) -> Int? { rates.contains(line) ? plan ? 0 : 2 : common(line) }
+    private func common(_ line: String) -> Int? {
         if Self.notTotal.hit(line) || Self.earlier.hit(line) || Self.later.hit(line) || Self.isOff(line) { return nil }
         if Self.rest.hit(line) { return Self.after.hit(line) ? nil : off.isEmpty ? 3 : 0 }
         return Self.names.firstIndex { $0.hit(line) }
@@ -123,7 +139,7 @@ nonisolated struct BillSums {
             || zip(after, after.dropFirst()).contains { given, back in back.value > 0 && given.value - back.value == sum && Self.change.hit(words[back.at]) }
     }
     /// The paper names a sum as the one that is to pay, and not only as a total.
-    var asks: Bool { best == 0 }
+    var asks: Bool { best == 0 && !plan }
 
     /// Sums right after each other that give `sum`, before it first stands there or on its own line.
     private func runs(_ sum: Int) -> [ArraySlice<Sum>] {
@@ -172,7 +188,7 @@ nonisolated struct BillSums {
     }
 
     /// Where the words of a line with this rank stand.
-    static func place(_ rank: Int, _ line: String) -> NSRange? { (rest.hit(line) ? rest : names[min(rank, 2)]).places(line).first }
+    static func place(_ rank: Int, _ line: String) -> NSRange? { (rest.hit(line) ? rest : names[min(rank, 2)]).places(line).first ?? rate.places(line).first }
 
     // MARK: Words
 
@@ -183,6 +199,10 @@ nonisolated struct BillSums {
         word(#"\brechnungsbetrag|\bgesamtbetrag|\bgesamtsumme|\bendbetrag|\bendsumme|\bbruttobetrag|\brechnungssumme|\b(invoice|grand) total\b|\btotal amount\b"#),
         word(#"\bsumme\b|\bgesamt\b|\btotal\b|\bbetrag\b|\bamount\b"#)
     ]
+    /// One rate of a plan.
+    private static let rate = word(#"\bmonatliche[rn]? rate\b|\bmonthly instal{1,2}ment\b|\bmensualit[eéÉ]\b"#)
+    /// A rate that the person can choose, or one of a later time.
+    private static let offered = word(#"\bab\b|m[öÖ]glich|\boption|\boder\b|\bor\b|wunsch|wahlweise|alternativ|verf[üÜ]gbar|\bavailable\b|\bpossible|\bfrom\b|\bif\b|\bou\b|\bd[èÈ]s\b|[aàÀ] partir|\bau choix\b|\bneue[rn]?\b|\bnew\b|\bnouvelle"#)
     private static let rest = word(#"\brestbetrag|\brestsumme|\brestzahlung|^rest\b|\bremaining (amount|balance)\b"#)
     private static let reminds = word(#"\bnot (yet )?(been )?paid\b|\bnoch nicht\b|\bpas encore\b|mahnung|erinnerung|\breminder\b|\boverdue\b|\bunpaid\b|\brappel\b|\brelance\b|\bimpay|\bherinnering|\baanmaning|\bp[aåÅ]minnelse"#)
     private static let form = word(#"_{2,}|\.{4,}|[☐□]|\btick\b|ankreuz|\bcocher\b| / .* / "#)

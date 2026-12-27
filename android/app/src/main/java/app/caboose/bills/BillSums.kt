@@ -35,11 +35,22 @@ internal class BillSums(private val lines: List<String>, private val each: List<
     }
 
     /** 0 for words that name what is to pay, 1 and 2 for a total, 3 for a rest of which nothing was taken off, or null for a line that names no total. */
-    fun rank(line: String): Int? = when {
+    fun rank(line: String): Int? = if (line in rates) (if (plan) 0 else 2) else common(line)
+    private fun common(line: String): Int? = when {
         NOT_TOTAL.containsMatchIn(line) || BEFORE.containsMatchIn(line) || LATER.containsMatchIn(line) || isOff(line) -> null
         REST.containsMatchIn(line) -> if (AFTER.containsMatchIn(line)) null else if (off.isNotEmpty()) 0 else 3
         else -> TOTALS.indexOfFirst { it.containsMatchIn(line) }.takeIf { it >= 0 }
     }
+    private val monthly = lines.indices.filter { i -> each[i].isNotEmpty() && i !in off && last(i).value > 0 && RATE.containsMatchIn(words[i]) &&
+        listOf(NOT_TOTAL, BEFORE, LATER, OFFERED).none { it.containsMatchIn(words[i]) } && !(i > 0 && each[i - 1].isEmpty() && OFFERED.containsMatchIn(lines[i - 1])) }
+    private val others = if (monthly.isEmpty()) emptyList() else lines.indices.filter { it !in monthly && each[it].isNotEmpty() && last(it).value > 0 && common(words[it]) != null }
+    /**
+     * True when the paper asks for the next rate of a plan and not for its whole sum. What it names as due goes first, an offer to pay in rates
+     * asks for nothing, and a total that is made of the rate, such as one with a fee, is what is to pay.
+     */
+    val plan: Boolean = monthly.isNotEmpty() && others.isNotEmpty() && others.none { common(words[it]) == 0 } && lines.none { REMINDS.containsMatchIn(it) } &&
+        others.maxOf { last(it).value } >= 2 * monthly.maxOf { last(it).value } && others.none { o -> runs(last(o).value).any { r -> r.any { it.at in monthly } } }
+    private val rates: Set<String> = if (plan || others.isEmpty()) monthly.flatMap { i -> if (words[i] == lines[i]) listOf(lines[i]) else listOf(words[i], lines[i - 1]) }.toSet() else emptySet()
     private val said = lines.indices.map { if (each[it].isEmpty()) null else rank(words[it]) }
     private val gross = lines.indices.filter { said[it] != null }.map(::of).toSet()
     private val taxes = all.filter { t -> t.at !in off && t.value > 0 && TAXED.containsMatchIn(words[t.at]) && gross.any { t.value * 100 <= it * MOST_TAX } }.map { it.value }.let { l -> (l + l.sum()).distinct() }
@@ -98,7 +109,7 @@ internal class BillSums(private val lines: List<String>, private val each: List<
             all.filter { it.at > at }.zipWithNext().any { (given, back) -> back.value > 0 && given.value - back.value == sum && CHANGE.containsMatchIn(words[back.at]) }
     }
     /** The paper names a sum as the one that is to pay, and not only as a total. */
-    val asks: Boolean get() = best == 0
+    val asks: Boolean get() = best == 0 && !plan
 
     /** Sums right after each other that give [sum], before it first stands there or on its own line. */
     private fun runs(sum: Long): List<List<Sum>> = listOf(all, ends).flatMap { l ->
@@ -146,6 +157,10 @@ internal class BillSums(private val lines: List<String>, private val each: List<
             r("\\brechnungsbetrag|\\bgesamtbetrag|\\bgesamtsumme|\\bendbetrag|\\bendsumme|\\bbruttobetrag|\\brechnungssumme|\\b(invoice|grand) total\\b|\\btotal amount\\b"),
             r("\\bsumme\\b|\\bgesamt\\b|\\btotal\\b|\\bbetrag\\b|\\bamount\\b"),
         )
+        /** One rate of a plan. */
+        val RATE = r("\\bmonatliche[rn]? rate\\b|\\bmonthly instal{1,2}ment\\b|\\bmensualit[eéÉ]\\b")
+        /** A rate that the person can choose, or one of a later time. */
+        val OFFERED = r("\\bab\\b|m[öÖ]glich|\\boption|\\boder\\b|\\bor\\b|wunsch|wahlweise|alternativ|verf[üÜ]gbar|\\bavailable\\b|\\bpossible|\\bfrom\\b|\\bif\\b|\\bou\\b|\\bd[èÈ]s\\b|[aàÀ] partir|\\bau choix\\b|\\bneue[rn]?\\b|\\bnew\\b|\\bnouvelle")
         val REST = r("\\brestbetrag|\\brestsumme|\\brestzahlung|^rest\\b|\\bremaining (amount|balance)\\b")
         /** What is left when this bill is paid. */
         val AFTER = r("\\bnach (dieser|der|zahlung)\\b|\\bafter (this|payment)|\\bapr[eèÈ]s\\b")

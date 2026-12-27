@@ -257,11 +257,11 @@ object BillRead {
                 if (rank < best) { best = rank; hits.clear() }
                 if (rank == best) hits += at to m
             }
-            val (at, m) = hits.lastOrNull() ?: return@run null
+            val (at, m) = (if (paper.plan) hits.firstOrNull() else hits.lastOrNull()) ?: return@run null
             val label = if (paper.rank(lines[at]) == null && at > 0) lines[at - 1] else ""
             val one = hits.distinctBy { it.second.value }.size == 1
             val again = named.any { it.first != at && it.second.value == m.value }
-            Total(at, best, m, if (one && sums[at].size == 1 && (again || adds(sums.take(hits.first().first).mapNotNull { it.lastOrNull()?.value }, m.value))) Mark.adds else Mark.compare, BillCoin.at(m, lines[at], label, raw),
+            Total(at, best, m, if (one && !paper.plan && sums[at].size == 1 && (again || adds(sums.take(hits.first().first).mapNotNull { it.lastOrNull()?.value }, m.value))) Mark.adds else Mark.compare, BillCoin.at(m, lines[at], label, raw),
                 gross = if (TAXED.containsMatchIn(lines[at])) sums[at].maxByOrNull { it.value } else null)
         }
 
