@@ -250,7 +250,9 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
     @Test func addingByItselfLeavesOtherPeopleAloneWithoutAnOK() async throws {
         let rich = try ics("One day of a series gets a text of its own")
         web.set(web.path, rich)
-        let a = #"{"title":"Choir","start":"2027-01-11T19:00","location":"Town hall"}"#
+        // The hour of that evening on this machine: a time in a call is one of the phone.
+        let hour = Date.ISO8601FormatStyle(timeZone: .current).year().month().day().time(includingFractionalSeconds: false).format(ms("2027-01-11T19:00"))
+        let a = #"{"title":"Choir","start":"\#(hour)","location":"Town hall"}"#
         func perform(_ answer: Approval.Answer, auto: Bool = false) async throws -> (asked: [String], steps: [Step]) {
             var asked: [String] = [], steps: [Step] = []
             let tool = try #require(Tools.all.first { $0.name == EventPlan.name })
