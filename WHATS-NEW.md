@@ -1,5 +1,19 @@
 # What's new
 
+## 0.22.0 (27 December 2026)
+
+### New
+
+- A long research goes on after the phone closed the app. After a stop, Go on sends no mail twice.
+- Pictures from a connected service show in the chat.
+- Undo for what you take out of About me, or a run or reminder you delete.
+
+### Fixed
+
+- In a trip, a boarding pass can make the flight card on its own: gate, seat and the code.
+- A mail that moves a day you corrected asks you first.
+- A fact from a photo, file, mail or page is kept only after your OK on a card.
+
 ## 0.21.1 (27 December 2026)
 
 ### New
