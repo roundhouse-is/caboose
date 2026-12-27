@@ -234,6 +234,10 @@ extension ParcelDesk {
     /// look, which counts only when all its mails were read. So one that needs a sign-in or cannot be reached was not looked at, and one that is new
     /// here is looked at as far back as a parcel is kept.
     func look(services: [ParcelService] = ParcelServices.all) async {
+        #if DEBUG
+        // A test put the mailboxes there. A look would go to the real server of the provider and change the state that the test is about.
+        if boxes == nil, Debug.staged { return }
+        #endif
         guard !looking, boxes != nil || app.ready && app.shop.hasMailbox else { return }
         looking = true
         defer { looking = false }
