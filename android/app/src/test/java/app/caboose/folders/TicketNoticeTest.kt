@@ -113,14 +113,14 @@ class TicketNoticeTest {
         run("12:44"); assertEquals(listOf("On board", "Directions"), buttons())
     }
 
-    /** The train still runs, so its notice stays. When the person says that the ticket stands, it is there again. */
-    @Test fun aTicketThatAMailCancelsKeepsDirections() = runBlocking {
+    /** A train without a ticket is nothing to leave for. When the person says that the ticket stands, its notice comes. */
+    @Test fun aTicketThatAMailCancelsHasNoTimeToGo() = runBlocking {
         val (f, file) = trip(); assertEquals(1, TravelCodeStore.scan(ctx, file).size); val paper = dao.mailsOnce(f).single().id
         val mail = dao.insertMail(FolderMail(folderId = f, account = "1", box = "all", uid = 3, sender = "tickets@nordbahn.example", subject = "Cancelled", at = ms + 1000, text = "Your ticket is cancelled.", fits = "yes", place = FolderMail.IN, readAt = ms, filesAt = ms, termsAt = ms, hintAt = ms))
         fun term(from: Long, topic: String, words: String, effect: String = TermFact.BASE) = FolderEntry(folderId = f, kind = TermFact.KIND, label = topic, words = topic, value = words, quote = words, source = FolderEntry.MAIL, sourceId = from, at = ms + 2000,
             plan = TermFact(agreement_kind = "train", agreement_id = "700100200300", parties = "Nordbahn", topic = topic, effect = effect, label = topic, summary = words, quote = words).text())
         dao.insertEntries(listOf(term(paper, "plan_tier", "Saver"), term(mail, "agreement", "Your ticket is cancelled.", TermFact.CANCELS)))
-        run("12:44"); assertEquals(listOf("On board", "Directions"), buttons())
+        run("12:44"); assertTrue("it is time to go to a cancelled train", nm.activeNotifications.none { it.tag == AheadWatch.TAG && it.id == AheadWatch.GO })
         dao.setTold(f, FolderTold.write(FolderTold(cancels = listOf(CancelTold(mail, paper, "train:700100200300", not = true)))))
         run("12:46"); assertEquals(listOf("On board", "Show ticket"), buttons())
     }

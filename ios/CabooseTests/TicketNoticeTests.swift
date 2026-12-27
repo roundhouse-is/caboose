@@ -123,8 +123,8 @@ import UserNotifications
         #expect(FolderPage.OpenPass(ticket: "1:0:0").id != FolderPage.OpenPass(ticket: "1:0:0").id)
     }
 
-    /// The train still runs, so its notice stays. When the person says that the ticket stands, it is there again.
-    @Test func aTicketThatAMailCancelsKeepsDirections() async throws {
+    /// A train without a ticket is nothing to leave for. When the person says that the ticket stands, its notice comes.
+    @Test func aTicketThatAMailCancelsHasNoTimeToGo() async throws {
         let (f, file) = try trip(train()), paper = f.mails[0]
         #expect(await scan(file) == 1)
         var m = FolderMail(id: f.numbered(), box: 1, uid: 3, sender: "tickets@nordbahn.example", subject: "Cancelled", at: paper.at.addingTimeInterval(1), text: "Your ticket is cancelled.")
@@ -138,7 +138,8 @@ import UserNotifications
         f.entries += [term(paper.id, "plan_tier", "Saver"), term(m.id, "agreement", "Your ticket is cancelled.", TermFact.cancels)]
         try store.context.save()
         await goes(to: "08:00")
-        #expect(await goes(to: "12:44").last.map { actions($0).map(\.title) } == ["On board", "Directions"])
+        let rang = await goes(to: "12:45") + kept.posted
+        #expect(!rang.contains { actions($0).contains { $0.title == "On board" } }, "it is time to go to a cancelled train")
         f.told.cancels = [CancelTold(mail: m.id, ticket: paper.id, order: "train:700100200300", not: true)]
         try store.context.save()
         await goes(to: "12:46")
