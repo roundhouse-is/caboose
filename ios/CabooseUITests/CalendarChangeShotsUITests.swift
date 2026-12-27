@@ -1,10 +1,23 @@
 import XCTest
 
-/// Events of a mail that are added, then get a place, another time or are taken out, in the calendar of the simulator. It has to be allowed
-/// first: `xcrun simctl privacy booted grant calendar is.roundhouse.caboose`. Light and dark, normal and largest text.
+/// Events of a mail that are added, then get a place, another time or are taken out, in the calendar of the simulator. iOS asks as it asks a
+/// person: first for adding, then for full access. Light and dark, normal and largest text.
 final class CalendarChangeShotsUITests: ScreenTest {
-    /// Each size has a month of its own, since the calendar stays between the tests.
-    private func new(_ month: String) -> String { #"{"events":[{"title":"Swimming","start":"2027-03-09T16:00"},{"title":"Dentist, Dr. Müller","start":"2027-03-11T09:00","end":"2027-03-11T09:45","location":"Hafenstraße 3, Kornmark"},{"title":"Coffee with Priya","start":"2027-03-12T15:00","end":"2027-03-12T16:00","location":"Café Birke"}]}"#.replacing("2027-03", with: "2027-\(month)") }
+    /// The year after this one, since a day that is over is not offered.
+    private let year = Calendar(identifier: .gregorian).component(.year, from: .now) + 1
+    private func new(_ month: String) -> String { #"{"events":[{"title":"Swimming","start":"2027-03-09T16:00"},{"title":"Dentist, Dr. Müller","start":"2027-03-11T09:00","end":"2027-03-11T09:45","location":"Hafenstraße 3, Kornmark"},{"title":"Coffee with Priya","start":"2027-03-12T15:00","end":"2027-03-12T16:00","location":"Café Birke"}]}"#.replacing("2027-03", with: month) }
+
+    /// The calendar and what iOS allows both stay between runs, and an event that is there already is not added again.
+    private func freshCalendar(_ month: String) {
+        app.resetAuthorizationStatus(for: .calendar)
+        let empty = XCTDarwinNotificationExpectation(notificationName: "is.roundhouse.caboose.debug.calendar.empty")
+        app.launchEnvironment["CABOOSE_EMPTY_CALENDAR"] = month
+        app.launch()
+        allow("Allow Full Access")
+        XCTAssertEqual(XCTWaiter.wait(for: [empty], timeout: patience), .completed, "the calendar was not emptied")
+        app.launchEnvironment["CABOOSE_EMPTY_CALENDAR"] = nil
+        app.resetAuthorizationStatus(for: .calendar)
+    }
 
     private func run(_ size: String) {
         func shot(_ name: String) {
@@ -21,22 +34,25 @@ final class CalendarChangeShotsUITests: ScreenTest {
             for n in 1...3 { app.swipeDown(velocity: .slow); shot("\(name)-up\(n)") }
             for _ in 1...3 { app.swipeUp() }
         }
-        let month = size == "largest" ? "05" : "03"
+        let month = "\(year)-\(size == "largest" ? "05" : "03")"
         XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchArguments += textSize(size)
+        freshCalendar(month)
         server.add(.call("calendar_add", new(month)), .words("All three are in your calendar. The mail gives no place for Swimming."))
         open(); say("Add the three appointments to my calendar")
         seen("Add 3 events to your calendar?")
         shot("1-add")
         higher("1-add")
         tap("Allow once")
+        allow("Allow")
         seen("All three are in your calendar.")
         shot("2-added")
         let ids = server.chats[1].body.matches(of: /\{id: ([a-z0-9-]+)\}/).map { String($0.1) }
         XCTAssertEqual(ids.count, 3)
-        server.add(.call("calendar_change", #"{"changes":[{"id":"\#(ids[0])","location":"Sports hall, Straße am See 4","end":"2027-\#(month)-09T17:30"},{"id":"\#(ids[1])","start":"2027-\#(month)-11T10:00"},{"id":"\#(ids[2])","remove":true}]}"#), .words("Swimming has its place, the dentist is an hour later and the coffee is out."))
+        server.add(.call("calendar_change", #"{"changes":[{"id":"\#(ids[0])","location":"Sports hall, Straße am See 4","end":"\#(month)-09T17:30"},{"id":"\#(ids[1])","start":"\#(month)-11T10:00"},{"id":"\#(ids[2])","remove":true}]}"#), .words("Swimming has its place, the dentist is an hour later and the coffee is out."))
         say("Swimming is in the sports hall until half past five, the dentist is an hour later, and coffee is off")
+        allow("Allow Full Access")
         seen("and take \"Coffee with Priya\" out?")
         shot("3-change")
         higher("3-change")

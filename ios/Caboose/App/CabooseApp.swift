@@ -620,6 +620,9 @@ struct CabooseApp: App {
         router.takeWishes()
         #if DEBUG
         DebugLook.hear(app)
+        #if targetEnvironment(simulator)
+        DebugCalendar.empty()
+        #endif
         Debug.runClock(app.folders)
         Debug.seed(app, router: router)
         if Debug.connSeed != nil {

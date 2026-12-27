@@ -199,6 +199,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 
 | Variable | Effect |
 |---|---|
+| `CABOOSE_EMPTY_CALENDAR` | With a month such as `2027-03`, takes every event of that month out of the calendar, after iOS asked for full access, and posts the Darwin notice `is.roundhouse.caboose.debug.calendar.empty`. Only in a simulator: its calendar outlives the app, and a UI test must not meet the events of an earlier run |
 | `CABOOSE_SEED_CALENDARS`, `CABOOSE_SEED_THEME` | With `demo`, seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result shows an event from CalDAV; with `ask` the account has no calendars yet and asks whether its login may go to another host, with `ask-stored` it asks that about its stored calendars; with `multi`, adds a second Fastmail account sharing the `Work` calendar name and a Gmail account with a read-only `Shared` calendar; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 
 ### Chats and shell
