@@ -87,6 +87,14 @@ extension PageReadingHost {
     nonisolated static let articleQuestion = "Are these words the main content of the page at this address under this title? Answer yes for the main content of a home page, opening hours, a price list, a product page, a forecast or an article when it has real content. Answer no when the text is mostly a sign-up or newsletter form, a cookie notice, a dialog, a menu, an error page or unrelated to this address, even when some words of the main content are there too. A short main content counts as yes."
     nonisolated static let articleAt = 0.5
     nonisolated static let articleChars = 4_000
+    /// So much running text is an article's length. It goes to the model with a note when the check says no: the check can be wrong, and the
+    /// model sees the question.
+    nonisolated static let articleLength = 1_000
+    /// A page with a form and less running text than this holds only the form.
+    nonisolated static let formLength = 400
+    /// Said with words that the check did not take for the main part.
+    nonisolated static let doubt = "Note: a check did not take these words for the main part of this page. They may be a notice, a sign-in or another page. Use them only as far as they fit what was asked, and say so when the page itself is not here."
+    nonisolated static let doubtSpoken = "This may not be the main part of the page."
 
     static var host: PageReadingHost?
 
@@ -256,20 +264,30 @@ extension PageReadingHost {
         var rejected = false
         var signInSeen = false, formSeen = false, judgeCalls = 0
         var wordsSeen = false, browserDidNotRun = false
+        // Long running text that the check said no to.
+        var held: Web.Page?, heldLength = articleLength - 1
         func note(_ p: Web.Page) {
             if p.signIn { signInSeen = true }
-            if p.form { formSeen = true }
+            if p.form, RunningText.of(p.text) < formLength { formSeen = true }
         }
         func unread() -> PageUnread {
             let why = refusal?.status == 401 ? PageUnread.signIn : refusal != nil ? PageUnread.refused : signInSeen ? PageUnread.signIn : formSeen && !(rejected && browserDidNotRun) ? PageUnread.form : browserDidNotRun ? PageUnread.noBrowser : rejected ? PageUnread.notArticle : PageUnread.nothing
             return PageUnread(url: url, why: why)
+        }
+        func end() throws -> Web.Page {
+            guard let held else { throw unread() }
+            return held
         }
         func judged(_ p: Web.Page) async -> Bool {
             guard judge else { return true }
             guard judgeCalls < 2 else { return false }
             judgeCalls += 1
             let ok = await host.article(url, p.title, p.text)
-            if !ok { rejected = true }
+            if !ok {
+                rejected = true
+                let length = RunningText.of(p.text)
+                if length > heldLength { held = p; held?.doubt = true; heldLength = length }
+            }
             return ok
         }
         func spent() -> Bool { judge && judgeCalls >= 2 }
@@ -300,7 +318,7 @@ extension PageReadingHost {
                     if await judged(drawn) { return drawn }
                 } else if drawn.signIn || drawn.form {
                     wordsSeen = true
-                    throw unread()
+                    return try end()
                 } else if emptyPage == nil { emptyPage = drawn }
             case .nothing: break
             case .didNotRun: browserDidNotRun = true
@@ -310,13 +328,13 @@ extension PageReadingHost {
         if refusal == nil, formSeen, !signInSeen, !wordsSeen, emptyPage != nil { throw unread() }
         if !host.isPublic(url) {
             if let refusal { throw refusal }
-            if rejected { throw unread() }
+            if rejected { return try end() }
             if browserDidNotRun { throw unread() }
             return emptyPage ?? Web.Page(url: url, text: "")
         }
-        if wordsSeen { throw unread() }
+        if wordsSeen { return try end() }
         if refusal == nil && browserDidNotRun { throw unread() }
-        if spent() { throw unread() }
+        if spent() { return try end() }
         if let clean = withoutQuery(url) {
             do {
                 let p = try await host.phone(clean)
@@ -324,7 +342,7 @@ extension PageReadingHost {
                 if Web.hasWords(p.text) || p.cut, await judged(p) { return p }
             } catch is CancellationError { throw CancellationError() }
             catch { }
-            throw unread()
+            return try end()
         }
         let s = host.settings, now = host.now
         var rests = s.searchRests.filter { $0.value.until > now }
@@ -333,7 +351,7 @@ extension PageReadingHost {
             if let text = await host.kagiRead(url), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let p = Web.Page(url: url, title: titleOf(text, url), text: text.trimmingCharacters(in: .whitespacesAndNewlines), readBy: KagiExtract.label)
                 if await judged(p) { return p }
-                if spent() { throw unread() }
+                if spent() { return try end() }
             }
         }
         for kind in readers() {
@@ -347,7 +365,7 @@ extension PageReadingHost {
                 host.saveRests(rests, last)
                 let p = Web.Page(url: url, title: titleOf(text, url), text: text.trimmingCharacters(in: .whitespacesAndNewlines), readBy: kind.label)
                 if await judged(p) { return p }
-                if spent() { throw unread() }
+                if spent() { return try end() }
             } catch is CancellationError { throw CancellationError()
             } catch let e as PageUnread { throw e
             } catch {
@@ -357,7 +375,7 @@ extension PageReadingHost {
                 host.saveRests(rests, last)
             }
         }
-        throw unread()
+        return try end()
     }
 
     // MARK: Pictures
@@ -538,7 +556,7 @@ nonisolated struct PageUnread: Error, Told {
     func browser(_ url: String) async throws -> BrowserOutcome { try await draw(url) }
     func article(_ url: String, _ title: String, _ text: String) async -> Bool {
         guard let app else { return true }
-        let state = JSON.object([.init("url", .string(url)), .init("title", .string(title)), .init("text", .string(String(text.prefix(PageReading.articleChars))))])
+        let state = JSON.object([.init("url", .string(url)), .init("title", .string(title)), .init("text", .string(RunningText.best(text, PageReading.articleChars)))])
         let said = await app.decide([Question(name: "article", words: PageReading.articleQuestion)], state, seconds: 1.5)
         return PageReading.article(said)
     }

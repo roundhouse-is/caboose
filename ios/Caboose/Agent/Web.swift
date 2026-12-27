@@ -184,7 +184,10 @@ nonisolated enum Web {
     }
     /// `cut` is set when the page went on after what was read.
     /// `why` says why a page drawn by its scripts gave no words, for a debug build.
-    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "", signIn = false, form = false, via: [String] = [] }
+    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "", signIn = false, form = false, via: [String] = []
+        /// The check of the decision model did not take `text` for the main part of the page.
+        var doubt = false
+    }
 
     /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
     /// without a word in its markup is opened by `DrawnPage`.

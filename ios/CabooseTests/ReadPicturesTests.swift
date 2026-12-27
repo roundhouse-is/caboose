@@ -285,6 +285,32 @@ private final class ReadPicturesHere {}
         }
     }
 
+    private var longArticle: String {
+        (1...12).map { "Paragraph \($0) says that the ferry to the island runs again from Monday and carries forty people and their bikes on each trip." }.joined(separator: "\n\n")
+    }
+
+    @Test func aLongArticleIsNotThrownAwayWhenTheCheckSaysNo() async throws {
+        let url = "https://example.org/ferry"
+        let page = Web.Page(url: url, title: "The new ferry", text: longArticle, form: true)
+        let host = FakeHost(Settings(), phone: "ok", browserOutcome: .didNotRun(why: "the app is in the background"), free: ["parallel": "ok"], page: page)
+        host.judge = { _, _, _ in false }
+        let p = try await PageReading.read(url, host)
+        #expect(p.text == longArticle && p.doubt && host.calls.isEmpty)
+        let shown = await WebPages.show(p, "", "", 6_000)
+        #expect(shown.contains("Paragraph 12") && shown.contains(PageReading.doubt))
+        host.judge = { _, _, _ in true }
+        let sure = try await PageReading.read(url, host), plain = await WebPages.show(sure, "", "", 6_000)
+        #expect(!sure.doubt && !plain.contains(PageReading.doubt))
+    }
+
+    @Test func theArticleOfTheBrowserIsTakenBeforeDoubtedWords() async throws {
+        let url = "https://example.org/ferry"
+        let host = FakeHost(Settings(), phone: "ok", browser: "The ferry runs again.", page: Web.Page(url: url, title: "Notice", text: longArticle))
+        host.judge = { _, _, text in text == "The ferry runs again." }
+        let p = try await PageReading.read(url, host)
+        #expect(p.text == "The ferry runs again." && !p.doubt)
+    }
+
     @Test func aPageThatNeverShowsInTimeCallsNoReader() async throws {
         let url = "https://example.org/drawn"
         let s = Stage([.lateCommit(10_000)])

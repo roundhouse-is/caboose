@@ -88,11 +88,12 @@ enum WebPages {
         let chosenCount = chosen ?? p.pictures.count
         let shownText = p.text.contains("![") ? PagePictures.modelText(p.text, p.pictures, looks, described) : p.text
         let page = Web.Page(url: p.url, title: p.title, text: shownText, links: p.links, cut: p.cut, why: p.why, pictures: p.pictures, readBy: p.readBy)
-        let note: String
+        var note: String
         if p.pictures.isEmpty { note = "" }
         else if vision == .no { note = "\n\n" + PageReading.noVisionLine(chosenCount > 0 ? chosenCount : p.pictures.count) }
         else if p.pictures.count > PagePictures.limit || (chosenCount > 0 && p.pictures.count > chosenCount) { note = "\n\n\(PageReading.morePictures)." }
         else { note = "" }
+        if p.doubt { note += "\n\n" + PageReading.doubt }
         if page.text.isEmpty, !page.cut { return Web.render(page) + whyEmpty(page) + "\n\nThis page has no text of its own." + note }
         let whole = Web.render(page)
         if !page.cut, whole.utf16.count <= room { return whole + note }
