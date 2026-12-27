@@ -54,8 +54,8 @@ build/release: ## Build the release APKs, signed when CABOOSE_SIGNING names the 
 	$(GRADLE) :app:assembleRelease
 
 # Nearly all unit tests are the same for both flavors. The full flavor runs them all. The play flavor compiles them
-# all and runs its own, those in src/testPlay. EVERY=1 runs all of them for play too, as GitHub does each night.
-PLAY_TESTS := $(sort $(subst /,.,$(patsubst android/app/src/testPlay/java/%.kt,%,$(shell find android/app/src/testPlay/java -name '*Test.kt'))))
+# all and runs its own, those in src/testPlay. EVERY=1 runs all of them for play too, as GitHub does each night and for a release.
+PLAY_TESTS := $(sort $(subst /,.,$(patsubst android/app/src/testPlay/java/%.kt,%,$(shell grep -rl --include='*.kt' '@Test' android/app/src/testPlay/java))))
 UNIT_Full := :app:testFullDebugUnitTest
 UNIT_Play = :app:testPlayDebugUnitTest $(if $(EVERY),,$(PLAY_TESTS:%=--tests %))
 LINT_TASKS := :app:lintPlayDebug :app:lintFullDebug
