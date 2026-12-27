@@ -46,6 +46,7 @@ import app.caboose.agent.ImageChange
 import app.caboose.agent.Router
 import app.caboose.agent.SearchKind
 import app.caboose.agent.SearchHub
+import app.caboose.agent.CutStep
 import app.caboose.agent.ToolNames
 import app.caboose.connections.ConnOffers
 import app.caboose.connections.OfferKind
@@ -281,6 +282,20 @@ private fun ToMany(to: List<String>) {
     Box(Modifier.offset(x = (-8).dp)) { TextAction(if (open) "Show fewer" else "Show all addresses") { open = !open } }
 }
 
+/** A step that was cut in the middle, and nobody can tell whether it was done. Only the person can look, so only they can have it done again. */
+@Composable
+fun UnsureStep(step: ToolStep, onAgain: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = if (onAgain != null) 4.dp else 10.dp)) {
+        val what = remember(step.name, step.args) { StepWords.say(step.name, step.args, false, emptyMap(), step.acted) }
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            Text(ToolNames.full(step.name), style = T.bold, color = C.text)
+            if (what.isNotBlank()) Text(what, style = T.small, color = C.text2)
+            Text(CutStep.LINE, style = T.body, color = C.text, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (onAgain != null) Box(Modifier.offset(x = (-8).dp)) { TextAction("Do it again", onClick = onAgain) }
+    }
+}
+
 /** What a decided gate leaves behind: one line, green when it ran, grey when skipped. */
 @Composable
 fun Receipt(step: ToolStep, onAskAgain: (() -> Unit)? = null, onUndo: (() -> Unit)? = null) {
@@ -359,10 +374,10 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
     val total = steps.sumOf { it.ms }
     val quiet = remember(steps, live) { JobTold.quiet(steps.map { it.name to it.status }, live) }
     val failed = steps.withIndex().count { (i, it) -> i !in quiet && it.status == "failed" || it.readPage?.failed == true }
-    val lamp = when { steps.any { it.status == "running" || it.status == "waiting" } -> C.amber; quiet.size == steps.size -> C.text3; failed == steps.size -> C.accent; steps.all { it.status == "denied" } -> C.text3; else -> C.green }
+    val lamp = when { steps.any { it.status == "running" || it.status == "waiting" || it.status == CutStep.UNSURE } -> C.amber; quiet.size == steps.size -> C.text3; failed == steps.size -> C.accent; steps.all { it.status == "denied" } -> C.text3; else -> C.green }
     Column {
         Row(Modifier.heightIn(min = 48.dp).focusRing().clickable { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Lamp(lamp, pulse = lamp == C.amber)
+            Lamp(lamp, pulse = steps.any { it.status == "running" || it.status == "waiting" })
             Text(if (steps.size == 1) stepTitle(steps[0]) ?: ToolNames.full(steps[0].name) else "${steps.size} steps" + if (failed > 0) ", $failed failed" else "", style = T.small, color = C.text2, modifier = Modifier.weight(1f, fill = false))
             Text(listOfNotNull(if (live) null else took(total), if (open) "hide" else "show").joinToString("  "), style = T.small, color = C.text3)
         }
@@ -379,7 +394,7 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                                 val chats = remember(s.result) { PastChats.chats(s) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(read ?: ToolNames.full(s.name), style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text, modifier = Modifier.weight(1f, fill = false))
-                                    Text(when { failedRead != null -> "failed"; s.status == "waiting" -> "needs approval"; s.status == "running" -> "running"; s.status == "denied" -> "skipped"; i in quiet -> "tried"; s.status == "failed" -> "failed"; else -> took(s.ms) ?: "done" }, style = T.small, color = C.text3)
+                                    Text(when { failedRead != null -> "failed"; s.status == "waiting" -> "needs approval"; s.status == "running" -> "running"; s.status == "denied" -> "skipped"; s.status == CutStep.UNSURE -> "not sure"; i in quiet -> "tried"; s.status == "failed" -> "failed"; else -> took(s.ms) ?: "done" }, style = T.small, color = C.text3)
                                 }
                                 // What the model wrote before this call: the model at work, quiet and under the step it led to.
                                 if (s.said.isNotBlank()) Text(remember(s.said, names) { IdWords.plain(s.said, names) }, style = T.small, color = C.text2, maxLines = 4, overflow = TextOverflow.Ellipsis)
@@ -474,7 +489,7 @@ private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /*
                     // The card names its source and opens the step, so the weather alone needs no step line.
                     if (!WeatherTool.alone(steps)) StepsView(steps, chat = rowChat, temporary = rowTemp)
                     val quiet = remember(steps) { JobTold.quiet(steps.map { it.name to it.status }, live = false) }
-                    steps.filterIndexed { i, st -> i !in quiet && st.decision.isNotBlank() && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
+                    steps.filterIndexed { i, st -> i !in quiet && (st.decision.isNotBlank() || st.status == CutStep.UNSURE) && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) }.forEach { st -> if (st.status == CutStep.UNSURE) UnsureStep(st, if (KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null) else Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
                     SetUpCard(steps, onSkills) { vm.setUpFromLink(m, it) }
                     val names = rememberIdNames(m.content, steps)

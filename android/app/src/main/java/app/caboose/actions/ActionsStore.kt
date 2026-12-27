@@ -194,7 +194,7 @@ object ActionsStore {
                 at = r.at,
                 dueDay = zdt.toLocalDate(),
                 dueTime = zdt.toLocalTime().withSecond(0).withNano(0),
-                primaryButton = if (asks) RunReply.LABEL else "",
+                primaryButton = if (asks) RunReply.LABEL else if (r.status == RunHistory.UNSURE) "Look" else "",
                 target = ActionTarget.RunStop(a.id, r.conversationId, asks),
             )
         }

@@ -671,7 +671,7 @@ class RunToldTest {
         assertEquals(CutStep.UNSURE to CutStep.LINE, step.status to step.result)
         assertEquals("Morning reading needs a look", notice(id).title())
         val row = ActionsStore.snapshot(app, db).rows.single { (it.input.target as? ActionTarget.RunStop)?.automationId == id }.input
-        assertEquals("Morning reading needs a look", row.title)
+        assertEquals("Morning reading needs a look" to "Look", row.title to row.primaryButton)
         assertTrue(CutStep.WAITS in SelfHelpApp.report(app, "runs")!!)
         // Do it again is the person's word.
         val done = Agent(app).rerun(step, r.conversationId!!) { if (it is AgentEvent.Gate) Gates.resolve(Gates.openFlow.value.single().id, allow = true) }

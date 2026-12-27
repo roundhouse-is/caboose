@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.StepText
+import app.caboose.agent.CutStep
 import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolStep
 import app.caboose.browser.ReadPageCard
@@ -156,6 +157,7 @@ private fun StepStop(s: ToolStep, picked: Boolean, chatId: String?, temporary: B
         s.status == "failed" -> C.accent to "failed"
         s.status == "denied" -> C.text3 to "declined"
         s.status == "waiting" -> C.amber to "needs your OK"
+        s.status == CutStep.UNSURE -> C.amber to "may have been done already"
         else -> C.amber to "running"
     }
     TrackStop(color, pulse = s.status == "running" || s.status == "waiting") {
