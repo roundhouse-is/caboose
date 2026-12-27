@@ -229,8 +229,9 @@ extension ChatModel: Hashable {
         /// The name of the health folder that `f` is, or that the chat of a card is on, while the lock is on.
         func health(_ f: Folder?) -> String { a.lock.isEnabled && f?.isHealth == true ? f?.shown ?? "" : "" }
         func health(_ e: Entry) -> String { a.lock.isEnabled ? a.lock.healthFolder(for: e.chat?.id, store: a.store, links: a.links)?.shown ?? "" : "" }
+        let quiet = a.folders.work.quietBills()
         let bills: [MorningBell.SourceItem] = BillBook(store: a.store).all.compactMap { e, b in
-            guard let at = b.reminder, at > now else { return nil }
+            guard let at = b.reminder, at > now, !quiet.contains(e.id) else { return nil }
             let overdue = b.due.value.flatMap { FolderCheck.date($0) }.map { $0 <= Day(at, .current) } ?? false
             let label = b.payee.value.map { "Pay \($0)" } ?? "Bill due"
             return MorningBell.wrap(BillBell.planned(e.id, b, at), label: label, overdue: overdue, health: health(e))

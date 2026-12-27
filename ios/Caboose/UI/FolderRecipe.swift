@@ -33,15 +33,18 @@ nonisolated struct BillsWork: Sendable {
     let papers: [Int: Set<Int>]
     /// The bills whose treatment and visit are out of sight while the lock is shut.
     let hidden: Set<Int>
+    /// For the cards of its bills in the chats, see `BillPaid`.
+    let book: BillPaid.Book
     /// Worked out beside the main thread, since a folder can hold many hundred bills. `kept` is given back when it still holds. Nil when the
     /// folder changed meanwhile or the page is gone.
     @MainActor static func of(_ f: Folder, _ papers: PrivatePapers, _ kept: BillsWork?) async -> BillsWork? {
-        let turns = f.turns, words = papers.turn, today = Day(.now, .current), mails = f.mailData, entries = f.entryData
+        let turns = f.turns, words = papers.turn, today = Day(.now, .current), mails = f.mailData, entries = f.entryData, id = f.id, open = f.state == .kept
         if let kept, kept.turns == turns, kept.words == words, kept.today == today { return kept }
-        let (state, cases, maybes, own, sent) = await Task.detached(priority: .userInitiated) {
-            let state = FolderState(Folder.mails(mails), Folder.entries(entries)), cases = BillCases.of(state, zone: state.zone, today: today)
+        let (state, cases, maybes, own, sent, book) = await Task.detached(priority: .userInitiated) {
+            let all = Folder.entries(entries), state = FolderState(Folder.mails(mails), all), cases = BillCases.of(state, zone: state.zone, today: today)
             _ = state.unknownBills
-            return (state, cases, BillsPage.maybes(state.mails), BillCases.papers(state, cases, sent: BillCases.sent(state, today)), BillsPage.sent(state, state.zone, today))
+            return (state, cases, BillsPage.maybes(state.mails), BillCases.papers(state, cases, sent: BillCases.sent(state, today)), BillsPage.sent(state, state.zone, today),
+                    BillPaid.Book(id, open: open, mails: state.mails, entries: all, cases: cases))
         }.value
         guard !Task.isCancelled, f.turns == turns, papers.turn == words else { return nil }
         let said = papers.said(state)
@@ -49,7 +52,7 @@ nonisolated struct BillsWork: Sendable {
             let rows = PaperLock.rows(state, BillCases.medical(state, zone: state.zone, today: today, cases: cases, said: said), said), covered = Set(rows.keys)
             return (rows, Set(cases.filter { BillCases.hidden($0, covered) }.map(\.id)))
         }.value
-        return Task.isCancelled || f.turns != turns || papers.turn != words ? nil : BillsWork(turns: turns, words: words, today: today, state: state, cases: cases, maybes: maybes, sent: sent, medical: medical, papers: own, hidden: hidden)
+        return Task.isCancelled || f.turns != turns || papers.turn != words ? nil : BillsWork(turns: turns, words: words, today: today, state: state, cases: cases, maybes: maybes, sent: sent, medical: medical, papers: own, hidden: hidden, book: book)
     }
 }
 

@@ -17,7 +17,7 @@ struct BillCard: View {
     @State private var pages: CardPages.Paper?
     @State private var more = false
 
-    private var open: Bool { bill.kind == .pay && !bill.ready && (bill.amber || !bill.keepsOnly) }
+    private var open: Bool { bill.kind == .pay && !live.closed && !bill.ready && (bill.amber || !bill.keepsOnly) }
     private var edge: Color { bill.differs.isEmpty ? open ? Ink.amber : Ink.edge : Ink.red }
 
     var body: some View {
@@ -46,7 +46,7 @@ struct BillCard: View {
         switch bill.kind {
         case .several: "Pick one"
         case .collected, .credit, .nothing: "Nothing to do"
-        case .pay: bill.paid != nil ? "Noted as paid" : bill.left != nil ? "Did you pay it?" : !bill.differs.isEmpty ? "Does not match" : bill.ready ? "Ready" : bill.amber && (bill.whole || bill.keepsOnly) ? "Compare" : bill.keepsOnly ? "To pay" : "Not complete"
+        case .pay: live.closed ? "Noted as paid" : bill.left != nil ? "Did you pay it?" : !bill.differs.isEmpty ? "Does not match" : bill.ready ? "Ready" : bill.amber && (bill.whole || bill.keepsOnly) ? "Compare" : bill.keepsOnly ? "To pay" : "Not complete"
         }
     }
 
@@ -57,7 +57,7 @@ struct BillCard: View {
         case .credit: noNeed("This bill says that you get money back. You may not need to pay.")
         case .pay, .nothing:
             let medical = app.medical(bill, in: chat.store)
-            BillFields(bill: bill, store: chat.store, covered: app.asks(bill, in: chat.store, medical: medical), known: medical != nil)
+            BillFields(bill: bill, store: chat.store, covered: app.asks(bill, in: chat.store, medical: medical), known: medical != nil, closed: live.closed)
             // A bill that went into Your bills by itself has its payee kept there, so it does not ask again.
             if bill.kind == .pay, BillsKeep.line(bill, temporary: chat.temporary, yours: app.folders.bills != nil) != .kept { keepQuestion }
             next
@@ -111,14 +111,14 @@ struct BillCard: View {
 
     @ViewBuilder private var next: some View {
         let live = self.live
-        if let d = bill.differs.first { differ(d) }
+        if live.closed { BillDone(bill: bill, there: live.there, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
+        else if let d = bill.differs.first { differ(d) }
         else if bill.accounts.count > 1 { accounts }
         else if bill.asksSum { sums }
         else if bill.asksCoin { coins }
         else if bill.unread { unread }
         else if !bill.whole, !bill.keepsOnly { incomplete }
         else if bill.amber { compare }
-        else if bill.paid != nil { BillPaid(bill: bill, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
         else if !live.known { EmptyView() }
         // The page of the bill asks which of two accounts is right.
         else if live.held != nil { waits }
@@ -141,7 +141,7 @@ struct BillCard: View {
         }
     }
     /// The bill of this card as Your bills has it now.
-    private var live: (bill: BillCase?, held: BillLink.Held?, known: Bool) { app.live(bill, in: chat.store) }
+    private var live: (bill: BillCase?, held: BillLink.Held?, known: Bool, there: BillPaid.Answer, closed: Bool) { app.live(bill, in: chat.store) }
     /// What the bill says of its account when its papers name two.
     private func newer(_ live: BillCase?) -> String? {
         func plain(_ a: String) -> String { a.filter { !$0.isWhitespace }.uppercased() }
@@ -158,7 +158,7 @@ struct BillCard: View {
         Group {
             Text("Did you pay it?").voice(.strong)
             Pair {
-                Button("Not yet") { asksReminder = !chat.temporary && bill.reminder == nil; chat.unpaid(entry) }.buttonStyle(OutlineButton())
+                Button("Not yet") { asksReminder = !chat.temporary && bill.reminder == nil; chat.notYet(entry) }.buttonStyle(OutlineButton())
                 Button("Paid") { asksReminder = false; chat.paid(entry) }.buttonStyle(MainButton())
             }
             // The person picks the app in the list of iOS each time, so Caboose cannot put another way first for the next bill and promises none.
@@ -358,16 +358,16 @@ struct BillCard: View {
 }
 
 /// What stands on a bill that the person said is paid.
-private struct BillPaid: View {
-    let bill: Bill, temporary: Bool, undo: () -> Void
+private struct BillDone: View {
+    let bill: Bill, there: BillPaid.Answer, temporary: Bool, undo: () -> Void
     var body: some View {
         Group {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Lamp(color: Ink.green)
-                Text("Noted as paid on \(bill.paid.flatMap { BillWords.day(BillCheck.day($0)) } ?? ""). " + (temporary ? "This chat is temporary, so it is not kept." : "The bill is filed in this chat.")).voice(.body)
+                Text(bill.paid == nil ? BillWords.paidThere(there.bill?.state ?? "") : "Noted as paid on \(bill.paid.flatMap { BillWords.day(BillCheck.day($0)) } ?? ""). " + (temporary ? "This chat is temporary, so it is not kept." : "The bill is filed in this chat.")).voice(.body)
             }
             .accessibilityElement(children: .combine)
-            Button("It is not paid", action: undo).buttonStyle(OutlineButton())
+            Button("Not paid after all", action: undo).buttonStyle(OutlineButton())
         }
     }
 }
@@ -380,6 +380,8 @@ enum BillSheet: Identifiable {
 /// What a card says about what does not fit.
 enum BillWords {
     static let noServer = "Some details were not found, and your server does not answer. Try again later, or type them from the bill."
+    /// The `state` of the bill in Your bills on a card that did not hear of it itself.
+    static func paidThere(_ state: String) -> String { "\(state). Noted in Your bills." }
     /// There is no server that could answer later.
     static let notSetUp = "Some details were not found. Type them from the bill."
     /// The bill names no account that Caboose knows, so nothing is handed over.
@@ -489,11 +491,13 @@ struct BillFields: View {
     let covered: Bool
     /// False while Your bills is looked through for it.
     let known: Bool
+    /// It is paid, as the card or Your bills says.
+    let closed: Bool
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         let copyOnly = bill.scheme == "nz" || bill.scheme == "au"
         VStack(alignment: .leading, spacing: 10) {
-            line(bill.payee, "Payee", bill.payee.value.map { bill.paid == nil ? "Pay \($0)" : $0 } ?? "Payee not found", .title, key: "payee")
+            line(bill.payee, "Payee", bill.payee.value.map { !closed ? "Pay \($0)" : $0 } ?? "Payee not found", .title, key: "payee")
             line(bill.amount, "Amount", bill.money ?? (bill.code == nil ? "Amount not found" : "The code leaves the amount to you"), bill.money == nil ? .body : .display(40), key: "amount",
                  copy: copyOnly ? bill.amount.value.map { ("Amount", $0) } : nil)
             if bill.scheme == "au" {

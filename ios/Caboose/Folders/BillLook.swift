@@ -449,6 +449,16 @@ extension FolderWork {
         return new.map(\.id)
     }
 
+    /// The person said on the `day`, before the paper of `step` came here, that its bill is paid. A reminder that came after that day still asks,
+    /// see `FolderState.paidBefore`. Gives the entry that says so, for `untell`, or nil when the bill is not here.
+    func paidOn(_ f: Folder, step: Int, _ day: Day) -> Int? {
+        guard f.state == .kept, let e = f.entries.first(where: { $0.id == step && !$0.gone && FolderBill.of($0) != nil }) else { return nil }
+        let at = max(Moment(day, 720).date(zone), e.at.addingTimeInterval(0.001)), id = f.numbered()
+        f.entries += [FolderEntry(id: id, kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: "Done", mail: 0, message: UUID(), at: at, fix: .mine, fixed: now(), plan: BillMail.writePaid(.init(day: day.iso, step: e.id)))]
+        settle(f)
+        return id
+    }
+
     /// How far the look is in each mailbox of Your bills.
     func reach(_ id: UUID) -> [BoxReach] {
         BillLook.reach(store.billSpans(id), store.billHeads(id), Dictionary(store.billSenders(id).map { ($0.sender, $0.chance) }) { a, _ in a })

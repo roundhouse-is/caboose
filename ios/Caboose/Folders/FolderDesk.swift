@@ -779,10 +779,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
 
     /// Plans the notices again whenever something in a folder changes, whoever changed it.
     func watch() {
-        Task { await work.recheckBills() }
+        Task { await work.recheckBills(); settleCards() }
         mark = marked()
         saved = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: app.store.context, queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated { if let self, case let now = self.marked(), now != self.mark { self.mark = now; PlannedNotices.soon() } }
+            MainActor.assumeIsolated { if let self, case let now = self.marked(), now != self.mark { self.mark = now; self.settleCards(); PlannedNotices.soon() } }
         }
     }
     private func marked() -> Int { app.store.everyFolder.filter { $0.state == .kept }.reduce(into: Hasher()) { h, f in h.combine(f.id); h.combine(f.name); h.combine(f.given); h.combine(f.turns); h.combine(f.toldText); h.combine(f.seen) }.finalize() }

@@ -7,6 +7,8 @@ nonisolated enum BillLink {
     /// What a card says of its bill in `info`. `paper` is the paper that it notes in `folder`. `from`: it was made on the page of a bill, or taken out of Your bills.
     struct Card: Hashable, Sendable {
         var info: FolderBill.Info, paper: Int?, from = false, folder: UUID? = nil
+        /// The person said on it that it is not paid, whatever a receipt says.
+        var owed = false
         func hash(into h: inout Hasher) { h.combine(info.payee); h.combine(info.amount); h.combine(info.reference); h.combine(paper) }
     }
     /// `medical`: the paper of the card asks for the lock while the person said nothing about it. `bill` is the one bill that it surely is, and
@@ -14,7 +16,9 @@ nonisolated enum BillLink {
     /// `held` is the page that asks which of two accounts is right, for the card to wait: that of the noted bill, also
     /// in a closed folder, or else that of the one found in an open folder.
     /// `here`: the paper of the card is there, the one that it notes or one with the bytes of its file.
-    struct Found: Equatable, Sendable { var medical = false, bill: BillCase?, sure = 0, folder: UUID?, here = false, noted: BillCase?, open = true, held: Held? }
+    struct Found: Equatable, Sendable { var medical = false, bill: BillCase?, sure = 0, folder: UUID?, here = false, noted: BillCase?, open = true, held: Held?
+        /// What Your bills says of its payment.
+        var there = BillPaid.Answer() }
     struct Held: Equatable, Sendable { let folder: UUID?, step: Int }
 
     /// `same` are the papers there with the bytes of the card's file, and `under` the rows that ask as those of a medical bill. When only the account
@@ -53,7 +57,7 @@ nonisolated enum BillLink {
 
     static func card(_ b: Bill) -> Card {
         Card(info: FolderBill.Info(payee: b.payee.value ?? "", amount: b.amount.value ?? "", currency: b.currency, due: b.due.value ?? "", account: b.account.value ?? "", reference: b.reference.value ?? ""),
-             paper: b.keptPaper, from: b.keepDone == true || b.keptIn != nil, folder: b.keptIn)
+             paper: b.keptPaper, from: b.keepDone == true || b.keptIn != nil, folder: b.keptIn, owed: b.owed == true)
     }
     static func card(_ n: LetterNote) -> Card {
         let day = n.letter.todo.first { $0.label == "pay" && $0.sure }?.value ?? "", account = n.letter.contacts.first { $0.label == LetterItem.account }?.value ?? ""
@@ -112,10 +116,11 @@ nonisolated enum BillLink {
     }
     @concurrent private nonisolated static func look(_ asks: Set<Ask>, _ all: [(UUID, BillsWork)], _ open: Set<UUID>, _ media: URL) async -> [Ask: BillLink.Found] {
         func size(_ u: URL) -> Int? { (try? FileManager.default.attributesOfItem(atPath: u.path))?[.size] as? Int }
+        let shelf = BillPaid.Shelf(all.map { id, w in var b = w.book; b.open = open.contains(id); return b })
         let papers = all.map { _, w in Dictionary(grouping: w.state.papers.compactMap { p in p.file.map { media.appending(path: $0.name) }.flatMap { u in size(u).map { (id: p.id, file: u, size: $0) } } }, by: \.size) }
         return Dictionary(uniqueKeysWithValues: asks.map { a in
             let own = a.file.flatMap { u in size(u).flatMap { n in n > 0 && papers.contains { $0[n] != nil } ? PrivatePapers.read(u) : nil } }
-            return (a, BillLink.among(zip(all, papers).map { one, there in
+            var out = BillLink.among(zip(all, papers).map { one, there in
                 let (id, w) = one, here = a.card.folder == id
                 let same = own.map { k in (there[k.size] ?? []).filter { PrivatePapers.read($0.file)?.hash == k.hash }.map(\.id) } ?? []
                 var card = a.card; if !here { card.paper = nil }
@@ -123,7 +128,9 @@ nonisolated enum BillLink {
                 f.folder = id; f.open = open.contains(id);
                 f.bill = f.noted ?? (a.looks ? f.bill : nil)
                 return f
-            }))
+            })
+            out.there = shelf.of(a.card)
+            return (a, out)
         })
     }
 }
@@ -134,10 +141,12 @@ extension AppModel {
         CardBills.Ask(card: BillLink.card(b), file: b.original.map { media.media.appending(path: $0) }, looks: b.medical == nil || BillLink.page(b))
     }
     /// The bill of a card as Your bills has it now, and the page that asks about its account. `known` is false until that was looked up once.
-    func live(_ b: Bill, in media: Store) -> (bill: BillCase?, held: BillLink.Held?, known: Bool) {
-        guard b.paid == nil, b.medical == nil || BillLink.page(b) else { return (nil, nil, true) }
-        let f = cardBills.found(ask(b, media)).found
-        return (f?.bill, f?.held, f != nil)
+    /// `closed`: it is paid, by what Your bills says in `there` and by the card.
+    func live(_ b: Bill, in media: Store) -> (bill: BillCase?, held: BillLink.Held?, known: Bool, there: BillPaid.Answer, closed: Bool) {
+        guard b.kind == .pay else { return (nil, nil, true, .init(), b.paid != nil) }
+        let f = cardBills.found(ask(b, media)).found, there = f?.there ?? .init(), closed = there.paid(b.paid != nil)
+        guard !closed, b.medical == nil || BillLink.page(b) else { return (nil, nil, true, there, closed) }
+        return (f?.bill, f?.held, f != nil, there, closed)
     }
     /// Whether the paper of a card asks as one of a medical bill: as Your bills says of its bill, or as it says itself. Nil while that is being looked up.
     func medical(_ b: Bill, in media: Store) -> Bool? {

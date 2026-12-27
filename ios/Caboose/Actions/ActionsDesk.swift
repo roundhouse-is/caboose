@@ -184,6 +184,7 @@ final class ActionsDesk {
         // The paper under a step, read only when a letter and a folder ask for the same thing.
         var pages: [String: () -> ActionPage] = [:]
         let keptFolders = store.folders.filter { $0.state == .kept }
+        var books: [BillPaid.Book] = [], drawn: [UUID: Set<Int>] = [:]
         let folderNames = Dictionary(uniqueKeysWithValues: keptFolders.map { ($0.id, $0.shown) })
         for f in keptFolders {
             let s = FolderState(f.mails, f.entries, zone: zone)
@@ -207,6 +208,7 @@ final class ActionsDesk {
                 continue
             }
             for entry in s.openSteps where entry.sure {
+                if f.isBills { drawn[f.id, default: []].insert(entry.id) }
                 let reply = FolderReply.canReply(s, entry)
                 let rowId = "folder:\(f.id.uuidString):\(reply ? "reply" : "step"):\(entry.id)"
                 let by = FolderCheck.date(entry.due)
@@ -231,7 +233,9 @@ final class ActionsDesk {
                     )
                 )
             }
-            for sub in BillSubs.of(BillCases.of(s, zone: zone, today: today), today) {
+            let cases = BillCases.of(s, zone: zone, today: today)
+            if f.isBills { books.append(BillPaid.Book(f.id, open: true, mails: f.mails, entries: f.entries, cases: cases)) }
+            for sub in BillSubs.of(cases, today) {
                 guard let row = BillSubs.cancelRow(sub, today, kept: Set(told.kept)) else { continue }
                 let at = f.entries.first { $0.id == sub.id }?.at ?? f.created
                 out.append(
@@ -352,8 +356,16 @@ final class ActionsDesk {
             }
         }
 
-        for (entry, bill) in BillBook(store: store).all {
-            guard bill.kind == .pay, bill.paid == nil else { continue }
+        for f in store.shelf where f.isBills && f.state == .closed {
+            let mails = f.mails, entries = f.entries
+            books.append(BillPaid.Book(f.id, open: false, mails: mails, entries: entries, cases: BillCases.of(FolderState(mails, entries, zone: zone), zone: zone, today: today)))
+        }
+        let shelf = BillPaid.Shelf(books)
+        for (entry, bill) in BillBook(store: store).all where bill.kind == .pay {
+            let there = shelf.of(bill)
+            let own = there.folder.flatMap { drawn[$0] } ?? []
+            // No row when there is nothing to pay, or when its bill has a step of Your bills as its row.
+            if there.closed(bill.paid != nil) || there.bill?.papers.contains(where: { own.contains($0.step) }) == true { continue }
             let dueDay = bill.due.value.flatMap { FolderCheck.date($0) }
             guard dueDay != nil || bill.reminder != nil else { continue }
             let amount = bill.money
@@ -675,22 +687,8 @@ final class ActionsDesk {
                 self?.bump()
             }
         case .billPay(let entryId):
-            guard let e = fetchEntry(entryId, in: store), let old = e.bill else { return nil }
-            var paid = old
-            paid.paid = Date()
-            paid.reminder = nil
-            e.bill = paid
-            try? store.context.save()
-            BillBell.drop(e.id)
-            PlannedNotices.soon()
-            undo = { [weak self] in
-                if let cur = Self.fetchEntry(entryId, in: store) {
-                    cur.bill = old
-                    try? store.context.save()
-                    PlannedNotices.soon()
-                }
-                self?.bump()
-            }
+            guard let e = fetchEntry(entryId, in: store), let back = folders.paid(e) else { return nil }
+            undo = { [weak self] in back(); self?.bump() }
         case .shopOrderMail(let fid, let kind):
             guard kind == "missing", let page = store.shopPage(for: fid) else { return nil }
             let prev = page.missingAt

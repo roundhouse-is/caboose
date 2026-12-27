@@ -2320,12 +2320,16 @@ struct FolderWork {
         return old
     }
     /// The person takes back what they said they paid of the bill of step `entry`. Gives the steps as they were, for Undo with `undo(_:entries:)`.
-    @discardableResult func partBack(_ f: Folder, step entry: Int) -> [FolderEntry] {
+    /// With `amount` it is only the last part of that sum.
+    @discardableResult func partBack(_ f: Folder, step entry: Int, amount: String = "") -> [FolderEntry] {
         guard let g = BillJoin.groups(f.entries.filter { !$0.gone }.compactMap { e in FolderBill.of(e).map { (e, $0) } }).first(where: { $0.all.contains { $0.id == entry } }) else { return [] }
-        let own = Set(g.all.filter { !$0.info.parts.isEmpty }.map(\.id)), old = f.entries.filter { own.contains($0.id) }
+        let parts = g.all.flatMap { x in x.info.parts.map { (step: x.id, part: $0) } }, sum = BillTotals.cents(amount)
+        let last = parts.filter { BillTotals.cents($0.part.amount) == sum }.max { $0.part.at < $1.part.at }
+        let own = amount.isEmpty ? Set(parts.map(\.step)) : Set([last?.step].compactMap(\.self)), old = f.entries.filter { own.contains($0.id) }
         for n in f.entries.indices where own.contains(f.entries[n].id) {
             guard var info = FolderBill.of(f.entries[n]) else { continue }
-            info.parts = []; f.entries[n].plan = FolderBill.write(info)
+            if amount.isEmpty { info.parts = [] } else if let at = info.parts.lastIndex(where: { $0 == last?.part }) { info.parts.remove(at: at) }
+            f.entries[n].plan = FolderBill.write(info)
         }
         followed(f); save()
         return old

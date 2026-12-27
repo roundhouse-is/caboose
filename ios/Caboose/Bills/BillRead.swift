@@ -66,6 +66,8 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     var medical: Bool?
     /// The sum is what was left of the bill in Your bills after a part was paid, see `left(_:rest:)`.
     var rest: Bool?
+    /// The person said that it is not paid while Your bills could not take that back: a receipt settles it there, or that folder is closed.
+    var owed: Bool?
 
     /// Old bills that went to the bank app stay kept. A new bill counts only after Keep.
     var isKept: Bool { !forgotten && (keep == .kept || (keep == nil && used)) }

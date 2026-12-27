@@ -166,8 +166,10 @@ extension ChatModel {
     /// Undo and Not a bill: the paper leaves Your bills again, and the card stays out of it.
     func keptOut(_ e: Entry) {
         guard let b = e.bill else { return }
+        let there = app.folders.work.billShelf().of(b)
         if let id = b.keptIn, let paper = b.keptPaper, let f = app.store.folder(id) { app.folders.word(f) { $0.decide(f, paper, belongs: false) } }
-        change(e) { $0 = BillsKeep.out($0) }
+        // Once its bill is gone from there, the card alone knows that it is paid.
+        change(e) { $0 = BillsKeep.out($0); if there.say == .paid, $0.paid == nil { $0.paid = there.bill?.paid.map { Moment($0, 720).date(.current) } ?? .now } }
     }
     /// Starts Your bills from a card, with this bill in it.
     func startBills(_ e: Entry) {
@@ -296,12 +298,17 @@ extension ChatModel {
 
     /// It went to the bank app, Photos or another phone. What came of it only the person knows, so "Not yet" takes the account back too.
     func handed(_ e: Entry) { change(e) { $0.left = .now; $0.used = true } }
-    func paid(_ e: Entry) { BillBell.drop(e.id); change(e) { $0.paid = .now; $0.left = nil; $0.reminder = nil; $0.used = true } }
+    func paid(_ e: Entry) {
+        if !temporary { app.folders.paid(e); return }
+        BillBell.drop(e.id); change(e) { $0.paid = .now; $0.left = nil; $0.reminder = nil; $0.used = true }
+    }
     /// Saves the payee and this account for next time.
     func keepPayee(_ e: Entry) { change(e) { $0.keep = .kept; $0.forgotten = false } }
     /// Keeps nothing and does not ask again on this card.
     func notNowPayee(_ e: Entry) { change(e) { $0.keep = .skipped } }
-    func unpaid(_ e: Entry) { change(e) { $0.paid = nil; $0.left = nil; $0.used = false } }
+    func unpaid(_ e: Entry) { if temporary { notYet(e) } else { app.folders.unpaid(e) } }
+    /// It went to the bank app and was not paid there.
+    func notYet(_ e: Entry) { change(e) { $0.paid = nil; $0.left = nil; $0.used = false } }
     /// False when iOS does not let Caboose tell anybody.
     func remind(_ e: Entry) async -> Bool {
         guard let b = e.bill, !temporary else { return false }
