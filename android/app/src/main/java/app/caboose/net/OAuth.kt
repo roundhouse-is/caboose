@@ -90,14 +90,15 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
     /**
      * Asks the server for its tools without a token, in the version it speaks, as [McpClient.probe] works it out. A list means it
      * needs no sign-in. A 401 carries the challenge that points at the protected-resource metadata (RFC 9728); without it, and
-     * after any other refusal, the well-known URLs are tried.
+     * after any other refusal, the well-known URLs are tried. [refused] is the challenge of a call that got a 401 although the list
+     * is open: such a service needs a sign-in all the same.
      */
-    suspend fun probe(serverUrl: String): Probe {
+    suspend fun probe(serverUrl: String, refused: List<String>? = null): Probe {
         val server = serverUrl.toHttpUrl()
         val challenge = try {
             val p = McpClient(serverUrl, "", http = http).probe()
-            if (!p.signIn) return Probe.Open
-            WwwAuthenticate.parse(p.challenge)
+            if (!p.signIn && refused == null) return Probe.Open
+            WwwAuthenticate.parse(if (p.signIn) p.challenge else refused.orEmpty())
         } catch (e: RhException) { Challenge(null, null) }
         return Probe.Protected(discover(server, challenge))
     }

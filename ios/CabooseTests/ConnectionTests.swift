@@ -324,6 +324,66 @@ import Testing
         a.connections.signIns.dismiss(c.id)
         #expect(a.connections.ended == nil)
     }
+    private func protectedNotes() throws -> ToolServer {
+        let s = try ToolServer("list_notes"), meta = s.web.url + "/.well-known/oauth-protected-resource/mcp"
+        s.own = { method, _ in
+            guard method == "tools/call" else { return nil }
+            var no = StandIn.Reply.json(401, "")
+            no.headers["WWW-Authenticate"] = #"Bearer resource_metadata="\#(meta)""#
+            return no
+        }
+        return s
+    }
+    private func openListThenProtectedCall(_ a: AppModel, _ s: ToolServer) async throws -> Connection {
+        let c = try a.connections.add(name: "Notes", url: s.url, key: "")
+        let offered = try await a.connections.offered("chat")
+        #expect(offered.map(\.name) == ["notes__list_notes"])
+        let context = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        do { _ = try await (try #require(offered.first)).run(try #require(Arguments("{}")), context); Issue.record("the call should need a sign-in") }
+        catch { #expect((error as? MCPFault)?.code == 401) }
+        #expect(a.connections.signIns.status(c.id).state == .signIn)
+        return c
+    }
+    @Test func aServiceWithAnOpenListAndAProtectedCallOffersASignIn() async throws {
+        let notes = try protectedNotes()
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let c = try await openListThenProtectedCall(a, notes)
+        var page: URL?
+        let done = await a.connections.signIn(c) { u in
+            page = u
+            let state = URLComponents(url: u, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "state" }!.value!
+            return URL(string: "\(OAuth.redirect)?code=abc&state=\(state)")!
+        }
+        #expect(done == .done && page?.path == "/as/authorize")
+        #expect(a.connections.signIns.status(c.id).state == .ready)
+    }
+    /// One tool without a right is no service that is signed out.
+    @Test func aRefusedToolLeavesTheOpenOnesAndEndsWhenItWorksAgain() async throws {
+        let notes = try protectedNotes()
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let c = try await openListThenProtectedCall(a, notes), signIns = a.connections.signIns
+        #expect(try await a.connections.offered("another chat").map(\.name) == ["notes__list_notes"], "the open tools are still offered")
+        signIns.callWorked(c.id, "another_tool")
+        #expect(signIns.status(c.id).state == .signIn, "another tool says nothing about it")
+        signIns.callWorked(c.id, "list_notes")
+        #expect(signIns.status(c.id).state == .ready, "the key was mended at the service")
+        signIns.report(c.id, MCPFault("No right to do this", 403))
+        #expect(signIns.status(c.id).state != .signIn, "a 403 asks for no sign-in")
+    }
+    @Test func aProtectedCallWithoutMetadataAsksForAClient() async throws {
+        let notes = try protectedNotes()
+        notes.web.on("/.well-known/oauth-protected-resource/mcp") { _ in .json(404, "") }
+        notes.web.on("/.well-known/oauth-protected-resource") { _ in .json(404, "") }
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let c = try await openListThenProtectedCall(a, notes)
+        let outcome = await a.connections.signIn(c) { _ in
+            Issue.record("no page is opened")
+            throw CancellationError()
+        }
+        guard case .needsClient = outcome else { Issue.record("it asks for a client, it got \(outcome)"); return }
+        #expect(a.connections.signIns.status(c.id).state == .signIn)
+        #expect(a.connections.signIns.status(c.id).detail == "It wants to know Caboose beforehand")
+    }
     @Test func serversAreKeptWithoutTheirSecretsAndNamesAreNotShared() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

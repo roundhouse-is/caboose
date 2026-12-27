@@ -395,7 +395,13 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
         for ((s, tools) in servers.forChat(chat, db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) { auth.needsSignIn(it.url) }) {
             tools.forEach { t ->
                 list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name, reads = t.readOnly && !t.destructive) { a, _ ->
-                    servers.client(s).call(t.name, a)
+                    val client = servers.client(s)
+                    val reply = try { client.call(t.name, a) } catch (e: RhException) {
+                        if (e.code == 401) auth.callRefused(s.url, t.name, client.challenge, e)
+                        throw e
+                    }
+                    auth.callWorked(s.url, t.name)
+                    reply
                 }
             }
         }
@@ -427,7 +433,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
         }
         @Volatile private var inst: ServerTools? = null
         private fun shared(auth: McpAuth, db: AppDb): ServerTools = inst ?: synchronized(this) {
-            inst ?: ServerTools({ s -> McpClient(s.url, app.caboose.data.ServerSecret().need(s.token), auth.bearer(s.url), speaks = s.speaks, heard = { v -> db.dao().speaks(s.id, v) }) }, auth::report).also { inst = it }
+            inst ?: ServerTools({ s -> McpClient(s.url, app.caboose.data.ServerSecret().need(s.token), auth.bearer(s.url), speaks = s.speaks, heard = { v -> db.dao().speaks(s.id, v) }) }, auth::report, acted = auth::callForgotten).also { inst = it }
         }
 
         fun render(defs: List<ToolDef>, tier: Tier): JsonArray = JsonArray(defs.map {

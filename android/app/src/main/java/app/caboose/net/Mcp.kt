@@ -45,7 +45,8 @@ class McpClient(
     @Volatile private var seen: Seen? = spoken[url] ?: speaks.takeIf { it == MODERN || it == LEGACY }?.let { Seen(it, null) }
     @Volatile private var told = speaks
     /** The `WWW-Authenticate` of the last 401 that no sign-in of ours could answer. */
-    @Volatile private var challenge: List<String> = emptyList()
+    @Volatile var challenge: List<String> = emptyList()
+        private set
     @Volatile private var session: String? = null
     private val ids = AtomicInteger(1)
     /** What the server said of itself when it was first asked: its `serverInfo` and `instructions`. Null before that. */

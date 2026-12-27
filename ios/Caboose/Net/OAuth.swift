@@ -84,15 +84,17 @@ nonisolated struct OAuth: Sendable {
         return (found["resource_metadata"], found["scope"])
     }
 
+    struct Refused: Sendable { var tool: String, challenge: String? }
     /// Asks for the tools without a token, in the version the server speaks, as `MCPClient.probe` works it out. A list means that the server
     /// needs no sign-in. A 401 says where its metadata is; without that, and after any other refusal, the known places are tried.
-    @concurrent func probe(_ address: String) async throws -> Probe {
+    /// `refused` is there when a call got a 401 although the list is open, with what it said: such a service needs a sign-in all the same.
+    @concurrent func probe(_ address: String, refused: Refused? = nil) async throws -> Probe {
         guard let resource = Self.canonical(address), let server = URL(string: address) else { throw OAuthFault("The address of this service is not valid.") }
         var said: (metadata: String?, scope: String?) = (nil, nil)
         do {
             let look = try await MCPClient.look(address)
-            guard look.signIn else { return .open }
-            said = Self.challenge(look.challenge)
+            guard look.signIn || refused != nil else { return .open }
+            said = Self.challenge(look.signIn ? look.challenge : refused?.challenge)
         } catch let e as MCPFault where e.code == 0 {
             throw OAuthFault("Could not reach the service.", .network)
         } catch is MCPFault {}

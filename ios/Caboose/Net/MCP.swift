@@ -98,7 +98,7 @@ final class MCPClient {
     private var told: String?
     private let heard: ((String) -> Void)?
     /// The `WWW-Authenticate` of the last 401 that no sign-in of ours could answer.
-    private var challenge: String?
+    private(set) var challenge: String?
     private var session: String?
     /// Calls from several chats share one session, so one of them opens it and the others wait.
     private var opening: Task<Void, Error>?

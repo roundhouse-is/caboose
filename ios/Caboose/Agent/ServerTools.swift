@@ -26,6 +26,8 @@ import Foundation
     private let keeps: (Connection) -> Bool
     /// How long a message waits for the servers, which are asked together, and how long one that failed is left alone.
     private let most: Double, rest: Double, now: () -> Date
+    /// Told of a server that the user acted on.
+    var acted: (UUID) -> Void = { _ in }
 
     init(wait: Double = 8, rest: Double = 120, now: @escaping () -> Date = { .now }, connect: @escaping (Connection) -> MCPClient, report: @escaping (Connection, Error?) -> Void, keeps: @escaping (Connection) -> Bool = { _ in true }) {
         most = wait; self.rest = rest; self.now = now; self.connect = connect; self.report = report; self.keeps = keeps
@@ -40,6 +42,7 @@ import Foundation
 
     /// The user changed, refreshed or signed out of this server: the next message of every chat sees it as it then is.
     func forget(_ id: UUID) {
+        acted(id)
         acts[id, default: 0] += 1
         asking[id]?.cancel(); asking[id] = nil
         clients[id] = nil; lists[id] = nil; failed[id] = nil

@@ -66,6 +66,9 @@ class McpAuth(
     /** Status per server, keyed by [key] of its URL. Servers never seen here are Added. */
     val states: StateFlow<Map<String, ServerStatus>> = _states
     private val _lost = MutableStateFlow<Set<String>>(emptySet())
+    private class Turned(val tool: String, val challenge: List<String>)
+    /** Servers, by [key], whose list was open but whose call answered 401: the tool, and what the service said of its sign-in. */
+    private val callAuth = ConcurrentHashMap<String, Turned>()
     /** Servers, by [key], whose sign-in ended by itself. A chat says so until it is back or the user has had enough, see [dismiss]. Signing out is not in here. */
     val lost: StateFlow<Set<String>> = _lost
     fun dismiss(serverUrl: String) {
@@ -107,19 +110,27 @@ class McpAuth(
     /** True when there is a sign-in to give up: an open server has none. */
     fun signedIn(serverUrl: String) = store.held(key(serverUrl)).let { it.value?.signedIn == true || it.shut == Opened.NotNow }
 
-    fun needsSignIn(serverUrl: String) = _states.value[key(serverUrl)]?.state == McpState.NeedsSignIn
+    /** True when nothing of the server can be used before a sign-in. One tool that wants it does not take the open ones away. */
+    fun needsSignIn(serverUrl: String) = key(serverUrl).let { k -> _states.value[k]?.state == McpState.NeedsSignIn && (!callAuth.containsKey(k) || k in _lost.value) }
 
     /** Called by the tool registry after listing tools or when a request fails. */
     fun report(serverUrl: String, e: Throwable?) {
         val k = key(serverUrl)
         note?.invoke(k, e)
         when {
-            e == null -> { _lost.update { it - k }; if (_states.value[k]?.state != McpState.Degraded) set(k, ServerStatus(McpState.Connected)) }
+            e == null -> { _lost.update { it - k }; if (_states.value[k]?.state != McpState.Degraded && !callAuth.containsKey(k)) set(k, ServerStatus(McpState.Connected)) }
             // The reason a lost sign-in gave is worth more than the 401 that follows it.
             e is RhException && e.code == 401 -> if (k !in _lost.value) set(k, ServerStatus(McpState.NeedsSignIn, "Sign in"))
             else -> set(k, ServerStatus(McpState.Failed, e.unreached().take(120)))
         }
     }
+
+    /** A call answered 401 although the list was open: the server wants a sign-in all the same. */
+    fun callRefused(serverUrl: String, tool: String, challenge: List<String>, e: RhException) { callAuth[key(serverUrl)] = Turned(tool, challenge); report(serverUrl, e) }
+    /** The tool that was refused works again, as after a key was mended at the service. */
+    fun callWorked(serverUrl: String, tool: String) { val k = key(serverUrl); if (callAuth[k]?.tool == tool) { callAuth.remove(k); report(serverUrl, null) } }
+    /** The person changed or refreshed the server, so what an earlier call said no longer counts. */
+    fun callForgotten(serverUrl: String) { callAuth.remove(key(serverUrl)) }
 
     /** Opens the browser for [serverUrl]. Pass [clientId] only after NeedsClientId came back. */
     suspend fun begin(serverUrl: String, clientId: String? = null, clientSecret: String = ""): BeginResult {
@@ -127,7 +138,7 @@ class McpAuth(
         val prev = _states.value[k]
         set(k, ServerStatus(McpState.Discovering))
         try {
-            val d = when (val p = engine.probe(serverUrl)) {
+            val d = when (val p = engine.probe(serverUrl, refused = callAuth[k]?.challenge)) {
                 Probe.Open -> { set(k, ServerStatus(McpState.Added)); return BeginResult.NoAuthRequired }
                 is Probe.Protected -> p.discovery
             }
@@ -178,6 +189,7 @@ class McpAuth(
         return try {
             val t = engine.exchange(p.record, code, p.verifier)
             store.put(k, p.record.copy(accessToken = t.access, refreshToken = t.refresh, expiresAt = expiry(t), scope = t.scope.ifEmpty { p.record.scope }))
+            callAuth.remove(k)
             set(k, ServerStatus(McpState.Connected)); _lost.update { it - k }
             CompleteResult.SignedIn(p.record.serverUrl)
         } catch (e: OAuthException) { fail(k, e.message.orEmpty()) } catch (e: NotStored) { fail(k, e.message.orEmpty()) }
@@ -195,7 +207,7 @@ class McpAuth(
     suspend fun signOut(serverUrl: String) {
         val k = key(serverUrl)
         locks.computeIfAbsent(k) { Mutex() }.withLock { store.remove(k) }
-        _states.update { it - k }; _lost.update { it - k }
+        callAuth.remove(k); _states.update { it - k }; _lost.update { it - k }
     }
     suspend fun signOut(server: McpServer) = signOut(server.url)
 
@@ -235,6 +247,7 @@ class McpAuth(
             val t = engine.refresh(r, r.refreshToken)
             // A server that rotates sends a new refresh token; one that does not keeps the old one valid.
             store.renew(k, r.copy(accessToken = t.access, refreshToken = t.refresh.ifEmpty { r.refreshToken }, expiresAt = expiry(t)))
+            callAuth.remove(k)
             if (_states.value[k]?.state == McpState.Degraded) set(k, ServerStatus(McpState.Connected))
             t.access
         } catch (e: OAuthException) {

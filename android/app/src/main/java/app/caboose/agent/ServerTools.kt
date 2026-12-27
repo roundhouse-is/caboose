@@ -33,6 +33,8 @@ class ServerTools(
     /** How long a server that failed is left alone before another chat asks it again. */
     private val restMs: Long = 120_000,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Told of the address of a server that the user acted on. */
+    private val acted: (String) -> Unit = {},
 ) {
     private class Held(val url: String, val token: String, val client: McpClient)
     private val clients = ConcurrentHashMap<Long, Held>()
@@ -50,7 +52,7 @@ class ServerTools(
         clients.compute(s.id) { _, h -> h?.takeIf { it.url == s.url && it.token == s.token } ?: Held(s.url, s.token, connect(s)) }!!.client
 
     /** The user changed, refreshed or signed out of this server: the next message of every chat sees it as it then is. */
-    fun forget(id: Long) { acts.merge(id, 1, Int::plus); clients.remove(id); lists.remove(id); failed.remove(id) }
+    fun forget(id: Long) { acts.merge(id, 1, Int::plus); clients.remove(id)?.let { acted(it.url) }; lists.remove(id); failed.remove(id) }
 
     /** The last tool list of this server, without asking it again. */
     fun cached(id: Long): List<McpTool>? = lists[id]

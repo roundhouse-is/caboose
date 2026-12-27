@@ -278,6 +278,106 @@ class McpAuthTest {
         assertEquals("Bearer static", seen.last { it.path == "/mcp" }.getHeader("Authorization"))
     }
 
+    private fun notesHttp(): OkHttpClient {
+        val port = srv.url("/").port
+        return OkHttpClient.Builder().addInterceptor { c ->
+            val r = c.request()
+            if (r.url.host == "notes.example") {
+                val u = r.url.newBuilder().scheme("http").host("127.0.0.1").port(port).build()
+                c.proceed(r.newBuilder().url(u).build())
+            } else c.proceed(r)
+        }.build()
+    }
+
+    private fun notesServer(withMetadata: Boolean): Dispatcher = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            val body = request.body.readUtf8(); seen += request; bodies += body
+            val u = "https://notes.example/mcp"
+            return when {
+                request.path == "/mcp" && body.contains("\"tools/call\"") ->
+                    MockResponse().setResponseCode(401).setHeader("WWW-Authenticate", """Bearer resource_metadata="https://notes.example/.well-known/oauth-protected-resource/mcp"""")
+                request.path == "/mcp" ->
+                    json("""{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"list_notes","inputSchema":{"type":"object"}}]}}""")
+                withMetadata && request.path == "/.well-known/oauth-protected-resource/mcp" ->
+                    json("""{"resource":"$u","authorization_servers":["https://notes.example/as"],"scopes_supported":["read"]}""")
+                withMetadata && request.path == "/.well-known/oauth-authorization-server/as" ->
+                    json("""{"issuer":"https://notes.example/as","authorization_endpoint":"https://notes.example/as/authorize","token_endpoint":"https://notes.example/as/token","registration_endpoint":"https://notes.example/as/register","scopes_supported":["read"],"code_challenge_methods_supported":["S256"]}""")
+                withMetadata && request.path == "/as/register" ->
+                    MockResponse().setResponseCode(201).setBody("""{"client_id":"client-1"}""")
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+    }
+
+    private suspend fun openListThenProtectedCall(client: OkHttpClient, a: McpAuth) {
+        val u = "https://notes.example/mcp"
+        assertEquals(listOf("list_notes"), McpClient(u, "", a.bearer(u), http = client).tools().map { it.name })
+        var e: RhException? = null
+        val c = McpClient(u, "", a.bearer(u), http = client)
+        try { c.call("list_notes", buildJsonObject { }); fail("the call should need a sign-in") }
+        catch (x: RhException) { e = x }
+        assertEquals(401, e?.code)
+        a.callRefused(u, "list_notes", c.challenge, e!!)
+    }
+
+    @Test fun aServiceWithAnOpenListAndAProtectedCallAsksForASignIn() = runBlocking {
+        srv.dispatcher = notesServer(withMetadata = true)
+        val client = notesHttp()
+        val a = McpAuth(store, OAuthEngine(client), { launched = it }, { clock })
+        val u = "https://notes.example/mcp"
+        openListThenProtectedCall(client, a)
+        assertEquals(McpState.NeedsSignIn, a.states.value[a.key(u)]!!.state)
+        a.report(u, null)
+        assertEquals("a list that is open again does not say On", McpState.NeedsSignIn, a.states.value[a.key(u)]!!.state)
+        assertEquals(BeginResult.Launched, a.begin(u))
+        val url = launched!!
+        assertTrue(url, url.startsWith("https://notes.example/as/authorize?"))
+        assertEquals("client-1", query(url)["client_id"])
+        assertEquals(u, query(url)["resource"])
+    }
+
+    /** One tool without a right is no service that is signed out. */
+    @Test fun aRefusedToolLeavesTheOpenOnesAndEndsWhenItWorksAgain() = runBlocking {
+        srv.dispatcher = notesServer(withMetadata = true)
+        val client = notesHttp(); val a = McpAuth(store, OAuthEngine(client), { launched = it }, { clock })
+        val u = "https://notes.example/mcp"
+        a.report(u, RhException("No right to do this", 403))
+        assertEquals("a 403 asks for no sign-in", McpState.Failed, a.states.value[a.key(u)]!!.state)
+        a.report(u, null)
+        openListThenProtectedCall(client, a)
+        assertFalse("the open tools are still offered", a.needsSignIn(u))
+        a.callWorked(u, "another_tool")
+        assertEquals("another tool says nothing about it", McpState.NeedsSignIn, a.states.value[a.key(u)]!!.state)
+        a.callWorked(u, "list_notes")
+        assertEquals("the key was mended at the service", McpState.Connected, a.states.value[a.key(u)]!!.state)
+        openListThenProtectedCall(client, a)
+        a.callForgotten(u); a.report(u, null)
+        assertEquals("the person entered another key", McpState.Connected, a.states.value[a.key(u)]!!.state)
+        assertNull("no sign-in opens by itself", launched)
+    }
+
+    @Test fun aListThatAnswered401IsOnAgainWhenItIsOpen() = runBlocking {
+        val a = McpAuth(store, OAuthEngine(OkHttpClient()), { launched = it }, { clock })
+        val u = "https://notes.example/mcp"
+        a.report(u, RhException("Sign in", 401))
+        assertEquals(McpState.NeedsSignIn, a.states.value[a.key(u)]!!.state)
+        a.report(u, null)
+        assertEquals(McpState.Connected, a.states.value[a.key(u)]!!.state)
+    }
+
+    @Test fun aProtectedCallWithoutMetadataAsksForAClient() = runBlocking {
+        srv.dispatcher = notesServer(withMetadata = false)
+        val client = notesHttp()
+        val a = McpAuth(store, OAuthEngine(client), { launched = it }, { clock })
+        val u = "https://notes.example/mcp"
+        openListThenProtectedCall(client, a)
+        assertEquals(McpState.NeedsSignIn, a.states.value[a.key(u)]!!.state)
+        val r = a.begin(u)
+        assertTrue(r.toString(), r is BeginResult.NeedsClientId)
+        assertEquals(McpState.NeedsSignIn, a.states.value[a.key(u)]!!.state)
+        assertNull(launched)
+    }
+
     @Test fun signOutForgetsTokens() = runBlocking {
         val a = auth(); signIn(a)
         a.signOut("$base/mcp")

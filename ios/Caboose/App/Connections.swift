@@ -132,6 +132,8 @@ final class Secrets {
     }
     /// Servers whose sign-in ended by itself. A chat says so until it is back or the user closes the line. Signing out is not in here.
     private(set) var lost: Set<UUID> = []
+    /// Servers whose list was open but whose call answered 401: the tool, and what the service said of its sign-in.
+    @ObservationIgnored private var callAuth: [UUID: OAuth.Refused] = [:]
     private let secrets: Secrets, oauth: OAuth, now: () -> Date
     /// One renewal at a time for each server: many end the sign-in when an old refresh token comes twice.
     @ObservationIgnored private var renewing: [UUID: Task<Void, Error>] = [:]
@@ -148,6 +150,8 @@ final class Secrets {
 
     func status(_ id: UUID) -> Status { states[id] ?? Status(state: .added) }
     func needsSignIn(_ id: UUID) -> Bool { states[id]?.state == .signIn }
+    /// Nothing of the server can be used before a sign-in. One tool that wants it does not take the open ones away.
+    func closed(_ id: UUID) -> Bool { needsSignIn(id) && (callAuth[id] == nil || lost.contains(id)) }
     /// There is a sign-in to give up. A server that is open or has a key has none.
     func signedIn(_ id: UUID) -> Bool { secrets[id].signIn?.valid == true }
     func dismiss(_ id: UUID) { change(id) { $0?.quiet = true }; lost.remove(id) }
@@ -163,9 +167,15 @@ final class Secrets {
     /// Told after each list of tools and each call that failed.
     /// Told of each report, for the last fault that the state report keeps.
     var note: ((UUID, Error?) -> Void)?
+    /// A call answered 401 although the list was open: the server wants a sign-in all the same.
+    func callRefused(_ id: UUID, _ tool: String, _ challenge: String?, _ e: Error) { callAuth[id] = OAuth.Refused(tool: tool, challenge: challenge); report(id, e) }
+    /// The tool that was refused works again, as after a key was mended at the service.
+    func callWorked(_ id: UUID, _ tool: String) { if callAuth[id]?.tool == tool { callAuth[id] = nil; report(id, nil) } }
+    /// The person changed or refreshed the server, so what an earlier call said no longer counts.
+    func callForgotten(_ id: UUID) { callAuth[id] = nil }
     func report(_ id: UUID, _ e: Error?) {
         note?(id, e)
-        guard let e else { lost.remove(id); if states[id]?.state != .partial { setStatus(id, .ready) }; return }
+        guard let e else { lost.remove(id); if states[id]?.state != .partial && callAuth[id] == nil { setStatus(id, .ready) }; return }
         if (e as? MCPFault)?.code == 401 {
             // The reason a lost sign-in gave is worth more than the 401 that follows it.
             if !lost.contains(id) { setStatus(id, .signIn) }
@@ -177,7 +187,7 @@ final class Secrets {
         let was = states[c.id]
         states[c.id] = Status(state: .checking)
         do {
-            guard case .protected(var s, let register) = try await oauth.probe(c.url) else { states[c.id] = Status(state: .added); return .open }
+            guard case .protected(var s, let register) = try await oauth.probe(c.url, refused: callAuth[c.id]) else { states[c.id] = Status(state: .added); return .open }
             let old = secrets[c.id].signIn, typed = client.trimmingCharacters(in: .whitespacesAndNewlines)
             if !typed.isEmpty { s.client = typed; s.clientSecret = clientSecret.trimmingCharacters(in: .whitespacesAndNewlines) }
             else if let old, old.issuer == s.issuer, !old.client.isEmpty { s.client = old.client; s.clientSecret = old.clientSecret }
@@ -200,6 +210,7 @@ final class Secrets {
             s.access = g.access; s.refresh = g.refresh; s.expires = expiry(g)
             if !g.scope.isEmpty { s.scope = g.scope }
             change(c.id, chosen: true) { $0 = s }
+            callAuth[c.id] = nil
             states[c.id] = Status(state: .ready); lost.remove(c.id)
             return .done
         } catch {
@@ -268,6 +279,7 @@ final class Secrets {
             // Signed out, or in again, while this was under way.
             guard secrets[id].signIn?.refresh == s.refresh else { throw OAuthFault("The sign-in is no longer valid.", .grant) }
             change(id) { $0?.access = g.access; if !g.refresh.isEmpty { $0?.refresh = g.refresh }; $0?.expires = expiry(g) }
+            callAuth[id] = nil
             if states[id]?.state == .partial { states[id] = Status(state: .ready) }
         } catch let e as OAuthFault where e.kind == .grant || e.kind == .client {
             if secrets[id].signIn?.refresh == s.refresh { lose(id, Self.ended, client: e.kind == .client) }
@@ -308,6 +320,7 @@ final class Secrets {
             let bearer = heard.shut.contains(c.id) ? Bearer(token: { _ in throw KeyShut("sign-in") }, refused: {}) : signIns.bearer(c.id)
             return MCPClient(url: c.url, key: key, bearer: bearer, speaks: c.speaks, heard: { heard.to?(c.id, $0) })
         }, report: { signIns.report($0.id, $1) }, keeps: { !heard.shut.contains($0.id) })
+        tools.acted = { signIns.callForgotten($0) }
         heard.to = { [weak self] id, v in self?.speaks(id, v) }
         secrets.first = { [weak self] id in
             do { try self?.seal(id, true) } catch { throw ToolFault("This iPhone could not write this down. Free some space, then try again.") }
@@ -384,16 +397,19 @@ final class Secrets {
 
     /// The tools of every server that is on, for one message of `chat`.
     func offered(_ chat: String) async throws -> [Tool] {
-        try await tools.tools(for: chat, all.filter(\.on)) { [signIns] in signIns.needsSignIn($0.id) }.flatMap { c, list in
+        try await tools.tools(for: chat, all.filter(\.on)) { [signIns] in signIns.closed($0.id) }.flatMap { c, list in
             c.names(list).map { name, t in
                 let title = ToolWords.title(t)
                 return Tool(name: name, label: "\(title) on \(c.name)", icon: "point.3.connected.trianglepath.dotted", description: String(t.description.prefix(500)), usual: .ask, parameters: [],
                             ask: { a in ["\(title) on \(c.name)", ToolWords.values(a.json)].filter { !$0.isEmpty }.joined(separator: "\n") }, schema: t.schema, server: c.name, reads: t.readOnly && !t.destructive) { [weak self] a, _ in
                     guard let self else { throw CancellationError() }
-                    do { return try await tools.client(c).call(t.name, a.json) } catch {
-                        if (error as? MCPFault)?.code == 401 { signIns.report(c.id, error) }
+                    let client = tools.client(c), text: String
+                    do { text = try await client.call(t.name, a.json) } catch {
+                        if (error as? MCPFault)?.code == 401 { signIns.callRefused(c.id, t.name, client.challenge, error) }
                         throw error
                     }
+                    signIns.callWorked(c.id, t.name)
+                    return text
                 }
             }
         }
