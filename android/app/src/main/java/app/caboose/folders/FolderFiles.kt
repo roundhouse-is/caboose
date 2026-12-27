@@ -223,14 +223,14 @@ object FolderFiles {
                     if (said.damaged) {
                         write { dao.setLook(p.id, "", at, "", PictureLook.UNSURE, PictureLook.defaultSentence(PictureLook.UNSURE)) }
                         skipped += p.id
-                        if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+                        if (isTrip) scanned(ctx, p.id, f)
                         continue
                     }
                     val w = said.words
                     val codes = (w.codes ?: if (kind == Folder.BILLS && w.text.isNotEmpty()) codesOf(ctx, f) else null)?.let(FolderBill::keepCodes)
                     if (!write { dao.setLook(p.id, w.text, at, w.by, w.kind, w.shows); if (codes != null) dao.setCodes(p.id, codes) }) { skipped += p.id; continue }
                     any = any || w.text.isNotEmpty()
-                    if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+                    if (isTrip) scanned(ctx, p.id, f)
                     if (said.covered) markCovered(dao, id, p.id)
                 } catch (e: CancellationException) {
                     withContext(NonCancellable) { dao.takeBackReading(p.id, now) }; throw e
@@ -239,6 +239,18 @@ object FolderFiles {
         }
         if (any) PrivatePapers.settle(ctx, chats = false)
         return any
+    }
+
+    /** Looks for the tickets on [f], and keeps what a boarding pass among them says for the paper [id]. */
+    private suspend fun scanned(ctx: Context, id: Long, f: FolderFile) {
+        val found = withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+        boarding(ctx, mapOf(id to found))
+    }
+
+    /** Keeps the codes of the boarding passes among [found], by the paper, so a flight is known by what the airline wrote for its machines. */
+    suspend fun boarding(ctx: Context, found: Map<Long, List<DetectedCode>>) {
+        val dao = FolderDesk.dao(ctx)
+        for ((id, l) in found) if (l.isNotEmpty()) FolderWork.writing.withLock { dao.mailsOf(listOf(id)).firstOrNull()?.let { m -> BoardingCode.keep(m.codes, l.map { it.value })?.let { dao.setCodes(id, it) } } }
     }
 
     /** The codes on the pages of [f], found on this phone with no server. A file that cannot be opened has none. */

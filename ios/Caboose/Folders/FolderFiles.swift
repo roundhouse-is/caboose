@@ -227,6 +227,17 @@ extension FolderWork {
         return new
     }
 
+    /// Keeps the codes of the boarding passes among `found`, by the paper, so a flight is known by what the airline wrote for its machines.
+    func boarding(_ id: UUID, _ found: [Int: [DetectedCode]]) {
+        guard let f = kept(id) else { return }
+        var new = false
+        f.mails = f.mails.map { m in
+            guard let l = found[m.id], let codes = BoardingCode.keep(m.codes, l.map(\.value)) else { return m }
+            var m = m; m.codes = codes; new = true; return m
+        }
+        if new { save() }
+    }
+
     /// Looks for payment codes on the papers of Your bills, each once, on this iPhone. Also on those that were read before the app looked for them.
     func codes(_ id: UUID) async {
         guard let f = kept(id), f.isBills else { return }
@@ -388,14 +399,14 @@ extension FolderWork {
             if f.told.pictureRests[file.name] != nil { var told = f.told; told.pictureRests[file.name] = nil; f.told = told }
             if reading.damaged {
                 save(); skipped.insert(p.id)
-                if f.kindName == Folder.tripKind { _ = await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file) }
+                if f.kindName == Folder.tripKind { boarding(id, [p.id: await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file)]) }
                 continue
             }
             if reading.covered {
                 var told = f.told
                 if !told.covered.contains(p.id) { told.covered.append(p.id); f.told = told }
             }
-            if f.kindName == Folder.tripKind { _ = await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file) }
+            if f.kindName == Folder.tripKind { boarding(id, [p.id: await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file)]) }
             save(); any = any || !said.text.isEmpty
             if Task.isCancelled { break }
         }

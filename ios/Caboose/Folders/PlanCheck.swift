@@ -15,8 +15,14 @@ nonisolated enum PlanCheck {
     static func of(_ e: FolderEntry, _ text: String, _ at: NSRange, _ sent: Day, said: Bool = false, fixedDay: Day? = nil) -> FolderEntry {
         var doubtful = e
         doubtful.doubt = .compare
-        guard let l = Leg.of(e), let day = FolderCheck.date(e.value) else { return doubtful }
+        guard let l = Leg.raw(e), let day = FolderCheck.date(e.value) else { return doubtful }
         let time = FolderCheck.time(e.value), all = small(text)
+        // A boarding pass often has only the time of boarding, which a model takes for the departure.
+        if l.moves, let t = time.map({ $0.hour * 60 + $0.minute }), !departs(text, t), l.boards == FolderTrip.shown(t) || boards(text, t) {
+            var day_ = e, leg = l
+            leg.boards = FolderTrip.shown(t); day_.value = day.iso; day_.plan = leg.text
+            return of(day_, text, at, sent, said: said, fixedDay: fixedDay)
+        }
         func stands(_ s: String) -> Bool { !s.isEmpty && all.range(of: small(s), options: .caseInsensitive) != nil }
         // Longer ones are found by themselves. A short one could be anything, so it has to be in the sentence or follow its name, like
         // "Terminal 1" or "T1".
@@ -27,9 +33,11 @@ nonisolated enum PlanCheck {
             return FolderCheck.has(e.quote, s) || Finder(#"(?<!\p{L})(?:\p{L}{4,}[ .:]{1,3}|\p{Lu})"# + NSRegularExpression.escapedPattern(for: s) + #"(?![\p{L}\p{N}])"#).hit(near)
         }
         func kept(_ s: String) -> String { found(s) ? s : "" }
+        /// A pass prints it in capitals.
+        func printed(_ s: String) -> String { found(s) || s.count > 2 && FolderCheck.has(text.uppercased(), s.uppercased()) ? s : "" }
         func spot(_ s: TripSpot) -> TripSpot {
             var s = s
-            s.terminal = kept(s.terminal); s.gate = kept(s.gate)
+            s.terminal = printed(s.terminal); s.gate = printed(s.gate)
             if !stands(s.address) { s.address = "" }
             if !FolderCheck.has(text, s.phone) { s.phone = "" }
             if !stands(s.hours) { s.hours = "" }
@@ -79,8 +87,10 @@ nonisolated enum PlanCheck {
             let before = (s.minute - c + 1_440) % 1_440
             if before <= 180 { shut = l.closes }
         }
+        let boarding = Self.endClock(l.boards).flatMap { FolderCheck.clock(text, ($0 / 60, $0 % 60)) ? $0 : nil }
+        if start == nil, let c = FolderTrip.clock(l.closes), let b = boarding, FolderCheck.clock(text, (c / 60, c % 60)), (c - b + 1_440) % 1_440 <= 180 { shut = l.closes }
         var checked = l
-        checked.from = spot(l.from); checked.to = spot(l.to); checked.booking = kept(l.booking); checked.end = end; checked.closes = shut
+        checked.from = spot(l.from); checked.to = spot(l.to); checked.booking = kept(l.booking); checked.end = end; checked.boards = boarding.map(FolderTrip.shown) ?? ""; checked.closes = shut
         checked.people = l.people.filter { stands($0.name) }.map { Rider(name: $0.name, seat: kept($0.seat)) }
         var out = e
         out.doubt = nil
@@ -88,6 +98,28 @@ nonisolated enum PlanCheck {
         out.plan = checked.text
         return out
     }
+
+    /// True when the text says that something leaves at the minute `t`.
+    static func departs(_ text: String, _ t: Int) -> Bool { rolePrinted(text, t, .depart) }
+    /// True when the text says that boarding is at the minute `t`.
+    static func boards(_ text: String, _ t: Int) -> Bool {
+        text.split(whereSeparator: \.isNewline).map(String.init).contains { line in
+            let n = line as NSString
+            return timesIn(line).contains { seen in
+                guard seen.minute == t, let w = boardWord.places(n.substring(to: seen.at.location)).last, seen.at.location - w.upperBound < 30 else { return false }
+                return timesIn(n.substring(with: NSRange(location: w.upperBound, length: seen.at.location - w.upperBound))).isEmpty
+            }
+        }
+    }
+    /// The time of boarding in `text`, when it has one and no other.
+    static func boarding(_ text: String) -> Int? {
+        let all = Set(text.split(whereSeparator: \.isNewline).flatMap { timesIn(String($0)).map(\.minute) }).filter { boards(text, $0) }
+        return all.count == 1 ? all.first : nil
+    }
+    /// True when the text says that something arrives at the minute `t`.
+    static func arrives(_ text: String, _ t: Int) -> Bool { rolePrinted(text, t, .arrive) }
+    /// The words for boarding, but not the pass or the group of it.
+    private static let boardWord = Finder(#"(?i)\b(?:boarding(?! ?(?:pass|card|group|zone))(?: time| starts| from| at)?|board by|einstieg|einsteigen|embarque|embarquement|imbarco|instappen|ombordstig\w*)\b"#)
 
     private enum Role { case depart, arrive }
     private enum RowTime { case none, ambiguous, one(Int) }

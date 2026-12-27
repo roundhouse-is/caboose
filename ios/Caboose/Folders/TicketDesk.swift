@@ -52,11 +52,11 @@ nonisolated struct TicketDesk: Sendable {
     private static let unclear = "Compare: this code may be for something else."
 
     static func button(_ card: MomentCard.Card) -> String { buttons[card.legType == Leg.flight ? 1 : 0] }
-    static let buttons = ["Show ticket", "Show pass"]
+    static let buttons = ["Show ticket", "Show boarding pass"]
 
     /// "Show the ticket for the 13:14 train to Nordhafen". It names no train that is not sure, and never what is in the code.
     static func spoken(_ card: MomentCard.Card, _ item: BoardingPassItem) -> String {
         let ride = card.doubtful ? nil : item.rides.first { card.sources.contains($0.entry) && !$0.doubtful }
-        return (card.legType == Leg.flight ? "Show the pass" : "Show the ticket") + (ride.map { " for the \($0.said)" } ?? "")
+        return (card.legType == Leg.flight ? "Show the boarding pass" : "Show the ticket") + (ride.map { " for the \($0.said)" } ?? "")
     }
 }

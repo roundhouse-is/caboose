@@ -16,6 +16,8 @@ nonisolated enum Ahead {
         var ask: AheadAsk.Ask?
         /// What the phone remembers as said: another time is another notice, and the same booking in two folders is one.
         var key: String { "\(card.legType):\(card.role):\(Int(named.timeIntervalSince1970) / 60)" }
+        /// Its name while only the time of boarding was known.
+        var was: String? { card.boards.map { "\(card.legType):\(card.role):\(Int($0.timeIntervalSince1970) / 60)" } }
         /// A visit has only the clock of its mail, so the same visit keeps its name when the iPhone lands in another zone.
         private var named: Date { doctor ? Moment(card.day, card.time.flatMap(FolderTrip.clock) ?? 720).date(.gmt) : card.at }
         /// The way there can bring the notice sooner and never later.
@@ -25,12 +27,13 @@ nonisolated enum Ahead {
 
     /// A notice. `locked` and `lockedText` are what a locked phone shows: what and when, and never where, which number or what for. `lead` names
     /// the thing where `locked` says less than `title`, for a phone whose notice has one title. `leave`: "Leave by 10:55", which `title` begins with
-    /// already. Blank when it is not known, and for what is hidden.
+    /// already. Blank when it is not known, and for what is hidden. `head`: the title of the
+    /// notice itself, which has only one. Where that says more than `locked`, `unseen` is all that iOS shows while previews are hidden.
     struct Say: Equatable, Sendable {
         let of: [One], title: String
         var text: String
         let locked: String, lockedText: String, lead: String, until: Date, quiet: Bool
-        var leave = ""
+        var leave = "", head = "", unseen = ""
         /// The one question of an evening notice, and the moment it is about.
         var ask: AheadAsk.Ask?, asked: One?
     }
@@ -65,6 +68,9 @@ nonisolated enum Ahead {
         .filter { v in !booked.contains { $0.at == v.card.at && $0.timed == v.card.timed } }
         return ordered(booked.map { One(card: $0, hidden: hidden, folder: folder) } + visits) { $0.card.at < $1.card.at }.map { o in var o = o; o.ask = AheadAsk.of(o.card, s, looked); return o }
     }
+
+    /// `keys`, and the name that a flight of them has now that its departure is known, so that this brings no second notice.
+    static func carried(_ all: [One], _ keys: Set<String>) -> Set<String> { keys.union(all.filter { $0.was.map(keys.contains) ?? false }.map(\.key)) }
 
     /// `l` with the returns that another mail tells, see `RentalEnd.End`. Of two times the first one counts: too early is a wait, too late is a fee.
     private static func returns(_ s: FolderState, _ l: [MomentCard.Card], _ doubtful: () -> [MomentCard.Card]) -> [MomentCard.Card] {
@@ -127,12 +133,25 @@ nonisolated enum Ahead {
         // One question at a time. The next one stands there when this one has its answer.
         let at = asks ? l.firstIndex { $0.ask != nil } : nil, question = at.flatMap { l[$0].ask }
         let c = first.card, then = l.enumerated().dropFirst().map { i, o in "Then " + (o.hidden ? "an appointment" : later(o.card, zone)) + "." + (i == at && question?.words.isEmpty == false ? " " + (question?.words ?? "") : "") }
-        let own = first.hidden ? [] : [place(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.bring.isEmpty ? "" : "Bring: \(undotted(c.bring.joined(separator: "; "))).", clocks(c, zone)]
-        let on = (today ? "Today" : "Tomorrow") + (c.timed ? " \(by(c))\(there(c, zone))" : "") + ": ", short = first.doctor ? "\(today ? "Today" : "Tomorrow"): appointment" : on + thing(c)
+        let own = first.hidden ? [] : flight(first, zone) + [both(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.bring.isEmpty ? "" : "Bring: \(undotted(c.bring.joined(separator: "; "))).", clocks(c, zone)]
+        let day = today ? "Today" : "Tomorrow", fly = c.legType == Leg.flight && !c.goes.isEmpty && !first.hidden, bare = fly && (c.boarding || !c.timed)
+        let on = day + (c.timed ? "\(c.boarding ? "," : "") \(by(c))\(there(c, zone))" : "") + ": ", short = first.doctor ? "\(today ? "Today" : "Tomorrow"): appointment" : on + thing(c)
         let text = (own + [at == 0 ? question?.words ?? "" : ""] + then).filter { !$0.isEmpty }.joined(separator: "\n")
-        return Say(of: l, title: first.hidden ? short : on + small(c), text: text.isEmpty && first.hidden ? open : text, locked: short, lockedText: first.doctor ? unlockHealth : c.legType == People.birthday ? unlockBirthday : unlock,
+        var say = Say(of: l, title: first.hidden ? short : bare ? "\(day): flight to \(c.goes)" : on + small(c), text: text.isEmpty && first.hidden ? open : text, locked: short, lockedText: first.doctor ? unlockHealth : c.legType == People.birthday ? unlockBirthday : unlock,
                    // The locked words of a visit leave the hour out as well.
-                   lead: first.hidden || small(c) == thing(c) ? "" : (first.doctor && c.timed ? "\(there(c, zone)), " : "") + c.title + ".", until: until, quiet: false, ask: question, asked: at.map { l[$0] })
+                   lead: first.hidden || bare || small(c) == thing(c) ? "" : (first.doctor && c.timed ? "\(there(c, zone)), " : "") + c.title + ".", until: until, quiet: false, ask: question, asked: at.map { l[$0] })
+        say.head = fly ? day + (bare ? "" : " " + there(c, zone)) + ": flight to \(c.goes)" : short
+        if fly { say.unseen = "A flight \(day.lowercased())" }
+        return say
+    }
+    /// What counts first of a journey: when and where one has to be, the seat, and when to leave. Of anything else only where it is.
+    private static func flight(_ o: One, _ zone: TimeZone) -> [String] {
+        let c = o.card
+        guard Leg.ways.contains(c.legType) else { return [place(c)] }
+        let bare = c.legType == Leg.flight && !c.goes.isEmpty && (c.boarding || !c.timed), who = c.people.filter { $0.lowercased().contains("seat ") }.joined(separator: "; ")
+        let boards = c.boarding && bare, at = boards ? spot(c) : place(c)
+        return [boards ? "Boarding \(hour(c))" + (at.isEmpty ? "." : " at \(at)") : at, boards ? told(c) : "", who.isEmpty ? "" : who + ".",
+                bare ? (c.title.components(separatedBy: " to ").first ?? c.title) + "." : "", o.plan.map { Leave.leave($0, zone) + "." } ?? ""]
     }
 
     /// The moments with a time, together where their notices come close. Closed ones count, so that a word of the person does not move another notice.
@@ -154,7 +173,7 @@ nonisolated enum Ahead {
         guard let first = l.first, let until = l.map(\.card.past).max() else { return nil }
         func rest(_ o: One) -> [String] {
             let c = o.card
-            return o.hidden ? [] : [o.plan.map { Leave.way($0, zone) + "." } ?? "", place(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.booking.isEmpty ? "" : "Booking \(c.booking).", clocks(c, zone)].filter { !$0.isEmpty }
+            return o.hidden ? [] : [o.plan.map { Leave.way($0, zone) + "." } ?? "", o.plan == nil ? "" : Leave.counted(c), place(c), both(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.booking.isEmpty ? "" : "Booking \(c.booking).", clocks(c, zone)].filter { !$0.isEmpty }
         }
         func leaves(_ o: One) -> String {
             o.hidden ? "" : o.plan.map { Leave.leave($0, zone) } ?? ""
@@ -196,7 +215,7 @@ nonisolated enum Ahead {
 
     // MARK: The words
 
-    private static func by(_ c: MomentCard.Card) -> String { c.legType == Leg.stay && c.role == "start" ? "from " : c.role == "end" && !c.asks ? "by " : "" }
+    private static func by(_ c: MomentCard.Card) -> String { c.legType == Leg.stay && c.role == "start" ? "from " : c.role == "end" && !c.asks ? "by " : c.boarding ? "boarding " : "" }
     private static func hour(_ c: MomentCard.Card) -> String { c.time ?? c.times.joined(separator: " or ") }
     private static func own(_ c: MomentCard.Card) -> Bool { c.legType == Leg.car || c.legType == Leg.stay }
     private static func small(_ c: MomentCard.Card) -> String { own(c) ? c.title.prefix(1).lowercased() + c.title.dropFirst() : c.title }
@@ -217,15 +236,18 @@ nonisolated enum Ahead {
         let clock = here(c, zone).map { _ in ", " + (far(c, zone) ? "\(hour(c)) " : "") + Zones.shown(c.zoneId) } ?? ""
         return (c.timed ? "\(by(c))\(there(c, zone)): \(c.title)" : small(c)) + house + (c.gateCloses.isEmpty ? "" : ", gate closes \(c.gateCloses)") + clock
     }
+    /// "Boarding 11:00.", when the notice counts from the departure. The check names both already.
+    private static func both(_ c: MomentCard.Card) -> String { c.both.isEmpty || !c.check.isEmpty && c.boards.map { $0 > c.at } == true ? "" : "\(c.both)." }
     /// Where to be, as the card says it, with what the card says of an address that no mail gave.
-    private static func place(_ c: MomentCard.Card) -> String {
+    private static func place(_ c: MomentCard.Card) -> String { [c.asks ? which : "", told(c), spot(c)].filter { !$0.isEmpty }.joined(separator: " ") }
+    private static func spot(_ c: MomentCard.Card) -> String {
         let line = c.placeLine, start = "\(c.title), ", bare = line.hasPrefix(start) ? String(line.dropFirst(start.count)) : line
         let at = [bare, line.contains(c.placeShown) ? "" : c.placeShown, c.gateLine].filter { !$0.isEmpty && $0 != c.title }.joined(separator: ", ")
-        return [c.asks ? which : "", told(c), c.places.count > 1 ? "Two places are told: \(c.places.joined(separator: " and "))." : at.isEmpty ? "" : "\(at)."].filter { !$0.isEmpty }.joined(separator: " ") + [c.found, c.coverLine].filter { !$0.isEmpty }.map { " \(undotted($0))." }.joined()
+        return (c.places.count > 1 ? "Two places are told: \(c.places.joined(separator: " and "))." : at.isEmpty ? "" : "\(at).") + [c.found, c.coverLine].filter { !$0.isEmpty }.map { " \(undotted($0))." }.joined()
     }
     /// "Two times are told: 10:00 and 17:00.", blank when there is one.
     static func told(_ c: MomentCard.Card) -> String {
-        c.told.isEmpty ? "" : "\(c.told.count == 2 ? "Two" : "\(c.told.count)") times are told: \(c.told.dropLast().joined(separator: ", ")) and \(c.told[c.told.count - 1])."
+        !c.check.isEmpty ? c.check : c.told.isEmpty ? "" : "\(c.told.count == 2 ? "Two" : "\(c.told.count)") times are told: \(c.told.dropLast().joined(separator: ", ")) and \(c.told[c.told.count - 1])."
     }
     private static func undotted(_ s: String) -> String { var s = s; while s.hasSuffix(".") { s.removeLast() }; return s }
     /// "19:05 on your phone", blank when both show the same.

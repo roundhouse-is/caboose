@@ -221,13 +221,45 @@ class TicketDayUiTest {
 
     private fun onePerson(theme: String, scale: Float, tag: String) {
         open("2026-12-22", "10:00", theme, scale, TripBuild.BOARDING_ONE)
-        val pass = "Show the pass for the 08:15 flight to Selvhaven"
+        val pass = "Show the boarding pass for the 08:15 flight to Selvhaven"
         wait { hasDesc(pass) && hasDesc(code) }
         shot("pass-$tag")
         page.onNodeWithContentDescription(pass).performScrollTo().performClick()
         wait { hasDesc("The code to scan") }
         shot("full-one-$tag")
     }
+
+    /** Only a boarding pass with the time of boarding: the card of the day, and the pass. */
+    private fun flight(theme: String, scale: Float, tag: String) {
+        open("2027-02-09", "07:00", theme, scale, TripBuild.FLIGHT_DAY)
+        val pass = "Show the boarding pass for the flight to Lisbon, boarding 11:00"
+        wait { has("Boarding 11:00") && hasDesc(pass) && hasDesc(code) }
+        shot("flight-$tag")
+        assertFalse("one paper has one button", has("Open the paper"))
+        page.onAllNodesWithText("Open PDF").onFirst().performScrollTo()
+        shot("flight-below-$tag")
+        page.onNodeWithContentDescription(pass).performScrollTo().performClick()
+        wait { hasDesc("The code to scan") }
+        shot("full-flight-$tag")
+    }
+    /** The person wrote the departure: both times are on the card, and one before boarding asks to check. */
+    private fun added(theme: String, scale: Float, tag: String) {
+        open("2027-02-09", "07:00", theme, scale, TripBuild.FLIGHT_BOTH)
+        wait { has("Leaves 11:30") && hasDesc(code) }
+        assertFalse(has("Check the times"))
+        shot("flight-both-$tag")
+    }
+    private fun clash(theme: String, scale: Float, tag: String) {
+        open("2027-02-09", "07:00", theme, scale, TripBuild.FLIGHT_CLASH)
+        wait { has("Boarding is at 11:00 and the flight leaves at 10:30. Check the times.") && hasDesc(code) }
+        shot("flight-clash-$tag")
+    }
+    @Test fun addedLight() = added("light", 1f, "light-normal")
+    @Test fun addedDarkLargest() = added("dark", 2f, "dark-largest")
+    @Test fun clashLight() = clash("light", 1f, "light-normal")
+    @Test fun clashDarkLargest() = clash("dark", 2f, "dark-largest")
+    @Test fun flightLight() = flight("light", 1f, "light-normal")
+    @Test fun flightDarkLargest() = flight("dark", 2f, "dark-largest")
 
     private fun webLink(theme: String, scale: Float, tag: String) {
         open("2027-02-09", "10:00", theme, scale, TripBuild.TICKET_DAY_LINK)

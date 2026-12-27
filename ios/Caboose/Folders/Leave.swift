@@ -75,14 +75,17 @@ nonisolated enum Leave {
 
     // MARK: The parts
 
+    /// Minutes at the airport before boarding, and before a flight leaves.
+    private static let board = 90, fly = 120
     /// When the person has to be there: a margin before the booking, or nil where there is nothing to hurry for.
     static func due(_ c: MomentCard.Card, _ zone: TimeZone) -> Date? {
         guard c.timed, c.legType != Leg.stay else { return nil }
-        let margin = switch c.legType { case Leg.flight: 120; case Leg.boat: 30; case Leg.table: 5; case Leg.event: 15; case Leg.car: c.role == "end" ? 30 : 10; default: 10 }
-        let due = c.at - Double(margin * 60)
+        let margin = switch c.legType { case Leg.flight: c.boarding || c.role == "boarding" ? board : fly; case Leg.boat: 30; case Leg.table: 5; case Leg.event: 15; case Leg.car: c.role == "end" ? 30 : 10; default: 10 }
+        // Of boarding and the departure the one that needs the person sooner counts.
+        let flies = c.legType == Leg.flight, due = [c.at - Double(margin * 60), flies ? c.boards.map { $0 - Double(board * 60) } : nil, flies ? c.leaves.map { $0 - Double(fly * 60) } : nil].compactMap(\.self).min()!
         guard let gate = FolderTrip.clock(c.gateCloses) else { return due }
         let z = Zones.of(c.zoneId) ?? zone, day = Day(c.at, z), on = Moment(day, gate).date(z), shut = on > c.at ? Moment(day.plus(days: -1), gate).date(z) : on
-        return min(due, shut - 45 * 60)
+        return c.at.timeIntervalSince(shut) > 3 * 3_600 && on > c.at ? due : min(due, shut - 45 * 60)
     }
 
     /// The estimate in minutes, a quarter longer than the sum says and up to the next five, so that it does not make anybody late.
@@ -247,6 +250,8 @@ nonisolated enum Leave {
         if let now, now.timeIntervalSince(read) <= fresh { return "where you are" }
         return "where you were at \(FolderTrip.shown(Moment(read, zone).minute))"
     }
+    /// What the time is counted from when nothing says when it leaves, else blank.
+    static func counted(_ c: MomentCard.Card) -> String { c.boarding ? c.time.map { "Counted from boarding at \($0). The pass does not say when it leaves." } ?? "" : "" }
     /// "Leave by 10:55", or "Leave by 10:55 Lisbon time" where the phone, which is in `zone` now, shows another hour or can show one by then.
     static func leave(_ p: Plan, _ zone: TimeZone) -> String {
         if p.there { return "" }

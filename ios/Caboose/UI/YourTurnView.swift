@@ -133,7 +133,7 @@ struct YourTurnSection: View {
             } else if let row = i.row { rowView(row, grouped: grouped).plainRow() } else if let o = i.one {
                 if o.card.cancelled || i.id == list.hero, !o.hidden, let f = o.folder.flatMap({ app.store.folder($0) }) {
                     NextMomentCardView(folder: f, card: o.card, state: FolderState([], []), onClose: closing(o), next: true, ask: { ask(f, $0) },
-                                       brief: .init(now: now, today: Day(now, .current), leave: o.plan.map { Leave.leave($0, .current) } ?? "", onOpen: { openBooking(o) }))
+                                       brief: .init(now: now, today: Day(now, .current), leave: o.plan.map { Leave.leave($0, .current) } ?? "", onOpen: { openBooking(o) }, onTicket: { t in if let id = o.folder { _ = router.open(folder: id, at: FolderSpot.ticket + t) } }))
                         .padding(.vertical, 4).plainRow().listRowSeparator(.hidden)
                 } else { BookingLine(one: o, dated: dated, eve: !grouped && o.card.day == Day(now, .current).plus(days: 1), onClose: closing(o)) { openBooking(o) }.plainRow() }
                 ForEach(Array(i.then.enumerated()), id: \.offset) { _, t in BookingLine(one: t, dated: dated, eve: !grouped && t.card.day == Day(now, .current).plus(days: 1), onClose: nil) { openBooking(t) }.plainRow() }

@@ -100,7 +100,7 @@ struct MainButton: ButtonStyle {
     /// A label of three lines does not fit a pill, so at the largest text the corners are smaller.
     private var radius: CGFloat { type.isAccessibilitySize ? 20 : 25 }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.vertical, 12)
+        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, type.isAccessibilitySize ? 12 : 20).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50).background(on ? Ink.button : Ink.raised, in: .rect(cornerRadius: radius, style: .circular))
             .overlay { if !on { RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) } }
             .opacity(configuration.isPressed ? 0.8 : 1)

@@ -362,7 +362,7 @@ nonisolated enum BoardingPasses {
             return ride.leg.people.map { p in
                 if p.name.isBlank { return p }
                 let seats = chain.compactMap { e -> String? in
-                    let l = (Leg.of(e)?.people ?? []).filter { Leg.plain($0.name) == Leg.plain(p.name) }
+                    let l = (Leg.of(e)?.people ?? []).filter { Riders.same($0.name, p.name) }
                     return l.count == 1 && !l[0].seat.isEmpty ? l[0].seat : nil
                 }
                 return Rider(name: p.name, seat: seats.last ?? p.seat)
@@ -453,13 +453,12 @@ nonisolated enum BoardingPasses {
                 return l.indices.contains(one) ? [l[one]] : []
             }
             let seats = all.map(seated), oneSeating = Set(seats.map { $0.map(\.seat) }).count <= 1
-            var known = Set<String>()
-            let names = all.flatMap(\.self).map { $0.name.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && known.insert(Leg.plain($0)).inserted }
+            let names = Riders.names(all.flatMap(\.self).map(\.name))
             let list = mine.enumerated().map { n, one in
-                let (r, s) = one, seats = seats[n], l = s.leg, to = l.to.name.isEmpty ? l.to.code : l.to.name, clock = s.time.map(FolderTrip.shown) ?? "", note = differs(r, s, all[n], state)
+                let (r, s) = one, seats = seats[n], l = s.leg, to = l.to.name.isEmpty ? l.to.code : l.to.name, clock = s.time.map(FolderTrip.shown) ?? s.boards.map { "boarding \(FolderTrip.shown($0))" } ?? "", note = differs(r, s, all[n], state)
                 return TicketRide(
                     entry: s.entry.id, title: l.title(s.entry.words), whenLine: TripFrame.short(s.day) + (clock.isEmpty ? "" : ", \(clock)"), placeLine: place(l), clock: clock,
-                    said: [s.time.map(FolderTrip.shown), l.type, to.isEmpty ? nil : "to \(to)"].compactMap(\.self).joined(separator: " "),
+                    said: [s.time.map(FolderTrip.shown), l.type, to.isEmpty ? nil : "to \(to)"].compactMap(\.self).joined(separator: " ") + (s.time == nil && !clock.isEmpty ? ", \(clock)" : ""),
                     seats: oneSeating || seats.isEmpty ? "" : TripNumbers.seatWords(seats), day: s.day, over: trip.ticketOver(s),
                     doubtful: note != nil, note: note)
             }

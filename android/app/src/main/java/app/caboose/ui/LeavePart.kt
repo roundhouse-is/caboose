@@ -75,6 +75,7 @@ internal fun LeaveLines(card: MomentCard.Card, s: LeaveState, now: Instant) {
         Text(leave.ifEmpty { way }, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
         if (leave.isEmpty()) return@Column
         Ways(card, p.by, way)
+        Leave.counted(card).let { if (it.isNotEmpty()) Text(it, style = T.small, color = C.text) }
         if (p.answered) Credits()
     } else if (s.stuck != null) s.stuck?.let { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Ways(card, it.by, it.words); if (it.answered) Credits() } } else if (s.asks) {
         fun over() { LeaveDesk.answered(ctx); Prefs.get(ctx).update { it.copy(askedPerms = it.askedPerms + PLACES) }; s.asks = false; s.tick++ }

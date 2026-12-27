@@ -11,16 +11,21 @@ object PlanCheck {
 
     /** [e] with its checked [Leg]. [at] is where its sentence stands in [text], and [sent] the day of the mail. [fixedDay] is a day already settled from the folder's known days. */
     fun of(e: FolderEntry, text: String, at: IntRange, sent: LocalDate, said: Boolean = false, fixedDay: LocalDate? = null): FolderEntry {
-        val l = Leg.of(e) ?: return e.copy(doubt = FolderEntry.COMPARE)
+        val l = Leg.raw(e) ?: return e.copy(doubt = FolderEntry.COMPARE)
         fun doubtful() = e.copy(doubt = FolderEntry.COMPARE)
         val day = FolderCheck.date(e.value) ?: return doubtful(); val time = FolderCheck.time(e.value)
+        // A boarding pass often has only the time of boarding, which a model takes for the departure.
+        if (l.moves && time != null && !departs(text, time) && (l.boards == "$time" || boards(text, time)))
+            return of(e.copy(value = "$day", plan = l.copy(boards = "$time").text), text, at, sent, said, fixedDay)
         val small = Regex("\\s+").replace(text, " ")
         fun stands(s: String) = s.isNotEmpty() && small.contains(Regex("\\s+").replace(s, " "), true)
         /** Longer ones are found by themselves. A short one could be anything, so it has to be in the sentence or follow its name, like "Terminal 1" or "T1". */
         val near = FolderCheck.around(text, at, 3)
         fun found(s: String) = s.isNotEmpty() && if (s.length > 2) FolderCheck.has(text, s) else FolderCheck.has(e.quote, s) || Regex("(?<!\\p{L})(?:\\p{L}{4,}[ .:]{1,3}|\\p{Lu})${Regex.escape(s)}(?![\\p{L}\\p{N}])").containsMatchIn(near)
         fun kept(s: String) = if (found(s)) s else ""
-        fun spot(s: Spot) = s.copy(terminal = kept(s.terminal), gate = kept(s.gate), address = if (stands(s.address)) s.address else "", phone = if (FolderCheck.has(text, s.phone)) s.phone else "", hours = if (stands(s.hours)) s.hours else "")
+        /** A pass prints it in capitals. */
+        fun printed(s: String) = kept(s).ifEmpty { if (s.length > 2 && FolderCheck.has(text.uppercase(), s.uppercase())) s else "" }
+        fun spot(s: Spot) = s.copy(terminal = printed(s.terminal), gate = printed(s.gate), address = if (stands(s.address)) s.address else "", phone = if (FolderCheck.has(text, s.phone)) s.phone else "", hours = if (stands(s.hours)) s.hours else "")
         fun there(s: Spot) = !s.known || (if (s.code.isNotEmpty()) FolderCheck.has(text, s.code) || stands(s.name) else s.name.isEmpty() || stands(s.name))
         val right = named(day, e.quote, text, at, sent, said, fixedDay) && (time == null || FolderCheck.clock(e.quote, time)) &&
             (l.number.isEmpty() || Leg.plain(small).contains(Leg.plain(l.number))) && there(l.from) && there(l.to) && (l.name.isEmpty() || stands(l.name)) &&
@@ -46,14 +51,27 @@ object PlanCheck {
             if (endTime != null && endDay != null && toDates.isNotEmpty() && !FolderDates.find(rows.toLine, text).any { it.names(endDay) && !it.unsure }) endBad = true
         }
         if (startBad || endBad) return askWithTimesOut(e, l, day, startBad, endBad)
-        val shut = runCatching { LocalTime.parse(l.closes) }.getOrNull()?.takeIf { c -> FolderCheck.clock(text, c) && time != null && Duration.between(c, time).let { if (it.isNegative) it.plusDays(1) else it } <= Duration.ofHours(3) }
-        val checked = l.copy(from = spot(l.from), to = spot(l.to), booking = kept(l.booking), end = end, closes = shut?.toString().orEmpty(),
+        val boarding = endClock(l.boards)?.takeIf { FolderCheck.clock(text, it) }
+        fun soon(a: LocalTime, b: LocalTime) = Duration.between(a, b).let { if (it.isNegative) it.plusDays(1) else it } <= Duration.ofHours(3)
+        val shut = runCatching { LocalTime.parse(l.closes) }.getOrNull()?.takeIf { c -> FolderCheck.clock(text, c) && (if (time != null) soon(c, time) else boarding != null && soon(boarding, c)) }
+        val checked = l.copy(from = spot(l.from), to = spot(l.to), booking = kept(l.booking), end = end, boards = boarding?.toString().orEmpty(), closes = shut?.toString().orEmpty(),
             people = l.people.filter { stands(it.name) }.map { it.copy(seat = kept(it.seat)) })
         return e.copy(doubt = "", words = e.words.takeIf { w -> w.none(Char::isDigit) } ?: "", plan = checked.text)
     }
 
     /** True when the day of [value] stands in [text]. A booking whose day stands nowhere in its source can only be a guess, and nobody can say that it is right. */
     fun dayIn(value: String, text: String): Boolean = FolderCheck.date(value)?.let { d -> FolderDates.find(text).any { it.names(d) } } == true
+
+    /** True when the text says that something leaves at [t]. */
+    internal fun departs(text: String, t: LocalTime): Boolean = rolePrinted(text, t, Role.DEPART)
+    /** True when the text says that boarding is at [t]. */
+    internal fun boards(text: String, t: LocalTime): Boolean = text.lines().any { line -> timesIn(line).any { (x, at) -> x == t && boardWord.findAll(line.substring(0, at.first)).lastOrNull()?.let { at.first - it.range.last <= 30 && timesIn(line.substring(it.range.last + 1, at.first)).isEmpty() } == true } }
+    /** The time of boarding in [text], when it has one and no other. */
+    internal fun boarding(text: String): LocalTime? = text.lines().flatMap { l -> timesIn(l).map { it.first } }.distinct().filter { boards(text, it) }.singleOrNull()
+    /** True when the text says that something arrives at [t]. */
+    internal fun arrives(text: String, t: LocalTime): Boolean = rolePrinted(text, t, Role.ARRIVE)
+    /** The words for boarding, but not the pass or the group of it. */
+    private val boardWord = Regex("\\b(?:boarding(?! ?(?:pass|card|group|zone))(?: time| starts| from| at)?|board by|einstieg|einsteigen|embarque|embarquement|imbarco|instappen|ombordstig\\w*)\\b", RegexOption.IGNORE_CASE)
 
     private enum class Role { DEPART, ARRIVE }
     private sealed class RowTime {

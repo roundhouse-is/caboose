@@ -1142,7 +1142,7 @@ internal fun rememberBoardingSlot(
         value = if (isTripFolder && files.isNotEmpty()) {
             withContext(Dispatchers.IO) {
                 val kept = files.filter { FolderFiles.file(ctx, it).isFile }.map { it.id }.toSet()
-                TravelCodeStore.forPapers(ctx, state.papers, files) to state.papers.filter { it.file !in kept }.map { it.id }.toSet()
+                TravelCodeStore.forPapers(ctx, state.papers, files).also { FolderFiles.boarding(ctx, it) } to state.papers.filter { it.file !in kept }.map { it.id }.toSet()
             }
         } else {
             emptyMap<Long, List<DetectedCode>>() to emptySet()
@@ -1454,11 +1454,8 @@ internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, on
                     val updatedLeg = plan.copy(
                         name = words.trim().ifBlank { plan.name },
                         from = plan.from.copy(address = address.trim()),
-                        end = if (value == e.value || plan.type == Leg.STAY) plan.end else "",
-                        boards = if (value == e.value) plan.boards else "",
-                        closes = if (value == e.value) plan.closes else "",
                     )
-                    updatedLeg.text
+                    PlanTime.of(updatedLeg, e.value, value.trim(), mail, ZoneId.systemDefault()).text
                 }
                 isExpense -> FolderExpenses.encodeInfo(initialInfo.copy(day = expDay, merchant = words.trim(), paidWith = paidWith.trim()))
                 else -> e.plan

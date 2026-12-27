@@ -32,6 +32,8 @@ object FolderDates {
     private val monthFirst = Regex("(?<!\\p{L})(\\p{L}{3,12})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?![\\d:.,]?\\d)(?:,?\\s+(\\d{4})(?!\\d))?")
     private val numeric = Regex("(?<![\\d./-])(\\d{1,2})([./-])(\\d{1,2})\\2(\\d{4}|\\d{2})(?!\\d)")
     private val dayMonth = Regex("(?<![\\d./-])(\\d{1,2})\\.(\\d{1,2})\\.(?![\\d])")
+    /** As airlines print it: "28DEC", "28DEC26" and "28-Dec-2026". */
+    private val joined = Regex("(?<![\\p{L}\\d-])(\\d{1,2})(-?)(\\p{Lu}{3}|\\p{Lu}\\p{Ll}{2})(?:\\2(\\d{4}|\\d{2}))?(?![\\p{L}\\d])")
     private val before = Regex("(\\p{L}+)\\.?,?\\s+(?:the |den |dem |le |el |il |de )?$", RegexOption.IGNORE_CASE)
     private val after = Regex("^\\s*\\((\\p{L}+)\\.?\\)")
     private val word = Regex("\\p{L}+")
@@ -61,6 +63,7 @@ object FolderDates {
             out += SeenDay(d, mo, y, name?.let { shortDays[key(it)] }?.let(DayOfWeek::of), unsure, m.range)
         }
         for (m in iso.findAll(text)) m.destructured.let { (y, mo, d) -> add(m, d.toInt(), mo.toInt(), y.toInt()) }
+        for (m in joined.findAll(text)) m.destructured.let { (d, _, mo, y) -> add(m, d.toInt(), month(mo), y.toIntOrNull()?.let { if (it < 100) 2000 + it else it }) }
         for (m in numeric.findAll(text)) m.destructured.let { (a, sep, b, y) ->
             val x = a.toInt(); val z = b.toInt(); val year = y.toInt().let { if (it < 100) 2000 + it else it }
             // With a dot the day comes first. With a slash it depends on the country of the writer.

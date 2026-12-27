@@ -9,6 +9,28 @@ nonisolated struct Stop: Sendable {
     var day: Day { FolderCheck.date(start)! }
     /// Minutes of the day.
     var time: Int? { FolderCheck.time(start).map { $0.hour * 60 + $0.minute } }
+    /// When boarding begins, while nothing says when it leaves.
+    var boards: Int? { time == nil && leg.moves ? FolderTrip.clock(leg.boards) : nil }
+    /// The day of `boards`. A pass has the day of the flight, and what boards just before midnight leaves after it: a day too late would miss it.
+    var boardsDay: Day { (boards ?? 0) >= Self.eve ? day.plus(days: -1) : day }
+    /// The minutes from `t` to the start of the same journey, over midnight when it is after it by the clock.
+    private func wait(_ t: Int) -> Int { time.map { t <= $0 ? $0 - t : $0 - t + 1_440 } ?? 0 }
+    /// True when `t` can be before the start: on its day, or just before midnight for one that leaves just after it.
+    func ahead(_ t: Int) -> Bool { time.map { t <= $0 } ?? true || wait(t) <= 180 }
+    /// What the person has to check when boarding or the gate is after the start. No line of the trip stands for such a time.
+    var clash: String {
+        guard leg.moves, let time else { return "" }
+        for (words, t) in [("Boarding is at", leg.boards), ("The gate closes at", leg.closes)] {
+            if let c = FolderTrip.clock(t), !ahead(c) { return "\(words) \(FolderTrip.shown(c)) and the \(leg.type == Leg.flight ? "flight" : "journey") leaves at \(FolderTrip.shown(time)). Check the times." }
+        }
+        return ""
+    }
+    /// What the person has to check when `boards` is so late that the flight can leave after midnight, else blank.
+    var lateLine: String {
+        guard let boards, boards >= Self.late else { return "" }
+        return "The flight is on \(TripFrame.short(day))" + (boards >= Self.eve ? ", so boarding is the evening before." : ". When it leaves after midnight, boarding is the evening before.") + " Check the day on your pass."
+    }
+    private static let late = 22 * 60 + 30, eve = 23 * 60 + 30
     var endDay: Day? { FolderCheck.date(leg.end) }
     var endTime: Int? { FolderCheck.time(leg.end).map { $0.hour * 60 + $0.minute } ?? FolderTrip.clock(leg.end) }
     /// Two lines on the page: a stay on the day it begins and on the day it ends.
@@ -23,8 +45,8 @@ nonisolated struct Stop: Sendable {
 nonisolated struct TripRow: Sendable { let stop: Stop, ends: Bool, at: Date }
 nonisolated struct TripDay: Sendable { let day: Day, rows: [TripRow] }
 /// Something that the person has to be in time for. `at` puts it in order, and after `until` it is over.
-/// `ends`: the stay or the rental ends with it.
-nonisolated struct TripMoment: Sendable { let stop: Stop, words: String, day: Day, at: Date, until: Date; var ends = false; var role = "start", time: String? = nil }
+/// `ends`: the stay or the rental ends with it. `boards`: `time` is that of boarding, since nothing says when it leaves.
+nonisolated struct TripMoment: Sendable { let stop: Stop, words: String, day: Day, at: Date, until: Date; var ends = false; var role = "start", time: String? = nil, boards = false }
 /// A change that leaves less time between two parts of the journey. `gap` is in minutes, below zero when the second leaves first.
 nonisolated struct Tight: Sendable { let words: String, arrives: Stop, leaves: Stop, gap: Int }
 
@@ -78,7 +100,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     private static let noon = 720
 
     func begins(_ s: Stop) -> Date {
-        let t = at(Moment(s.day, s.time ?? Self.noon), s.leg.from.zone)
+        let t = at(Moment(s.boardsDay, s.time ?? s.boards ?? Self.noon), s.leg.from.zone)
         guard s.leg.type == Leg.stay else { return t }
         // "From 15:00" does not mean before the landing of that day.
         return (legs.filter { $0.leg.moves && $0.endDay == s.day }.compactMap(lands) + [t]).max()!
@@ -112,7 +134,8 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             for (word, t, role) in [("Boarding", l.boards, "boarding"), ("Gate closes", l.closes, "gate")] {
                 if let c = Self.clock(t), let m = early(s, c) { out.append(one("\(word) \(Self.shown(c))\(where_)", m.day, at(m, from), at(m, from), role: role, time: Self.shown(c))) }
             }
-            out.append(one(([l.title(s.entry.words) + (s.time.map { " leaves \(Self.shown($0))" } ?? "") + where_, l.notCovered ? l.coverLine(s.start) : ""].filter { !$0.isEmpty }).joined(separator: ". "), s.day, start, s.time == nil ? end(s.day, from) : start, role: "departure", time: s.time.map(Self.shown)))
+            out.append(one(([l.title(s.entry.words) + (s.time.map { " leaves \(Self.shown($0))" } ?? s.boards.map { ", boarding \(Self.shown($0))" } ?? "") + where_, l.notCovered ? l.coverLine(s.start) : ""].filter { !$0.isEmpty }).joined(separator: ". "), s.boardsDay, start, s.time == nil ? end(s.day, from) : start, role: "departure", time: (s.time ?? s.boards).map(Self.shown)))
+            out[out.count - 1].boards = s.boards != nil
             if let t = s.endTime, let a = lands(s) {
                 let to = l.to.name.isEmpty ? l.to.code : l.to.name
                 out.append(one((l.type == Leg.flight ? "Lands " : "Arrives ") + Self.shown(t) + (to.isEmpty ? "" : " in \(to)"), s.endDay!, a, a, role: "arrival", time: Self.shown(t)))
@@ -187,8 +210,12 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     }
     /// How long after its time a rental can still be picked up.
     private static let late: TimeInterval = 3 * 3_600
+    /// When boarding of `s` begins, where it is also known when it leaves.
+    func boarded(_ s: Stop) -> Date? { Self.clock(s.leg.boards).flatMap { b in early(s, b) ?? s.time.map { _ in Moment(s.day, b) } }.map { at($0, s.leg.from.zone) } }
+    /// When `s` leaves, where that is known.
+    func leaves(_ s: Stop) -> Date? { s.time.map { _ in begins(s) } }
     /// The last time the clocks show `t` before it leaves.
-    private func early(_ s: Stop, _ t: Int) -> Moment? { s.time.map { t <= $0 ? Moment(s.day, t) : Moment(s.day.plus(days: -1), t) } }
+    private func early(_ s: Stop, _ t: Int) -> Moment? { s.time.flatMap { t <= $0 ? Moment(s.day, t) : s.ahead(t) ? Moment(s.day.plus(days: -1), t) : nil } }
 
     /// What comes next, and what comes after that for another booking. Two with the same day, time and place are one line.
     func next(_ now: Date) -> [TripMoment] {
@@ -249,8 +276,8 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     }
     private static func here(_ a: TripSpot, _ b: TripSpot) -> Bool { !a.code.isEmpty && !b.code.isEmpty ? a.code == b.code : !a.name.isEmpty && Leg.plain(a.name) == Leg.plain(b.name) }
     private static func together(_ a: Leg, _ b: Leg) -> Bool {
-        let x = a.people.map { Leg.plain($0.name) }.filter { !$0.isEmpty }, y = b.people.map { Leg.plain($0.name) }.filter { !$0.isEmpty }
-        return x.isEmpty || y.isEmpty || x.contains(where: y.contains)
+        let x = a.people.map(\.name).filter { !$0.isBlank }, y = b.people.map(\.name).filter { !$0.isBlank }
+        return x.isEmpty || y.isEmpty || x.contains { n in y.contains { Riders.same(n, $0) } }
     }
     /// Both are times of one place, so no zone is needed.
     private static func gap(_ end: String, _ start: String) -> Int? {
@@ -340,7 +367,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
                 guard let l = Leg.of(n) else { if let last = steps.last { steps.append(last) }; continue }
                 guard let old = steps.last else { steps.append((n.value, l)); continue }
                 let held = FolderState.held(old.0, n.value)
-                steps.append((held, old.1.with(l, sameStart: held == old.0)))
+                steps.append((held, old.1.with(l, sameStart: Bookings.sameStart(held, old.0))))
             }
             guard let last = steps.last, FolderCheck.date(last.0) != nil, last.1.from.known || last.1.to.known || !last.1.name.isEmpty else { return nil }
             let (start, leg) = last

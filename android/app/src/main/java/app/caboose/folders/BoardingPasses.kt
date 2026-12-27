@@ -350,7 +350,7 @@ object BoardingPasses {
         val chain = state.chain(stop.entry)
         if (ride.own && ride.leg.people.isNotEmpty()) return ride.leg.people.map { p ->
             if (p.name.isBlank()) return@map p
-            val seats = chain.mapNotNull { e -> Leg.of(e)?.people?.filter { Leg.plain(it.name) == Leg.plain(p.name) }?.singleOrNull()?.seat?.takeIf { it.isNotEmpty() } }
+            val seats = chain.mapNotNull { e -> Leg.of(e)?.people?.filter { Riders.same(it.name, p.name) }?.singleOrNull()?.seat?.takeIf { it.isNotEmpty() } }
             p.copy(seat = seats.lastOrNull() ?: p.seat)
         }
         val told = chain.filter { it.source == FolderEntry.MAIL }
@@ -416,13 +416,13 @@ object BoardingPasses {
             if (mine.isEmpty() && share != null) return@mapIndexedNotNull null
             val people = mine.map { (r, s) -> riders(r, s, paper, trip, state, codesByPaper).let { l -> if (share?.rider != null) listOfNotNull(l.getOrNull(share.rider)) else l } }
             val seats = people.map { l -> l.filter { it.seat.isNotBlank() }.distinctBy { it.seat } }; val oneSeating = seats.map { l -> l.map { it.seat } }.distinct().size <= 1
-            val names = people.flatten().map { it.name.trim() }.filter { it.isNotEmpty() }.distinctBy(Leg::plain); val count = maxOf(people.maxOfOrNull { it.size } ?: 0, names.size)
+            val names = Riders.names(people.flatten().map { it.name }); val count = maxOf(people.maxOfOrNull { it.size } ?: 0, names.size)
             val party = listOf(names.joinToString(", "), if (count > 1 && names.size < count) "$count people" else "",
                 seats.firstOrNull()?.takeIf { oneSeating && it.isNotEmpty() }?.let(TripNumbers::seatWords)?.let { w -> if (count > 1 && names.size < count || names.isNotEmpty()) w.replaceFirstChar(Char::lowercase) else w }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", ")
             val list = mine.mapIndexed { n, (r, s) ->
-                val l = s.leg; val clock = s.time?.toString().orEmpty(); val note = differs(r, s, people[n])
+                val l = s.leg; val clock = (s.time?.toString() ?: s.boards?.let { "boarding $it" }).orEmpty(); val note = differs(r, s, people[n])
                 TicketRide(s.entry.id, l.title(s.entry.words), listOf(TripFrame.short(s.day), clock).filter { it.isNotEmpty() }.joinToString(", "), clock, place(l),
-                    listOfNotNull(s.time?.toString(), l.type, l.to.name.ifEmpty { l.to.code }.takeIf { it.isNotEmpty() }?.let { "to $it" }).joinToString(" "),
+                    listOfNotNull(s.time?.toString(), l.type, l.to.name.ifEmpty { l.to.code }.takeIf { it.isNotEmpty() }?.let { "to $it" }).joinToString(" ") + (if (s.time == null && clock.isNotEmpty()) ", $clock" else ""),
                     seats[n].takeIf { !oneSeating && it.isNotEmpty() }?.let(TripNumbers::seatWords).orEmpty(), s.day, trip.ticketOver(s), note != null, note)
             }
             val known = mine.map { it.second }.ifEmpty { rides }.ifEmpty { open }

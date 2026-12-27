@@ -9,6 +9,13 @@ nonisolated enum TicketKept {
         var cards: [(key: String, card: MomentCard.Card, at: Date)] = []
     }
 
+    /// The ticket for `card` of `f`, for the short card on Chats and the Timetable. It is there also while nobody knows the time.
+    @MainActor static func ticket(_ card: MomentCard.Card, _ f: Folder, _ app: AppModel) async -> String? {
+        guard Leg.ways.contains(card.legType), !f.trip.not else { return nil }
+        let ask = Ask(mails: f.mails, entries: f.entries, told: f.told.cancels, isTrip: f.kindName == Folder.tripKind, trip: f.trip, shown: f.shown, cards: [("", card, app.folders.now())])
+        return await tickets(ask, FolderFiles.folder(app.store))[""]
+    }
+
     /// The moments with the ids of the tickets that the next booking card shows for them. A folder has tickets here where its page has them.
     @MainActor static func filled(_ all: [Ahead.One], _ app: AppModel, _ now: Date) async -> [Ahead.One] {
         var asks: [UUID: Ask] = [:]
@@ -45,9 +52,10 @@ nonisolated enum TicketKept {
 
     /// Reads the codes of `papers` for the page of their folder and gives them to `show`. When one was not kept before, the notices are planned
     /// again, since their button follows what is kept.
-    @MainActor static func read(_ papers: [FolderMail], _ store: Store, show: ([Int: [DetectedCode]]) -> Void) async {
+    @MainActor static func read(_ papers: [FolderMail], _ store: Store, keep: ([Int: [DetectedCode]]) -> Void = { _ in }, show: ([Int: [DetectedCode]]) -> Void) async {
         let (found, new) = await read(papers, FolderFiles.folder(store))
         show(found)
+        keep(found)
         if new { await PlannedNotices.fit() }
     }
     @concurrent private static func read(_ papers: [FolderMail], _ folder: URL) async -> (found: [Int: [DetectedCode]], new: Bool) {

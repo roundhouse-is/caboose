@@ -75,6 +75,7 @@ nonisolated struct FolderState: Sendable {
     /// `cancels` is what was said about cancelled tickets, see `FolderTold.cancels`. Nil where nobody looked: then no booking goes with its ticket,
     /// since the person may have said that it stands.
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current, today: Day = Day(.now, .current), cancels: [CancelTold]? = nil) {
+        let entries = BoardingCode.known(mails, entries, zone)
         // Only a folder with a journey has the pages for every traveller that `BringSame.task` knows. What the person wrote or confirmed stays.
         let travels = entries.contains { Leg.of($0)?.moves == true }
         let visible = FolderPapers.counted(mails, entries)
@@ -392,7 +393,7 @@ nonisolated struct FolderState: Sendable {
             guard let l = Leg.of(n) else { continue }
             if let o = old {
                 let held = Self.held(o.0, n.value)
-                old = (held, o.1.with(l, sameStart: held == o.0))
+                old = (held, o.1.with(l, sameStart: Bookings.sameStart(held, o.0)))
             } else { old = (n.value, l) }
         }
         return old

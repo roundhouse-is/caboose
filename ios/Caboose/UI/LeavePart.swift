@@ -15,6 +15,7 @@ struct LeaveLines: View {
             if p.there { Text(Leave.way(p, .current)).voice(.strong).fixedSize(horizontal: false, vertical: true) } else {
                 Text(Leave.leave(p, .current)).voice(.title).fixedSize(horizontal: false, vertical: true)
                 ways(p.by, Leave.way(p, .current, app.folders.now()))
+                if !Leave.counted(card).isEmpty { Text(Leave.counted(card)).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
             }
         } else if let s = state.stuck {
             ways(s.by, s.words)

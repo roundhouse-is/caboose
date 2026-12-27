@@ -193,6 +193,24 @@ struct AheadTests {
         return true
     }
 
+    /// The title names the town for who may see it. While previews are hidden iOS shows neither, and says only what and when.
+    @Test func aFlightNamesItsTownOnlyWherePreviewsAreShown() async throws {
+        let f = try folder("Porto in March", Folder.tripKind)
+        var leg = Leg(type: Leg.flight, number: "NV 0731", booking: "Q4RT7N", from: TripSpot(name: "Trondheim", code: "TRD", zone: zone.identifier), to: TripSpot(name: "Porto", code: "OPO"))
+        leg.boards = "11:00"
+        f.entries = [entry(f, .plan, "Flight", "2027-03-16", leg)]; try app.store.context.save()
+        await goes(to: "2027-03-15T12:00")
+        let eve = try #require(await goes(to: "2027-03-15T18:01").first), kind = try #require(AheadBell.kinds.first { $0.identifier == eve.content.categoryIdentifier })
+        #expect(eve.content.title == "Tomorrow: flight to Porto" && eve.content.body.hasPrefix("Boarding 11:00 at Trondheim (TRD)."))
+        #expect(kind.hiddenPreviewsBodyPlaceholder == "A flight tomorrow" && !kind.options.contains(.hiddenPreviewsShowTitle) && kind.options.contains(.customDismissAction))
+        // The departure comes by mail after both notices: it stands in them, and nothing rings again.
+        let go = await goes(to: "2027-03-16T08:05")
+        #expect(go.count == 1)
+        f.entries[0].value = "2027-03-16T11:40"; try app.store.context.save()
+        let more = await goes(to: "2027-03-16T09:30")
+        #expect(more.isEmpty && kept.showing.count { $0.hasPrefix(AheadBell.front + "go:") } == 1 && kept.posted.allSatisfy { $0.content.sound == nil }, "no second notice")
+    }
+
     /// Nothing else is booked, so there is no card until the day before. The page is left open, and the iPhone sleeps.
     @Test(arguments: [true, false]) func aNoticeGoesOnlyWhenThePageShowsItsCard(stay: Bool) async throws {
         let f = try stay ? folder("Selvhaven in March", Folder.tripKind) : trip(), waits = Waits()
@@ -369,7 +387,7 @@ struct AheadTests {
         kept.dropAllShown()
         f.entries.append(flight(f))
         await goes(to: "2027-03-15T19:30")
-        #expect(shown.count == 1 && kept.posted.last?.content.title == "Tomorrow 06:10: a flight" && kept.posted.last?.content.sound != nil, "it is new, so it rings")
+        #expect(shown.count == 1 && kept.posted.last?.content.title == "Tomorrow 06:10: flight to Lisbon" && kept.posted.last?.content.sound != nil, "it is new, so it rings")
         await goes(to: "2027-03-15T19:31"); #expect(kept.posted.count == 1, "once")
         let go = try #require(await goes(to: "2027-03-16T03:10").first)
         #expect(go.content.title == "Flight at 06:10" && go.content.sound == nil, "it was said aloud, so the night stays quiet")
@@ -380,7 +398,7 @@ struct AheadTests {
         await goes(to: "2027-03-15T17:00"); await goes(to: "2027-03-15T18:00")
         f.entries.append(flight(f))
         await goes(to: "2027-03-15T22:30")
-        #expect(shown.count == 1 && kept.posted.last?.content.title == "Tomorrow 06:10: a flight" && kept.posted.last?.content.sound == nil, "worded anew without a sound")
+        #expect(shown.count == 1 && kept.posted.last?.content.title == "Tomorrow 06:10: flight to Lisbon" && kept.posted.last?.content.sound == nil, "worded anew without a sound")
         #expect(try #require(await goes(to: "2027-03-16T03:10").first).content.sound != nil, "nobody heard of it")
     }
 

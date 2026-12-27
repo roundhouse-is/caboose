@@ -90,6 +90,10 @@ object TripBuild {
     private const val STEPS = "Flat on Elm Street"
     /** Two rail tickets with a code each, for two people, and trains that the tickets do not cover. */
     const val TICKET_DAY = "ticketday"
+    /** Only a boarding pass for a flight today, that says when boarding begins and not when it leaves. */
+    const val FLIGHT_DAY = "flightday"
+    /** The same with the departure that the person wrote, after boarding and before it. */
+    const val FLIGHT_BOTH = "flightboth"; const val FLIGHT_CLASH = "flightclash"
     /** [TICKET_DAY] with a web link code beside the code of the way out. */
     const val TICKET_DAY_LINK = "ticketday_link"
     @Volatile var todayOverride: LocalDate? = null
@@ -522,6 +526,27 @@ object TripBuild {
      * The way out on 9 February and the way back on the 14th, each on its own paper with an invented code and one order number. The way out
      * is for two people with seats and asks for a photo ID. Each paper has one train that its ticket does not cover.
      */
+    /** What the reading keeps of the pass in flight-card.json, with its paper. */
+    private suspend fun flightDay(ctx: Context, now: Long, leaves: String = ""): Long {
+        val day = today(); val fdao = AppDb.get(ctx).folders(); val at = day.minusDays(1).atTime(18, 0).atZone(ZoneId.of("Europe/Oslo")).toInstant().toEpochMilli()
+        val printed = day.format(java.time.format.DateTimeFormatter.ofPattern("ddMMM", java.util.Locale.ENGLISH)).uppercase()
+        val id = fdao.insert(Folder(name = "Lisbon in winter", given = "Lisbon in winter", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.TRIP))
+        val lines = listOf("MUELLER/ANNA MRS", "BERGEN BGO TO LISBON LIS", "FLIGHT NV 0482   $printed", "TERMINAL 1   GATE B12", "BOARDING 11:00", "SEAT 14C")
+        val pdf = makeTicketPdf("NORDVIND AIR BOARDING PASS", lines, "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 %03dY014C0042 100".format(day.dayOfYear), BarcodeFormat.AZTEC)
+        val pid = fdao.insertMail(FolderPapers.added(id, FolderMail.SHARED, "boarding-pass.pdf", at, lines.joinToString("\n")).copy(title = "Boarding pass", readAt = at, filesAt = at, termsAt = at))
+        val row = FolderFile(folderId = id, mailId = pid, name = "boarding-pass.pdf", mime = FolderFile.PDF, size = pdf.size.toLong())
+        val fileId = fdao.insertFile(row); fdao.setPaper(pid, fileId)
+        FolderFiles.file(ctx, row.copy(id = fileId)).apply { parentFile?.mkdirs(); writeBytes(pdf) }
+        fdao.insertEntries(listOf(
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = pid, kind = Leg.KIND, words = "Flight to Lisbon", value = "$day$leaves", quote = lines[2], at = at, fix = if (leaves.isEmpty()) "" else FolderEntry.MINE, was = if (leaves.isEmpty()) "" else "$day",
+                plan = Leg(Leg.FLIGHT, "NV 0482", "", "K7PXQ2", Spot("BERGEN", "BGO", "Terminal 1", gate = "B12", zone = "Europe/Oslo"), Spot("LISBON", "LIS", zone = "Europe/Lisbon"), boards = "11:00",
+                    people = listOf(Rider("MUELLER/ANNA MRS", "14C"), Rider("Anna Müller", "14C"))).text),
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = pid, kind = TermFact.KIND, label = "What to bring", words = "What to bring", value = "Passport", quote = "Passport", at = at,
+                plan = TermFact(agreement_kind = "flight", agreement_id = "K7PXQ2", parties = "Nordvind Air", topic = "bring", label = "What to bring", summary = "Passport", quote = "Passport").text()),
+        ))
+        return id
+    }
+
     private suspend fun ticketDay(ctx: Context, now: Long, link: Boolean): Long {
         if (todayOverride == null) todayOverride = LocalDate.of(2027, 2, 9)
         val fdao = AppDb.get(ctx).folders()
@@ -875,7 +900,7 @@ object TripBuild {
         }
         timeOverride = intent.getStringExtra("seed_trip_time")?.trim()?.let { raw -> runCatching { LocalTime.parse(raw) }.getOrNull() }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, TICKET_DAY, TICKET_DAY_LINK, CANCEL_ASK, CANCELLED,ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY) + DAYS
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, TICKET_DAY, TICKET_DAY_LINK, FLIGHT_DAY, FLIGHT_BOTH, FLIGHT_CLASH, CANCEL_ASK, CANCELLED,ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY) + DAYS
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -906,6 +931,8 @@ object TripBuild {
         if (mode in setOf(ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY) + DAYS) return@runBlocking onballExtra(ctx, mode)
         if (mode == ONBALL) return@runBlocking onball(ctx, now)
         if (mode == TICKETS) return@runBlocking tickets(ctx, now)
+        if (mode == FLIGHT_DAY) return@runBlocking flightDay(ctx, now)
+        if (mode == FLIGHT_BOTH || mode == FLIGHT_CLASH) return@runBlocking flightDay(ctx, now, if (mode == FLIGHT_BOTH) "T11:30" else "T10:30")
         if (mode == TICKET_DAY || mode == TICKET_DAY_LINK) return@runBlocking ticketDay(ctx, now, link = mode == TICKET_DAY_LINK)
         if (mode == CANCEL_ASK || mode == CANCELLED) return@runBlocking cancelled(ctx, now, chosen = mode == CANCELLED)
         if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)

@@ -166,6 +166,18 @@ nonisolated struct TripFrame: Sendable {
     private static let ways = Pattern(#"(?i)[\s,-]+(airport|international|lufthavn|flughafen|flygplats|lentoasema|aeroporto|aeropuerto|a\x{00e9}roport|luchthaven|lotnisko|letiště|station|hbf|hauptbahnhof|bahnhof|central|centraal|stasjon|gare|stazione|estaci\x{00f3}n|terminal)$"#)
     private static let postal = Pattern(#"^[A-Za-z]{0,3}[- ]?\d[\dA-Za-z -]*?\s+(\p{L}[\p{L} .'-]*)$"#)
 
+    private static let way = Pattern(#"(?i)(?<!\p{L})(airport|international|intl|aerodrome|lufthavn|flughafen|flygplats|lentoasema|aeroporto|aeropuerto|a\x{00e9}roport|luchthaven|lotnisko|letiště|station|hbf|hauptbahnhof|bahnhof|bhf|central|centraal|stasjon|gare|stazione|estación|estação|terminal)(?!\p{L})"#)
+    /// What a map looks for to find where a journey leaves: the airport or the station itself, never only its town.
+    static func stop(_ type: String, _ s: TripSpot) -> String {
+        if !s.address.isEmpty { return s.address }
+        let name = s.name == s.code ? "" : s.name, known = way.first(name) != nil
+        if type == Leg.flight {
+            guard s.known else { return "" }
+            return (name.isEmpty ? [s.code, "airport"] : [name, known ? "" : "airport", s.code]).filter { !$0.isEmpty }.joined(separator: " ") + (s.terminal.isEmpty ? "" : " terminal \(s.terminal)")
+        }
+        return type == Leg.train && !name.isEmpty && !known ? "\(name) station" : name.isEmpty ? s.code : name
+    }
+
     /// The town of a place: from its address when it has one, else its name without the words of an airport or station.
     static func town(_ s: TripSpot) -> String {
         let parts = s.address.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -239,6 +251,8 @@ nonisolated struct TripFrame: Sendable {
             if t.isEmpty || same(t, origin) || heldStays.contains(where: { let (a, z) = nights($0); return d >= a && d < z }) { continue }
             let on = ways.filter { $0.id != w.id && same(town($0.leg.from), t) && ($0.day! > d || $0.day! == d && ($0.time ?? Int.max) >= at) }
             if on.contains(where: { $0.day! == d }) { continue }
+            // The way home after a stay, whose way out is in no mail: it ends where the person lives, and nobody stays there.
+            if on.isEmpty, w.id == ways.last?.id, !ways.contains(where: { $0.day! < w.day! }), !heldStays.isEmpty, heldStays.allSatisfy({ nights($0).1 <= d }) { continue }
             parts.append(Part(t, d, on.first?.day, [w], from(w), false, w.mail))
         }
 
@@ -308,11 +322,7 @@ nonisolated struct TripFrame: Sendable {
             }
         }
 
-        var who = stated.who
-        if who.isEmpty {
-            var seen = Set<String>()
-            for b in held.sorted(by: before) { for p in b.leg.people { let n = p.name.trimmingCharacters(in: .whitespaces); if !n.isEmpty, seen.insert(plain(n)).inserted { who.append(n) } } }
-        }
+        let who = stated.who.isEmpty ? Riders.names(held.sorted(by: before).flatMap { $0.leg.people.map(\.name) }) : stated.who
         return TripFrame(stops: stops, first: first, last: last, month: month, days: days, who: who, whoLine: whoLine(who, me), compare: clashes(heldStays), asks: asks, today: today)
     }
 
@@ -351,7 +361,7 @@ nonisolated struct TripFrame: Sendable {
 
     /// "You and Mia Berg".
     static func whoLine(_ who: [String], _ me: String) -> String {
-        let mine = { (n: String) in !me.isBlank && plain(n) == plain(me) }
+        let mine = { (n: String) in !me.isBlank && Riders.same(n, me) }
         let names = (who.filter(mine) + who.filter { !mine($0) }).map { mine($0) ? "You" : $0 }
         return names.count <= 1 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names.last!
     }

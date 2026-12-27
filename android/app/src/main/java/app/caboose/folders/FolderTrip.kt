@@ -14,6 +14,19 @@ import java.util.Locale
 class Stop(val entry: FolderEntry, val leg: Leg, val start: String, val before: String = "", val endBefore: String = "", /** As it was booked at first. */ val firstStart: String = start, val firstEnd: String = leg.end) {
     val day: LocalDate = FolderCheck.date(start)!!
     val time: LocalTime? = FolderCheck.time(start)
+    /** When boarding begins, while nothing says when it leaves. */
+    val boards: LocalTime? get() = if (time == null && leg.moves) FolderTrip.clock(leg.boards) else null
+    /** The day of [boards]. A pass has the day of the flight, and what boards just before midnight leaves after it: a day too late would miss it. */
+    val boardsDay: LocalDate get() = if (boards?.let { it >= EVE } == true) day.minusDays(1) else day
+    /** True when [t] can be before the start of the same journey: on its day, or just before midnight for one that leaves just after it. */
+    private fun ahead(t: LocalTime): Boolean = time?.let { t <= it || Duration.between(t, it).plusDays(1) <= Duration.ofHours(3) } ?: true
+    private val shuts: LocalTime? get() = FolderTrip.clock(leg.closes)
+    /** What the person has to check when boarding or the gate is after the start. No line of the trip stands for such a time. */
+    val clash: String get() = if (!leg.moves) "" else boardsLate?.let { "Boarding is at $it and the ${if (leg.type == Leg.FLIGHT) "flight" else "journey"} leaves at $time. Check the times." }
+        ?: shuts?.takeIf { !ahead(it) }?.let { "The gate closes at $it and the ${if (leg.type == Leg.FLIGHT) "flight" else "journey"} leaves at $time. Check the times." }.orEmpty()
+    private val boardsLate: LocalTime? get() = FolderTrip.clock(leg.boards)?.takeIf { !ahead(it) }
+    /** What the person has to check when [boards] is so late that the flight can leave after midnight, else blank. */
+    val lateLine: String get() = boards?.takeIf { it >= LATE }?.let { "The flight is on ${TripFrame.short(day)}" + (if (it >= EVE) ", so boarding is the evening before." else ". When it leaves after midnight, boarding is the evening before.") + " Check the day on your pass." }.orEmpty()
     val endDay: LocalDate? get() = FolderCheck.date(leg.end)
     val endTime: LocalTime? get() = FolderCheck.time(leg.end) ?: FolderTrip.clock(leg.end)
     /** Two lines on the page: a stay on the day it begins and on the day it ends. */
@@ -21,6 +34,7 @@ class Stop(val entry: FolderEntry, val leg: Leg, val start: String, val before: 
     val doubtful get() = !entry.sure
     /** "This ticket does not cover the 18:09 train to Tindvik. You need another one." */
     val coverLine get() = if (leg.notCovered) leg.coverLine(start) else ""
+    private companion object { val LATE: LocalTime = LocalTime.of(22, 30); val EVE: LocalTime = LocalTime.of(23, 30) }
 }
 
 /** A line of a day. [ends]: the stay or the rental ends here. */
@@ -28,7 +42,7 @@ class TripRow(val stop: Stop, val ends: Boolean, internal val at: Instant)
 class TripDay(val day: LocalDate, val rows: List<TripRow>)
 
 /** Something that the person has to be in time for. [at] puts it in order, and after [until] it is over. */
-class Moment(val stop: Stop, val words: String, val day: LocalDate, val at: Instant, val until: Instant, /** The stay or the rental ends with it. */ val ends: Boolean = false, val role: String = "start", val time: String? = null)
+class Moment(val stop: Stop, val words: String, val day: LocalDate, val at: Instant, val until: Instant, /** The stay or the rental ends with it. */ val ends: Boolean = false, val role: String = "start", val time: String? = null, /** [time] is that of boarding, since nothing says when it leaves. */ val boards: Boolean = false)
 
 /** A change that leaves less time between two parts of the journey. */
 class Tight(val words: String, val arrives: Stop, val leaves: Stop, /** Minutes between the two, below zero when the second leaves first. */ val gap: Long = 0)
@@ -47,7 +61,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
     private fun at(t: LocalDateTime, zone: String) = t.atZone(Zones.of(zone) ?: guess(t.toLocalDate())).toInstant()
 
     internal fun begins(s: Stop): Instant {
-        val t = at(s.day.atTime(s.time ?: NOON), s.leg.from.zone)
+        val t = at(s.boardsDay.atTime(s.time ?: s.boards ?: NOON), s.leg.from.zone)
         if (s.leg.type != Leg.STAY) return t
         // "From 15:00" does not mean before the landing of that day.
         return (legs.filter { it.leg.moves && it.endDay == s.day }.mapNotNull(::lands) + t).max()
@@ -78,7 +92,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
             l.moves -> listOfNotNull(
                 clock(l.boards)?.let { t -> early(s, t)?.let { Moment(s, "Boarding $t$where", it.toLocalDate(), at(it, from), at(it, from), role = "boarding", time = t.toString()) } },
                 clock(l.closes)?.let { t -> early(s, t)?.let { Moment(s, "Gate closes $t$where", it.toLocalDate(), at(it, from), at(it, from), role = "gate", time = t.toString()) } },
-                Moment(s, listOf(l.title(s.entry.words) + (s.time?.let { " leaves $it" } ?: "") + where, if (l.notCovered) l.coverLine(s.start) else "").filter { it.isNotEmpty() }.joinToString(". "), s.day, start, if (s.time == null) end(s.day, from) else start, role = "departure", time = clockText(s.time)),
+                Moment(s, listOf(l.title(s.entry.words) + (s.time?.let { " leaves $it" } ?: s.boards?.let { ", boarding $it" } ?: "") + where, if (l.notCovered) l.coverLine(s.start) else "").filter { it.isNotEmpty() }.joinToString(". "), s.boardsDay, start, if (s.time == null) end(s.day, from) else start, role = "departure", time = clockText(s.time ?: s.boards), boards = s.boards != null),
                 lands(s)?.takeIf { s.endTime != null }?.let { Moment(s, (if (l.type == Leg.FLIGHT) "Lands " else "Arrives ") + s.endTime + (l.to.name.ifEmpty { l.to.code }.let { if (it.isEmpty()) "" else " in $it" }), s.endDay!!, it, it, role = "arrival", time = clockText(s.endTime)) },
             )
             l.type == Leg.STAY || l.type == Leg.CAR -> listOfNotNull(
@@ -125,8 +139,12 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
     /** The bookings of the kinds without a [Moment] when no mail gives a time: they still have a day. */
     internal fun timeless(): List<Moment> = stops.filter { !it.leg.cancelled && it.time == null && !it.leg.moves && it.leg.type != Leg.STAY && it.leg.type != Leg.CAR }
         .map(::untimed)
+    /** When boarding of [s] begins, where it is also known when it leaves. */
+    internal fun boarded(s: Stop): Instant? = clock(s.leg.boards)?.let { b -> early(s, b) ?: s.time?.let { s.day.atTime(b) } }?.let { at(it, s.leg.from.zone) }
+    /** When [s] leaves, where that is known. */
+    internal fun leaves(s: Stop): Instant? = s.time?.let { begins(s) }
     /** The last time the clocks show [t] before it leaves. */
-    private fun early(s: Stop, t: LocalTime): LocalDateTime? = s.time?.let { if (t <= it) s.day.atTime(t) else s.day.minusDays(1).atTime(t) }
+    private fun early(s: Stop, t: LocalTime): LocalDateTime? = s.time?.let { if (t <= it) s.day.atTime(t) else s.day.minusDays(1).atTime(t).takeIf { _ -> Duration.between(t, it).plusDays(1) <= Duration.ofHours(3) } }
 
     /** What comes next, and what comes after that for another booking. Two with the same day, time and place are one line. */
     fun next(now: Instant): List<Moment> {
@@ -165,7 +183,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
     }
     private fun noun(l: Leg) = l.type
     private fun here(a: Spot, b: Spot) = if (a.code.isNotEmpty() && b.code.isNotEmpty()) a.code == b.code else a.name.isNotEmpty() && Leg.plain(a.name) == Leg.plain(b.name)
-    private fun together(a: Leg, b: Leg): Boolean { val x = a.people.map { Leg.plain(it.name) }.filter { it.isNotEmpty() }; val y = b.people.map { Leg.plain(it.name) }.filter { it.isNotEmpty() }; return x.isEmpty() || y.isEmpty() || x.any { it in y } }
+    private fun together(a: Leg, b: Leg): Boolean { val x = a.people.map { it.name }.filter { it.isNotBlank() }; val y = b.people.map { it.name }.filter { it.isNotBlank() }; return x.isEmpty() || y.isEmpty() || x.any { n -> y.any { Riders.same(n, it) } } }
     /** Both are times of one place, so no zone is needed. */
     private fun gap(end: String, start: String): Long? { val a = full(end) ?: return null; val b = full(start) ?: return null; return Duration.between(a, b).toMinutes() }
     private fun full(s: String) = FolderCheck.date(s)?.let { d -> FolderCheck.time(s)?.let(d::atTime) }
@@ -239,7 +257,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
         /** The journey, when at least two bookings that hold have a day and a place. With [least] 1 also a single one, to know when it is. */
         fun of(state: FolderState, home: ZoneId, least: Int = 2, doubts: Boolean = true): FolderTrip? {
             val stops = (if (doubts) state.planEntries else state.plans).mapNotNull { e ->
-                val steps = state.chain(e).runningFold(null as Pair<String, Leg>?) { old, n -> val l = Leg.of(n) ?: return@runningFold old; if (old == null) n.value to l else FolderState.held(old.first, n.value).let { it to old.second.with(l, it == old.first) } }.filterNotNull()
+                val steps = state.chain(e).runningFold(null as Pair<String, Leg>?) { old, n -> val l = Leg.of(n) ?: return@runningFold old; if (old == null) n.value to l else FolderState.held(old.first, n.value).let { it to old.second.with(l, Bookings.sameStart(it, old.first)) } }.filterNotNull()
                 val (start, leg) = steps.lastOrNull() ?: return@mapNotNull null
                 if (FolderCheck.date(start) == null || !leg.from.known && !leg.to.known && leg.name.isEmpty()) return@mapNotNull null
                 val chainBefore = steps.lastOrNull { it.first != start && (it.first.length > 10 || it.first.take(10) != start.take(10)) }?.first.orEmpty()

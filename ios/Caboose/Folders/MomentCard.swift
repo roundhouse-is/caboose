@@ -71,12 +71,26 @@ nonisolated enum MomentCard {
         var change = "", short = false
         /// What a chat can be asked when it is cancelled.
         var question = ""
+        /// `time` is that of boarding, since nothing says when it leaves.
+        var boarding = false
+        /// When boarding is, where `time` is that of the departure.
+        var boards: Date?
+        /// When it leaves, where `time` is that of boarding or of the gate.
+        var leaves: Date?
+        /// The other time of a flight: "Leaves 11:30" beside boarding, "Boarding 11:00" beside the departure.
+        var both = ""
+        /// What the person has to check about the day.
+        var check = ""
+        /// What the map looks for of a journey: the airport or the station that it leaves from.
+        var stop = ""
+        /// The town that a journey goes to.
+        var goes = ""
         /// The word that closes it, blank when there is none.
         var closing: String { cancelled ? "Done" : asks ? "" : Closing.word(legType, role) }
         /// The time in large: "From 15:00" for a room, "By 17:00" for what has to be back.
         var clock: String {
             let t = time ?? times.joined(separator: " or ")
-            return t.isEmpty ? "" : role == "end" && !asks ? "By \(t)" : legType == Leg.stay ? "From \(t)" : t
+            return t.isEmpty ? "" : boarding ? "Boarding \(t)" : role == "end" && !asks ? "By \(t)" : legType == Leg.stay ? "From \(t)" : t
         }
         /// The button that asks for another one in place of what was cancelled.
         var others: String { question.isEmpty ? "" : "Other " + MomentCard.others(legType) }
@@ -114,7 +128,9 @@ nonisolated enum MomentCard {
         }
         /// What the map can look for where no address is known: the airport or the station, or the house or company with its town or branch.
         var map: String {
-            if !address.isBlank || place.isBlank { return "" }
+            if !address.isBlank { return "" }
+            if !stop.isBlank { return stop }
+            if place.isBlank { return "" }
             if company.isBlank { return place }
             // A company has many branches, so its name alone finds none of them.
             if MomentCard.plain(place) == MomentCard.plain(company) { return legType == Leg.car ? "" : place }
@@ -146,9 +162,9 @@ nonisolated enum MomentCard {
     /// Who goes and where they sit. That one person goes says nothing new, so then only the seat stands.
     private static func people(_ stops: [Stop]) -> [String] {
         var all: [Rider] = []
-        func key(_ r: Rider) -> String { let n = plain(r.name); return n.isEmpty ? r.seat : n }
+        func one(_ a: Rider, _ b: Rider) -> Bool { a.name.isBlank || b.name.isBlank ? a.name.isBlank && b.name.isBlank && a.seat == b.seat : Riders.same(a.name, b.name) }
         for r in stops.flatMap(\.leg.people) {
-            if let i = all.firstIndex(where: { key($0) == key(r) }) { if all[i].seat.isEmpty { all[i].seat = r.seat } } else { all.append(r) }
+            if let i = all.firstIndex(where: { one($0, r) }) { if all[i].seat.isEmpty { all[i].seat = r.seat } } else { all.append(r) }
         }
         if all.count < 2 { return all.filter { !$0.seat.isEmpty }.map { "Seat \($0.seat)" } }
         return all.map { [$0.name, $0.seat.isEmpty ? "" : "seat \($0.seat)"].filter { !$0.isEmpty }.joined(separator: ", ") }
@@ -220,16 +236,18 @@ nonisolated enum MomentCard {
     /// What the mails say about one moment of one booking, the fullest first.
     private struct Group {
         /// `open` is when the first part of it that is not over begins, nil when all of it is over. `begins` and `ends` are the same at any time.
-        let moments: [TripMoment], times: [String], open: Date?, begins: Date, ends: Date
+        let moments: [TripMoment], times: [String], open: Date?, begins: Date, ends: Date, boarding: Bool
         var first: TripMoment { moments[0] }
         var doubtful: Bool { moments.contains { $0.stop.doubtful } }
         init(_ all: [TripMoment], _ now: Date) {
             // A mail without the time stands at noon in the trip and lasts all day, and says nothing of the order or the end when another has the time.
-            let timed = all.filter { $0.time != nil }, counted = timed.isEmpty ? all : timed
+            // When it leaves goes before when boarding is.
+            let leaves = all.filter { $0.time != nil && !$0.boards }, timed = leaves.isEmpty ? all.filter { $0.time != nil } : leaves, counted = timed.isEmpty ? all : timed
+            boarding = !timed.isEmpty && leaves.isEmpty
             open = counted.filter { $0.until > now }.map(\.at).min()
             begins = counted.map(\.at).min() ?? now; ends = counted.map(\.until).max() ?? now
             moments = all.sorted { (score($0.stop), $0.stop.entry.at, $0.stop.entry.id) > (score($1.stop), $1.stop.entry.at, $1.stop.entry.id) }
-            times = Set(all.compactMap(\.time)).sorted()
+            times = Set(timed.compactMap(\.time)).sorted()
         }
     }
 
@@ -237,7 +255,7 @@ nonisolated enum MomentCard {
     private static func said(_ g: Group) -> String {
         let type = g.first.stop.leg.type
         if g.times.count < 2, type == Leg.stay || type == Leg.car { return (g.moments.first { $0.time != nil } ?? g.first).words }
-        return title(g.first) + (g.times.isEmpty ? "" : " at " + g.times.joined(separator: " or "))
+        return title(g.first) + (g.times.isEmpty ? "" : (g.boarding ? ", boarding " : " at ") + g.times.joined(separator: " or "))
     }
 
     private static func cardOf(_ trip: FolderTrip, _ terms: AgreementTerms.Result, _ g: Group) -> Card {
@@ -283,6 +301,22 @@ nonisolated enum MomentCard {
             role: g.first.role, at: g.begins, past: past(trip, g), zoneId: (g.first.role == "arrival" || g.first.ends ? leg.last : leg.from).zone,
             gateCloses: g.first.role == "departure" ? FolderTrip.clock(pick(near) { $0.stop.leg.closes }).map(FolderTrip.shown) ?? "" : "", closed: g.moments.contains(where: trip.closed), arrives: leg.moves ? arrival(trip, stops) : nil)
         if !leg.moves { card.places = Self.places(g.moments) }
+        card.boarding = g.boarding
+        if leg.moves { card.goes = pick(near) { $0.stop.leg.to.known ? TripFrame.town($0.stop.leg.to) : "" } }
+        if leg.moves { card.stop = near.map { TripFrame.stop(leg.type, spot($0)) }.reduce("") { $1.count > $0.count ? $1 : $0 } }
+        if leg.moves, !leg.cancelled {
+            if g.first.role == "boarding" || g.first.role == "gate" {
+                card.leaves = stops.lazy.compactMap(trip.leaves).first
+                card.both = stops.lazy.compactMap(\.time).first.map { "Leaves \(FolderTrip.shown($0))" } ?? ""
+            } else if g.first.role == "departure", !g.boarding {
+                card.both = stops.lazy.compactMap { FolderTrip.clock($0.leg.boards) }.first.map { "Boarding \(FolderTrip.shown($0))" } ?? ""
+            }
+        }
+        if g.first.role == "departure" {
+            if !g.boarding { card.boards = stops.lazy.compactMap(trip.boarded).first }
+            let late = stops.map(g.boarding ? \.lateLine : \.clash).first { !$0.isEmpty }
+            if !leg.cancelled { card.check = late ?? stops.lazy.compactMap { s in trip.state.mail(s.entry).map { BoardingCode.differs($0, s.leg.number, s.day, trip.home) } }.first { !$0.isEmpty } ?? "" }
+        }
         card.before = before(g.first); card.people = people(stops)
         if !g.first.ends { card.agreed = BookingTerms.agreed(stops, trip, terms.agreements) }
         if let m = there.first(where: { $0.ends && elsewhere($0.stop.leg, stops) }), !named(m.stop.leg.from).isEmpty { card.elsewhere = "Return it at \(named(m.stop.leg.to)), not at \(named(m.stop.leg.from))" }

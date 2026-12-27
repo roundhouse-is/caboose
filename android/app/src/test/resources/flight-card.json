@@ -1,0 +1,2081 @@
+{
+ "about": "Flights from boarding passes. All names, numbers and airlines are invented. Android and iPhone both read this file. [text] is what a paper says, [codes] what is in its barcodes, [answer] what the model gave, [terms] lines of what to bring that were kept before, and [expect] the card at [now], all in the zone Europe/Oslo.",
+ "zone": "Europe/Oslo",
+ "cases": [
+  {
+   "id": "onlyBoardingWithItsCode",
+   "why": "a pass of one airline as the text of a PDF: the model takes the time of boarding for the departure",
+   "text": "NORDVIND AIR\nBOARDING PASS\nMUELLER/ANNA MRS\nBERGEN BGO TO LISBON LIS\nFLIGHT NV 0482   28DEC\nTERMINAL 1   GATE B12\nBOARDING 11:00\nSEAT 14C",
+   "codes": [
+    "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100"
+   ],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T11:00",
+      "number": "NV 0482",
+      "from": "BERGEN BGO",
+      "to": "LISBON LIS",
+      "terminal": "Terminal 1",
+      "gate": "B12",
+      "boards": "11:00",
+      "people": [
+       {
+        "name": "MUELLER/ANNA MRS",
+        "seat": "14C"
+       }
+      ],
+      "quote": "FLIGHT NV 0482   28DEC"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "Boarding 11:00",
+    "boarding": true,
+    "title": "Flight NV 0482 to Lisbon",
+    "zoneId": "Europe/Oslo",
+    "gateLine": "Terminal 1, Gate B12",
+    "map": "Bergen airport BGO terminal 1",
+    "booking": "K7PXQ2",
+    "seats": [
+     "Anna Mueller 14C"
+    ],
+    "doubtful": false,
+    "due": "2026-12-28T09:30",
+    "evening": "Tomorrow: flight to Lisbon\nBoarding 11:00 at Bergen (BGO), Terminal 1, Gate B12.\nSeat 14C.\nFlight NV 0482.",
+    "head": "Tomorrow: flight to Lisbon"
+   }
+  },
+  {
+   "id": "onlyBoardingAndNoCode",
+   "why": "the same pass, whose code could not be read: its words are enough",
+   "text": "NORDVIND AIR\nBOARDING PASS\nMUELLER/ANNA MRS\nBERGEN BGO TO LISBON LIS\nFLIGHT NV 0482   28DEC\nTERMINAL 1   GATE B12\nBOARDING 11:00\nSEAT 14C",
+   "codes": [],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28",
+      "number": "NV 0482",
+      "from": "BERGEN BGO",
+      "to": "LISBON LIS",
+      "boards": "11:00",
+      "people": [
+       {
+        "name": "MUELLER/ANNA MRS",
+        "seat": "14C"
+       }
+      ],
+      "quote": "FLIGHT NV 0482   28DEC"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "Boarding 11:00",
+    "boarding": true,
+    "title": "Flight NV 0482 to Lisbon",
+    "map": "Bergen airport BGO",
+    "seats": [
+     "Anna Mueller 14C"
+    ],
+    "doubtful": false
+   }
+  },
+  {
+   "id": "theDepartureGoesFirst",
+   "why": "a pass of another airline with both times, as a picture",
+   "text": "Zephyr Quay Airlines\nBoarding pass\nPassenger: Anna/Mueller\nLISBON (LIS) - BERGEN (BGO)\nZQ917  04-Jan-2027\nBoarding 11:10  Departure 11:45  Gate closes 11:30\nSeat 03A",
+   "codes": [
+    "M1MUELLER/ANNA MRS    ER4TTW8 LISBGOZQ 0917 004Y003A0042 100"
+   ],
+   "at": "2027-01-03T09:00",
+   "now": "2027-01-04T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2027-01-04T11:45",
+      "number": "ZQ917",
+      "from": "LISBON (LIS)",
+      "to": "BERGEN (BGO)",
+      "boards": "11:10",
+      "closes": "11:30",
+      "people": [
+       {
+        "name": "Anna/Mueller",
+        "seat": "03A"
+       }
+      ],
+      "quote": "ZQ917  04-Jan-2027"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "11:10",
+    "boarding": false,
+    "title": "Boarding",
+    "map": "Lisbon airport LIS",
+    "booking": "R4TTW8",
+    "seats": [
+     "Anna Mueller 3A"
+    ],
+    "doubtful": false
+   }
+  },
+  {
+   "id": "thePassOfAWallet",
+   "why": "the pkpass of the first airline",
+   "text": "Nordvind Air\nBoarding 11:00\nFlight NV482\nBGO Bergen\nLIS Lisbon\nPassenger Anna Mueller\nSeat 14C\nDate 28 Dec 2026",
+   "codes": [
+    "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100"
+   ],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T11:00",
+      "number": "NV482",
+      "from": "BGO Bergen",
+      "to": "LIS Lisbon",
+      "people": [
+       {
+        "name": "Anna Mueller",
+        "seat": "14C"
+       }
+      ],
+      "quote": "Flight NV482"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "Boarding 11:00",
+    "boarding": true,
+    "seats": [
+     "Anna Mueller 14C"
+    ],
+    "doubtful": false
+   }
+  },
+  {
+   "id": "theCodeCorrectsTheDay",
+   "why": "a picture that was misread: the code is sure of flight, day and seat, and not of a time",
+   "text": "NORDVIND AIR\nNV 0482  2BDEC\nBOARDING 11:00\nBERGEN LISBON",
+   "codes": [
+    "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100"
+   ],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-27T11:00",
+      "number": "NV 0482",
+      "from": "BERGEN",
+      "to": "LISBON",
+      "quote": "NV 0482  2BDEC"
+     }
+    ]
+   },
+   "expect": {
+    "day": "2026-12-28",
+    "clock": "Boarding 11:00",
+    "boarding": true,
+    "map": "Bergen airport BGO",
+    "seats": [
+     "Anna Mueller 14C"
+    ],
+    "doubtful": false
+   }
+  },
+  {
+   "id": "theCodeAlone",
+   "why": "nobody read a flight, and the code has one: its day without a time",
+   "text": "Nordvind Air",
+   "codes": [
+    "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100"
+   ],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T07:00",
+   "answer": {
+    "entries": []
+   },
+   "expect": {
+    "day": "2026-12-28",
+    "clock": "",
+    "boarding": false,
+    "map": "BGO airport",
+    "booking": "K7PXQ2",
+    "seats": [
+     "Anna Mueller 14C"
+    ],
+    "doubtful": false
+   }
+  },
+  {
+   "id": "twoOfOneFamily",
+   "why": "two passes on one paper: two people with one surname stay two",
+   "text": "NORDVIND AIR\nBOARDING PASS\nMUELLER/ANNA MRS\nBERGEN BGO TO LISBON LIS\nFLIGHT NV 0482   28DEC\nTERMINAL 1   GATE B12\nBOARDING 11:00\nSEAT 14C",
+   "codes": [
+    "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100",
+    "M1MUELLER/JONAS MR    EK7PXQ2 BGOLISNV 0482 362Y014D0042 100"
+   ],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28",
+      "number": "NV 0482",
+      "from": "BERGEN BGO",
+      "to": "LISBON LIS",
+      "boards": "11:00",
+      "people": [
+       {
+        "name": "MUELLER/ANNA MRS",
+        "seat": "14C"
+       }
+      ],
+      "quote": "FLIGHT NV 0482   28DEC"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "Boarding 11:00",
+    "seats": [
+     "Anna Mueller 14C",
+     "Jonas Mueller 14D"
+    ],
+    "people": [
+     "Anna Mueller, seat 14C",
+     "Jonas Mueller, seat 14D"
+    ],
+    "doubtful": false
+   }
+  },
+  {
+   "id": "stillThereAfterBoarding",
+   "why": "a flight that runs is not hidden: nothing says when it lands",
+   "text": "NORDVIND AIR\nBOARDING PASS\nMUELLER/ANNA MRS\nBERGEN BGO TO LISBON LIS\nFLIGHT NV 0482   28DEC\nTERMINAL 1   GATE B12\nBOARDING 11:00\nSEAT 14C",
+   "codes": [
+    "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100"
+   ],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T13:30",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28",
+      "number": "NV 0482",
+      "from": "BERGEN BGO",
+      "to": "LISBON LIS",
+      "boards": "11:00",
+      "quote": "FLIGHT NV 0482   28DEC"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "Boarding 11:00",
+    "boarding": true,
+    "doubtful": false
+   }
+  },
+  {
+   "id": "storedBoilerplateGoes",
+   "why": "lines that were read before: the law goes, the passport stays",
+   "text": "NORDVIND AIR\nBOARDING PASS\nMUELLER/ANNA MRS\nBERGEN BGO TO LISBON LIS\nFLIGHT NV 0482   28DEC\nTERMINAL 1   GATE B12\nBOARDING 11:00\nSEAT 14C",
+   "codes": [
+    "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100"
+   ],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T07:00",
+   "terms": [
+    "Authorities require airlines to collect the passport details of all passengers before departure.",
+    "Bring your passport. Nordvind Air processes and transfers your personal data to border authorities under applicable law.",
+    "Behörden verlangen von Fluggesellschaften, die Passdaten aller Reisenden zu erheben."
+   ],
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28",
+      "number": "NV 0482",
+      "from": "BERGEN BGO",
+      "to": "LISBON LIS",
+      "boards": "11:00",
+      "quote": "FLIGHT NV 0482   28DEC"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "Boarding 11:00",
+    "bring": [
+     "Passport"
+    ],
+    "evening": "Tomorrow: flight to Lisbon\nBoarding 11:00 at Bergen (BGO).\nSeat 14C.\nFlight NV 0482.\nBring: Passport.",
+    "head": "Tomorrow: flight to Lisbon"
+   }
+  },
+  {
+   "id": "aMailAndAPageForEverybody",
+   "why": "the mail of the booking and the page behind the pass both say what everybody has to know, in two languages",
+   "text": "NORDVIND AIR\nBOARDING PASS\nMUELLER/ANNA MRS\nBERGEN BGO TO LISBON LIS\nFLIGHT NV 0482   28DEC\nTERMINAL 1   GATE B12\nBOARDING 11:00\nSEAT 14C\n\nRetain this travel document until you have arrived at your destination.\nBitte bewahren Sie dieses Reisedokument bis zur Ankunft auf.\nCarry a valid passport or identity card with you for the entire journey.\nFühren Sie während der ganzen Reise einen gültigen Reisepass oder Personalausweis mit sich.\nOn international flights, observe the entry requirements and have the necessary papers, such as a visa.\nBeachten Sie bei internationalen Flügen die Einreisebestimmungen und halten Sie nötige Papiere wie ein Visum bereit.\nHand in your baggage in good time before the counter closes.\nGeben Sie Ihr Gepäck rechtzeitig vor Schließung des Schalters auf.\nBe at the gate by the boarding time at the latest, otherwise your booking may be cancelled.\nSeien Sie spätestens zur Einsteigezeit am Flugsteig, sonst kann Ihre Buchung storniert werden.\nOur conditions of carriage apply.\nEs gelten unsere Beförderungsbedingungen.\nGates may change at short notice.\nÄnderungen des Flugsteigs sind möglich.",
+   "codes": [
+    "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100"
+   ],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T07:00",
+   "terms": [
+    "Retain this travel document until you have arrived at your destination.",
+    "Bitte bewahren Sie dieses Reisedokument bis zur Ankunft auf.",
+    "Carry a valid passport or identity card with you for the entire journey.",
+    "Führen Sie während der ganzen Reise einen gültigen Reisepass oder Personalausweis mit sich.",
+    "On international flights, observe the entry requirements and have the necessary papers, such as a visa.",
+    "Beachten Sie bei internationalen Flügen die Einreisebestimmungen und halten Sie nötige Papiere wie ein Visum bereit.",
+    "Hand in your baggage in good time before the counter closes.",
+    "Geben Sie Ihr Gepäck rechtzeitig vor Schließung des Schalters auf.",
+    "Be at the gate by the boarding time at the latest, otherwise your booking may be cancelled.",
+    "Seien Sie spätestens zur Einsteigezeit am Flugsteig, sonst kann Ihre Buchung storniert werden.",
+    "Our conditions of carriage apply.",
+    "Es gelten unsere Beförderungsbedingungen.",
+    "Gates may change at short notice.",
+    "Änderungen des Flugsteigs sind möglich."
+   ],
+   "mail": {
+    "text": "Your booking K7PXQ2. Flight NV 0482 on 28 December 2026 from Bergen to Lisbon.\nAuthorities require airlines to collect the passport details of all passengers before departure.",
+    "terms": [
+     "Authorities require airlines to collect the passport details of all passengers before departure.",
+     "Führen Sie während der ganzen Reise einen gültigen Reisepass oder Personalausweis mit sich.",
+     "Ihre personenbezogenen Daten werden gemäß Datenschutzrecht verarbeitet und an die Behörden übermittelt."
+    ],
+    "answer": {
+     "entries": [
+      {
+       "mail": "1",
+       "kind": "plan",
+       "type": "flight",
+       "state": "confirmed",
+       "start": "2026-12-28",
+       "number": "NV 0482",
+       "booking": "K7PXQ2",
+       "from": "Bergen",
+       "to": "Lisbon",
+       "quote": "Flight NV 0482 on 28 December 2026 from Bergen to Lisbon."
+      }
+     ]
+    }
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28",
+      "number": "NV 0482",
+      "from": "BERGEN BGO",
+      "to": "LISBON LIS",
+      "boards": "11:00",
+      "people": [
+       {
+        "name": "MUELLER/ANNA MRS",
+        "seat": "14C"
+       }
+      ],
+      "quote": "FLIGHT NV 0482   28DEC"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "Boarding 11:00",
+    "bring": [
+     "Passport or ID card"
+    ],
+    "evening": "Tomorrow: flight to Lisbon\nBoarding 11:00 at Bergen (BGO).\nSeat 14C.\nFlight NV 0482.\nBring: Passport or ID card.",
+    "head": "Tomorrow: flight to Lisbon"
+   }
+  },
+  {
+   "id": "noTimeAtAll",
+   "why": "no time is known, so none is said",
+   "text": "NORDVIND AIR\nBOARDING PASS\nMUELLER/ANNA MRS\nBERGEN BGO TO LISBON LIS\nFLIGHT NV 0482   28DEC\nTERMINAL 1   GATE B12\nSEAT 14C",
+   "codes": [
+    "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100"
+   ],
+   "at": "2026-12-27T18:00",
+   "now": "2026-12-28T07:00",
+   "terms": [
+    "Ihre personenbezogenen Daten werden gemäß Datenschutzrecht verarbeitet und an die Behörden übermittelt."
+   ],
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28",
+      "number": "NV 0482",
+      "from": "BERGEN BGO",
+      "to": "LISBON LIS",
+      "quote": "FLIGHT NV 0482   28DEC"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "",
+    "boarding": false,
+    "bring": [],
+    "evening": "Tomorrow: flight to Lisbon\nBergen (BGO).\nSeat 14C.\nFlight NV 0482.",
+    "head": "Tomorrow: flight to Lisbon"
+   }
+  },
+  {
+   "id": "boardsLateOnTheEveningBefore",
+   "why": "boarding just before midnight and a flight of the next day: a day too late would miss it",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 23:50\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-27T12:00",
+   "now": "2026-12-28T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29T23:50",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "23:50"
+     }
+    ]
+   },
+   "expect": {
+    "day": "2026-12-28",
+    "clock": "Boarding 23:50",
+    "boarding": true,
+    "doubtful": false,
+    "due": "2026-12-28T22:20",
+    "check": "The flight is on Tue 29 Dec, so boarding is the evening before. Check the day on your pass.",
+    "evening": "Tomorrow: flight to Porto\nBoarding 23:50 at Trondheim (TRD), Gate 32.\nThe flight is on Tue 29 Dec, so boarding is the evening before. Check the day on your pass.\nSeat 21F.\nFlight NV 0731."
+   }
+  },
+  {
+   "id": "boardsLateAndMayBeTheEveningBefore",
+   "why": "it can leave on that evening or after midnight: the day stays and the card says so",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 23:05\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-27T12:00",
+   "now": "2026-12-28T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "23:05"
+     }
+    ]
+   },
+   "expect": {
+    "day": "2026-12-29",
+    "clock": "Boarding 23:05",
+    "boarding": true,
+    "due": "2026-12-29T21:35",
+    "check": "The flight is on Tue 29 Dec. When it leaves after midnight, boarding is the evening before. Check the day on your pass."
+   }
+  },
+  {
+   "id": "boardsAfterMidnight",
+   "why": "boarding after midnight is on the day of the flight",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 00:15\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-27T12:00",
+   "now": "2026-12-28T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "00:15"
+     }
+    ]
+   },
+   "expect": {
+    "day": "2026-12-29",
+    "clock": "Boarding 00:15",
+    "boarding": true,
+    "due": "2026-12-28T22:45",
+    "check": ""
+   }
+  },
+  {
+   "id": "theCodeAndThePaperDisagree",
+   "why": "the code has the 29th and the paper prints the 28th",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   28DEC\nGATE 32\nBOARDING 11:00\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-27T12:00",
+   "now": "2026-12-28T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   28DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "expect": {
+    "day": "2026-12-29",
+    "clock": "Boarding 11:00",
+    "check": "The code of the pass has Tue 29 Dec and its words have Mon 28 Dec. Check the day."
+   }
+  },
+  {
+   "id": "theMailHasTheDeparture",
+   "why": "the mail of the booking has the departure, and the pass came after it",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 11:00\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-28T12:00",
+   "now": "2026-12-29T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "mail": {
+    "text": "Your booking Q4RT7N.\nFlight NV 0731 leaves Trondheim (TRD) on 29 December 2026 at 11:40 for Porto (OPO).",
+    "answer": {
+     "entries": [
+      {
+       "mail": "1",
+       "kind": "plan",
+       "type": "flight",
+       "state": "booked",
+       "start": "2026-12-29T11:40",
+       "number": "NV 0731",
+       "from": "Trondheim (TRD)",
+       "to": "Porto (OPO)",
+       "booking": "Q4RT7N",
+       "quote": "Flight NV 0731 leaves Trondheim (TRD) on 29 December 2026 at 11:40 for Porto (OPO)."
+      }
+     ]
+    }
+   },
+   "expect": {
+    "day": "2026-12-29",
+    "title": "Boarding",
+    "clock": "11:00",
+    "notice": "11:40",
+    "boarding": false,
+    "due": "2026-12-29T09:30",
+    "was": "2026-12-29T11:00",
+    "both": "Leaves 11:40"
+   }
+  },
+  {
+   "id": "theDepartureComesLater",
+   "why": "the mail with the departure comes after the pass: it goes first, and what was said of boarding stays said",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 11:00\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-28T12:00",
+   "now": "2026-12-29T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "mail": {
+    "text": "Your booking Q4RT7N.\nFlight NV 0731 leaves Trondheim (TRD) on 29 December 2026 at 11:40 for Porto (OPO).",
+    "answer": {
+     "entries": [
+      {
+       "mail": "1",
+       "kind": "plan",
+       "type": "flight",
+       "state": "booked",
+       "start": "2026-12-29T11:40",
+       "number": "NV 0731",
+       "from": "Trondheim (TRD)",
+       "to": "Porto (OPO)",
+       "booking": "Q4RT7N",
+       "quote": "Flight NV 0731 leaves Trondheim (TRD) on 29 December 2026 at 11:40 for Porto (OPO)."
+      }
+     ]
+    },
+    "later": true
+   },
+   "expect": {
+    "day": "2026-12-29",
+    "title": "Boarding",
+    "clock": "11:00",
+    "notice": "11:40",
+    "boarding": false,
+    "due": "2026-12-29T09:30",
+    "was": "2026-12-29T11:00",
+    "both": "Leaves 11:40"
+   }
+  },
+  {
+   "id": "anAirportNobodyKnows",
+   "why": "the code has an airport that the app does not know: no zone is made up",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nKVITVIK QXV TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 11:00\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N QXVOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-28T12:00",
+   "now": "2026-12-29T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "KVITVIK QXV",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "expect": {
+    "day": "2026-12-29",
+    "clock": "Boarding 11:00",
+    "zoneId": "",
+    "map": "Kvitvik Qxv airport QXV"
+   }
+  },
+  {
+   "id": "lastYearsPass",
+   "why": "a pass of last year in the folder is over and is not the next flight",
+   "text": "NORDVIND AIR\nNV 0731  11MAR\nBOARDING 09:10",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 070Y021F0033 147>6181WW5068BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-27T12:00",
+   "now": "2026-12-27T13:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2027-03-11",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "NV 0731  11MAR",
+      "boards": "09:10"
+     }
+    ]
+   },
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "id": "anInfantAndACutName",
+   "why": "a parent and an infant in one paper, and a name that the code cuts off",
+   "text": "NORDVIND AIR\nBOARDING PASS\nOBERWALDMEISTERHAUSEN/TILDA\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 11:00\nSEAT 21F",
+   "codes": [
+    "M1OBERWALDMEISTERHAUSEEQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC ",
+    "M1BERG/LIV INF        EQ4RT7N TRDOPONV 0731 363YINF 0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-28T12:00",
+   "now": "2026-12-29T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "OBERWALDMEISTERHAUSEN/TILDA",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "Boarding 11:00",
+    "seats": [
+     "Tilda Oberwaldmeisterhausen 21F",
+     "Liv Berg"
+    ]
+   }
+  },
+  {
+   "id": "twoOfOneFamilyWithACutName",
+   "why": "the code cuts the name before the first name: the seat says who it is",
+   "text": "NORDVIND AIR\nBOARDING PASS\nOBERWALDMEISTERHAUSEN/TILDA 21F\nOBERWALDMEISTERHAUSEN/OLA 22A\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nBOARDING 11:00",
+   "codes": [
+    "M1OBERWALDMEISTERHAUSEEQ4RT7N TRDOPONV 0731 363Y022A0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC ",
+    "M1OBERWALDMEISTERHAUSEEQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-28T12:00",
+   "now": "2026-12-29T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "OBERWALDMEISTERHAUSEN/TILDA",
+        "seat": "21F"
+       },
+       {
+        "name": "OBERWALDMEISTERHAUSEN/OLA",
+        "seat": "22A"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "expect": {
+    "clock": "Boarding 11:00",
+    "seats": [
+     "Tilda Oberwaldmeisterhausen 21F",
+     "Ola Oberwaldmeisterhausen 22A"
+    ]
+   }
+  },
+  {
+   "id": "thePersonAddsTheDeparture",
+   "why": "both times are on the card, and the earlier need counts",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 11:00\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-28T12:00",
+   "now": "2026-12-29T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "fix": "2026-12-29T11:50",
+   "expect": {
+    "day": "2026-12-29",
+    "title": "Boarding",
+    "clock": "11:00",
+    "both": "Leaves 11:50",
+    "check": "",
+    "notice": "11:50",
+    "due": "2026-12-29T09:30",
+    "noticeDue": "2026-12-29T09:30",
+    "was": "2026-12-29T11:00"
+   }
+  },
+  {
+   "id": "thePersonAddsAnEarlyDeparture",
+   "why": "two hours before it leaves is sooner than what boarding needs",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 11:00\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-28T12:00",
+   "now": "2026-12-29T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "fix": "2026-12-29T11:10",
+   "expect": {
+    "day": "2026-12-29",
+    "title": "Boarding",
+    "clock": "11:00",
+    "both": "Leaves 11:10",
+    "check": "",
+    "notice": "11:10",
+    "due": "2026-12-29T09:10",
+    "noticeDue": "2026-12-29T09:10",
+    "was": "2026-12-29T11:00"
+   }
+  },
+  {
+   "id": "theAddedDepartureIsBeforeBoarding",
+   "why": "it is a doubt and not taken in silence",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING 11:00\nSEAT 21F",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-28T12:00",
+   "now": "2026-12-29T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "21F"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "fix": "2026-12-29T10:30",
+   "expect": {
+    "day": "2026-12-29",
+    "clock": "10:30",
+    "both": "Boarding 11:00",
+    "check": "Boarding is at 11:00 and the flight leaves at 10:30. Check the times.",
+    "notice": "10:30",
+    "due": "2026-12-29T08:30",
+    "noticeDue": "2026-12-29T08:30",
+    "was": "2026-12-29T11:00"
+   }
+  }
+ ],
+ "codes": [
+  {
+   "value": "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y014C0042 100",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "MUELLER/ANNA MRS",
+     "cut": false,
+     "booking": "K7PXQ2",
+     "from": "BGO",
+     "to": "LIS",
+     "number": "NV 482",
+     "day": "2026-12-28",
+     "seat": "14C"
+    }
+   ]
+  },
+  {
+   "why": "the code has no year: the nearest one",
+   "value": "M1MUELLER/ANNA MRS    ER4TTW8 LISBGOZQ 0917 004Y003A0042 100",
+   "near": "2026-12-29",
+   "flights": [
+    {
+     "name": "MUELLER/ANNA MRS",
+     "cut": false,
+     "booking": "R4TTW8",
+     "from": "LIS",
+     "to": "BGO",
+     "number": "ZQ 917",
+     "day": "2027-01-04",
+     "seat": "3A"
+    }
+   ]
+  },
+  {
+   "why": "two flights in one code",
+   "value": "M2MUELLER/ANNA MRS    EK7PXQ2 BGOOSLNV 0482 362Y014C0042 100K7PXQ2 OSLLISNV 0077 362Y002F0042 100",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "MUELLER/ANNA MRS",
+     "cut": false,
+     "booking": "K7PXQ2",
+     "from": "BGO",
+     "to": "OSL",
+     "number": "NV 482",
+     "day": "2026-12-28",
+     "seat": "14C"
+    },
+    {
+     "name": "MUELLER/ANNA MRS",
+     "cut": false,
+     "booking": "K7PXQ2",
+     "from": "OSL",
+     "to": "LIS",
+     "number": "NV 77",
+     "day": "2026-12-28",
+     "seat": "2F"
+    }
+   ]
+  },
+  {
+   "why": "a long name is cut off",
+   "value": "M1OBERWALDMEISTER/KATHEK7PXQ2 BGOLISNV 0482 362Y014C0042 100",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "OBERWALDMEISTER/KATH",
+     "cut": true,
+     "booking": "K7PXQ2",
+     "from": "BGO",
+     "to": "LIS",
+     "number": "NV 482",
+     "day": "2026-12-28",
+     "seat": "14C"
+    }
+   ]
+  },
+  {
+   "why": "the code of a train ticket or a page",
+   "value": "https://tickets.example/M1",
+   "near": "2026-12-27",
+   "flights": []
+  },
+  {
+   "why": "cut in the middle",
+   "value": "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 362Y01",
+   "near": "2026-12-27",
+   "flights": []
+  },
+  {
+   "why": "",
+   "value": "",
+   "near": "2026-12-27",
+   "flights": []
+  },
+  {
+   "why": "with the part for the airline, which has the day the pass was made",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC ",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2026-12-29",
+     "seat": "21F"
+    }
+   ]
+  },
+  {
+   "why": "three flights over New Year, the last without a seat",
+   "value": "M3BERG/TILDA MRS      EQ4RT7N TRDCPHNV 0731 365Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC Q4RT7N CPHOPOZQ 2204A365Y002A0009 12B2948212345678901NV NV                  1PC Q4RT7N OPOFNCZQ 0009 001Y    0010 02B2948212345678901NV NV                  1PC ",
+   "near": "2026-12-28",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "CPH",
+     "number": "NV 731",
+     "day": "2026-12-31",
+     "seat": "21F"
+    },
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "CPH",
+     "to": "OPO",
+     "number": "ZQ 2204A",
+     "day": "2026-12-31",
+     "seat": "2A"
+    },
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "OPO",
+     "to": "FNC",
+     "number": "ZQ 9",
+     "day": "2027-01-01",
+     "seat": ""
+    }
+   ]
+  },
+  {
+   "why": "the last day of the year, and the paper came on the third of January",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 365Y021F0033 100",
+   "near": "2027-01-03",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2026-12-31",
+     "seat": "21F"
+    }
+   ]
+  },
+  {
+   "why": "a pass of last year's trip, by the day it was made",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 070Y021F0033 147>6181WW5068BNV              2948212345678901NV NV                  1PC ",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2025-03-11",
+     "seat": "21F"
+    }
+   ]
+  },
+  {
+   "why": "a pass of last year's trip, by the year that it prints",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 070Y021F0033 100",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2025-03-11",
+     "seat": "21F"
+    }
+   ],
+   "text": "NORDVIND AIR\nNV 0731  11MAR25\nBoarding 09:10"
+  },
+  {
+   "why": "nobody has a pass months before the flight, so it is the last such day",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 070Y021F0033 100",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2026-03-11",
+     "seat": "21F"
+    }
+   ]
+  },
+  {
+   "why": "the last day of a leap year",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 366Y021F0033 147>6181WW8364BNV              2948212345678901NV NV                  1PC ",
+   "near": "2028-12-29",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2028-12-31",
+     "seat": "21F"
+    }
+   ]
+  },
+  {
+   "why": "the day after 28 February in a leap year",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 060Y021F0033 100",
+   "near": "2028-02-27",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2028-02-29",
+     "seat": "21F"
+    }
+   ]
+  },
+  {
+   "why": "and in another year",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 060Y021F0033 100",
+   "near": "2027-02-27",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2027-03-01",
+     "seat": "21F"
+    }
+   ]
+  },
+  {
+   "why": "an infant has no seat of its own",
+   "value": "M1BERG/LIV INF        EQ4RT7N TRDOPONV 0731 363YINF 0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC ",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "BERG/LIV INF",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2026-12-29",
+     "seat": ""
+    }
+   ]
+  },
+  {
+   "why": "a surname alone fills the field",
+   "value": "M1OBERWALDMEISTERHAUSEEQ4RT7N TRDOPONV 0731 363Y021F0033 100",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "OBERWALDMEISTERHAUSE",
+     "cut": true,
+     "booking": "Q4RT7N",
+     "from": "TRD",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2026-12-29",
+     "seat": "21F"
+    }
+   ]
+  },
+  {
+   "why": "an airport that the app does not know",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N QXVOPONV 0731 363Y021F0033 100",
+   "near": "2026-12-27",
+   "flights": [
+    {
+     "name": "BERG/TILDA MRS",
+     "cut": false,
+     "booking": "Q4RT7N",
+     "from": "QXV",
+     "to": "OPO",
+     "number": "NV 731",
+     "day": "2026-12-29",
+     "seat": "21F"
+    }
+   ]
+  },
+  {
+   "why": "a letter in the day",
+   "value": "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 3G3Y021F0033 100",
+   "near": "2026-12-27",
+   "flights": []
+  }
+ ],
+ "names": [
+  [
+   "MUELLER/ANNA MRS",
+   "Anna Mueller"
+  ],
+  [
+   "Anna/Mueller",
+   "Anna Mueller"
+  ],
+  [
+   "Anna Mueller",
+   "Anna Mueller"
+  ],
+  [
+   "ANNA MUELLER",
+   "Anna Mueller"
+  ],
+  [
+   "MUELLER/ANNAMRS",
+   "Anna Mueller"
+  ],
+  [
+   "ADAMS/TOM",
+   "Tom Adams"
+  ],
+  [
+   "LIND-BERG/MIA SOFIE",
+   "Mia Sofie Lind-Berg"
+  ],
+  [
+   "Mia de Boer",
+   "Mia de Boer"
+  ],
+  [
+   "BERG/LIV INF",
+   "Liv Berg"
+  ],
+  [
+   "BERG/LIVCHD",
+   "Liv Berg"
+  ]
+ ],
+ "once": [
+  {
+   "names": [
+    "MUELLER/ANNA MRS",
+    "Anna/Mueller"
+   ],
+   "one": [
+    "Anna Mueller"
+   ]
+  },
+  {
+   "names": [
+    "Anna/Mueller",
+    "Anna Müller"
+   ],
+   "one": [
+    "Anna Müller"
+   ]
+  },
+  {
+   "names": [
+    "MUELLER/ANNA",
+    "MUELLER/JONAS"
+   ],
+   "one": [
+    "Anna Mueller",
+    "Jonas Mueller"
+   ]
+  },
+  {
+   "names": [
+    "Anna Sofie Mueller",
+    "MUELLER/ANNA"
+   ],
+   "one": [
+    "Anna Sofie Mueller"
+   ]
+  },
+  {
+   "names": [
+    "Mueller",
+    "Anna Mueller"
+   ],
+   "one": [
+    "Mueller",
+    "Anna Mueller"
+   ]
+  },
+  {
+   "names": [
+    "SØRENSEN/BJØRK",
+    "Bjork Sorensen"
+   ],
+   "one": [
+    "Bjork Sorensen"
+   ]
+  }
+ ],
+ "towns": [
+  [
+   "LISBON",
+   "Lisbon"
+  ],
+  [
+   "BAD HOMBURG",
+   "Bad Homburg"
+  ],
+  [
+   "NEUSTADT AN DER WEINSTRASSE",
+   "Neustadt an der Weinstrasse"
+  ],
+  [
+   "Lisbon",
+   "Lisbon"
+  ],
+  [
+   "LIS",
+   "LIS"
+  ],
+  [
+   "Bergen BGO",
+   "Bergen BGO"
+  ]
+ ],
+ "stops": [
+  {
+   "type": "flight",
+   "name": "Bergen",
+   "code": "BGO",
+   "terminal": "1",
+   "map": "Bergen airport BGO terminal 1"
+  },
+  {
+   "type": "flight",
+   "name": "Bergen",
+   "code": "",
+   "terminal": "",
+   "map": "Bergen airport"
+  },
+  {
+   "type": "flight",
+   "name": "Bergen Lufthavn",
+   "code": "BGO",
+   "terminal": "",
+   "map": "Bergen Lufthavn BGO"
+  },
+  {
+   "type": "flight",
+   "name": "",
+   "code": "BGO",
+   "terminal": "",
+   "map": "BGO airport"
+  },
+  {
+   "type": "train",
+   "name": "Nordhafen",
+   "code": "",
+   "terminal": "",
+   "map": "Nordhafen station"
+  },
+  {
+   "type": "train",
+   "name": "Nordhafen Hbf",
+   "code": "",
+   "terminal": "",
+   "map": "Nordhafen Hbf"
+  },
+  {
+   "type": "flight",
+   "name": "",
+   "code": "",
+   "terminal": "",
+   "map": ""
+  }
+ ],
+ "frames": [
+  {
+   "id": "theStayAndNotTheWayHome",
+   "why": "only the way home was sent in: it ends where the person lives",
+   "bookings": [
+    {
+     "id": 1,
+     "type": "stay",
+     "start": "2026-12-22",
+     "end": "2026-12-28",
+     "from": "Lisbon",
+     "to": ""
+    },
+    {
+     "id": 2,
+     "type": "flight",
+     "start": "2026-12-28",
+     "end": "",
+     "from": "Faro",
+     "to": "Bergen"
+    }
+   ],
+   "today": "2026-12-27",
+   "towns": [
+    "Lisbon"
+   ]
+  },
+  {
+   "id": "onwardAfterTheStay",
+   "why": "the way out is there, so the town after the stay is a stop",
+   "bookings": [
+    {
+     "id": 1,
+     "type": "flight",
+     "start": "2026-12-22",
+     "end": "",
+     "from": "Bergen",
+     "to": "Lisbon"
+    },
+    {
+     "id": 2,
+     "type": "stay",
+     "start": "2026-12-22",
+     "end": "2026-12-28",
+     "from": "Lisbon",
+     "to": ""
+    },
+    {
+     "id": 3,
+     "type": "flight",
+     "start": "2026-12-28",
+     "end": "",
+     "from": "Lisbon",
+     "to": "Porto"
+    }
+   ],
+   "today": "2026-12-27",
+   "towns": [
+    "Lisbon",
+    "Porto"
+   ]
+  }
+ ],
+ "bring": [
+  {
+   "line": "A visa may be needed for some countries",
+   "left": ""
+  },
+  {
+   "line": "Visum für diese Reise",
+   "left": "Visum für diese Reise"
+  },
+  {
+   "line": "Printed baggage tags",
+   "left": "Printed baggage tags"
+  },
+  {
+   "line": "Authorities require airlines to collect the passport details of all passengers before departure.",
+   "left": ""
+  },
+  {
+   "line": "Nordvind Air processes and transfers your personal data to border authorities under applicable law.",
+   "left": ""
+  },
+  {
+   "line": "Behörden verlangen von Fluggesellschaften, die Passdaten aller Reisenden zu erheben.",
+   "left": ""
+  },
+  {
+   "line": "Ihre personenbezogenen Daten werden gemäß Datenschutzrecht verarbeitet und an die Behörden übermittelt.",
+   "left": ""
+  },
+  {
+   "line": "Zephyr Quay Airlines is required by law to share passenger information with the authorities.",
+   "left": ""
+  },
+  {
+   "line": "Zephyr Quay ist gesetzlich verpflichtet, Fluggastdaten zu speichern. Wir geben Ihre Daten an Behörden weiter.",
+   "left": ""
+  },
+  {
+   "why": "a real task beside it stays",
+   "line": "Add your passport details before check-in. Authorities require airlines to collect the passport details of all passengers before departure.",
+   "left": "Add your passport details before check-in."
+  },
+  {
+   "line": "Behörden verlangen von Fluggesellschaften, die Passdaten aller Reisenden zu erheben. Bitte tragen Sie Ihre Passdaten vor dem Check-in ein.",
+   "left": "Bitte tragen Sie Ihre Passdaten vor dem Check-in ein."
+  },
+  {
+   "why": "an authority can ask the person too",
+   "line": "Authorities require passengers to carry a passport.",
+   "left": "Passport"
+  },
+  {
+   "line": "We require a valid driving licence.",
+   "left": "We require a valid driving licence."
+  },
+  {
+   "line": "You must share your passport details with the airline before check-in.",
+   "left": "You must share your passport details with the airline before check-in."
+  },
+  {
+   "line": "Bring your passport",
+   "left": "Passport"
+  },
+  {
+   "line": "Bring your passport.",
+   "left": "Passport"
+  },
+  {
+   "line": "Reisepass mitbringen",
+   "left": "Passport"
+  },
+  {
+   "line": "Bitte bringen Sie Ihren gültigen Reisepass mit.",
+   "left": "Passport"
+  },
+  {
+   "line": "Retain this travel document until you have arrived at your destination.",
+   "left": ""
+  },
+  {
+   "line": "Bitte bewahren Sie dieses Reisedokument bis zur Ankunft auf.",
+   "left": ""
+  },
+  {
+   "line": "Carry a valid passport or identity card with you for the entire journey.",
+   "left": "Passport or ID card"
+  },
+  {
+   "line": "Führen Sie während der ganzen Reise einen gültigen Reisepass oder Personalausweis mit sich.",
+   "left": "Passport or ID card"
+  },
+  {
+   "line": "On international flights, observe the entry requirements and have the necessary papers, such as a visa.",
+   "left": ""
+  },
+  {
+   "line": "Beachten Sie bei internationalen Flügen die Einreisebestimmungen und halten Sie nötige Papiere wie ein Visum bereit.",
+   "left": ""
+  },
+  {
+   "line": "Hand in your baggage in good time before the counter closes.",
+   "left": ""
+  },
+  {
+   "line": "Geben Sie Ihr Gepäck rechtzeitig vor Schließung des Schalters auf.",
+   "left": ""
+  },
+  {
+   "line": "Be at the gate by the boarding time at the latest, otherwise your booking may be cancelled.",
+   "left": ""
+  },
+  {
+   "line": "Seien Sie spätestens zur Einsteigezeit am Flugsteig, sonst kann Ihre Buchung storniert werden.",
+   "left": ""
+  },
+  {
+   "line": "Our conditions of carriage apply.",
+   "left": ""
+  },
+  {
+   "line": "Es gelten unsere Beförderungsbedingungen.",
+   "left": ""
+  },
+  {
+   "line": "Gates may change at short notice.",
+   "left": ""
+  },
+  {
+   "line": "Änderungen des Flugsteigs sind möglich.",
+   "left": ""
+  },
+  {
+   "why": "the whole page as one line, in two languages",
+   "line": "1. Retain this travel document until you have arrived at your destination.\nBitte bewahren Sie dieses Reisedokument bis zur Ankunft auf.\n2. Carry a valid passport or identity card with you for the entire journey.\nFühren Sie während der ganzen Reise einen gültigen Reisepass oder Personalausweis mit sich.\n3. On international flights, observe the entry requirements and have the necessary papers, such as a visa.\nBeachten Sie bei internationalen Flügen die Einreisebestimmungen und halten Sie nötige Papiere wie ein Visum bereit.\n4. Hand in your baggage in good time before the counter closes.\nGeben Sie Ihr Gepäck rechtzeitig vor Schließung des Schalters auf.\n5. Be at the gate by the boarding time at the latest, otherwise your booking may be cancelled.\nSeien Sie spätestens zur Einsteigezeit am Flugsteig, sonst kann Ihre Buchung storniert werden.\n6. Our conditions of carriage apply.\nEs gelten unsere Beförderungsbedingungen.\n7. Gates may change at short notice.\nÄnderungen des Flugsteigs sind möglich.",
+   "left": "Passport or ID card"
+  },
+  {
+   "line": "Carry a passport or ID card / Reisepass oder Personalausweis mitführen",
+   "left": "Passport or ID card"
+  },
+  {
+   "line": "You need a visa for this trip.",
+   "left": "You need a visa for this trip."
+  },
+  {
+   "line": "Your trip to Norland requires a visa.",
+   "left": "Your trip to Norland requires a visa."
+  },
+  {
+   "line": "Passport and vaccination record",
+   "left": "Passport and vaccination record"
+  },
+  {
+   "line": "Bring your passport and a printed voucher.",
+   "left": "Bring your passport and a printed voucher."
+  },
+  {
+   "line": "Keep your ticket ready",
+   "left": "Keep your ticket ready"
+  },
+  {
+   "line": "Passport",
+   "left": "Passport"
+  },
+  {
+   "line": "Photo ID",
+   "left": "Photo ID"
+  },
+  {
+   "line": "Driving licence and a credit card",
+   "left": "Driving licence and a credit card"
+  },
+  {
+   "line": "A printed voucher",
+   "left": "A printed voucher"
+  },
+  {
+   "line": "Collect your tickets with the booking details",
+   "left": "Collect your tickets with the booking details"
+  },
+  {
+   "line": "Personalausweis",
+   "left": "Personalausweis"
+  },
+  {
+   "line": "Bring a passport photo",
+   "left": "Bring a passport photo"
+  },
+  {
+   "line": "Reisepass und zwei Passfotos",
+   "left": "Reisepass und zwei Passfotos"
+  },
+  {
+   "why": "a task in German often ends with its verb",
+   "line": "Passdaten vor der Abreise online übermitteln",
+   "left": "Passdaten vor der Abreise online übermitteln"
+  },
+  {
+   "line": "Ausweisdaten aller Gäste bis zum Vortag online erfassen",
+   "left": "Ausweisdaten aller Gäste bis zum Vortag online erfassen"
+  },
+  {
+   "line": "Online check-in at least 60 minutes before departure or denied boarding",
+   "left": "Online check-in at least 60 minutes before departure or denied boarding"
+  },
+  {
+   "line": "Check in online and print your baggage tags",
+   "left": "Check in online and print your baggage tags"
+  },
+  {
+   "line": "Print the form and hand it in at the desk with your insurance card",
+   "left": "Print the form and hand it in at the desk with your insurance card"
+  },
+  {
+   "line": "Versichertenkarte und Überweisung mitbringen",
+   "left": "Versichertenkarte und Überweisung mitbringen"
+  },
+  {
+   "line": "Nüchtern erscheinen",
+   "left": "Nüchtern erscheinen"
+  },
+  {
+   "line": "Arrive fasting, water is fine",
+   "left": "Arrive fasting, water is fine"
+  },
+  {
+   "line": "Bring your insurance card, your data will be stored on it",
+   "left": "Bring your insurance card, your data will be stored on it"
+  },
+  {
+   "line": "Führerschein, Reisepass und Kreditkarte auf den Namen des Fahrers",
+   "left": "Führerschein, Reisepass und Kreditkarte auf den Namen des Fahrers"
+  },
+  {
+   "line": "Voucher ausgedruckt vorlegen, sonst verfällt die Reservierung",
+   "left": "Voucher ausgedruckt vorlegen, sonst verfällt die Reservierung"
+  },
+  {
+   "line": "Arrive at the doors by 19:00 with your ticket on your phone",
+   "left": "Arrive at the doors by 19:00 with your ticket on your phone"
+  },
+  {
+   "line": "Send the hotel your arrival time the day before",
+   "left": "Send the hotel your arrival time the day before"
+  },
+  {
+   "why": "a bag that is not checked in",
+   "line": "Bring the kit bag and collect your number at the race desk",
+   "left": "Bring the kit bag and collect your number at the race desk"
+  },
+  {
+   "line": "Fill in the arrival form online and keep the code until you arrive",
+   "left": "Fill in the arrival form online and keep the code until you arrive"
+  },
+  {
+   "line": "Kurkarte bis zur Abreise aufbewahren und beim Auschecken abgeben",
+   "left": "Kurkarte bis zur Abreise aufbewahren und beim Auschecken abgeben"
+  },
+  {
+   "line": "Vehicle registration details are processed under the GDPR.",
+   "left": ""
+  },
+  {
+   "line": "Die Mietwagenfirma speichert Ihre Daten nach der DSGVO.",
+   "left": ""
+  },
+  {
+   "line": "We transfer guest details to the municipality as the law requires.",
+   "left": ""
+  }
+ ],
+ "retimed": [
+  {
+   "id": "aMissingTimeIsAdded",
+   "why": "what the pass says stays beside it",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nBOARDING 11:00\nGATE CLOSES 11:20\nARRIVAL 14:05\nSEAT 21F",
+   "type": "flight",
+   "boards": "11:00",
+   "closes": "11:20",
+   "end": "2026-12-29T14:05",
+   "was": "2026-12-29",
+   "now": "2026-12-29T11:40",
+   "expect": {
+    "boards": "11:00",
+    "closes": "11:20",
+    "end": "2026-12-29T14:05"
+   }
+  },
+  {
+   "id": "aMissingTimeIsAddedAndNoPaperSaysTheRest",
+   "why": "nothing belonged to another time",
+   "text": "Your flight NV 0731 on 29 December 2026.",
+   "type": "flight",
+   "boards": "11:00",
+   "closes": "11:20",
+   "end": "2026-12-29T14:05",
+   "was": "2026-12-29",
+   "now": "2026-12-29T11:40",
+   "expect": {
+    "boards": "11:00",
+    "closes": "11:20",
+    "end": "2026-12-29T14:05"
+   }
+  },
+  {
+   "id": "theTimeIsChangedAndThePassStillSaysTheRest",
+   "why": "the pass has them for this day",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nBOARDING 11:00\nGATE CLOSES 11:20\nARRIVAL 14:05\nSEAT 21F",
+   "type": "flight",
+   "boards": "11:00",
+   "closes": "11:20",
+   "end": "2026-12-29T14:05",
+   "was": "2026-12-29T11:40",
+   "now": "2026-12-29T11:55",
+   "expect": {
+    "boards": "11:00",
+    "closes": "11:20",
+    "end": "2026-12-29T14:05"
+   }
+  },
+  {
+   "id": "theTimeIsChangedAndNoPaperSaysTheRest",
+   "why": "they belonged to the old time",
+   "text": "Your flight NV 0731 on 29 December 2026.",
+   "type": "flight",
+   "boards": "11:00",
+   "closes": "11:20",
+   "end": "2026-12-29T14:05",
+   "was": "2026-12-29T11:40",
+   "now": "2026-12-29T15:00",
+   "expect": {
+    "boards": "",
+    "closes": "",
+    "end": ""
+   }
+  },
+  {
+   "id": "theDayIsChanged",
+   "why": "the pass is of another day",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nBOARDING 11:00\nGATE CLOSES 11:20\nARRIVAL 14:05\nSEAT 21F",
+   "type": "flight",
+   "boards": "11:00",
+   "closes": "11:20",
+   "end": "2026-12-29T14:05",
+   "was": "2026-12-29",
+   "now": "2026-12-30",
+   "expect": {
+    "boards": "",
+    "closes": "",
+    "end": ""
+   }
+  },
+  {
+   "id": "theDayIsChangedWithATime",
+   "why": "the pass is of another day",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nBOARDING 11:00\nGATE CLOSES 11:20\nARRIVAL 14:05\nSEAT 21F",
+   "type": "flight",
+   "boards": "11:00",
+   "closes": "11:20",
+   "end": "2026-12-29T14:05",
+   "was": "2026-12-29",
+   "now": "2026-12-30T11:40",
+   "expect": {
+    "boards": "",
+    "closes": "",
+    "end": ""
+   }
+  },
+  {
+   "id": "noTimeAgain",
+   "why": "what the pass says stands again, also what an earlier change took away",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nBOARDING 11:00\nGATE CLOSES 11:20\nARRIVAL 14:05\nSEAT 21F",
+   "type": "flight",
+   "boards": "",
+   "closes": "",
+   "end": "2026-12-29T14:05",
+   "was": "2026-12-29T15:00",
+   "now": "2026-12-29",
+   "expect": {
+    "boards": "11:00",
+    "closes": "",
+    "end": "2026-12-29T14:05"
+   }
+  },
+  {
+   "id": "noTimeAgainWithTwoFlights",
+   "why": "two times of boarding on one paper: none is guessed",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nBOARDING 11:00\nGATE CLOSES 11:20\nARRIVAL 14:05\nSEAT 21F\nBOARDING 17:30",
+   "type": "flight",
+   "boards": "",
+   "closes": "",
+   "end": "",
+   "was": "2026-12-29T15:00",
+   "now": "2026-12-29",
+   "expect": {
+    "boards": "",
+    "closes": "",
+    "end": ""
+   }
+  },
+  {
+   "id": "landingBeforeTheNewTime",
+   "why": "a landing before the departure is not kept",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nBOARDING 11:00\nGATE CLOSES 11:20\nARRIVAL 14:05\nSEAT 21F",
+   "type": "flight",
+   "boards": "11:00",
+   "closes": "11:20",
+   "end": "2026-12-29T14:05",
+   "was": "2026-12-29T11:40",
+   "now": "2026-12-29T19:00",
+   "expect": {
+    "boards": "11:00",
+    "closes": "11:20",
+    "end": ""
+   }
+  },
+  {
+   "id": "nothingIsChanged",
+   "why": "",
+   "text": "Your flight NV 0731 on 29 December 2026.",
+   "type": "flight",
+   "boards": "11:00",
+   "closes": "11:20",
+   "end": "2026-12-29T14:05",
+   "was": "2026-12-29T11:40",
+   "now": "2026-12-29T11:40",
+   "expect": {
+    "boards": "11:00",
+    "closes": "11:20",
+    "end": "2026-12-29T14:05"
+   }
+  },
+  {
+   "id": "theCarGoesBackAsBefore",
+   "why": "the day of the return does not hang on the hour of the pick-up",
+   "text": "Your flight NV 0731 on 29 December 2026.",
+   "type": "car",
+   "boards": "",
+   "closes": "",
+   "end": "2027-01-02T10:00",
+   "was": "2026-12-29T11:40",
+   "now": "2026-12-29T13:00",
+   "expect": {
+    "boards": "",
+    "closes": "",
+    "end": "2027-01-02T10:00"
+   }
+  },
+  {
+   "id": "theStayEndsAsBefore",
+   "why": "",
+   "text": "Your flight NV 0731 on 29 December 2026.",
+   "type": "stay",
+   "boards": "",
+   "closes": "",
+   "end": "2027-01-02",
+   "was": "2026-12-29T15:00",
+   "now": "2026-12-29T16:00",
+   "expect": {
+    "boards": "",
+    "closes": "",
+    "end": "2027-01-02"
+   }
+  }
+ ]
+}

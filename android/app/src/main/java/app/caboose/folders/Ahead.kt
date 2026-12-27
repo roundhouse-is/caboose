@@ -26,6 +26,8 @@ object Ahead {
     data class One(val card: MomentCard.Card, val hidden: Boolean = false, val covered: Boolean = false, val plan: Leave.Plan? = null, val rang: Instant? = null, val ticket: String? = null, /** What the evening asks about it, see [AheadAsk]. */ val ask: AheadAsk.Ask? = null) {
         /** What the phone remembers as said: another time is another notice, and the same booking in two folders is one. */
         val key: String get() = "${card.legType}:${card.role}:${named.epochSecond / 60}"
+        /** Its name while only the time of boarding was known. */
+        val was: String? get() = card.boards?.let { "${card.legType}:${card.role}:${it.epochSecond / 60}" }
         /** A visit has only the clock of its mail, so the same visit keeps its name when the phone lands in another zone. */
         private val named get() = if (doctor) card.day.atTime(card.time?.let(FolderTrip::clock) ?: LocalTime.NOON).toInstant(ZoneOffset.UTC) else card.at
         /** The way there can bring the notice sooner and never later. */
@@ -36,12 +38,12 @@ object Ahead {
 
     /**
      * A notice. [locked] and [lockedText] are what a locked phone shows: what and when, and never where, which number or what for. [lead] names
-     * the thing where [locked] says less than [title], for a phone whose notice has one title.
+     * the thing where [locked] says less than [title], for a phone whose notice has one title. [head] is that one title.
      */
     data class Say(val of: List<One>, val title: String, val text: String, val locked: String, val lockedText: String, val lead: String, val until: Instant, val quiet: Boolean = false,
         /** "Leave by 10:55", which [title] begins with already. Blank when it is not known, and for what is hidden. */ val leave: String = "",
         /** The one question of an evening notice, and the moment it is about. */ val ask: AheadAsk.Ask? = null, val asked: One? = null,
-        /** The trip whose packing list the notice of the evening speaks of. */ val pack: Long? = null)
+        /** The trip whose packing list the notice of the evening speaks of. */ val pack: Long? = null, val head: String = locked)
 
     val EVENING: LocalTime = LocalTime.of(18, 0)
     private val MORNING: LocalTime = LocalTime.of(7, 0)
@@ -91,6 +93,9 @@ object Ahead {
             closed = s.closings.any { it.holds("start", leg, d, t?.toString(), e.words, s.chain(e).map { x -> x.id }) })
     }
 
+    /** [keys], and the name that a flight of them has now that its departure is known, so that this brings no second notice. */
+    fun carried(all: List<One>, keys: Set<String>): Set<String> = keys + all.filter { o -> o.was?.let { it in keys } == true }.map { it.key }
+
     // ---- when ----
 
     /** The hours in which the evening notice can come: from 18:00 until the quiet hours. */
@@ -117,12 +122,21 @@ object Ahead {
         val asked = if (asks) l.firstOrNull { it.ask != null } else null
         fun question(o: One) = if (o === asked) o.ask!!.words else ""
         val then = l.drop(1).map { o -> "Then " + (if (o.hidden) "an appointment" else later(o.card, zone)) + "." + question(o).let { if (it.isEmpty()) "" else " $it" } }
-        val text = (if (first.hidden) emptyList() else listOf(where(c), if (c.gateCloses.isEmpty()) "" else "Gate closes ${c.gateCloses}.", if (c.bring.isEmpty()) "" else "Bring: ${c.bring.joinToString("; ").trimEnd('.')}.", clocks(c, zone))) + question(first) + then
-        val on = (if (today) "Today" else "Tomorrow") + (if (c.timed) " ${by(c)}${there(c, zone)}" else "") + ": "
+        val text = (if (first.hidden) emptyList() else flight(first, zone) + listOf(both(c), if (c.gateCloses.isEmpty()) "" else "Gate closes ${c.gateCloses}.", if (c.bring.isEmpty()) "" else "Bring: ${c.bring.joinToString("; ").trimEnd('.')}.", clocks(c, zone))) + question(first) + then
+        val day = if (today) "Today" else "Tomorrow"; val fly = c.legType == Leg.FLIGHT && c.goes.isNotEmpty() && !first.hidden; val open = fly && (c.boarding || !c.timed)
+        val on = day + (if (c.timed) "${if (c.boarding) "," else ""} ${by(c)}${there(c, zone)}" else "") + ": "
         val short = if (first.doctor) "${if (today) "Today" else "Tomorrow"}: appointment" else on + thing(c)
-        return Say(l, if (first.hidden) short else on + small(c), text.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { if (first.hidden) "Open it to read more." else "" }, short, if (first.doctor) UNLOCK_HEALTH else if (c.legType == People.BIRTHDAY) UNLOCK_BIRTHDAY else UNLOCK,
+        return Say(l, if (first.hidden) short else if (open) "$day: flight to ${c.goes}" else on + small(c), text.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { if (first.hidden) "Open it to read more." else "" }, short, if (first.doctor) UNLOCK_HEALTH else if (c.legType == People.BIRTHDAY) UNLOCK_BIRTHDAY else UNLOCK,
             // The locked words of a visit leave the hour out as well.
-            if (first.hidden || small(c) == thing(c)) "" else (if (first.doctor && c.timed) "${there(c, zone)}, " else "") + c.title + ".", until, ask = asked?.ask, asked = asked)
+            if (first.hidden || open || small(c) == thing(c)) "" else (if (first.doctor && c.timed) "${there(c, zone)}, " else "") + c.title + ".", until, ask = asked?.ask, asked = asked,
+            head = if (fly) day + (if (open) "" else " " + there(c, zone)) + ": flight to ${c.goes}" else short)
+    }
+    /** What counts first of a journey: when and where one has to be, the seat, and when to leave. Of anything else only where it is. */
+    private fun flight(o: One, zone: ZoneId): List<String> {
+        val c = o.card; if (c.legType !in Leg.ways) return listOf(where(c))
+        val at = place(c); val open = c.legType == Leg.FLIGHT && c.goes.isNotEmpty() && (c.boarding || !c.timed)
+        return listOf(if (c.boarding && open) "Boarding ${hour(c)}" + (if (at.isEmpty()) "." else " at $at") else where(c), if (c.boarding && open) told(c) else "", c.people.filter { it.contains("seat ", true) }.joinToString("; ").let { if (it.isEmpty()) "" else "$it." },
+            if (open) "${c.title.substringBefore(" to ")}." else "", o.plan?.let { Leave.leave(it, zone) + "." }.orEmpty())
     }
 
     /** The moments with a time, together where their notices come close. Closed ones count, so that a word of the person does not move another notice. */
@@ -140,7 +154,7 @@ object Ahead {
         val l = together(all).lastOrNull { it.first().alert.minus(early) <= at }.orEmpty().filter { !it.card.closed && it.key !in gone && at < (if (it.key in said) it.card.past else it.card.at) }
         val first = l.firstOrNull() ?: return null; val c = first.card
         fun go(o: One) = o.plan?.takeIf { !o.hidden }?.let { Leave.leave(it, zone) }.orEmpty()
-        fun rest(o: One) = if (o.hidden) emptyList() else listOf(o.plan?.let { Leave.way(it, zone) + "." }.orEmpty(), where(o.card), if (o.card.gateCloses.isEmpty()) "" else "Gate closes ${o.card.gateCloses}.", if (o.card.booking.isEmpty()) "" else "Booking ${o.card.booking}.", clocks(o.card, zone)).filter { it.isNotEmpty() }
+        fun rest(o: One) = if (o.hidden) emptyList() else listOf(o.plan?.let { Leave.way(it, zone) + "." }.orEmpty(), if (o.plan == null) "" else Leave.counted(o.card), where(o.card), both(o.card), if (o.card.gateCloses.isEmpty()) "" else "Gate closes ${o.card.gateCloses}.", if (o.card.booking.isEmpty()) "" else "Booking ${o.card.booking}.", clocks(o.card, zone)).filter { it.isNotEmpty() }
         val text = rest(first).joinToString(" ") + l.drop(1).joinToString("") { o -> "\n" + (listOf(title(o).let { if (it.endsWith("?")) it else "$it." }, go(o).let { if (it.isEmpty()) "" else "$it." }) + rest(o)).filter { it.isNotEmpty() }.joinToString(" ") } +
             // The one behind it is named once: as a line of its own in this notice, or here.
             (if (l.size > 1 || first.hidden) "" else first.plan?.then?.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty())
@@ -172,7 +186,7 @@ object Ahead {
     /** "19:05 on your phone", blank when both show the same. */
     fun onPhone(c: MomentCard.Card, zone: ZoneId): String = here(c, zone)?.let { "$it on your phone" }.orEmpty()
 
-    private fun by(c: MomentCard.Card) = if (c.legType == Leg.STAY && c.role == "start") "from " else if (c.role == "end" && !c.asks) "by " else ""
+    private fun by(c: MomentCard.Card) = if (c.legType == Leg.STAY && c.role == "start") "from " else if (c.role == "end" && !c.asks) "by " else if (c.boarding) "boarding " else ""
     private fun hour(c: MomentCard.Card) = c.time ?: c.times.joinToString(" or ")
     private fun own(c: MomentCard.Card) = c.legType == Leg.CAR || c.legType == Leg.STAY
     private fun small(c: MomentCard.Card) = if (own(c)) c.title.replaceFirstChar(Char::lowercase) else c.title
@@ -184,9 +198,11 @@ object Ahead {
         val name = when (c.legType) { Leg.CAR -> if (c.asks) "Car return or pick-up" else if (c.role == "end") "Car return" else "Pick-up"; Leg.STAY -> if (c.role == "end") "Check-out" else "Check-in"; Leg.TABLE -> "Table"; Leg.EVENT -> "Event"; in Leg.ways -> c.legType.replaceFirstChar(Char::uppercase); else -> "Booking" }
         return (if (o.doctor) "Appointment, ${hour(c)}" else "$name ${by(c).ifEmpty { "at " }}${hour(c)}") + (here(c, zone)?.let { ", $it on your phone" } ?: "")
     }
+    /** "Boarding 11:00.", when the notice counts from the departure. The check names both already. */
+    private fun both(c: MomentCard.Card) = if (c.both.isEmpty() || c.check.isNotEmpty() && c.boards?.let { it > c.at } == true) "" else "${c.both}."
     private fun later(c: MomentCard.Card, zone: ZoneId) = if (c.asks) (if (c.timed) "${there(c, zone)}: " else "") + "${small(c)} ${WHICH.dropLast(1)}" else (if (c.timed) "${by(c)}${there(c, zone)}: " else "") + (if (c.timed) c.title else small(c)) + c.companyShown.let { if (it.isEmpty()) "" else if (c.legType == Leg.STAY) (if (c.role == "end") " of $it" else " at $it") else ", $it" } + (if (c.gateCloses.isEmpty()) "" else ", gate closes ${c.gateCloses}") + (here(c, zone)?.let { ", " + (if (far(c, zone)) "${hour(c)} " else "") + Zones.shown(c.zoneId) } ?: "")
     /** "Two times are told: 10:00 and 17:00.", blank when there is one. */
-    fun told(c: MomentCard.Card): String = if (c.told.isEmpty()) "" else "${if (c.told.size == 2) "Two" else "${c.told.size}"} times are told: ${c.told.dropLast(1).joinToString(", ")} and ${c.told.last()}."
+    fun told(c: MomentCard.Card): String = if (c.check.isNotEmpty()) c.check else if (c.told.isEmpty()) "" else "${if (c.told.size == 2) "Two" else "${c.told.size}"} times are told: ${c.told.dropLast(1).joinToString(", ")} and ${c.told.last()}."
     /** Where to be, as the card says it, with what the card says of an address that no mail gave. */
     private fun where(c: MomentCard.Card) = listOf(if (c.asks) WHICH else "", told(c), if (c.places.size > 1) "Two places are told: ${c.places.joinToString(" and ")}." else place(c)).filter { it.isNotEmpty() }.joinToString(" ")
     private fun place(c: MomentCard.Card) = listOf(c.placeLine.removePrefix("${c.title}, "), if (c.placeLine.contains(c.placeShown)) "" else c.placeShown, c.gateLine).filter { it.isNotEmpty() && it != c.title }.joinToString(", ").let { if (it.isEmpty()) "" else "$it." } +

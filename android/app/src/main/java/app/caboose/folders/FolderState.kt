@@ -13,11 +13,12 @@ import java.util.Locale
 data class NextStep(val yours: Boolean, val words: String, /** The last day, or the day that was promised. */ val by: LocalDate?, val since: LocalDate, val entry: FolderEntry?)
 
 /** Everything on the page that follows from the entries. Pure, so the same entries always give the same page. */
-class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault(),
+class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault(),
     /** The day it is, for what stands now: an absence whose day has passed is over. */
     private val today: LocalDate = Instant.now().atZone(zone).toLocalDate(),
     /** What was said about cancelled tickets, see [FolderTold.cancels]. Null where nobody looked: then no booking goes with its ticket, since the person may have said that it stands. */
     private val cancels: List<CancelTold>? = null) {
+    private val all = BoardingCode.known(mails, read, zone)
     private val told = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.filterNot(::quiet).map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }.let { RentalEnd.of(RentalSame.of(it, mails, zone), mails, zone) }
     private val entries = told.entries
     /** What may be the return of a rental or the start of another car, for the page to ask, see [RentalEnd]. */
@@ -259,7 +260,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         var old: Pair<String, Leg>? = null
         for (n in chain(x)) {
             val l = Leg.of(n) ?: continue
-            old = if (old == null) n.value to l else held(old.first, n.value).let { it to old.second.with(l, it == old.first) }
+            old = if (old == null) n.value to l else held(old.first, n.value).let { it to old.second.with(l, Bookings.sameStart(it, old.first)) }
         }
         return old
     }

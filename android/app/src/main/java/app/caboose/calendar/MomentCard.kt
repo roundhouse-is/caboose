@@ -1,5 +1,6 @@
 package app.caboose.calendar
 
+import app.caboose.folders.BoardingCode
 import app.caboose.folders.BringSame
 import app.caboose.folders.AgreementTerms
 import app.caboose.folders.BookingTerms
@@ -10,8 +11,10 @@ import app.caboose.folders.Leg
 import app.caboose.folders.Moment
 import app.caboose.folders.RentalBranch
 import app.caboose.folders.Rider
+import app.caboose.folders.Riders
 import app.caboose.folders.Spot
 import app.caboose.folders.Stop
+import app.caboose.folders.TripFrame
 import app.caboose.folders.Zones
 import java.time.Duration
 import java.time.Instant
@@ -77,12 +80,17 @@ object MomentCard {
         /** "Return it at Tindvik, not at Selvhaven". */ val elsewhere: String = "",
         /** "7 minutes to change in Kornmark", and whether that is [short]. */ val change: String = "", val short: Boolean = false,
         /** What a chat can be asked when it is cancelled. */ val question: String = "",
+        /** The town that a journey goes to. */ val goes: String = "",
+        /** [time] is that of boarding, since nothing says when it leaves. */ val boarding: Boolean = false,
+        /** When boarding is, where [time] is that of the departure. */ val boards: Instant? = null, /** When it leaves, where [time] is that of boarding or of the gate. */ val leaves: Instant? = null,
+        /** The other time of a flight: "Leaves 11:30" beside boarding, "Boarding 11:00" beside the departure. */ val both: String = "", /** What the person has to check about the day. */ val check: String = "",
+        /** What the map looks for of a journey: the airport or the station that it leaves from. */ val stop: String = "",
     ) {
         /** The word that closes it, blank when there is none. */
         val closing: String get() = if (cancelled) "Done" else if (asks) "" else Closing.word(legType, role)
         val timed: Boolean get() = time != null || times.isNotEmpty()
         /** The time in large: "From 15:00" for a room, "By 17:00" for what has to be back. */
-        val clock: String get() = (time ?: times.joinToString(" or ")).let { if (it.isEmpty()) "" else if (role == "end" && !asks) "By $it" else if (legType == Leg.STAY) "From $it" else it }
+        val clock: String get() = (time ?: times.joinToString(" or ")).let { if (it.isEmpty()) "" else if (boarding) "Boarding $it" else if (role == "end" && !asks) "By $it" else if (legType == Leg.STAY) "From $it" else it }
         /** The button that asks for another one in place of what was cancelled. */
         val others: String get() = if (question.isEmpty()) "" else "Other " + others(legType)
         /** From when on it stands on top: 18:00 on the day before for a flight, a return and a check-out, else 07:00 of its day, and midnight
@@ -120,7 +128,8 @@ object MomentCard {
         }
         /** What the map can look for where no address is known: the airport or the station, or the house or company with its town or branch. */
         val map: String get() = when {
-            address.isNotBlank() || place.isBlank() -> ""
+            address.isNotBlank() || stop.isBlank() && place.isBlank() -> ""
+            stop.isNotBlank() -> stop
             company.isBlank() -> place
             // A company has many branches, so its name alone finds none of them.
             plain(place) == plain(company) -> if (legType == Leg.CAR) "" else place
@@ -189,14 +198,17 @@ object MomentCard {
     private class Group(moments: List<Moment>, now: Instant) {
         val moments = moments.distinctBy { it.stop.entry.id }.sortedWith(compareByDescending<Moment> { score(it.stop) }.thenByDescending { it.stop.entry.at }.thenByDescending { it.stop.entry.id })
         val first = this.moments.first()
-        val times = moments.mapNotNull { it.time }.distinct().sorted()
+        /** When it leaves goes before when boarding is. */
+        private val timed = moments.filter { it.time != null && !it.boards }.ifEmpty { moments.filter { it.time != null } }
+        val boarding = timed.isNotEmpty() && timed.all { it.boards }
+        val times = timed.mapNotNull { it.time }.distinct().sorted()
         /** A mail without the time stands at noon in the trip and lasts all day, and says nothing of the order or the end when another has the time. */
-        private val open = moments.filter { it.time != null }.ifEmpty { moments }.filter { it.until > now }
+        private val open = timed.ifEmpty { moments }.filter { it.until > now }
         val over = open.isEmpty()
         val at: Instant? = open.minOfOrNull { it.at }
         /** When it begins, whatever time it is now. */
-        val begins: Instant = moments.filter { it.time != null }.ifEmpty { moments }.minOf { it.at }
-        val ends: Instant = moments.filter { it.time != null }.ifEmpty { moments }.maxOf { it.until }
+        val begins: Instant = timed.ifEmpty { moments }.minOf { it.at }
+        val ends: Instant = timed.ifEmpty { moments }.maxOf { it.until }
         val doubtful = moments.any { it.stop.doubtful }
     }
 
@@ -204,7 +216,7 @@ object MomentCard {
     private fun said(g: Group): String {
         val leg = g.first.stop.leg
         if (g.times.size < 2 && (leg.type == Leg.STAY || leg.type == Leg.CAR)) return (g.moments.firstOrNull { it.time != null } ?: g.first).words
-        return title(g.first) + if (g.times.isEmpty()) "" else " at " + g.times.joinToString(" or ")
+        return title(g.first) + if (g.times.isEmpty()) "" else (if (g.boarding) ", boarding " else " at ") + g.times.joinToString(" or ")
     }
 
     private fun cardOf(trip: FolderTrip, terms: AgreementTerms.Result, g: Group): Card {
@@ -245,7 +257,18 @@ object MomentCard {
             places = if (leg.moves) emptyList() else places(g.moments), closed = g.moments.any(trip::closed), arrives = if (leg.moves) arrival(trip, stops) else null,
             before = before(g.first), people = people(leg.type, stops), agreed = if (g.first.ends) emptyList() else BookingTerms.agreed(stops, trip, terms.agreements),
             elsewhere = there.firstOrNull { it.ends && elsewhere(it.stop.leg, stops) }?.let { m -> val from = named(m.stop.leg.from); if (from.isEmpty()) "" else "Return it at ${named(m.stop.leg.to)}, not at $from" }.orEmpty(),
-            change = change?.second.orEmpty(), short = change != null && change.first < SHORT, cancelled = leg.cancelled, question = if (leg.cancelled) question(leg, title, g) else "",
+            change = change?.second.orEmpty(), short = change != null && change.first < SHORT, cancelled = leg.cancelled, question = if (leg.cancelled) question(leg, title, g) else "", boarding = g.boarding,
+            goes = if (leg.moves) near.pick { m -> m.stop.leg.to.takeIf { it.known }?.let(TripFrame::town).orEmpty() } else "",
+            stop = if (leg.moves) near.map { TripFrame.stop(leg.type, spot(it)) }.maxByOrNull { it.length }.orEmpty() else "",
+            boards = if (g.first.role == "departure" && !g.boarding) stops.firstNotNullOfOrNull(trip::boarded) else null,
+            leaves = if (g.first.role == "boarding" || g.first.role == "gate") stops.firstNotNullOfOrNull(trip::leaves) else null,
+            both = if (!leg.moves || leg.cancelled) "" else when (g.first.role) {
+                "boarding", "gate" -> stops.firstNotNullOfOrNull { it.time }?.let { "Leaves $it" }.orEmpty()
+                "departure" -> if (g.boarding) "" else stops.firstNotNullOfOrNull { FolderTrip.clock(it.leg.boards) }?.let { "Boarding $it" }.orEmpty()
+                else -> ""
+            },
+            check = if (g.first.role != "departure" || leg.cancelled) "" else (if (g.boarding) stops.map { it.lateLine }.firstOrNull { it.isNotEmpty() } else stops.map { it.clash }.firstOrNull { it.isNotEmpty() })
+                ?: stops.firstNotNullOfOrNull { s -> trip.state.mail(s.entry)?.let { BoardingCode.differs(it, s.leg.number, s.day, trip.home) }?.takeIf { it.isNotEmpty() } }.orEmpty(),
         )
     }
 
@@ -260,7 +283,10 @@ object MomentCard {
     }
     /** Who goes and where they sit. That one person goes says nothing new, so then only the seat stands. */
     private fun people(type: String, stops: List<Stop>): List<String> {
-        val all = stops.flatMap { it.leg.people }.groupBy { plain(it.name).ifEmpty { it.seat } }.values.map { l -> l.first().copy(seat = l.firstOrNull { it.seat.isNotEmpty() }?.seat.orEmpty()) }
+        val all = stops.flatMap { it.leg.people }.fold(ArrayList<Rider>()) { out, r ->
+            val i = out.indexOfFirst { if (r.name.isBlank() || it.name.isBlank()) r.name.isBlank() && it.name.isBlank() && it.seat == r.seat else Riders.same(it.name, r.name) }
+            out.apply { if (i < 0) add(r) else this[i] = this[i].copy(seat = this[i].seat.ifEmpty { r.seat }) }
+        }
         fun seat(p: Rider) = if (p.seat.isEmpty()) "" else "seat ${p.seat}"
         return if (all.size < 2) all.map(::seat).filter { it.isNotEmpty() }.map { it.replaceFirstChar(Char::uppercase) } else all.map { p -> listOf(p.name, seat(p)).filter { it.isNotEmpty() }.joinToString(", ") }
     }

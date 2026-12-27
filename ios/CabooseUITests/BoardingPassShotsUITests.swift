@@ -27,9 +27,9 @@ final class BoardingPassShotsUITests: ScreenTest {
         func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
         launch("tripboarding1", large: large)
         XCTAssert(label("Flight NV 210 to Selvhaven").waitForExistence(timeout: patience), "Flight title missing")
-        // The pass of the next flight is on its card, with Show pass in place of Show full screen.
-        let fullBtn = app.buttons["Show the pass for the 08:15 flight to Selvhaven"]
-        XCTAssert(fullBtn.waitForExistence(timeout: patience), "Show pass button missing")
+        // The pass of the next flight is on its card, with Show boarding pass in place of Show full screen.
+        let fullBtn = app.buttons["Show the boarding pass for the 08:15 flight to Selvhaven"]
+        XCTAssert(fullBtn.waitForExistence(timeout: patience), "Show boarding pass button missing")
         let code = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "The code to scan")).firstMatch
         XCTAssert(code.waitForExistence(timeout: patience), "Scanned code image did not load")
         XCTAssertFalse(label("Open paper").exists, "A sharp code must not show Open paper on the card")
@@ -37,7 +37,7 @@ final class BoardingPassShotsUITests: ScreenTest {
 
         // Scroll slightly if needed at AX5 so the button is hittable.
         for _ in 0..<5 where !fullBtn.isHittable { app.swipeUp() }
-        XCTAssert(fullBtn.isHittable, "Show pass button not hittable")
+        XCTAssert(fullBtn.isHittable, "Show boarding pass button not hittable")
         fullBtn.tap()
 
         let closeBtn = app.buttons["Close"]
@@ -51,8 +51,8 @@ final class BoardingPassShotsUITests: ScreenTest {
         func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
         launch("tripboarding2", large: large)
         // The pass of the next flight is on its card, and the ticket of the train on the ticket card. The full screen has both.
-        let show = app.buttons["Show the pass for the 08:15 flight to Selvhaven"]
-        XCTAssert(show.waitForExistence(timeout: patience), "Show pass button missing")
+        let show = app.buttons["Show the boarding pass for the 08:15 flight to Selvhaven"]
+        XCTAssert(show.waitForExistence(timeout: patience), "Show boarding pass button missing")
         let code = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "The code to scan")).firstMatch
         XCTAssert(code.waitForExistence(timeout: patience), "First pass code missing")
         lightAndDark { shot("two-\(tag($0))") }
@@ -73,7 +73,7 @@ final class BoardingPassShotsUITests: ScreenTest {
     private func runCutout(large: Bool) {
         func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
         launch("tripboardingcutout", large: large)
-        XCTAssert(app.buttons["Show the pass for the 08:15 flight to Selvhaven"].waitForExistence(timeout: patience), "The pass is not on the card of the flight")
+        XCTAssert(app.buttons["Show the boarding pass for the 08:15 flight to Selvhaven"].waitForExistence(timeout: patience), "The pass is not on the card of the flight")
         XCTAssert(label("Flight NV 210 to Selvhaven").waitForExistence(timeout: patience), "Flight title missing")
         XCTAssert(label("Open paper").waitForExistence(timeout: patience), "Open paper button missing beside the cut-out")
         let code = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "The code to scan")).firstMatch

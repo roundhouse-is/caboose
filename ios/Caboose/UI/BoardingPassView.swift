@@ -273,7 +273,7 @@ struct CardTicket: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } foot: { item in
-                Button(TicketDesk.button(card)) { tickets.open(item.id) }.buttonStyle(MainButton()).accessibilityLabel(TicketDesk.spoken(card, item))
+                Button(TicketDesk.button(card)) { tickets.open(item.id) }.buttonStyle(MainButton()).fixedSize(horizontal: false, vertical: true).accessibilityLabel(TicketDesk.spoken(card, item))
                 if item.isPass { WalletButton(item: item, add: tickets.wallet) }
             }
         }

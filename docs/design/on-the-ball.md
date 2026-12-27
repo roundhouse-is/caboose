@@ -20,17 +20,17 @@ In a trip folder the next booking is the first thing, above the ticket code, the
 
 | Line | What it shows | Left out when |
 |---|---|---|
-| Day and time | The day, the time in large type and whose clocks it is on | No mail gives the time |
+| Day and time | The day, the time in large type and whose clocks it is on. "Boarding 11:00" when a boarding pass says only that | No mail gives the time |
 | Title | "Pick up the car", "Return the car", "Check in", "Train R 41 to Kornmark", "Boarding", "Gate closes", "Lands" | Never |
 | Flight or train | "Flight NV 210 to Oslo Airport" under "Boarding", "Gate closes" and "Lands" | The title says it |
 | Place | Company or house in bold; then the branch, town, airport or station that the trip names; then the address, and where it was found when no mail gives it | Another line says it |
 | Booking number | Large, in letters of one width | Not known |
-| Ticket | The code itself on white with who is on it and **Show ticket**, for a flight **Show pass**, which opens it full screen. At the largest text it comes right after the title | The booking is no journey, its ticket does not cover it, or no code was read. Then the button of the paper stays |
-| Bring, deposit, opening hours | From the mails and terms of this booking | Not known. A car that goes back has no Bring, which is for the pick-up |
+| Ticket | The code itself on white with who is on it and **Show ticket**, for a flight **Show boarding pass**, which opens it full screen. On the day of the journey, and at the largest text, it comes right after the title | The booking is no journey, its ticket does not cover it, or no code was read. Then the button of the paper stays |
+| Bring, deposit, opening hours | From the mails and terms of this booking. Bring has only what a person takes along or does before leaving: the reading is told so, and the decision model looks at each line once and in doubt keeps it. What a law asks of an airline and what is done with data goes from every page and notice at once, also when it was read before (`BringSame.task`). A page for every traveller, often in two languages, gives "Passport or ID card" once. A visa is there only when a paper says that this trip needs one. Another line stays in all terms, and what the person wrote or confirmed stays as it is | Not known. A car that goes back has no Bring, which is for the pick-up |
 | Fuel | How the car has to come back, from the terms | The card is not the return of a car, or no term says it |
 | After that | The next other booking, with its day when it is another one | Nothing follows |
 
-**Directions** is the main button when an address is known, never to a town alone. Where only a name is known, **Map** looks for it: the airport or station, or the company or house together with its branch or town, such as "Casa Azulina, Selvhaven". **Call** is next, and main without an address. With a ticket on the card **Show ticket** is the main button, from the day before the trip until the arrival, and the others are outlined ([tickets](trip-folder.md#boarding-passes-and-travel-tickets)). A ticket without a code on the card has a button of its own. **Open the mail**, **Open the paper** or **Open the chat** is last and quiet, and main when there is neither an address nor a phone number. When nothing is next, the page says "Nothing more is booked for this trip." or "All bookings of this trip are cancelled." The button that [closes the booking](#closing-a-booking) stands after the main button, from the day of the booking on.
+**Directions** is the main button when an address is known, never to a town alone. Where only a name is known, **Map** looks for it: the airport or station that the journey leaves from, with its code and terminal ("Bergen airport BGO terminal 1"), or the company or house together with its branch or town, such as "Casa Azulina, Selvhaven". Both open the person's own maps app: Android asks for it by itself, and the iPhone takes the navigation app chosen in iOS where that can be chosen, then Google Maps, then Apple Maps, and a page in the browser only when none of them is there. **Call** is next, and main without an address. With a ticket on the card **Show ticket** is the main button, from the day before the trip until the arrival, and the others are outlined ([tickets](trip-folder.md#boarding-passes-and-travel-tickets)). A ticket without a code on the card has a button of its own. A paper that is a file has one button, **Open PDF**. **Open the mail**, **Open the paper** or **Open the chat** is last and quiet, and main when there is neither an address nor a phone number. When nothing is next, the page says "Nothing more is booked for this trip." or "All bookings of this trip are cancelled." The button that [closes the booking](#closing-a-booking) stands after the main button, from the day of the booking on.
 
 ## Where it comes from
 
@@ -70,6 +70,10 @@ Everything booked has two notices, in every folder that is open and has its remi
 | Time to go | 60 minutes before, a flight 3 hours before. Two within 30 minutes are one notice with two lines | "Pick up the car, 11:30", the place, the booking number, the closing button and **Directions**, or **Show ticket** for a journey whose code is kept | "Pick-up at 11:30", "Unlock to see where" |
 | Today, only for what neither of the two can say: it has no time, or it was read when both were over, and no evening named it | 07:00, or when it is read, until 22:00 | "Today: check out", then the place | "Today: check out", "Unlock to see where" |
 | Any of them, from a health folder | As above | The details as well, unless the lock on health folders is on | "Tomorrow: appointment" or "Appointment, 09:20", "Unlock to see more" |
+
+The evening notice of a journey has first what one needs then: when and where to be, the seat, and **Leave by** when it is known. A flight whose departure nobody knows is "Tomorrow: flight to Lisbon", then "Boarding 11:00 at Bergen (BGO), Terminal 1, Gate B12. Seat 14C. Flight NV 0482." With no time known it says none and asks for none. A notice of iOS has one title for the open and the locked phone. That of a flight names the town, so where previews are hidden iOS shows no title for it, only "A flight tomorrow". A locked Android phone shows only "a flight" too.
+
+A pass has the day of the flight and not of the boarding. Boarding from 23:30 on is the evening before that day, and the card, **Leave by** and the notices go by that evening. From 22:30 on the day stays, because the flight can still leave that night. Both say so and ask to check the day on the pass. When the code of the pass and its words name two days near each other, the day of the code holds and the card names both. When both boarding and the departure are known, the card and the notice have both, and **Leave by** counts from the one that needs the person sooner. A departure before boarding is no line of the trip: the card says "Boarding is at 11:00 and the flight leaves at 10:30. Check the times." When a mail brings the departure after a notice, the notice changes in silence and does not ring again.
 
 `Ahead` is pure and works both out from the moments of the trip and `MomentCard`, so a notice names the time, place and mail that the card names. Check-out and the return of a car count like every other moment. Only entries that are sure count, but for [the return of a rental](#the-return-of-a-rental) that another mail is sure of. A door code is never in a notice. A booking without a time has no time to go.
 
@@ -151,7 +155,7 @@ The card and the notice of the time to go say "Leave by 10:53", with the travel 
 
 | Booking | Be there before |
 |---|---|
-| Flight | 2 hours, or 45 minutes before the gate closes when that is sooner |
+| Flight | 2 hours, or 45 minutes before the gate closes when that is sooner. 90 minutes before boarding when that is sooner or only that is known, and the card says so |
 | Ferry, return of a car | 30 minutes |
 | Train, bus, pick-up of a car, visit, anything else | 10 minutes |
 | Table | 5 minutes |

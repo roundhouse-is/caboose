@@ -107,7 +107,7 @@ class BoardingPassShotsUiTest {
         page.waitUntil(15_000) { hasText("Flight NV 210") && hasDesc("The code to scan, opens full screen", substring = false) }
         shotRoot("boarding-android-one-$tag")
 
-        page.onNodeWithText("Show pass").performScrollTo().performClick()
+        page.onNodeWithText("Show boarding pass").performScrollTo().performClick()
         page.waitUntil(10_000) { hasText("Open paper") && hasDesc("The code to scan", substring = false) }
         shotWindow("boarding-android-full-$tag")
     }
@@ -125,7 +125,7 @@ class BoardingPassShotsUiTest {
         page.waitUntil(15_000) { hasText("Flight NV 210") && hasText("Ola Berg, seat 12A") && hasText("Train R 41") && hasText("Mia Berg, seat 42") && hasDesc("The code to scan, opens full screen", substring = false) }
         shotRoot("boarding-android-two-$tag")
 
-        page.onNodeWithText("Show pass").performScrollTo().performClick()
+        page.onNodeWithText("Show boarding pass").performScrollTo().performClick()
         page.waitUntil(10_000) { hasDesc("Pass 1 of 2") && hasDesc("The code to scan", substring = false) }
         page.onNodeWithContentDescription("Next pass").performClick()
         page.waitUntil(10_000) { hasDesc("Pass 2 of 2") && hasText("Train R 41") && hasText("Mia Berg, seat 42") && hasDesc("The code to scan", substring = false) }

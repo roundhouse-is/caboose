@@ -96,6 +96,8 @@ nonisolated enum FolderDates {
         }
         return day && !month ? 1 : month && !day ? 2 : 0
     }
+    /// As airlines print it: "28DEC", "28DEC26" and "28-Dec-2026".
+    private static let joined = Finder(#"(?<![\p{L}\d-])(\d{1,2})(-?)(\p{Lu}{3}|\p{Lu}\p{Ll}{2})(?:\2(\d{4}|\d{2}))?(?![\p{L}\d])"#)
     private static let before = Finder(#"(?i)(\p{L}+)\.?,?\s+(?:the |den |dem |le |el |il |de )?$"#)
     private static let after = Finder(#"^\s*\((\p{L}+)\.?\)"#)
     private static let word = Finder(#"\p{L}+"#)
@@ -116,6 +118,7 @@ nonisolated enum FolderDates {
         }
         func n(_ s: String?) -> Int? { s.flatMap { Int($0) } }
         for m in iso.all(in: text) { add(m.at, n(m.groups[3]), n(m.groups[2]), n(m.groups[1])) }
+        for m in joined.all(in: text) { add(m.at, n(m.groups[1]), m.groups[3].flatMap(month), n(m.groups[4]).map { $0 < 100 ? 2000 + $0 : $0 }) }
         for m in numeric.all(in: text) {
             guard let a = n(m.groups[1]), let b = n(m.groups[3]), let y = n(m.groups[4]) else { continue }
             let year = y < 100 ? 2000 + y : y

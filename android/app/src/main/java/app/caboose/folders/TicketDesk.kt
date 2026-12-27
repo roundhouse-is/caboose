@@ -45,12 +45,12 @@ class TicketDesk private constructor(val deck: BoardingPassDeck, private val los
             (on.mapNotNull { id -> item.changed[id]?.let { id to it } } + item.rides.filter { it.entry in on }.mapNotNull { r -> r.note?.let { r.entry to it } }).distinctBy { it.second.lines }
         private const val UNCLEAR = "Compare: this code may be for something else."
 
-        fun button(card: MomentCard.Card): String = if (card.legType == Leg.FLIGHT) "Show pass" else "Show ticket"
+        fun button(card: MomentCard.Card): String = if (card.legType == Leg.FLIGHT) "Show boarding pass" else "Show ticket"
 
         /** "Show the ticket for the 13:14 train to Nordhafen". It names no train that is not sure, and never what is in the code. */
         fun spoken(card: MomentCard.Card, item: BoardingPassItem): String {
             val ride = item.rides.firstOrNull { it.entry in card.sources && !it.doubtful }?.takeIf { !card.doubtful }
-            return (if (card.legType == Leg.FLIGHT) "Show the pass" else "Show the ticket") + (ride?.let { " for the ${it.said}" } ?: "")
+            return (if (card.legType == Leg.FLIGHT) "Show the boarding pass" else "Show the ticket") + (ride?.let { " for the ${it.said}" } ?: "")
         }
     }
 }

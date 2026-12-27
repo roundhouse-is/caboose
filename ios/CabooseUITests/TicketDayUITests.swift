@@ -169,7 +169,7 @@ final class TicketDayShotsUITests: TicketDayTest {
     }
     private func onePerson(_ size: String) {
         launch("2026-12-22", "10:00", size, seed: "tripboarding1")
-        let pass = "Show the pass for the 08:15 flight to Selvhaven"
+        let pass = "Show the boarding pass for the 08:15 flight to Selvhaven"
         ready(pass); both("pass", size)
         openTicket(pass); both("full-one", size)
     }
@@ -189,6 +189,36 @@ final class TicketDayShotsUITests: TicketDayTest {
             let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "ticket-day-ios-full-\(name)-\(size)"; a.lifetime = .keepAlways; add(a)
         }
     }
+
+    /// Only a boarding pass with the time of boarding: the short card on Chats, the card of the day, and the pass.
+    private func flight(_ size: String) {
+        launch("2027-02-09", "07:00", size, seed: "flightdaychats")
+        let short = app.buttons["Show boarding pass"]
+        ready("Boarding 11:00"); reach(short); both("flight-chats", size)
+        short.tap()
+        XCTAssert(app.buttons["Close"].waitForExistence(timeout: slowPatience), "the pass did not open")
+        app.terminate()
+        launch("2027-02-09", "07:00", size, seed: "flightday")
+        let pass = "Show the boarding pass for the flight to Lisbon, boarding 11:00"
+        ready("Boarding 11:00"); ready("The code to scan"); both("flight", size)
+        XCTAssert(holding("Counted from boarding at 11:00").exists == holding("Leave by").exists)
+        reach(holding("Open PDF")); both("flight-below", size)
+        XCTAssertEqual(app.buttons.matching(identifier: "Open the paper").count, 0, "one paper has one button")
+        for _ in 0..<10 where !(app.buttons[pass].exists && app.buttons[pass].isHittable) { app.swipeDown() }
+        openTicket(pass); both("full-flight", size)
+    }
+    /// The person wrote the departure: both times are on the card, and one before boarding asks to check.
+    private func added(_ size: String) {
+        launch("2027-02-09", "07:00", size, seed: "flightboth")
+        ready("Leaves 11:30"); both("flight-both", size)
+        app.terminate()
+        launch("2027-02-09", "07:00", size, seed: "flightclash")
+        ready("Boarding is at 11:00 and the flight leaves at 10:30. Check the times."); both("flight-clash", size)
+    }
+    func testFlightAddedNormal() { added("normal") }
+    func testFlightAddedLargest() { added("largest") }
+    func testFlightNormal() { flight("normal") }
+    func testFlightLargest() { flight("largest") }
 
     func testOpenedNormal() { opened("normal") }
     func testOpenedLargest() { opened("largest") }

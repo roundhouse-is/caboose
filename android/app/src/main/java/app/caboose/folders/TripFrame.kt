@@ -141,6 +141,17 @@ class TripFrame(
 
         /** Words that name the way and not the town, in the names of airports and stations. A last resort, when there is no address. */
         private val ways = Regex("(?i)[\\s,-]+(airport|international|lufthavn|flughafen|flygplats|lentoasema|aeroporto|aeropuerto|aéroport|luchthaven|lotnisko|letiště|station|hbf|hauptbahnhof|bahnhof|central|centraal|stasjon|gare|stazione|estación|terminal)$")
+        private val way = Regex("(?i)(?<!\\p{L})(airport|international|intl|aerodrome|lufthavn|flughafen|flygplats|lentoasema|aeroporto|aeropuerto|aéroport|luchthaven|lotnisko|letiště|station|hbf|hauptbahnhof|bahnhof|bhf|central|centraal|stasjon|gare|stazione|estación|estação|terminal)(?!\\p{L})")
+        /** What a map looks for to find where a journey leaves: the airport or the station itself, never only its town. */
+        fun stop(type: String, s: Spot): String {
+            if (s.address.isNotEmpty()) return s.address
+            val name = s.name.takeIf { it != s.code }.orEmpty(); val known = way.containsMatchIn(name)
+            return when {
+                type == Leg.FLIGHT -> listOf(name, if (name.isEmpty()) s.code else "", if (known) "" else "airport", if (name.isEmpty()) "" else s.code).filter { it.isNotEmpty() }.takeIf { s.known }?.joinToString(" ").orEmpty() + (if (s.known && s.terminal.isNotEmpty()) " terminal ${s.terminal}" else "")
+                type == Leg.TRAIN && name.isNotEmpty() && !known -> "$name station"
+                else -> name.ifEmpty { s.code }
+            }
+        }
         private val postal = Regex("^[A-Za-z]{0,3}[- ]?\\d[\\dA-Za-z -]*?\\s+(\\p{L}[\\p{L} .'-]*)$")
 
         /** The town of a place: from its address when it has one, else its name without the words of an airport or station. */
@@ -202,6 +213,8 @@ class TripFrame(
                 if (t.isEmpty() || same(t, origin) || heldStays.any { nights(it).let { (a, z) -> d >= a && d < z } }) continue
                 val on = ways.filter { it !== w && same(town(it.leg.from), t) && (it.day!! > d || it.day == d && (it.time ?: LocalTime.MAX) >= at) }
                 if (on.any { it.day == d }) continue
+                // The way home after a stay, whose way out is in no mail: it ends where the person lives, and nobody stays there.
+                if (on.isEmpty() && w === ways.last() && ways.none { it.day!! < w.day } && heldStays.isNotEmpty() && heldStays.all { nights(it).second <= d }) continue
                 parts += Part(t, d, on.firstOrNull()?.day, mutableListOf(w), from(w), false, w.mail)
             }
 
@@ -267,7 +280,7 @@ class TripFrame(
                 }
             }.distinctBy { it.words }.filter { it.key !in stated.hidden }
 
-            val who = stated.who.ifEmpty { held.sortedWith(compareBy({ it.day }, { it.time ?: LocalTime.NOON })).flatMap { it.leg.people.map { p -> p.name.trim() } }.filter { it.isNotEmpty() }.distinctBy(::plain) }
+            val who = stated.who.ifEmpty { held.sortedWith(compareBy({ it.day }, { it.time ?: LocalTime.NOON })).flatMap { it.leg.people.map { p -> p.name } }.let(Riders::names) }
             val compare = clashes(heldStays)
             return TripFrame(stops, first, last, month, days, who, whoLine(who, me), compare, asks, today)
         }
@@ -292,7 +305,7 @@ class TripFrame(
 
         /** "You and Mia Berg". */
         fun whoLine(who: List<String>, me: String): String {
-            val names = who.sortedBy { plain(it) != plain(me) || me.isBlank() }.map { if (me.isNotBlank() && plain(it) == plain(me)) "You" else it }
+            val names = who.sortedBy { me.isBlank() || !Riders.same(it, me) }.map { if (me.isNotBlank() && Riders.same(it, me)) "You" else it }
             return if (names.size <= 1) names.joinToString("") else names.dropLast(1).joinToString(", ") + " and " + names.last()
         }
 

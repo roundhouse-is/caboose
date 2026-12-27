@@ -51,6 +51,11 @@ enum AheadBell {
             }
             shown = shown.filter { $0.id != b.id } + [b]
         }
+        /// What was said of a flight while only its boarding was known counts for its departure, see `Ahead.carried`.
+        mutating func carry(_ all: [Ahead.One]) {
+            said = Ahead.carried(all, said); gone = Ahead.carried(all, gone); named = Ahead.carried(all, named); told = Ahead.carried(all, told)
+            for o in all { if let w = o.was, let t = rang?[w], rang?[o.key] == nil { rang?[o.key] = t } }
+        }
         /// Forgets what is over for days.
         mutating func tidy(_ now: Date, _ zone: TimeZone) {
             let first = Int(now.timeIntervalSince1970) / 60 - 3 * 1_440, day = Day(now, zone).plus(days: -3).iso
@@ -67,7 +72,7 @@ enum AheadBell {
     static func filled(_ app: AppModel, _ now: Date, all: Bool = false) -> [Ahead.One] { filled(app, now, app.folders.moments(all: all)) }
     static func filled(_ app: AppModel, _ now: Date, _ moments: [Ahead.One]) -> [Ahead.One] {
         var m = memory(app)
-        m.caughtUp(now)
+        m.caughtUp(now); m.carry(moments)
         return app.leave.filled(moments.map { o in
             var o = o
             if m.said.contains(o.key), let t = m.rang?[o.key], Double(t * 60) <= now.timeIntervalSince1970 { o.rang = Date(timeIntervalSince1970: Double(t * 60)) }
@@ -98,7 +103,7 @@ enum AheadBell {
         packs = await PackDesk(app).still(now)
         let zone = TimeZone.current, today = Day(now, zone), tomorrow = today.plus(days: 1)
         var m = memory(app)
-        m.caughtUp(now)
+        m.caughtUp(now); m.carry(all)
         // The clock was put back to before a notice: it is still to come.
         let ahead = Set(Ahead.starts(all).filter { now < $0.value }.keys)
         func after(_ d: Day) -> Set<String> { Set(all.filter { Day($0.card.at, zone) > d }.map(\.key)) }
@@ -150,7 +155,7 @@ enum AheadBell {
     private static var coming: [Memory.Bell] = []
     /// The notices from `now` on, if nothing changes.
     static func planned(_ all: [Ahead.One], _ app: AppModel, now: Date) -> [Planned] {
-        let zone = TimeZone.current, m = memory(app), over = m.named.union(m.told).union(m.gone), times = Ahead.times(all, now, zone, named: over)
+        let zone = TimeZone.current, m = { var m = memory(app); m.carry(all); return m }(), over = m.named.union(m.told).union(m.gone), times = Ahead.times(all, now, zone, named: over)
         let evenings = times.evenings.compactMap { day in Ahead.eveningOf(all, day, zone).map { ($0, bell($0, evening, day, at: Moment(day.plus(days: -1), Ahead.evening).date(zone))) } }
         // What an evening of the plan names was heard of by the time to go.
         let named = m.named.union(evenings.flatMap(\.1.keys))
@@ -183,16 +188,17 @@ enum AheadBell {
     private static func bell(_ say: Ahead.Say, _ kind: String, _ day: Day?, at: Date) -> Memory.Bell {
         let alert = say.of.map(\.alert).min() ?? at
         return .init(id: kind + (day?.iso ?? "\(Int(alert.timeIntervalSince1970) / 60)"), at: at, keys: say.of.map(\.key), day: day?.iso ?? "",
-                     mark: ([say.title, say.text, say.locked, say.lockedText] + (kind == evening ? [day.flatMap { packs[$0]?.line }].compactMap(\.self) : []) + (asked(say, day).map { [$0] } ?? []) + say.of.map { "\($0.key)/\($0.folder?.uuidString ?? "")/\($0.card.entryId)/\($0.ticket ?? "")" }).joined(separator: "\n"))
+                     mark: ([say.title, say.text, say.head, say.locked, say.lockedText] + (kind == evening ? [day.flatMap { packs[$0]?.line }].compactMap(\.self) : []) + (asked(say, day).map { [$0] } ?? []) + say.of.map { "\($0.key)/\($0.folder?.uuidString ?? "")/\($0.card.entryId)/\($0.ticket ?? "")" }).joined(separator: "\n"))
     }
 
     // MARK: How it looks
 
-    /// The title is what a locked iPhone may show, which is what and when. The text under it is hidden there, see `kinds`. A notice of iOS has
-    /// one title for both, so the text begins with the name of the thing where the title leaves it out.
+    /// The title is what a locked iPhone may show, which is what and when. The text under it is hidden there, see `kinds`. A notice of iOS has one
+    /// title for both, so the text begins with the name of the thing where the title leaves it out. That of a flight names the town, so its kind
+    /// hides the title too and says only "A flight tomorrow".
     private static func content(_ say: Ahead.Say, _ b: Memory.Bell) -> UNMutableNotificationContent {
         let c = UNMutableNotificationContent(), first = say.of[0], others = say.lockedText.split(separator: "\n").dropLast().map(String.init)
-        c.title = ([say.locked] + others).joined(separator: ", ")
+        c.title = ([say.head.isEmpty ? say.locked : say.head] + others).joined(separator: ", ")
         let pack = b.id.hasPrefix(evening) ? Day(b.day).flatMap { packs[$0] } : nil
         c.body = [say.leave.isEmpty ? "" : say.leave + ".", say.lead, say.text].filter { !$0.isEmpty }.joined(separator: " ") + (pack.map { "\n" + $0.line } ?? "")
         c.sound = b.day.isEmpty && say.quiet ? nil : .default
@@ -201,14 +207,14 @@ enum AheadBell {
         offer(say, Day(b.day))
         // The ticket is what a journey asks for. Its page has the way there.
         let pass = open ? first.ticket : nil, to = open && pass == nil ? there(first) : nil
-        c.categoryIdentifier = pack != nil ? packing(first.doctor) : kind(open ? first.card.closing : "", pass == nil ? to?.word ?? "" : TicketDesk.button(first.card), first.doctor)
+        c.categoryIdentifier = pack != nil ? packing(whom(say)) : kind(open ? first.card.closing : "", pass == nil ? to?.word ?? "" : TicketDesk.button(first.card), whom(say))
         if let k = asked(say, Day(b.day)) { c.categoryIdentifier = k }
         // A swipe ends what a morning or a time to go said. After that of an evening the time to go still comes.
         c.userInfo = Info(folder: first.folder, entry: first.card.entryId, keys: b.keys, day: b.id.hasPrefix(evening) ? b.day : "", to: to?.url.absoluteString ?? "", ticket: pass ?? "", about: say.asked?.folder, asked: say.ask?.entry.id ?? 0, pack: pack?.folder).fields
         return c
     }
     /// The name of the kind of an evening with a question: its answers stand in it, and whether a packing list is open for its `day`.
-    private static func asked(_ s: Ahead.Say, _ day: Day?) -> String? { s.ask.map { a in "\(asks)\(s.of[0].doctor):\(day.flatMap { packs[$0] } != nil):\(a.typed ? "" : a.picks.map(\.label).joined(separator: "\n"))" } }
+    private static func asked(_ s: Ahead.Say, _ day: Day?) -> String? { s.ask.map { a in "\(asks)\(whom(s)):\(day.flatMap { packs[$0] } != nil):\(a.typed ? "" : a.picks.map(\.label).joined(separator: "\n"))" } }
     /// iOS wants the buttons of a question said before its notice, also of one that stands since before this start.
     private static func offer(_ s: Ahead.Say, _ day: Day?) { if let k = asked(s, day), asking.insert(k).inserted { Bell.prepare() } }
     /// The way there, else the telephone.
@@ -217,24 +223,28 @@ enum AheadBell {
         if !c.directions.isEmpty { return MapLink.directions(c.directions, o.plan?.by.maps ?? "drive").map { ("Directions", $0) } }
         return c.phone.isEmpty ? nil : URL(string: "tel:" + c.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") }).map { ("Call", $0) }
     }
-    private static func packing(_ doctor: Bool) -> String { "\(front)list:\(doctor)" }
-    private static func kind(_ word: String, _ to: String, _ doctor: Bool) -> String { "\(front)\(word):\(to):\(doctor)" }
+    /// What the kind of a notice hides: of a visit, of a flight whose title names the town, or of any other booking.
+    private static func whom(_ s: Ahead.Say) -> String { s.unseen.isEmpty ? "\(s.of[0].doctor)" : s.unseen }
+    private static let flights = ["A flight today", "A flight tomorrow"]
+    private static func packing(_ whom: String) -> String { "\(front)list:\(whom)" }
+    private static func kind(_ word: String, _ to: String, _ whom: String) -> String { "\(front)\(word):\(to):\(whom)" }
     /// iOS wants each set of buttons said before. All of them need the iPhone unlocked.
     static var kinds: [UNNotificationCategory] {
         func button(_ id: String, _ title: String, opens: Bool = false) -> UNNotificationAction { UNNotificationAction(identifier: id, title: title, options: opens ? [.authenticationRequired, .foreground] : .authenticationRequired) }
-        func one(_ id: String, _ actions: [UNNotificationAction], _ hidden: String) -> UNNotificationCategory {
-            UNNotificationCategory(identifier: id, actions: actions, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hidden, options: [.hiddenPreviewsShowTitle, .customDismissAction])
+        func one(_ id: String, _ actions: [UNNotificationAction], _ whom: String) -> UNNotificationCategory {
+            let flight = flights.contains(whom)
+            return UNNotificationCategory(identifier: id, actions: actions, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: flight ? whom : whom == "true" ? Ahead.unlockHealth : Ahead.unlock, options: flight ? .customDismissAction : [.hiddenPreviewsShowTitle, .customDismissAction])
         }
         let words = ["", "Picked up", "Returned", "Checked in", "Checked out", "On board", "Done"]
-        return [false, true].map { one(packing($0), [button(list, "Open the list", opens: true)], $0 ? Ahead.unlockHealth : Ahead.unlock) } + [false, true].flatMap { doctor in
+        return (["false", "true"] + flights).map { one(packing($0), [button(list, "Open the list", opens: true)], $0) } + flights.map { one(kind("", "", $0), [], $0) } + ["false", "true"].flatMap { doctor in
             words.flatMap { w in (["", "Directions", "Call"] + TicketDesk.buttons).map { to in
-                one(kind(w, to, doctor), (w.isEmpty ? [] : [button(closed, w)]) + (to.isEmpty ? [] : [button(TicketDesk.buttons.contains(to) ? ticket : way, to, opens: true)]), doctor ? Ahead.unlockHealth : Ahead.unlock)
+                one(kind(w, to, doctor), (w.isEmpty ? [] : [button(closed, w)]) + (to.isEmpty ? [] : [button(TicketDesk.buttons.contains(to) ? ticket : way, to, opens: true)]), doctor)
             } }
         } + asking.sorted().map { k in
             let parts = k.dropFirst(asks.count).split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init), labels = parts[2].split(separator: "\n").map(String.init)
             let enter = UNTextInputNotificationAction(identifier: typed, title: AheadAsk.enter, options: .authenticationRequired, textInputButtonTitle: "Save", textInputPlaceholder: "14:30")
-            return one(k, (labels.isEmpty ? [enter] : labels.map { button(pick + $0, $0) }) + (parts[1] == "true" ? [button(list, "Open the list", opens: true)] : []), parts[0] == "true" ? Ahead.unlockHealth : Ahead.unlock)
-        } + [one(done, [button(undo, "Undo")], " ")]
+            return one(k, (labels.isEmpty ? [enter] : labels.map { button(pick + $0, $0) }) + (parts[1] == "true" ? [button(list, "Open the list", opens: true)] : []), parts[0])
+        } + [UNNotificationCategory(identifier: done, actions: [button(undo, "Undo")], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: " ", options: [.hiddenPreviewsShowTitle, .customDismissAction])]
     }
 
     /// What a notice carries for its buttons.
@@ -276,7 +286,7 @@ enum AheadBell {
         let c = UNMutableNotificationContent(), id = (o.hidden ? arrived : there) + o.key
         c.title = "You are there"
         if !o.hidden { c.body = [o.card.placeLine, o.card.booking.isEmpty ? "" : "Booking \(o.card.booking)"].filter { !$0.isEmpty }.map { $0 + "." }.joined(separator: " ") }
-        c.interruptionLevel = .active; c.threadIdentifier = stack; c.categoryIdentifier = kind("", "", o.doctor)
+        c.interruptionLevel = .active; c.threadIdentifier = stack; c.categoryIdentifier = kind("", "", "\(o.doctor)")
         c.userInfo = Info(folder: o.folder, entry: o.card.entryId, keys: [o.key], day: "arrived").fields.merging([until: end.timeIntervalSince1970]) { a, _ in a }
         let around = CLCircularRegion(center: .init(latitude: spot.lat, longitude: spot.lon), radius: LeaveDesk.there, identifier: id)
         around.notifyOnEntry = true; around.notifyOnExit = false

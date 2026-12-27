@@ -184,7 +184,7 @@ object DayList {
         val end = o.card.role == "end"
         return if (o.hidden) "Appointment" else when (o.card.legType) {
             Leg.CAR -> if (o.card.asks) "Rental car" else if (end) "Return" else "Pick-up"; Leg.STAY -> if (end) "Check-out" else "Check-in"
-            Leg.FLIGHT -> "Flight"; Leg.TRAIN -> "Train"; Leg.BUS -> "Bus"; Leg.BOAT -> "Boat"; Leg.TABLE -> "Table"; Leg.EVENT -> "Event"
+            in Leg.ways if o.card.boarding -> "Boarding"; Leg.FLIGHT -> "Flight"; Leg.TRAIN -> "Train"; Leg.BUS -> "Bus"; Leg.BOAT -> "Boat"; Leg.TABLE -> "Table"; Leg.EVENT -> "Event"
             else -> "Appointment"
         }
     }

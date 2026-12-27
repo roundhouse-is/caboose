@@ -235,6 +235,7 @@ nonisolated enum DayList {
         return switch o.card.legType {
         case Leg.car: o.card.asks ? "Rental car" : end ? "Return" : "Pick-up"
         case Leg.stay: end ? "Check-out" : "Check-in"
+        case _ where o.card.boarding: "Boarding"
         case Leg.flight: "Flight"
         case Leg.train: "Train"
         case Leg.bus: "Bus"

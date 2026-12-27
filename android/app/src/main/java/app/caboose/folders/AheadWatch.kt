@@ -157,7 +157,10 @@ object AheadWatch {
     private suspend fun look(ctx: Context, again: Boolean, now: ZonedDateTime): List<Ahead.One>? = turn.withLock {
         if (!Reminders.canShow(ctx)) { alarm(ctx, null); return@withLock null }
         var m = memory(ctx).let { m -> m.copy(rang = m.rang.filterValues { now.toEpochSecond() / 60 >= it - EARLY.toMinutes() }) }
-        val all = (planned(ctx, now) + birthdays(ctx, now)).map { o -> m.rang[o.key]?.takeIf { o.key in m.said }?.let { o.copy(rang = Instant.ofEpochSecond(it * 60)) } ?: o }
+        val found = planned(ctx, now) + birthdays(ctx, now)
+        m = m.copy(said = Ahead.carried(found, m.said), gone = Ahead.carried(found, m.gone), named = Ahead.carried(found, m.named), told = Ahead.carried(found, m.told),
+            rang = m.rang + found.mapNotNull { o -> if (o.key in m.rang) null else m.rang[o.was]?.let { o.key to it } })
+        val all = found.map { o -> m.rang[o.key]?.takeIf { o.key in m.said }?.let { o.copy(rang = Instant.ofEpochSecond(it * 60)) } ?: o }
         // The clock was put back to before a notice: it is still to come, and what stands is taken back below.
         val tomorrow = now.toLocalDate().plusDays(1)
         val starts = Ahead.starts(all); val ahead = starts.filterValues { now.toInstant() < it.minus(EARLY) }.keys

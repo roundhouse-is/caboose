@@ -77,19 +77,23 @@ object Leave {
 
     // ---- the parts ----
 
+    /** Minutes at the airport before boarding, and before a flight leaves. */
+    private const val BOARD = 90L; private const val FLY = 120L
     /** When the person has to be there: a margin before the booking, or null where there is nothing to hurry for. */
     fun due(c: MomentCard.Card, zone: ZoneId): Instant? {
         if (!c.timed) return null
         val margin = when (c.legType) {
             Leg.STAY -> return null
-            Leg.FLIGHT -> 120L; Leg.BOAT -> 30L; Leg.TABLE -> 5L; Leg.EVENT -> 15L
+            // Boarding begins about half an hour before a flight leaves.
+            Leg.FLIGHT -> if (c.boarding || c.role == "boarding") BOARD else FLY; Leg.BOAT -> 30L; Leg.TABLE -> 5L; Leg.EVENT -> 15L
             Leg.CAR -> if (c.role == "end") 30L else 10L
             else -> 10L
         }
-        val due = c.at.minus(Duration.ofMinutes(margin))
+        // Of boarding and the departure the one that needs the person sooner counts.
+        val due = listOfNotNull(c.at.minus(Duration.ofMinutes(margin)), c.boards?.takeIf { c.legType == Leg.FLIGHT }?.minus(Duration.ofMinutes(BOARD)), c.leaves?.takeIf { c.legType == Leg.FLIGHT }?.minus(Duration.ofMinutes(FLY))).min()
         val gate = c.gateCloses.takeIf { it.isNotEmpty() }?.let(FolderTrip::clock) ?: return due
         val z = Zones.of(c.zoneId) ?: zone; val day = c.at.atZone(z).toLocalDate()
-        val shut = day.atTime(gate).atZone(z).toInstant().let { if (it > c.at) day.minusDays(1).atTime(gate).atZone(z).toInstant() else it }
+        val shut = day.atTime(gate).atZone(z).toInstant().let { if (it <= c.at) it else day.minusDays(1).atTime(gate).atZone(z).toInstant().takeIf { x -> Duration.between(x, c.at) <= Duration.ofHours(3) } ?: return due }
         return minOf(due, shut.minus(Duration.ofMinutes(45)))
     }
 
@@ -197,6 +201,9 @@ object Leave {
     val NEAR: Duration = Duration.ofHours(30)
 
     // ---- the words ----
+
+    /** What the time is counted from when nothing says when it leaves, else blank. */
+    fun counted(c: MomentCard.Card): String = if (c.boarding && c.time != null) "Counted from boarding at ${c.time}. The pass does not say when it leaves." else ""
 
     private val clock = DateTimeFormatter.ofPattern("HH:mm")
     /** "24 min by public transport from Hotel Brygga", with "about" before an estimate. [now]: null in a notice, which is read later than it is written. */

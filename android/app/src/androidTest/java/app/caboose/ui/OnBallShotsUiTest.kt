@@ -42,6 +42,10 @@ import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.TravelCodeStore
+import app.caboose.surfaces.Place
+import app.caboose.surfaces.Links
+import app.caboose.folders.FolderSpot
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderState
 import app.caboose.folders.FolderTrip
@@ -360,6 +364,17 @@ class OnBallShotsUiTest {
         page.onAllNodesWithText("Pick up the car", substring = true).onFirst().performClick()
         page.waitUntil(10_000) { opened() != 0L }
     }
+    /** The short card of a flight whose boarding pass is kept has that first. */
+    @Test fun aBoardingPassOnChats() {
+        TripBuild.todayOverride = java.time.LocalDate.of(2027, 2, 9); TripBuild.timeOverride = java.time.LocalTime.of(7, 0)
+        day(TripBuild.FLIGHT_DAY, "boarding", "Boarding 11:00", { f -> runBlocking { TravelCodeStore.forPapers(ctx, folders.mailsOnce(f), folders.allFiles()) } }) { show, _ ->
+            show("chats", "light", 1f)
+            page.waitUntil(10_000) { has("Show boarding pass") }
+            page.onAllNodesWithText("Show boarding pass").onFirst().performScrollTo().performClick()
+            page.waitUntil(10_000) { (Links.wanted.value as? Place.Folder)?.at.orEmpty().startsWith(FolderSpot.ticket("")) }
+            Links.wanted.value = null
+        }
+    }
     /** The evening before a flight, and what comes later when it is opened. */
     @Test fun theEveningBefore() = day(TripBuild.ONBALL_DAY_EVE, "eve", "NV 210") { show, _ ->
         page.onNodeWithText("Show all").performScrollTo().performClick()
@@ -367,8 +382,8 @@ class OnBallShotsUiTest {
     }
     @Test fun aCancelledTrainOnChats() = day(TripBuild.ONBALL_DAY_LOST, "lost", "ancelled") { _, _ -> }
 
-    private fun day(seed: String, name: String, words: String, then: (show: (String, String, Float) -> Unit, opened: () -> Long) -> Unit) {
-        runBlocking { TripBuild.apply(ctx, seed, "light") }
+    private fun day(seed: String, name: String, words: String, before: (Long) -> Unit = {}, then: (show: (String, String, Float) -> Unit, opened: () -> Long) -> Unit) {
+        before(runBlocking { TripBuild.apply(ctx, seed, "light") })
         lateinit var vmChat: ChatVm; lateinit var vmApp: AppVm
         page.runOnIdle { vmChat = ChatVm(app, SavedStateHandle()); vmApp = AppVm(app) }
         var theme by mutableStateOf("light"); var scale by mutableFloatStateOf(1f); var tab by mutableStateOf("timetable"); var opened = 0L

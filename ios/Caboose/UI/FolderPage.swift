@@ -2034,7 +2034,7 @@ struct FolderPage: View {
             let folderURL = FolderFiles.folder(app.store)
             let papers = state.papers
             paperLost = Set(papers.filter { p in p.file.map { !FileManager.default.fileExists(atPath: folderURL.appending(path: $0.name).path) } ?? true }.map(\.id))
-            await TicketKept.read(papers, app.store) { found in
+            await TicketKept.read(papers, app.store, keep: { if f.kindName == Folder.tripKind { desk.work.boarding(f.id, $0) } }) { found in
                 paperCodes = found
                 if !Task.isCancelled { codesOf = key }
             }

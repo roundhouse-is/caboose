@@ -107,7 +107,7 @@ data class Leg(
         }
         return n.copy(number = n.number.ifEmpty { number }, name = n.name.ifEmpty { name }, booking = if (both) "$booking, ${n.booking}" else n.booking.ifEmpty { booking }, from = from.with(n.from), to = to.with(n.to),
             end = if (!sameStart && type != STAY) n.end else if (n.end.isEmpty()) end else FolderState.held(end, n.end), boards = n.boards.ifEmpty { if (sameStart) boards else "" }, closes = n.closes.ifEmpty { if (sameStart) closes else "" },
-            people = if (both) people + n.people else if (n.people.isEmpty()) people else n.people.map { p -> if (p.seat.isNotEmpty()) p else p.copy(seat = people.firstOrNull { plain(it.name) == plain(p.name) }?.seat.orEmpty()) },
+            people = if (both) Riders.once(people + n.people) else if (n.people.isEmpty()) people else n.people.map { p -> if (p.seat.isNotEmpty()) p else p.copy(seat = people.firstOrNull { plain(it.name) == plain(p.name) || Riders.same(it.name, p.name) }?.seat.orEmpty()) },
             notCovered = keepCover, coverQuote = quote)
     }
 
@@ -153,9 +153,10 @@ data class Leg(
         val types = ways + setOf(STAY, CAR) + visits
 
         private val json = Json { ignoreUnknownKeys = true }
-        fun of(e: FolderEntry): Leg? = if (e.kind != KIND) null else runCatching { json.decodeFromString<Leg>(e.plan) }.getOrNull()?.let { l ->
-            l.copy(from = l.from.copy(terminal = Spot.terminal(l.from.terminal)), to = l.to.copy(terminal = Spot.terminal(l.to.terminal)))
-        }
+        fun of(e: FolderEntry): Leg? = raw(e)?.let { l -> l.copy(from = shown(l.from), to = shown(l.to), people = Riders.once(l.people)) }
+        /** The same as its source has it, to hold it against the words of that. */
+        internal fun raw(e: FolderEntry): Leg? = if (e.kind != KIND) null else runCatching { json.decodeFromString<Leg>(e.plan) }.getOrNull()
+        private fun shown(s: Spot) = s.copy(name = Riders.town(s.name), terminal = Spot.terminal(s.terminal))
 
         fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
         private fun day(e: FolderEntry): LocalDate? = FolderCheck.date(e.value)

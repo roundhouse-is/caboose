@@ -132,7 +132,13 @@ nonisolated struct Leg: Hashable, Sendable {
                   people: (j["people"]?.items ?? []).map { Rider(name: $0["name"]?.text ?? "", seat: $0["seat"]?.text ?? "") }, cancelled: j["cancelled"]?.flag ?? false, data: j["data"]?.flag ?? false,
                   notCovered: j["notCovered"]?.flag ?? false, coverQuote: s("coverQuote"), part: s("part"))
     }
-    static func of(_ e: FolderEntry) -> Leg? { e.kind == .plan ? Leg(text: e.plan ?? "") : nil }
+    static func of(_ e: FolderEntry) -> Leg? {
+        guard var l = raw(e) else { return nil }
+        l.from.name = Riders.town(l.from.name); l.to.name = Riders.town(l.to.name); l.people = Riders.once(l.people)
+        return l
+    }
+    /// The same as its source has it, to hold it against the words of that.
+    static func raw(_ e: FolderEntry) -> Leg? { e.kind == .plan ? Leg(text: e.plan ?? "") : nil }
 
     /// This, with what the newer `n` says in its place. When it starts at another time, the other times of before say nothing any more.
     func with(_ n: Leg, sameStart: Bool) -> Leg {
@@ -146,8 +152,8 @@ nonisolated struct Leg: Hashable, Sendable {
         out.end = !sameStart && type != Self.stay ? n.end : n.end.isEmpty ? end : FolderState.held(end, n.end)
         out.boards = n.boards.isEmpty ? (sameStart ? boards : "") : n.boards
         out.closes = n.closes.isEmpty ? (sameStart ? closes : "") : n.closes
-        out.people = both ? people + n.people : n.people.isEmpty ? people : n.people.map { p in
-            p.seat.isEmpty ? Rider(name: p.name, seat: people.first { Self.plain($0.name) == Self.plain(p.name) }?.seat ?? "") : p
+        out.people = both ? Riders.once(people + n.people) : n.people.isEmpty ? people : n.people.map { p in
+            p.seat.isEmpty ? Rider(name: p.name, seat: people.first { Self.plain($0.name) == Self.plain(p.name) || Riders.same($0.name, p.name) }?.seat ?? "") : p
         }
         out.notCovered = keepCover(booking, n)
         out.coverQuote = out.notCovered ? (n.notCovered ? n.coverQuote : coverQuote) : ""

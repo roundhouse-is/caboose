@@ -887,7 +887,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripafterrental", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime", "tripday", "tripdayrain", "tripdaybroken", "tripdayweb", "tripdaywait", "packing", "packingtrip"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "flightday", "flightdaychats", "flightboth", "flightclash", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripafterrental", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime", "tripday", "tripdayrain", "tripdaybroken", "tripdayweb", "tripdaywait", "packing", "packingtrip"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1663,6 +1663,39 @@ enum Debug {
             f.mails = mails; f.entries = entries
             try? ctx.save()
             router.path = [.folder(f.id)]
+            return
+        }
+        // What the reading keeps of the pass in flight-card.json, with its paper: it says when boarding begins and not when it leaves.
+        // `flightdaychats` stays on Chats, once the code of the pass is kept. In `flightboth` and `flightclash` the person wrote the departure, after boarding and before it.
+        if ["flightday", "flightdaychats", "flightboth", "flightclash"].contains(navSeed) {
+            if let day = Debug.today { app.folders.now = { Moment(day, Debug.minute).date(.current) } }
+            let ctx = app.store.context, name = "Lisbon in winter", now = app.folders.now(), day = Day(now, .current), at = now.addingTimeInterval(-40_000)
+            for old in app.store.everyFolder where old.name == name { ctx.delete(old) }
+            let f = Folder(name: name, at: .now)
+            f.given = name; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            ctx.insert(f); app.store.number(f)
+            let month = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][day.month - 1], of = Day("\(day.year)-01-01")!.days(to: day) + 1
+            let lines = ["MUELLER/ANNA MRS", "BERGEN BGO TO LISBON LIS", "FLIGHT NV 0482   \(day.day)\(month)", "TERMINAL 1   GATE B12", "BOARDING 11:00", "SEAT 14C"]
+            let payload = "M1MUELLER/ANNA MRS    EK7PXQ2 BGOLISNV 0482 \(String(format: "%03d", of))Y014C0042 100"
+            let file = makeTicketPdf(header: "NORDVIND AIR BOARDING PASS", lines: lines, payload: payload, aztec: true).flatMap { try? FolderFiles.put(app.store, $0, PaperFile.pdf) }
+            var p = FolderPapers.added(.shared, "boarding-pass.pdf", file, now: at, text: lines.joined(separator: "\n"))
+            p.id = f.numbered(); p.place = .inside; p.read = true; p.readAt = at; p.termsAt = at; p.title = "Boarding pass"
+            var leg = Leg(type: Leg.flight, number: "NV 0482", booking: "K7PXQ2", from: TripSpot(name: "BERGEN", code: "BGO", terminal: "Terminal 1", gate: "B12", zone: "Europe/Oslo"), to: TripSpot(name: "LISBON", code: "LIS", zone: "Europe/Lisbon"),
+                          people: [Rider(name: "MUELLER/ANNA MRS", seat: "14C"), Rider(name: "Anna Müller", seat: "14C")])
+            leg.boards = "11:00"
+            f.mails = [p]
+            f.entries = [
+                FolderEntry(id: f.numbered(), kind: .plan, words: "Flight to Lisbon", value: day.iso, quote: lines[2], mail: p.id, at: at, plan: leg.text),
+                FolderEntry(id: f.numbered(), kind: .term, label: "What to bring", words: "What to bring", value: "Passport", quote: "Passport", mail: p.id, at: at,
+                            plan: TermFact(agreementKind: "flight", agreementId: "K7PXQ2", parties: "Nordvind Air", topic: "bring", label: "What to bring", summary: "Passport", quote: "Passport").text),
+            ]
+            if navSeed == "flightboth" || navSeed == "flightclash" { f.entries[0].was = day.iso; f.entries[0].value += navSeed == "flightboth" ? "T11:30" : "T10:30"; f.entries[0].fix = .mine }
+            try? ctx.save()
+            if navSeed != "flightdaychats" { router.path = [.folder(f.id)]; return }
+            // The short card reads only what is kept.
+            let entries = f.entries, folder = FolderFiles.folder(app.store); f.entries = []; try? ctx.save()
+            Task { _ = await TravelCodeStore.forPapers(storeFolder: folder, papers: [p]); f.entries = entries; try? ctx.save() }
+            router.path = []
             return
         }
         // Two rail tickets with an invented code each, for two people, and trains that the tickets do not cover. As seed_trip=ticketday on Android.

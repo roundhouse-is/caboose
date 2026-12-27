@@ -134,7 +134,7 @@ struct FolderFix: View {
         if var p = plan {
             p.name = e.words.isEmpty ? p.name : e.words
             p.from.address = MailText.line(address)
-            e.plan = p.text
+            e.plan = PlanTime.of(p, was: entry.value, now: e.value, paper: mail, zone: .current).text
         } else if isExpense {
             var info = initialInfo
             info.day = Day(expDay, .current).iso

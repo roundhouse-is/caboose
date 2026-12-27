@@ -56,6 +56,9 @@ import app.caboose.folders.FolderSpot
 import app.caboose.folders.FolderState
 import app.caboose.folders.HealthWords
 import app.caboose.folders.Leave
+import app.caboose.folders.TicketKept
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -168,7 +171,7 @@ fun DaySection(
 }
 
 /** What a booking in the list can do. */
-class BookingActs(val onOpen: (MomentCard.Card) -> Unit, val onClose: (MomentCard.Card) -> Unit, val onAsk: (MomentCard.Card) -> Unit)
+class BookingActs(val onOpen: (MomentCard.Card) -> Unit, val onClose: (MomentCard.Card) -> Unit, val onAsk: (MomentCard.Card) -> Unit, /** Shows the ticket with this id. */ val onTicket: (MomentCard.Card, String) -> Unit = { _, _ -> })
 
 private val bookingDay = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
 
@@ -179,8 +182,10 @@ internal fun BookingItem(i: DayList.Item, list: DayList.Board, now: ZonedDateTim
     val close: (() -> Unit)? = if (c.closable(at, now.toLocalDate())) ({ acts.onClose(c) }) else null
     if ((c.cancelled || i.key == list.hero) && !o.hidden) {
         val leave = o.plan?.let { Leave.leave(it, now.zone) }.orEmpty()
+        val ctx = LocalContext.current
+        val ticket by produceState<String?>(null, c.entryId, c.mails, c.day) { value = if (c.cancelled) null else TicketKept.of(ctx, c, now) }
         val none = remember(now.zone) { FolderState(emptyList(), emptyList(), now.zone) }
-        NextMomentCard(c.copy(title = DayList.title(o)), none, emptyList(), TripActs(open = true, show = {}, fix = {}, file = {}, close = {}, ask = { acts.onAsk(c) }), onClose = close, brief = Brief(at, now.toLocalDate(), leave) { acts.onOpen(c) })
+        NextMomentCard(c.copy(title = DayList.title(o)), none, emptyList(), TripActs(open = true, show = {}, fix = {}, file = {}, close = {}, ask = { acts.onAsk(c) }), onClose = close, brief = Brief(at, now.toLocalDate(), leave, ticket?.let { t -> { acts.onTicket(c, t) } }) { acts.onOpen(c) })
         i.then.forEach { t -> BookingLine(t, now, dated, named, null) { acts.onOpen(t.card) } }
         return
     }
@@ -214,6 +219,7 @@ internal fun rememberBookingActs(snack: SnackbarHostState, onOpenFolder: (Long, 
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val open by rememberUpdatedState(onOpenFolder)
     return remember(snack) { BookingActs(
         onOpen = { c -> open(c.folderId, FolderSpot.entry(c.entryId)) },
+        onTicket = { c, id -> Links.wanted.value = Place.Folder(c.folderId, FolderSpot.ticket(id)) },
         onClose = { c -> scope.launch {
             val care = FolderCare(FolderDesk.work(ctx)); val at = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
             val e = withContext(Dispatchers.IO) { care.close(c.folderId, c) } ?: return@launch

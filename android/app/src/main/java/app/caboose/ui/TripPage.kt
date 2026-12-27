@@ -93,7 +93,7 @@ internal fun CompareNote(e: FolderEntry, n: BookingCompare.Note, acts: TripActs)
 }
 
 /** The short card. [leave]: "Leave by 10:55", where it is known. */
-internal class Brief(val now: Instant, val today: LocalDate, val leave: String, val onOpen: () -> Unit)
+internal class Brief(val now: Instant, val today: LocalDate, val leave: String, /** Shows the ticket, when one is kept for it. */ val onTicket: (() -> Unit)? = null, val onOpen: () -> Unit)
 
 /** The next booking as the top card: time, place, booking number in large type, bring, deposit and Call when known. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -112,7 +112,7 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
     val chat = primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L
     val time = card.clock; val elsewhere = Ahead.onPhone(card, ZoneId.systemDefault()); val lost = card.cancelled
     val hasWay = card.directions.isNotBlank() && !lost
-    val hasCall = card.phone.isNotBlank(); val leads = way; val leave = rememberLeave(card, brief == null && leads && acts.open && card.timed && !card.closed && !lost); val scope = rememberCoroutineScope()
+    val hasCall = card.phone.isNotBlank(); val pass = brief?.onTicket?.takeIf { !lost }; val leads = way; val leave = rememberLeave(card, brief == null && leads && acts.open && card.timed && !card.closed && !lost); val scope = rememberCoroutineScope()
     Panel(if (brief == null) modifier else modifier.clip(CardShape).clickable(role = Role.Button, onClickLabel = "Open the folder", onClick = brief.onOpen), border = if (lost) C.accent else if (next) C.amber else C.edge, fill = if (lost) C.redBg else if (next) C.amberBg else C.surface) {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val buttons: @Composable () -> Unit = {
@@ -120,16 +120,17 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
                     FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val lead: () -> Unit = { scope.launch { if (leads) followTo(ctx, card); directions(ctx, card.directions, leave.plan?.by) } }
                         val even = evenButton()
-                        if (hasWay && tickets == null) PrimaryButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
+                        if (pass != null) PrimaryButton(TicketDesk.button(card), even, onClick = pass)
+                        if (hasWay && tickets == null && pass == null) PrimaryButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
                         if (hasCall && !hasWay && !lost && tickets == null && brief == null) PrimaryButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
                         val open = { primary?.let { if (chat) acts.openChat?.invoke(it.sourceId) else acts.show(it) } }
                         val main = lost || !hasWay && !hasCall && tickets == null
-                        if (brief != null && !hasWay) PrimaryButton("Open", even, spoken = "Open ${card.title}", onClick = brief.onOpen)
+                        if (brief != null && pass != null) OutlineButton("Open", even, spoken = "Open ${card.title}", onClick = brief.onOpen) else if (brief != null && !hasWay) PrimaryButton("Open", even, spoken = "Open ${card.title}", onClick = brief.onOpen)
                         if (source.isNotBlank() && main) PrimaryButton(source, even, spoken = source) { open() }
                         val ask = acts.ask?.takeIf { card.others.isNotEmpty() }
                         if (ask != null) OutlineButton(card.others, even, spoken = "${card.others}, opens a chat with the question") { ask(card.question) }
                         if (onClose != null) OutlineButton(card.closing, even, spoken = "${card.closing}: ${card.title}") { onClose() }
-                        if (hasWay && tickets != null) OutlineButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
+                        if (hasWay && (tickets != null || pass != null)) OutlineButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
                         if (brief == null && hasCall && (hasWay || lost || tickets != null)) OutlineButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
                         if (brief == null && card.map.isNotBlank() && !lost) OutlineButton("Map", even, spoken = "Map of ${card.map}") { map(ctx, card.map) }
                         own.forEach { f -> Box(even, contentAlignment = Alignment.Center) { FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) } }
@@ -138,7 +139,7 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
                 }
             }
             // The short card at the largest text has its buttons before the details, so that the first one is on the screen.
-            val early = brief != null && bigText()
+            val early = brief != null && bigText(); val first = bigText() || card.day == rememberNow().atZone(ZoneId.systemDefault()).toLocalDate()
             val eve = brief != null && !lost && card.day == brief.today.plusDays(1)
             if (eve) Stencil("Tomorrow", color = C.text) else if (brief == null || lost || card.day != brief.today) Stencil((if (lost) "Cancelled: " else if (next) "Next: " else "") + (if (bigText()) shortDay(card.day) else day(card.day)), color = C.text)
             if (brief != null && !lost && !eve && card.timed) Stencil(DayList.until(card.at, brief.now).replaceFirstChar(Char::uppercase), color = C.text)
@@ -147,19 +148,20 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
             // The clock of the place is large. That of the phone stands beside it only where the two differ.
             if (time.isNotBlank()) listOf(if (brief == null || elsewhere.isNotEmpty()) card.zone else "", elsewhere).filter { it.isNotEmpty() }.joinToString(", ").let { if (it.isNotEmpty()) Text(it, style = T.small, color = C.text) }
             Text(if (card.legType == Leg.CAR) street(card.title) else card.title, style = T.bold.copy(fontSize = if (bigText()) 22.sp else 24.sp, lineHeight = if (bigText()) 28.sp else 30.sp), color = C.text)
+            if (card.both.isNotEmpty()) Text(card.both, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
             if (brief == null) CompareNotes(state, card.sources, acts)
             val two = remember(card, state) { if (brief == null) BookingCompare.card(card, state) else null }
             if (two != null && primary != null) CompareNote(primary, two, acts)
             Ahead.told(card).let { if (it.isNotEmpty()) Text(it, style = T.body, color = C.text) }
             if (brief != null) { if (brief.leave.isNotEmpty() && !lost) Text(brief.leave, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text) } else if (leads && !lost) LeaveLines(card, leave, rememberNow())
             if (early) buttons()
-            // At the largest text the code and its button come before the details.
-            if (tickets != null && bigText()) CardTicket(card, tickets, state, acts)
+            // On its day, and at the largest text, the code and its button come before the details.
+            if (tickets != null && first) CardTicket(card, tickets, state, acts)
             if (card.way.isNotBlank()) Text(card.way, style = T.body, color = C.text)
             if (card.gateLine.isNotBlank()) Text(card.gateLine, style = T.body, color = C.text)
             if (card.coverLine.isNotBlank()) Text(card.coverLine, style = T.body, color = C.text)
             // The ticket below names its own traveller and seat.
-            if (tickets == null && brief == null) card.people.forEach { Text(it, style = T.body, color = C.text) }
+            if (tickets == null && (brief == null || card.legType in Leg.ways)) card.people.forEach { Text(it, style = T.body, color = C.text) }
             if (card.elsewhere.isNotBlank()) Text(card.elsewhere, style = T.bold, color = C.text)
             if (card.companyShown.isNotBlank()) Text(card.companyShown, style = T.bold, color = C.text)
             if (card.placeShown.isNotBlank()) Text(card.placeShown, style = T.body, color = C.text)
@@ -191,7 +193,7 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
                 Text("After that${card.after}", style = T.body, color = C.text)
                 CompareNotes(state, card.afterSources, null)
             }
-            if (tickets != null && !bigText()) CardTicket(card, tickets, state, acts)
+            if (tickets != null && !first) CardTicket(card, tickets, state, acts)
             if (!early) buttons()
         }
     }
@@ -476,7 +478,7 @@ private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: T
     val ctx = LocalContext.current; val l = s.leg; val at = if (ends) l.last else l.from
     if (l.type == Leg.CAR) return RentalActions(t, s, acts, ends, cancelled, card)
     val mails = t.mails(s); val own = there(if (cancelled) emptyList() else files.filter { it.mailId in mails })
-    val place = if (cancelled) "" else if (l.moves) (if (l.from.known) at.address.ifEmpty { if (l.type == Leg.FLIGHT && at.code.isNotEmpty()) "${at.name} ${at.code}" else at.name } else "") else listOf(l.name, at.address.ifEmpty { at.name }).filter { it.isNotEmpty() }.distinct().joinToString(", ").takeIf { at.address.isNotEmpty() || at.name.isNotEmpty() }.orEmpty()
+    val place = if (cancelled) "" else if (l.moves) TripFrame.stop(l.type, at) else listOf(l.name, at.address.ifEmpty { at.name }).filter { it.isNotEmpty() }.distinct().joinToString(", ").takeIf { at.address.isNotEmpty() || at.name.isNotEmpty() }.orEmpty()
     val hasSourceAction = !s.entry.added && (!s.entry.said || (acts.openChat != null && s.entry.sourceId > 0L))
     if (own.isEmpty() && place.isEmpty() && at.phone.isEmpty() && !hasSourceAction) return
     // On the NEXT card they are buttons, with room between; in the timetable the words of a text button stand 8 dp inside of it, and
