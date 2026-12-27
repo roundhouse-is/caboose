@@ -12,8 +12,8 @@ struct TripNumbersTests {
 
     func mails(_ o: JSON?) -> [FolderMail] {
         (o?["mails"]?.items ?? []).map { m in
-            var f = FolderMail(id: m["id"]?.count ?? 0, box: 1, uid: m["id"]?.count ?? 0, sender: s(m, "sender"), name: s(m, "name"), subject: "Booking", at: at(s(m, "at")), text: "")
-            f.place = .inside
+            var f = FolderMail(id: m["id"]?.count ?? 0, box: 1, uid: m["id"]?.count ?? 0, sender: s(m, "sender"), name: s(m, "name"), subject: "Booking", at: at(s(m, "at")), text: s(m, "text"))
+            f.place = .inside; f.messageId = s(m, "mid"); f.refs = s(m, "refs").split(separator: " ").map(String.init)
             return f
         }
     }
@@ -31,32 +31,51 @@ struct TripNumbersTests {
     func rows(_ l: [NumberLine]) -> [[String]] { l.map { [$0.label, $0.value, $0.look.rawValue] } }
     func want(_ a: JSON?) -> [[String]] { (a?.items ?? []).map { r in (r.items ?? []).map { $0.word ?? "" } } }
 
-    @Test func eachDayShowsWhatTheCaseSays() throws {
-        let t = doc["trip"], mails = mails(t)
+    func check(_ c: JSON, settled: Bool) throws {
+        let t = c["trip"], mails = mails(t), id = s(c, "id")
         let plans = (t?["plans"]?.items ?? []).map { p in
             var e = FolderEntry(kind: .plan, value: s(p, "start"), quote: s(p, "start"), mail: p["mail"]?.count ?? 0, at: when(mails, p))
             e.id = p["id"]?.count ?? 0
             e.plan = Leg(text: p["leg"]?.encoded ?? "")?.text
             return e
         }
-        let state = FolderState(mails, plans + numbers(t, mails), zone: zone)
-        let trip = try #require(FolderTrip.of(state, zone))
-        for d in doc["days"]?.items ?? [] {
-            let today = s(d, "today"), n = TripNumbers.of(state, trip, today: try #require(Day(today)))
+        let read = plans + numbers(t, mails)
+        let state = FolderState(mails, settled ? FolderState.settle(read, mails, zone: zone) : read, zone: zone)
+        let trip = try #require(FolderTrip.of(state, zone, least: 1))
+        for d in c["days"]?.items ?? [] {
+            let today = s(d, "today"), at = "\(id) \(today)", n = TripNumbers.of(state, trip, today: try #require(Day(today)))
             let groups = d["groups"]?.items ?? []
-            #expect(groups.map { s($0, "title") } == n.groups.map(\.title), "\(today) titles")
+            #expect(groups.map { s($0, "title") } == n.groups.map(\.title), "\(at) titles")
             for (w, g) in zip(groups, n.groups) {
-                #expect(s(w, "line") == g.line, "\(today) \(g.title) line")
-                #expect(want(w["shown"]) == rows(g.shown), "\(today) \(g.title) shown")
-                #expect(want(w["rest"]) == rows(g.rest), "\(today) \(g.title) rest")
-                #expect(s(w, "more") == g.more, "\(today) \(g.title) more")
+                #expect(s(w, "line") == g.line, "\(at) \(g.title) line")
+                #expect(want(w["shown"]) == rows(g.shown), "\(at) \(g.title) shown")
+                #expect(want(w["rest"]) == rows(g.rest), "\(at) \(g.title) rest")
+                #expect(s(w, "more") == g.more, "\(at) \(g.title) more")
             }
-            #expect((d["over"]?.items ?? []).map { $0.word ?? "" } == n.over.map(\.title), "\(today) over")
-            let loose = d["loose"]
-            #expect(want(loose?["rows"]) == rows(n.loose?.shown ?? []), "\(today) loose")
-            #expect(n.loose?.title == TripNumbers.looseTitle, "\(today) loose title")
-            #expect(n.loose?.line == s(loose, "line"), "\(today) loose line")
+            #expect((d["over"]?.items ?? []).map { $0.word ?? "" } == n.over.map(\.title), "\(at) over")
+            if let over = d["overRows"] { #expect(want(over) == rows(n.over.flatMap { $0.shown + $0.rest }), "\(at) over rows") }
+            let loose = d["loose"].flatMap { $0.fields == nil ? nil : $0 }
+            #expect(want(loose?["rows"]) == rows(n.loose.map { $0.shown + $0.rest } ?? []), "\(at) loose")
+            #expect(n.loose?.title == (loose == nil ? nil : TripNumbers.looseTitle), "\(at) loose title")
+            #expect(n.loose?.line == loose.map { s($0, "line") }, "\(at) loose line")
+            #expect((loose?["sources"]?.items ?? []).map { $0.word ?? "" } == (n.loose?.shown ?? []).map(\.names).filter { !$0.isEmpty }, "\(at) loose sources")
         }
+    }
+
+    @Test func eachDayShowsWhatTheCaseSays() throws { try check(doc, settled: false) }
+
+    /// Stored entries as they are, so a folder that was read before comes out right without a new reading.
+    @Test func aNumberStandsUnderTheCompanyThatSentIt() throws {
+        let cases = doc["cases"]?.items ?? []
+        #expect(!cases.isEmpty)
+        for c in cases { try check(c, settled: true) }
+    }
+
+    @Test func anOrderNumberHasToLookLikeOne() {
+        let l = doc["shapes"]?.items ?? []
+        #expect(l.count > 30)
+        for v in l { #expect(NumberShape.of(s(v, "value")).rawValue == s(v, "is"), "\(s(v, "value"))") }
+        #expect(NumberShape.of("QKZRTM", booking: false) == .doubt, "six capitals are a booking of an airline, and no order")
     }
 
     @Test func aNumberJoinsTheBookingItNames() {

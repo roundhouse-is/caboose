@@ -878,7 +878,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime", "tripday", "tripdayrain", "tripdaybroken", "tripdayweb", "tripdaywait", "packing", "packingtrip"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripafterrental", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime", "tripday", "tripdayrain", "tripdaybroken", "tripdayweb", "tripdaywait", "packing", "packingtrip"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -2107,6 +2107,36 @@ enum Debug {
         }
         // The Kornmark trip of the Numbers design: a train out and back of one mail, a rental car, a stay, and their numbers. With
         // CABOOSE_SEED_TODAY the page is seen before the trip or on its day.
+        // At the station: the train goes on 14 March, the rental of two mails ended the day before, and an insurer has no booking here.
+        if navSeed == "tripafterrental" {
+            for old in app.store.everyFolder where old.name == "Selvhaven trip" { ctx.delete(old) }
+            let f = Folder(name: "Selvhaven trip", at: .now)
+            f.given = "Days in Selvhaven"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            f.trip = TripData(stops: [TripStated(place: "Selvhaven", source: TripStated.line)], seen: ["Selvhaven"])
+            ctx.insert(f); app.store.number(f)
+            let sent = When.date("2027-03-01T09:00:00Z") ?? .now
+            func mail(_ uid: Int, _ sender: String, _ name: String) -> FolderMail {
+                var m = FolderMail(id: f.numbered(), box: 1, uid: uid, messageId: "<seed-\(uid)@selvhaven.example>", sender: sender, name: name, subject: "Your booking \(uid)", at: sent.addingTimeInterval(Double(uid)), text: "Selvhaven")
+                m.place = .inside; m.read = true; m.readAt = sent
+                return m
+            }
+            let rail = mail(1, "tickets@railco.example", "Railco"), car = mail(2, "bookings@kestrel-cars.example", "Kestrel Cars"), paper = mail(3, "service@kestrel-cars.example", "Rental team")
+            let help = mail(4, "service@kestrel-cars.example", "Rental team"), cover = mail(5, "claims@velmora-mutual.example", "Velmora Mutual")
+            func plan(_ m: FolderMail, _ start: String, _ leg: Leg) -> FolderEntry { var e = FolderEntry(id: f.numbered(), kind: .plan, value: start, quote: start, mail: m.id, at: m.at); e.plan = leg.text; return e }
+            func number(_ m: FolderMail, _ label: String, _ words: String, _ value: String) -> FolderEntry { FolderEntry(id: f.numbered(), kind: .number, label: label, words: words, value: value, quote: value, mail: m.id, at: m.at) }
+            f.mails = [rail, car, paper, help, cover]
+            f.entries = [
+                plan(car, "2027-03-10T09:30", Leg(type: Leg.car, name: "Kestrel Cars", from: TripSpot(name: "Selvhaven"), end: "2027-03-13T18:00")),
+                plan(paper, "2027-03-10", Leg(type: Leg.car, booking: "KC-88214", from: TripSpot(name: "Selvhaven"))),
+                plan(rail, "2027-03-14T15:20", Leg(type: Leg.train, number: "RE 4417", booking: "4410 7712 38", from: TripSpot(name: "Selvhaven"), to: TripSpot(name: "Velmora"), end: "2027-03-14T18:05", people: [Rider(name: "Ada Brenn", seat: "12/41")])),
+                number(paper, "booking", "Booking number", "KC-88214"), number(help, "phone", "Emergency phone", "0555 4410 33"), number(paper, "other", "Contract number", "RA 771 2045"),
+                number(rail, "booking", "Order number", "4410 7712 38"), number(rail, "order", "Order", "27-64 J."), number(rail, "order", "Order number", "2 BC25 5"), number(rail, "order", "Fare", "Super Saver"),
+                number(cover, "other", "Policy number", "VM 3381 07"),
+            ]
+            try? ctx.save()
+            router.path = [.folder(f.id)]
+            return
+        }
         if navSeed == "tripbybooking" {
             for old in app.store.everyFolder where old.name == "Kornmark trip" { ctx.delete(old) }
             let f = Folder(name: "Kornmark trip", at: .now)

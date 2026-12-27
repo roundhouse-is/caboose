@@ -1694,9 +1694,9 @@ struct FolderPage: View {
             .padding(.vertical, 6).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         }
         if let t = trip(f) {
-            let n = TripNumbers.of(state, t, today: tripToday), all = n.groups + (n.loose.map { [$0] } ?? [])
-            if !all.isEmpty || !n.over.isEmpty { part(TripNumbers.part) { NumbersRows(groups: all, over: n.over, chips: numberChips, acts: numberActs(open)) } }
-        } else if !more.isEmpty { part("Numbers and people") { NumbersRows(groups: [TripNumbers.plain(state, more)], over: [], chips: numberChips, acts: numberActs(open)) } }
+            let n = TripNumbers.of(state, t, today: tripToday)
+            if !n.groups.isEmpty || !n.over.isEmpty || n.loose != nil { part(TripNumbers.part) { NumbersRows(groups: n.groups, over: n.over, loose: n.loose, chips: numberChips, acts: numberActs(open)) } }
+        } else if !more.isEmpty { part("Numbers and people") { NumbersRows(groups: [TripNumbers.plain(state, more)], over: [], loose: nil, chips: numberChips, acts: numberActs(open)) } }
         // The bookings of a trip have their days above.
         // In a folder of a bill, an open step that the Your turn card shows is not in the timeline again.
         let carded = state.bills.isEmpty ? [] : Set(state.stepCards.map(\.id))

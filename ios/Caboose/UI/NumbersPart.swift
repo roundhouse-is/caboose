@@ -36,10 +36,10 @@ struct NumberActs {
 }
 
 /// The numbers of a folder as rows of its list: on a trip a group per booking, the ones needed now first and the rest behind More, then what
-/// is over behind one row; elsewhere one group with no heading. A tap copies a chip or calls a phone; a hold opens the sheet of the chip with
+/// is over behind one row, then what joins no booking; elsewhere one group with no heading. A tap copies a chip or calls a phone; a hold opens the sheet of the chip with
 /// the folder's rows.
 struct NumbersRows: View {
-    let groups: [NumberGroup], over: [NumberGroup], chips: ChipState, acts: NumberActs
+    let groups: [NumberGroup], over: [NumberGroup], loose: NumberGroup?, chips: ChipState, acts: NumberActs
     @State private var open: Set<String> = []
     @State private var overOpen = false
     var body: some View {
@@ -49,6 +49,8 @@ struct NumbersRows: View {
                 .overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 2) }.plainRow().listRowSeparator(.hidden)
             if overOpen { ForEach(over) { g in group(g, first: false) } }
         }
+        // Last of all: beside a booking it would read as the numbers of that one.
+        if let loose { group(loose, first: groups.isEmpty && over.isEmpty) }
     }
     @ViewBuilder private func group(_ g: NumberGroup, first: Bool) -> some View {
         let shown = open.contains(g.id)

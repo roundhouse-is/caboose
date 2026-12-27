@@ -20,13 +20,13 @@ final class TripNumbersUITests: ScreenTest {
         }
         XCTAssertTrue(placed(), "\(e) is not reachable: exists \(e.exists), at \(e.exists ? e.frame.debugDescription : "")")
     }
-    private func open(_ today: String, _ size: String, _ look: String) {
+    private func open(_ today: String, _ size: String, _ look: String, seed: String = "tripbybooking", name: String = "Winter trip to Kornmark") {
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
-        app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripbybooking"
+        app.launchEnvironment["CABOOSE_SEED_NAV"] = seed
         app.launchEnvironment["CABOOSE_SEED_TODAY"] = today
         app.launchArguments += textSize(size)
         app.launch()
-        seen("Winter trip to Kornmark")
+        seen(name)
         switchLook(look)
     }
 
@@ -57,6 +57,29 @@ final class TripNumbersUITests: ScreenTest {
         shot("\(look)-\(size)-day")
     }
 
+    /// At the station, a day after the rental ended: its numbers wait in its own group, and what joins no booking is last.
+    private func after(_ size: String, _ look: String) {
+        open("2027-03-14", size, look, seed: "tripafterrental", name: "Days in Selvhaven")
+        bring(any("Booking, Train RE 4417 to Velmora"))
+        shot("\(look)-\(size)-after")
+        XCTAssertFalse(any("27-64 J.").exists, "an age range is no order")
+        XCTAssertFalse(any("2 BC25 5").exists, "a card with its count is no order")
+        let over = any("1 booking that is over")
+        bring(over)
+        over.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        bring(any("Booking, Rental car, Kestrel Cars"))
+        shot("\(look)-\(size)-after-open")
+        let loose = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Not tied to a booking")).firstMatch
+        for _ in 0..<12 where !(loose.exists && loose.frame.maxY < app.frame.height * 0.8) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(loose.exists, "what joins no booking")
+        XCTAssertTrue(any("Policy, VM 3381 07").exists)
+        shot("\(look)-\(size)-after-end")
+    }
+
+    func testAfterLight() { after("normal", "light") }
+    func testAfterDark() { after("normal", "dark") }
+    func testAfterLightLargest() { after("largest", "light") }
+    func testAfterDarkLargest() { after("largest", "dark") }
     func testNormal() { before("normal", "light"); day("normal", "light") }
     func testLargest() { before("largest", "dark"); day("largest", "dark") }
 }

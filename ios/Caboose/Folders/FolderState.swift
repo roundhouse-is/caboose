@@ -71,7 +71,7 @@ nonisolated struct FolderState: Sendable {
         let visible = FolderPapers.counted(mails, entries)
         let live = Self.live(visible, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(kept.filter { !Self.quiet($0, mails, entries) }.map(\.id))
-        let told = RentalEnd.of(kept.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }, mails, zone)
+        let told = RentalEnd.of(RentalSame.of(kept.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }, mails), mails, zone)
         rentalAsks = told.asks; rentalEnds = told.ends
         let asked = Set(told.asks.map(\.id)), put = Dictionary(told.entries.map { ($0.id, $0) }) { a, _ in a }
         let visibleSorted = told.entries.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
