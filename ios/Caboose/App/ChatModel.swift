@@ -957,6 +957,10 @@ import SwiftData
             agent.language = { [own = app.phone.own] in PhoneVoices.tell($0, own: own) ?? "en" }
             agent.saidBefore = DoneCheck.before(entries[..<at].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", earlier ?? "")
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
+            agent.keptBefore = entries[..<at].flatMap(\.steps).contains { $0.tool == "memory_save" && $0.state == .done && !AboutMe.unkept($0.tool, $0.result) }
+            // Also an answer that is made anew has read only what stands above it.
+            let read = Array(entries.prefix(at + 1)), folder = !folders.isEmpty, looks = seeing != nil
+            agent.outside = { Outside.of(read, now: $0, folder: folder, photo: looks) }
             agent.scheduled = self.run.map { .init(tries: !$0.resumed, billed: app.settings.search.billed) }
             if let unasked = Unasked.now {
                 agent.allowed = { [app, model, on, earlier] tool, summary in
@@ -1007,6 +1011,7 @@ import SwiftData
                     case .inWords(let worked): app.learnWords(model, worked, on: on)
                     case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code, on: on) }
                     case .remembered(let t): remembered.append(t)
+                    case .mayRemember(let o): if !offers.contains(where: { AboutMe.flat($0.text) == AboutMe.flat(o.text) }) { offers.append(o) }
                     case .selfHelp: break
                     case .added(let names, let order, let marked, let pending) where another == nil: carry(names, order: order, marked: marked, pending: pending)
                     case .added(_, _, _, _): break
@@ -1081,6 +1086,8 @@ import SwiftData
         slips = []
         remembered.forEach { add(Entry(order: 0, role: .system, kind: .memory, text: $0)) }
         remembered = []
+        offers.forEach { add(Entry(order: 0, role: .system, kind: .memoryOffer, text: $0.encode())) }
+        offers = []
         // Stop is for the research too. What iOS ended can go on.
         if let q = planned, !Task.isCancelled || cut == .time { research(q) }
         if let why { fault(why, cut: !words.isEmpty && !sameSignFault, service, asked: model) }
@@ -1192,6 +1199,7 @@ import SwiftData
     @ObservationIgnored var readLetters: [LetterNote] = []
     @ObservationIgnored var readShopCards: [(Entry.Kind, String)] = []
     @ObservationIgnored private var remembered: [String] = []
+    @ObservationIgnored private var offers: [MemoryOffer] = []
 
     /// Writes down how the files of a question go out, in the size of the window that answers it first.
     private func compose(_ e: Entry, _ budget: Budget) {
@@ -1767,6 +1775,17 @@ import SwiftData
         entries.removeAll { $0.id == e.id }
         store.delete([e])
         try? store.context.save()
+    }
+    /// What the person says to **Remember this?**. Kept, it is the same note with **Undo** as any other.
+    func answerOffer(_ e: Entry, keep: Bool) {
+        guard var o = MemoryOffer(e.text) else { return }
+        hint = nil
+        if keep {
+            guard app.about.keep(o, chat: chat?.id) else { hint = "About me is off. Turn it on under Chats, About me."; return }
+            e.kindName = Entry.Kind.memory.rawValue; e.text = o.text
+        } else { o.state = MemoryOffer.no; e.text = o.encode() }
+        try? store.context.save()
+        if keep { AccessibilityNotification.Announcement("Kept in About me").post() }
     }
     func undoMemory(_ e: Entry) {
         app.about.undo(e.text, chat: chat?.id)

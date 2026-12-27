@@ -148,6 +148,12 @@ struct ToolContext {
     var billedSearch = false
     /// The newest user message, for the model choice rule of app_change.
     var userText = ""
+    /// In a turn of Live, what was heard: `userText` is then what the voice model made of it.
+    var heard = ""
+    /// Set for a fact to keep, when the chat has read words of others and the person did not agree to this call on a card.
+    var outside: Outside?
+    /// A fact that is not from the person waits for their word.
+    var mayRemember: @MainActor (MemoryOffer) -> Void = { _ in }
     /// The parts of a delegate call, as they change.
     var setParts: @MainActor ([Part]) -> Void = { _ in }
     /// One short line on the running step.
@@ -310,7 +316,10 @@ enum Tools {
              check: { a in guard !a.text("text").isEmpty else { throw ToolFault("Nothing to remember.") } }) { a, c in
             let t = a.text("text").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { throw ToolFault("Nothing to remember.") }
-            return await c.about?.learn(t, topic: a.text("topic"), chat: c.chat, message: c.userText).told ?? AboutMe.off
+            guard let kept = await c.about?.learn(t, topic: a.text("topic"), chat: c.chat, message: c.heard.isEmpty ? c.userText : c.heard, outside: c.outside) else { return AboutMe.off }
+            if !AboutMe.unkept("memory_save", kept.told) { c.acted() }
+            if let offer = kept.offer { c.mayRemember(offer) }
+            return kept.told
         },
         Tool(name: "memory_search", label: "Search About me", icon: "bookmark", description: "Search what is remembered about the user.", usual: .auto,
              parameters: [("query", "Words to look for", true)], ask: { "Search About me for \"\($0.text("query"))\"" }) { a, c in

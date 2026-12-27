@@ -54,6 +54,8 @@ enum AgentEvent {
     /// The turn went on without the calls of earlier turns, after this error.
     case plain(ServerError)
     case remembered(String)
+    /// A fact that is not from the person waits for their word, see `Outside`.
+    case mayRemember(MemoryOffer)
     /// The app drew its state card from the same report that `app_status` returned.
     case selfHelp(String)
     /// A card for this answer, as it is kept.
@@ -126,6 +128,10 @@ struct Agent {
     var word: (String, String, Double) async -> Bool? = { _, _, _ in nil }
     /// The language that an answer is in.
     var language: (String) -> String = { _ in "en" }
+    /// What this chat has read that the person did not write, with the steps of this turn. Nil when there is nothing, and for a call the person made.
+    var outside: @MainActor ([Step]) -> Outside? = { _ in nil }
+    /// An earlier answer kept something in About me.
+    var keptBefore = false
     /// Set for a scheduled run.
     var scheduled: RunCheck.Rules?
     /// The documents of this answer.
@@ -240,6 +246,12 @@ struct Agent {
                 if claimed { said.round(); say(DoneCheck.stands, &said, emit); return false }
                 claimed = true
                 messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.denied))
+                return true
+            }
+            if !claimed, !did, !spoken, !keptBefore, !spec.isEmpty || inWords, DoneCheck.fits(text), outside(steps) != nil, DoneCheck.saysKept(await decide([DoneCheck.kept], DoneCheck.state(question, text), DoneCheck.seconds)) {
+                try Task.checkCancellation()
+                unsay(); claimed = true
+                messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.notKept))
                 return true
             }
             guard !claimed || spoken, !did, !changedBefore || spoken, !spec.isEmpty || inWords, DoneCheck.fits(text), !steps.contains(where: RunCheck.shows) else { return false }
@@ -467,7 +479,7 @@ struct Agent {
                 }
                 let result = try await perform(c, kit.find(c.name), &steps, said: led(i), slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, emit)
                 if spoken, !DoneCheck.refused(steps).isEmpty { hold(true) }
-                if changes, steps.last?.state == .done { did = true; if spoken { hold(true) }; dues.append(JSON.parse(c.arguments).flatMap(DueDay.of)) }
+                if changes, steps.last?.state == .done, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; dues.append(JSON.parse(c.arguments).flatMap(DueDay.of)) }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name, MailTools.read].contains(c.name) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line)
@@ -657,6 +669,8 @@ struct Agent {
         let auto = autoMode() && !always && !open
         var careful = Unasked.now != nil && (!asks || auto) && !tool.plans && !selfRead && Unasked.changes(tool, c.guardTool.flatMap(Tools.named), args)
         if careful { careful = await !allowed(tool, question) }
+        // Mem has no place for a question under the answer, so there the card asks.
+        if !careful, tool.name == MemTools.save, !asks || auto, let o = outside(ran), let about = context.about { careful = await !about.theirs(args.text("content"), heard.isEmpty ? self.question : heard, o) }
         if asks || careful, !tool.plans {
             if auto, !careful { step.decision = .auto } else {
                 if !careful, tool.usual == .ask, await !checkAsked(tool, question) {
@@ -681,6 +695,8 @@ struct Agent {
             guard plan.open == 0 else { end(.skipped, "The day was not picked."); return "The user has not said which day is right. Nothing was added. Ask them." }
             args = plan.settled(args); step.arguments = args.json.encoded
         }
+        if tool.name == "memory_save", step.decision != .once { context.outside = outside(ran) }
+        context.heard = heard; context.mayRemember = { emit(.mayRemember($0)) }
         step.state = .running; show(step)
         let start = Date.now
         do {

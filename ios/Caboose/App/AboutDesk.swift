@@ -52,20 +52,21 @@ struct AboutDesk {
 
     // MARK: What a chat wants to keep
 
-    /// `text` holds the words of the new thing, or nil when nothing new is there.
-    struct Kept { let told: String, text: String? }
+    /// `text` holds the words of the new thing, or nil when nothing new is there. `offer` is what the person is asked instead.
+    struct Kept { let told: String, text: String?; var offer: MemoryOffer? }
     private static let asked = "Does the user ask in this message to remember, note or save something about them?"
     private static let sure = 0.8, compared = 60
 
-    /// A fact that the model of `id` wants to keep. `message` is what the person wrote last.
-    func learn(_ fact: String, topic: String, chat id: UUID, message: String) async -> Kept {
+    /// A fact that the model of `id` wants to keep. `message` is what the person wrote last. With `outside` the fact may be from others: then
+    /// only what the person said or asked for is kept at once.
+    func learn(_ fact: String, topic: String, chat id: UUID, message: String, outside: Outside? = nil) async -> Kept {
         if off { return Kept(told: AboutMe.off, text: nil) }
         if chat(id)?.person ?? 0 != 0 { return Kept(told: AboutMe.secret, text: nil) }
         func same() -> Memory? { all.first { !$0.never && AboutMe.flat($0.text) == AboutMe.flat(fact) } }
         if let m = same() { return Kept(told: AboutMe.already + m.text, text: nil) }
         let every = all.map(\.thing).filter(\.never), turned = Array((every.filter { $0.chat == id } + every.filter { $0.chat != id }).prefix(Self.compared)), forgot = chat(id)?.forgot == true
         let guarded = !turned.isEmpty || forgot, exact = turned.first { AboutMe.flat($0.text) == AboutMe.flat(fact) }
-        let said = await judge(fact, message, turned, guarded)
+        let said = await judge(fact, message, turned, guarded, outside), own = if let outside { await theirs(fact, message, outside, said) } else { true }
         func close(_ m: AboutThing) -> Double? { said?.chance("same:\(m.id)") }
         let wants = if !guarded { false } else if let p = said?.chance("asked") { p >= Self.sure } else { await word(Self.asked, String(message.prefix(1_500))) == .yes }
         let likest = exact ?? turned.max { (close($0) ?? -1) < (close($1) ?? -1) }
@@ -74,6 +75,12 @@ struct AboutDesk {
         if let m = same() { return Kept(told: AboutMe.already + m.text, text: nil) }
         let verdict = AboutMe.verdict(how, asked: wants, forgot: forgot, none: turned.isEmpty, near: AboutMe.near(fact, chat: id, turned))
         if verdict == .refuse { return Kept(told: forgot && how != .yes ? AboutMe.forgot : AboutMe.refused, text: nil) }
+        if !own, let outside {
+            let entries = self.chat(id)?.entries ?? [], before = entries.filter { $0.kind == .memoryOffer }.compactMap { MemoryOffer($0.text) }.last { AboutMe.flat($0.text) == AboutMe.flat(fact) }
+            if before?.state == MemoryOffer.no { return Kept(told: AboutMe.refused, text: nil) }
+            let given = AboutMe.topic(topic), kind = given == AboutMe.pack ? "" : given
+            return Kept(told: AboutMe.offered(outside.from), text: nil, offer: before == nil ? MemoryOffer(text: fact, topic: kind.isEmpty ? said.map { Self.sorted($0) } ?? "" : kind, from: outside.from) : nil)
+        }
         // The words of the person stand in the place of what was turned down. Where no model names it, that stays where it is.
         let old = verdict == .back && (exact != nil || said != nil) ? likest.flatMap { row($0.id) } : nil, m = old ?? Memory(text: fact, learned: true)
         if old == nil { context.insert(m) }
@@ -84,12 +91,26 @@ struct AboutDesk {
         save()
         return Kept(told: AboutMe.kept + fact, text: fact)
     }
-    private func judge(_ fact: String, _ message: String, _ turned: [AboutThing], _ guarded: Bool) async -> Scored? {
+    /// Whether `fact` is from the person and not from what the chat has read.
+    func theirs(_ fact: String, _ message: String, _ outside: Outside) async -> Bool {
+        let said = tells ? await ask(Outside.questions(fact), outside.state(message), 5) : nil
+        if case .of = said { return await theirs(fact, message, outside, said) }
+        return await theirs(fact, message, outside, nil)
+    }
+    private func theirs(_ fact: String, _ message: String, _ outside: Outside, _ said: Scored?) async -> Bool {
+        if let known = Outside.theirs(said: said?.chance("said"), asked: said?.chance("asked")) { return known }
+        return switch await word(Outside.either(fact), outside.state(message).encoded) {
+        case .yes: true
+        case .no, .unsure: false
+        default: AboutMe.saidIn(fact, message + "\n" + outside.earlier)
+        }
+    }
+    private func judge(_ fact: String, _ message: String, _ turned: [AboutThing], _ guarded: Bool, _ outside: Outside?) async -> Scored? {
         guard tells else { return nil }
-        let q = [Question(name: "said", words: "Does the user themselves say this in their message, in whatever words or language: \"\(fact.prefix(300))\"?"), Self.place("topic", fact)]
-            + (guarded ? [Question(name: "asked", words: Self.asked)] : [])
+        let q = (outside == nil ? [Question(name: "said", words: "Does the user themselves say this in their message, in whatever words or language: \"\(fact.prefix(300))\"?")] + (guarded ? [Question(name: "asked", words: Self.asked)] : []) : Outside.questions(fact))
+            + [Self.place("topic", fact)]
             + turned.map { Question(name: "same:\($0.id)", words: "Do these two say the same about a person? One: \"\($0.text.prefix(300))\" The other: \"\(fact.prefix(300))\"") }
-        let said = await ask(q, .obj(("message", .string(String(message.prefix(1_500))))), 5)
+        let said = await ask(q, outside?.state(message) ?? .obj(("message", .string(String(message.prefix(1_500))))), 5)
         if case .of = said { return said }
         return nil
     }
@@ -103,6 +124,19 @@ struct AboutDesk {
     }
 
     // MARK: What the person does
+
+    /// The person wants to keep what they were asked about. Their word brings it back when it was turned down. False when nothing may be kept.
+    func keep(_ o: MemoryOffer, chat id: UUID?) -> Bool {
+        if off { return false }
+        let old = all.first { AboutMe.flat($0.text) == AboutMe.flat(o.text) }
+        if let old, !old.never { return true }
+        let m = old ?? Memory(text: o.text, learned: true), topic = AboutMe.topic(o.topic)
+        if old == nil { context.insert(m) }
+        m.text = o.text; m.learned = true; m.created = .now; m.origin = m.id; m.pinned = false; m.never = false; m.neverAt = nil; m.chat = id; m.found = false; m.counted = ""; m.fresh = false; m.said = false
+        m.topic = topic == AboutMe.pack ? "" : topic
+        save()
+        return true
+    }
 
     /// The person writes a thing on the page. It takes the same one off Not for me.
     @discardableResult func add(_ text: String) -> Bool {

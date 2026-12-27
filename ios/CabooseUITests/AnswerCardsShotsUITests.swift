@@ -49,6 +49,11 @@ final class AnswerCardsShotsUITests: ScreenTest {
     /// The booking, which is taller than the screen, and the cards with buttons.
     func testBookingsNormal() { pictures("normal", "UICTContentSizeCategoryL", ["booking", "booking-moved", "booking-cancelled", "reminder", "day"]) }
     func testBookingsLargest() { pictures("largest", "UICTContentSizeCategoryAccessibilityXXXL", ["booking", "booking-moved", "booking-cancelled", "reminder", "day"]) }
+    /// The question whether to keep a fact that is not from the person.
+    func testOffers() {
+        pictures("normal", "UICTContentSizeCategoryL", ["memory", "memory-long"])
+        pictures("largest", "UICTContentSizeCategoryAccessibilityXXXL", ["memory", "memory-long"])
+    }
     func testNormal() { pictures("normal", "UICTContentSizeCategoryL") }
     func testLargest() { pictures("largest", "UICTContentSizeCategoryAccessibilityXXXL") }
     func testTheSheet() {

@@ -114,6 +114,7 @@ struct BackupMake {
                 case .fault:
                     m.role = Turn.Role.assistant.rawValue; m.kind = "error"; m.mediaPath = BackupWords.ref(cut: e.cut, reason: e.reason, another: e.another, server: e.place ?? app.settings.of(.chat).id, place: e.place)
                 case .memory: m.kind = "memory"
+                case .memoryOffer: m.kind = "memory_offer"
                 case .research:
                     guard let r = e.research else { continue }
                     m.kind = "research"; m.content = r.halted.text; m.cost = nil

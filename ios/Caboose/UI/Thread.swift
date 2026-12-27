@@ -10,7 +10,7 @@ extension Step {
     /// claims neither and shows what was asked for.
     func about(_ names: [String: String]) -> String {
         if acted == nil, state == .done, StepWords.change(tool, arguments), let a = Arguments(arguments) { return IdWords.plain(Tools.named(tool)?.ask(a) ?? ToolWords.values(a.json), names, values: true) }
-        return [StepWords.say(tool, arguments, done: state == .done, names: names, acted: acted == true), tool == CodeRun.name ? Arguments(arguments)?.text("code") ?? "" : ""].filter { !$0.isEmpty }.joined(separator: "\n")
+        return [StepWords.say(tool, arguments, done: state == .done, names: names, acted: tool == "memory_save" ? !AboutMe.unkept(tool, result) : acted == true), tool == CodeRun.name ? Arguments(arguments)?.text("code") ?? "" : ""].filter { !$0.isEmpty }.joined(separator: "\n")
     }
     var color: Color { switch state { case .running, .waiting: Ink.amber; case .done: Ink.green; case .failed: Ink.red; case .skipped: Ink.faint } }
     var word: String {
@@ -342,6 +342,8 @@ struct EntryView: View {
         switch entry.kind {
         case .memory:
             RememberedNote(text: entry.text) { chat.undoMemory(entry) }
+        case .memoryOffer:
+            if let o = MemoryOffer(entry.text), o.state == MemoryOffer.open { MemoryOfferCard(offer: o) { chat.answerOffer(entry, keep: $0) } }
         case .fault:
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.red).firstLine(of: .label); Stencil(entry.service?.title ?? (entry.cut ? "Cut off" : "Did not run"), Ink.redText) }
@@ -718,6 +720,26 @@ struct RememberedNote: View {
         }
         .frame(minHeight: 44).padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).background(Ink.surface).overlay(alignment: .leading) { Rectangle().fill(Ink.red).frame(width: 4) }
         .clipShape(.rect(bottomTrailingRadius: 14, topTrailingRadius: 14))
+    }
+}
+
+/// A fact from a photo, a file, a mail or a page. It is kept only when the person says so.
+struct MemoryOfferCard: View {
+    let offer: MemoryOffer
+    let answer: (Bool) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Stencil(MemoryOffer.ask)
+                Text(offer.text).voice(.body).fixedSize(horizontal: false, vertical: true)
+                Text(MemoryOffer.line(offer.from)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine).accessibilityIdentifier("card-memory")
+            ActionPair { Button(MemoryOffer.not) { answer(false) }.buttonStyle(OutlineButton()).accessibilityLabel("\(MemoryOffer.not), \(offer.text)") } main: {
+                Button(MemoryOffer.yes) { answer(true) }.buttonStyle(OutlineButton()).accessibilityLabel("\(MemoryOffer.yes), \(offer.text)")
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
     }
 }
 

@@ -297,6 +297,7 @@ struct BackupRestore {
             e.place = place(m.mediaPath)
             return [e]
         case "memory": return [Entry(order: 0, role: .system, kind: .memory, text: m.content)]
+        case "memory_offer": return [Entry(order: 0, role: .system, kind: .memoryOffer, text: m.content)]
         case "ui": return [Entry(order: 0, role: .system, kind: .card, text: m.content)]
         case "bill":
             guard var b = Bill(m.content) else { return [] }

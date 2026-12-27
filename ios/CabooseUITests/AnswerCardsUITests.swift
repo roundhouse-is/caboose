@@ -24,6 +24,19 @@ final class AnswerCardsUITests: ScreenTest {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "10:30 to 13:00")).firstMatch.waitForExistence(timeout: patience), app.debugDescription)
     }
 
+    func testAFactOfAPhotoIsKeptOnlyWithATap() {
+        launch("memory")
+        XCTAssertTrue(app.descendants(matching: .any)["card-memory"].waitForExistence(timeout: patience))
+        named("Keep, Pays").tap()
+        let undo = named("Undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: patience), app.debugDescription)
+        XCTAssertFalse(app.descendants(matching: .any)["card-memory"].exists)
+        app.terminate(); launch("memory")
+        XCTAssertTrue(app.descendants(matching: .any)["card-memory"].waitForExistence(timeout: patience))
+        named("No, thanks, Pays").tap()
+        XCTAssertTrue(app.descendants(matching: .any)["card-memory"].waitForNonExistence(timeout: patience))
+    }
+
     /// It is the card of the trip page, with the time that a later mail gave.
     func testABookingShowsWhatAMailChanged() {
         launch("booking-moved")

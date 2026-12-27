@@ -126,7 +126,7 @@ nonisolated enum StepWords {
         let full = "\(name):\(kind(name, a))", key = table[full] == nil ? name : full
         for l in table[key] ?? [] {
             guard let t = fill(l, name, a, names) else { continue }
-            guard done, !acted, changes.contains(key) else { return verb(t, done) }
+            guard done, !acted, changes.contains(key) || key == "memory_save" else { return verb(t, done) }
             let asked = verb(t, false)
             return "Asked to " + asked.prefix(1).lowercased() + asked.dropFirst()
         }

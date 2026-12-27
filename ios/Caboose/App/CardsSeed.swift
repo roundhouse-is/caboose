@@ -102,6 +102,7 @@ extension Debug {
         case "several":
             var w = Step(id: "seed-weather", tool: WeatherTool.name, arguments: "{}", state: .done, result: "", seconds: 0.4); w.weather = seededWeather
             (said, steps) = ("Rain on Tuesday, and Nadia can take you.", [w, step("calendar_read", dayCard()), step("contacts_read", contacts([nadia]))])
+        case "memory", "memory-long": (said, steps) = ("The rent is 980 euros a month.", [])
         // Words of the test, for what an answer draws from them.
         case "answer": (said, steps) = (env["CABOOSE_SEED_ANSWER"] ?? "", [])
         default: return
@@ -110,7 +111,13 @@ extension Debug {
         ctx.insert(chat)
         let ask = Entry(order: 0, role: .user, text: "What about it?"), answer = Entry(order: 1, role: .assistant, text: said)
         answer.steps = steps
-        for e in [ask, answer] { ctx.insert(e); e.chat = chat }
+        var all = [ask, answer]
+        if mode.hasPrefix("memory") {
+            let o = mode == "memory" ? MemoryOffer(text: "Pays the rent to a new account at Kornmark Bank", topic: "home", from: Outside.photo)
+                : MemoryOffer(text: "Goes to the Kindergartenelternbeiratssitzung with the Hollingsworth-Featherstonehaugh family every second Tuesday", from: Outside.many)
+            all.append(Entry(order: 2, role: .system, kind: .memoryOffer, text: o.encode()))
+        }
+        for e in all { ctx.insert(e); e.chat = chat }
         try? ctx.save()
         router.open(router.model(chat))
     }
