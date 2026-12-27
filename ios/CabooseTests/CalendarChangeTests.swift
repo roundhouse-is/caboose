@@ -56,6 +56,7 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
             writes.append((r.httpMethod ?? "", match))
             if writes.count > good { return (503, "", nil) }
             if let match, kept[path] == nil || match != tag(path) { return (412, "", nil) }
+            if r.value(forHTTPHeaderField: "If-None-Match") == "*", kept[path] != nil { return (412, "", nil) }
             if r.httpMethod == "DELETE" { kept[path] = nil; return (204, "", nil) }
             kept[path] = body; tags[path, default: 0] += 1
             return (204, "", tells ? tag(path) : nil)
@@ -297,6 +298,18 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         n.begin += 3600; n.end += 3600
         #expect(CalendarChange.change(e, was, n, all: true) == ["place", "time"])
         #expect(e.startDate == ms("2027-01-04T20:00") && e.endDate == ms("2027-01-04T21:30"), "the first day of a series moves by its clock")
+    }
+
+    /// Red while an Undo without an ETag wrote over what stands on the server by now.
+    @Test func whatSomebodyWroteSinceIsNotWrittenOverWithoutATag() async throws {
+        let one = try ics("A place is one new line, and all else stays as it was"), since = one.replacingOccurrences(of: "teal", with: "red")
+        web.set(web.path, one)
+        var back = try await go(change(#"{"id":"\#(id("Dentist", "2027-01-07"))","location":"Town hall"}"#))
+        back[0].etag = ""
+        for how in [EventBack.How.out, .changed] {
+            back[0].how = how; web.set(web.path, since)
+            #expect(await CalendarChange.undo(back, reach) == 0 && now == since, "\(how)")
+        }
     }
 
     /// Red while a server that gives no ETag after a write made an Undo that could only fail.

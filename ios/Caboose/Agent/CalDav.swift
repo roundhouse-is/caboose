@@ -297,7 +297,7 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         return all.first { Ical.uidOf($0.ics) == uid } ?? all.first
     }
 
-    func put(calendar: RemoteCalendar, uid: String, ics: String, user: String, password: String, href: String? = nil, etag: String? = nil, hosts: LoginHosts = LoginHosts()) async throws -> CalDavWritten {
+    func put(calendar: RemoteCalendar, uid: String, ics: String, user: String, password: String, href: String? = nil, etag: String? = nil, hosts: LoginHosts = LoginHosts(), fresh: Bool = false) async throws -> CalDavWritten {
         let target: URL
         if let href, let u = URL(string: href) { target = u }
         else {
@@ -306,7 +306,7 @@ nonisolated final class CalDavClient: @unchecked Sendable {
             target = u
         }
         var headers: [String: String] = [:]
-        if let etag { headers["If-Match"] = etag } else if href == nil { headers["If-None-Match"] = "*" }
+        if let etag { headers["If-Match"] = etag } else if fresh || href == nil { headers["If-None-Match"] = "*" }
         // An event that was read has lost the ends of its lines in the XML around it.
         let body = ics.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
         let r = try await follow(target, method: "PUT", user: user, password: password, hosts: hosts, body: body, contentType: "text/calendar; charset=utf-8", headers: headers)

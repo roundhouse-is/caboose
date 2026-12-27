@@ -415,10 +415,10 @@ nonisolated enum CalendarLabels {
         }
     }
     /// The ETag after the write. A server that does not say it is asked, or Undo could write over what somebody changed meanwhile.
-    private func put(_ c: RemoteCalendar, _ b: EventBack, _ ics: String, _ tag: String?, _ box: Mailbox, _ cred: (String, String), _ began: Int, alone: Bool = false) async throws -> String {
+    private func put(_ c: RemoteCalendar, _ b: EventBack, _ ics: String, _ tag: String?, _ box: Mailbox, _ cred: (String, String), _ began: Int, alone: Bool = false, fresh: Bool = false) async throws -> String {
         let hosts = Self.hosts(box)
         return try await asked(box.id, began, c.href, alone: alone) {
-            let done = try await client.put(calendar: c, uid: b.uid, ics: ics, user: cred.0, password: cred.1, href: b.href, etag: tag, hosts: hosts)
+            let done = try await client.put(calendar: c, uid: b.uid, ics: ics, user: cred.0, password: cred.1, href: b.href, etag: tag, hosts: hosts, fresh: fresh)
             if !done.etag.isEmpty { return done.etag }
             return (try? await client.find(calendar: c, uid: b.uid, user: cred.0, password: cred.1, hosts: hosts))?.etag ?? ""
         }
@@ -426,6 +426,8 @@ nonisolated enum CalendarLabels {
     /// Puts the text back that was there, and gives its ETag. Nil when somebody changed the event since.
     func putBack(_ b: EventBack, tag: String) async -> String? {
         guard let c = entries.first(where: { $0.accountId == b.account && $0.calendar.id == b.calendar })?.calendar, let box = mail[b.account], let cred = credential(box) else { return nil }
-        return try? await put(c, b, b.ics, b.how == .out || tag.isEmpty ? nil : tag, box, cred, mail.signedIn(box.id))
+        // Without the tag of the write nothing says whether somebody changed the event since, and what stands there is not written over.
+        if b.how != .out && tag.isEmpty { return nil }
+        return try? await put(c, b, b.ics, b.how == .out ? nil : tag, box, cred, mail.signedIn(box.id), fresh: b.how == .out)
     }
 }
