@@ -6,17 +6,21 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.provider.CalendarContract
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -25,16 +29,21 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.actions.ActionBoard
 import app.caboose.agent.MemoryOffer
 import app.caboose.agent.ToolStep
+import app.caboose.calendar.AskedTime
+import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.Written
 import app.caboose.cards.FactCard
 import app.caboose.cards.FactCards
 import app.caboose.cards.FactRow
 import app.caboose.cards.FactValue
 import app.caboose.data.AppDb
+import app.caboose.data.Backup
 import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.Prefs
@@ -51,15 +60,15 @@ import app.caboose.surfaces.Place
 import app.caboose.weather.WeatherBuild
 import app.caboose.weather.WeatherTool
 import app.caboose.weather.WeatherWords
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** The cards under an answer: what their taps do, and pictures of each with `-e shots 1`. Invented data. */
 class AnswerCardsUiTest {
@@ -241,6 +250,36 @@ class AnswerCardsUiTest {
             if (page.onAllNodesWithContentDescription("To the newest message").fetchSemanticsNodes().isNotEmpty()) { page.onNodeWithContentDescription("To the newest message").performClick(); page.waitForIdle(); shot("android-$name-end-dark-$size") }
         }
     }
+    /** What Undo left alone, and what the look at the calendar could not see. */
+    private fun notePictures(scale: Float, size: String) {
+        if (!shots) return
+        fontScale(scale); theme = "light"
+        fun event(title: String) = Written(id = 1, title = title, begin = ms(day, 9))
+        val all = listOf(event("Ferry to Tarn Island"), event("Lunch at Café Müller"), event("Museum")); val said = CalendarAdd.undone(all, all.take(2))
+        answer("Put the three in my calendar", "I added the ferry, the lunch and the museum.")
+        runBlocking { AppDb.get(app).dao().insert(Message(conversationId = CHAT, role = "system", kind = CalendarAdd.OUT, content = said, createdAt = now - 30_000)) }
+        open(said); page.onNodeWithText(said).performScrollTo()
+        for (t in listOf("light", "dark")) { page.runOnIdle { theme = t }; shot("android-undone-$t-$size") }
+        val free = "Yes, you are free from 3 to 4 pm.\n\n" + AskedTime.unseen("15:00 to 16:00 is free. Nothing comes after it that day.", listOf(AskedTime.PHONE))
+        theme = "light"; answer("Am I free on Tuesday from 3 to 4 pm?", free)
+        page.runOnIdle { vmChat.open(CHAT) }; waits("Am I free on Tuesday from 3 to 4 pm?")
+        for (t in listOf("light", "dark")) { page.runOnIdle { theme = t }; shot("android-free-$t-$size") }
+    }
+    /** The page before a restore, with what it says of Always. */
+    private fun restorePictures(scale: Float, size: String) {
+        if (!shots) return
+        fontScale(scale); theme = "light"; answer("Hello", "Hello.")
+        Prefs.get(app).update { it.copy(backupEncrypt = false) }
+        val file = File(ctx.cacheDir, "shots.cbk"); runBlocking { Backup.build(ctx, null, file) }
+        page.setContent { CabooseTheme(theme) { Box(Modifier.fillMaxSize().background(C.bg).verticalScroll(rememberScrollState()).padding(16.dp)) { RestorePanel(file, "Done", "Cancel", {}, {}) } } }
+        waits("Restore"); page.onNodeWithText("What you always allowed there", substring = true).performScrollTo()
+        for (t in listOf("light", "dark")) { page.runOnIdle { theme = t }; shot("android-restore-$t-$size") }
+        file.delete()
+    }
+    @Test fun restoreShotsNormal() = restorePictures(1f, "normal")
+    @Test fun restoreShotsLargest() = restorePictures(2f, "largest")
+    @Test fun noteShotsNormal() = notePictures(1f, "normal")
+    @Test fun noteShotsLargest() = notePictures(2f, "largest")
     @Test fun offerShotsNormal() = offerPictures(1f, "normal")
     @Test fun offerShotsLargest() = offerPictures(2f, "largest")
 
