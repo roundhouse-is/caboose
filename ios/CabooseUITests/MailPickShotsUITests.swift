@@ -89,8 +89,9 @@ final class MailPickShotsUITests: ScreenTest {
     }
     /// A mail that became an order of Your shopping is there already, and its row says so.
     private func ordered() {
-        // Your shopping looks for orders itself when it opens, so nobody has to add this one.
-        seen("Nimbus mini PC N5")
+        // The person lets Your shopping look for orders, so nobody has to add this one.
+        tap("Find them")
+        seen("Nimbus mini PC N5"); tap("Keep 1 order"); seen("1 order kept"); tap("Done"); seen("Nimbus mini PC N5")
         tapFirst(app.buttons["Add"].firstMatch, until: app.staticTexts["Mail"].firstMatch); tap("Mail"); seen("Harbour Ferries")
         let mark = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'In an order'")).firstMatch
         for _ in 0..<8 where !(mark.exists && mark.isHittable) { app.swipeUp(velocity: .slow) }
