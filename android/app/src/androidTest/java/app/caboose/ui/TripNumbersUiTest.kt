@@ -48,7 +48,7 @@ class TripNumbersUiTest {
         ctx.getSharedPreferences("folder_watch", android.content.Context.MODE_PRIVATE).edit().putBoolean("asked", true).commit()
         Prefs.get(ctx).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse", key = "k")), onboarded = true) }
         app.caboose.agent.Catalog.put(ModelServer.FIRST, app.caboose.agent.SavedList(listOf(RhModel("auto", "text", "auto", alias = true, tools = true)), state = app.caboose.agent.ListState.Full), keep = false)
-        val now = System.currentTimeMillis(); val sent = first.minusDays(21).atTime(9, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val now = System.currentTimeMillis(); sent = first.minusDays(21).atTime(9, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
         val back = first.plusDays(3)
         val stated = TripData(listOf(TripStated("Kornmark", source = TripStated.LINE)), seen = listOf("Kornmark"))
         id = folders.insert(Folder(name = "Kornmark trip", given = "Winter trip to Kornmark", state = Folder.KEPT, kind = Folder.TRIP, trip = stated.text, createdAt = now - 86_400_000L, checkedAt = now, seenAt = now, said = Folder.NONE))
@@ -57,9 +57,6 @@ class TripNumbersUiTest {
         val rail = mail(1, "tickets@railco.example", "Railco", "Train IC 2417 Velmora Central to Kornmark, booking 2308 4471 90. Train RE 3310 back, booking 2308 5512 07.")
         val car = mail(2, "bookings@kestrel-cars.example", "", "Kestrel Cars booking 1210 5583. Driver ID 1404 2271. Branch 0555 3190 77.")
         val stay = mail(3, "stay@pension-lind.example", "Pension Lind", "Pension Lind booking 8063 1142. Phone 0555 7781 20.")
-        fun plan(src: Long, start: String, leg: Leg) = FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = src, kind = Leg.KIND, words = "", value = start, quote = start, at = sent, plan = leg.text)
-        fun number(src: Long, label: String, words: String, value: String, f: NumberFor = NumberFor(), doubt: String = "") =
-            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = src, kind = "number", label = label, words = words, value = value, quote = value, at = sent, doubt = doubt, plan = f.text)
         folders.insertEntries(listOf(
             plan(rail, "${first}T07:12", Leg(Leg.TRAIN, "IC 2417", booking = "2308 4471 90", from = Spot("Velmora Central", gate = "4"), to = Spot("Kornmark"), end = "${first}T10:40", people = listOf(Rider("Ada Brenn", "27/64"), Rider("Tomas Brenn", "27/65")))),
             plan(car, "${first}T12:30", Leg(Leg.CAR, name = "Kestrel Cars", booking = "1210 5583", from = Spot("Kornmark Harbour", address = "4 Harbour Road, Kornmark", phone = "0555 3190 77"), end = "${back}T10:00")),
@@ -75,6 +72,35 @@ class TripNumbersUiTest {
             FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = car, kind = "person", words = "Car rental company Kestrel Cars", value = "Kestrel Cars", quote = "Kestrel Cars", at = sent),
             number(stay, "booking", "Booking number", "8063 1142"),
             number(stay, "phone", "Phone of the house", "0555 7781 20"),
+        ))
+    }
+
+    private var sent = 0L
+    private fun plan(src: Long, start: String, leg: Leg, at: Long = sent) = FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = src, kind = Leg.KIND, words = "", value = start, quote = start, at = at, plan = leg.text)
+    private fun number(src: Long, label: String, words: String, value: String, f: NumberFor = NumberFor(), doubt: String = "") =
+        FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = src, kind = "number", label = label, words = words, value = value, quote = value, at = sent, doubt = doubt, plan = f.text)
+
+    /** At the station: the train goes today, the rental of two mails ended yesterday, and an insurer has no booking here. */
+    private fun seedAfter() = runBlocking {
+        seed(today); folders.clear()
+        val now = System.currentTimeMillis()
+        id = folders.insert(Folder(name = "Selvhaven trip", given = "Days in Selvhaven", state = Folder.KEPT, kind = Folder.TRIP, trip = TripData(listOf(TripStated("Selvhaven", source = TripStated.LINE)), seen = listOf("Selvhaven")).text, createdAt = now - 86_400_000L, checkedAt = now, seenAt = now, said = Folder.NONE))
+        suspend fun mail(uid: Long, sender: String, name: String, at: Long) = folders.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = uid, messageId = "<seed-$uid@selvhaven.example>", sender = sender, senderName = name, subject = "Your booking $uid", at = at, text = "Selvhaven", fits = "yes", place = FolderMail.IN, readAt = at))
+        val rail = mail(1, "tickets@railco.example", "Railco", sent); val car = mail(2, "bookings@kestrel-cars.example", "Kestrel Cars", sent)
+        val paper = mail(3, "service@kestrel-cars.example", "Rental team", sent + 1); val help = mail(4, "service@kestrel-cars.example", "Rental team", sent + 2); val cover = mail(5, "claims@velmora-mutual.example", "Velmora Mutual", sent)
+        val out = today.minusDays(4); val back = today.minusDays(1)
+        folders.insertEntries(listOf(
+            plan(car, "${out}T09:30", Leg(Leg.CAR, name = "Kestrel Cars", from = Spot("Selvhaven"), end = "${back}T18:00")),
+            plan(paper, "$out", Leg(Leg.CAR, booking = "KC-88214", from = Spot("Selvhaven")), sent + 1),
+            plan(rail, "${today}T15:20", Leg(Leg.TRAIN, "RE 4417", booking = "4410 7712 38", from = Spot("Selvhaven"), to = Spot("Velmora"), end = "${today}T18:05", people = listOf(Rider("Ada Brenn", "12/41")))),
+            number(paper, "booking", "Booking number", "KC-88214"),
+            number(help, "phone", "Emergency phone", "0555 4410 33"),
+            number(paper, "other", "Contract number", "RA 771 2045"),
+            number(rail, "booking", "Order number", "4410 7712 38"),
+            number(rail, "order", "Order", "27-64 J."),
+            number(rail, "order", "Order number", "2 BC25 5"),
+            number(rail, "order", "Fare", "Super Saver"),
+            number(cover, "other", "Policy number", "VM 3381 07"),
         ))
     }
 
@@ -130,6 +156,27 @@ class TripNumbersUiTest {
         check(has("0555 3190 77")) { "the branch on the pick up day" }
     }
 
+    private fun after(theme: String, scale: Float, tag: String) {
+        seedAfter()
+        show(theme, scale)
+        page.waitUntil(10_000) { has("1 booking that is over") }
+        top("Train RE 4417 to Velmora")
+        shot("numbers-after-$tag")
+        check(!has("27-64 J.") && !has("2 BC25 5")) { "an age range and a card are no order" }
+        fun y(s: String) = page.onAllNodes(hasText(s, substring = true)).let { it[it.fetchSemanticsNodes().size - 1] }.fetchSemanticsNode().positionInRoot.y
+        check(y("1 booking that is over") < y(TripNumbers.LOOSE)) { "what joins no booking comes last" }
+        page.onAllNodesWithText("1 booking that is over", substring = true)[0].performScrollTo().performClick()
+        page.waitUntil(5_000) { has("KC-88214, copies") }
+        top("Rental car, Kestrel Cars")
+        shot("numbers-after-open-$tag")
+        scrollTo("VM 3381 07")
+        shot("numbers-after-end-$tag")
+    }
+
+    @Test fun afterLightNormal() = after("light", 1f, "light-normal")
+    @Test fun afterDarkNormal() = after("dark", 1f, "dark-normal")
+    @Test fun afterLightLargest() = after("light", 2f, "light-largest")
+    @Test fun afterDarkLargest() = after("dark", 2f, "dark-largest")
     @Test fun beforeLightNormal() = before("light", 1f, "light-normal")
     @Test fun beforeDarkLargest() = before("dark", 2f, "dark-largest")
     @Test fun dayLightNormal() = day("light", 1f, "light-normal")

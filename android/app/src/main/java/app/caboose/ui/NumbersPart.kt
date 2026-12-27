@@ -58,10 +58,10 @@ internal fun CopyChip(text: String, key: Any, chips: ChipState, modifier: Modifi
 
 /**
  * The numbers of a folder: on a trip a group per booking, the ones needed now first and the rest behind More, then what is over behind one
- * row; elsewhere one group with no heading. A tap copies a chip or calls a phone; a hold opens the sheet of the chip with the folder's rows.
+ * row, then what joins no booking; elsewhere one group with no heading. A tap copies a chip or calls a phone; a hold opens the sheet of the chip with the folder's rows.
  */
 @Composable
-internal fun NumbersPart(title: String, groups: List<NumberGroup>, over: List<NumberGroup>, chips: ChipState, acts: NumberActs, onHold: (NumberLine, NumberGroup) -> Unit) {
+internal fun NumbersPart(title: String, groups: List<NumberGroup>, over: List<NumberGroup>, loose: NumberGroup?, chips: ChipState, acts: NumberActs, onHold: (NumberLine, NumberGroup) -> Unit) {
     Part(title) {
         groups.forEachIndexed { i, g -> if (i > 0) Rule(thick = true, color = C.line); NumberGroupRows(g, chips, acts, onHold) }
         if (over.isNotEmpty()) {
@@ -70,6 +70,8 @@ internal fun NumbersPart(title: String, groups: List<NumberGroup>, over: List<Nu
             FoldRow(if (open) "Fewer" else if (over.size == 1) "1 booking that is over" else "${over.size} bookings that are over", "", open) { open = !open }
             if (open) over.forEach { g -> Rule(thick = true, color = C.line); NumberGroupRows(g, chips, acts, onHold) }
         }
+        // Last of all: beside a booking it would read as the numbers of that one.
+        if (loose != null) { if (groups.isNotEmpty() || over.isNotEmpty()) Rule(thick = true, color = C.line); NumberGroupRows(loose, chips, acts, onHold) }
     }
 }
 

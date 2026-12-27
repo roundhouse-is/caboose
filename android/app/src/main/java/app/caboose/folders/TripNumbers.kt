@@ -11,6 +11,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
@@ -50,7 +51,7 @@ class NumberGroup(val stop: Stop?, val title: String, val line: String, val show
 /**
  * The Numbers part of a trip: a group per booking, in the order of the journey, with the numbers that matter on [today] first. Which numbers
  * show is a fixed table on the kind of the number, the kind of the booking and the day; only a number of the kind other has the decision
- * model's word, [NumberFor.day]. A booking whose last day is past is [over]. What joins no booking is [loose].
+ * model's word, [NumberFor.day]. A booking whose last day is past is [over]. What joins no booking is [loose] and stands after both.
  */
 class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, val loose: NumberGroup?) {
     companion object {
@@ -65,7 +66,7 @@ class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, va
         /** Rows that a group shows before More. */
         const val MOST = 3
 
-        private const val SEATS = 0; private const val BOOKING = 1; private const val OTHER = 2; private const val PHONE = 3
+        private const val SEATS = 0; private const val BOOKING = 1; private const val OTHER = 2; private const val PHONE = 3; private const val DOUBT = 4
         private val dayMonth = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
         private val dayOnly = DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH)
         private val monthDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
@@ -97,14 +98,23 @@ class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, va
         fun of(state: FolderState, trip: FolderTrip, today: LocalDate): TripNumbers {
             val stops = trip.stops.sortedWith(compareBy({ it.day }, { it.time }, { it.entry.id }))
             val by = HashMap<Stop, MutableList<NumberLine>>(); val loose = ArrayList<NumberLine>()
+            val homes = Homes(state, stops, today)
             for (e in state.numbers.filter(::drawn)) {
                 if (e.kind == "person" && company(state, e, stops)) continue
-                val s = stop(state, e, stops)
+                val s = homes.of(e)
                 if (s == null) loose += line(e, null) else by.getOrPut(s) { ArrayList() } += line(e, s)
             }
             val groups = stops.map { s -> s to group(state, s, booked(s, by[s].orEmpty()), today) }
             return TripNumbers(groups.filter { !gone(it.first, today) }.map { it.second }, groups.filter { gone(it.first, today) }.map { it.second },
-                loose.takeIf { it.isNotEmpty() }?.let { l -> NumberGroup(null, LOOSE, l.map { source(state, it.entry) }.distinct().singleOrNull().orEmpty(), l, emptyList()) })
+                loose.takeIf { it.isNotEmpty() }?.let { l -> loose(state, l) })
+        }
+
+        /** What joins no booking, with whom it is from: once over all, or in the small line of each. */
+        private fun loose(state: FolderState, rows: List<NumberLine>): NumberGroup {
+            val one = rows.map { source(state, it.entry) }.distinct().singleOrNull()
+            val l = if (one != null) rows else rows.map { NumberLine(it.label, it.value, it.look, it.entry, it.kind, source(state, it.entry)) }
+            val (rest, shown) = l.partition { it.kind == DOUBT && it.look != NumberLook.CHECK }
+            return NumberGroup(null, LOOSE, one.orEmpty(), shown, rest)
         }
 
         /** The numbers of another folder as one group with no heading: the first [MOST] shown, and what is doubtful. */
@@ -114,18 +124,53 @@ class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, va
             return NumberGroup(null, "", "", rows.filter { it in shown }, rows.filter { it !in shown })
         }
 
-        /** An amount is money, never a number. */
-        private fun drawn(e: FolderEntry) = e.kind == "person" || e.kind == "number" && !Amounts.money(e.value)
+        /** An amount is money, never a number, and an order or booking number has to look like one. */
+        private fun drawn(e: FolderEntry) = e.kind == "person" || e.kind == "number" && !Amounts.money(e.value) && shape(e) != NumberShape.NO
+        /** What the value of an order or booking number looks like. The word of the person holds as it is. */
+        private fun shape(e: FolderEntry) = if (e.label != "order" && e.label != "booking" || e.mine || e.confirmed) NumberShape.YES else NumberShape.of(e.value, e.label == "booking")
 
         private fun gone(s: Stop, today: LocalDate) = s.leg.cancelled || maxOf(s.day, s.endDay ?: s.day) < today
 
-        /** The booking that [e] belongs to: the one whose booking number it is, else the only one of its mail, else the one its reading named. */
-        private fun stop(state: FolderState, e: FolderEntry, stops: List<Stop>): Stop? {
-            val v = Leg.plain(e.value)
-            stops.firstOrNull { s -> v.isNotEmpty() && s.leg.booking.split(", ").any { Leg.plain(it) == v } }?.let { return it }
-            val mine = stops.filter { e.source == FolderEntry.MAIL && e.sourceId in mails(state, it) }
-            if (mine.size == 1) return mine.single()
-            return joins(NumberFor.of(e).booking, mine.map { it.leg })?.let { mine[it] }
+        /** Which booking each number of the trip belongs to. Never a guess across companies: what several could have sent stays loose. */
+        private class Homes(private val state: FolderState, private val stops: List<Stop>, private val today: LocalDate) {
+            private val from = stops.associateWith { mails(state, it) }
+            private val threads: Map<Long, Long> by lazy { Conversations.of(state.mails).flatMap { t -> t.mails.map { it.id to t.id } }.toMap() }
+            /** A mail and its papers are one. */
+            private fun home(id: Long) = state.mails.firstOrNull { it.id == id }?.part?.takeIf { it != 0L } ?: id
+
+            /**
+             * The booking whose number [e] is, else the only one of its mail, else the one its reading named, else one of the company that
+             * sent it: of its mail or its conversation when that made some, and of several the nearest.
+             */
+            fun of(e: FolderEntry): Stop? {
+                val v = Leg.plain(e.value)
+                stops.firstOrNull { s -> v.isNotEmpty() && s.leg.booking.split(", ").any { Leg.plain(it) == v } }?.let { return it }
+                val m = if (e.source == FolderEntry.MAIL) state.mail(e) ?: return null else return null
+                val mine = stops.filter { m.id in from.getValue(it) }.ifEmpty { stops.filter { s -> from.getValue(s).any { home(it) == home(m.id) } } }
+                if (mine.size == 1) return mine.single()
+                val named = NumberFor.of(e).booking
+                joins(named, mine.map { it.leg })?.let { return mine[it] }
+                stops.firstOrNull { BookingTerms.sameBooking(it.leg.booking, named) }?.let { return it }
+                val near = if (mine.isNotEmpty()) company(e, m, mine) else company(e, m, stops.filter { s -> from.getValue(s).any { threads[it] == threads[m.id] } }).ifEmpty { company(e, m, stops) }
+                // It names a line or a number that is none of these, or nobody knows yet whether the mail says it at all.
+                if (near.size > 1 && (named.any(Char::isDigit) || mine.isNotEmpty() && !e.sure)) return null
+                // What a mail says beside several bookings is about all of them, so it stands with the next one.
+                val day = if (mine.isNotEmpty()) today else state.day(m.at)
+                return near.minWithOrNull(compareBy({ mine.isNotEmpty() && gone(it, today) }, { away(it, day) }))
+            }
+
+            /** Those of [l] that are with the company of [m]: by the words of the number, the sender, then the text. None when that gives two companies. */
+            private fun company(e: FolderEntry, m: FolderMail, l: List<Stop>): List<Stop> {
+                fun by(test: (String) -> Boolean) = l.filter { it.leg.name.isNotEmpty() && test(it.leg.name) }
+                by { Firm.named(e.words + " " + e.quote, it) }.ifEmpty { by { Firm.sent(m, it) } }.ifEmpty { null }?.let { return if (one(it)) it else emptyList() }
+                val sent = l.filter { s -> state.mails.any { it.id in from.getValue(s) && Firm.oneSender(it, m) } }
+                if (sent.isNotEmpty() && one(sent)) return sent
+                // A portal writes for many companies, and the text says for which. A train beside them has no name that could stand there.
+                if (sent.any { it.leg.name.isEmpty() }) return emptyList()
+                return by { Firm.named(m.text, it) }.takeIf(::one).orEmpty()
+            }
+            private fun one(l: List<Stop>) = l.all { a -> l.all { b -> a === b || a.leg.name.isEmpty() && b.leg.name.isEmpty() || Firm.alike(a.leg.name, b.leg.name) } }
+            private fun away(s: Stop, day: LocalDate): Long { val end = maxOf(s.day, s.endDay ?: s.day); return if (day < s.day) ChronoUnit.DAYS.between(day, s.day) else if (day > end) ChronoUnit.DAYS.between(end, day) else 0 }
         }
         private fun mails(state: FolderState, s: Stop) = state.chain(s.entry).filter { it.source == FolderEntry.MAIL }.map { it.sourceId }.toSet()
 
@@ -138,6 +183,8 @@ class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, va
             val look = if (!e.sure) NumberLook.CHECK else if (e.kind == "person") NumberLook.SEE else if (e.label == "phone") NumberLook.CALL else NumberLook.COPY
             if (e.kind == "person") return NumberLine(words(e).ifEmpty { "Contact" }, e.value, look, e, OTHER)
             if (e.label == "phone") return NumberLine(s?.let { place(it, e.value) } ?: words(e).ifEmpty { "Phone" }, e.value, look, e, PHONE)
+            // Two readings that agree on a booking number make it one, whatever it looks like.
+            if (shape(e) == NumberShape.DOUBT && s?.leg?.booking?.split(", ")?.any { Leg.plain(it) == Leg.plain(e.value) } != true) return NumberLine(words(e).takeIf { it.isNotEmpty() && it !in kinds.values } ?: "Detail", e.value, look, e, DOUBT)
             val kind = if (e.label == "booking") BOOKING else OTHER
             return NumberLine(if (e.label == "other" || e.label.isEmpty()) words(e).ifEmpty { "Number" } else kinds[e.label] ?: words(e).ifEmpty { "Number" }, e.value, look, e, kind)
         }
@@ -160,7 +207,7 @@ class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, va
         /** [rows], with a row for the booking number and the phone of the place that only the booking holds, and the seats of its riders. */
         private fun booked(s: Stop, rows: List<NumberLine>): List<NumberLine> {
             val have = rows.map { Leg.plain(it.value) }.toSet()
-            val own = s.leg.booking.split(", ").filter { it.isNotBlank() && Leg.plain(it) !in have }.map { NumberLine("Booking", it, NumberLook.COPY, s.entry, BOOKING) }
+            val own = s.leg.booking.split(", ").filter { it.isNotBlank() && Leg.plain(it) !in have && NumberShape.of(it) != NumberShape.NO }.map { NumberLine("Booking", it, NumberLook.COPY, s.entry, BOOKING) }
             val phone = s.leg.from.phone.takeIf { it.isNotBlank() && Leg.plain(it) !in have }?.let { p -> place(s, p)?.let { NumberLine(it, p, NumberLook.CALL, s.entry, PHONE) } }
             return listOfNotNull(seats(s)) + own + rows + listOfNotNull(phone)
         }
@@ -188,10 +235,10 @@ class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, va
             val phoneDay = start && (l.moves || l.type == Leg.STAY || l.type == Leg.CAR) || l.type == Leg.CAR && today == s.endDay
             val firstPhone = rows.firstOrNull { it.kind == PHONE && it.look == NumberLook.CALL }
             fun now(r: NumberLine) = r.look == NumberLook.CHECK || r.kind == BOOKING || start && (r.kind == SEATS || r.kind == OTHER && NumberFor.of(r.entry).day == true) || phoneDay && r === firstPhone
-            val order = listOf(SEATS, BOOKING, OTHER, PHONE)
+            val order = listOf(SEATS, BOOKING, OTHER, PHONE, DOUBT)
             val want = rows.filter(::now).sortedBy { order.indexOf(it.kind) }
             val shown = want.filter { it.look == NumberLook.CHECK }.let { c -> c + want.filter { it !in c }.take((MOST - c.size).coerceAtLeast(0)) }
-            val rest = rows.filter { it !in shown }.sortedBy { listOf(BOOKING, OTHER, SEATS, PHONE).indexOf(it.kind) }
+            val rest = rows.filter { it !in shown }.sortedBy { listOf(BOOKING, OTHER, SEATS, PHONE, DOUBT).indexOf(it.kind) }
             return NumberGroup(s, title(s), line(state, s, today), shown.sortedBy { order.indexOf(it.kind) }, rest)
         }
 

@@ -1284,9 +1284,8 @@ private fun FolderNumbers(state: FolderState, trip: FolderTrip?, today: java.tim
     val hold = { r: NumberLine, g: NumberGroup -> onHold(r.kind(g), acts.rows(r)) }
     if (trip != null) {
         val numbers = remember(state, trip, today) { TripNumbers.of(state, trip, today) }
-        val all = numbers.groups + listOfNotNull(numbers.loose)
-        if (all.isNotEmpty() || numbers.over.isNotEmpty()) NumbersPart(TripNumbers.PART, all, numbers.over, chips, acts, hold)
-    } else if (more.isNotEmpty()) NumbersPart("Numbers and people", listOf(TripNumbers.plain(state, more)), emptyList(), chips, acts, hold)
+        if (numbers.groups.isNotEmpty() || numbers.over.isNotEmpty() || numbers.loose != null) NumbersPart(TripNumbers.PART, numbers.groups, numbers.over, numbers.loose, chips, acts, hold)
+    } else if (more.isNotEmpty()) NumbersPart("Numbers and people", listOf(TripNumbers.plain(state, more)), emptyList(), null, chips, acts, hold)
 }
 
 @Composable

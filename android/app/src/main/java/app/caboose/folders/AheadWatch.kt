@@ -251,7 +251,8 @@ object AheadWatch {
         }
         val was = FolderDesk.work(ctx).choose(id, ask.entry.id, c); if (was.isEmpty()) return
         // The person set it, so the evening does not ring once more for the new time.
-        val keys = about(items(ctx, now)).map { it.key }
+        // Parts that agree now can be one booking, so any of the card's entries finds it.
+        val keys = items(ctx, now).filter { x -> x.card.folderId == id && x.card.sources.any { it in o.card.sources } }.map { it.key }
         turn.withLock { memory(ctx).let { m -> keep(ctx, m.copy(named = m.named + keys), now) } }
         // A locked phone shows this too, so it names nothing.
         did(ctx, if (ask.typed || c.part.isEmpty() && o.card.places.size < 2) "Set to ${c.label}" else "Your answer is kept", id, act(ctx, ACTION_ASK_AGAIN, DID) { putExtra(FOLDER, id); putExtra(WAS, Json.encodeToString(entries, was)) })

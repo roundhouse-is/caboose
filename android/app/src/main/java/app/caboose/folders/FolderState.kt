@@ -16,7 +16,7 @@ data class NextStep(val yours: Boolean, val words: String, /** The last day, or 
 class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault(),
     /** The day it is, for what stands now: an absence whose day has passed is over. */
     private val today: LocalDate = Instant.now().atZone(zone).toLocalDate()) {
-    private val told = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.filterNot(::quiet).map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }.let { RentalEnd.of(it, mails, zone) }
+    private val told = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.filterNot(::quiet).map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }.let { RentalEnd.of(RentalSame.of(it, mails), mails, zone) }
     private val entries = told.entries
     /** What may be the return of a rental or the start of another car, for the page to ask, see [RentalEnd]. */
     val rentalAsks: List<RentalEnd.Ask> get() = told.asks

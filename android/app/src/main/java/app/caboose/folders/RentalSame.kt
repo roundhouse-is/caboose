@@ -1,0 +1,80 @@
+package app.caboose.folders
+
+import java.time.LocalDate
+
+/**
+ * One rental that several mails tell in parts: the confirmation has the company and the days, the contract or the invoice the number. A
+ * reading gives each as a rental, and one without its company or its number has nothing in common with the other, see [Leg.rank]. Worked out
+ * each time from the entries, like [RentalEnd], so folders that hold both are put right without a new reading. The cases are in
+ * `trip-numbers.json`.
+ */
+object RentalSame {
+    private class Car(val e: FolderEntry, val leg: Leg, val mail: FolderMail?) {
+        val day: LocalDate = FolderCheck.date(e.value)!!
+        val last: LocalDate? = FolderCheck.date(leg.end)?.takeIf { it > day }
+        val numbers = leg.booking.split(", ").filter { Leg.plain(it).isNotEmpty() }
+    }
+
+    /** [all] with the parts of each rental behind the newest of them, and without a town that stands in the place of a company. */
+    fun of(all: List<FolderEntry>, mails: List<FolderMail>): List<FolderEntry> {
+        if (all.none { it.kind == Leg.KIND && Leg.of(it)?.type == Leg.CAR }) return all
+        val byId = mails.associateBy { it.id }
+        fun mail(e: FolderEntry) = if (e.source == FolderEntry.MAIL) byId[e.sourceId] else null
+        val towns = towns(all.filter { it.kind == Leg.KIND && !it.gone }.mapNotNull(Leg::of))
+        val now = LinkedHashMap(all.associate { it.id to it })
+        for (e in all) {
+            val l = Leg.of(e)?.takeIf { it.type == Leg.CAR && !e.mine && Leg.plain(it.name) in towns } ?: continue
+            if (mail(e)?.let { Firm.sent(it, l.name) } == true) continue
+            now[e.id] = e.copy(plan = l.copy(name = "", from = if (l.from.known) l.from else Spot(l.name)).text)
+        }
+        val cars = now.values.filter { it.kind == Leg.KIND && it.sure }.mapNotNull { e -> Leg.of(e)?.takeIf { it.type == Leg.CAR && !it.cancelled && it.part.isEmpty() && FolderCheck.date(e.value) != null }?.let { Car(e, it, mail(e)) } }
+        val heads = cars.filter { it.e.replacedBy == null }.sortedWith(compareBy({ it.e.at }, { it.e.id }))
+        val left = heads.toMutableList()
+        while (left.isNotEmpty()) {
+            val group = arrayListOf(left.removeAt(0))
+            while (true) { val more = left.filter { o -> group.any { !apart(it, o, cars) && told(it, o) } }.ifEmpty { break }; group += more; left -= more.toSet() }
+            // A part that fits two rentals says of neither that it is that one, so all of them stay.
+            if (group.size < 2 || group.indices.any { i -> (i + 1 until group.size).any { apart(group[i], group[it], cars) } }) continue
+            val head = group.filter { it.e.mine }.let { m -> if (m.size > 1) null else m.singleOrNull() ?: group.maxWith(compareBy({ it.e.at }, { it.e.id })) } ?: continue
+            val whole = group.filter { it.last != null }.maxWithOrNull(compareBy({ it.e.at }, { it.e.id }))
+            for (c in group) {
+                // One without the return has the start of the paper at most, and another start would take the return away, see [Leg.with].
+                val value = if (whole != null && c.last == null && !c.e.mine) whole.e.value else c.e.value
+                now[c.e.id] = now.getValue(c.e.id).copy(value = value, replacedBy = head.e.id.takeIf { c !== head })
+            }
+            val moved = group.filter { it !== head }.map { it.e.id }.toSet()
+            for (e in now.values.toList()) if (e.replacedBy in moved) now[e.id] = e.copy(replacedBy = head.e.id)
+        }
+        return now.values.toList()
+    }
+
+    /** The towns that the bookings name: those of their addresses, those of a journey, and the place of a rental that has a company beside it. */
+    private fun towns(legs: List<Leg>): Set<String> = legs.flatMap { l -> listOf(l.from, l.to).filter { s -> s.address.split(',').count { it.isNotBlank() } > 1 || l.moves || l.type == Leg.CAR && l.name.isNotEmpty() && Leg.plain(l.name) != Leg.plain(s.name) } }
+        .map { Leg.plain(TripFrame.town(it)) }.filter { it.isNotEmpty() }.toSet()
+
+    /** True when [a] and [b] cannot be one rental: other days, another company, another number, or two that one mail tells of. */
+    private fun apart(a: Car, b: Car, cars: List<Car>): Boolean {
+        val full = a.last != null && b.last != null
+        if (a.day != b.day && !(if (full) a.day < b.last && b.day < a.last else if (a.last != null) b.day > a.day && b.day < a.last else b.last != null && a.day > b.day && a.day < b.last)) return true
+        // A mail and its paper came at one time, so neither is the newer word: what they tell differently is asked, see [Ahead].
+        if (a.e.at == b.e.at) { if (FolderCheck.time(a.e.value)?.let { t -> FolderCheck.time(b.e.value)?.let { it != t } } == true || BookingTerms.twoPlaces(a.leg.from, b.leg.from)) return true }
+        else if (Leg.rank(a.e, b.e) > 0) return true
+        if (a.leg.name.isNotEmpty() && b.leg.name.isNotEmpty() && !Firm.alike(a.leg.name, b.leg.name)) return true
+        // One mail read twice: what the one has, the other lacks. Two cars of one mail are both told in full.
+        if (a.e.source == b.e.source && a.e.sourceId == b.e.sourceId) return a.day != b.day || a.leg.name.isEmpty() == b.leg.name.isEmpty() || a.numbers.isEmpty() == b.numbers.isEmpty()
+        return a.numbers.isNotEmpty() && b.numbers.isNotEmpty() && !BookingTerms.sameBooking(a.leg.booking, b.leg.booking) && !names(a, b, cars) && !names(b, a, cars)
+    }
+
+    /** True when the mail of [a] names the number of [b], which is no other rental of that mail: a contract for a booking. */
+    private fun names(a: Car, b: Car, cars: List<Car>): Boolean = a.mail != null && b.numbers.any { n -> FolderFit.has(a.mail, n) } &&
+        cars.none { it.e.source == a.e.source && it.e.sourceId == a.e.sourceId && BookingTerms.sameBooking(it.leg.booking, b.leg.booking) }
+
+    /** True when something says that [a] and [b], which can be one rental, are with one company. */
+    private fun told(a: Car, b: Car): Boolean {
+        if (a.e.source == b.e.source && a.e.sourceId == b.e.sourceId || a.leg.name.isNotEmpty() && b.leg.name.isNotEmpty() || BookingTerms.sameBooking(a.leg.booking, b.leg.booking)) return true
+        val x = a.mail; val y = b.mail
+        if (x != null && y != null && Firm.oneSender(x, y)) return true
+        fun by(m: FolderMail?, name: String) = m != null && name.isNotEmpty() && (Firm.sent(m, name) || Firm.named(m.text, name))
+        return by(x, b.leg.name) || by(y, a.leg.name)
+    }
+}

@@ -16,7 +16,7 @@ class TripNumbersTest {
     private fun ms(day: String) = LocalDate.parse(day).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
 
     private fun mails(o: JsonObject) = o.l("mails").map { m ->
-        FolderMail(id = m.s("id").toLong(), folderId = 1, account = "a", box = "INBOX", uid = m.s("id").toLong(), sender = m.s("sender"), senderName = m.s("name"), subject = "Booking", at = ms(m.s("at")), text = "", place = FolderMail.IN)
+        FolderMail(id = m.s("id").toLong(), folderId = 1, account = "a", box = "INBOX", uid = m.s("id").toLong(), sender = m.s("sender"), senderName = m.s("name"), subject = "Booking", at = ms(m.s("at")), text = m.s("text"), messageId = m.s("mid"), refs = m.s("refs"), place = FolderMail.IN)
     }
     private fun at(mails: List<FolderMail>, o: JsonObject) = mails.first { it.id == o.s("mail").toLong() }.at
     private fun numbers(o: JsonObject, mails: List<FolderMail>) = o.l("numbers").map { n ->
@@ -27,32 +27,48 @@ class TripNumbersTest {
     private fun rows(l: List<NumberLine>) = l.map { listOf(it.label, it.value, it.look.name.lowercase()) }
     private fun want(a: JsonArray?) = a.orEmpty().map { r -> r.jsonArray.map { it.jsonPrimitive.content } }
 
-    @Test fun eachDayShowsWhatTheCaseSays() {
-        val t = doc["trip"]!!.jsonObject; val mails = mails(t)
+    private fun check(c: JsonObject, settled: Boolean): List<String> {
+        val t = c["trip"]!!.jsonObject; val mails = mails(t); val wrong = ArrayList<String>()
         val plans = t.l("plans").map { p -> FolderEntry(id = p.s("id").toLong(), folderId = 1, kind = Leg.KIND, value = p.s("start"), quote = p.s("start"), sourceId = p.s("mail").toLong(), at = at(mails, p), plan = json.decodeFromJsonElement<Leg>(p["leg"]!!).text) }
-        val state = FolderState(mails, plans + numbers(t, mails), zone)
-        val trip = FolderTrip.of(state, zone)!!
-        for (d in doc.l("days")) {
+        val read = plans + numbers(t, mails)
+        val state = FolderState(mails, if (settled) FolderState.settle(read, mails, zone) else read, zone)
+        val trip = FolderTrip.of(state, zone, least = 1)!!
+        fun same(what: String, want: Any?, got: Any?) { if (want != got) wrong += "${c.s("id")} $what: want $want, got $got" }
+        for (d in c.l("days")) {
             val today = d.s("today"); val n = TripNumbers.of(state, trip, LocalDate.parse(today))
-            assertEquals("$today titles", d.l("groups").map { it.s("title") }, n.groups.map { it.title })
+            same("$today titles", d.l("groups").map { it.s("title") }, n.groups.map { it.title })
             d.l("groups").zip(n.groups).forEach { (w, g) ->
-                assertEquals("$today ${g.title} line", w.s("line"), g.line)
-                assertEquals("$today ${g.title} shown", want(w["shown"]?.jsonArray), rows(g.shown))
-                assertEquals("$today ${g.title} rest", want(w["rest"]?.jsonArray), rows(g.rest))
-                assertEquals("$today ${g.title} more", w.s("more"), g.more)
+                same("$today ${g.title} line", w.s("line"), g.line)
+                same("$today ${g.title} shown", want(w["shown"]?.jsonArray), rows(g.shown))
+                same("$today ${g.title} rest", want(w["rest"]?.jsonArray), rows(g.rest))
+                same("$today ${g.title} more", w.s("more"), g.more)
             }
-            assertEquals("$today over", d["over"]!!.jsonArray.map { it.jsonPrimitive.content }, n.over.map { it.title })
-            val loose = d["loose"]!!.jsonObject
-            assertEquals("$today loose", want(loose["rows"]?.jsonArray), rows(n.loose?.shown.orEmpty()))
-            assertEquals("$today loose title", TripNumbers.LOOSE, n.loose?.title)
-            assertEquals("$today loose line", loose.s("line"), n.loose?.line)
+            same("$today over", d["over"]!!.jsonArray.map { it.jsonPrimitive.content }, n.over.map { it.title })
+            d["overRows"]?.jsonArray?.let { same("$today over rows", want(it), rows(n.over.flatMap { g -> g.shown + g.rest })) }
+            val loose = d["loose"] as? JsonObject
+            same("$today loose", want(loose?.get("rows")?.jsonArray), rows(n.loose?.let { it.shown + it.rest }.orEmpty()))
+            same("$today loose title", if (loose == null) null else TripNumbers.LOOSE, n.loose?.title)
+            same("$today loose line", loose?.s("line"), n.loose?.line)
+            same("$today loose sources", loose?.get("sources")?.jsonArray.orEmpty().map { it.jsonPrimitive.content }, n.loose?.shown.orEmpty().map { it.names }.filter { it.isNotEmpty() })
         }
+        return wrong
     }
+
+    @Test fun eachDayShowsWhatTheCaseSays() { val wrong = check(doc, settled = false); assertTrue(wrong.joinToString("\n"), wrong.isEmpty()) }
+
+    /** Stored entries as they are, so a folder that was read before comes out right without a new reading. */
+    @Test fun aNumberStandsUnderTheCompanyThatSentIt() { val wrong = doc.l("cases").flatMap { check(it, settled = true) }; assertTrue(wrong.joinToString("\n"), wrong.isEmpty()) }
 
     @Test fun aNumberJoinsTheBookingItNames() {
         val f = doc["for"]!!.jsonObject
         val legs = f.l("bookings").map { Leg(Leg.TRAIN, number = it.s("number"), booking = it.s("booking")) }
         for (c in f.l("cases")) assertEquals(c.s("for"), c["joins"]?.jsonPrimitive?.intOrNull, TripNumbers.joins(c.s("for"), legs))
+    }
+
+    @Test fun anOrderNumberHasToLookLikeOne() {
+        val got = doc.l("shapes").map { it.s("value") to NumberShape.of(it.s("value")).name.lowercase() }
+        assertEquals(doc.l("shapes").map { it.s("value") to it.s("is") }, got)
+        assertEquals("six capitals are a booking of an airline, and no order", NumberShape.DOUBT, NumberShape.of("QKZRTM", booking = false))
     }
 
     @Test fun theDecisionModelSaysWhatIsNeededOnTheDay() {
