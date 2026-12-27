@@ -283,19 +283,30 @@ class FolderWork(
         if (first.isEmpty()) return offer(name, emptyList(), chat, reach.kept)
         progress(if (first.size == 1) "Looking at 1 mail" else "Looking at ${first.size} mails")
         var all = sort(name, first)
-        val start = FolderFit.start(all); val others = others()
+        val start = FolderFit.start(all); val others = others(); var whole = false
         if (start != null) {
-            val since = maxOf(Instant.ofEpochMilli(all.filter { it.fits == "yes" }.minOf { it.at }).atZone(zone).toLocalDate().minusDays(7).toString(), reach.since)
-            val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { ImapSearch.forSender(it, since) }
-            all = wider(name, all, start, others, wide, reach)
+            val (more, every) = around(name, all, start, others, reach) { maxOf(it.minusDays(7).toString(), reach.since) }
+            all = more; whole = every
         }
-        return offer(name, (if (start == null) all.map { it.copy(place = FolderMail.WAITS, why = FolderFit.UNSURE) } else FolderFit.settle(all, start, others)).filterNot { FolderFit.stray(it, start) }, chat, reach.kept)
+        return offer(name, (if (start == null) all.map { it.copy(place = FolderMail.WAITS, why = FolderFit.UNSURE) } else FolderFit.settle(all, start, others)).filterNot { FolderFit.stray(it, start) }, chat, reach.kept, whole)
     }
 
-    /** [all] with what the search [wide] finds besides. */
-    private suspend fun wider(name: String, all: List<FolderMail>, start: FolderKey, others: List<FolderKey>, wide: List<String>, reach: Reach = Reach()): List<FolderMail> {
-        val more = same(all + search(wide, PER_TERM, reach).first).drop(all.size)
-        return all + asked(name, more) { FolderFit.settle(all + it, start, others) }
+    /**
+     * [all] with the other mails of the matter. The numbers first: they say how far back it goes, and its senders are asked for from the day that
+     * [since] makes of its oldest mail. With it, whether every mailbox was asked for the numbers, see [TripData.whole].
+     */
+    private suspend fun around(name: String, all: List<FolderMail>, start: FolderKey, others: List<FolderKey>, reach: Reach = Reach(), since: (java.time.LocalDate) -> String): Pair<List<FolderMail>, Boolean> {
+        val (more, missed) = if (start.numbers.isEmpty()) all to true else wider(name, all, start, others, start.numbers.map { ImapSearch.build(text = it) }, reach, PER_NUMBER)
+        val oldest = FolderFit.settle(more, start, others).filter { it.fits == "yes" || it.place == FolderMail.IN }.minOfOrNull { it.at } ?: clock()
+        val from = since(Instant.ofEpochMilli(oldest).atZone(zone).toLocalDate())
+        val wide = start.senders.flatMap { ImapSearch.forSender(it, from) }
+        return (if (wide.isEmpty()) more else wider(name, more, start, others, wide, reach, PER_LOOK).first) to !missed
+    }
+
+    /** [all] with what the search [wide] finds besides, at most [most] mails for each of its terms, and whether a mailbox could not say. */
+    private suspend fun wider(name: String, all: List<FolderMail>, start: FolderKey, others: List<FolderKey>, wide: List<String>, reach: Reach, most: Int): Pair<List<FolderMail>, Boolean> {
+        val (found, missed) = search(wide, most, reach); val more = same(all + found).drop(all.size)
+        return (all + asked(name, more) { FolderFit.settle(all + it, start, others) }) to missed.isNotEmpty()
     }
 
     /** The same for a [mail] that the person has before them, or asks about in a [chat]. It is sure to belong, unless the provider says that it is forged. */
@@ -312,11 +323,10 @@ class FolderWork(
         if (seed.failed) return offer(name, listOf(seed.copy(place = FolderMail.WAITS, why = FolderFit.FAILED)), emptyList())
         progress("Looking for mails that belong to it")
         val first = seed.copy(number = number, place = FolderMail.IN, byPerson = true); val others = others()
-        val start = FolderKey.of(listOf(first)); val since = Instant.ofEpochMilli(seed.at).atZone(zone).toLocalDate().minusDays(BACK).toString()
-        val wide = start.numbers.map { ImapSearch.build(text = it) } + start.senders.flatMap { ImapSearch.forSender(it, since) }
-        val all = if (wide.isEmpty()) listOf(first) else wider(name, listOf(first), start, others, wide)
+        val start = FolderKey.of(listOf(first)); val back = Instant.ofEpochMilli(seed.at).atZone(zone).toLocalDate().minusDays(BACK)
+        val (all, whole) = around(name, listOf(first), start, others) { minOf(back, it.minusDays(7)).toString() }
         // The yes is that of the button on the card, like for every other mail on it.
-        return offer(name, FolderFit.settle(all, start, others).filterNot { FolderFit.stray(it, start) }.map { it.copy(byPerson = false) }, chat)
+        return offer(name, FolderFit.settle(all, start, others).filterNot { FolderFit.stray(it, start) }.map { it.copy(byPerson = false) }, chat, whole = whole)
     }
 
     /** The same for the matter that a [chat] is about. Null when it is about none, or when nothing was found and the person said nothing about it. */
@@ -484,7 +494,7 @@ class FolderWork(
     }
 
     /** Keeps what was found as an offer, or gives the folder that the person has for it. */
-    private suspend fun offer(name: String, mails: List<FolderMail>, chat: List<ChatLine>, kept: Boolean = false): Long? {
+    private suspend fun offer(name: String, mails: List<FolderMail>, chat: List<ChatLine>, kept: Boolean = false, whole: Boolean = false): Long? {
         // Asked for twice, it is the one that is there. A card that nobody answered makes way for the newer one.
         val twins = dao.allOnce().filter { it.state != Folder.REMOVED && FolderFit.twin(mails, dao.mailsOnce(it.id)) }
         twins.filter { it.state != Folder.OFFER }.maxWithOrNull(compareBy({ it.state == Folder.KEPT }, { it.createdAt }))?.let { return it.id }
@@ -493,7 +503,7 @@ class FolderWork(
         // The mails are worth a card also when this part fails.
         val told = try { heard(name, chat).entries } catch (e: RhException) { if (mails.isEmpty()) throw e else emptyList() }
         if (mails.isEmpty() && told.isEmpty()) return if (kept) empty(name) else null
-        val id = dao.insert(Folder(name = name, state = if (kept) Folder.KEPT else Folder.OFFER, createdAt = clock(), checkedAt = clock()))
+        val id = dao.insert(Folder(name = name, state = if (kept) Folder.KEPT else Folder.OFFER, createdAt = clock(), checkedAt = clock(), trip = TripData(whole = whole).text))
         dao.insertMails(mails.sortedBy { it.at }.map { it.copy(folderId = id) }); dao.insertEntries(told.map { it.copy(folderId = id) })
         return id
     }
@@ -613,7 +623,10 @@ class FolderWork(
         val words = (baseTerms + healthTerms + tripTerms).distinct()
         val reach = if (isHealth) Reach(boxes = healthBoxes) else Reach()
         val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = title, after = since)) }, PER_LOOK, reach = reach, folderId = id)
-        val new = same(old + found + answers(old + found, reach)).drop(old.size)
+        // A folder from before the first search went back to the oldest mail gets those once. What the person put away is known here and stays away.
+        val back = if (isHealth || key.numbers.isEmpty() || TripData.of(f.trip).whole) null else search(key.numbers.map { ImapSearch.build(text = it) }, PER_NUMBER, reach = reach)
+        val got = found + back?.first.orEmpty()
+        val new = same(old + got + answers(old + got, reach)).drop(old.size)
         if (new.isNotEmpty()) {
             val others = others(id); fun waits(l: List<FolderMail>) = l.filter { it.place == FolderMail.WAITS && !it.byPerson }
             val came = asked(title, new) { FolderFit.settle(waits(old) + it, key, others) }.map { it.copy(folderId = id, foundAt = at) }
@@ -635,6 +648,7 @@ class FolderWork(
             dao.setChecked(id, at)
             if (trip?.window != null) writing.withLock { dao.one(id)?.let { cur -> TripData.of(cur.trip).let { d -> if (d.searched != trip.window.key) dao.setTrip(id, d.copy(searched = trip.window.key).text) } } }
         }
+        if (back != null && back.second.isEmpty()) writing.withLock { dao.one(id)?.let { cur -> dao.setTrip(id, TripData.of(cur.trip).copy(whole = true).text) } }
         lookReceipts(id, at)
         return missed
     }
@@ -3110,6 +3124,8 @@ class FolderWork(
         private const val TERMS = 4
         private const val PER_TERM = 20
         private const val PER_LOOK = 50
+        /** Of all mails with one number of a matter, the newest so many. */
+        private const val PER_NUMBER = 200
         private const val MOST = 40
         const val LOOK_MS = 300_000L
         internal const val SNIPPET = 500

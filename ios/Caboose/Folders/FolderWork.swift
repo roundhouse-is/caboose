@@ -119,6 +119,8 @@ struct FolderWork {
 
     static let snippet = 500
     private static let terms = 4, perTerm = 20, perLook = 50, most = 40
+    /// Of all mails with one number of a matter, the newest so many.
+    private static let perNumber = 200
     /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.
     private static let start = 4_000, back = 180
     private static let chatLine = 1_500, saidMost = 60
@@ -156,11 +158,10 @@ struct FolderWork {
         return (await Self.beside { found.map { Self.row($0.0, $0.1) } }, missed)
     }
     nonisolated private static func same(_ l: [FolderMail]) -> [FolderMail] { l.grouped(by: FolderFit.same).map { $0.all[0] } }
-    /// Everything with the numbers of `key`, and what its senders and the person wrote to each other after the day `since`.
-    private static func around(_ key: FolderKey, since: String, numbersToo: Bool = false) throws -> [String] {
-        try key.numbers.map { try ImapSearch.build(text: $0, after: numbersToo ? since : "") }
-            + key.senders.flatMap { try ImapSearch.forSender($0, after: since) }
-    }
+    /// Everything with the numbers of `key`, from the day `since` on or however old.
+    private static func numbers(_ key: FolderKey, since: String = "") throws -> [String] { try key.numbers.map { try ImapSearch.build(text: $0, after: since) } }
+    /// What the senders of `key` and the person wrote to each other after the day `since`.
+    private static func senders(_ key: FolderKey, since: String) throws -> [String] { try key.senders.flatMap { try ImapSearch.forSender($0, after: since) } }
 
     /// `l` with what the model says about each. A mail that talks to assistants is not shown to it and stays unsure.
     private func sort(_ name: String, _ l: [FolderMail]) async throws -> [FolderMail] {
@@ -199,9 +200,10 @@ struct FolderWork {
             for i in all.indices { all[i].place = .waits; all[i].why = .unsure }
             return try await offer(name, all.filter { !FolderFit.stray($0, nil) }, chat, kept: reach.kept)
         }
-        let others = others(), since = max(Day(all.filter { $0.fits == .yes }.map(\.at).min() ?? now(), zone).plus(days: -7).iso, reach.since)
-        all = try await wider(name, all, start, others, Self.around(start, since: since), reach)
-        return try await offer(name, FolderFit.settle(all, start, others).filter { !FolderFit.stray($0, start) }, chat, kept: reach.kept)
+        let others = others()
+        let whole: Bool
+        (all, whole) = try await around(name, all, start, others, reach) { max($0.plus(days: -7).iso, reach.since) }
+        return try await offer(name, FolderFit.settle(all, start, others).filter { !FolderFit.stray($0, start) }, chat, kept: reach.kept, whole: whole)
     }
     /// A folder for what the person wrote in one `line`, such as "my laptop repair", found with `reach`. The model names it and its search words,
     /// as for a chat.
@@ -415,10 +417,10 @@ struct FolderWork {
         }
         progress("Looking for mails that belong to it")
         seed.place = .inside; seed.byPerson = true
-        let start = FolderKey([seed]), others = others(), wide = try Self.around(start, since: Day(seed.at, zone).plus(days: -Self.back).iso)
-        let all = wide.isEmpty ? [seed] : try await wider(name, [seed], start, others, wide)
+        let start = FolderKey([seed]), others = others(), back = Day(seed.at, zone).plus(days: -Self.back)
+        let (all, whole) = try await around(name, [seed], start, others) { min(back, $0.plus(days: -7)).iso }
         // The yes is that of the button on the card, like for every other mail on it.
-        return try await offer(name, FolderFit.settle(all, start, others).filter { !FolderFit.stray($0, start) }.map { m in var m = m; m.byPerson = false; return m }, [])
+        return try await offer(name, FolderFit.settle(all, start, others).filter { !FolderFit.stray($0, start) }.map { m in var m = m; m.byPerson = false; return m }, [], whole: whole)
     }
     /// The same for the matter that a chat is about. Nil when it is about none, or when nothing was found and the person said nothing about it.
     func from(_ chat: [ChatLine], _ progress: (String) -> Void = { _ in }) async throws -> Folder? {
@@ -437,10 +439,19 @@ struct FolderWork {
         guard let got, !got.name.isBlank else { return nil }
         return try await find(got.name, got.search, chat: chat, progress)
     }
-    /// `all` with what the search `wide` finds besides.
-    private func wider(_ name: String, _ all: [FolderMail], _ start: FolderKey, _ others: [FolderKey], _ wide: [String], _ reach: Reach = Reach()) async throws -> [FolderMail] {
-        let more = Array(Self.same(all + (try await search(wide, Self.perTerm, reach).mails)).dropFirst(all.count))
-        return all + (try await asked(name, more) { FolderFit.settle(all + $0, start, others) })
+    /// `all` with the other mails of the matter. The numbers first: they say how far back it goes, and its senders are asked for from the day
+    /// that `since` makes of its oldest mail. With it, whether every mailbox was asked for the numbers, see `TripData.whole`.
+    private func around(_ name: String, _ all: [FolderMail], _ start: FolderKey, _ others: [FolderKey], _ reach: Reach = Reach(), since: (Day) -> String) async throws -> (mails: [FolderMail], whole: Bool) {
+        var all = all, missed = true
+        if !start.numbers.isEmpty { (all, missed) = try await wider(name, all, start, others, Self.numbers(start), reach, Self.perNumber) }
+        let oldest = FolderFit.settle(all, start, others).filter { $0.fits == .yes || $0.place == .inside }.map(\.at).min() ?? now()
+        let wide = try Self.senders(start, since: since(Day(oldest, zone)))
+        return (wide.isEmpty ? all : try await wider(name, all, start, others, wide, reach, Self.perLook).mails, !missed)
+    }
+    /// `all` with what the search `wide` finds besides, at most `most` mails for each of its terms, and whether a mailbox could not say.
+    private func wider(_ name: String, _ all: [FolderMail], _ start: FolderKey, _ others: [FolderKey], _ wide: [String], _ reach: Reach, _ most: Int) async throws -> (mails: [FolderMail], missed: Bool) {
+        let (found, missed) = try await search(wide, most, reach), more = Array(Self.same(all + found).dropFirst(all.count))
+        return (all + (try await asked(name, more) { FolderFit.settle(all + $0, start, others) }), !missed.isEmpty)
     }
     /// `l` with the word of the model on those that nothing else placed.
     private func asked(_ name: String, _ l: [FolderMail], _ placed: ([FolderMail]) -> [FolderMail]) async throws -> [FolderMail] {
@@ -448,7 +459,7 @@ struct FolderWork {
         return l.filter { !open.contains(FolderFit.same($0)) } + (ask.isEmpty ? [] : try await sort(name, ask))
     }
     /// Keeps what was found as an offer, or gives the folder that the person has for it.
-    private func offer(_ name: String, _ mails: [FolderMail], _ chat: [ChatLine], kept: Bool = false) async throws -> Folder? {
+    private func offer(_ name: String, _ mails: [FolderMail], _ chat: [ChatLine], kept: Bool = false, whole: Bool = false) async throws -> Folder? {
         // Asked for twice, it is the one that is there. A card that nobody answered makes way for the newer one.
         let twins = store.everyFolder.filter { $0.state != .removed && store.shopPage(for: $0.id)?.isOrder != true && FolderFit.twin(mails, $0.mails) }
         if let there = twins.first(where: { $0.state == .kept }) ?? twins.first(where: { $0.state == .closed }) { return there }
@@ -463,6 +474,7 @@ struct FolderWork {
         store.number(f)
         f.mails = mails.sorted { $0.at < $1.at }.map { m in var m = m; m.id = f.numbered(); return m }
         f.entries = told.entries.map { e in var e = e; e.id = f.numbered(); return e }
+        if whole { f.trip = TripData(whole: true) }
         if kept { f.state = .kept; f.settle(zone) }
         try store.context.save()
         return f
@@ -491,7 +503,7 @@ struct FolderWork {
         // A search goes by whole days in the time of the mail server.
         let base = f.checked.timeIntervalSince1970 > 0 ? f.checked : f.created
         let since = isHealth && old.allSatisfy(\.isPaper) ? HealthMail.sinceDate(today: today).iso : Day(base, zone).plus(days: -2).iso
-        let baseTerms = try Self.around(key, since: since, numbersToo: true)
+        let baseTerms = try Self.numbers(key, since: since) + Self.senders(key, since: since)
         let healthTerms = isHealth ? try HealthMail.searchTerms(folderName: name, entries: FolderPapers.counted(f.mails, f.entries)).map { try ImapSearch.build(text: $0, after: since) } : []
         let trip = f.kindName == Folder.tripKind ? tripSearch(f, old, today: today) : nil
         let tripTerms = try trip.map { t in try t.words.map { try ImapSearch.build(text: $0, after: t.since(since), before: t.before) } } ?? []
@@ -499,7 +511,10 @@ struct FolderWork {
         let known = (baseTerms + healthTerms + tripTerms).filter { seenTerms.insert($0).inserted }
         let reach = isHealth ? Reach(boxes: healthBoxes) : Reach()
         let (found, missed) = try await search(known.isEmpty ? [ImapSearch.build(text: name, after: since)] : known, Self.perLook, reach)
-        let new = Array(Self.same(old + found + (await answers(old + found, reach))).dropFirst(old.count))
+        // A folder from before the first search went back to the oldest mail gets those once. What the person put away is known here and stays away.
+        let back = isHealth || key.numbers.isEmpty || f.trip.whole ? nil : try await search(Self.numbers(key), Self.perNumber, reach)
+        let got = found + (back?.mails ?? [])
+        let new = Array(Self.same(old + got + (await answers(old + got, reach))).dropFirst(old.count))
         if !new.isEmpty {
             func waits(_ l: [FolderMail]) -> [FolderMail] { l.filter { $0.place == .waits && !$0.byPerson } }
             let came = try await asked(name, new) { FolderFit.settle(waits(old) + $0, key, others) }
@@ -512,6 +527,7 @@ struct FolderWork {
                 return m
             }
         }
+        if let back, back.missed.isEmpty, let f = open(id) { var d = f.trip; d.whole = true; f.trip = d }
         // What one mailbox could not say is looked for again from the same day.
         if missed.isEmpty, let f = open(id) {
             // A day that went by since the last look may stand in the sentences as one to come.

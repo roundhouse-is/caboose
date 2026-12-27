@@ -13,7 +13,7 @@ The [plan](../design/dossiers.md) has several steps. This page is what is built:
 ## From a sentence to a page
 
 1. The tool `folder` with the action `start` takes a name and up to four search words. Only a chat may call it, not a scheduled run.
-2. `FolderWork.find` searches up to 20 mails for each word and looks at the 40 newest. The model sorts them by the first 500 characters each. A second search takes the number and the sender found that way.
+2. `FolderWork.find` searches up to 20 mails for each word and looks at the 40 newest. The model sorts them by the first 500 characters each. A second search takes the numbers found that way, however old the mails are, up to the 200 newest for each number. A third takes the senders, up to 50 mails for each term, from 7 days before the oldest mail of the matter. A folder from before this rule gets the mails with its numbers once, at its next look (`TripData.whole`).
 3. The result is a folder in the state `offer` and a card in the chat. The answer to `start` holds the number of mails and none of their text. The message of the card holds only the id and the time of the folder.
 4. **Keep this folder** is the consent. Only then are the mails read in full. An offer that nobody kept is deleted after a day, at the next start of the app.
 

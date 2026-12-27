@@ -34,6 +34,8 @@ data class TripData(val stops: List<TripStated> = emptyList(), val from: String 
     val returned: Boolean = false,
     /** The span the mail search last covered, as [TripSearch.Window.key]: a frame that changes it is searched once over the new span. */
     val searched: String = "",
+    /** All mails with the numbers of the folder were looked for, however old. Of every folder, not only of a trip. */
+    val whole: Boolean = false,
     /** The folder closed by itself after the trip once. Open again is for good: it does not close by itself again. */
     val closed: Boolean = false,
     /** What the person did on the packing list. */
