@@ -91,7 +91,7 @@ class ReminderTurnTest {
                     "/v1/chat/completions" -> { chats += body; val last = body["messages"]!!.jsonArray.last().jsonObject; val said = last["content"].toString()
 
                         when {
-                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T") || a.startsWith("+")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"${if (a.startsWith("+")) tomorrow.plusDays(1) else tomorrow}${a.removePrefix("+")}"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
+                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("?")) sse("""{"tool_calls":[{"index":0,"id":"r${chats.size}","type":"function","function":{"name":"calendar_read","arguments":${Json.encodeToString("""{"from":"${a.drop(1)}","to":"${a.drop(1)}"}""")}}}]}""", "tool_calls") else if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T") || a.startsWith("+")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"${if (a.startsWith("+")) tomorrow.plusDays(1) else tomorrow}${a.removePrefix("+")}"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
                             last["role"]!!.jsonPrimitive.content == "tool" -> sse("""{"content":"Done."}""", "stop")
                             // It thinks before it answers, so a few tokens are not enough.
                             "Question: " in said && small != null -> if (body["max_tokens"]!!.jsonPrimitive.int < 500) sse("""{"reasoning":"Let me see."}""", "length") else sse("""{"content":"${if ("one more reminder" in said) small!!.second else small!!.first}"}""", "stop")
@@ -196,6 +196,16 @@ class ReminderTurnTest {
         assertEquals(1, gates.size); assertTrue(gates[0], "You wrote" !in gates[0])
         assertEquals(listOf(CAKE to at(18)), held())
         assertTrue("Not set yet: the user wrote" in chats[1]["messages"]!!.jsonArray.last().toString())
+    }
+
+    /** Nobody is asked about a look, and a later look may be for another day. */
+    @Test fun aFirstLookAtAnotherDayThanTheWordsGoesBackOnce() = runBlocking {
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.READ_CALENDAR)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(android.provider.CalendarContract.AUTHORITY, OneCalendar())
+        suspend fun back(vararg days: LocalDate): List<Boolean> { chats.clear(); turn("Am I free tomorrow?", *days.map { "?$it" }.toTypedArray(), "Yes."); return chats.drop(1).map { "Not read yet: the user wrote" in it["messages"]!!.jsonArray.last().toString() } }
+        val other = tomorrow.plusDays(7)
+        assertEquals(listOf(true, false), back(other, tomorrow)); assertEquals(listOf(true, false), back(other, other)); assertEquals(listOf(false, false), back(tomorrow, other))
+        assertEquals(0, gates.size)
     }
 
     /** The person sees both days, also where reminders are set without asking. */
@@ -391,4 +401,15 @@ class ReminderTurnTest {
     }
 
     private companion object { const val CHAT = "chat-cake"; const val CAKE = "Take the cake out" }
+
+    /** One calendar without an event. */
+    private class OneCalendar : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: android.net.Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): android.database.Cursor =
+            android.database.MatrixCursor(projection.orEmpty()).apply { if ("calendars" in uri.toString()) addRow(projection.orEmpty().map { if (it == android.provider.CalendarContract.Calendars.CALENDAR_DISPLAY_NAME) "Work" else "1" }) }
+        override fun getType(uri: android.net.Uri): String? = null
+        override fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri? = null
+        override fun delete(uri: android.net.Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun update(uri: android.net.Uri, values: android.content.ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+    }
 }

@@ -30,6 +30,13 @@ struct ClockWordsTests {
         }
         let today = try #require(Day("2026-12-27")), said = try #require(DayWords.of("Remind me tomorrow", today))
         #expect(DayWords.told(said, today.plus(days: 2), today) == v["told"]?.text && DayWords.card(said) == v["card"]?.text)
+        var told: [String] = []
+        for c in try #require(v["reads"]?.items) {
+            let from = try #require(Moment(c["from"]?.text ?? "")), to = try #require(Moment(c["to"]?.text ?? "")), said = DayWords.missed(c["say"]?.text ?? "", from, to, today)
+            #expect((said != nil) == (c["back"]?.flag == true), "\(c.encoded)")
+            if let said { told.append(DayWords.toldRead(said, from, to, today)) }
+        }
+        #expect(told.first == v["read"]?.text && told[2].contains("this call reads Fri 1 Jan 2027 to Thu 7 Jan 2027."))
     }
     @Test func theDayOfAnAnswerIsTheDayOfTheCall() throws {
         let v = try vectors("due-day")

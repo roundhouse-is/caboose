@@ -189,7 +189,7 @@ struct Agent {
             return RunCheck.asks(scored)
         }
         // `did`: a tool ran that may have changed, sent or made something. `claimed`: the answer said that something is done and nothing was. `timed`: a call was given back because of its time.
-        var did = false, claimed = false, timed = false, dayed = false
+        var did = false, claimed = false, timed = false, dayed = false, looked = false
         // What the calls of this turn that set, changed or sent something were for, see `DueDay`. Nil for one without a day.
         var dues: [DueDay.Due?] = []
         // What the person wants, asked while the model begins, and only while the voice waits for it. `onlyWords`: an answer in words, so nothing in it can be a false claim.
@@ -478,6 +478,15 @@ struct Agent {
                     timed = true
                     answer(doubt)
                     continue
+                }
+                // Only the first look at the calendar is held to the day in the words: a later one may be for another day.
+                if c.name == CalendarRead.name, !looked {
+                    looked = true
+                    let day = today(), words = heard.isEmpty ? question : heard
+                    if let a = Arguments(c.arguments), let w = CalendarRead.asks(a, Moment(day, 720).date()), let said = DayWords.missed(words, w.from, w.to, day) {
+                        answer(DayWords.toldRead(said, w.from, w.to, day))
+                        continue
+                    }
                 }
                 var otherDay: DayWords.Said?
                 if c.name == "reminder_add", let due = Arguments(c.arguments)?.text("due"), let at = When.date(due), let said = DayWords.doubt(heard.isEmpty ? question : heard, due.count == 10 ? Moment(Day(at, .current), 720) : Moment(at), today()) {

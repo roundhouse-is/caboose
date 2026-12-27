@@ -97,10 +97,21 @@ nonisolated enum DayWords {
     }
     /// What the model is told when the call is for `day` and the words say another.
     static func told(_ said: Said, _ day: Day, _ today: Day) -> String {
-        let meant = said.days.map { "\(shown($0)) (\($0.iso))" }.joined(separator: " or ")
-        return "Not set yet: the user wrote \"\(said.words)\". Today is \(shown(today)), so that is \(meant), and this call says \(shown(day)). Call the tool again now with that day and the same time. "
+        return "Not set yet: the user wrote \"\(said.words)\". Today is \(shown(today)), so that is \(meant(said)), and this call says \(shown(day)). Call the tool again now with that day and the same time. "
             + "Keep \(day.iso) only when the user asked for another day than the one they wrote, such as the day before it."
     }
+    /// The day that `text` names, when a look at the calendar from `from` to `to` leaves it out. Up to noon of the next day it can be the night after.
+    static func missed(_ text: String, _ from: Moment, _ to: Moment, _ today: Day) -> Said? {
+        of(text, today).flatMap { s in
+            s.days.contains { d in let next = d.plus(days: 1); return from < Moment(next, 0) && Moment(d, 0) < to || from.day == next && from.minute < 300 && !(Moment(next, 720) < to) } ? nil : s
+        }
+    }
+    static func toldRead(_ said: Said, _ from: Moment, _ to: Moment, _ today: Day) -> String {
+        let last = to.minute == 0 && from < to ? to.day.plus(days: -1) : to.day
+        return "Not read yet: the user wrote \"\(said.words)\". Today is \(shown(today)), so that is \(meant(said)), and this call reads \(shown(from.day))\(from.day < last ? " to " + shown(last) : ""). Call the tool again now for that day, with the same time if it has one. "
+            + "Keep \(from.day.iso) only when the user asked for another day than the one they wrote, such as the day before it."
+    }
+    private static func meant(_ said: Said) -> String { said.days.map { "\(shown($0)) (\($0.iso))" }.joined(separator: " or ") }
     /// The line on the card when the model stays with its day.
     static func card(_ said: Said) -> String { "You wrote \"\(said.words)\", which is \(said.days.map(shown).joined(separator: " or "))." }
 }

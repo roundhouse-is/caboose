@@ -166,6 +166,20 @@ struct AgentLoopTests {
         let stays = try await setting("Erinnere mich nach der Probe um halb acht", [due("20:30"), due("20:30"), said("Ist gestellt.")])
         #expect(stays.ran == ["2026-12-27T20:30"] && stays.asked == 1, "a model that stays with its time is believed")
     }
+    /// Nobody is asked about a look, and a later look may be for another day.
+    @Test func aFirstLookAtAnotherDayThanTheWordsGoesBackOnce() async throws {
+        for (days, want) in [(["02", "27"], ["27"]), (["02", "02"], ["02"]), (["27", "02"], ["27", "02"])] {
+            var ran: [String] = [], asked = 0
+            func iso(_ d: String) -> String { d == "02" ? "2027-01-02" : "2026-12-\(d)" }
+            let tool = Tool(name: "calendar_read", label: "Calendar", icon: "calendar", description: "Reads.", usual: .auto, parameters: []) { a, _ in ran.append(a.text("from")); return "Free." }
+            let s = Script(days.map { [.calls([ToolCall(id: "c\($0)", name: "calendar_read", arguments: #"{"from":"\#(iso($0))","to":"\#(iso($0))"}"#)]), .done(finish: "tool_calls", model: nil)] } + [said("Yes.")])
+            var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                          level: { _ in .auto }, autoMode: { false }, ask: { _ in asked += 1; return .no })
+            a.today = { Day("2026-12-26")! }; a.question = "Am I free tomorrow?"
+            try await a.run([Prompt.message(.user, a.question)]) { _ in }
+            #expect(ran == want.map(iso) && asked == 0 && s.requests.count == 3, "\(days): \(ran)")
+        }
+    }
     @Test func aReminderOnAnotherDayThanTheWordsGoesBackAndThenAsks() async throws {
         let wrong = [ChatEvent.calls([ToolCall(id: "w", name: "reminder_add", arguments: #"{"title":"Cake","due":"2026-12-28T18:00"}"#)]), .done(finish: "tool_calls", model: nil)]
         var cards: [String] = []

@@ -294,6 +294,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var timed = false
         /** A reminder was given back because of its day, see [DayWords]. */
         private var dayed = false
+        /** Only the first look at the calendar is held to the day in the words: a later one may be for another day. */
+        private var looked = false
         /** A tool ran that may have changed, sent or made something. */
         private var did = false
         /** The answer said that something is done and nothing was, see [DoneCheck]. */
@@ -635,6 +637,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (!timed && userTexts.isNotEmpty() && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) ClockWords.at(args)?.let { ClockWords.doubt(OwnWords.now().ifEmpty { userTexts.last() }, it) }?.let {
                     timed = true
                     return Used(step, it, t0, dropped = true)
+                }
+                if (!looked && def.name == app.caboose.calendar.CalendarRead.NAME && userTexts.isNotEmpty()) {
+                    looked = true
+                    val now = java.time.ZonedDateTime.now(); val w = app.caboose.calendar.CalendarRead.asks(args, now); val from = w?.from?.toLocalDateTime(); val to = w?.to?.toLocalDateTime()
+                    if (from != null && to != null) DayWords.missed(OwnWords.now().ifEmpty { userTexts.last() }, from, to, now.toLocalDate())?.let { return Used(step, DayWords.toldRead(it, from, to, now.toLocalDate()), t0, dropped = true) }
                 }
                 val otherDay = if (def.name != app.caboose.remind.Reminders.NAME || userTexts.isEmpty()) null else app.caboose.remind.Reminders.due(args)?.let { due ->
                     val today = java.time.LocalDate.now(); val said = DayWords.doubt(OwnWords.now().ifEmpty { userTexts.last() }, due, today)

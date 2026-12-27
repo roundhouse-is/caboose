@@ -22,4 +22,14 @@ class DayWordsTest {
         val today = LocalDate.parse("2026-12-27"); val said = DayWords.of("Remind me tomorrow", today)!!
         assertEquals(v.text("told"), DayWords.told(said, LocalDate.parse("2026-12-29"), today)); assertEquals(v.text("card"), DayWords.card(said))
     }
+
+    /** The first look at the calendar goes back when it leaves out the one day that the words name. */
+    @Test fun aLookAtAnotherDayThanTheWordsGoesBack() {
+        val today = LocalDate.parse("2026-12-27"); val told = ArrayList<String>()
+        for (c in v["reads"]!!.jsonArray.map { it.jsonObject }) {
+            val from = LocalDateTime.parse(c.text("from")); val to = LocalDateTime.parse(c.text("to")); val said = DayWords.missed(c.text("say"), from, to, today)
+            assertEquals("$c", c.text("back") == "true", said != null); if (said != null) told += DayWords.toldRead(said, from, to, today)
+        }
+        assertEquals(v.text("read"), told.first()); assertTrue(told[2], "this call reads Fri 1 Jan 2027 to Thu 7 Jan 2027." in told[2])
+    }
 }

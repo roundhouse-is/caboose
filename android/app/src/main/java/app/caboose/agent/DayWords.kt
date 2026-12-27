@@ -97,10 +97,19 @@ object DayWords {
 
     /** What the model is told when the call is for [day] and the words say another. */
     fun told(said: Said, day: LocalDate, today: LocalDate): String {
-        val meant = said.days.joinToString(" or ") { "${shown.format(it)} ($it)" }
-        return "Not set yet: the user wrote \"${said.words}\". Today is ${shown.format(today)}, so that is $meant, and this call says ${shown.format(day)}. Call the tool again now with that day and the same time. " +
+        return "Not set yet: the user wrote \"${said.words}\". Today is ${shown.format(today)}, so that is ${meant(said)}, and this call says ${shown.format(day)}. Call the tool again now with that day and the same time. " +
             "Keep $day only when the user asked for another day than the one they wrote, such as the day before it."
     }
+    /** The day that [text] names, when a look at the calendar from [from] to [to] leaves it out. Up to noon of the next day it can be the night after. */
+    fun missed(text: String, from: LocalDateTime, to: LocalDateTime, today: LocalDate): Said? = of(text, today)?.takeUnless { s ->
+        s.days.any { d -> val next = d.plusDays(1); from < next.atStartOfDay() && to > d.atStartOfDay() || from.toLocalDate() == next && from.hour < 5 && to <= next.atTime(12, 0) }
+    }
+    fun toldRead(said: Said, from: LocalDateTime, to: LocalDateTime, today: LocalDate): String {
+        val first = from.toLocalDate(); val last = to.minusNanos(1).toLocalDate()
+        return "Not read yet: the user wrote \"${said.words}\". Today is ${shown.format(today)}, so that is ${meant(said)}, and this call reads ${shown.format(first)}${if (last > first) " to ${shown.format(last)}" else ""}. Call the tool again now for that day, with the same time if it has one. " +
+            "Keep $first only when the user asked for another day than the one they wrote, such as the day before it."
+    }
+    private fun meant(said: Said) = said.days.joinToString(" or ") { "${shown.format(it)} ($it)" }
     /** The line on the card when the model stays with its day. */
     fun card(said: Said): String = "You wrote \"${said.words}\", which is ${said.days.joinToString(" or ") { shown.format(it) }}."
 }
