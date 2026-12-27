@@ -522,7 +522,7 @@ struct EntryView: View {
             }
             ForEach(entry.steps) { s in if let d = SkillTool.draft(s) { SkillDraft(text: d.text, why: d.why, app: chat.app) } }
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
-            if !chat.temporary { FromAboutMe(end: chat.entries.prefix { $0.id != entry.id }.last { $0.role == .user }?.tail ?? "") }
+            if !chat.temporary { FromAboutMe(end: chat.entries.prefix { $0.id != entry.id }.last { $0.role == .user }?.tail ?? "", chat: chat) }
             if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.small, Ink.faint) }
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
@@ -728,7 +728,7 @@ private struct SavedNote: View {
     @Environment(\.savedAnswers) private var saved
     var body: some View {
         if let n = chat.memoryNote, n.answer == entry.id, saved.ids.contains(n.memory) {
-            if n.new { RememberedNote { chat.toggleMemory(entry) } } else { RememberedNote(title: "Already in About me") }
+            if n.new { RememberedNote { chat.toggleMemory(entry, undoes: true) } } else { RememberedNote(title: "Already in About me") }
         }
     }
 }

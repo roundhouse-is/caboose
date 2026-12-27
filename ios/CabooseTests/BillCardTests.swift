@@ -204,7 +204,12 @@ import UIKit
         #expect(try book.other(than: #require(looked.bill), looked.id) == nil && book.paid(#require(looked.bill), looked.id) != nil && book.paid(#require(first.bill), first.id) == nil)
         b.payee.value = "Somebody else"
         #expect(book.other(than: b, UUID()) == nil, "the first bill of a sender says nothing")
-        book.forget(try #require(book.payees.first))
+        let gone = try #require(book.payees.first), old = book.forget(gone)
+        #expect(book.payees.isEmpty && old.contains { $0.entry == first.id })
+        first.bill?.reminder = .now
+        book.back(old)
+        #expect(book.payees == [gone] && first.bill?.reminder != nil, "Undo brings back the payee and leaves what changed since")
+        book.forget(gone)
         #expect(book.payees.isEmpty && first.bill?.paid != nil, "the bill stays in its chat")
         let second = paid(c)
         c.keepPayee(second)

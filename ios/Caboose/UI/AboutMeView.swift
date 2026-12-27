@@ -141,21 +141,39 @@ struct AboutUndo: Equatable {
     private let id = UUID()
     init(said: String, undo: (() -> Void)? = nil) { self.said = said; self.undo = undo }
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    /// The sheet that goes at the same time moves the screen reader, which would cut off a plain announcement.
+    func speak() {
+        var words = AttributedString(said); words.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(words).post()
+    }
     static func short(_ s: String) -> String { s.count <= 40 ? s : s.prefix(40).trimmingCharacters(in: .whitespaces) + "…" }
 }
 
-struct AboutUndoing: ViewModifier {
+/// On a page of About me Undo waits until the person leaves the page, swipes it away or takes out the next thing. A line without it passes.
+private struct AboutUndoing: ViewModifier {
     @Binding var back: AboutUndo?
     func body(content: Content) -> some View {
         content.passing { if let back { UndoBar(said: back.said, undo: back.undo.map { u in { u(); self.back = nil } }, gone: { self.back = nil }) } }
-            .task(id: back) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
-            .onChange(of: back) { if let back { AccessibilityNotification.Announcement(back.said).post() } }
+            .task(id: back) { if let back, back.undo == nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { self.back = nil } }
+            .onChange(of: back) { back?.speak() }
+            .onDisappear { back = nil }
     }
 }
 extension View {
     /// The sheet of one thing over the page it stands on. The page holds it, as its row can move while it is open.
     func aboutThing(_ open: Binding<UUID?>, _ back: Binding<AboutUndo?>) -> some View {
         sheet(isPresented: Binding { open.wrappedValue != nil } set: { if !$0 { open.wrappedValue = nil } }) { if let id = open.wrappedValue { AboutThingSheet(id: id, back: back) } }
+    }
+}
+/// The line for a thing of About me that was opened elsewhere, for its time.
+struct AboutSaid: View {
+    @Binding var back: AboutUndo?
+    var body: some View {
+        VStack(spacing: 0) { if let back { UndoBar(said: back.said, undo: back.undo.map { u in { u(); self.back = nil } }, gone: { self.back = nil }) } }
+            .task(id: back) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
+            .onChange(of: back) { back?.speak() }
+            // Coming back to the page would begin its time anew.
+            .onDisappear { back = nil }
     }
 }
 private extension View {
@@ -197,13 +215,13 @@ struct AboutRow: View {
 /// A row that leads somewhere else.
 private struct AboutWay: View {
     let title: String
-    var line = "", chevron = false
+    var line = "", chevron = false, whole = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).voice(.strong).multilineTextAlignment(.leading)
-                if !line.isEmpty { Text(line).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 4 : 2).multilineTextAlignment(.leading) }
+                if !line.isEmpty { Text(line).voice(.small, Ink.soft).lineLimit(whole ? nil : type.isAccessibilitySize ? 4 : 2).multilineTextAlignment(.leading) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if chevron { Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(Ink.soft).accessibilityHidden(true) }
@@ -293,8 +311,10 @@ private struct NotForMePage: View {
 }
 
 private struct PayeesPage: View {
+    @Environment(AppModel.self) private var app
     @Query(filter: #Predicate<Entry> { $0.kindName == "bill" }, sort: \Entry.created, order: .reverse) private var bills: [Entry]
     @State private var back: AboutUndo?
+    @State private var open: BillBook.Payee?
     var body: some View {
         List {
             VStack(alignment: .leading, spacing: 10) {
@@ -302,9 +322,26 @@ private struct PayeesPage: View {
                 Text("Payees and accounts you chose to keep from bills, to warn you when an account changes. This list is never sent to your server.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-            ForEach(BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })) { PayeeRow(payee: $0) }
+            ForEach(BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })) { p in
+                Button { open = p } label: { AboutWay(title: p.name, line: "\(PaymentPicture.spaced(p.account))\n\(Self.last(p))", chevron: true, whole: true) }.buttonStyle(.plain).accessibilityHint("Opens it").plainRow()
+                    // The swipe alone takes nothing out.
+                    .swipeActions(allowsFullSwipe: false) { Button("Take it out", systemImage: "trash") { takeOut(p) }.tint(Ink.button) }
+            }
         }
         .aboutList("Payees from your bills", $back)
+        .sheet(item: $open) { p in
+            SheetPage(title: "") {
+                Text(p.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 4) { Text(PaymentPicture.spaced(p.account)).voice(.body); Text(Self.last(p)).voice(.small, Ink.soft) }.fixedSize(horizontal: false, vertical: true)
+                Text("Caboose warns you when a bill from them names another account. If you take it out, the warning stops. Your bills stay where they are.").voice(.body).fixedSize(horizontal: false, vertical: true)
+                Button("Take it out") { open = nil; takeOut(p) }.buttonStyle(OutlineButton())
+            }
+        }
+    }
+    private static func last(_ p: BillBook.Payee) -> String { "\(p.bills == 1 ? "1 bill" : "\(p.bills) bills"), last on \(p.last.formatted(.dateTime.day().month(.wide).year()))" }
+    private func takeOut(_ p: BillBook.Payee) {
+        let book = BillBook(store: app.store), old = book.forget(p)
+        back = AboutUndo(said: "Taken out: \(AboutUndo.short(p.name))") { book.back(old) }
     }
 }
 
@@ -441,28 +478,28 @@ private struct CountedFrom: View {
 
 /// Under an answer: what of About me went along with its question. The words open the list, and each thing opens as on the page.
 struct FromAboutMe: View {
-    let end: String
+    let end: String, chat: ChatModel
     var body: some View {
         // Most answers have none, and they read nothing more.
-        if end.contains("Also known: ") { WentAlong(end: end) }
+        if end.contains("Also known: ") { WentAlong(end: end, chat: chat) }
     }
 }
 private struct WentAlong: View {
     let end: String
+    /// What was done is said over the box of the chat, as this line can be out of sight.
+    @Bindable var chat: ChatModel
     @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
     @State private var lists = false
     @State private var picked: UUID?
     @State private var open: UUID?
-    @State private var back: AboutUndo?
     var body: some View {
         let sent = AboutMe.sent(memories.map(\.thing), end)
-        if !sent.isEmpty || back != nil {
+        if !sent.isEmpty || open != nil {
             VStack(alignment: .leading, spacing: 0) {
                 if !sent.isEmpty {
                     Button { lists = true } label: { Text(AboutMe.sentLine(sent.count)).underline().voice(.small, Ink.soft).multilineTextAlignment(.leading).frame(minHeight: 44).contentShape(.rect) }
                         .buttonStyle(.plain).accessibilityHint("Shows what went along")
                 }
-                if let back { RememberedNote(title: back.said, undo: back.undo.map { u in { u(); self.back = nil } }) }
             }
             .sheet(isPresented: $lists, onDismiss: { open = picked; picked = nil }) {
                 SheetPage(title: "") {
@@ -471,8 +508,7 @@ private struct WentAlong: View {
                     VStack(spacing: 0) { ForEach(sent) { t in if t.id != sent.first?.id { Rule() }; AboutRow(thing: t) { picked = t.id; lists = false }.padding(.horizontal, 14).padding(.vertical, 10) } }.card()
                 }
             }
-            .aboutThing($open, $back)
-            .task(id: back) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
+            .aboutThing($open, $chat.aboutBack)
         }
     }
 }

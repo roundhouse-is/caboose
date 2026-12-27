@@ -25,8 +25,8 @@ final class AnswerMemoryUITests: ScreenTest {
         reopen()
         XCTAssert(remove.waitForExistence(timeout: patience) && !undo.exists)
         remove.tap()
-        XCTAssert(save.waitForExistence(timeout: patience))
-        save.tap()
+        XCTAssert(undo.waitForExistence(timeout: patience) && undo.isHittable && save.exists)
+        undo.tap()
         XCTAssert(remove.waitForExistence(timeout: patience))
 
         back(); tap("About me")

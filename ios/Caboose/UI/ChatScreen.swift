@@ -176,8 +176,10 @@ struct ChatScreen: View {
                     Button("Go to the end", systemImage: "arrow.down") { follow(); withAnimation { toEnd() } }.labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
                         .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.padding(.trailing, 14)
                 }
-                PrivateSaid()
+                PrivateSaid(); AboutSaid(back: $chat.aboutBack)
             }
+            // An overlay gets the height of the box, which cuts a line in large text.
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .trailing).alignmentGuide(.top) { $0[.bottom] }
         }
     }

@@ -32,6 +32,10 @@ import Testing
             #expect(a.memories.all.map(\.text) == [words] && a.memories.all.map(\.learned) == [false] && filled(e[0], a) && c.memoryNote?.answer == e[0].id && c.memoryNote?.new == true)
             c.toggleMemory(e[0])
             #expect(a.memories.all.isEmpty && !filled(e[0], a) && c.memoryNote == nil)
+            c.aboutBack?.undo?()
+            #expect(a.memories.all.map(\.text) == [words] && filled(e[0], a), "Undo brings it back")
+            c.toggleMemory(e[0], undoes: true)
+            #expect(a.memories.all.isEmpty && c.aboutBack == nil, "Undo of a save has no Undo of its own")
         }
     }
     @Test func aChatThatIsOpenedAgainKnowsIt() async throws {

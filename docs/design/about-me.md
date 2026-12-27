@@ -21,7 +21,7 @@ tags: [design, memory, privacy, android, ios]
 | The first visit | One sentence, **Tell Caboose something**, and that chats add to it |
 | The menu | What Caboose may keep, **Save as a file**, **Delete everything** |
 
-A tap opens one thing: its words, the proof, the three words with one sentence that says what the chosen one does, **Change** and **Take it out**. The proof opens the chat when it is still there. The same sheet opens from the search on Chats and, on Android, from the side panel of a chat.
+A tap opens one thing, a payee as well: its words, the proof, the three words with one sentence that says what the chosen one does, **Change** and **Take it out**. The proof opens the chat when it is still there. The same sheet opens from the search on Chats and, on Android, from the side panel of a chat.
 
 Something new shows only on the page itself: no notice, and no mark on the way to it. The page shows what is stored and guesses nothing.
 
@@ -152,6 +152,8 @@ The rules are pure and the same on both phones: `agent/AboutMe.kt` and `Agent/Ab
 - The words **Always**, **When it fits** and **Never**.
 - Diet, likes and dislikes live here, allergies in [Your health](health-folder.md).
 - **Take it out** for one thing, the same word as in the folders. **Delete** is for all of it at once.
+- Nothing goes at one tap. A payee opens like every other thing, and a swipe on the iPhone only shows the button.
+- The message with **Undo** stays on this page until the person leaves it, swipes it away or takes out the next thing. The list ends above it. Where the sheet opens elsewhere the message goes after a while, as others do. Undo is for the last thing only, and there is no place for the ones before: what is taken out is gone.
 - One memory of what was turned down: **Not for me** on this page. [Your people](your-people.md) finds nothing by itself, so it keeps no second one.
 - Caboose looks through trips and bills on the phone from the start, and shows one thing at a time with its proof.
 - An answer in a chat may use everything on this page. A lock hides the display only.

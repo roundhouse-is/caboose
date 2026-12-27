@@ -79,8 +79,8 @@ final class BillUITests: ScreenTest {
         tap("Paid"); seen("Noted as paid on"); shot("paid")
         app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
         button("About me").tap(); tap("Payees from your bills"); seen("Musterstrom GmbH"); shot("payees")
-        tap("Forget: Musterstrom GmbH")
-        XCTAssert(app.staticTexts["Musterstrom GmbH"].waitForNonExistence(timeout: patience))
+        tap("Musterstrom GmbH"); tap("Take it out")
+        XCTAssert(button("Musterstrom GmbH").waitForNonExistence(timeout: patience))
     }
     func testKeepQuestionAndKeptPayees() throws {
         let size = String((ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal").split(separator: "-").last ?? "normal")

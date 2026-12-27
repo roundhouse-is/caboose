@@ -994,6 +994,13 @@ enum Debug {
             }
         case "aboutmepack":
             for (n, t) in DebugPack.things.enumerated() { let m = Memory(text: t.0, learned: false); m.topic = AboutMe.pack; m.pinned = t.1; m.created = now.addingTimeInterval(Double(n)); ctx.insert(m) }
+        case "aboutmepayee":
+            // Two bills of one payee and one of another, all kept.
+            let bills = Chat(title: "Bills of the winter", system: ""); ctx.insert(bills)
+            for (n, b) in [("Musterstrom GmbH", "DE71110220330123456789", "84.30", 5), ("Musterstrom GmbH", "DE71110220330123456789", "79.10", 35), ("Stadtwerke Südhang", "DE89370400440532013000", "41.00", 12)].enumerated() {
+                var bill = Bill(kind: .pay); bill.payee = .init(b.0, .printed); bill.account = .init(b.1, .sum); bill.amount = .init(b.2, .printed); bill.keep = .kept
+                let e = Entry(order: n, role: .assistant, kind: .bill, text: ""); e.bill = bill; e.created = now.addingTimeInterval(-Double(b.3) * 86_400); ctx.insert(e); e.chat = bills
+            }
         case _ where mode.hasPrefix("aboutme"):
             // `aboutme0`, `aboutme1`, `aboutme` for one of each kind, and `aboutme25` or `aboutme300` for so many, `aboutmemem` with Nowledge Mem on.
             let night = Chat(title: "Night trains to Vienna", system: ""), asked = Entry(order: 0, role: .user, text: "I like night trains. Which one goes to Vienna?")

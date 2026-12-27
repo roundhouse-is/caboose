@@ -55,7 +55,10 @@ final class AboutMeShotsUITests: ScreenTest {
         if app.buttons["Close"].exists { close() }
         app.buttons["More for About me"].firstMatch.tap(); reach("Only what comes up in chats").tap()
         if app.buttons["Close"].exists { close() }
-        XCTAssert(app.buttons["Undo"].waitForNonExistence(timeout: patience))
+        // On About me the line stays until it is swiped away.
+        let undo = app.buttons["Undo"].firstMatch
+        if undo.waitForExistence(timeout: 2) { undo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: undo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 3))) }
+        XCTAssert(undo.waitForNonExistence(timeout: patience))
         for _ in 0..<6 { app.swipeDown() }
         reach("You pay Tonwelle"); lightAndDark { shot("stopped-\($0)-\(size)") }
         reach("You pay Tonwelle").tap(); seen("Counted until", part: true)

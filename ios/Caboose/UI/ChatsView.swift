@@ -193,7 +193,7 @@ struct ChatsView: View {
                 DeletedSaid(); PrivateSaid()
                 if let turnUndo { UndoBar(said: turnUndo.message, undo: { turnUndo.undo(); self.turnUndo = nil }, gone: { self.turnUndo = nil }) }
                 if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }, gone: { self.back = nil }) }
-                else if let thingBack { UndoBar(said: thingBack.said, undo: thingBack.undo.map { u in { u(); self.thingBack = nil } }, gone: { self.thingBack = nil }) }
+                AboutSaid(back: $thingBack)
             }
             .padding(.bottom, typed.isEmpty ? bar : 0).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
@@ -205,7 +205,8 @@ struct ChatsView: View {
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $settings) { SettingsView() }
         .aboutThing($thing, $thingBack)
-        .task(id: thingBack) { if thingBack != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { thingBack = nil } }
+        // The newest one is seen.
+        .onChange(of: thingBack) { if thingBack != nil { back = nil } }
         .sheet(isPresented: Bindable(router).showSettings, onDismiss: { router.settingsFocus = nil }) { SettingsView(focus: router.settingsFocus) }
         .background { Color.clear.choices($asks, more.map(shownTitle) ?? "") { more.map(actions) ?? [] } }
         .task(id: typed) {
@@ -495,21 +496,4 @@ private struct ChatRowTitle: View {
             titleText
         }
     }
-}
-
-struct PayeeRow: View {
-    let payee: BillBook.Payee
-    @Environment(AppModel.self) private var app
-    var body: some View {
-        HStack(spacing: 4) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(payee.name).voice(.body); Text(PaymentPicture.spaced(payee.account)).voice(.small)
-                Text("Last bill on \(payee.last.formatted(.dateTime.day().month(.wide).year()))").voice(.small, Ink.faint)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).accessibilityElement(children: .combine)
-            Button("Forget", systemImage: "trash", action: forget).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.faint).frame(width: 48, height: 48).contentShape(.rect).accessibilityLabel("Forget: \(payee.name)")
-        }
-        .plainRow().swipeActions { Button("Forget", systemImage: "trash", role: .destructive, action: forget).tint(Ink.button) }
-    }
-    private func forget() { BillBook(store: app.store).forget(payee) }
 }

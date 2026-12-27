@@ -52,7 +52,7 @@ Tap a thing to open it. It says where Caboose has it from, such as "You said thi
 | Remove it | **Take it out** |
 | Have it on every packing list | **Pack this every time** on the [packing list](folders.md#packing-list) of a trip. It stands under **Always pack** in Travel, where **When it fits** puts it under "Maybe for this trip" and **Never** on no list |
 
-Each of these has **Undo** for a few seconds. An open chat follows with your next message.
+Each of these has **Undo**. On this page it stays until you leave the page, swipe it away or change the next thing. In the search, a chat and a packing list it goes after a few seconds. It brings back only the last thing. An open chat follows with your next message.
 
 A small model has room for only a few things at the start of a chat. When a thing has no place there, its sheet says so.
 

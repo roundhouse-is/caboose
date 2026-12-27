@@ -5,7 +5,7 @@ import UserNotifications
 /// What the bills in the saved chats say about the kept payees and their accounts. There is no second list: deleting a chat deletes what its bills said.
 /// None of it goes to the server.
 struct BillBook {
-    struct Payee: Identifiable, Equatable { let name: String, account: String, last: Date, paid: Date?; var id: String { "\(BillBook.key(name)) \(account)" } }
+    struct Payee: Identifiable, Equatable { let name: String, account: String, last: Date, paid: Date?; var bills = 1; var id: String { "\(BillBook.key(name)) \(account)" } }
     let store: Store
 
     var all: [(entry: Entry, bill: Bill)] {
@@ -21,7 +21,7 @@ struct BillBook {
         bills.filter { $0.bill.isKept }.reduce(into: []) { out, b in
             guard let n = b.bill.payee.value, let a = b.bill.keptAccount else { return }
             let p = Payee(name: n, account: a, last: b.entry.created, paid: b.bill.paid)
-            if !out.contains(where: { $0.id == p.id }) { out.append(p) }
+            if let i = out.firstIndex(where: { $0.id == p.id }) { out[i].bills += 1 } else { out.append(p) }
         }
     }
     var payees: [Payee] { Self.payees(all) }
@@ -47,8 +47,21 @@ struct BillBook {
                 && (o.due.value == b.due.value || o.due.value == nil || b.due.value == nil)
         }?.bill.paid
     }
-    func forget(_ p: Payee) {
-        for (e, b) in all where b.keptAccount == p.account && b.payee.value.map(Self.key) == Self.key(p.name) { var b = b; b.forgotten = true; b.keep = .skipped; e.bill = b }
+    /// What a bill said about its payee before it was forgotten.
+    struct Forgot { let entry: UUID, keep: Bill.Keep?, forgotten: Bool }
+    @discardableResult func forget(_ p: Payee) -> [Forgot] {
+        var old: [Forgot] = []
+        for (e, b) in all where b.keptAccount == p.account && b.payee.value.map(Self.key) == Self.key(p.name) {
+            old.append(Forgot(entry: e.id, keep: b.keep, forgotten: b.forgotten))
+            var b = b; b.forgotten = true; b.keep = .skipped; e.bill = b
+        }
+        try? store.context.save()
+        return old
+    }
+    /// Undo of `forget`. A bill that was paid meanwhile stays paid, and what the person said to one since then stands.
+    func back(_ old: [Forgot]) {
+        let was = Dictionary(old.map { ($0.entry, $0) }) { a, _ in a }
+        for (e, b) in all where b.forgotten && b.keep == .skipped { if let o = was[e.id] { var b = b; b.keep = o.keep; b.forgotten = o.forgotten; e.bill = b } }
         try? store.context.save()
     }
     /// The reminders that are still to come.

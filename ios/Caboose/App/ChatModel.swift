@@ -1833,15 +1833,20 @@ import SwiftData
     /// What the last tap on a bookmark led to, while this chat is open. The note stands under the answer as long as the memory is there.
     struct MemoryNote { let answer: UUID, memory: UUID, new: Bool }
     private(set) var memoryNote: MemoryNote?
+    /// What was done with a thing of About me from this chat, for the line with Undo over its box.
+    var aboutBack: AboutUndo?
     /// Keeps the answer `e` in About me, or takes out what was saved from it. It looks into the store, so two quick taps never save twice.
-    func toggleMemory(_ e: Entry) {
+    /// `undoes`: the tap is itself the Undo of what was just kept.
+    func toggleMemory(_ e: Entry, undoes: Bool = false) {
         guard !temporary else { return }
-        hint = nil; memoryNote = nil
+        hint = nil; memoryNote = nil; aboutBack = nil
         let said: String, old = SavedAnswers(app.memories.all)[e]
         if old == nil, app.settings.aboutOff { hint = "About me is off. Turn it on under Chats, About me."; return }
         do {
             if let old {
+                let was = app.about.old([old.id])
                 try app.memories.forget(old); said = "Taken out of About me"
+                if !undoes { aboutBack = AboutUndo(said: said) { [app] in app.about.back(was) }; return }
             } else {
                 let r = try app.memories.add(e)
                 memoryNote = MemoryNote(answer: e.id, memory: r.memory.id, new: r.new); said = r.new ? "Kept in About me" : "Already in About me"

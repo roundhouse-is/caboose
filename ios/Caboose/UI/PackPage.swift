@@ -99,7 +99,7 @@ struct PackPage: View {
         .listStyle(.plain).scrollContentBackground(.hidden).clipped().grounded()
         .passing {
             if let b = back { UndoBar(said: b.said, undo: { b.undo(); back = nil }, gone: gone) }
-            else if let a = about { UndoBar(said: a.said, undo: a.undo.map { u in { u(); about = nil } }, gone: { about = nil }) }
+            AboutSaid(back: $about)
         }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { gone() } }
         .onChange(of: back?.id) { if let back { about = nil; AccessibilityNotification.Announcement(back.said).post() } }
@@ -119,6 +119,8 @@ struct PackPage: View {
         .sheetUnderLock(item: $changing) { o in PackWrite(title: "What is right?", text: o.text, button: "Save") { t, _ in change("Changed") { $0.change(o.id, t) } } }
         .sheetUnderLock(isPresented: $outside) { out }
         .aboutThing($thing, $about)
+        // The newest one is seen.
+        .onChange(of: about) { if about != nil { back = nil } }
         // The page counts as one under the lock while it names medicines, so the five minutes begin when it closes.
         .onChange(of: s.map(protects) ?? false, initial: true) { _, on in if on { app.lock.screenShowed(token) } else { app.lock.screenLeft(token) } }
         .onChange(of: phase) { if phase == .active, s.map(protects) == true { app.lock.screenShowed(token) } }
