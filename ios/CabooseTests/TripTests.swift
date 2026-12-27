@@ -197,7 +197,7 @@ import UserNotifications
         let s = FolderState(rows, FolderState.settle(mine, rows, zone: zone), zone: zone)
         #expect(s.plans.map(\.value).sorted() == ["2027-03-19T07:25", "2027-03-23T21:45"])
         #expect(s.asks.map(\.value) == ["2027-03-19T08:05"])
-        #expect(s.asks.first.flatMap(s.against)?.value == "2027-03-19T07:25")
+        #expect(s.asks.first.flatMap { s.against($0) }?.value == "2027-03-19T07:25")
         let out = kept.map { e in
             guard e.value == "2027-03-19T08:05" else { return e }
             var e = e

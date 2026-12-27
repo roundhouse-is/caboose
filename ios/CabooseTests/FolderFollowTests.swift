@@ -295,18 +295,19 @@ extension FolderTests {
 
     final class MovedTick: @unchecked Sendable { var at: Date; init(_ at: Date) { self.at = at } }
     final class MovedAsked: @unchecked Sendable { var pairs: [(FolderEntry, FolderEntry)] = [] }
-    func movedMail(_ id: String, _ at: String, _ subject: String, _ text: String, kind: String = "appointment", _ words: String, _ value: String) -> JSON {
+    func movedMail(_ id: String, _ at: String, _ subject: String, _ text: String, kind: String = "appointment", _ words: String, _ value: String,
+                   from: String = "support@kestrel-laptops.example", name: String = "Kestrel Laptops") -> JSON {
         JSON.object([
-            .init("id", .string(id)), .init("date", .string(at)), .init("from", .string("support@kestrel-laptops.example")), .init("name", .string("Kestrel Laptops")),
+            .init("id", .string(id)), .init("date", .string(at)), .init("from", .string(from)), .init("name", .string(name)),
             .init("subject", .string(subject)), .init("messageId", .string("<\(id)@mail.example>")), .init("references", .string("")), .init("auth", .string("pass")),
             .init("newsletter", .bool(false)), .init("links", .array([])), .init("text", .string(text)),
             .init("sort", .obj(("fits", .string("yes")), ("number", .string("KL-4471902")))), .init("place", .string("in")), .init("why", .string("")),
             .init("entries", .array([.object([.init("kind", .string(kind)), .init("quote", .string(text)), .init("words", .string(words)), .init("value", .string(value))])])),
         ])
     }
-    func movedFixture(_ all: [JSON], _ says: [String] = [], _ moved: @escaping (FolderEntry, FolderEntry) async -> Bool?) async throws -> (work: FolderWork, folder: Folder, tick: MovedTick, model: FolderTests.Model) {
+    func movedFixture(_ all: [JSON], _ says: [String] = [], _ moved: @escaping (FolderEntry, FolderEntry) async -> Bool?, name: String = "Fitting") async throws -> (work: FolderWork, folder: Folder, tick: MovedTick, model: FolderTests.Model) {
         let store = try Store.temporary(), at = date("2026-12-18T12:00:00+01:00"), tick = MovedTick(at)
-        let folder = Folder(name: "Fitting", at: at)
+        let folder = Folder(name: name, at: at)
         folder.state = .kept; store.context.insert(folder); try store.context.save()
         var box = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s")); box.id = 1
         let b = Box(all.enumerated().map { mail($0.offset + 1, $0.element) }, own: own)
@@ -504,6 +505,91 @@ extension FolderTests {
         let s = state(f.folder)
         #expect(s.asks.contains { $0.value == "2027-01-25" }, "the move is held against the corrected fitting")
         #expect(currentAppointments(f.folder) == ["2027-01-13", "2027-01-21"])
+    }
+
+    @Test func aCorrectedDayStillAsksWithoutADecisionModel() async throws {
+        let a = movedMail("clean-a", "2026-12-14T09:00:00+01:00", "Cleaning", "The cleaning is on Tuesday 9 February 2027.", "Cleaning", "2027-02-09", from: "desk@canal-dental.example", name: "Canal Dental")
+        let b = movedMail("clean-b", "2026-12-15T09:00:00+01:00", "Cleaning moved", "The cleaning moved to Thursday 18 February 2027.", "Cleaning", "2027-02-18", from: "desk@canal-dental.example", name: "Canal Dental")
+        let f = try await movedFixture([a, b], [], { _, _ in nil }, name: "Canal Dental")
+        putMails(f.folder, [a], [1])
+        try await f.work.read(f.folder.id)
+        var cleaning = try #require(f.folder.entries.first { $0.kind == .appointment })
+        cleaning.value = "2027-02-10"
+        f.tick.at += 1; await f.work.correct(f.folder, cleaning)
+        f.tick.at += 1; f.folder.mails = f.folder.mails + [row(2, b) { $0.place = .inside; $0.read = false; $0.readAt = nil }]
+        try await f.work.read(f.folder.id)
+        let s = state(f.folder)
+        #expect(s.asks.contains { $0.kind == .appointment && $0.value == "2027-02-18" })
+        #expect(currentAppointments(f.folder) == ["2027-02-10"])
+
+        let da = movedMail("results-a", "2026-12-14T09:00:00+01:00", "Results", "The results arrive on Tuesday 9 February 2027.", kind: "deadline", "Results arrive", "2027-02-09", from: "desk@canal-dental.example", name: "Canal Dental")
+        let db = movedMail("results-b", "2026-12-15T09:00:00+01:00", "Results moved", "The results moved to Thursday 18 February 2027.", kind: "deadline", "Results arrive", "2027-02-18", from: "desk@canal-dental.example", name: "Canal Dental")
+        let d = try await movedFixture([da, db], [], { _, _ in nil }, name: "Canal Dental")
+        putMails(d.folder, [da], [1])
+        try await d.work.read(d.folder.id)
+        var results = try #require(d.folder.entries.first { $0.kind == .deadline })
+        results.value = "2027-02-10"
+        d.tick.at += 1; await d.work.correct(d.folder, results)
+        d.tick.at += 1; d.folder.mails = d.folder.mails + [row(2, db) { $0.place = .inside; $0.read = false; $0.readAt = nil }]
+        try await d.work.read(d.folder.id)
+        let ds = state(d.folder)
+        #expect(ds.asks.contains { $0.kind == .deadline && $0.value == "2027-02-18" })
+        #expect(ds.promised?.value == "2027-02-10")
+    }
+
+    @Test func takingTheirsReplacesACorrectedDay() async throws {
+        let a = movedMail("clean-a", "2026-12-14T09:00:00+01:00", "Cleaning", "The cleaning is on Tuesday 9 February 2027.", "Cleaning", "2027-02-09", from: "desk@canal-dental.example", name: "Canal Dental")
+        let b = movedMail("clean-b", "2026-12-15T09:00:00+01:00", "Cleaning moved", "The cleaning moved to Thursday 18 February 2027.", "Cleaning", "2027-02-18", from: "desk@canal-dental.example", name: "Canal Dental")
+        let f = try await movedFixture([a, b], [], { _, _ in nil }, name: "Canal Dental")
+        putMails(f.folder, [a], [1])
+        try await f.work.read(f.folder.id)
+        var cleaning = try #require(f.folder.entries.first { $0.kind == .appointment })
+        cleaning.value = "2027-02-10"
+        f.tick.at += 1; await f.work.correct(f.folder, cleaning)
+        f.tick.at += 1; f.folder.mails = f.folder.mails + [row(2, b) { $0.place = .inside; $0.read = false; $0.readAt = nil }]
+        try await f.work.read(f.folder.id)
+        let ask = try #require(state(f.folder).asks.first { $0.value == "2027-02-18" })
+        await f.work.confirm(f.folder, ask.id)
+        let s = state(f.folder)
+        #expect(s.asks.isEmpty && currentAppointments(f.folder) == ["2027-02-18"])
+        let old = try #require(f.folder.entries.first { $0.value == "2027-02-10" })
+        #expect(s.changed(old)?.value == "2027-02-18")
+    }
+
+    /// Two days of the person in one folder, on a server without a decision model: the later mail is about the one it names.
+    @Test func theirsReplacesTheCorrectedDayWithTheSameNameAndNotTheNewestOne() async throws {
+        func one(_ n: Int, _ words: String, _ value: String) -> JSON {
+            movedMail("two-\(n)", "2026-12-\(13 + n)T09:00:00+01:00", "Mail \(n)", "\(words): \(FolderCheck.date(value)!.full).", words, value, from: "desk@canal-dental.example", name: "Canal Dental")
+        }
+        let all = [one(1, "Cleaning", "2027-02-09"), one(2, "Eye test", "2027-03-02"), one(3, "Cleaning", "2027-02-18")]
+        let f = try await movedFixture(all, [], { _, _ in nil }, name: "Canal Dental")
+        for (n, fix) in [(1, "2027-02-10"), (2, "2027-03-03"), (3, "")] {
+            f.tick.at += 1; f.folder.mails = f.folder.mails + [row(n, all[n - 1]) { $0.place = .inside; $0.read = false; $0.readAt = nil }]
+            try await f.work.read(f.folder.id)
+            guard !fix.isEmpty else { continue }
+            var e = try #require(f.folder.entries.first { $0.kind == .appointment && $0.mail == n }); e.value = fix
+            f.tick.at += 1; await f.work.correct(f.folder, e)
+        }
+        let ask = try #require(state(f.folder).asks.first)
+        #expect(state(f.folder).asks.count == 1 && state(f.folder).against(ask)?.value == "2027-02-10", "the question names the day that would go")
+        await f.work.confirm(f.folder, ask.id)
+        #expect(currentAppointments(f.folder) == ["2027-02-18", "2027-03-03"])
+    }
+
+    @Test func anUnrelatedEntryStaysUnaskedWhenNotTheSame() async throws {
+        let a = movedMail("clean-a", "2026-12-14T09:00:00+01:00", "Cleaning", "The cleaning is on Tuesday 9 February 2027.", "Cleaning", "2027-02-09", from: "desk@canal-dental.example", name: "Canal Dental")
+        let b = movedMail("check-b", "2026-12-15T09:00:00+01:00", "Dental check-up", "The check-up is on Thursday 18 February 2027.", "Check-up", "2027-02-18", from: "desk@canal-dental.example", name: "Canal Dental")
+        let f = try await movedFixture([a, b], [], { _, _ in false }, name: "Canal Dental")
+        putMails(f.folder, [a], [1])
+        try await f.work.read(f.folder.id)
+        var cleaning = try #require(f.folder.entries.first { $0.kind == .appointment })
+        cleaning.value = "2027-02-10"
+        f.tick.at += 1; await f.work.correct(f.folder, cleaning)
+        f.tick.at += 1; f.folder.mails = f.folder.mails + [row(2, b) { $0.place = .inside; $0.read = false; $0.readAt = nil }]
+        try await f.work.read(f.folder.id)
+        let s = state(f.folder)
+        #expect(s.asks.isEmpty)
+        #expect(currentAppointments(f.folder) == ["2027-02-10", "2027-02-18"])
     }
 
     @Test func aChainShowsTheDayThatHoldsOnTheOldRow() async throws {

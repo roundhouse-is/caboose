@@ -199,7 +199,10 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         (e.kind != "step" || it.who == e.who && newest.none { o -> o.id != e.id && o.kind == "step" && o.who == e.who && o.source == e.source && o.sourceId == e.sourceId }) }
 
     /** The entry of the person that [e] speaks against, or null when they took out what it says. */
-    fun against(e: FolderEntry): FolderEntry? = if (e.kind == Leg.KIND) newest.firstOrNull { it.mine && it.current && it.at < e.at && Leg.rank(it, e) > 0 } else newest.firstOrNull { it.mine && it.kind == e.kind && it.at < e.at && it.current && (e.kind in single || equal(e.kind, held(e), it.was)) }
+    fun against(e: FolderEntry, /** What the decision model said of pairs, see [FolderTold.movedSame]. */ same: Map<String, Boolean> = emptyMap()): FolderEntry? = if (e.kind == Leg.KIND) newest.firstOrNull { it.mine && it.current && it.at < e.at && Leg.rank(it, e) > 0 } else newest.filter { it.mine && it.kind == e.kind && it.at < e.at && it.current && (e.kind in single || equal(e.kind, held(e), it.was)) && same[pairKey(it.id, e.id)] != false }.let { l ->
+        // A folder can hold several days of the person: it is the one that was found to be the same, or that has the same words, and only then the newest.
+        (if (e.kind in dated) l.firstOrNull { same[pairKey(it.id, e.id)] == true } ?: l.firstOrNull { plain(it.words) == plain(e.words) } ?: l.firstOrNull { calledAlike(it, e) } else null) ?: l.firstOrNull()
+    }
 
     /** True when the person sent [m] in answer to the mail of [e]. Without a thread reference any own mail counts. */
     private fun answers(e: FolderEntry, m: FolderMail): Boolean {
@@ -484,6 +487,20 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             return e.kind == d.kind && (d.gone && equal(e.kind, held(e), held(d)) || d.was.isNotEmpty() && !equal(e.kind, held(d), d.was) && equal(e.kind, held(e), d.was) ||
                 d.gone && e.kind == "step" && e.due.isNotEmpty() && e.due == d.due && e.label == d.label)
         }
+        /** The words of two entries share a word of some length, or one is in the other. */
+        private fun calledAlike(a: FolderEntry, b: FolderEntry): Boolean {
+            fun words(e: FolderEntry) = e.words.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 3 }.toSet()
+            val x = plain(a.words); val y = plain(b.words)
+            return x.isNotEmpty() && y.isNotEmpty() && (x in y || y in x || words(a).any { it in words(b) })
+        }
+        /**
+         * Nobody could say whether [e] is the day [h] of the person moved, so they are asked where it may be: it is called alike and names
+         * another day that is still to come. Anything else stands beside theirs with its own reminder.
+         */
+        private fun mayMove(e: FolderEntry, h: FolderEntry, sent: LocalDate): Boolean {
+            val to = FolderCheck.date(e.value) ?: return false
+            return to >= sent && to != FolderCheck.date(h.value) && calledAlike(e, h)
+        }
         private fun agrees(e: FolderEntry, d: FolderEntry) = equal(e.kind, held(e), held(d)) && e.due == d.due
         /** What the reading of [m] says about an absence. */
         private fun absences(m: FolderMail, all: List<FolderEntry>) = all.filter { it.kind == "event" && it.label == FolderEntry.AWAY && it.source == FolderEntry.MAIL && it.sourceId == m.id }
@@ -566,7 +583,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                 // That the others would do something next is no word against what they then ask for.
                 if (h.said && h.was.isEmpty() && h.kind == "step" && h.who != "person") return@filter false
                 val last = FolderCheck.date(if (h.kind == "step") h.due else h.value)
-                l.none { it.kind == h.kind && it.confirmed && !it.gone && it.at > h.at } && before.none { it.kind == h.kind && it.sure && it.at > h.at && !later(it, h) } &&
+                // Of several appointments or promises only the same one says anything about [h].
+                fun about(o: FolderEntry) = o.kind == h.kind && (h.kind == "step" || equalMoved(o, h) || sameTask(o, h) == true)
+                l.none { about(it) && it.confirmed && !it.gone && it.at > h.at } && before.none { about(it) && it.sure && it.at > h.at && !later(it, h) } &&
                     (last == null || last >= day(e.at)) && (h.kind != "step" || mails.none { it.own && it.place == FolderMail.IN && it.at > maxOf(h.at, h.fixedAt) && it.at < e.at } && l.none { it.said && it.label == FolderEntry.DONE && !it.gone && it.at > maxOf(h.at, h.fixedAt) && it.at < e.at })
             }
             val marked = ArrayList<FolderEntry>(); val follows = HashMap<Long, Long>()
@@ -595,7 +614,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                         d != null -> if (named || !later(e, d)) follows[e.id] = d.id else asks = true
                         // The next thing the others do is no word against what the person wrote. An unrelated appointment or deadline stands beside theirs.
                         holds.isNotEmpty() -> {
-                            val any = if (e.kind == "appointment" || e.kind == "deadline") holds.any { sameTask(e, it) == true } else h?.let { sameTask(e, it) == true } ?: false
+                            val any = if (e.kind == "appointment" || e.kind == "deadline") holds.any { sameTask(e, it) ?: mayMove(e, it, day(e.at)) } else h?.let { sameTask(e, it) == true } ?: false
                             asks = if (e.kind == "step") e.who == "person" else any
                         }
                     }

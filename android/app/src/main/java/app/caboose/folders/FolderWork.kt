@@ -2474,7 +2474,13 @@ class FolderWork(
     /** The person looked at a doubtful entry and it is right. */
     suspend fun confirm(id: Long, entry: Long): Was = writing.withLock {
         if (dao.one(id) == null) return@withLock Was(emptyList(), emptyList())
-        val e = dao.entriesOnce(id).firstOrNull { it.id == entry } ?: return@withLock Was(emptyList(), emptyList()); var added = emptyList<Long>()
+        val entries = dao.entriesOnce(id)
+        val e = entries.firstOrNull { it.id == entry } ?: return@withLock Was(emptyList(), emptyList()); var added = emptyList<Long>()
+        if (e.doubt == FolderEntry.ASKS && (e.kind == "appointment" || e.kind == "deadline")) {
+            FolderState(dao.mailsOnce(id), entries, zone).against(e, FolderTold.of(dao.one(id)!!).movedSame)?.let { held ->
+                mergeMoved(id, mapOf(FolderState.pairKey(e.id, held.id) to true))
+            }
+        }
         dao.confirm(entry)
         if (e.kind == Leg.KIND) {
             val l = Leg.of(e)

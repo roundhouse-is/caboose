@@ -134,9 +134,9 @@ struct FolderDoubt: View {
 
 /// A mail or a letter says something else than the person did. Theirs stands until they answer.
 struct FolderAskRow: View {
-    let state: FolderState, entry: FolderEntry, acts: FolderActs, mine: () -> Void
+    let state: FolderState, same: [String: Bool], entry: FolderEntry, acts: FolderActs, mine: () -> Void
     var body: some View {
-        let said = state.against(entry)
+        let said = state.against(entry, same)
         VStack(alignment: .leading, spacing: 12) {
             Button { acts.read(entry) } label: { words(said) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint(FolderWords.opens(entry))
             Pair {

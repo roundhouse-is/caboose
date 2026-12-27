@@ -354,7 +354,7 @@ object ActionsStore {
             }
 
             for (e in state.asks) {
-                val mine = state.against(e)
+                val mine = state.against(e, told.movedSame)
                 val title = if (mine != null) {
                     "Theirs says ${e.value.ifBlank { e.words }}, you wrote ${mine.value.ifBlank { mine.words }}"
                 } else {

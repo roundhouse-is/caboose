@@ -750,7 +750,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     onSetPractice = {},
                 )
             }
-            if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
+            if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, FolderTold.of(f).movedSame, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
             val news = remember(state, vm.since) { state.news(vm.since ?: 0) }
             if (!closed && !news.none) Box(spot.mark(FolderSpot.NEWS)) { Part("Since you last looked") {
                 Some(news.entries) { e -> if (e.kind == "number" || e.kind == "person") NumberRow(state, e, does) else TimelineRow(state, e, does, before = true) }
@@ -1321,9 +1321,9 @@ private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, befor
 
 /** A mail says something else than the person did. Theirs stands until they answer. */
 @Composable
-private fun AskRow(state: FolderState, e: FolderEntry, onOpen: () -> Unit, onMine: () -> Unit, onTheirs: () -> Unit) {
+private fun AskRow(state: FolderState, same: Map<String, Boolean>, e: FolderEntry, onOpen: () -> Unit, onMine: () -> Unit, onTheirs: () -> Unit) {
     fun said(x: FolderEntry) = FolderWords.value(x).let { v -> if (v.isEmpty()) x.words else if (x.kind == "step") "${x.words}, ${v.replaceFirstChar(Char::lowercase)}" else listOf(x.words, v).filter { it.isNotBlank() }.joinToString(": ") }
-    val mine = state.against(e); val from = state.mail(e)
+    val mine = state.against(e, same); val from = state.mail(e)
     Column(Modifier.opens(if (from?.isPaper == true) "open its paper" else "open its mail", onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(if (mine != null) (if (mine.said) "You said" else "You wrote") else "You took this out", style = T.small, color = C.text2)
         Text(said(mine ?: e), style = T.bold, color = C.text)

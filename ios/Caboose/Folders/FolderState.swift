@@ -263,9 +263,13 @@ nonisolated struct FolderState: Sendable {
         return newest.first { $0.replaced == e.id && changed($0) != nil && (e.kind != .step || $0.yours == e.yours && alone(e)) }
     }
     /// The entry of the person that `e` speaks against, or nil when they took out what it says.
-    func against(_ e: FolderEntry) -> FolderEntry? {
+    /// `same` is what the decision model said of pairs, see `FolderTold.movedSame`.
+    func against(_ e: FolderEntry, _ same: [String: Bool] = [:]) -> FolderEntry? {
         if e.kind == .plan { return newest.first { $0.mine && $0.current && $0.at < e.at && Leg.rank($0, e) > 0 } }
-        return newest.first { $0.mine && $0.kind == e.kind && $0.at < e.at && $0.current && (Self.single.contains(e.kind) || Self.equal(e.kind, Self.held(e), $0.was ?? "")) }
+        let l = newest.filter { $0.mine && $0.kind == e.kind && $0.at < e.at && $0.current && (Self.single.contains(e.kind) || Self.equal(e.kind, Self.held(e), $0.was ?? "")) && same[Self.pairKey($0.id, e.id)] != false }
+        guard e.kind == .appointment || e.kind == .deadline else { return l.first }
+        // A folder can hold several days of the person: it is the one that was found to be the same, or that has the same words, and only then the newest.
+        return l.first { same[Self.pairKey($0.id, e.id)] == true } ?? l.first { Self.plain($0.words) == Self.plain(e.words) } ?? l.first { Self.calledAlike($0, e) } ?? l.first
     }
 
     /// What the person has not seen yet. `mails` gave no entry, and `waiting` is how many more wait for them.
@@ -639,6 +643,18 @@ nonisolated struct FolderState: Sendable {
         { a, b in a.kind == b.kind && (a.kind == .appointment || a.kind == .deadline || a.kind == .step) ? kept[pairKey(a.id, b.id)] : nil }
     }
     private static func plain(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.lowercased() }
+    /// The words of two entries share a word of some length, or one is in the other.
+    private static func calledAlike(_ a: FolderEntry, _ b: FolderEntry) -> Bool {
+        func words(_ e: FolderEntry) -> Set<String> { Set(e.words.lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count > 3 }.map(String.init)) }
+        let x = plain(a.words), y = plain(b.words)
+        return !x.isEmpty && !y.isEmpty && (x.contains(y) || y.contains(x) || !words(a).isDisjoint(with: words(b)))
+    }
+    /// Nobody could say whether `e` is the day `h` of the person moved, so they are asked where it may be: it is called alike and names
+    /// another day that is still to come. Anything else stands beside theirs with its own reminder.
+    private static func mayMove(_ e: FolderEntry, _ h: FolderEntry, _ sent: Day) -> Bool {
+        guard let to = FolderCheck.date(e.value) else { return false }
+        return to >= sent && to != FolderCheck.date(h.value) && calledAlike(e, h)
+    }
     private static func held(_ e: FolderEntry) -> String { e.value.isEmpty ? e.words : e.value }
     private static func equal(_ kind: FolderEntry.Kind, _ a: String, _ b: String) -> Bool {
         if kind == .money, let x = FolderCheck.amount(a) { return FolderCheck.amount(b) == x }
@@ -767,8 +783,10 @@ nonisolated struct FolderState: Sendable {
                 guard h.mine, h.kind == e.kind, h.at < e.at else { return false }
                 // That the others would do something next is no word against what they then ask for.
                 if h.said, (h.was ?? "").isEmpty, h.kind == .step, !h.yours { return false }
-                if all.contains(where: { $0.kind == h.kind && $0.confirmed && !$0.gone && $0.at > h.at }) { return false }
-                if before.contains(where: { $0.kind == h.kind && $0.sure && $0.at > h.at && !later($0, h) }) { return false }
+                // Of several appointments or promises only the same one says anything about `h`.
+                func about(_ o: FolderEntry) -> Bool { o.kind == h.kind && (h.kind == .step || FolderState.equalMoved(o, h) || sameTask(o, h) == true) }
+                if all.contains(where: { about($0) && $0.confirmed && !$0.gone && $0.at > h.at }) { return false }
+                if before.contains(where: { about($0) && $0.sure && $0.at > h.at && !later($0, h) }) { return false }
                 if let last = FolderCheck.date(h.kind == .step ? h.due : h.value), last < Day(e.at, zone) { return false }
                 guard h.kind == .step else { return true }
                 let from = max(h.at, h.fixed ?? h.at)
@@ -793,7 +811,7 @@ nonisolated struct FolderState: Sendable {
             guard let d = word else {
                 guard !holds.isEmpty else { return false }
                 if e.kind == .step { return e.yours }
-                if e.kind == .appointment || e.kind == .deadline { return holds.contains { sameTask(e, $0) == true } }
+                if e.kind == .appointment || e.kind == .deadline { return holds.contains { sameTask(e, $0) ?? FolderState.mayMove(e, $0, Day(e.at, zone)) } }
                 return h.map { sameTask(e, $0) == true } ?? false
             }
             // It was history before that decision, and stays so.

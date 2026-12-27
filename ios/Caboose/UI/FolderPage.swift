@@ -2222,7 +2222,7 @@ struct FolderPage: View {
 
     @ViewBuilder private func asked(_ acts: FolderActs) -> some View {
         if !state.asks.isEmpty {
-            part("You decide") { ForEach(state.asks) { e in FolderAskRow(state: state, entry: e, acts: acts) { takeOut(e, "Left as it was") }.plainRow() } }
+            part("You decide") { ForEach(state.asks) { e in FolderAskRow(state: state, same: folder?.told.movedSame ?? [:], entry: e, acts: acts) { takeOut(e, "Left as it was") }.plainRow() } }
         }
     }
     @ViewBuilder private func news(_ acts: FolderActs) -> some View {

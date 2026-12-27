@@ -1370,6 +1370,10 @@ struct FolderWork {
     /// The person looked at a doubtful entry and it is right.
     @discardableResult func confirm(_ f: Folder, _ id: Int) async -> Was {
         guard let cur = editable(f) else { return Was() }
+        if let e = cur.entries.first(where: { $0.id == id }), e.doubt == .asks, e.kind == .appointment || e.kind == .deadline,
+           let held = FolderState(cur.mails, cur.entries, zone: zone).against(e, cur.told.movedSame) {
+            storeMoved(cur, [FolderState.pairKey(e.id, held.id): true])
+        }
         var old = Was(entries: change(cur, id) { $0.confirmed = true })
         guard let e = cur.entries.first(where: { $0.id == id }) else { return old }
         if e.kind == .plan, let l = Leg.of(e), l.notCovered, !l.coverQuote.isEmpty {

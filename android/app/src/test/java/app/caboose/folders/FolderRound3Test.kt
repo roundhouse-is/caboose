@@ -67,9 +67,141 @@ class FolderRound3Test {
         { FolderModel(5_000, model::reply) }, now, zone, "English", moved = moved,
     )
 
-    private suspend fun folder(dao: FakeFolders, id: Long = 1) = dao.insert(Folder(id = id, name = "Fitting", state = Folder.KEPT, createdAt = 1))
+    private suspend fun folder(dao: FakeFolders, id: Long = 1, name: String = "Fitting") = dao.insert(Folder(id = id, name = name, state = Folder.KEPT, createdAt = 1))
 
     private fun FolderState.appointments() = timeline.filter { it.kind == "appointment" && it.current }.map { it.value }.sorted()
+
+    @Test fun aCorrectedDayStillAsksWithoutADecisionModel() = runBlocking {
+        val a = mail(1, ms("2026-12-14T09:00:00+01:00"), "Cleaning", "The cleaning is on Tuesday 9 February 2027.").copy(sender = "desk@canal-dental.example", senderName = "Canal Dental")
+        val b = mail(2, ms("2026-12-15T09:00:00+01:00"), "Cleaning moved", "The cleaning moved to Thursday 18 February 2027.").copy(sender = "desk@canal-dental.example", senderName = "Canal Dental")
+        val dao = FakeFolders(); val id = folder(dao, name = "Canal Dental")
+        dao.insertMails(listOf(a.copy(folderId = id)))
+        val m = Model(mapOf(
+            "Cleaning" to listOf(entry("appointment", "Cleaning", "2027-02-09", "The cleaning is on Tuesday 9 February 2027.")),
+            "Cleaning moved" to listOf(entry("appointment", "Cleaning", "2027-02-18", "The cleaning moved to Thursday 18 February 2027.")),
+        ))
+        var clock = t0
+        val w = work(dao, listOf(a, b), m, { clock }, moved = { _, _ -> null })
+        w.read(id)
+        val cleaning = dao.entriesOnce(id).single { it.kind == "appointment" && it.value == "2027-02-09" }
+        clock += 1_000; w.correct(id, cleaning.copy(value = "2027-02-10"))
+        clock += 1_000; dao.insertMails(listOf(b.copy(folderId = id))); w.read(id)
+        val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+        assertTrue("the moved day asks without a decision model", s.asks.any { it.kind == "appointment" && it.value == "2027-02-18" })
+        assertEquals(listOf("2027-02-10"), s.appointments())
+
+        val da = mail(3, ms("2026-12-14T09:00:00+01:00"), "Results", "The results arrive on Tuesday 9 February 2027.").copy(sender = "desk@canal-dental.example", senderName = "Canal Dental")
+        val db = mail(4, ms("2026-12-15T09:00:00+01:00"), "Results moved", "The results moved to Thursday 18 February 2027.").copy(sender = "desk@canal-dental.example", senderName = "Canal Dental")
+        val dd = FakeFolders(); val did = folder(dd, name = "Canal Dental")
+        dd.insertMails(listOf(da.copy(folderId = did)))
+        val dm = Model(mapOf(
+            "Results" to listOf(entry("deadline", "Results arrive", "2027-02-09", "The results arrive on Tuesday 9 February 2027.")),
+            "Results moved" to listOf(entry("deadline", "Results arrive", "2027-02-18", "The results moved to Thursday 18 February 2027.")),
+        ))
+        var dclock = t0
+        val dw = work(dd, listOf(da, db), dm, { dclock }, moved = { _, _ -> null })
+        dw.read(did)
+        val results = dd.entriesOnce(did).single { it.kind == "deadline" && it.value == "2027-02-09" }
+        dclock += 1_000; dw.correct(did, results.copy(value = "2027-02-10"))
+        dclock += 1_000; dd.insertMails(listOf(db.copy(folderId = did))); dw.read(did)
+        val ds = FolderState(dd.mailsOnce(did), dd.entriesOnce(did), zone)
+        assertTrue("the moved deadline asks without a decision model", ds.asks.any { it.kind == "deadline" && it.value == "2027-02-18" })
+        assertEquals("2027-02-10", ds.promised?.value)
+    }
+
+    @Test fun takingTheirsReplacesACorrectedDay() = runBlocking {
+        val a = mail(1, ms("2026-12-14T09:00:00+01:00"), "Cleaning", "The cleaning is on Tuesday 9 February 2027.").copy(sender = "desk@canal-dental.example", senderName = "Canal Dental")
+        val b = mail(2, ms("2026-12-15T09:00:00+01:00"), "Cleaning moved", "The cleaning moved to Thursday 18 February 2027.").copy(sender = "desk@canal-dental.example", senderName = "Canal Dental")
+        val dao = FakeFolders(); val id = folder(dao, name = "Canal Dental")
+        dao.insertMails(listOf(a.copy(folderId = id)))
+        val m = Model(mapOf(
+            "Cleaning" to listOf(entry("appointment", "Cleaning", "2027-02-09", "The cleaning is on Tuesday 9 February 2027.")),
+            "Cleaning moved" to listOf(entry("appointment", "Cleaning", "2027-02-18", "The cleaning moved to Thursday 18 February 2027.")),
+        ))
+        var clock = t0
+        val w = work(dao, listOf(a, b), m, { clock }, moved = { _, _ -> null })
+        w.read(id)
+        val cleaning = dao.entriesOnce(id).single { it.kind == "appointment" && it.value == "2027-02-09" }
+        clock += 1_000; w.correct(id, cleaning.copy(value = "2027-02-10"))
+        clock += 1_000; dao.insertMails(listOf(b.copy(folderId = id))); w.read(id)
+        val ask = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).asks.single { it.value == "2027-02-18" }
+        w.confirm(id, ask.id)
+        val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+        assertEquals(listOf("2027-02-18"), s.appointments())
+        assertTrue(s.asks.isEmpty())
+        val old = dao.entriesOnce(id).single { it.mine && it.value == "2027-02-10" }
+        assertEquals("2027-02-18", s.changed(old)?.value)
+    }
+
+    /** Pages of appointments that the person corrected, and a later mail, on a server without a decision model. */
+    private suspend fun corrected(vararg mails: Triple<String, String, String>, fixed: Map<String, String>, moved: (FolderEntry, FolderEntry) -> Boolean? = { _, _ -> null }): Pair<FolderWork, FakeFolders> {
+        val dao = FakeFolders(); folder(dao, 1, "Canal Dental"); var clock = t0
+        fun text(m: Triple<String, String, String>) = "${m.second}: ${FolderState.day(m.third)}."
+        val l = mails.mapIndexed { i, m -> mail(i + 1L, ms("2026-12-14T09:00:00+01:00") + i * 86_400_000L, m.first, text(m)).copy(sender = "desk@canal-dental.example", senderName = "Canal Dental", folderId = 1) }
+        val w = work(dao, l, Model(mails.associate { it.first to listOf(entry("appointment", it.second, it.third, text(it))) }), { clock }, moved = { a, b -> moved(a, b) })
+        for (m in l) {
+            clock += 1_000; dao.insertMails(listOf(m)); w.read(1)
+            fixed[m.subject]?.let { day -> clock += 1_000; w.correct(1, dao.entriesOnce(1).single { it.sourceId == m.id && it.kind == "appointment" }.copy(value = day)) }
+        }
+        return w to dao
+    }
+    private suspend fun FakeFolders.page() = FolderState(mailsOnce(1), entriesOnce(1), zone)
+
+    @Test fun theirsReplacesTheCorrectedDayWithTheSameNameAndNotTheNewestOne() = runBlocking {
+        val (w, dao) = corrected(Triple("A", "Cleaning", "2027-02-09"), Triple("B", "Eye test", "2027-03-02"), Triple("C", "Cleaning", "2027-02-18"), fixed = mapOf("A" to "2027-02-10", "B" to "2027-03-03"))
+        val ask = dao.page().asks.single()
+        assertEquals("the question names the day that would go", "2027-02-10", dao.page().against(ask)?.value)
+        w.confirm(1, ask.id)
+        assertEquals(listOf("2027-02-18", "2027-03-03"), dao.page().appointments())
+    }
+
+    /** The names do not say it, but the decision model did: one is the same and the other, which was corrected last, is not. */
+    @Test fun theirsReplacesTheDayThatTheModelFoundToBeTheSame() = runBlocking {
+        val (w, dao) = corrected(Triple("A", "Cleaning", "2027-02-09"), Triple("B", "Eye test", "2027-03-02"), Triple("C", "Hygienist", "2027-02-18"), fixed = mapOf("A" to "2027-02-10", "B" to "2027-03-03"),
+            moved = { a, b -> setOf(a.words, b.words) == setOf("Cleaning", "Hygienist") })
+        val ask = dao.page().asks.single(); val told = FolderTold.of(dao.one(1)!!).movedSame
+        assertEquals("2027-02-10", dao.page().against(ask, told)?.value)
+        w.confirm(1, ask.id)
+        assertEquals(listOf("2027-02-18", "2027-03-03"), dao.page().appointments())
+    }
+
+    @Test fun aSecondCorrectedDayStillAsksAfterTheFirstWasAnswered() = runBlocking {
+        val (w, dao) = corrected(Triple("A", "Cleaning", "2027-02-09"), Triple("B", "Eye test", "2027-03-02"), Triple("C", "Cleaning", "2027-02-18"), Triple("D", "Eye test", "2027-03-20"), fixed = mapOf("A" to "2027-02-10", "B" to "2027-03-03"))
+        assertEquals(2, dao.page().asks.size)
+        w.confirm(1, dao.page().asks.single { it.words == "Cleaning" }.id)
+        val left = dao.page().asks.single()
+        assertEquals("2027-03-20" to "2027-03-03", left.value to dao.page().against(left)?.value)
+        w.takeOut(1, left.id)
+        assertEquals(listOf("2027-02-18", "2027-03-03"), dao.page().appointments())
+    }
+
+    @Test fun anotherAppointmentKeepsItsPlaceBesideACorrectedDay() = runBlocking {
+        for (l in listOf(Triple("B", "Eye test", "2027-02-18"), Triple("B", "Cleaning", "2027-02-10T09:00"), Triple("B", "Cleaning", "2026-12-01"))) {
+            val (_, dao) = corrected(Triple("A", "Cleaning", "2027-02-09"), l, fixed = mapOf("A" to "2027-02-10"))
+            assertTrue("$l is not asked about", dao.page().asks.isEmpty())
+            assertTrue("$l is on the page", l.third in dao.page().appointments())
+        }
+    }
+
+    @Test fun anUnrelatedEntryStaysUnaskedWhenNotTheSame() = runBlocking {
+        val a = mail(1, ms("2026-12-14T09:00:00+01:00"), "Cleaning", "The cleaning is on Tuesday 9 February 2027.").copy(sender = "desk@canal-dental.example", senderName = "Canal Dental")
+        val b = mail(2, ms("2026-12-15T09:00:00+01:00"), "Dental check-up", "The check-up is on Thursday 18 February 2027.").copy(sender = "desk@canal-dental.example", senderName = "Canal Dental")
+        val dao = FakeFolders(); val id = folder(dao, name = "Canal Dental")
+        dao.insertMails(listOf(a.copy(folderId = id)))
+        val m = Model(mapOf(
+            "Cleaning" to listOf(entry("appointment", "Cleaning", "2027-02-09", "The cleaning is on Tuesday 9 February 2027.")),
+            "Dental check-up" to listOf(entry("appointment", "Check-up", "2027-02-18", "The check-up is on Thursday 18 February 2027.")),
+        ))
+        var clock = t0
+        val w = work(dao, listOf(a, b), m, { clock }, moved = { _, _ -> false })
+        w.read(id)
+        val cleaning = dao.entriesOnce(id).single { it.kind == "appointment" && it.value == "2027-02-09" }
+        clock += 1_000; w.correct(id, cleaning.copy(value = "2027-02-10"))
+        clock += 1_000; dao.insertMails(listOf(b.copy(folderId = id))); w.read(id)
+        val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+        assertTrue(s.asks.isEmpty())
+        assertEquals(listOf("2027-02-10", "2027-02-18"), s.appointments())
+    }
 
     @Test fun aRepeatedMailOfTheSameAppointmentStaysOnce() = runBlocking {
         val a = mail(1, t0, "Repair fitting", "The fitting is on Tuesday 12 January 2027 at 09:00.")
