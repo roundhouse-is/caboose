@@ -256,6 +256,34 @@ import SwiftData
         guard app.network, mode == .text, !busy, talking == nil, !model.isEmpty, app.program(of: model) != nil else { return }
         app.warm.start("\(id) \(entries.last?.id.uuidString ?? "") \(model) \(app.settings.url)", by: id) { [app] in try await app.startModel(model) { _ in } }
     }
+    /// Live opens, so the model that will answer is loaded and reads what is certain already: the prompt and the tools. Only on their own
+    /// server, since a service would bill it. Also on mobile data: it is 30 to 60 KB, less than a second of the sound that
+    /// Live sends. The key of a Live is its own, so that a start for typed words is no reason to leave it out.
+    func warmLive() {
+        let model = app.model(.chat)
+        guard app.network, !busy, !model.isEmpty, let list = app.list, list.program != nil || list.roundhouse, !list.models.contains(where: { $0.id == model && $0.remote == true }) else { return }
+        app.warm.start("live \(id) \(entries.last?.id.uuidString ?? "") \(model) \(app.settings.url)", by: id, anywhere: true) { [self] in
+            try await app.startModel(model) { _ in }
+            guard list.roundhouse, let ask = try await liveFront(model) else { return }
+            for try await _ in app.chatBackend(of: model).chat(ask) {}
+        }
+    }
+    /// The front of the first question of a Live, for an answer of one token. Nil where the chat has no tools, which is read at once.
+    func liveFront(_ model: String) async throws -> ChatRequest? {
+        let caps = app.caps(of: model), budget = app.budget(of: model), session = (chat?.id ?? id).uuidString.lowercased(), tools = try await offered(caps, session)
+        guard caps.native, !tools.isEmpty else { return nil }
+        let had = carried, extra = had + given(tools, budget).filter { !had.contains($0) }
+        let block = ToolKit.of(tools, budget, extra: extra, reserve: app.overhead(model)).next()
+        let front = chat.map { !$0.system.isEmpty } == true ? sent : system("")
+        return ChatRequest(model: model, messages: [Prompt.message(.system, front), Prompt.message(.user, ".")], tools: caps.strict ? StrictTools.of(block) : block, session: session, maxOut: 1)
+    }
+    /// What a chat with these tools carries whatever is asked. A small connected service in the base is among them, so it keeps its place when
+    /// the window shrinks if it still fits.
+    private func given(_ tools: [Tool], _ budget: Budget) -> [String] {
+        let names = Set(tools.map(\.name))
+        return ToolShape.of(tools, budget).core.filter { !$0.server.isEmpty }.map(\.name) + (app.folders.any ? [MailTools.folder] : []).filter(names.contains)
+            + [DoctorTool.name].filter(names.contains) + (names.contains(MailTools.search) ? [MailTools.search, MailTools.read].filter(names.contains) : [])
+    }
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
     func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; shared = c.shared; sharedLink = c.sharedLink; mode = c.mode }
@@ -745,13 +773,21 @@ import SwiftData
         let at = entries.lastIndex { $0.role == .user } ?? 0, above = entries[at...].dropFirst().filter { $0.kind == .text && !$0.text.isEmpty }
         let turnAskedId = entries.last { $0.role == .user }?.id
         if another == nil { pendingMailOfferForAsked = nil }
-        var statusCards: [String: String] = [:]
+        var statusCards: [String: String] = [:], loading: Task<Void, Never>?
+        defer { loading?.cancel() }
         do {
             if model.isEmpty { throw Job.chat.unnamed }
             let before = app.budget.tier
+            // One that only reads ahead gives way to the question.
+            if redo == nil, app.warm.starting, app.program(of: model) == nil { app.warm.stop() }
             if redo == nil, on == nil, another == nil, app.warm.starting { waitsFor = HomeWords.starting; await app.warm.settled(); waitsFor = nil }
             // A step that is done again needs no model.
             if redo == nil { try await app.startModel(model, on: on) { waitsFor = $0 } }
+            // Asked beside the answer, never before it. In a chat that is read the first words come soon enough to be waited for.
+            if redo == nil, spokenTurn { loading = Task { [weak self, app] in
+                guard let body = try? await app.client(on ?? app.settings.of(.chat)).page(), RealtimeProbeRules.loads(body, model), !Task.isCancelled, let self, full.isEmpty, steps.isEmpty, waitsFor == nil else { return }
+                waitsFor = LiveText.loadsChat
+            } }
             let unrestrained = app.unrestrained(model, on: on)
             let gated = another == nil && unrestrained && app.list?.decider != nil
             var budget = app.budget(of: model, on: on)
@@ -774,13 +810,9 @@ import SwiftData
             let emailOffered = has(MailTools.search)
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
-            // A small connected service in the base is saved too, so it keeps its place when the window shrinks if it still fits.
-            if another == nil, !tools.isEmpty { carry(ToolShape.of(tools, budget).core.filter { !$0.server.isEmpty }.map(\.name)) }
+            if another == nil, !tools.isEmpty { carry(given(tools, budget)) }
             let priorPicks = asked.flatMap { chat.pickedFor == $0.id.uuidString ? (chat.pickedTools.split(separator: ",").map(String.init)) : [] } ?? []
             var picked: [String] = []
-            if another == nil, has(MailTools.folder), app.folders.any { carry([MailTools.folder]) }
-            if another == nil, has(DoctorTool.name) { carry([DoctorTool.name]) }
-            if another == nil, has(MailTools.search) { carry([MailTools.search, MailTools.read].filter(has)) }
             if another == nil, wishes, let asked {
                 let fresh = await sense(asked, tools, budget, gated: gated, native: caps.native)
                 picked = fresh.isEmpty ? priorPicks : fresh
@@ -1005,7 +1037,7 @@ import SwiftData
                     word: { await client.decideWord(model, question: $0, data: $1, seconds: EventZones.seconds) }
             }
             agent.made = wants?.0; agent.alone = wants.map { !$0.1 }
-            agent.spoken = spokenTurn; agent.heard = own
+            agent.spoken = spokenTurn; agent.heard = own; agent.retold = LiveText.retold
             if spokenTurn { agent.doneBefore = DoneCheck.earlier(entries[..<at].flatMap(\.steps)) }
             agent.language = { [own = app.phone.own] in PhoneVoices.tell($0, own: own) ?? "en" }
             agent.saidBefore = DoneCheck.before(entries[..<at].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", earlier ?? "")
@@ -1059,13 +1091,14 @@ import SwiftData
                     // Everything but this comes after the server has read the prompt.
                     if case .added(_, _, _, _) = e {} else { app.connections.tools.sent(id); reached?() }
                     switch e {
-                    case .text(let t): say(t)
+                    case .text(let t): if waitsFor == LiveText.loadsChat { waitsFor = nil }; say(t)
                     case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
                     case .hold(let on): waits?(on)
                     case .card(let c): show(c)
                     case .document(let d): show(d)
                     case .reworded(let t): full = t; streaming = t
                     case .steps(let s):
+                        if waitsFor == LiveText.loadsChat { waitsFor = nil }
                         // How far a step is on its way is not worth a write.
                         let moved = s.map(\.state) != steps.map(\.state)
                         steps = s; atStep = seen
@@ -1359,7 +1392,8 @@ import SwiftData
     /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`. Returns the tools newly carried for this message.
     @discardableResult private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget, gated: Bool = false, native: Bool = true) async -> [String] {
         guard app.list?.decider != nil, Sensor.worth(asked.text, gated: gated), !sensed.contains(asked.id) else { return [] }
-        let kit = ToolKit.of(tools, budget, extra: carried, gives: native), missing = kit.missing
+        // A spoken turn does not wait for a look at every missing tool: it took 2.8 seconds of silence for each question and added nothing. The model has `more_tools`.
+        let kit = ToolKit.of(tools, budget, extra: carried, gives: native), missing = spokenTurn && !gated ? [] : kit.missing
         let askPlaces = !NotSuggestedStore(context: app.store.context).all.isEmpty
         let askHealth = !temporary && run == nil && app.settings.level(FolderTool.tool) != .off && HealthFacts.own(app.folders.work.all) != nil
         let askNoted = !temporary && run == nil && app.settings.level(FolderTool.tool) != .off && PrivateNotes.mayAsk(asked.personWords, app.folders.work.all, about: about)

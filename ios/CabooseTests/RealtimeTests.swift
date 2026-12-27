@@ -60,7 +60,7 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 70)
+        #expect(each("talks").count == 74)
         for c in each("talks") { try holds(c) }
     }
     /// Red while a session that states no turn detection was refused.

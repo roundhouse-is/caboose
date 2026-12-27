@@ -108,6 +108,8 @@ class RtTalk(private val c: RtConfig) {
         var from = 0
         /** Calls made in the turn, those since the last spoken words, and whether the guard against runaway calls stopped them. */
         var made = 0; var quiet = 0; var stopped = false
+        /** The newest calls that ran took the person's words along. */
+        var told = false
         /** Input items whose transcript came, or failed. */
         val written = HashSet<String>()
         /** The model was told to call `ask` after all. Once in a turn. */
@@ -699,17 +701,27 @@ class RtTalk(private val c: RtConfig) {
     /**
      * The guard against runaway calls, by counts alone: a second call with no spoken words since the one before, or more than [RtWire.MOST_CALLS]
      * in a turn, is not run. The model is told so and asked once for an answer without tools, which asks the person what they meant. True
-     * when the calls were not run.
+     * when the calls were not run. After a result, with no new words of the person, the model gets that result again, see [RtWire.again].
      */
     private fun runaway(calls: List<RtCall>, out: MutableList<RtOut>): Boolean {
         val t = turn ?: return false
         val spoke = TextCalls.lift(t.said.substring(minOf(t.from, t.said.length))).text.isNotBlank()
         // The person said more since the last call, so this one is for that.
-        if (t.made > 0 && t.words.keys.any { it !in working }) { t.quiet = 0; t.made = 0 }
+        val more = t.words.keys.any { it !in working }
+        if (t.made > 0 && more) { t.quiet = 0; t.made = 0 }
+        if (t.made > 0) known(t, calls)?.let { refuse(t, calls, RtWire.again(it), out); return true }
         t.quiet = (if (spoke) 0 else t.quiet) + calls.size; t.made += calls.size
         if (!t.stopped && t.quiet < 2 && t.made <= RtWire.MOST_CALLS) return false
         refuse(t, calls, RtWire.NOT_RUN, out)
         return true
+    }
+
+    /** The newest result of the turn, when it answers [calls] too: the chat model had the person's words, or it is the same question. A fault is asked again. */
+    private fun known(t: Turn, calls: List<RtCall>): String? {
+        val last = t.calls.lastOrNull() ?: return null
+        if ((calls + last).any { RtWire.plain(it.name) != RtWire.ASK }) return null
+        val same = calls.all { RtWire.plain(it.arguments) == RtWire.plain(last.arguments) }
+        return last.output?.takeIf { !it.startsWith("Error:") && (t.told || same) }
     }
 
     /** The server writes down what the person said, and some of the turn's words are not written yet. */
@@ -723,7 +735,7 @@ class RtTalk(private val c: RtConfig) {
         held = null
         val t = turn
         val asked = if (t?.words?.any { (id, w) -> id in apart && w.isNotBlank() } == true) "" else t?.before ?: lastSaid
-        if (t == null || !writes || RtWire.acts(t.heard, asked)) { out += RtOut.Calls(calls.map { it.copy(person = if (t?.nudged == true) t.heard else null, heard = t?.heard.orEmpty()) }); return }
+        if (t == null || !writes || RtWire.acts(t.heard, asked)) { t?.told = t.heard.isNotBlank(); out += RtOut.Calls(calls.map { it.copy(person = if (t?.nudged == true) t.heard else null, heard = t?.heard.orEmpty()) }); return }
         waiting = emptyList()
         refuse(t, calls, RtWire.FRAGMENT, out)
     }

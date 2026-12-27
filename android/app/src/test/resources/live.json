@@ -8,6 +8,7 @@
   "kept": ["ay an action is done", "Give a web address only when", "The person is talking to you by voice"],
   "temporary": ["This chat is temporary: nothing from it is"]
  },
+ "loading": {"voice": "Your server is loading the voice model. This can take a minute.", "chat": "Your server is loading the chat model. This can take a minute."},
  "placeholder": "[Spoken]",
  "spoken": "[The person spoke in Live, and speech recognition did not write down their words.]",
   "asked": [

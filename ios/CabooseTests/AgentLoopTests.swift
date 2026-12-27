@@ -138,17 +138,18 @@ struct AgentLoopTests {
     }
 
     /// One turn with a tool that sets a reminder: the due times that ran, and the words that are left for the person.
-    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = [], spoken: Bool = false, word: Bool? = nil, silent: Bool = false, no: Bool = false, judge: Bool = true, auto: Bool = false, night: Bool = false, cards: @escaping (String) -> Void = { _ in }) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
+    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = [], spoken: Bool = false, word: Bool? = nil, silent: Bool = false, no: Bool = false, judge: Bool = true, auto: Bool = false, night: Bool = false, besides: Double? = nil, cards: @escaping (String) -> Void = { _ in }) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
         var ran: [String] = [], asked = 0, shown = ""
-        let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Sets a reminder.", usual: .ask, parameters: []) { a, _ in ran.append(a.text("due")); return "Set." }
+        let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Sets a reminder.", usual: .ask, parameters: []) { a, _ in ran.append(a.text("due")); return "Added the reminder \"Cake\"." }
         let s = Script(answers)
         var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
                       level: { _ in .ask }, autoMode: { auto }, ask: { asked += 1; cards($0.summary); return no ? .no : .once })
         a.today = { Day("2026-12-26")! }; a.minute = { night ? 60 : 720 }
-        a.question = words; a.changedBefore = DoneCheck.changed(before); a.doneBefore = DoneCheck.earlier(before); a.spoken = spoken;
+        a.question = words; a.changedBefore = DoneCheck.changed(before); a.doneBefore = DoneCheck.earlier(before); a.spoken = spoken; a.retold = besides != nil
         let refused: (String) -> Bool = { $0.contains("I have set it.") }
         a.word = { q, data, _ in q == DoneCheck.refusedWord ? refused(data) : word }
         a.decide = { q, state, _ in
+            if q.map(\.name) == ["besides", "kind"] { return .of(.obj(("besides", .obj(("noul", .number("\(besides ?? 1)")))), ("kind", .obj(("probabilities", .obj(("nothing", .number("\(1 - (besides ?? 1))")))))))) }
             if q.map(\.name) == ["says"] { return judge ? .of(JSON.parse(refused(state.encoded) ? #"{"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing }
             return silent ? .silent : word != nil ? .missing : q.map(\.name) == ["wants", "says"] ? .of(JSON.parse(claims ? #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing
         }
@@ -241,6 +242,18 @@ struct AgentLoopTests {
         #expect(!DoneCheck.changed([read, Step(id: "c", tool: "reminder_add", arguments: "{}", state: .skipped), Step(id: "d", tool: "more_tools", arguments: "{}", state: .done)]))
         let asks = try await setting("Remind me", [said("What day?")])
         #expect(asks.words == "What day?" && asks.sent == 1)
+    }
+
+    /// A voice model has its own words for what was set, so no round of the chat model goes by only for them.
+    @Test func aRealtimeSessionHearsOfWhatWasSetWithoutOneMoreRound() async throws {
+        let all = try await setting("Remind me tomorrow at 6", [due("18:00"), said("It is set.")], spoken: true, besides: 0.05)
+        #expect(all.ran == ["2026-12-27T18:00"] && all.words == "Added the reminder \"Cake\"." && all.sent == 1, "\(all)")
+        let more = try await setting("Remind me tomorrow at 6, and is it a holiday?", [due("18:00"), said("It is set, and it is.")], spoken: true, besides: 0.9)
+        #expect(more.words == "It is set, and it is." && more.sent == 2, "\(more)")
+        let loop = try await setting("Remind me tomorrow at 6", [due("18:00"), said("It is set.")], spoken: true)
+        #expect(loop.words == "It is set." && loop.sent == 2, "the loop reads the answer aloud: \(loop)")
+        let no = try await setting("Remind me tomorrow at 6", [due("18:00"), said("It is not set.")], spoken: true, no: true, besides: 0.05)
+        #expect(no.ran.isEmpty && no.words == "It is not set.", "\(no)")
     }
 
     @Test func afterANoNothingStandsThereAsDone() async throws {

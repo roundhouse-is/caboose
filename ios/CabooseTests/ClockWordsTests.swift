@@ -61,6 +61,17 @@ struct ClockWordsTests {
         #expect(v["wish"]?.text == DoneCheck.wish && v["kept"]?.text == DoneCheck.kept.words && v["keptOptions"]?.fields?.map(\.key) == DoneCheck.kept.options.map(\.0) && v["keptOptions"]?.fields?.map(\.value.text) == DoneCheck.kept.options.map(\.1) && v["notKept"]?.text == DoneCheck.notKept)
         func kept(_ new: Double) -> Scored { .of(.obj(("kept", .obj(("probabilities", .obj(("new", .of(new)), ("user", .of(1 - new)))))))) }
         #expect(DoneCheck.saysKept(kept(0.6)) && !DoneCheck.saysKept(kept(0.4)) && !DoneCheck.saysKept(.missing))
+        #expect(v["besides"]?.text == DoneCheck.besides.words && v["besidesAt"]?.double == DoneCheck.besidesAt)
+        for c in try #require(v["aloud"]?.items) {
+            let steps = (c["steps"]?.items ?? []).map { Step(id: "i", tool: $0["tool"]?.text ?? "", arguments: "{}", state: $0["state"]?.text == "failed" ? .failed : .done, result: $0["result"]?.text ?? "") }
+            #expect(DoneCheck.aloud(steps) == c["said"]?.text, "\(c.encoded)")
+        }
+        #expect(v["kind"]?.text == DoneCheck.kind.words && v["kindOptions"] == options(DoneCheck.kind))
+        for c in try #require(v["nothingElse"]?.items) {
+            let said = JSON.obj(("besides", .obj(("noul", c["besides"] ?? .null))), ("kind", .obj(("probabilities", .obj(("nothing", c["nothing"] ?? .null))))))
+            #expect(DoneCheck.nothingElse(.of(said)) == (c["done"] == .bool(true)), "\(c)")
+        }
+        #expect(!DoneCheck.nothingElse(.missing) && !DoneCheck.nothingElse(.silent))
         #expect(v["saysAfter"]?.text == DoneCheck.saysAfter.words && v["saysAfterOptions"] == options(DoneCheck.saysAfter))
         #expect(DoneCheck.state("Yes, please.", "Done.", before: DoneCheck.before("Eggs.", "Shall I set a timer?")).encoded == #"{"before":"User: Eggs.\nAssistant: Shall I set a timer?","message":"Yes, please.","answer":"Done."}"#)
         #expect(DoneCheck.begun("It is set. An") && !DoneCheck.begun("It is set.") && !DoneCheck.begun("At 6.30"))

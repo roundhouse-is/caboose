@@ -31,6 +31,19 @@ class DoneCheckTest {
         for (none in listOf(Scored.Silent, Scored.Missing)) assertFalse("nobody said that nothing is to be done", DoneCheck.onlyWords(none))
     }
 
+    @Test fun whatWasSetIsSaidByItsResult() {
+        assertEquals(v["besides"]!!.jsonPrimitive.content, DoneCheck.BESIDES); assertEquals(v["besidesAt"]!!.jsonPrimitive.double, DoneCheck.BESIDES_AT, 0.0)
+        for (c in v["aloud"]!!.jsonArray.map { it.jsonObject }) {
+            val steps = c["steps"]!!.jsonArray.map { it.jsonObject }.map { s -> ToolStep("i", s["tool"]!!.jsonPrimitive.content.replace('_', '.'), status = s["state"]?.jsonPrimitive?.content ?: "done", result = s["result"]!!.jsonPrimitive.content) }
+            assertEquals("${c["name"]}", c["said"]!!.jsonPrimitive.contentOrNull, DoneCheck.aloud(steps))
+        }
+        assertEquals(v["kind"]!!.jsonPrimitive.content, DoneCheck.KIND); assertEquals(v["kindOptions"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }, DoneCheck.KIND_OPTIONS)
+        for (c in v["nothingElse"]!!.jsonArray.map { it.jsonObject }) assertEquals("$c", c["done"]!!.jsonPrimitive.boolean, DoneCheck.nothingElse(Scored.Of(buildJsonObject {
+            c["besides"]?.let { putJsonObject("besides") { put("noul", it) } }; c["nothing"]?.let { putJsonObject("kind") { putJsonObject("probabilities") { put("nothing", it) } } }
+        })))
+        for (none in listOf(Scored.Silent, Scored.Missing)) assertFalse("nobody said that nothing else is wanted", DoneCheck.nothingElse(none))
+    }
+
     @Test fun aNoCountsUntilTheSameToolRan() {
         fun step(n: String, s: String, a: String = "{}", risk: String = "write") = ToolStep("i", n, args = a, status = s, risk = risk)
         val no = step("calendar.add", "denied").copy(result = Answer.No.line)

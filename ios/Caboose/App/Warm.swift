@@ -30,10 +30,10 @@ final class Warm {
     deinit { path.cancel() }
 
     /// `key` is the state of the chat. The same one is started once, and again after a break, when the model may be gone. `load` only reads
-    /// what the program says and starts the model, and its faults are left to the message.
-    func start(_ key: String, by owner: UUID, _ load: @escaping () async throws -> Void) {
+    /// what the program says and starts the model, and its faults are left to the message. `anywhere`: also on mobile data.
+    func start(_ key: String, by owner: UUID, anywhere: Bool = false, _ load: @escaping () async throws -> Void) {
         if key == self.key, running || now().timeIntervalSince(since) < Self.keeps { return }
-        if answering() || metered() { return }
+        if answering() || metered() && !anywhere { return }
         task?.cancel()
         generation += 1
         let mine = generation

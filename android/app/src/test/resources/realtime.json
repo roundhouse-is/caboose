@@ -5032,7 +5032,7 @@
    ]
   },
   {
-   "name": "a second call with no words since the one before is not run, and the model asks what was meant",
+   "name": "a second call with nothing new said since the result gets that result again",
    "config": {
     "instructions": "You are Caboose.",
     "tools": [
@@ -5102,6 +5102,297 @@
       "item_id": "u1",
       "content_index": 0,
       "transcript": "Where are we today?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "ask",
+         "arguments": "{\"question\": \"Where are we today?\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "In Vienna."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "function_call",
+         "id": "fc2",
+         "call_id": "c2",
+         "name": "ask",
+         "arguments": "{\"question\": \"releases this month\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r3",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r3",
+      "item": {
+       "id": "i3",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "In Vienna."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r3",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i3",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "ask",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "question": {
+           "type": "string",
+           "description": "The whole question, with what the user said that it needs"
+          }
+         },
+         "required": [
+          "question"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "In Vienna."
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c2",
+      "output": "Not run again: the user said nothing new. Call no tool now. If you have not said it yet, say this answer in a few words: In Vienna."
+     }
+    },
+    {
+     "type": "response.create",
+     "response": {
+      "tool_choice": "none"
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "calls ask",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Where are we today?",
+     "assistant": "In Vienna.",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "ask",
+       "arguments": "{\"question\": \"Where are we today?\"}",
+       "output": "In Vienna."
+      }
+     ],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a second call of another question is not run where nobody wrote the words down, and the model asks what was meant",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "ask",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "question": {
+         "type": "string",
+         "description": "The whole question, with what the user said that it needs"
+        }
+       },
+       "required": [
+        "question"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 5,
+    "transcribe": null
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.failed",
+      "item_id": "u1",
+      "content_index": 0
      }
     },
     {
@@ -5308,7 +5599,7 @@
    ],
    "turns": [
     {
-     "user": "Where are we today?",
+     "user": "[Spoken]",
      "assistant": "What did you mean?",
      "calls": [
       {
@@ -5324,7 +5615,7 @@
    ]
   },
   {
-   "name": "a third call in a turn is not run, also with words between",
+   "name": "a second call with words between gets the result again too, since the chat model had the words of the person",
    "config": {
     "instructions": "You are Caboose.",
     "tools": [
@@ -5394,6 +5685,363 @@
       "item_id": "u1",
       "content_index": 0,
       "transcript": "Plan my day."
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Let me see."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "ask",
+         "arguments": "{\"question\": \"calendar today\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "Two meetings."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "One more."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc2",
+         "call_id": "c2",
+         "name": "ask",
+         "arguments": "{\"question\": \"weather today\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r3",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r3",
+      "item": {
+       "id": "i3",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "Two meetings."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r3",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i3",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "ask",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "question": {
+           "type": "string",
+           "description": "The whole question, with what the user said that it needs"
+          }
+         },
+         "required": [
+          "question"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "Two meetings."
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c2",
+      "output": "Not run again: the user said nothing new. Call no tool now. If you have not said it yet, say this answer in a few words: Two meetings."
+     }
+    },
+    {
+     "type": "response.create",
+     "response": {
+      "tool_choice": "none"
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "calls ask",
+    "play 20",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Plan my day.",
+     "assistant": "Let me see. One more. Two meetings.",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "ask",
+       "arguments": "{\"question\": \"calendar today\"}",
+       "output": "Two meetings."
+      }
+     ],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a third call in a turn is not run, also with words between, where nobody wrote the words down",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "ask",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "question": {
+         "type": "string",
+         "description": "The whole question, with what the user said that it needs"
+        }
+       },
+       "required": [
+        "question"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 5,
+    "transcribe": null
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.failed",
+      "item_id": "u1",
+      "content_index": 0
      }
     },
     {
@@ -5746,7 +6394,7 @@
    ],
    "turns": [
     {
-     "user": "Plan my day.",
+     "user": "[Spoken]",
      "assistant": "Let me see. One more. And one more. What else do you need?",
      "calls": [
       {
@@ -5760,6 +6408,807 @@
        "name": "ask",
        "arguments": "{\"question\": \"weather today\"}",
        "output": "Rain."
+      }
+     ],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "a call after a fault runs, though nothing new was said",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "ask",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "question": {
+         "type": "string",
+         "description": "The whole question, with what the user said that it needs"
+        }
+       },
+       "required": [
+        "question"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 5,
+    "transcribe": null
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Plan my day."
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Let me see."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "ask",
+         "arguments": "{\"question\": \"calendar today\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "Error: the chat model did not answer."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "One more."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc2",
+         "call_id": "c2",
+         "name": "ask",
+         "arguments": "{\"question\": \"weather today\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c2",
+       "output": "Rain."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r3",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r3",
+      "item": {
+       "id": "i3",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "And one more."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r3",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i3",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc3",
+         "call_id": "c3",
+         "name": "ask",
+         "arguments": "{\"question\": \"traffic\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r4",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r4",
+      "item": {
+       "id": "i4",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r4",
+      "item_id": "i4",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r4",
+      "item_id": "i4",
+      "delta": "What else do you need?"
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r4",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i4",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "ask",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "question": {
+           "type": "string",
+           "description": "The whole question, with what the user said that it needs"
+          }
+         },
+         "required": [
+          "question"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "Error: the chat model did not answer."
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c2",
+      "output": "Rain."
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c3",
+      "output": "Not run again: the user said nothing new. Call no tool now. If you have not said it yet, say this answer in a few words: Rain."
+     }
+    },
+    {
+     "type": "response.create",
+     "response": {
+      "tool_choice": "none"
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "calls ask",
+    "play 20",
+    "calls ask",
+    "play 20",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "Plan my day.",
+     "assistant": "Let me see. One more. And one more. What else do you need?",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "ask",
+       "arguments": "{\"question\": \"calendar today\"}",
+       "output": "Error: the chat model did not answer."
+      },
+      {
+       "call_id": "c2",
+       "name": "ask",
+       "arguments": "{\"question\": \"weather today\"}",
+       "output": "Rain."
+      }
+     ],
+     "cut": false,
+     "key": "u1"
+    }
+   ]
+  },
+  {
+   "name": "the same question again gets the result again, also where nobody wrote the words down",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "ask",
+      "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "question": {
+         "type": "string",
+         "description": "The whole question, with what the user said that it needs"
+        }
+       },
+       "required": [
+        "question"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 5,
+    "transcribe": null
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.failed",
+      "item_id": "u1",
+      "content_index": 0
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r1",
+      "item": {
+       "id": "i1",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r1",
+      "item_id": "i1",
+      "delta": "Let me see."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i1",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "ask",
+         "arguments": "{\"question\": \"calendar today\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "Two meetings."
+      }
+     ]
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r2",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r2",
+      "item": {
+       "id": "i2",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r2",
+      "item_id": "i2",
+      "delta": "One more."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r2",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i2",
+         "role": "assistant"
+        },
+        {
+         "type": "function_call",
+         "id": "fc2",
+         "call_id": "c2",
+         "name": "ask",
+         "arguments": "{\"question\": \"Calendar, today?\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r3",
+       "status": "in_progress"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_item.added",
+      "response_id": "r3",
+      "item": {
+       "id": "i3",
+       "type": "message",
+       "role": "assistant"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     }
+    },
+    {
+     "server": {
+      "type": "response.output_audio_transcript.delta",
+      "response_id": "r3",
+      "item_id": "i3",
+      "delta": "Two meetings."
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r3",
+       "status": "completed",
+       "output": [
+        {
+         "type": "message",
+         "id": "i3",
+         "role": "assistant"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "played_all": true
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "ask",
+        "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "question": {
+           "type": "string",
+           "description": "The whole question, with what the user said that it needs"
+          }
+         },
+         "required": [
+          "question"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "Two meetings."
+     }
+    },
+    {
+     "type": "response.create"
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c2",
+      "output": "Not run again: the user said nothing new. Call no tool now. If you have not said it yet, say this answer in a few words: Two meetings."
+     }
+    },
+    {
+     "type": "response.create",
+     "response": {
+      "tool_choice": "none"
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "play 20",
+    "calls ask",
+    "play 20",
+    "play 20",
+    "turn",
+    "tail"
+   ],
+   "turns": [
+    {
+     "user": "[Spoken]",
+     "assistant": "Let me see. One more. Two meetings.",
+     "calls": [
+      {
+       "call_id": "c1",
+       "name": "ask",
+       "arguments": "{\"question\": \"calendar today\"}",
+       "output": "Two meetings."
       }
      ],
      "cut": false,

@@ -155,6 +155,11 @@ nonisolated extension Realtime {
 
     /// The output of a call that the guard against runaway calls did not run.
     static let notRun = "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
+    /// The output of a call made after a result, when the person said nothing since. The chat model had their own words with the first call, so
+    /// `output` is the answer to all of them, and a second run would be the same wait and the same change made twice.
+    static func again(_ output: String) -> String { "Not run again: the user said nothing new. Call no tool now. If you have not said it yet, say this answer in a few words: \(output)" }
+    /// The letters and digits of a call's name or arguments, to know the same question again.
+    static func plain(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
     /// The output of a call that the person called off while it ran.
     static let off = "Stopped: the user called this off, so nothing was found. Go by what they say next."
     /// A result as the user's text, where newer words of theirs are in the conversation already: some servers take no output after them.
@@ -349,6 +354,8 @@ nonisolated struct RealtimeTalk {
         var from = 0
         /// Calls made in the turn, those since the last spoken words, and whether the guard against runaway calls stopped them.
         var made = 0, quiet = 0, stopped = false
+        /// The newest calls that ran took the person's words along.
+        var told = false
         /// Input items whose transcript came, or failed.
         var written: Set<String> = []
         /// The model was told to call `ask` after all. Once in a turn.
@@ -926,9 +933,10 @@ nonisolated struct RealtimeTalk {
         held = nil
         let asked = turn?.items.contains { apart.contains($0) && turn?.words[$0]?.isBlank == false } == true ? "" : turn?.before ?? lastSaid
         guard writes, let turn, !Realtime.acts(turn.user ?? "", before: asked) else {
+            let person = turn?.user
+            turn?.told = person != nil
             guard turn?.nudged == true else { return [.calls(calls)] }
-            let person = turn?.user ?? ""
-            return [.calls(calls.map { var c = $0; c.person = person; return c })]
+            return [.calls(calls.map { var c = $0; c.person = person ?? ""; return c })]
         }
         self.turn?.calls.removeAll { c in calls.contains { $0.id == c.id } }
         asking = false
@@ -936,16 +944,26 @@ nonisolated struct RealtimeTalk {
     }
 
     /// The guard against runaway calls, by counts alone: a second call with no spoken words since the one before, or more than `mostCalls` in a
-    /// turn, is not run. The model is told so and asked once for an answer without tools, which asks the person what they meant.
+    /// turn, is not run. The model is told so and asked once for an answer without tools, which asks the person what they meant. After a result,
+    /// with no new words of the person, the model gets that result again, see `Realtime.again`.
     private mutating func runaway(_ calls: [Call]) -> [Effect]? {
         guard var t = turn else { return nil }
         let spoke = !TextCalls.lift(String(t.said.dropFirst(min(t.from, t.said.count)))).text.isBlank
         // The person said more since the last call, so this one is for that.
         if t.made > 0, t.items.contains(where: { !working.contains($0) }) { t.quiet = 0; t.made = 0 }
+        if t.made > 0, let known = known(t, calls) { return refuse(calls, Realtime.again(known)) }
         t.quiet = (spoke ? 0 : t.quiet) + calls.count; t.made += calls.count
         turn = t
         guard t.stopped || t.quiet >= 2 || t.made > Realtime.mostCalls else { return nil }
         return refuse(calls, Realtime.notRun)
+    }
+
+    /// The newest result of the turn, when it answers `calls` too: the chat model had the person's words, or it is the same question. A fault is
+    /// asked again.
+    private func known(_ t: Open, _ calls: [Call]) -> String? {
+        guard let last = t.calls.last, let output = last.output, !output.hasPrefix("Error:"), (calls + [last]).allSatisfy({ Realtime.plain($0.name) == Realtime.ask }) else { return nil }
+        let same = calls.allSatisfy { Realtime.plain($0.arguments) == Realtime.plain(last.arguments) }
+        return t.told || same ? output : nil
     }
 
     /// Every call the server has needs an output, also one that is not run. Then one answer without tools.

@@ -199,6 +199,20 @@ The cases of all three are in `realtime.json`: `guard`, `echo`, `heard` and the 
 
 The mix is the "realtime speech with tools on another model" case. It is OpenAI's GPT-Live idea with Caboose as the backend [O6]. The voice model talks, the chat model acts: the model the person chose for the chat picks the tools, and the approvals stay in one place. It is one rule for every realtime model, never a choice by its size or name. The first real sessions showed why: a small voice model with the chat's tools searched the web for nearly everything it heard, built a query from private memory on a filler word, and wrote calls into its captions. With `ask` alone, the web and every other tool run only through the chat model with the usual approvals, so a voice fragment cannot send memory text to a search.
 
+### How soon the answer comes
+
+The voice model gets the answer as one result, so its voice begins when the chat model is done, not with its first sentence. The loop reads sentence by sentence. What keeps the wait short, on both apps:
+
+| When | What happens |
+|---|---|
+| Live opens | On the person's own server the chat model reads the prompt and the tools at once, so that it is loaded and has read them. How much of that a server keeps is its own matter. Also on mobile data, where its 30 to 60 KB are less than a second of the sound that Live sends. Not for a model of a service that would bill it, and not while the chat answers |
+| A question comes | No look at the missing tools goes before it, see the [context engine](../architecture/context-engine.md#which-tools-a-chat-carries) |
+| A round of calls only set things in the calendar or a reminder, and all of them worked | Two questions to the decision model (`besides` and `kind`) say whether the message holds one more wish or a question. If neither sees one, the results are the answer. In doubt the chat model goes on, which takes 2 to 3 seconds more and drops nothing. The voice model has its own words, so no round goes by for the wording. Realtime only, because the loop reads the answer aloud |
+| The voice model asks again after a result, and the person said nothing since | It gets that result again. The chat model had the words of the person with the first question and answered all of them. Where nobody wrote the words down, only the same question counts. A fault is asked again |
+| The server states that it still loads a model | Live says so: "Your server is loading the voice model. This can take a minute.", or the chat model. The line goes when the session is ready or the first words are there. The question for it goes beside the wait and never before it |
+
+What is said while a question is worked on is kept. When it calls the question off or replaces it, the question stops. Otherwise it goes to the voice model once the first answer was heard.
+
 ## 8. Any model in the loop
 
 The loop's think step meets models that write a tool call as text instead of the tool field, and models with no tool support at all. A model with none answers in words, after one refused request rules tools out for 24 hours ([context engine](../architecture/context-engine.md#rules)), and Live speaks that answer. A fix that is under way reads a tool call written as plain text, runs it through the same gate, and keeps its text out of the caption and the voice, as Live already does for a card written as text ([speech](../architecture/speech.md#the-three-users)). Realtime sessions deliver calls as events, so they do not need it.

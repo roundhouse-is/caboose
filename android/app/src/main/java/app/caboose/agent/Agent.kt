@@ -156,7 +156,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     }
 
     /** Lets the model read what the next message of this chat will start with, see [WarmUp]. It is the code of a turn up to the first request, and it only reads. */
-    suspend fun warm(conversationId: String, history: List<Message>) = turn(conversationId, history, null, true, null, true, Action.Main, null, null, false, false, DocTurn(db.documents(), conversationId), {}, {}, warm = true)
+    suspend fun warm(conversationId: String, history: List<Message>) = warm(conversationId, history, Action.Main, false)
+    /** The same for a turn of Live. [sys]: the prompt that a chat which is not there yet will begin with. */
+    suspend fun warm(conversationId: String, history: List<Message>, action: Action, inChat: Boolean, sys: String = "") =
+        turn(conversationId, history, null, true, null, true, action, null, null, inChat, false, DocTurn(db.documents(), conversationId), {}, {}, warm = true, begins = sys)
 
     /** How a tool call went. [since]: when it began to run, after the answer of the user. [dropped]: an unasked change-making call was skipped silently. */
     private class Used(val step: ToolStep, val result: String, val since: Long, val dropped: Boolean = false, /** See [ToolEnv.answer]. */ val answer: String = "", val pictures: List<KeptToolPicture> = emptyList())
@@ -185,9 +188,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     }
 
     private suspend fun turn(
-        conversationId: String, stored: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, only: Set<String>?, server: String?, inChat: Boolean, spoken: Boolean, docs: DocTurn, begun: (KeptLog) -> Unit, emit: suspend (AgentEvent) -> Unit, warm: Boolean = false, again: suspend () -> Boolean = { false }, book: StepBook? = null,
+        conversationId: String, stored: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, only: Set<String>?, server: String?, inChat: Boolean, spoken: Boolean, docs: DocTurn, begun: (KeptLog) -> Unit, emit: suspend (AgentEvent) -> Unit, warm: Boolean = false, again: suspend () -> Boolean = { false }, book: StepBook? = null, begins: String = "",
     ) {
-        Turn(conversationId, stored, lastUser, useTools, model, interactive, action, only, server, inChat, spoken, docs, begun, emit, warm, again, book).runTurn()
+        Turn(conversationId, stored, lastUser, useTools, model, interactive, action, only, server, inChat, spoken, docs, begun, emit, warm, again, book, begins).runTurn()
     }
 
     /** One turn and the state its steps share. Each step is its own method, so none reaches the size limit of one JVM method. */
@@ -209,6 +212,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private val warm: Boolean,
         private val again: suspend () -> Boolean,
         private val book: StepBook?,
+        private val begins: String,
     ) {
         private lateinit var usual: Settings
         private val moved = ReminderChange.Moved()
@@ -411,7 +415,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val askHealth = !warm && !temporary && action != Action.Scheduled && action != Action.Background && registry.enabled(FolderTool.def) && registry.perm(FolderTool.def) != "off" && app.caboose.folders.HealthFacts.own(app.caboose.folders.FolderDesk.work(ctx).all()) != null
             val askNoted = !warm && !temporary && action != Action.Scheduled && action != Action.Background && registry.enabled(FolderTool.def) && registry.perm(FolderTool.def) != "off" && app.caboose.folders.PrivateNotes.mayAsk(ctx, conversationId, userTexts.lastOrNull().orEmpty())
             val given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.mail.MailTools.given(usable) + FolderTool.given(ctx, usable) + app.caboose.calendar.CalendarRead.given(usable)
-            sensed = if (usable.isEmpty() && !askHealth && !askNoted || warm && history.isEmpty()) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = given, decider = decider, askMissingMail = askMissingMail, gated = gated, askPlaces = notForMe.isNotEmpty(), askHealth = askHealth, askNoted = askNoted)
+            // A spoken turn does not wait for a look at every missing tool: it took 2.8 seconds of silence for each question and added nothing. The model has `more_tools`.
+            sensed = if (usable.isEmpty() && !askHealth && !askNoted || warm && history.isEmpty() && action != Action.Live) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = given, decider = decider, askMissingMail = askMissingMail, gated = gated, askPlaces = notForMe.isNotEmpty(), askHealth = askHealth, askNoted = askNoted, askTools = Decide.model(usual) == null || !spoken && !(warm && action == Action.Live))
             if (!warm && sensed.needsMail) emit(AgentEvent.MissingConnection(app.caboose.connections.OfferKind.Mail))
             // What the template adds to the tools: learned from an earlier answer of this model, else a margin on the estimate.
             overhead = ToolRoom.learned(ctx, s.url, useModel) ?: ToolRoom.margin(usable, budget)
@@ -444,7 +449,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private fun front(photos: Boolean) = Front(sys, live, photos, log, !plain)
 
         private suspend fun start(): Boolean {
-            sys = engine.system(conversationId, budget, { skillBlock() }) + words()
+            sys = (if (warm && conv == null && begins.isNotEmpty()) begins else engine.system(conversationId, budget, { skillBlock() })) + words()
             // Everything since the last summary, as it was. Nothing slides; the chat is compacted once, late.
             live = window(conv)
             log = Front.log(db.turns(), conversationId, history, budget, keeps = !oneOff, warm).also(begun)
@@ -1084,6 +1089,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if ((wants ?: more().also { wants = it }).more) return false
             answered = true; log.answered(""); return true
         }
+        /** In a realtime session: the calls since step [from] set all that was asked for. Their results are the answer, and the voice model says it in its own words. */
+        private suspend fun settled(from: Int): Boolean {
+            val own = kotlinx.coroutines.currentCoroutineContext()[OwnWords] ?: return false
+            val done = DoneCheck.aloud(steps.drop(from)) ?: return false
+            val asked = own.words.takeIf { it.isNotBlank() && it != LiveText.NO_TRANSCRIPT } ?: userTexts.last()
+            if (!DoneCheck.nothingElse(Decide.of(usual).scores(DoneCheck.besides(), DoneCheck.besidesState(asked, done), DoneCheck.WAIT_MS, "interactive"))) return false
+            said.round(); docs.round(); links.drop(); say(done); text = StringBuilder(done)
+            answered = true; log.answered(""); return true
+        }
         private suspend fun more(): app.caboose.folders.FolderTool.PlanAsk = app.caboose.folders.FolderTool.PlanAsk(null, app.caboose.folders.FolderTool.planMore(userTexts.last()) { q, st -> Decide.of(usual).scores(q, st, app.caboose.folders.FolderDesk.WAIT_MS, "interactive") })
 
         /** All rounds so far came from an earlier start of this turn. */
@@ -1133,8 +1147,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (wrote != null && protocolFails > 0) Learned.recordProtocol(ctx, s.url, useModel, true)
                 // The model still sees what it wrote, see callMessage below; the person sees it under the step it came before. A card is a part of the answer, so the words with it stay.
                 val between = if (calls.all { it.name == UiShow.NAME }) "" else said.aside().let { (words, n) -> if (n > 0) emit(AgentEvent.Unsay(n)); words }
+                val from = steps.size
                 runCalls(between, old)
-                if (ended()) break
+                if (ended() || settled(from)) break
             }
         }
 

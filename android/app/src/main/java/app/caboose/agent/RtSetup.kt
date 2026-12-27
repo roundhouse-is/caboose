@@ -132,7 +132,7 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
             return if (answer.isEmpty()) "The chat model gave no answer in words. What it made is in the chat." else withDone(capResult(answer, plan.budget.toolResultChars), steps)
         }
         /** The [answer] and what the tools really set, sent or changed. After "I set a reminder" alone a voice model told of six days that only its own question had. */
-        internal fun withDone(answer: String, steps: List<ToolStep>): String = DoneCheck.earlier(steps.filter { app.caboose.surfaces.PhoneStart.waiting(it.result) == null }).let { if (it.isEmpty()) answer else "$answer\n$it" }
+        internal fun withDone(answer: String, steps: List<ToolStep>): String = DoneCheck.earlier(steps.filter { app.caboose.surfaces.PhoneStart.waiting(it.result) == null }).let { if (it.isEmpty() || it.lines().all(answer.lines()::contains)) answer else "$answer\n$it" }
         /** The words of the chat as a session gets them. The date stands before the person's only, so that the model does not learn to say one. */
         internal fun replayed(history: List<app.caboose.data.Message>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<Pair<String, String>> =
             history.map { it.role to (if (it.role == "user") saidOn(it.createdAt, zone) else "") + LiveText.shown(it.content) }

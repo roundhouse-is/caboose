@@ -213,7 +213,7 @@ struct LiveView: View {
                 if !inMiddle { content(dial: nil) }
                 // The newest words are at the end, so it starts there and follows the answer as it grows, and never runs under the buttons.
                 // Behind the lock there is one line, which is first.
-                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(hidden || live.note != nil && live.said.isEmpty && live.caption.isEmpty ? .top : .bottom).defaultScrollAnchor(hidden ? .top : .bottom, for: .sizeChanges)
+                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(hidden || (live.waits ?? live.note) != nil && live.said.isEmpty && live.caption.isEmpty ? .top : .bottom).defaultScrollAnchor(hidden ? .top : .bottom, for: .sizeChanges)
                     .scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -290,7 +290,7 @@ struct LiveView: View {
             if !hidden { spokenPart } else if live.denied { micOff.multilineTextAlignment(.center) } else { lockedWords.multilineTextAlignment(.center) }
             if live.look.state.sent > 0 { HStack(spacing: 8) { Lamp(color: Ink.green); Text("Looked at \(LiveLook.pictures(live.look.state.sent))").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
             if type.isAccessibilitySize, sees { LookWords(look: live.look) }
-            if type.isAccessibilitySize, live.note == nil, live.said.isEmpty || live.muted { note }
+            if type.isAccessibilitySize, (live.waits ?? live.note) == nil, live.said.isEmpty || live.muted { note }
         }
     }
     /// Everything on the screen that the talk said or did.
@@ -348,10 +348,10 @@ struct LiveView: View {
             LiveAnswer(live.caption, cap: live.caption.count > 40 ? .accessibility2 : .accessibility5)
         } else if live.phase == .thinking, !live.chat.streaming.isEmpty {
             LiveAnswer(String(spoken(live.chat.streaming).suffix(160)), cap: .accessibility2)
-        } else if live.said.isEmpty, live.problem == nil, live.note == nil || !type.isAccessibilitySize {
+        } else if live.said.isEmpty, live.problem == nil, (live.waits ?? live.note) == nil || !type.isAccessibilitySize {
             Display(live.phase == .starting ? "One moment" : "Say something", 40)
         }
-        if let n = live.note { Text(n).voice(.body, Ink.soft) }
+        if let n = live.waits ?? live.note { Text(n).voice(.body, Ink.soft) }
         if let p = live.problem { Text(p).voice(.body, Ink.redText) }
         if live.phase == .fault, !live.denied { Button("Try again") { live.start() }.buttonStyle(WordButton()) }
         if !live.said.isEmpty, live.caption.isEmpty || !type.isAccessibilitySize { Text("\"\(live.said)\"").voice(.small, Ink.faint).lineLimit(3) }

@@ -396,6 +396,7 @@ With **Talk anytime**:
 | The microphone | Sends to the server all the time Live is on and not muted, not only after each sentence |
 | The chat | Gets each question and answer as text, and no sound. **Read aloud** replays an answer. Your voice is not kept |
 | Tools | The same as in the chat, with the same questions before anything is changed. A model that cannot use them, or has no room for them, hands the question to the chat model, which can |
+| Your server still loads a model | Live says so at once, such as "Your server is loading the voice model. This can take a minute." The line goes when the model is there |
 | It does not start | Live goes on one at a time and says so: "Talk anytime did not start, so Live goes one at a time." It drops twice: "Talk anytime stopped, so Live goes one at a time." Your choice stays as it was, and a tap on **Talk anytime** tries again |
 | Look | A model that is not known to see hands over to one at a time when you turn the camera on |
 

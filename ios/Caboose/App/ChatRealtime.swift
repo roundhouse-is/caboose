@@ -52,7 +52,7 @@ extension ChatModel {
         guard let question = Realtime.question(c.arguments) else { return "Error: say the question in the argument question." }
         let before = steps
         let title = heard.isBlank ? question : heard
-        let made = await Unasked.$now.withValue(c.person.map(Unasked.init)) { await LiveText.$own.withValue(heard) { await realtimeAsk(question, title: title, system: setup.system) } }
+        let made = await Unasked.$now.withValue(c.person.map(Unasked.init)) { await LiveText.$own.withValue(heard) { await LiveText.$retold.withValue(true) { await realtimeAsk(question, title: title, system: setup.system) } } }
         guard let got = made else { return "Error: the chat model did not answer." }
         steps = before + got.steps
         self.steps = steps
@@ -62,7 +62,8 @@ extension ChatModel {
     /// The answer and what the tools really set, sent or changed. After "I set a reminder" alone a voice model told of six days that only its own question had.
     static func withDone(_ answer: String, _ steps: [Step]) -> String {
         let done = DoneCheck.earlier(steps)
-        return done.isEmpty ? answer : answer + "\n" + done
+        let lines = Set(answer.split(separator: "\n"))
+        return done.split(separator: "\n").allSatisfy(lines.contains) ? answer : answer + "\n" + done
     }
 
     /// Writes one turn of the session into the chat. The first one makes the chat, with the prompt the session was sent. Returns the

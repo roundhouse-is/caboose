@@ -1941,6 +1941,22 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     /** That the last answer was slow to begin, see [liveWait]. Said once in a session. */
     val wait = MutableStateFlow("")
     private var waitTold = false
+    internal val waits = LiveWait(wait)
+    private val warmUp = WarmUp(viewModelScope, MutableStateFlow(emptyList()))
+    /**
+     * Live opens, so the model that will answer is loaded and reads what is certain already, as while somebody types. Only on their own server: a
+     * service would bill it. Also on mobile data: it is 30 to 60 KB, less than a second of the sound that Live sends.
+     * Only the prompt and the tools: a server may read on after the phone hung up, and then the first question waits for it. [sys]: the prompt that
+     * a new chat will begin with.
+     */
+    internal suspend fun warm(sys: String = "") {
+        val s = prefs.value; val sv = s.of(ModelJob.Chat); val here = into.value; val list = Catalog.lists.value[sv.id]?.takeIf { it.url == sv.url }
+        val own = HomeStart.program(sv, s.chatModel) != null || app.caboose.computer.ComputerServer.warms(sv) || list?.roundhouse == true && list.models.none { it.id == s.chatModel && it.local == false }
+        if (!own || here?.turn?.job?.isActive == true) return
+        val id = chatId(); val a = here?.agent ?: this.own
+        warmUp.start(listOf(id, s.chatModel, sv.url)) { a.warm(id, emptyList(), Action.Live, here != null, sys) }
+    }
+    internal fun warmed() = warmUp.stop()
     /** That the phone took over from the voice of the server. Said once in a session. */
     @Volatile private var stepped = false
     /** The same for what the server did not hear. */
@@ -1982,7 +1998,8 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         if (WhoHears.now(prefs.value).firstOrNull() == Who.Phone) PhoneEar.hold(true)
         try {
             // A long chat is made shorter while the user is still speaking, and not after it, when they wait for the voice.
-            val ready = into.value?.let { t -> t.turn.chat?.let { id -> CoroutineScope(currentCoroutineContext()).launch { t.turn.job?.join(); runCatching { t.agent.prepare(id, Action.Live) } } } }
+            val ready = into.value?.let { t -> t.turn.chat?.let { id -> CoroutineScope(currentCoroutineContext()).launch { t.turn.job?.join(); runCatching { t.agent.prepare(id, Action.Live) }; warm() } } }
+            if (ready == null) warm()
             while (currentCoroutineContext().isActive) {
                 if (muted.value) { phase.value = LivePhase.Idle; muted.first { !it } }
                 phase.value = LivePhase.Listening
@@ -2037,9 +2054,12 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
             close = { it.close() })
         voice.patient = thinksAloud
         val asked = android.os.SystemClock.elapsedRealtime(); wait.value = ""
+        warmed(); waits.starts()
+        val s = prefs.value; val loading = launch { waits.loads(s.of(ModelJob.Chat), s.chatModel, LiveWait.CHAT) }
         try {
             (here?.agent ?: own).run(id, history, lastUser, useTools = true, action = Action.Live, inChat = here != null, spoken = true) { ev ->
                 if (!sentFrame) { sentFrame = true; look.finishSend(frame != null) }
+                waits.hears(ev)
                 when (ev) {
                     is AgentEvent.Text -> {
                         if (full.isEmpty() && !waitTold) liveWait(prefs.value.chatModel, android.os.SystemClock.elapsedRealtime() - asked, busy = frame != null || steps.value.isNotEmpty()).let { if (it.isNotEmpty()) { wait.value = it; waitTold = true } }
@@ -2069,7 +2089,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { fault = e; error.value = e.told("Something went wrong. Say it again.") }
         finally {
-            look.finishSend(false)
+            look.finishSend(false); loading.cancel(); waits.over()
             // Before the speech ends, and whatever ends the turn: an answer that was cut short by End is kept.
             withContext(NonCancellable) {
                 if (full.isNotBlank()) {

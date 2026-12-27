@@ -22,6 +22,12 @@ nonisolated enum LiveText {
     /// In a turn of `ask`, what the person said. The question stays the message, for all that reads it; only the chat model is sent both, see `asked`.
     @TaskLocal static var own = ""
 
+    /// In a turn of `ask`: its answer goes to a voice model.
+    @TaskLocal static var retold = false
+
+    /// What Live says while the server still loads the model of the session, or the one that answers.
+    static let loadsVoice = "Your server is loading the voice model. This can take a minute.", loadsChat = "Your server is loading the chat model. This can take a minute."
+
     static func shown(_ text: String) -> String { text == noTranscript ? spokenTurn : text }
     /// The instructions of a realtime session: the prompt of the chat and that line. A server that hears no turns gets it without the tools, see `Prompt.withoutTools`.
     static func inSession(_ system: String) -> String { system + "\n\n" + instructions }

@@ -21,7 +21,7 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var voices: [String]?
     /// A model that talks in realtime and reads text aloud too, as the voices say that its server named for it.
     var speaks: Bool { realtimeProbed == true && voices?.isEmpty == false }
-    /// A program at home only passes it on to a service. Nil when the list does not say.
+    /// The server only passes it on to a service, which may bill each question. Nil when the list does not say.
     var remote: Bool?
     /// What it is called for people, when the list has another name for that.
     var title: String?
@@ -299,7 +299,7 @@ nonisolated private struct ModelRow {
             // A decision model that states no kind is not a chat model. One that is also listed as text stays one. A chat model in a format
             // Caboose does not speak can do no job here.
             kind: said == Self.chat && !Wire.spoken(wires) ? Self.other : said,
-            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] == nil ? nil : true,
+            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] != nil || own?["runs"]?.text == "cloud" ? true : nil,
             audio: audio ? true : nil, named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price,
             searches: searchesFlag ? true : nil, ocr: ocr ? true : nil)
     }

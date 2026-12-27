@@ -98,7 +98,7 @@ class ReminderTurnTest {
                             else -> sse("""{"tool_calls":[${calls.removeFirst().mapIndexed { i, a -> """{"index":$i,"id":"c${chats.size}-$i","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString(a)}}}""" }.joinToString(",")}]}""", "tool_calls")
                         }
                     }
-                    "/v1/systemone" -> { if (body["questions"]?.jsonObject?.containsKey("wants") == true) states += body["state"].toString(); corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(missing) }
+                    "/v1/systemone" -> { if (body["questions"]?.jsonObject?.containsKey("wants") == true) states += body["state"].toString(); corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "kind") put("probabilities", buildJsonObject { put("nothing", if (plain) 0.95 else 0.05) }) else if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(missing) }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -302,6 +302,20 @@ class ReminderTurnTest {
         assertTrue(sent, sent.startsWith("Remind me tomorrow at quarter past six to take the cake out.\n\n[That is what the person said") && "at 18:45" in sent)
         assertEquals("18:15", java.time.Instant.ofEpochMilli(held().single().second).atZone(ZoneId.systemDefault()).toLocalTime().toString())
         assertTrue("$states", states.isNotEmpty() && states.none { "quarter past six" in it })
+    }
+
+    /** A realtime voice model has its own words for what was set, so no round of the chat model goes by only for them. */
+    @Test fun aRealtimeSessionHearsOfWhatWasSetWithoutOneMoreRound() = runBlocking {
+        plain = true
+        val said = kotlinx.coroutines.withContext(app.caboose.agent.OwnWords("")) { spoken("Remind me tomorrow at 6 in the evening to take the cake out", "T18:00", "It is set.") }.first
+        assertTrue(said, said.startsWith("Reminder set for ") && CAKE in said && "{id" !in said)
+        assertEquals("one round, and the turn is over", 1, chats.count { "tools" in it }); assertEquals(1, held().size)
+    }
+    /** The same where the person wants more, or where the loop reads the answer aloud. */
+    @Test fun aSecondTaskOrTheLoopGetsTheRoundThatAnswers() = runBlocking {
+        assertEquals("It is set.", kotlinx.coroutines.withContext(app.caboose.agent.OwnWords("")) { spoken("Remind me tomorrow at 6 in the evening to take the cake out, and is it a holiday?", "T18:00", "It is set.") }.first)
+        plain = true
+        assertEquals("It is set.", spoken("Remind me tomorrow at 6 in the evening to take the cake out", "T18:00", "It is set.").first)
     }
 
     /** "Yes, please" alone was taken for words, and a false "it is set" was spoken. */

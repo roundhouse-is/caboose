@@ -114,6 +114,15 @@ import Testing
         _ = await ask("How is the weather?"); #expect(times == 2, "not about anybody")
         judge(nil); _ = await ask("When is Ada's birthday?"); #expect(last.contains(PrivateNotes.elsewhere), "\(last)")
     }
+    /// Each question of Live waited 2.8 seconds for that look. A typed one still has it.
+    @Test func aSpokenTurnDoesNotWaitForALookAtTheTools() async throws {
+        let (s, _, c, home) = try await chat(40, .words("Hello."), .words("It is on."))
+        _ = await c.realtimeAsk("Mach das Licht an", title: "Light", system: "You are Caboose.")
+        #expect(s.chats.count == 1 && asked(s).isEmpty && blocks(s).first?.contains(MoreTools.name) == true, "\(asked(s).count)")
+        c.submit("Mach das Licht aus"); await c.wait()
+        #expect(asked(s).count == 1)
+        withExtendedLifetime(home) {}
+    }
     @Test func whereEveryToolIsThereNobodyIsAsked() async throws {
         let (s, _, c, home) = try await chat(2, .words("It is on."))
         c.submit("Mach das Licht an"); await c.wait()

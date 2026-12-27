@@ -274,6 +274,31 @@ class TurnLoopTest {
     }
     @Volatile private var chances = 0
 
+    /** Each question of Live waited 2.8 seconds for a look at every missing tool. The tools of the chat go along at once, and `more_tools` has the others. */
+    @Test fun aSpokenTurnDoesNotWaitForALookAtTheTools() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); mcpTools["guess"] = (1..60).map { "g$it" }
+        db.dao().insert(McpServer(id = 700_031L, name = "Guess", url = "$url/mcp/guess"))
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        decide = { b -> asked += b["questions"]!!.jsonObject.keys; json("""{"answers":{"needs_tools":{"noul":0.9}}}""") }
+        chat = { _, _ -> words("It is Tuesday.") }
+        val dao = db.dao(); dao.upsert(Conversation("spoken", "Live", 0, 0))
+        Agent(ctx, db).run("spoken", listOf(Message(conversationId = "spoken", role = "user", content = "What day is it?", createdAt = 1)), null, useTools = true, action = Action.Live, spoken = true) {}
+        assertTrue("$asked", asked.none { it.startsWith("tool:") || it == "needs_tools" })
+        assertTrue("${names(chats.first())}", MoreTools.NAME in names(chats.first()))
+        say("typed", "What day is it?"); assertTrue("typed words are looked at as before", asked.any { it.startsWith("tool:") })
+    }
+
+    /** What Live lets the model read when it opens is the front of its first question, byte for byte, also in a chat that is not there yet. */
+    @Test fun theWarmUpOfLiveIsTheFrontOfItsFirstQuestion() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); chat = { _, _ -> words("It is Tuesday.") }
+        val sys = "You are Caboose, in the words of a new chat."
+        Agent(ctx, db).warm("live", emptyList(), Action.Live, false, sys)
+        db.dao().upsert(Conversation("live", "Live", 0, 0, sys = sys))
+        Agent(ctx, db).run("live", listOf(Message(conversationId = "live", role = "user", content = "What day is it?", createdAt = 1)), null, useTools = true, action = Action.Live, spoken = true) {}
+        assertEquals(chats[0].messages().first(), chats[1].messages().first()); assertEquals(sys, chats[0].messages().first().str("content"))
+        assertEquals(chats[0].tools(), chats[1].tools()); assertEquals(sessions[0], sessions[1])
+    }
+
     @Test fun rememberInMemHasTheSaveToolInTheFirstRoundAndAsks() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION)
         prefs.update { it.copy(memOn = true, memUrl = "https://mem.invalid", memKey = "test") }

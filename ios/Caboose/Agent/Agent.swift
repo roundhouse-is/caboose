@@ -128,6 +128,8 @@ struct Agent {
     var saidBefore = ""
     /// The answer is spoken, so what is not true is not said first and put right after.
     var spoken = false
+    /// The answer goes to the voice model of a realtime session, which says it in its own words.
+    var retold = false
     /// The model gets the pictures that a tool of a service sends.
     var sees = true
     /// Asks the chat model for a yes, where no decision model answers.
@@ -454,6 +456,7 @@ struct Agent {
             if penned == nil { text = await judged(text) }
             let sent = calls.map(DocWrite.sent)
             messages.append(inWords ? ToolProtocol.callsMessage(penned, sent, thought: thought) : Prompt.calls(text, sent, thought: thought))
+            let from = steps.count
             log.append(KeptRound(text, asking: sent, thought: thought, aside: !between.isEmpty)); emit(.rounds(log))
             // In words, what the tools said goes back as one message of the user, after the last call.
             var results: [String] = [], roundPictures: [KeptToolPicture] = [], roundBytes: [String: Data] = [:]
@@ -541,6 +544,12 @@ struct Agent {
                 if alone == nil { alone = await !FolderTool.planMore(question, decide) }
                 try Task.checkCancellation()
                 if alone == true { answered = true; break }
+            }
+            // The calls set all that was asked for, so their results are the answer.
+            if retold, let done = DoneCheck.aloud(Array(steps.dropFirst(from))) {
+                let all = DoneCheck.nothingElse(await decide([DoneCheck.besides, DoneCheck.kind], DoneCheck.besidesState(heard.isEmpty ? question : heard, done), DoneCheck.seconds))
+                try Task.checkCancellation()
+                if all { said.round(); documents?.next(); links.drop(); say(await judged(done), &said, emit); answered = true; break }
             }
         }
         if !answered {

@@ -46,6 +46,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     private var plan: RtPlan? = null
     /** Why the last answer did not come, as the screen says it now. */
     private var lost = ""
+    /** The session that runs now can be talked to. */
+    @Volatile private var opened = false
     /** The rows of the person's words of the saved turns, by the turn's key, for words that are written down only after it. */
     private val userRows = HashMap<String, Long>()
     /** The session that runs now: whether a tap speaks over its answer changes when a headset comes or goes. */
@@ -58,6 +60,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             val p = setup.plan(route, chat, transcriber()) ?: return RtSwitch.NoRoom
             plan = p
             if (!vm.muted.value) vm.phase.value = LivePhase.Starting
+            vm.warm(p.system)
             vm.realtimeModel.value = route.model.name.ifBlank { route.model.id }
             val end = session(p, chat)
             when (end) {
@@ -78,9 +81,12 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
 
     /** Null when Look was turned on and the model reads no pictures. */
     private suspend fun session(p: RtPlan, chat: String): RtEnd? = coroutineScope {
+        opened = false
         val call = RtCallAudio(ctx)
         val mic = RtMic(call)
         val player = RtPlayer()
+        vm.waits.starts()
+        val loading = launch { vm.waits.loads(route.server, route.model.id, LiveWait.VOICE) }
         val levels = launch { kotlinx.coroutines.flow.combine(mic.level, player.level) { a, b -> maxOf(a, b) }.collect { level.value = it } }
         val host = object : RtHost {
             override suspend fun tail(): String = RtSetup.tail(here = app.caboose.place.TownNow.line(ctx, chat))
@@ -115,7 +121,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             }
         } finally {
             current = null; vm.speakOver.value = null
-            levels.cancel(); looks?.cancel(); player.close(); call.close(); level.value = 0f
+            levels.cancel(); loading.cancel(); vm.waits.over(); looks?.cancel(); player.close(); call.close(); level.value = 0f
         }
     }
 
@@ -130,10 +136,13 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     private suspend fun ask(p: RtPlan, id: String, c: RtCall): String {
         val question = RtSetup.question(c.arguments) ?: return "Error: say the question in the argument question."
         vm.phase.value = LivePhase.Thinking
+        vm.warmed(); vm.waits.starts()
         val before = turnSteps.toList()
-        return try {
+        return try { coroutineScope {
+            val s = vm.prefs.value; val loading = launch { vm.waits.loads(s.of(ModelJob.Chat), s.chatModel, LiveWait.CHAT) }
             // Its links are judged already, by what its tools said.
             setup.ask(p, id, question, inChat, c.person, c.heard) { ev ->
+                vm.waits.hears(ev)
                 when (ev) {
                     is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { vm.gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own, secret = ev.secret); Away.ask(ev, Away.front.map { !it }, id, temporary, live = true) }
@@ -142,9 +151,9 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
                     is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     else -> {}
                 }
-            }.also { answers += it }
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { "Error: the chat model did not answer. ${e.told("")}".trim() }
-        finally { vm.gate.value = null }
+            }.also { answers += it; loading.cancel() }
+        } } catch (e: CancellationException) { throw e } catch (e: Exception) { "Error: the chat model did not answer. ${e.told("")}".trim() }
+        finally { vm.gate.value = null; vm.waits.over() }
     }
 
     private suspend fun save(t: RtTurn, p: RtPlan) {
@@ -169,7 +178,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     }
 
     private fun show(talk: RtTalk, playing: Boolean) {
-        if (talk.ready) RtRoutes.opened(route)
+        if (talk.ready) { RtRoutes.opened(route); if (!opened) { opened = true; vm.waits.over() } }
         RtProbe.lostLine(talk.lost).let { if (it != lost) { lost = it; vm.wait.value = it } }
         // The last words stay on the screen until the next turn has some.
         val question = talk.question

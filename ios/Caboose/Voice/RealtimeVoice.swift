@@ -27,6 +27,8 @@ import os
         var heard: (String) -> Void = { _ in }
         /// Why the last answer did not come, or nil once the next one begins.
         var lost: (String?) -> Void = { _ in }
+        /// Whether the server still loads the model of the session.
+        var loads: (Bool) -> Void = { _ in }
     }
 
     let chat: ChatModel, model: ServerModel, server: ModelServer?
@@ -150,6 +152,7 @@ import os
         let bound = Task { [weak self] in
             // While the server says that it still loads the model, and for one bound after that, it goes on, up to `loadings` bounds: a model that finds no room says so for ever.
             guard let wait = self?.opening, var loading = await self?.loads() else { return }
+            if loading, !Task.isCancelled, self?.talk?.ready == false { self?.show.loads(true) }
             for _ in 0..<Self.loadings where !Task.isCancelled {
                 try? await Task.sleep(for: wait)
                 let before = loading
@@ -160,7 +163,7 @@ import os
         }
         defer {
             // What was answered so far is kept, also when End or back cut it short.
-            keepNow()
+            keepNow(); show.loads(false)
             bound.cancel(); box.finish(); writing.cancel(); socket.close(); audio.stop(); self.socket = nil; outbox = nil
         }
         do {
@@ -198,7 +201,7 @@ import os
             case .ready:
                 ear = TurnEar(soft: talk?.own != true)
                 if let setup { Refusals.shared.opened(setup.serverURL, model.id, key: setup.key) }
-                show.phase(.listening)
+                show.phase(.listening); show.loads(false)
             case .tail:
                 // The town may be looked up for a moment. Until then the talk waits for its tail, as on Android.
                 Task {

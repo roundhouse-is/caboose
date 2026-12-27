@@ -228,6 +228,8 @@ object Sensor {
         askHealth: Boolean = false,
         /** Asks too whether the user wants their own notes: only when the message is about Your people. */
         askNoted: Boolean = false,
+        /** False where nobody may wait for it: the tools are not asked about, unless the chat has none without it. The few questions above stay. */
+        askTools: Boolean = true,
         askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail, askPlaces, all, askHealth, askNoted) },
     ): SensorPlan {
         val planBudget = if (gated) b.copy(emptyBase = true) else b
@@ -240,7 +242,7 @@ object Sensor {
         val text = userTexts.lastOrNull().orEmpty()
         val h = hash(text)
         if (memo.seen(conv, h)) return SensorPlan(known, kept = known, picked = memo.picks(conv, h), marked = marked, pending = pending, health = askHealth && (memo.health(conv, h) ?: app.caboose.folders.HealthFacts.asked(text)), noted = if (askNoted) memo.noted(conv, h) else null)
-        val cands = candidates(all, planTools(all, planBudget, known))
+        val cands = if (askTools || gated) candidates(all, planTools(all, planBudget, known)) else emptyList()
         var by = SensorPlan.WINDOW
         var needsMail = false
         var places = false

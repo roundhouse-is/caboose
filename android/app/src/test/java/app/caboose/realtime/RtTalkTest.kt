@@ -48,7 +48,7 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(70, each("talks").size)
+        assertEquals(74, each("talks").size)
         each("talks").forEach(::holds)
     }
 
@@ -421,6 +421,8 @@ class RtTalkTest {
         val all = listOf(step("Nothing found.", "read"), step("Reminder set for Sun 27 Dec 2026, 10:00: Call the dentist\nIt can come late.", "act"), step("You said no.", "act", "denied"), step(app.caboose.surfaces.PhoneStart.pending("start a timer"), "act"))
         assertEquals("OK, it is set.\nReminder set for Sun 27 Dec 2026, 10:00: Call the dentist", RtSetup.withDone("OK, it is set.", all))
         assertEquals("Milk.", RtSetup.withDone("Milk.", all.take(1)))
+        val own = "Reminder set for Sun 27 Dec 2026, 10:00: Call the dentist"
+        assertEquals("what is the answer already is not said twice", own, RtSetup.withDone(own, all))
     }
 
     @Test fun thePickerRulesMatchTheirSharedCases() {

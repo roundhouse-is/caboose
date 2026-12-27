@@ -110,6 +110,7 @@ struct PromptTests {
 
     @Test func theLiveWordsMatchTheSharedCases() throws {
         let live = try vectors("live")
+        #expect(live["loading"]?["voice"]?.text == LiveText.loadsVoice && live["loading"]?["chat"]?.text == LiveText.loadsChat)
         #expect(LiveText.tail == live["tail"]?.text)
         #expect(LiveText.instructions == live["instructions"]?.text)
         #expect(LiveText.noTranscript == live["placeholder"]?.text)

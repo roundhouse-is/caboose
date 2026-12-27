@@ -78,6 +78,14 @@ nonisolated enum LiveBack {
     /// The first line: which chat the words go to. It stays as it was when Live began.
     let into: String
     nonisolated static let silent = "Live ended after 5 minutes without a word.", called = "Live stopped for a call. Tap the microphone to go on.", inChat = "I put it in the chat."
+    /// The server still loads the model of the session.
+    private var loads = false
+    /// What Live waits for, until the answer begins. Nil when that is nothing worth telling.
+    var waits: String? {
+        if loads { return LiveText.loadsVoice }
+        guard phase == .thinking, chat.busy, chat.streaming.isEmpty, chat.approval == nil else { return nil }
+        return chat.waitsFor ?? (chat.quiet ? Silence.line : nil)
+    }
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private(set) var quiet: Quiet
     @ObservationIgnored private let sign = LiveSign()
@@ -129,7 +137,7 @@ nonisolated enum LiveBack {
         app.ear.hold(true, first: hears == .phone)
         chat.talking = self; quiet.word = now()
         EndLive.ended = { [weak self] in self?.finish() }
-        if beside.isEmpty { chat.prepare(); watch() }
+        if beside.isEmpty { chat.prepare(); chat.warmLive(); watch() }
         loop = Task { await run(); loop = nil }
     }
     private func watch() {
@@ -277,10 +285,10 @@ nonisolated enum LiveBack {
         v.muted = { [unowned self] in muted }
         v.show = .init(phase: { [unowned self] p in phase = p; if p == .speaking { quiet.word = now() } },
                        caption: { [unowned self] in caption = $0 },
-                       heard: { [unowned self] in heard($0) }, lost: { [unowned self] in tell($0) })
+                       heard: { [unowned self] in heard($0) }, lost: { [unowned self] in tell($0) }, loads: { [unowned self] in loads = $0 })
         realtime = v; talker = m.named ?? m.id; opened = true; show()
         let end = await v.run()
-        realtime = nil; talker = nil; caption = ""
+        realtime = nil; talker = nil; caption = ""; loads = false
         return end
     }
     /// A tap on the circle speaks over the answer: only in a realtime session on an iPhone that cannot hear the person while it speaks.

@@ -76,8 +76,15 @@ object RtWire {
 
     /** The output of a call that the guard against runaway calls did not run. */
     const val NOT_RUN = "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
+    /**
+     * The output of a call made after a result, when the person said nothing since. The chat model had their own words with the first call, so
+     * [output] is the answer to all of them, and a second run would be the same wait and the same change made twice.
+     */
+    fun again(output: String) = "Not run again: the user said nothing new. Call no tool now. If you have not said it yet, say this answer in a few words: $output"
     /** The output of a call on words too few to act on. */
     const val FRAGMENT = "Not run: the user said only a fragment. Call no tool now. Answer in a few words, or ask the user to say more."
+    /** The letters and digits of a call's name or arguments, to know the same question again. */
+    fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
     /** The output of a call that the person called off while it ran. */
     const val OFF = "Stopped: the user called this off, so nothing was found. Go by what they say next."
     /** A result as the user's text, where newer words of theirs are in the conversation already: some servers take no output after them. */

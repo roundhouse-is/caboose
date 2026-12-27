@@ -143,4 +143,44 @@ import Testing
         let sent = try #require(talks.sessions.first.flatMap(JSON.parse))
         #expect(talks.sessions.count == 1 && sent["session"]?["tools"]?.items?.compactMap { $0["name"]?.text } == [Realtime.ask])
     }
+
+    /// What was set is the answer already, so it does not stand below it once more.
+    @Test func whatIsTheAnswerAlreadyIsNotSaidTwice() {
+        let step = Step(id: "1", tool: "reminder_add", arguments: "{}", state: .done, result: "Reminder set for Sunday, 10:00: Call the dentist")
+        #expect(ChatModel.withDone(step.result, [step]) == step.result && ChatModel.withDone("It is set.", [step]) == "It is set.\n" + step.result, "said once")
+    }
+
+    private static let judged = models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+
+    /// What Live lets the model read when it opens is the front of
+    /// its first question, so that both read the same.
+    @Test func aSpokenTurnBeginsWithWhatWasReadWhenLiveOpened() async throws {
+        let server = try StandIn(.words("."), .words("It is Tuesday."), .words("It is Tuesday."), models: Self.judged)
+        server.on("/v1/systemone") { _ in .json(200, #"{"answers":{"needs_tools":{"noul":0.9}}}"#) }
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.judged.utf8), url: server.url), chatModel: "auto")
+        a.warm.metered = { true } // It reads ahead on mobile data too.
+        let c = ChatModel(a), m = try #require(a.list?.models.first { $0.id == "talk-2b" }), setup = try #require(await c.realtimeSetup(m))
+        c.warmLive(); await a.warm.settled()
+        _ = await c.realtimeAsk("What day is it?", title: "What day is it?", system: setup.system)
+        let sent = try server.chats.map { try #require(JSON.parse($0.body)) }
+        #expect(sent.count == 2 && sent[0]["max_tokens"]?.double == 1)
+        #expect(sent[0]["messages"]?.items?.first == sent[1]["messages"]?.items?.first && sent[0]["tools"] == sent[1]["tools"])
+        #expect(sent[1]["tools"]?.items?.isEmpty == false)
+    }
+
+    @Test func liveSaysThatTheChatModelIsStillLoaded() async throws {
+        let models = Self.models.replacingOccurrences(of: #""roundhouse":{"kind":"alias"}"#, with: #""roundhouse":{"kind":"alias","state":"loading"}"#)
+        #expect(RealtimeProbeRules.loads(models, "auto") && !RealtimeProbeRules.loads(Self.models, "auto"))
+        let server = try StandIn(.words("It is Tuesday."), models: models)
+        server.hold("/v1/chat/completions")
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(models.utf8), url: server.url), chatModel: "auto")
+        let c = ChatModel(a)
+        let asked = Task { await c.realtimeAsk("What day is it?", title: "What day is it?", system: "You are Caboose.") }
+        try await until(within: .seconds(20)) { c.waitsFor == LiveText.loadsChat }
+        server.release("/v1/chat/completions")
+        let words = await asked.value?.words
+        #expect(words?.contains("Tuesday") == true && c.waitsFor == nil)
+    }
 }
