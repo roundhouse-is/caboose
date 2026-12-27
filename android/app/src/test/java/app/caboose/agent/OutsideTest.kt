@@ -19,15 +19,16 @@ class OutsideTest {
         Builtins.all.forEach { assertEquals(it.name, Outside.reads(it.name), Outside.reads(it.label)) }
     }
     @Test fun theNewestThatWasReadNamesIt() = each("from") { c -> assertEquals(c.s("say"), c.s("is"), Outside.from(c["turns"]!!.jsonArray.map { t -> t.jsonArray.map { it.jsonPrimitive.content }.toSet() })) }
-    @Test fun whoseItIs() = each("theirs") { assertEquals(it.s("say"), it["is"]!!.jsonPrimitive.booleanOrNull, Outside.theirs(it["said"]!!.jsonPrimitive.doubleOrNull, it["asked"]!!.jsonPrimitive.doubleOrNull)) }
+    @Test fun whoseItIs() = each("theirs") { assertEquals(it.s("say"), it["is"]!!.jsonPrimitive.booleanOrNull, Outside.theirs(it["said"]!!.jsonPrimitive.doubleOrNull, it["wanted"]!!.jsonPrimitive.doubleOrNull)) }
     @Test fun whatTheModelIsAsked() {
         each("state") { assertEquals(it.s("say"), it.s("is"), Outside("a photo", it.s("earlier")!!, it.s("before")!!).state(it.s("message")!!).toString()) }
         val fact = v.s("fact")!!
-        assertEquals(listOf(v.s("said"), v.s("wanted"), v.s("either"), v.s("told")), listOf(Outside.saidIt(fact), Outside.WANTED, Outside.either(fact), AboutMe.offered(Outside.PHOTO)))
-        assertEquals(setOf("said", "asked"), Outside.questions(fact).keys)
+        assertEquals(listOf(v.s("said"), v.s("wanted"), v.s("either"), v.s("told")), listOf(Outside.saidIt(fact), Outside.wanted(fact), Outside.either(fact), AboutMe.offered(Outside.PHOTO)))
+        assertEquals(setOf("said", "wanted"), Outside.questions(fact).keys)
     }
     @Test fun theCard() {
         assertEquals(v["card"]!!.jsonArray.map { it.jsonPrimitive.content }, listOf(MemoryOffer.ASK, MemoryOffer.line(Outside.PHOTO), MemoryOffer.NOT, MemoryOffer.YES))
+        v["lines"]!!.jsonObject.forEach { (from, line) -> assertEquals(line.jsonPrimitive.content, MemoryOffer.line(from)) }
         val o = v["offer"]!!.jsonObject; val offer = MemoryOffer(o.s("text")!!, o.s("topic")!!, o.s("from")!!)
         assertEquals(o.s("row"), offer.encode()); assertEquals(offer, MemoryOffer.of(row("system", o.s("row")!!, MemoryOffer.KIND)))
     }
@@ -39,9 +40,13 @@ class OutsideTest {
     }
     @Test fun whatAChatHasRead() {
         assertEquals(Outside("a photo"), Outside.of(listOf(row("user", "What is this?", "image")), emptyList(), false))
-        val file = "What does it say?\n\n<attached_file name=\"a.pdf\" pages=\"1\" trust=\"untrusted\">\nText\n</attached_file>"
+        val file = "What does it say?${app.caboose.docs.DocMessage.MARK}a.pdf | 1 page | doc-1.txt]\n<attached_file name=\"a.pdf\" pages=\"1\" trust=\"untrusted\">\nText\n</attached_file>"
         assertEquals(Outside("a file"), Outside.of(listOf(row("user", file)), emptyList(), false))
+        val gone = app.caboose.docs.DocMessage.without(file, "doc-1.txt"); assertFalse("Text" in gone)
+        assertEquals("the answers still tell what a deleted file said", Outside("a file"), Outside.of(listOf(row("user", gone)), emptyList(), false))
         assertEquals(Outside("a mail", "I eat no meat", "Good to know."), Outside.of(listOf(row("user", "I eat no meat"), row("assistant", "Good to know."), row("user", "Any mail?")), listOf(ToolStep("1", "email.read", status = "done")), false))
+        val quote = app.caboose.ui.Quote.join("Your rent goes to a new account.", "Is this right?")
+        assertEquals("the model wrote the quote", "Is this right?", Outside.of(listOf(row("user", quote), row("user", "Thanks", "image")), emptyList(), false)!!.earlier)
         assertEquals(Outside("a folder"), Outside.of(listOf(row("user", "When do we leave?")), emptyList(), true))
         assertEquals("the camera of Live", Outside("a photo"), Outside.of(listOf(row("user", "What does it say?")), emptyList(), false, photo = true))
         assertEquals("a mail", Outside.of(listOf(row("user", "Any mail?"), row("assistant", "One.", steps = listOf(ToolStep("1", "email.search", status = "done"))), row("user", "Thanks")), emptyList(), false)!!.from)

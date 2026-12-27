@@ -576,11 +576,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             }
         }
 
-        private fun keptIt(s: ToolStep) = StepWords.name(s.name) == "memory_save" && s.status == "done" && !AboutMe.unkept(s.name, s.result)
         /** What this chat has read that the person did not write, or null. */
         private fun outside(done: List<ToolStep> = steps.dropLast(1)): Outside? = Outside.of(history, done, folders.words.isNotEmpty(), wantsImage)
         /** In a turn of Live the message is the voice model's, so what was heard counts. */
-        private suspend fun ownWords() = OwnWords.now().ifEmpty { userTexts.lastOrNull().orEmpty() }
+        private suspend fun ownWords() = OwnWords.now().ifEmpty { Outside.typed(userTexts.lastOrNull().orEmpty()) }
 
         /** One call of a tool, asked for first where that is set. */
         private suspend fun use(def: ToolDef, c: ToolCall, at: ToolStep): Used {
@@ -686,7 +685,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = step.copy(status = "running", decision = decision); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
-                        val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, noted = sensed.noted, userText = if (def.name == "memory_save") ownWords() else userTexts.lastOrNull().orEmpty(), outside = if (def.name == "memory_save" && decision != "once") outside() else null, before = steps.dropLast(1), beforeCalls = log.now) { emit(it) }
+                        val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, noted = sensed.noted, userText = if (def.name == "memory_save") ownWords() else userTexts.lastOrNull().orEmpty(), outside = if (def.name == "memory_save" && decision != "once" && decision != "always") outside() else null, before = steps.dropLast(1), beforeCalls = log.now) { emit(it) }
                         val r = (Research.waits(steps, def.name) ?: def.run(args, env)).let { if (args0 === settled?.getOrNull() || it.startsWith("Error:")) it else it + LinkFields.NOTE }
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo); answers = env.answer
                         if (def.name == "memory_save" && r.startsWith(AboutMe.KEPT)) emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()))
@@ -908,7 +907,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.DENIED) }
                 return true
             }
-            if (!claimed && !did && !spoken && tooled() && stepsBefore.none(::keptIt) && text.isNotBlank() && DoneCheck.fits(text.toString()) && outside(steps) != null && DoneCheck.saysKept(Decide.of(usual).scores(DoneCheck.keptQuestion(), DoneCheck.state(userTexts.lastOrNull().orEmpty(), text.toString()), DoneCheck.WAIT_MS, "interactive"))) {
+            if (!claimed && !did && !spoken && tooled() && !changedBefore && history.none { it.kind == "memory" } && text.isNotBlank() && DoneCheck.fits(text.toString()) && outside(steps) != null && DoneCheck.saysKept(Decide.of(usual).scores(DoneCheck.keptQuestion(), DoneCheck.state(userTexts.lastOrNull().orEmpty(), text.toString()), DoneCheck.WAIT_MS, "interactive"))) {
                 unsay(); claimed = true
                 msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
                 msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.NOT_KEPT) }

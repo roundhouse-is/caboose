@@ -132,6 +132,8 @@ object DocMessage {
     private val marks = Regex("(?m)^\\[(?:part|page) \\d+\\]\\n?")
     private fun unmark(s: String) = marks.replace(s, "")
 
+    /** A file of [content] was deleted. What the answers said of it still stands in the chat. */
+    fun gone(content: String): Boolean = MARK in content && head.findAll(content).any { it.groupValues[3] == GONE }
     /** [content] without the words of the file [id]. Its name stays, so the rest of the chat makes sense. */
     fun without(content: String, id: String): String {
         val h = head.findAll(content).firstOrNull { it.groupValues[3] == id } ?: return content

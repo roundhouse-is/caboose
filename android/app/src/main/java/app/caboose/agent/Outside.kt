@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import app.caboose.data.Message
 import app.caboose.net.Decide
+import app.caboose.ui.Quote
 import app.caboose.ui.splitDocs
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -22,14 +23,14 @@ data class Outside(val from: String, val earlier: String = "", val before: Strin
 
     companion object {
         private const val MOST = 1_500
-        const val PHOTO = "a photo"; const val FILE = "a file"; const val FOLDER = "a folder"; const val MANY = "what was read in this chat"
+        const val PHOTO = "a photo"; const val FILE = "a file"; const val FOLDER = "a folder"; const val CALENDAR = "the calendar"; const val CHAT = "another chat"; const val MANY = "what was read in this chat"
         private const val MAIL = "a mail"; private const val PAGE = "the web"
 
         private val named = mapOf(
             "email_search" to MAIL, "email_read" to MAIL, "email_verification_code" to MAIL,
             "web_search" to PAGE, "web_fetch" to PAGE, "browser_open" to PAGE, "browser_read" to PAGE, "browser_click" to PAGE, "browser_type" to PAGE, "research" to PAGE, "doctors" to PAGE, "shop" to PAGE, "set_up_from_link" to PAGE,
             "document_read" to FILE, "bill_read" to FILE, "letter_read" to FILE,
-            "folder" to FOLDER, "calendar_read" to "the calendar", "messages_read" to "a message", "chats_search" to "another chat",
+            "folder" to FOLDER, "calendar_read" to CALENDAR, "messages_read" to "a message", "chats_search" to CHAT,
         )
         /** What these say is from the app itself or already of the person. A tool that is in neither list may say anything. */
         private val own = setOf("memory_save", "memory_search", MemTools.SEARCH, MemTools.SAVE, "Nowledge Mem/search", "Nowledge Mem/save", "not_for_me", "image_generate", "calendar_add", "calendar_change", "reminder_add",
@@ -50,26 +51,28 @@ data class Outside(val from: String, val earlier: String = "", val before: Strin
                 if (m.role == "user") {
                     turns += mutableSetOf<String>()
                     if (m.kind == "image") turns.last() += PHOTO
-                    if (given.containsMatchIn(m.content)) turns.last() += FILE
+                    if (given.containsMatchIn(m.content) || app.caboose.docs.DocMessage.gone(m.content)) turns.last() += FILE
                 } else m.toolJson?.let { j -> runCatching { app.caboose.net.Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }?.let(::add)
             }
             add(now); if (folder) turns.last() += FOLDER; if (photo) turns.last() += PHOTO
             val asked = history.indexOfLast { it.role == "user" }
             return Outside(from(turns) ?: return null,
-                history.take(asked.coerceAtLeast(0)).filter { it.role == "user" }.map { splitDocs(it.content).first.trim() }.filter { it.isNotEmpty() }.asReversed().joinToString("\n"),
+                history.take(asked.coerceAtLeast(0)).filter { it.role == "user" }.map { typed(splitDocs(it.content).first) }.filter { it.isNotEmpty() }.asReversed().joinToString("\n"),
                 history.take(asked.coerceAtLeast(0)).lastOrNull { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() }?.content?.trim().orEmpty())
         }
+        /** The words of a message without the part of an answer that it is about: the model wrote that, and it may be from a paper. */
+        fun typed(message: String) = Quote.split(message).second.trim()
         /** Words that were pasted are those of the person, see [app.caboose.docs.DocText.wrap]. */
         private val given = Regex("<attached_file [^>\\n]*trust=\"untrusted\">")
 
-        private const val HALF = 0.5; private const val SURE = 0.8
+        private const val HALF = 0.5
         fun saidIt(fact: String) = "Does the user themselves say this about themselves, in `message` or `earlier`, in whatever words or language: \"${fact.take(300)}\"?"
-        const val WANTED = "Does the user want what is on the photo, or in the file, mail or page, to be remembered? Yes when `message` asks to remember, note or keep it in mind, or agrees to an offer in `before` to remember it. No when they only ask about it, or ask to remember something that they say themselves."
+        fun wanted(fact: String) = "The user showed the assistant something, and it says: \"${fact.take(300)}\". Does the user want the assistant to remember, save or keep this, as `message` says, or as they agree to an offer in `before`? A wish to remember all of what they showed counts, and so do few words in any language, such as \"remember\", \"keep this\", \"note my number\" or \"don't forget it\". No when they only ask about it, want a reminder, a reply or a file made of it, or ask to remember something else, such as a thing that they say about themselves."
         /** Both in one, for the chat model where no decision model answers. */
         fun either(fact: String) = "Does the user say this about themselves in `message` or `earlier`, or ask in `message` to remember it or what a photo, file, mail or page says: \"${fact.take(300)}\"? Answer no when they only ask about it."
-        fun questions(fact: String): JsonObject = buildJsonObject { put("said", Decide.noul(saidIt(fact))); put("asked", Decide.noul(WANTED)) }
+        fun questions(fact: String): JsonObject = buildJsonObject { put("said", Decide.noul(saidIt(fact))); put("wanted", Decide.noul(wanted(fact))) }
         /** Whether a fact is the person's to keep at once. Null when no decision model said it. */
-        fun theirs(said: Double?, asked: Double?): Boolean? = if (said == null && asked == null) null else (said ?: 0.0) >= HALF || (asked ?: 0.0) >= SURE
+        fun theirs(said: Double?, wanted: Double?): Boolean? = if (said == null && wanted == null) null else (said ?: 0.0) >= HALF || (wanted ?: 0.0) >= HALF
     }
 }
 
@@ -80,7 +83,9 @@ data class MemoryOffer(val text: String, val topic: String = "", val from: Strin
     companion object {
         const val KIND = "memory_offer"; const val OPEN = ""; const val NO = "no"
         const val ASK = "Remember this?"; const val YES = "Keep"; const val NOT = "No, thanks"
-        fun line(from: String) = "From $from, not from you"
+        /** These hold words of the person too, so the card does not say that they are not. */
+        private val mixed = setOf(Outside.FOLDER, Outside.CALENDAR, Outside.CHAT, Outside.MANY)
+        fun line(from: String) = if (from in mixed) "From $from" else "From $from, not from you"
         fun of(m: Message): MemoryOffer? = if (m.kind != KIND) null else runCatching { app.caboose.net.Json.decodeFromString<MemoryOffer>(m.content) }.getOrNull()
     }
 }

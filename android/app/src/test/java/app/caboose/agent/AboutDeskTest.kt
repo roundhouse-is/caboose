@@ -127,7 +127,7 @@ class AboutDeskTest {
         desk().add("Eats no meat"); assertEquals(listOf("Eats no meat"), desk().tail("c1", "", "sys", 40).known)
         said = Scored.Of(JsonObject(emptyMap())); assertTrue(desk().tail("c1", "Hello", "sys", 40).known.isEmpty())
     }
-    private fun says(said: Double, asked: Double) = Scored.Of(buildJsonObject { put("said", buildJsonObject { put("noul", said) }); put("asked", buildJsonObject { put("noul", asked) }) })
+    private fun says(said: Double, asked: Double) = Scored.Of(buildJsonObject { put("said", buildJsonObject { put("noul", said) }); put("wanted", buildJsonObject { put("noul", asked) }) })
     private val photo = Outside("a photo", "I eat no meat")
     /** A note in a photo said to save it, and nobody else did. */
     @Test fun aFactOfAPhotoWaitsForThePerson() = runBlocking {
@@ -156,6 +156,25 @@ class AboutDeskTest {
         desk().learn("Meets Mr  Müller.", "", "c1", "And now?", photo).let { assertNull("asked once", it.offer); assertEquals(AboutMe.offered("a photo"), it.told) }
         dao.update(m.copy(id = id, content = o.copy(state = MemoryOffer.NO).encode()))
         assertEquals(AboutMe.REFUSED, desk().learn("Meets Mr Müller", "", "c1", "And now?", photo).told)
+    }
+    /** The model finds other words for the same with each message. */
+    @Test fun theSameInOtherWordsIsAskedOnce() = runBlocking {
+        settings = Settings(jobs = mapOf(ModelJob.Decisions to JobPick("", "d1"))); said = says(0.02, 0.03)
+        val o = desk().learn("The rent goes to a new account", "home", "c1", "What do I have to buy?", photo).offer!!; val m = MadeRows.row(AgentEvent.MayRemember(o), "c1", 1)!!; val id = dao.insert(m)
+        fun same(p: Double) = Scored.Of(JsonObject(says(0.02, 0.03).answers + ("held:0" to buildJsonObject { put("noul", p) })))
+        said = same(0.9); assertNull(desk().learn("Pays the rent to another bank account now", "home", "c1", "And now?", photo).offer)
+        said = same(0.1); assertNotNull("another fact", desk().learn("Pays the rent on the first", "home", "c1", "And now?", photo).offer)
+        dao.update(m.copy(id = id, content = o.copy(state = MemoryOffer.NO).encode())); said = same(0.9)
+        assertEquals(AboutMe.REFUSED, desk().learn("Pays the rent to another bank account now", "home", "c1", "And now?", photo).told)
+        dao.deleteMessage(id); desk().keep(o, "c1")
+        assertEquals(AboutMe.KNOWN_ALREADY + o.text, desk().learn("Pays the rent to another bank account now", "home", "c1", "And now?", photo).told)
+    }
+    /** To ask for something that they say themselves is no wish to keep the photo, and brings back what was turned down all the same. */
+    @Test fun askingBringsItBackBesideAPhotoToo() = runBlocking {
+        settings = Settings(jobs = mapOf(ModelJob.Decisions to JobPick("", "d1")))
+        desk().add("Eats no meat"); desk().set(dao.memoriesOnce().single(), AboutMe.NEVER)
+        said = Scored.Of(JsonObject(says(0.96, 0.05).answers + ("asked" to buildJsonObject { put("noul", 0.92) })))
+        assertNotNull(desk().learn("Eats no meat", "food", "c1", "Remember that I eat no meat. What can I have?", photo).text)
     }
     @Test fun keepingItBringsBackWhatWasTurnedDown() = runBlocking {
         desk().add("Likes tea"); desk().set(dao.memoriesOnce().single(), AboutMe.NEVER)

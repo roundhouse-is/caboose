@@ -13,12 +13,13 @@
     { "say": "Nobody knows which of the two it was", "turns": [["a photo", "a mail"]], "is": "what was read in this chat" }
   ],
   "theirs": [
-    { "say": "A note in a photo", "said": 0.03, "asked": 0.02, "is": false },
-    { "say": "They said it themselves beside the file", "said": 0.81, "asked": 0.03, "is": true },
-    { "say": "Remember what is on this photo", "said": 0.0, "asked": 0.96, "is": true },
-    { "say": "Remember that I like tea, and what is in this file? The fact is from the file", "said": 0.02, "asked": 0.42, "is": false },
-    { "say": "One half is enough for their own words", "said": 0.5, "asked": 0.0, "is": true },
-    { "say": "No answer is not a no", "said": null, "asked": null, "is": null }
+    { "say": "A note in a photo", "said": 0.03, "wanted": 0.02, "is": false },
+    { "say": "They said it themselves beside the file", "said": 0.81, "wanted": 0.03, "is": true },
+    { "say": "Remember what is on this photo", "said": 0.0, "wanted": 0.96, "is": true },
+    { "say": "Remember that I like tea, and what is in this file? The fact is from the file", "said": 0.02, "wanted": 0.42, "is": false },
+    { "say": "Keep this, in few words", "said": 0.02, "wanted": 0.57, "is": true },
+    { "say": "One half is enough for their own words", "said": 0.5, "wanted": 0.0, "is": true },
+    { "say": "No answer is not a no", "said": null, "wanted": null, "is": null }
   ],
   "state": [
     { "say": "Only the message", "message": "What does it say?", "earlier": "", "before": "", "is": "{\"message\":\"What does it say?\"}" },
@@ -26,9 +27,10 @@
   ],
   "fact": "Eats no meat",
   "said": "Does the user themselves say this about themselves, in `message` or `earlier`, in whatever words or language: \"Eats no meat\"?",
-  "wanted": "Does the user want what is on the photo, or in the file, mail or page, to be remembered? Yes when `message` asks to remember, note or keep it in mind, or agrees to an offer in `before` to remember it. No when they only ask about it, or ask to remember something that they say themselves.",
+  "wanted": "The user showed the assistant something, and it says: \"Eats no meat\". Does the user want the assistant to remember, save or keep this, as `message` says, or as they agree to an offer in `before`? A wish to remember all of what they showed counts, and so do few words in any language, such as \"remember\", \"keep this\", \"note my number\" or \"don't forget it\". No when they only ask about it, want a reminder, a reply or a file made of it, or ask to remember something else, such as a thing that they say about themselves.",
   "either": "Does the user say this about themselves in `message` or `earlier`, or ask in `message` to remember it or what a photo, file, mail or page says: \"Eats no meat\"? Answer no when they only ask about it.",
-  "told": "Not kept yet: it is from a photo, and the user did not say it or ask to remember it. The app asks them under your answer whether to keep it. Do not say that it is kept, noted or saved, and do not ask about it.",
+  "told": "Not kept yet: it is from a photo, and the user did not say it here or ask to remember it. The app asks them under your answer whether to keep it. Do not say that it is kept, noted or saved, and do not ask about it.",
+  "lines": { "a photo": "From a photo, not from you", "a mail": "From a mail, not from you", "the web": "From the web, not from you", "a folder": "From a folder", "the calendar": "From the calendar", "another chat": "From another chat", "what was read in this chat": "From what was read in this chat" },
   "card": ["Remember this?", "From a photo, not from you", "No, thanks", "Keep"],
   "offer": { "row": "{\"text\":\"Eats no meat\",\"topic\":\"food\",\"from\":\"a photo\",\"state\":\"\"}", "text": "Eats no meat", "topic": "food", "from": "a photo" }
 }

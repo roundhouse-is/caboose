@@ -69,9 +69,11 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
         all.firstOrNull { !it.never && AboutMe.flat(it.text) == flat }?.let { return Kept(AboutMe.KNOWN_ALREADY + it.text, null) }
         val turned = all.filter { it.never }.sortedByDescending { it.chat == chat }.take(COMPARED); val forgot = dao.conversation(chat)?.forgot == true
         val guarded = turned.isNotEmpty() || forgot; val exact = turned.firstOrNull { AboutMe.flat(it.text) == flat }
-        val said = judge(fact, message, turned, guarded, outside)
+        // What this chat asked about or kept before: the paper is read again with each message, and the model finds other words for the same.
+        val held = if (outside == null) emptyList() else dao.messagesOnce(chat).mapNotNull(MemoryOffer::of).takeLast(HELD) + all.filter { !it.never && it.chat == chat }.take(HELD).map { MemoryOffer(it.text, state = HERE) }
+        val said = judge(fact, message, turned, guarded, outside, held)
         val own = outside == null || theirs(fact, message, outside, said)
-        val asked = guarded && (said?.p("asked")?.let { it >= SURE } ?: (word(ASKED, message.take(1_500)) == Word.Yes))
+        val asked = guarded && (said?.p("asked")?.let { it >= SURE || outside != null && Outside.theirs(null, said.p("wanted")) == true } ?: (word(ASKED, message.take(1_500)) == Word.Yes))
         val likest = exact ?: turned.maxByOrNull { said?.p("same:${it.id}") ?: -1.0 }
         val same = if (exact != null) AboutMe.Same.Yes else if (turned.isEmpty()) AboutMe.Same.No
             else if (turned.all { said?.p("same:${it.id}") != null }) AboutMe.same(said?.p("same:${likest!!.id}")) else bySmall(fact, turned)
@@ -79,8 +81,9 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
             said = said?.p("said")?.let { it >= SURE } ?: AboutMe.saidIn(fact, message))
         val verdict = AboutMe.verdict(same, asked, forgot, turned.isEmpty(), AboutMe.near(fact, chat, turned))
         if (!own && verdict != AboutMe.Verdict.Refuse) {
-            val before = dao.messagesOnce(chat).mapNotNull(MemoryOffer::of).lastOrNull { AboutMe.flat(it.text) == flat }
+            val before = held.withIndex().lastOrNull { (i, o) -> AboutMe.flat(o.text) == flat || (said?.p("held:$i")?.let { AboutMe.same(it) == AboutMe.Same.Yes } ?: AboutMe.saidIn(fact, o.text)) }?.value
             if (before?.state == MemoryOffer.NO) return Kept(AboutMe.REFUSED, null)
+            if (before?.state == HERE) return Kept(AboutMe.KNOWN_ALREADY + before.text, null)
             return Kept(AboutMe.offered(outside!!.from), null, MemoryOffer(fact, m.topic, outside.from).takeIf { before == null })
         }
         when (verdict) {
@@ -93,16 +96,19 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
 
     /** Whether [fact] is from the person and not from what the chat has read. */
     suspend fun theirs(fact: String, message: String, outside: Outside): Boolean = theirs(fact, message, outside, if (tells(s())) ask(Outside.questions(fact), outside.state(message), LEARN_MS) as? Scored.Of else null)
-    private suspend fun theirs(fact: String, message: String, outside: Outside, said: Scored.Of?): Boolean = Outside.theirs(said?.p("said"), said?.p("asked"))
+    private suspend fun theirs(fact: String, message: String, outside: Outside, said: Scored.Of?): Boolean = Outside.theirs(said?.p("said"), said?.p("wanted"))
         ?: when (word(Outside.either(fact), outside.state(message).toString())) { Word.Yes -> true; Word.No, Word.Unsure -> false; else -> AboutMe.saidIn(fact, message + "\n" + outside.earlier) }
 
-    private suspend fun judge(fact: String, message: String, turned: List<Memory>, guarded: Boolean, outside: Outside?): Scored.Of? {
+    private suspend fun judge(fact: String, message: String, turned: List<Memory>, guarded: Boolean, outside: Outside?, held: List<MemoryOffer>): Scored.Of? {
         if (!tells(s())) return null
         val q = buildJsonObject {
             put("said", Decide.noul("Does the user themselves say this in their message, in whatever words or language: \"${fact.take(300)}\"?"))
             put("topic", topicOf(fact))
-            if (outside != null) Outside.questions(fact).forEach { (k, v) -> put(k, v) } else if (guarded) put("asked", Decide.noul(ASKED))
-            turned.forEach { put("same:${it.id}", Decide.noul("Do these two say the same about a person? One: \"${it.text.take(300)}\" The other: \"${fact.take(300)}\"")) }
+            if (outside != null) Outside.questions(fact).forEach { (k, v) -> put(k, v) }
+            if (guarded) put("asked", Decide.noul(ASKED))
+            fun same(text: String) = Decide.noul("Do these two say the same about a person? One: \"${text.take(300)}\" The other: \"${fact.take(300)}\"")
+            turned.forEach { put("same:${it.id}", same(it.text)) }
+            held.forEachIndexed { i, o -> put("held:$i", same(o.text)) }
         }
         return ask(q, outside?.state(message) ?: buildJsonObject { put("message", message.take(1_500)) }, LEARN_MS) as? Scored.Of
     }
@@ -189,7 +195,7 @@ class AboutDesk(private val db: AppDb, private val s: () -> Settings,
     companion object {
         private val lock = Mutex(); private val sorting = Mutex()
         private const val FIT_MS = 3_000L; private const val LEARN_MS = 5_000L; private const val WORD_MS = 8_000L; private const val SORT_MS = 20_000L
-        private const val SURE = 0.8; private const val TOPIC_AT = 0.6; private const val COMPARED = 60; private const val BATCH = 20
+        private const val SURE = 0.8; private const val TOPIC_AT = 0.6; private const val COMPARED = 60; private const val HELD = 6; private const val HERE = "kept"; private const val BATCH = 20
         private const val ASKED = "Does the user ask in this message to remember, note or save something about them?"
 
         /** A decision model is there and answers. */
