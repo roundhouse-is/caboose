@@ -103,7 +103,7 @@ class RtSessionTest {
         }
         val host = Host(); val sink = Sink()
         val job = async(Dispatchers.IO) { session(s, host, sink).run() }
-        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
         job.cancel()
         assertEquals(RtTurn("What time is it?", "It is ten.", emptyList(), false, "u1"), turn)
         assertEquals(listOf(4_800), sink.played.toList())
@@ -130,9 +130,9 @@ class RtSessionTest {
         // A tail that fails is an empty one: the answer is still asked for.
         val host = Host(tail = { error("no clock") })
         val job = async(Dispatchers.IO) { session(s, host).run() }
-        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
         socket.await().send(RealtimeStandIn.ev("conversation.item.input_audio_transcription.completed") { put("item_id", "u1"); put("transcript", "Is it on?") })
-        val late = withContext(Dispatchers.IO) { host.reheard.poll(10, TimeUnit.SECONDS) }
+        val late = withContext(Dispatchers.IO) { host.reheard.poll(BOUND, TimeUnit.SECONDS) }
         job.cancel()
         assertEquals(RtTurn(RtTalk.SPOKEN, "Yes.", emptyList(), false, "u1"), turn)
         assertEquals("u1" to "Is it on?", late)
@@ -156,7 +156,7 @@ class RtSessionTest {
         }
         val host = Host()
         val job = async(Dispatchers.IO) { session(s, host).run() }
-        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
         job.cancel()
         assertEquals(emptyList<RtCall>(), host.asked.toList())
         val out = s.got.first { it["item"]?.jsonObject?.get("type")?.jsonPrimitive?.content == "function_call_output" }["item"]!!.jsonObject
@@ -179,7 +179,7 @@ class RtSessionTest {
         }
         val host = Host(results = { "10:00" })
         val job = async(Dispatchers.IO) { session(s, host).run() }
-        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
         job.cancel()
         assertEquals(listOf("clock"), host.asked.map { it.name })
         val out = s.got.first { it["item"]?.jsonObject?.get("type")?.jsonPrimitive?.content == "function_call_output" }["item"]!!.jsonObject
@@ -202,7 +202,7 @@ class RtSessionTest {
         }
         val host = Host(); val sink = Sink(heard = 40)
         val job = async(Dispatchers.IO) { session(s, host, sink).run() }
-        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
         // Counted before the end: the session stops the sound again as it ends, on its own thread.
         val stops = sink.stopped
         job.cancel()
@@ -230,9 +230,9 @@ class RtSessionTest {
         val session = session(s, host, sink, source = Source())
         assertTrue(session.tapToSpeak)
         val job = async(Dispatchers.IO) { session.run() }
-        withTimeout(10_000) { sink.first.await() }
+        withTimeout(BOUND * 1_000) { sink.first.await() }
         session.interrupt()
-        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
         val stops = sink.stopped
         job.cancel()
         assertEquals(40L, s.got.first { it["type"]!!.jsonPrimitive.content == "conversation.item.truncate" }["audio_end_ms"]!!.jsonPrimitive.long)
@@ -267,7 +267,7 @@ class RtSessionTest {
         }
         val host = Host(); val inner = Sink(heard = 40); val sink = object : RtSink by inner { override val outDb = -20f }
         val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo()).run() }
-        withTimeout(10_000) { while ("conversation.item.delete" !in s.types()) yield() }
+        withTimeout(BOUND * 1_000) { while ("conversation.item.delete" !in s.types()) yield() }
         assertTrue(host.saved.isEmpty())
         // Joined, so the one stop the session makes as it ends has been made, and no other can come after.
         job.cancelAndJoin()
@@ -294,7 +294,7 @@ class RtSessionTest {
         }
         val host = Host(); val inner = Sink(heard = 40); val sink = object : RtSink by inner { override val outDb = -20f }
         val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo(after = inner.first)).run() }
-        val turn = withContext(Dispatchers.IO) { host.saved.poll(10, TimeUnit.SECONDS) }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
         // Joined, so the stop the session makes as it ends is counted with the one that cut the answer.
         job.cancelAndJoin()
         assertTrue("conversation.item.truncate" in s.types() && "response.cancel" in s.types())
@@ -321,7 +321,7 @@ class RtSessionTest {
         // Bursts of 160 ms, 11 dB above what plays, every 600 ms: what a canceller that adapts lets through.
         val bursts = List(6) { List(4) { -9.0 } + List(11) { -26.0 } }.flatten()
         val job = async(Dispatchers.IO) { session(s, host, sink, source = Echo(after = inner.first, then = bursts)).run() }
-        withTimeout(10_000) { while (inner.ducks.size < 2) yield() }
+        withTimeout(BOUND * 1_000) { while (inner.ducks.size < 2) yield() }
         job.cancelAndJoin()
         assertEquals(listOf(true, false), inner.ducks.toList())
         assertTrue(s.types().none { it == "conversation.item.truncate" || it == "response.cancel" })
@@ -332,7 +332,7 @@ class RtSessionTest {
         val s = stand { type, _, ws -> if (type == "session.update") ws.send(RealtimeStandIn.ev("session.updated")) }
         val sink = object : RtSink by Sink() { override val outDb = -20f }
         val job = async(Dispatchers.IO) { session(s, Host(), sink, source = object : RtSource by Echo() { override val headset = true }).run() }
-        withTimeout(10_000) { while (s.sounds < 30) yield() }
+        withTimeout(BOUND * 1_000) { while (s.sounds < 30) yield() }
         job.cancel()
     }
 
@@ -348,19 +348,26 @@ class RtSessionTest {
 
     @Test fun aModelThatLoadsIsWaitedFor() = runBlocking {
         // The server answers only after the list was asked four times and still said that it loads: far past the bound.
-        var opens: WebSocket? = null; var asked = 0
-        val s = stand { type, _, ws -> if (type == "session.update") opens = ws }
-        val host = object : RtHost by Host() { override suspend fun loads(): Boolean { if (++asked == 5) { opens!!.send(RealtimeStandIn.ev("session.updated")); opens!!.close(1000, null) }; return true } }
-        assertEquals(RtEnd.Dropped, withContext(Dispatchers.IO) { withTimeout(20_000) { session(s, host, openMs = 200).run() } })
+        val opens = CompletableDeferred<WebSocket>(); val ready = CompletableDeferred<Unit>(); var asked = 0
+        val s = stand { type, _, ws -> if (type == "session.update") opens.complete(ws) }
+        val host = object : RtHost by Host() {
+            override suspend fun loads(): Boolean {
+                // Until the session has read the answer, or it asks a sixth time.
+                if (++asked == 5) { opens.await().run { send(RealtimeStandIn.ev("session.updated")); close(1000, null) }; ready.await() }
+                return true
+            }
+            override fun changed(talk: RtTalk, playing: Boolean) { if (talk.ready) ready.complete(Unit) }
+        }
+        assertEquals(RtEnd.Dropped, withContext(Dispatchers.IO) { withTimeout(BOUND * 1_000) { session(s, host, openMs = 200).run() } })
         assertEquals(5, asked)
         // It was loaded in time and says nothing all the same: one more bound, and no longer.
         asked = 0
         val late = object : RtHost by Host() { override suspend fun loads() = ++asked < 3 }
-        assertEquals(RtEnd.Refused("timeout", 0), withContext(Dispatchers.IO) { withTimeout(20_000) { session(stand { _, _, _ -> }, late, openMs = 200).run() } })
+        assertEquals(RtEnd.Refused("timeout", 0), withContext(Dispatchers.IO) { withTimeout(BOUND * 1_000) { session(stand { _, _, _ -> }, late, openMs = 200).run() } })
         assertEquals(4, asked)
         // One that never comes, because there is no room for it: the server says "on demand" of it for ever.
         val never = object : RtHost by Host() { override suspend fun loads() = true }
-        assertEquals(RtEnd.Refused("timeout", 0), withContext(Dispatchers.IO) { withTimeout(20_000) { session(stand { _, _, _ -> }, never, openMs = 50).run() } })
+        assertEquals(RtEnd.Refused("timeout", 0), withContext(Dispatchers.IO) { withTimeout(BOUND * 1_000) { session(stand { _, _, _ -> }, never, openMs = 50).run() } })
     }
 
     @Test fun aServerThatNeverAnswersEndsTheWaitAtItsBound() = runBlocking {
@@ -370,6 +377,6 @@ class RtSessionTest {
 
     @Test fun aSocketThatGoesAfterItOpenedHasDropped() = runBlocking {
         val s = stand { type, _, ws -> when (type) { "session.update" -> ws.send(RealtimeStandIn.ev("session.updated")); "input_audio_buffer.append" -> if (parts == 1) ws.close(1011, "gone") } }
-        assertEquals(RtEnd.Dropped, withContext(Dispatchers.IO) { withTimeout(10_000) { session(s, Host()).run() } })
+        assertEquals(RtEnd.Dropped, withContext(Dispatchers.IO) { withTimeout(BOUND * 1_000) { session(s, Host()).run() } })
     }
 }

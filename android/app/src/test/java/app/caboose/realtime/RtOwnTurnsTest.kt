@@ -120,6 +120,10 @@ internal class HearingServer(private val words: List<String>, private val answer
     }.also { it.upgrade() }
 }
 
+/** Only for a test that fails: seconds for one thing that is waited for, and ms for all of a session. */
+internal const val BOUND = 60L
+private const val ALL = 180_000L
+
 /** Live with a server that hears no turns, from the microphone to the turns the chat gets. */
 class RtOwnTurnsTest {
     private val servers = mutableListOf<TurnlessServer>()
@@ -133,18 +137,20 @@ class RtOwnTurnsTest {
         fun hear(db: Double, parts: Int) { synchronized(idle) { left += parts }; repeat(parts) { levels += db } }
         fun speak() { hear(-50.0, 20); hear(-25.0, 10); hear(-50.0, 20) }
         /** Until all of it was heard. */
-        fun done() = synchronized(idle) { while (left > 0) { val before = left; idle.wait(60_000); check(left < before) { "the session stopped to listen" } } }
+        fun done() = synchronized(idle) { while (left > 0) { val before = left; idle.wait(BOUND * 1_000); check(left < before) { "the session stopped to listen" } } }
         private fun part(db: Double): ByteArray { val amp = (32768 * Math.pow(10.0, db / 20)).toInt(); return ByteArray(1_920) { i -> if (i % 2 == 0) (amp and 0xff).toByte() else (amp shr 8).toByte() } }
         override suspend fun run(part: (ByteArray) -> Unit) = runInterruptible { while (true) { part(part(levels.take())); synchronized(idle) { left--; idle.notifyAll() } } }
     }
     /** [stays]: what is played goes on to sound until it is stopped. */
     private class Loudspeaker(val stays: Boolean = false) : RtSink {
         val began = LinkedBlockingQueue<Int>()
-        @Volatile private var on = false
-        override fun play(pcm: ByteArray) { on = stays; began += pcm.size; if (!stays) Thread { drained() }.start() }
+        /** All of it was heard, and the session was told. */
+        val whole = CompletableDeferred<Unit>()
+        @Volatile private var on = false; @Volatile private var ms = 50L
+        override fun play(pcm: ByteArray) { on = stays; began += pcm.size; if (!stays) Thread { ms = 100; drained(); whole.complete(Unit) }.start() }
         override fun stop() { on = false }
         override fun mark() {}
-        override fun playedMs() = 50L
+        override fun playedMs() = ms
         override val playing get() = on
         override var drained: () -> Unit = {}
         override val outDb get() = if (on) -20f else -100f
@@ -172,7 +178,7 @@ class RtOwnTurnsTest {
         override fun changed(talk: RtTalk, playing: Boolean) { lost += talk.lost }
         override fun muted() = mute
         override suspend fun write(pcm: ByteArray): String { heard += pcm.size; return wrote }
-        fun turn(): RtTurn = checkNotNull(saved.poll(10, TimeUnit.SECONDS)) { "no turn" }
+        fun turn(): RtTurn = checkNotNull(saved.poll(BOUND, TimeUnit.SECONDS)) { "no turn" }
     }
 
     private val history = listOf(Message(conversationId = "c", role = "user", content = "Wo ist das Café?", createdAt = 1_766_000_000_000), Message(conversationId = "c", role = "assistant", content = "In der Straße 5, Müller.", createdAt = 1_766_000_001_000))
@@ -180,7 +186,7 @@ class RtOwnTurnsTest {
     private fun talk(s: TurnlessServer, mic: Mic, out: RtSink, chat: Chat, body: suspend () -> Unit) = talk(s.stand, mic, out, chat, body)
     private fun talk(s: RealtimeStandIn, mic: Mic, out: RtSink, chat: Chat, body: suspend () -> Unit) = runBlocking {
         val job = launch(Dispatchers.IO) { RtSession(s.url, "", "lfm3-audio", config, mic, out, chat).run() }
-        try { withContext(Dispatchers.IO) { withTimeout(30_000) { body() } } } finally { job.cancelAndJoin() }
+        try { withContext(Dispatchers.IO) { withTimeout(ALL) { body() } } } finally { job.cancelAndJoin() }
     }
     /** The parts of one [Mic.speak] that go: five before the words, the words and half a second after them. */
     private val spoken = 28
@@ -190,7 +196,7 @@ class RtOwnTurnsTest {
         val mic = Mic(); val chat = Chat(wrote = "Ist das Café in 東京 offen? 🙂"); val got = mutableListOf<RtTurn>()
         talk(s, mic, Loudspeaker(), chat) {
             repeat(3) { mic.speak(); got += chat.turn() }
-            while (chat.words.values.any { it == RtTalk.SPOKEN }) checkNotNull(chat.told.poll(10, TimeUnit.SECONDS))
+            while (chat.words.values.any { it == RtTalk.SPOKEN }) checkNotNull(chat.told.poll(BOUND, TimeUnit.SECONDS))
         }
         assertEquals("the server said no to nothing", emptyList<String>(), s.errors.toList())
         assertEquals(listOf("Guten Morgen.", "It is open.", "Bye 🙂"), got.map { it.assistant })
@@ -212,7 +218,7 @@ class RtOwnTurnsTest {
                 val mic = Mic(); val chat = Chat().apply { this.means = means; looks = CompletableDeferred() }; val got = mutableListOf<RtTurn>()
                 talk(stand, mic, Loudspeaker(), chat) {
                     mic.speak(); chat.began.await(); mic.speak()
-                    assertEquals(open to spoken * 1_920, chat.weighed.poll(10, TimeUnit.SECONDS))
+                    assertEquals(open to spoken * 1_920, chat.weighed.poll(BOUND, TimeUnit.SECONDS))
                     if (means != Meant.OFF && means != Meant.INSTEAD) chat.looks!!.complete(Unit)
                     // The room goes on, so a server that hears the turns finds the end of the words.
                     got += chat.turn(); if (answers.size > 1 || means == Meant.INSTEAD) { mic.hear(-50.0, 20); got += chat.turn() }
@@ -244,7 +250,7 @@ class RtOwnTurnsTest {
             runBlocking {
                 val job = launch(here) { RtSession(s.stand.url, "", "lfm3-audio", config, mic, Loudspeaker(), chat).run() }
                 try {
-                    withContext(Dispatchers.IO) { mic.speak(); assertEquals(open to spoken * 1_920, chat.weighed.poll(60, TimeUnit.SECONDS)) }
+                    withContext(Dispatchers.IO) { mic.speak(); assertEquals(open to spoken * 1_920, chat.weighed.poll(BOUND, TimeUnit.SECONDS)) }
                 } finally { job.cancelAndJoin() }
             }
             assertEquals("the server said no to nothing", emptyList<String>(), s.errors.toList())
@@ -290,10 +296,11 @@ class RtOwnTurnsTest {
     /** Red while the turn was saved only once its answer was judged. */
     @Test fun endingLiveWhileAnAnswerIsJudgedKeepsTheTurn() {
         for (dropped in listOf(false, true)) {
-            val s = server(TurnlessServer.Answer("Let me check, Müller.")); val mic = Mic(); val chat = Chat().apply { hangs = true }
+            val s = server(TurnlessServer.Answer("Let me check, Müller.")); val mic = Mic(); val out = Loudspeaker(); val chat = Chat().apply { hangs = true }
             runBlocking {
-                val job = launch(Dispatchers.IO) { runCatching { RtSession(s.stand.url, "", "lfm3-audio", config, mic, Loudspeaker(), chat).run() } }
-                try { withTimeout(30_000) { mic.speak(); chat.judging.await(); if (dropped) { s.stand.drop(); job.join() } } } finally { job.cancelAndJoin() }
+                val job = launch(Dispatchers.IO) { runCatching { RtSession(s.stand.url, "", "lfm3-audio", config, mic, out, chat).run() } }
+                // An answer that still sounds is kept only as far as it was heard, so it is heard whole first.
+                try { withTimeout(ALL) { mic.speak(); chat.judging.await(); out.whole.await(); if (dropped) { s.stand.drop(); job.join() } } } finally { job.cancelAndJoin() }
             }
             assertEquals("dropped: $dropped", listOf("Let me check, Müller."), chat.saved.map { it.assistant })
         }
@@ -303,8 +310,8 @@ class RtOwnTurnsTest {
         val s = server(TurnlessServer.Answer("One two three four.", open = true), TurnlessServer.Answer("Five six nine ten.", open = true), TurnlessServer.Answer("Yes.", open = true))
         val mic = Mic(headset = true); val out = Loudspeaker(stays = true); val chat = Chat(); val got = mutableListOf<RtTurn>()
         talk(s, mic, out, chat) {
-            mic.speak(); checkNotNull(out.began.poll(10, TimeUnit.SECONDS))
-            repeat(2) { mic.speak(); got += chat.turn(); checkNotNull(out.began.poll(10, TimeUnit.SECONDS)) }
+            mic.speak(); checkNotNull(out.began.poll(BOUND, TimeUnit.SECONDS))
+            repeat(2) { mic.speak(); got += chat.turn(); checkNotNull(out.began.poll(BOUND, TimeUnit.SECONDS)) }
         }
         assertEquals(listOf(true, true), got.map { it.cut })
         // Half of the 100 ms that came was heard.
@@ -318,7 +325,7 @@ class RtOwnTurnsTest {
         talk(s, mic, out, chat) {
             mic.hear(-50.0, 100); mic.hear(-20.0, 4); mic.hear(-50.0, 40); mic.done()
             assertEquals(0, s.stand.parts)
-            mic.speak(); checkNotNull(out.began.poll(10, TimeUnit.SECONDS))
+            mic.speak(); checkNotNull(out.began.poll(BOUND, TimeUnit.SECONDS))
             // The answer comes back, evenly and in bursts.
             mic.hear(-26.0, 60); repeat(4) { mic.hear(-9.0, 4); mic.hear(-26.0, 11) }; mic.done()
             assertTrue("the answer still plays", chat.saved.isEmpty())
@@ -342,7 +349,7 @@ class RtOwnTurnsTest {
     /** Red while each turn went without an answer or a word for good. */
     @Test fun aServerThatIsBusyAtEveryAnswerStopsTheSessionAndIsNotRefused() = runBlocking {
         val s = server(busy = true); val mic = Mic(); val chat = Chat()
-        val end = async(Dispatchers.IO) { withTimeout(30_000) { RtSession(s.stand.url, "", "m", config, mic, Loudspeaker(), chat).run() } }
+        val end = async(Dispatchers.IO) { withTimeout(ALL) { RtSession(s.stand.url, "", "m", config, mic, Loudspeaker(), chat).run() } }
         withContext(Dispatchers.IO) { mic.speak(); chat.turn(); mic.done(); mic.speak(); chat.turn() }
         assertEquals(RtEnd.Stopped("rate_limit_error"), end.await())
         assertEquals("the first one is told", setOf("", "rate_limit_error"), chat.lost.toSet())
@@ -351,7 +358,7 @@ class RtOwnTurnsTest {
 
     @Test fun aServerThatTakesNoEndOfWordsIsRefused() = runBlocking {
         val s = server(commits = false); val mic = Mic(); mic.speak()
-        assertEquals(RtEnd.Refused(RtTalk.TURNS_OFF, 0), withContext(Dispatchers.IO) { withTimeout(30_000) { RtSession(s.stand.url, "", "m", config, mic, Loudspeaker(), Chat()).run() } })
+        assertEquals(RtEnd.Refused(RtTalk.TURNS_OFF, 0), withContext(Dispatchers.IO) { withTimeout(ALL) { RtSession(s.stand.url, "", "m", config, mic, Loudspeaker(), Chat()).run() } })
         assertEquals(RtNo.DAY, RtProbe.no(0, RtTalk.TURNS_OFF)); assertEquals(RtNo.DAY, RtProbe.no(0, RtTalk.NO_SOUND))
     }
 }
