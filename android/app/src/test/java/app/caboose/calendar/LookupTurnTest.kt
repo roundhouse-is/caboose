@@ -421,6 +421,25 @@ class LookupTurnTest {
         } finally { app.caboose.mail.MailHub.accounts(ctx).remove(core.id) }
     }
 
+    /** The app says itself what it could not see, once in a chat, and only below a plain "free". */
+    @Test fun aFreeHourNamesTheCalendarThatWaitsForAYes() = runBlocking {
+        val core = app.caboose.mail.MailHub.accounts(ctx).save(
+            app.caboose.mail.MailAccount(address = "lookup.waits@example.test", imapHost = "127.0.0.1", imapPort = 1, smtpHost = "127.0.0.1", smtpPort = 1, secret = "x"), "", System.currentTimeMillis())
+        val day = LocalDate.now().plusDays(1)
+        suspend fun asked(id: String): String {
+            chats.clear(); chat = { a, n -> if (n == 0) calls(call("call_0", CalendarRead.NAME, """{"from":"${day}T15:00","to":"${day}T16:00"}""")) else { toolResult = a.messages().last().str("content"); words("Yes, you are free.") } }
+            return say(id, "Am I free tomorrow from 3 to 4 pm?", Action.Main).first.also { db.dao().insert(Message(conversationId = id, role = "assistant", content = it, createdAt = System.currentTimeMillis())) }
+        }
+        try {
+            serve(DEEPSEEK)
+            assertEquals("all was read", "Yes, you are free.", asked("free-read"))
+            core.store.update { it.copy(calendarAsk = "https://calendar.example.test") }
+            assertEquals("Yes, you are free.\n\nCaboose cannot see the calendar of a mail account, so it left that out.", asked("free-waits"))
+            assertTrue(toolResult, "is free" in toolResult && "cannot see" !in toolResult)
+            assertEquals("once in a chat", "Yes, you are free.", asked("free-waits"))
+        } finally { app.caboose.mail.MailHub.accounts(ctx).remove(core.id) }
+    }
+
     @Test fun healthFolderIsReadInAnotherChatWhenLockIsOff() = runBlocking {
         healthFolder()
         shadowOf(ctx.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)

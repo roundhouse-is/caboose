@@ -958,6 +958,7 @@ import SwiftData
             agent.saidBefore = DoneCheck.before(entries[..<at].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", earlier ?? "")
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
             agent.keptBefore = entries.contains { $0.kind == .memory }
+            agent.unseenBefore = entries[..<at].contains { $0.role == .assistant && $0.text.contains(AskedTime.unseen) }
             // Also an answer that is made anew has read only what stands above it.
             let read = Array(entries.prefix(at + 1)), folder = !folders.isEmpty, looks = seeing != nil
             agent.outside = { Outside.of(read, now: $0, folder: folder, photo: looks) }

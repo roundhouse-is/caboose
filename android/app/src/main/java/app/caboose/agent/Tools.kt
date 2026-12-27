@@ -109,6 +109,8 @@ class ToolEnv(
     var undo: String = ""
     /** Set by a tool that knows by itself all there is to say. The turn ends with these words, unless the person asked for something else too. */
     var answer: String = ""
+    /** A line that the app puts under the answer of a turn, once in a chat, see [app.caboose.calendar.AskedTime.unseen]. */
+    var unseen: String = ""
     /** Puts one short line on the running step. */
     val progress: suspend (String) -> Unit = { line -> step { it.copy(result = line) } }
     /** Said once the change of the call is made, see [ToolStep.acted]. */

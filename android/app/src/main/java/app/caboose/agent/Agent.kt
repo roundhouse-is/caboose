@@ -296,6 +296,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var dayed = false
         /** Only the first look at the calendar is held to the day in the words: a later one may be for another day. */
         private var looked = false
+        /** What the look at the calendar could not see, see [ToolEnv.unseen]. */
+        private var unseen = ""
         /** A tool ran that may have changed, sent or made something. */
         private var did = false
         /** The answer said that something is done and nothing was, see [DoneCheck]. */
@@ -701,7 +703,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
                         val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, noted = sensed.noted, userText = if (def.name == "memory_save") ownWords() else userTexts.lastOrNull().orEmpty(), outside = if (def.name == "memory_save" && decision != "once" && decision != "always") outside() else null, before = steps.dropLast(1), beforeCalls = log.now) { emit(it) }
                         val r = (Research.waits(steps, def.name) ?: def.run(args, env)).let { if (args0 === settled?.getOrNull() || it.startsWith("Error:")) it else it + LinkFields.NOTE }
-                        step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo); answers = env.answer
+                        step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo); answers = env.answer; if (env.unseen.isNotEmpty()) unseen = env.unseen
                         if (def.name == "memory_save" && r.startsWith(AboutMe.KEPT)) emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()))
                         r
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e
@@ -1101,6 +1103,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 settle()
                 if (spoke || !backToFirst()) asksOnly()
             }
+            if (unseen.isNotEmpty() && interactive && said.text.isNotBlank() && (history.map { it.content } + said.text).none { app.caboose.calendar.AskedTime.UNSEEN in it }) say("\n\n$unseen")
             keepLinks()
             if ("http" in said.text) cards.found = known()
             net.close(said.text.toString(), steps, usual, log.takeIf { hasSendTools }, SkillGuard.pending(skillNamedBefore, skillOk).let { if (it.isEmpty()) "" else SkillGuard.correction(it) }, { docs.spill(emit) }, emit)

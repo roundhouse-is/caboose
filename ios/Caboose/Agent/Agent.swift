@@ -134,6 +134,8 @@ struct Agent {
     var outside: @MainActor ([Step]) -> Outside? = { _ in nil }
     /// The chat has a note that something was kept in About me, also with a tap on the card.
     var keptBefore = false
+    /// An answer of the chat has the line about what the calendar tool cannot see.
+    var unseenBefore = false
     /// Set for a scheduled run.
     var scheduled: RunCheck.Rules?
     /// The documents of this answer.
@@ -282,6 +284,8 @@ struct Agent {
         }
         /// What the plan of a day said of itself in this turn, see `ToolContext.answer`.
         var told = "", alone = alone
+        // What the look at the calendar could not see, see `ToolContext.unseen`.
+        var unseen = ""
         while round < rounds {
             round += 1
             var text = "", held = "", calls: [ToolCall] = [], thought = ""
@@ -497,7 +501,7 @@ struct Agent {
                     }
                     otherDay = said
                 }
-                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, emit)
+                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, unseen: { unseen = $0 }, emit)
                 if spoken, !DoneCheck.refused(steps).isEmpty { hold(true) }
                 if changes, steps.last?.state == .done, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; dues.append(JSON.parse(c.arguments).flatMap(DueDay.of)) }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
@@ -528,6 +532,7 @@ struct Agent {
             let stays = if spoke { true } else { await !backToFirst() }
             if stays { asks = try await asksOnly() }
         }
+        if !unseen.isEmpty, !unseenBefore, scheduled == nil, !said.text.isBlank, !said.text.contains(AskedTime.unseen) { say("\n\n" + unseen, &said, emit) }
         // What a tool said is cut from a long chat, but its steps stay. So a link of the answer stays with the last of them, with who gave it.
         if !links.kept.isEmpty, let at = steps.lastIndex(where: { $0.state == .done && !["image_generate", Cards.name, DocWrite.name].contains($0.tool) }) {
             let there = FoundLinks.Known(FoundLinks.of(steps.map(Kept.saved), [], person: [question], papers: []))
@@ -622,7 +627,7 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, /** The person wrote another day, so they are asked. */ otherDay: DayWords.Said? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, /** The person wrote another day, so they are asked. */ otherDay: DayWords.Said? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, unseen: @escaping @MainActor (String) -> Void = { _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
@@ -659,7 +664,7 @@ struct Agent {
             // What goes on after the answer is there at once, with how far it is.
             if attended, c.kind == FactCard.watch { step.card = c; show(step) }
         }; context.corrects = ReminderChange.Old(); context.onSetUp = { setUp = $0 }; context.onFinds = { finds = $0 }
-        context.acted = { step.acted = true }; context.answer = answer; context.found = known
+        context.acted = { step.acted = true }; context.answer = answer; context.unseen = unseen; context.found = known
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
         context.progress = { line in step.result = String(line.prefix(400)); show(step) }
         context.setParts = { parts in step.parts = parts; show(step) }

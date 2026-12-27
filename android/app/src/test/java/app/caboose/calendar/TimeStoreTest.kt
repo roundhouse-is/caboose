@@ -834,6 +834,23 @@ class TimeStoreTest {
         assertFalse(run().contains("is free"))
     }
 
+    /** The app says which calendars it could not see, not the model. */
+    @Test fun aFreeTimeKnowsThatThePhoneWasNotSeen() = runBlocking {
+        val a = buildJsonObject { put("from", "${day}T15:00"); put("to", "${day}T16:00") }
+        suspend fun unseen(before: suspend (String) -> Unit = {}) = env(false, false).let { e -> val text = CalendarRead.runAt(a, e, null, null, now, before); assertTrue(text, "is free" in text && "cannot see" !in text); e.unseen }
+        assertEquals("", unseen())
+        assertEquals("Caboose cannot see the calendars of this phone, so it left that out.", unseen { shadowOf(ctx).denyPermissions(android.Manifest.permission.READ_CALENDAR) })
+    }
+
+    /** Ten in the morning in Lisbon is eleven in Berlin. */
+    @Test fun aTicketOnAnotherClockTakesTheTimeOfThisPhone() = runBlocking {
+        folder("Trip to Kornmark", entries = listOf(FolderEntry(kind = Leg.KIND, words = "Bus", value = "${day}T10:00", quote = "Bus 12 on $day.", at = at,
+            plan = Leg(type = Leg.BUS, number = "12", from = Spot("Selvhaven", zone = "Europe/Lisbon"), to = Spot("Kornmark", zone = "Europe/Lisbon"), end = "${day}T10:45").text)))
+        val free = run("${day}T10:00", "${day}T10:45").lines()[0]; val taken = run("${day}T11:00", "${day}T12:00").lines()[0]
+        assertTrue(free, "10:00 to 10:45 on Tue 15 Dec 2026 is free. Next: 11:00 to 11:45 " in free)
+        assertTrue(taken, "is taken: 11:00 to 11:45 " in taken)
+    }
+
     @Test fun nothingFoundDrawsNoCard() = runBlocking {
         val (c, text) = card()
         assertEquals(null, c); assertFalse(text, app.caboose.cards.FactCards.NOTE in text)

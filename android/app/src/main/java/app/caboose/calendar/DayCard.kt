@@ -29,6 +29,12 @@ object DayCard {
         return FactCard(FactCard.DAY, at = at, first = "$first", last = "$last", whole = whole && words.isBlank() && days && here, rows = rows.take(FactCards.MOST), more = (rows.size - FactCards.MOST).coerceAtLeast(0) + more)
     }
 
+    /** The [row] of [m] with its times on the clock of this phone, so that they can be held against a time that was asked for. */
+    fun here(row: FactRow, m: Moments.Moment, zone: ZoneId): FactRow {
+        fun at(p: Moments.Point?, s: String) = if (s.length < 16 || p == null || Moments.sameClock(p, zone)) s else Moments.instant(p, zone).atZone(zone).toLocalDateTime().toString().take(16)
+        return row.copy(start = at(m.start, row.start), end = at(m.end, row.end))
+    }
+
     private fun text(p: Moments.Point?) = p?.let { "${it.date}" + (it.time?.let { t -> "T" + t.toString().take(5) } ?: "") }.orEmpty()
 
     private fun row(m: Moments.Moment, shown: List<Occurrence>, zone: ZoneId, kind: (Long) -> String, lock: Boolean): FactRow {

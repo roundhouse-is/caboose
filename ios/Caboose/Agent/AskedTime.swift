@@ -22,10 +22,12 @@ nonisolated enum AskedTime {
         CalendarRead.Window(from: c.startOfDay(for: w.from), to: c.date(byAdding: .day, value: 1, to: c.startOfDay(for: w.to.addingTimeInterval(-0.001)))!)
     }
 
-    /// What the model reads last when `words` said free: a middle-sized model passed over the same words beside them. `names` are calendars that Caboose may not see.
+    /// How the line of `unseen` begins. A chat that has it is not told again.
+    static let unseen = "Caboose cannot see "
+    /// The line that the app itself puts under an answer when `line` said free. Models that were asked to say it left it out. `names` are calendars that wait for a yes.
     static func unseen(_ line: String, _ names: [String]) -> String {
         names.isEmpty || line.contains(" is taken: ") || !line.components(separatedBy: ". ")[0].hasSuffix(" is free") ? ""
-            : StepText.forModel("When you say that the user is free, add in one short clause that Caboose does not see \(names.joined(separator: " or ")).")
+            : unseen + names.joined(separator: " or ") + ", so it left that out."
     }
 
     /// `rows` are the entries of `days`. `gap` says why a calendar that is on was not read in full, and is empty when all were. Only then a time
@@ -39,13 +41,17 @@ nonisolated enum AskedTime {
         func name(_ r: (i: Int, text: String, start: Moment, end: Moment?)) -> String { "\(at(r.start))\(r.end.map { " to " + at($0) } ?? "") \(r.text)" }
         let taken = timed.filter { r in r.start < to && (r.end.map { $0 > from } ?? (r.start >= from)) }
         let next = timed.first { $0.start >= to }.map { " Next: \(name($0))." } ?? (gap.isEmpty ? " Nothing comes after it that day." : "")
-        let whole = busy.filter { $0.start.count < 16 }.prefix(3).map(\.text).joined(separator: ", "), allDay = whole.isEmpty ? "" : " All day: \(whole)."
+        // An event of the whole day that is marked as busy may take the time. A stay in a folder does not.
+        let whole = busy.filter { $0.start.count < 16 }, own = whole.filter { $0.kind == "event" }, beside = whole.filter { $0.kind != "event" }
+        func all(_ l: [FactRow]) -> String { l.isEmpty ? "" : " All day: \(l.prefix(3).map(\.text).joined(separator: ", "))." }
+        let allDay = all(own + beside)
         if !taken.isEmpty { return "\(span) is taken: \(taken.map(name).joined(separator: ", ")).\(next)\(allDay)" }
         if !gap.isEmpty { return "Nothing was found for \(span), but it is not known to be free: \(gap)\(next)\(allDay)" }
         // Nobody knows how long it takes, until a later entry that has an end is over.
         if let o = timed.last(where: { $0.start < from && $0.end == nil }), !timed.contains(where: { $0.start > o.start && ($0.end.map { $0 <= from } ?? false) }) {
             return "Nothing begins from \(span), but it is not known to be free: nobody wrote when this ends, \(name(o)).\(next)\(allDay)"
         }
+        if !own.isEmpty { return "Nothing with a time is on from \(span), but it is not known to be free: this is on all day, \(own.prefix(3).map(\.text).joined(separator: ", ")).\(next)\(all(beside))" }
         return "\(span) is free.\(next)\(allDay)"
     }
 }

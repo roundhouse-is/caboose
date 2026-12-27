@@ -277,9 +277,9 @@ nonisolated struct CalendarRead {
                                 phoneRead: (@Sendable (Window, Set<String>) async throws -> PhoneRead)? = nil,
                                 order: @escaping @MainActor @Sendable () -> DayList.Said = { .init() },
                                 now: Date = .now, zone: TimeZone? = nil, temporary: Bool = false, alone: Bool = false,
-                                health told: @escaping @Sendable () async -> Void = {},
+                                health told: @escaping @Sendable () async -> Void = {}, unseen: @escaping @Sendable (String) async -> Void = { _ in },
                                 draw: @escaping @Sendable (FactCard) async -> Void = { _ in }) async throws -> String {
-        let text = try await answer(from, to, words, off: off, desk: desk, askUser: askUser, access: access, folders: folders, mail: mail, other: other, lookup: lookup, calendar: calendar, phoneRead: phoneRead, now: now, zone: zone, temporary: temporary, alone: alone, health: told, draw: draw)
+        let text = try await answer(from, to, words, off: off, desk: desk, askUser: askUser, access: access, folders: folders, mail: mail, other: other, lookup: lookup, calendar: calendar, phoneRead: phoneRead, now: now, zone: zone, temporary: temporary, alone: alone, health: told, unseen: unseen, draw: draw)
         guard !temporary, words.isEmpty else { return text }
         var read = CalendarRead()
         read.now = now
@@ -306,7 +306,7 @@ nonisolated struct CalendarRead {
                                 calendar: (@MainActor @Sendable (Window, String) async -> Reading)? = nil,
                                 phoneRead: (@Sendable (Window, Set<String>) async throws -> PhoneRead)? = nil,
                                 now: Date = .now, zone: TimeZone? = nil, temporary: Bool = false, alone: Bool = false,
-                                health told: @escaping @Sendable () async -> Void = {},
+                                health told: @escaping @Sendable () async -> Void = {}, unseen: @escaping @Sendable (String) async -> Void = { _ in },
                                 draw: @escaping @Sendable (FactCard) async -> Void = { _ in }) async throws -> String {
         var read = CalendarRead()
         read.now = now
@@ -320,16 +320,14 @@ nonisolated struct CalendarRead {
         if let calendar { state = await calendar(w, words) }
         else { state = try await reading(w, words, off: off, desk: desk, askUser: askUser, access: access, alone: alone, phoneRead: phoneRead) }
         let read1 = switch state { case .eventsAll(_, _, let all, let missed): missed.isEmpty && !all.contains(where: \.repeatUnread); case .empty(let notRead): notRead.isBlank; default: false }
-        /// The line about the time that was asked for, see `AskedTime`. `card` has the entries of its days, and folders that were not read are named below it.
-        func free(_ card: FactCard?) -> String {
+        /// The line about the time that was asked for, see `AskedTime`. `card` has the entries of its days, which are those of `dated`, and folders that were not read are named below it.
+        func free(_ card: FactCard?, _ dated: [Moments.Moment] = []) async -> String {
             guard let asked else { return "" }
             let gap = if case .unread(_, let settings) = state { settings ? AskedTime.shut : AskedTime.none } else if !read1 || (card?.more ?? 0) > 0 { AskedTime.unread } else { "" }
-            return AskedTime.words(card?.rows ?? [], gap: gap, Moment(asked.from, zone), Moment(asked.to, zone)) + "\n"
-        }
-        /// What the model reads last.
-        func unseen(_ free: String) async -> String {
+            let line = AskedTime.words(zip(card?.rows ?? [], dated).map { DayCard.here($0, $1, zone) }, gap: gap, Moment(asked.from, zone), Moment(asked.to, zone))
             let waits = await MainActor.run { desk?.mail.all.contains { !$0.calendarAsk.isEmpty } == true }
-            return AskedTime.unseen(free, (access.allowed ? [] : [AskedTime.phone]) + (waits ? [AskedTime.mail] : []))
+            await unseen(AskedTime.unseen(line, (access.allowed ? [] : [AskedTime.phone]) + (waits ? [AskedTime.mail] : [])))
+            return line + "\n"
         }
         let first = Day(w.from, zone), last = Day(w.to.addingTimeInterval(-0.001), zone)
         let today = Day(now, zone)
@@ -342,10 +340,10 @@ nonisolated struct CalendarRead {
                 let m = l.enumerated().compactMap { Moments.one(Moments.of($0.element, zone: zone, ref: $0.offset)) }
                 let c = DayCard.of(m, l, w, words, zone, now, whole: false)
                 if let c { await draw(c) }
-                return free(c)
+                return await free(c, m)
             }
-            if case .eventsWith(let text, let l) = state { let line = await drawn(l); return await line + text + unseen(line) }
-            if case .eventsAll(let text, let l, _, _) = state { let line = await drawn(l); return await line + text + unseen(line) }
+            if case .eventsWith(let text, let l) = state { return await drawn(l) + text }
+            if case .eventsAll(let text, let l, _, _) = state { return await drawn(l) + text }
             let skipped = DayLookup.Folders.skipped("This chat is temporary.")
             let cal: DayLookup.CalendarState = switch state {
             case .unread(let why, _): .unread(why)
@@ -353,8 +351,8 @@ nonisolated struct CalendarRead {
             case .empty(let notRead): .empty(notRead)
             default: .empty("")
             }
-            let line = free(nil)
-            return await line + DayLookup.text(span, cal, skipped, first, last, words, .notSearched("This chat is temporary."), from: w.from, to: w.to, zone: zone, today: today) + unseen(line)
+            let line = await free(nil)
+            return line + DayLookup.text(span, cal, skipped, first, last, words, .notSearched("This chat is temporary."), from: w.from, to: w.to, zone: zone, today: today)
         }
         let gotRaw: DayLookup.Folders
         let gotEntries: [DayLookup.Entry]
@@ -430,10 +428,11 @@ nonisolated struct CalendarRead {
         // `mostEvents` are named, and the card says how many are not.
         let left = max(0, read.renderParts(allOcc, w, words: words).count - shownOcc.count)
         let whole = read1 && folderRead1 && moments.unread.isEmpty
-        let card = DayCard.of(moments.moments.filter { m in m.sources.contains { $0.from == "calendar" } || momentMatches(m, want, words) }, shownOcc, w, words, zone, now,
+        let dated = moments.moments.filter { m in m.sources.contains { $0.from == "calendar" } || momentMatches(m, want, words) }
+        let card = DayCard.of(dated, shownOcc, w, words, zone, now,
                               whole: whole, more: left, health: health, shut: shut, trips: trips)
         if let card { await draw(card) }
-        let answered = free(card)
+        let answered = await free(card, dated)
         // What the model gets here may be more than the card has: an entry that does not fit its words is told as well.
         func given(_ l: [Moments.Moment], _ entries: [DayLookup.Entry] = []) async {
             if (l.flatMap { $0.sources.map(\.folderId) } + entries.map(\.folderId)).contains(where: { $0.map(health.contains) == true }) || l.contains(where: privateOf) { await told() }
@@ -469,7 +468,7 @@ nonisolated struct CalendarRead {
             let block = blockLines(filtered, unread)
             let more = !block.isEmpty || privateHidden
             let base = DayLookup.text(span, cal, gotFolders, first, last, words, mailValue, from: w.from, to: w.to, zone: zone, today: today, more: more)
-            return await answered + (block.isEmpty ? base : withBlock(base, block)) + unseen(answered)
+            return answered + (block.isEmpty ? base : withBlock(base, block))
         }
         var tags: [Int: String] = [:]
         for m in moments.moments {
@@ -487,7 +486,7 @@ nonisolated struct CalendarRead {
         let block = blockLines(filtered, unread)
         let more = !block.isEmpty || privateHidden
         let base = read.renderParts(allOcc, w, words: words, missed: missed, tags: tags, more: more).text
-        return await answered + (block.isEmpty ? base : withBlock(base, block)) + unseen(answered)
+        return answered + (block.isEmpty ? base : withBlock(base, block))
     }
 
     @concurrent private static func reading(_ w: Window, _ words: String, off: Set<String>, desk: CalendarDesk?, askUser: Bool, access: CalendarAccess, alone: Bool,

@@ -29,6 +29,14 @@ nonisolated enum DayCard {
         return c
     }
 
+    /// The `row` of `m` with its times on the clock of this phone, so that they can be held against a time that was asked for.
+    static func here(_ row: FactRow, _ m: Moments.Moment, _ zone: TimeZone) -> FactRow {
+        func at(_ p: Moments.Point?, _ s: String) -> String { guard s.count >= 16, let p, !Moments.sameClock(p, zone) else { return s }; return String(FactCards.iso(Moments.instant(p, zone), zone).prefix(16)) }
+        var r = row
+        r.start = at(m.start, row.start); r.end = at(m.end, row.end)
+        return r
+    }
+
     private static func text(_ p: Moments.Point?) -> String {
         guard let p else { return "" }
         return p.date.iso + (p.minute.map { String(format: "T%02d:%02d", $0 / 60, $0 % 60) } ?? "")

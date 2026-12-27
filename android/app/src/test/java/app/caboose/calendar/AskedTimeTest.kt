@@ -18,7 +18,7 @@ class AskedTimeTest {
             val rows = c["rows"]!!.jsonArray.map { json.decodeFromJsonElement<FactRow>(it) }
             val got = AskedTime.words(rows, s("gap"), LocalDateTime.parse(s("from")), LocalDateTime.parse(s("to")))
             assertEquals(s("name"), s("want"), got)
-            assertEquals(s("name"), s("beside"), AskedTime.unseen(got, c["unseen"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }))
+            assertEquals(s("name"), s("under"), AskedTime.unseen(got, c["unseen"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }))
         }
     }
 

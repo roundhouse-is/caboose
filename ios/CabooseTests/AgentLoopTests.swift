@@ -166,6 +166,21 @@ struct AgentLoopTests {
         let stays = try await setting("Erinnere mich nach der Probe um halb acht", [due("20:30"), due("20:30"), said("Ist gestellt.")])
         #expect(stays.ran == ["2026-12-27T20:30"] && stays.asked == 1, "a model that stays with its time is believed")
     }
+    /// The app says itself what the calendar tool could not see, once in a chat, and not below a run that nobody waits for.
+    @Test func whatTheCalendarCouldNotSeeStandsUnderTheAnswerOnce() async throws {
+        let line = AskedTime.unseen("15:00 to 16:00 on Tue 15 Dec 2026 is free. Nothing comes after it that day.", [AskedTime.phone])
+        for (told, before, want) in [(line, false, "Yes.\n\n" + line), ("", false, "Yes."), (line, true, "Yes.")] {
+            let tool = Tool(name: "calendar_read", label: "Calendar", icon: "calendar", description: "Reads.", usual: .auto, parameters: []) { _, c in c.unseen(told); return "Free." }
+            let s = Script([[.calls([ToolCall(id: "c0", name: "calendar_read", arguments: #"{"from":"2026-12-15T15:00","to":"2026-12-15T16:00"}"#)]), .done(finish: "tool_calls", model: nil)], said("Yes.")])
+            var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                          level: { _ in .auto }, autoMode: { false }, ask: { _ in .no })
+            a.question = "Am I free from 3 to 4 pm?"; a.unseenBefore = before
+            var text = ""
+            try await a.run([Prompt.message(.user, a.question)]) { if case .text(let t) = $0 { text += t } }
+            #expect(text == want)
+        }
+    }
+
     /// Nobody is asked about a look, and a later look may be for another day.
     @Test func aFirstLookAtAnotherDayThanTheWordsGoesBackOnce() async throws {
         for (days, want) in [(["02", "27"], ["27"]), (["02", "02"], ["02"]), (["27", "02"], ["27", "02"])] {
