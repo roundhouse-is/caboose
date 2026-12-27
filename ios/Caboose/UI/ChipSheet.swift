@@ -254,7 +254,7 @@ struct ChipSheet: View {
     private func act(_ r: Chips.Row) {
         switch r {
         case .copy: done(.copy)
-        case .call, .map, .mail: if let u = held.found?.url { done(.open(u)) }
+        case .call, .map, .mail: if let u = held.found?.url { done(.open(MapLink.app(u))) }
         case .calendar: if let d = held.found?.date { event = EventDraft(start: d, duration: held.found?.duration ?? 0) }; return
         case .search: done(.search)
         case .ask: done(.ask)

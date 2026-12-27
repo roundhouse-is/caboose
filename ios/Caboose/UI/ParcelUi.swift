@@ -40,7 +40,7 @@ struct ParcelCard: View {
             Button(ParcelPlan.show(parcel), action: onCode).buttonStyle(MainButton())
             let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             row {
-                if let way = parcel.way { Button("Directions") { open(way) }.buttonStyle(OutlineButton()).accessibilityLabel("Directions to \(parcel.place.isEmpty ? parcel.street : parcel.place)") }
+                if let way = parcel.way { Button("Directions") { open(MapLink.app(way)) }.buttonStyle(OutlineButton()).accessibilityLabel("Directions to \(parcel.place.isEmpty ? parcel.street : parcel.place)") }
                 Button("Picked up", action: onPicked).buttonStyle(OutlineButton())
             }
         }.padding(.vertical, 4)
@@ -121,7 +121,7 @@ struct ParcelPage: View {
         VStack(alignment: .leading, spacing: 6) {
             if !p.place.isEmpty { Text(p.place).voice(.strong) }
             if !p.address.isEmpty { Text(p.address).voice(.body) }
-            if p.state == Parcel.waiting, !p.unsure, let way = p.way { Button("Directions") { open(way) }.buttonStyle(OutlineButton()).accessibilityLabel("Directions to \(p.place.isEmpty ? p.street : p.place)") }
+            if p.state == Parcel.waiting, !p.unsure, let way = p.way { Button("Directions") { open(MapLink.app(way)) }.buttonStyle(OutlineButton()).accessibilityLabel("Directions to \(p.place.isEmpty ? p.street : p.place)") }
             if p.hours.count == 7 {
                 let said = ParcelPlan.openNow(p, now, app.parcels.region)
                 if p.state == Parcel.waiting, !said.isEmpty { Text(said.prefix(1).uppercased() + said.dropFirst()).voice(.strong) }

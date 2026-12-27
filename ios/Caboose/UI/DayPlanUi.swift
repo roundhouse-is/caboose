@@ -81,7 +81,7 @@ struct DayPlanPart: View {
                 ForEach(Array(long.enumerated()), id: \.offset) { _, x in Text("The drive to \(x.name) is about \(x.km) km, with no stop planned on it.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 // Nothing is known of a range or of a free point, so the line only opens the maps app.
                 if !long.isEmpty, DayMaker.electric(plan, stops), let u = MapLink.search("EV charging station" + (town.isEmpty ? "" : " \(town)")) {
-                    Button("Charging points on the map") { open(u) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Charging points on the map, in the maps app")
+                    Button("Charging points on the map") { open(MapLink.app(u)) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Charging points on the map, in the maps app")
                 }
                 if let day = acts.day { make(day) }
             }
@@ -234,7 +234,7 @@ struct PlannedNext<Booked: View>: View {
                 ActionPair {
                     if let skip { Button("Skip it") { skip(stop.entry) }.buttonStyle(OutlineButton()).accessibilityLabel("Skip \(stop.name)") }
                 } main: {
-                    if let u = MapLink.directions(TripStops.search(stop, town), item.way?.by.rawValue ?? "") { Button("Directions") { open(u) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(stop.name)") }
+                    if let u = MapLink.directions(TripStops.search(stop, town), item.way?.by.rawValue ?? "") { Button("Directions") { open(MapLink.app(u)) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(stop.name)") }
                 }
                 .padding(.top, 4)
             }

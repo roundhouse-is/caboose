@@ -74,7 +74,7 @@ Android does not give a [run](timetable.md) your position. Name the town in its 
 
 When you said no, the answer says so. You can allow it in the Settings app of the iPhone, under **Caboose**, **Location**. **Find where you are** has a level of its own in Settings, **What Caboose may do**. iOS gives the position only while Caboose is on the screen. The address comes from Apple, and the link to share opens Apple Maps.
 
-Caboose opens Apple Maps with the way to a place, by car, on foot, by bike or by public transport, or with a search near you, such as a pharmacy. It asks first. The address it opens holds the place or the search and not where you are. Caboose has to be on the screen for it.
+Caboose opens your maps app with the way to a place, by car, on foot, by bike or by public transport, or with a search near you, such as a pharmacy. It asks first. The address it opens holds the place or the search and not where you are. Caboose has to be on the screen for it. Your maps app is the navigation app you chose in iOS, in the countries where Apple lets you choose one. Such an app gets the place and not how you travel. Elsewhere it is Google Maps when you have it, and else Apple Maps.
 
 ### Tell me when I am near
 

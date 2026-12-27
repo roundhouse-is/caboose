@@ -229,7 +229,7 @@ struct NextMomentCardView: View {
         let phone = URL(string: "tel:" + card.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") })
         if hasWay || hasCall || !source.isEmpty || !card.map.isEmpty || !papers.isEmpty || onClose != nil || brief != nil {
             Wrap(gap: 8) {
-                let lead: ((URL) -> Void) = { u in Task { await app.leave.follow(folder, card); open(u) } }
+                let lead: ((URL) -> Void) = { u in Task { await app.leave.follow(folder, card); open(MapLink.app(u)) } }
                 let way = hasWay ? MapLink.directions(card.directions, leaving.plan?.by.maps ?? "drive") : nil
                 if tickets == nil, let way {
                     Button("Directions") { lead(way) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.placeLine)")
@@ -243,7 +243,7 @@ struct NextMomentCardView: View {
                     Button("Directions") { lead(way) }.buttonStyle(OutlineButton()).accessibilityLabel("Directions to \(card.placeLine)")
                 }
                 if brief == nil, hasCall, hasWay || lost || tickets != nil, let phone { Button("Call") { open(phone) }.buttonStyle(OutlineButton()).accessibilityLabel("Call \(card.phone)") }
-                if brief == nil, !card.map.isEmpty, !lost, let u = MapLink.search(card.map) { Button("Map") { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("Map of \(card.map)") }
+                if brief == nil, !card.map.isEmpty, !lost, let u = MapLink.search(card.map) { Button("Map") { open(MapLink.app(u)) }.buttonStyle(OutlineButton()).accessibilityLabel("Map of \(card.map)") }
                 ForEach(papers) { p in
                     let short = PaperWords.button(p)
                     Button(PaperWords.open(p, among: papers)) { onPaper(p) }.buttonStyle(OutlineButton()).accessibilityLabel("Open \(short) \(p.subject)")
@@ -415,7 +415,7 @@ private struct TripRoutes: View {
         ForEach(Array(routes.enumerated()), id: \.offset) { _, r in
             if let u = MapLink.route(r.places, from: r.from, r.by) {
                 let label = r.label(routes.count == 1)
-                Button(label) { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("\(label), \(FolderTrip.on(day))")
+                Button(label) { open(MapLink.app(u)) }.buttonStyle(OutlineButton()).accessibilityLabel("\(label), \(FolderTrip.on(day))")
             }
         }
     }
@@ -438,7 +438,7 @@ private struct PlannedRow: View {
             }
             if !past { StopSource(stop: stop, day: plan.day).padding(.trailing, 14) }
             if !past, let u = MapLink.directions(TripStops.search(stop, town), "") {
-                Button("Directions") { open(u) }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Directions to \(stop.name)")
+                Button("Directions") { open(MapLink.app(u)) }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Directions to \(stop.name)")
             }
         }
     }
@@ -695,7 +695,7 @@ private struct TripActions: View {
             let short = PaperWords.button(p)
             button(PaperWords.open(p, among: papers), label: "Open \(short) \(p.subject)") { (acts?.paper ?? opens)(p) }
         }
-        if !place.isEmpty, let u = MapLink.search(place) { button("Map", label: "Map of \(place)") { open(u) } }
+        if !place.isEmpty, let u = MapLink.search(place) { button("Map", label: "Map of \(place)") { open(MapLink.app(u)) } }
         if !cancelled, !at.phone.isEmpty, let u = URL(string: "tel:" + at.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
             button("Call", label: "Call \(at.phone)") { open(u) }
         }
@@ -740,7 +740,7 @@ private struct TripRentalActions: View {
         let chat: (() -> Void)? = stop.entry.message.flatMap { id in acts?.openChat.map { o in { o(id) } } }
         let mail: (() -> Void)? = !stop.entry.said && !stop.entry.added && stop.entry.mail > 0 ? acts.map { a in { a.read(stop.entry) } } : nil
         let source = chat != nil ? "Open the chat" : mail != nil ? (trip?.paper(stop) == true ? "Open the paper" : "Open the mail") : ""
-        let go: () -> Void = { if let u = MapLink.directions(to, "drive") { open(u) } }
+        let go: () -> Void = { if let u = MapLink.directions(to, "drive") { open(MapLink.app(u)) } }
         if card {
             if !source.isEmpty || !to.isEmpty {
                 ActionPair {

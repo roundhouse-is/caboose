@@ -48,7 +48,7 @@ private struct ContactValue: View {
             }
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
             if !big { Spacer(minLength: 0) }
-            if let (word, said, url) = action { Button(word) { open(url) }.buttonStyle(OutlineButton(inline: !big)).accessibilityLabel(said) }
+            if let (word, said, url) = action { Button(word) { open(MapLink.app(url)) }.buttonStyle(OutlineButton(inline: !big)).accessibilityLabel(said) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
     }
@@ -69,7 +69,7 @@ struct PlaceRows: View {
         VStack(alignment: .leading, spacing: 8) {
             if !card.sub.isBlank { Text(card.sub).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if let u = MapLink.directions([card.title, card.sub].filter { !$0.isBlank }.joined(separator: ", "), "drive") {
-                Button("Directions") { open(u) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.title)")
+                Button("Directions") { open(MapLink.app(u)) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.title)")
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 12)

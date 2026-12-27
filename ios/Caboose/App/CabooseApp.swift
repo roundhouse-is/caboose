@@ -347,7 +347,7 @@ extension ChatModel: Hashable {
             // First the notice, because Caboose may not run on behind the map.
             await AheadBell.did(act, i, r.app)
             if let o = AheadBell.one(i, r.app) { await r.app.leave.follow(o.folder.flatMap(r.app.store.folder), o.card) }
-            if let u = URL(string: i.to) { await UIApplication.shared.open(u) }
+            if let u = URL(string: i.to) { await UIApplication.shared.open(MapLink.app(u)) }
         case AheadBell.list: if let f = i.pack, r.open(folder: f, at: FolderSpot.pack) { r.granted += 1 }
         case AheadBell.ticket:
             await AheadBell.did(act, i, r.app)
