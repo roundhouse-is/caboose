@@ -15,11 +15,11 @@ struct SetUpCardView: View {
 
     var body: some View {
         let saved = offer.skill.flatMap { k in skills.first { $0.name == k.name } }
-        let added = offer.service.map { s in chat.app.connections.all.contains { $0.url == s.url } } ?? false
+        let service = SetUpLink.service(chat.app.connections.all, offer)
         Group {
-            switch SetUpLink.state(service: offer.service != nil, skill: offer.skill != nil, serviceAdded: added, skillSaved: saved != nil, dismissed: offer.dismissed) {
+            switch SetUpLink.state(service: offer.service != nil, skill: offer.skill != nil, serviceAdded: service != nil, skillSaved: saved != nil, dismissed: offer.dismissed) {
             case .offer: offered(SetUpLink.words(offer))
-            case .receipt: receipt(SetUpLink.words(offer), saved)
+            case .receipt: receipt(SetUpLink.words(offer), saved, SetUpLink.takeOut(offer, service: service?.id, skill: saved?.key, head: saved?.head ?? 0))
             case .dismissed: Text("Not set up.").voice(.small, Ink.soft).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("setup-dismissed")
             }
         }
@@ -47,7 +47,7 @@ struct SetUpCardView: View {
                 Button("Not now") { chat.notNow(step, entry) }.buttonStyle(OutlineButton())
             } main: {
                 Button(w.button) {
-                    do { try chat.app.setUp(offer); fault = "" } catch { fault = error.told("It could not be set up. Try again.") }
+                    do { try chat.setUp(step, entry); fault = "" } catch { fault = error.told("It could not be set up. Try again.") }
                 }
                 .buttonStyle(MainButton())
             }
@@ -70,7 +70,7 @@ struct SetUpCardView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func receipt(_ w: SetUpLink.Words, _ saved: Skill?) -> some View {
+    private func receipt(_ w: SetUpLink.Words, _ saved: Skill?, _ take: SetUpLink.TakeOut) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if offer.service != nil, let done = w.serviceDone {
                 line(done, offer.auto ? w.serviceDoneLineAuto : w.serviceDoneLine, lit: true)
@@ -79,12 +79,15 @@ struct SetUpCardView: View {
                 let on = saved?.ready == true
                 line(on ? "\(k.name) is on" : w.skillDone ?? "", saved?.reviewed == true ? nil : w.skillDoneLine, lit: on)
             }
-            ActionPair {
-                Button("Undo") { chat.app.undoSetUp(offer) }.buttonStyle(OutlineButton())
-            } main: {
-                if let saved, !saved.reviewed { Button("Read it") { reading = saved }.buttonStyle(MainButton()) }
+            if !take.stays.isEmpty { Text(take.stays).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            if take.service || take.skill || saved?.reviewed == false {
+                ActionPair {
+                    if take.service || take.skill { Button("Undo") { chat.app.undoSetUp(offer) }.buttonStyle(OutlineButton()) }
+                } main: {
+                    if let saved, !saved.reviewed { Button("Read it") { reading = saved }.buttonStyle(MainButton()) }
+                }
+                .padding(.top, 2)
             }
-            .padding(.top, 2)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.green, fill: Ink.greenFill)
         .accessibilityIdentifier("setup-receipt")

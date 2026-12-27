@@ -17,7 +17,7 @@ enum SetUpLinkTool {
         var saved: @MainActor (String) -> Bool = { _ in false }
         var auto: @MainActor () -> Bool = { false }
         /// Adds the service and saves the skill, off.
-        var apply: @MainActor (SetUpOffer) throws -> Void = { _ in throw ToolFault("Setting up is not available here.") }
+        var apply: @MainActor (SetUpOffer) throws -> SetUpOffer.Made? = { _ in throw ToolFault("Setting up is not available here.") }
     }
 
     static let tool = Tool(name: name, label: "Set up from a link", icon: "link.badge.plus",
@@ -75,7 +75,7 @@ enum SetUpLinkTool {
         let words = SetUpLink.words(offer)
         if r.auto() {
             do {
-                try r.apply(offer)
+                offer.made = try r.apply(offer)
                 offer.auto = true
                 c.onSetUp(offer)
                 return words.resultAuto

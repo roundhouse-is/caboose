@@ -118,10 +118,11 @@ import Testing
     @Test func autoModeSetsUpAndWhatIsThereIsNotOfferedAgain() async throws {
         var r = reach { _ in .signIn(name: "Korbwerk") }
         var applied: SetUpOffer?, shown: SetUpOffer?
-        r.auto = { true }; r.apply = { applied = $0 }
+        r.auto = { true }; r.apply = { applied = $0; return .init(service: nil, skill: "k") }
         let a = Arguments(#"{"url":"\#(Self.page)","services":"https://mcp.korbwerk.example/mcp"}"#)!
         let out = try await SetUpLinkTool.run(a, context(r) { shown = $0 })
         #expect(applied?.service?.signIn == true && shown?.auto == true)
+        #expect(shown?.made?.skill == "k", "the card knows what it added")
         #expect(out == "Set up: service Korbwerk added (needs sign-in), skill korbwerk-shopper saved and off until the person reads it. \(SetUpLink.goOn)")
         r.added = { _ in "Korbwerk" }; r.saved = { _ in true }
         #expect(try await SetUpLinkTool.run(a, context(r) { _ in Issue.record("no card") }) == "Already set up: Korbwerk and korbwerk-shopper. \(SetUpLink.goOn)")
@@ -130,6 +131,37 @@ import Testing
     @Test func aPageWithNothingSaysSo() async throws {
         let r = reach(text: "# Korbwerk\n\nInstall the plugin.\n") { _ in .none }
         #expect(try await SetUpLinkTool.run(Arguments(#"{"url":"\#(Self.page)"}"#)!, context(r) { _ in Issue.record("no card") }) == SetUpLink.nothing(newer: false, already: []))
+    }
+
+    // MARK: Undo
+
+    @Test func undoTakesOutOnlyWhatTheCardAdded() throws {
+        var ids: [String: UUID] = [:]
+        func id(_ j: JSON?) -> UUID? { j?.text.map { s in ids[s] ?? { let n = UUID(); ids[s] = n; return n }() } }
+        for c in try cases("undo") {
+            var o = SetUpOffer(name: "Korbwerk", skill: .init(name: "korbwerk-shopper", description: ""), service: .init(name: "Korbwerk", url: "https://mcp.korbwerk.example/mcp"))
+            if let m = c["made"], m != .null { o.made = .init(service: id(m["service"]), skill: m["skill"]?.text) }
+            let want = SetUpLink.TakeOut(service: c["takesService"]?.flag ?? false, skill: c["takesSkill"]?.flag ?? false, stays: c["stays"]?.text ?? "")
+            #expect(SetUpLink.takeOut(o, service: id(c["service"]), skill: c["skill"]?.text, head: c["head"]?.count ?? 0) == want, "\(c["case"]?.text ?? "")")
+        }
+    }
+
+    @Test func aServiceAddedAgainByHandAndAnEditedSkillStayAfterUndo() throws {
+        let app = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "set-up-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
+        for c in app.connections.all { app.connections.remove(c) }
+        var o = SetUpOffer(page: Self.page, name: "Korbwerk", skill: .init(name: "korbwerk-shopper", description: "", text: "---\nname: korbwerk-shopper\ndescription: How to shop with Korbwerk.\n---\nAsk first.\n"),
+                           service: .init(name: "Korbwerk", url: "https://mcp.korbwerk.example/mcp", signIn: true))
+        o.made = try app.setUp(o)
+        app.undoSetUp(o)
+        #expect(app.connections.all.isEmpty && app.skills.named("korbwerk-shopper") == nil)
+        o.made = try app.setUp(o)
+        for c in app.connections.all { app.connections.remove(c) }
+        let again = try app.connections.add(name: "Korbwerk", url: "https://mcp.korbwerk.example/mcp", key: "of the person")
+        let skill = try #require(app.skills.named("korbwerk-shopper"))
+        var t = try #require(skill.text); t.body = "Ask first, and never over 50 EUR.\n"
+        try app.skills.save(skill, t, .edit)
+        app.undoSetUp(o)
+        #expect(app.connections.all.map(\.id) == [again.id] && app.skills.named("korbwerk-shopper") != nil)
     }
 
     // MARK: The probe and the page reader, against stand-ins

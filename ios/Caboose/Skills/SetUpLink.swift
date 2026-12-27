@@ -27,6 +27,13 @@ nonisolated struct SetUpOffer: Codable, Equatable {
     var auto = false
     /// The person tapped Not now.
     var dismissed = false
+    /// What the card itself stored. Nil on a card of an older version, which cannot tell.
+    var made: Made? = nil
+    /// The ids of what was added. A part that was there already is nil.
+    struct Made: Codable, Equatable {
+        var service: UUID?
+        var skill: String?
+    }
 }
 
 /// The rules of set up from a link that both phones share, see docs/design/set-up-from-link.md. Their cases are in
@@ -187,6 +194,28 @@ nonisolated enum SetUpLink {
     }
 
     // MARK: The card
+
+    /// What Undo takes out: only what the card added and the person left as it was. `stays` names the rest that is there, "" when nothing is.
+    struct TakeOut: Equatable { var service: Bool, skill: Bool, stays: String }
+
+    /// The stored service of the card: the one it added, else another one with the same address.
+    static func service(_ all: [Connection], _ o: SetUpOffer) -> Connection? {
+        let l = all.filter { $0.url == o.service?.url }
+        return l.first { $0.id == o.made?.service } ?? l.first
+    }
+
+    /// `service` and `skill` are the ids of what is stored now, nil when it is not there. A skill at version 1 was never edited.
+    static func takeOut(_ o: SetUpOffer, service: UUID?, skill: String?, head: Int) -> TakeOut {
+        let s = service != nil && service == o.made?.service, k = skill != nil && skill == o.made?.skill && head == 1
+        let tool = service != nil && !s ? o.service?.name : nil, text = skill != nil && !k ? o.skill?.name : nil
+        let said = switch (tool, text) {
+        case (let a?, let b?): "\(a) and \(b) stay as they are. You can remove them under Tools and Skills."
+        case (let a?, nil): "\(a) stays as it is. You can remove it under Tools."
+        case (nil, let b?): "\(b) stays as it is. You can remove it under Skills."
+        case (nil, nil): ""
+        }
+        return TakeOut(service: s, skill: k, stays: said)
+    }
 
     enum State: String { case offer, receipt, dismissed }
     /// A receipt once every part it offered is stored, so Undo brings the offer back and a chat opened later shows what is true now.

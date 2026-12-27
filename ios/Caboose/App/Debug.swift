@@ -3318,7 +3318,7 @@ enum Debug {
             seedBrowserTasks(app, router)
             return
         }
-        if ["readcard", "private", "recovered", "noanswer", "sites", "weather", "weatherfail", "setuplink", "setuplinknewer", "jobs"].contains(mode) {
+        if ["readcard", "private", "recovered", "noanswer", "sites", "weather", "weatherfail", "setuplink", "setuplinknewer", "setuplinkstays", "jobs"].contains(mode) {
             seedBrowserGap(app, router, mode)
             return
         }
@@ -3441,7 +3441,7 @@ enum Debug {
         let ctx = app.store.context
         for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
         switch mode {
-        case "setuplink", "setuplinknewer":
+        case "setuplink", "setuplinknewer", "setuplinkstays":
             let chat = Chat(title: "Personal shopper", system: "")
             ctx.insert(chat)
             let user = Entry(order: 0, role: .user, text: "Set me up as my personal shopper by reading korbwerk.example/skill.md")
@@ -3457,7 +3457,10 @@ enum Debug {
             answer.steps = [step]
             ctx.insert(answer); answer.chat = chat
             try? ctx.save()
-            router.open(router.model(chat))
+            let model = router.model(chat)
+            // The person had the service before the card came.
+            if mode == "setuplinkstays", let s = offer.service { _ = try? app.connections.add(name: s.name, url: s.url, key: ""); try? model.setUp(step, answer) }
+            router.open(model)
         case "jobs":
             // One card for each state of a job at the pretend computer, see PretendJobs.
             let chat = Chat(title: "Photos and papers", system: "")

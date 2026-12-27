@@ -85,6 +85,11 @@ final class SetUpLinkUITests: ScreenTest {
             if size == "largest" { top("setup-receipt", "iphone-receipt-\(theme)-\(size)-top") }
         }
         for (theme, size, type) in [("light", "normal", "UICTContentSizeCategoryL"), ("dark", "largest", "UICTContentSizeCategoryAccessibilityXXXL")] {
+            launch("setuplinkstays", theme: theme, type: type)
+            show("setup-receipt")
+            XCTAssertTrue(app.staticTexts["Korbwerk stays as it is. You can remove it under Tools."].exists)
+            shot("iphone-stays-\(theme)-\(size)")
+            if size == "largest" { top("setup-receipt", "iphone-stays-\(theme)-\(size)-top") }
             launch("setuplinknewer", theme: theme, type: type)
             show("setup-card")
             shot("iphone-skillonly-\(theme)-\(size)")
