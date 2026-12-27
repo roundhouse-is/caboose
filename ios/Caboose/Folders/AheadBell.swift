@@ -82,7 +82,11 @@ enum AheadBell {
         WidgetCenter.shared.reloadTimelines(ofKind: "home")
     }
     /// What the notice with `i` is about.
-    static func one(_ i: Info, _ app: AppModel) -> Ahead.One? { app.folders.moments().first { $0.folder == i.folder && $0.key == i.keys.first && $0.card.sources.contains(i.entry) } }
+    static func one(_ i: Info, _ app: AppModel) -> Ahead.One? {
+        let l = app.folders.moments().filter { $0.folder == i.folder && $0.key == i.keys.first }
+        // The booking was told anew since the notice came: then its time says which one it is, when only one has it.
+        return l.first { $0.card.sources.contains(i.entry) } ?? (l.count == 1 ? l[0] : nil)
+    }
 
     // MARK: What stands now
 

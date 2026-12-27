@@ -531,6 +531,18 @@ struct AheadTests {
         #expect(try !kept.showing.contains(AheadBell.done) && card(f, "2027-03-16T11:21").title == "Pick up the car" && shown.isEmpty, "the notice stays away")
     }
 
+    /// Another mail told the same rental since, so its card rests on a newer entry than the button does.
+    @Test func aButtonHoldsWhenTheRentalWasToldAnewSince() async throws {
+        let f = try trip()
+        await goes(to: "2027-03-16T10:00")
+        let go = await goes(to: "2027-03-16T10:30").first
+        var e = entry(f, .plan, "Rental car", "2027-03-16", Leg(type: Leg.car, name: car.name, booking: car.booking, from: TripSpot(name: "Selvhaven")))
+        e.id = (f.entries.map(\.id).max() ?? 0) + 1; e.at += 60
+        f.entries = f.entries.map { var o = $0; o.replaced = e.id; return o } + [e]
+        try await tap(go, AheadBell.closed, "2027-03-16T11:20")
+        #expect(try returnWaits(f, "2027-03-16T11:20") && kept.posted.last?.content.title == "Picked up at 11:20")
+    }
+
     @Test func aWordFromThePageBeforeTheTimeTakesTheNoticeAwayAndUndoPlansItAgain() async throws {
         let f = try trip(), c = try card(f, "2027-03-16T10:00")
         await goes(to: "2027-03-16T10:00"); #expect(waits().first == "2027-03-16T10:30")
