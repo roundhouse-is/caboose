@@ -712,7 +712,7 @@ class PageBrowserTest {
             val gone = task.open(ctx, server.url("/gone").toString()); val here = task.open(ctx, server.url("/here").toString())
             assertTrue(gone, "/gone\" status=\"404\">" in gone && "Sorry, not found." in gone)
             assertTrue(here, "/here\">" in here && "All our teapots." in here)
-        } finally { reply.complete(); task.release(); if (!had) store.remove(site) }
+        } finally { reply.complete(); task.finish(reply); task.release(); if (!had) store.remove(site) }
     }
 
     @Test fun loadsThenShowsTheArticleAfterTwoSeconds() {
