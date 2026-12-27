@@ -40,8 +40,9 @@ struct ClockWordsTests {
         #expect(v["wants"]?.text == DoneCheck.wants.words && v["says"]?.text == DoneCheck.says.words && v["again"]?.text == DoneCheck.again && v["denied"]?.text == DoneCheck.denied)
         #expect(v["refused"]?.text == DoneCheck.refusal.words && v["refusedWord"]?.text == DoneCheck.refusedWord && v["stands"]?.text == DoneCheck.stands && v["refusedOptions"] == options(DoneCheck.refusal))
         #expect(v["wantsOptions"] == options(DoneCheck.wants) && v["saysOptions"] == options(DoneCheck.says))
-        #expect(v["wish"]?.text == DoneCheck.wish && v["kept"]?.text == DoneCheck.kept.words && v["notKept"]?.text == DoneCheck.notKept)
-        #expect(DoneCheck.saysKept(.of(.obj(("kept", .obj(("noul", .of(0.7))))))) && !DoneCheck.saysKept(.of(.obj(("kept", .obj(("noul", .of(0.6))))))) && !DoneCheck.saysKept(.missing))
+        #expect(v["wish"]?.text == DoneCheck.wish && v["kept"]?.text == DoneCheck.kept.words && v["keptOptions"]?.fields?.map(\.key) == DoneCheck.kept.options.map(\.0) && v["keptOptions"]?.fields?.map(\.value.text) == DoneCheck.kept.options.map(\.1) && v["notKept"]?.text == DoneCheck.notKept)
+        func kept(_ new: Double) -> Scored { .of(.obj(("kept", .obj(("probabilities", .obj(("new", .of(new)), ("user", .of(1 - new)))))))) }
+        #expect(DoneCheck.saysKept(kept(0.6)) && !DoneCheck.saysKept(kept(0.4)) && !DoneCheck.saysKept(.missing))
         #expect(v["saysAfter"]?.text == DoneCheck.saysAfter.words && v["saysAfterOptions"] == options(DoneCheck.saysAfter))
         #expect(DoneCheck.state("Yes, please.", "Done.", before: DoneCheck.before("Eggs.", "Shall I set a timer?")).encoded == #"{"before":"User: Eggs.\nAssistant: Shall I set a timer?","message":"Yes, please.","answer":"Done."}"#)
         #expect(DoneCheck.begun("It is set. An") && !DoneCheck.begun("It is set.") && !DoneCheck.begun("At 6.30"))

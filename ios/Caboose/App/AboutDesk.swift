@@ -55,7 +55,7 @@ struct AboutDesk {
     /// `text` holds the words of the new thing, or nil when nothing new is there. `offer` is what the person is asked instead.
     struct Kept { let told: String, text: String?; var offer: MemoryOffer? }
     private static let asked = "Does the user ask in this message to remember, note or save something about them?"
-    private static let sure = 0.8, compared = 60
+    private static let sure = 0.8, compared = 60, held = 6, here = "kept"
 
     /// A fact that the model of `id` wants to keep. `message` is what the person wrote last. With `outside` the fact may be from others: then
     /// only what the person said or asked for is kept at once.
@@ -66,9 +66,12 @@ struct AboutDesk {
         if let m = same() { return Kept(told: AboutMe.already + m.text, text: nil) }
         let every = all.map(\.thing).filter(\.never), turned = Array((every.filter { $0.chat == id } + every.filter { $0.chat != id }).prefix(Self.compared)), forgot = chat(id)?.forgot == true
         let guarded = !turned.isEmpty || forgot, exact = turned.first { AboutMe.flat($0.text) == AboutMe.flat(fact) }
-        let said = await judge(fact, message, turned, guarded, outside), own = if let outside { await theirs(fact, message, outside, said) } else { true }
+        // What this chat asked about or kept before: the paper is read again with each message, and the model finds other words for the same.
+        let offers = outside == nil ? [] : (chat(id)?.entries ?? []).filter { $0.kind == .memoryOffer }.sorted { $0.order < $1.order }.compactMap { MemoryOffer($0.text) }.suffix(Self.held)
+        let held = offers + (outside == nil ? [] : all.filter { !$0.never && $0.chat == id }.prefix(Self.held).map { MemoryOffer(text: $0.text, state: Self.here) })
+        let said = await judge(fact, message, turned, guarded, outside, held), own = if let outside { await theirs(fact, message, outside, said) } else { true }
         func close(_ m: AboutThing) -> Double? { said?.chance("same:\(m.id)") }
-        let wants = if !guarded { false } else if let p = said?.chance("asked") { p >= Self.sure } else { await word(Self.asked, String(message.prefix(1_500))) == .yes }
+        let wants = if !guarded { false } else if let p = said?.chance("asked") { p >= Self.sure || outside != nil && Outside.theirs(said: nil, wanted: said?.chance("wanted")) == true } else { await word(Self.asked, String(message.prefix(1_500))) == .yes }
         let likest = exact ?? turned.max { (close($0) ?? -1) < (close($1) ?? -1) }
         let how: AboutMe.Same = if exact != nil { .yes } else if turned.isEmpty { .no } else if turned.allSatisfy({ close($0) != nil }) { AboutMe.same(likest.flatMap(close)) } else { await bySmall(fact, turned) }
         // While it was judged, another call may have kept the same.
@@ -76,8 +79,9 @@ struct AboutDesk {
         let verdict = AboutMe.verdict(how, asked: wants, forgot: forgot, none: turned.isEmpty, near: AboutMe.near(fact, chat: id, turned))
         if verdict == .refuse { return Kept(told: forgot && how != .yes ? AboutMe.forgot : AboutMe.refused, text: nil) }
         if !own, let outside {
-            let entries = self.chat(id)?.entries ?? [], before = entries.filter { $0.kind == .memoryOffer }.compactMap { MemoryOffer($0.text) }.last { AboutMe.flat($0.text) == AboutMe.flat(fact) }
+            let before = held.enumerated().last { i, o in AboutMe.flat(o.text) == AboutMe.flat(fact) || said?.chance("held:\(i)").map { AboutMe.same($0) == .yes } ?? AboutMe.saidIn(fact, o.text) }?.element
             if before?.state == MemoryOffer.no { return Kept(told: AboutMe.refused, text: nil) }
+            if let before, before.state == Self.here { return Kept(told: AboutMe.already + before.text, text: nil) }
             let given = AboutMe.topic(topic), kind = given == AboutMe.pack ? "" : given
             return Kept(told: AboutMe.offered(outside.from), text: nil, offer: before == nil ? MemoryOffer(text: fact, topic: kind.isEmpty ? said.map { Self.sorted($0) } ?? "" : kind, from: outside.from) : nil)
         }
@@ -98,18 +102,20 @@ struct AboutDesk {
         return await theirs(fact, message, outside, nil)
     }
     private func theirs(_ fact: String, _ message: String, _ outside: Outside, _ said: Scored?) async -> Bool {
-        if let known = Outside.theirs(said: said?.chance("said"), asked: said?.chance("asked")) { return known }
+        if let known = Outside.theirs(said: said?.chance("said"), wanted: said?.chance("wanted")) { return known }
         return switch await word(Outside.either(fact), outside.state(message).encoded) {
         case .yes: true
         case .no, .unsure: false
         default: AboutMe.saidIn(fact, message + "\n" + outside.earlier)
         }
     }
-    private func judge(_ fact: String, _ message: String, _ turned: [AboutThing], _ guarded: Bool, _ outside: Outside?) async -> Scored? {
+    private func judge(_ fact: String, _ message: String, _ turned: [AboutThing], _ guarded: Bool, _ outside: Outside?, _ held: [MemoryOffer]) async -> Scored? {
         guard tells else { return nil }
-        let q = (outside == nil ? [Question(name: "said", words: "Does the user themselves say this in their message, in whatever words or language: \"\(fact.prefix(300))\"?")] + (guarded ? [Question(name: "asked", words: Self.asked)] : []) : Outside.questions(fact))
-            + [Self.place("topic", fact)]
-            + turned.map { Question(name: "same:\($0.id)", words: "Do these two say the same about a person? One: \"\($0.text.prefix(300))\" The other: \"\(fact.prefix(300))\"") }
+        func same(_ name: String, _ text: String) -> Question { Question(name: name, words: "Do these two say the same about a person? One: \"\(text.prefix(300))\" The other: \"\(fact.prefix(300))\"") }
+        var q = outside == nil ? [Question(name: "said", words: "Does the user themselves say this in their message, in whatever words or language: \"\(fact.prefix(300))\"?")] : Outside.questions(fact)
+        if guarded { q.append(Question(name: "asked", words: Self.asked)) }
+        q.append(Self.place("topic", fact))
+        q += turned.map { same("same:\($0.id)", $0.text) } + held.enumerated().map { same("held:\($0.offset)", $0.element.text) }
         let said = await ask(q, outside?.state(message) ?? .obj(("message", .string(String(message.prefix(1_500))))), 5)
         if case .of = said { return said }
         return nil

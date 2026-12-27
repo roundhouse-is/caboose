@@ -130,7 +130,7 @@ struct Agent {
     var language: (String) -> String = { _ in "en" }
     /// What this chat has read that the person did not write, with the steps of this turn. Nil when there is nothing, and for a call the person made.
     var outside: @MainActor ([Step]) -> Outside? = { _ in nil }
-    /// An earlier answer kept something in About me.
+    /// The chat has a note that something was kept in About me, also with a tap on the card.
     var keptBefore = false
     /// Set for a scheduled run.
     var scheduled: RunCheck.Rules?
@@ -248,7 +248,7 @@ struct Agent {
                 messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.denied))
                 return true
             }
-            if !claimed, !did, !spoken, !keptBefore, !spec.isEmpty || inWords, DoneCheck.fits(text), outside(steps) != nil, DoneCheck.saysKept(await decide([DoneCheck.kept], DoneCheck.state(question, text), DoneCheck.seconds)) {
+            if !claimed, !did, !spoken, !keptBefore, !changedBefore, !spec.isEmpty || inWords, DoneCheck.fits(text), outside(steps) != nil, DoneCheck.saysKept(await decide([DoneCheck.kept], DoneCheck.state(question, text), DoneCheck.seconds)) {
                 try Task.checkCancellation()
                 unsay(); claimed = true
                 messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.notKept))
@@ -695,7 +695,7 @@ struct Agent {
             guard plan.open == 0 else { end(.skipped, "The day was not picked."); return "The user has not said which day is right. Nothing was added. Ask them." }
             args = plan.settled(args); step.arguments = args.json.encoded
         }
-        if tool.name == "memory_save", step.decision != .once { context.outside = outside(ran) }
+        if tool.name == "memory_save", step.decision != .once, step.decision != .always { context.outside = outside(ran) }
         context.heard = heard; context.mayRemember = { emit(.mayRemember($0)) }
         step.state = .running; show(step)
         let start = Date.now

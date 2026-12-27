@@ -957,7 +957,7 @@ import SwiftData
             agent.language = { [own = app.phone.own] in PhoneVoices.tell($0, own: own) ?? "en" }
             agent.saidBefore = DoneCheck.before(entries[..<at].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", earlier ?? "")
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
-            agent.keptBefore = entries[..<at].flatMap(\.steps).contains { $0.tool == "memory_save" && $0.state == .done && !AboutMe.unkept($0.tool, $0.result) }
+            agent.keptBefore = entries.contains { $0.kind == .memory }
             // Also an answer that is made anew has read only what stands above it.
             let read = Array(entries.prefix(at + 1)), folder = !folders.isEmpty, looks = seeing != nil
             agent.outside = { Outside.of(read, now: $0, folder: folder, photo: looks) }

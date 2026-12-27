@@ -14,14 +14,15 @@ import Testing
     @Test func theNewestThatWasReadNamesIt() throws {
         for c in try each("from") { #expect(Outside.from((c["turns"]?.items ?? []).map { Set(($0.items ?? []).compactMap(\.text)) }) == c["is"]?.text, "\(s(c, "say"))") }
     }
-    @Test func whoseItIs() throws { for c in try each("theirs") { #expect(Outside.theirs(said: c["said"]?.double, asked: c["asked"]?.double) == c["is"]?.flag, "\(s(c, "say"))") } }
+    @Test func whoseItIs() throws { for c in try each("theirs") { #expect(Outside.theirs(said: c["said"]?.double, wanted: c["wanted"]?.double) == c["is"]?.flag, "\(s(c, "say"))") } }
     @Test func whatTheModelIsAsked() throws {
         for c in try each("state") { #expect(Outside(from: "a photo", earlier: s(c, "earlier"), before: s(c, "before")).state(s(c, "message")).encoded == s(c, "is"), "\(s(c, "say"))") }
         let fact = s(v, "fact")
-        #expect(Outside.saidIt(fact) == s(v, "said") && Outside.wanted == s(v, "wanted") && Outside.either(fact) == s(v, "either") && AboutMe.offered(Outside.photo) == s(v, "told"))
+        #expect(Outside.saidIt(fact) == s(v, "said") && Outside.wanted(fact) == s(v, "wanted") && Outside.either(fact) == s(v, "either") && AboutMe.offered(Outside.photo) == s(v, "told"))
     }
     @Test func theCard() throws {
         #expect(v["card"]?.items?.compactMap(\.text) == [MemoryOffer.ask, MemoryOffer.line(Outside.photo), MemoryOffer.not, MemoryOffer.yes])
+        for f in try #require(v["lines"]?.fields) { #expect(MemoryOffer.line(f.key) == f.value.text) }
         let o = try #require(v["offer"]), offer = MemoryOffer(text: s(o, "text"), topic: s(o, "topic"), from: s(o, "from"))
         #expect(offer.encode() == s(o, "row") && MemoryOffer(s(o, "row")) == offer)
     }
@@ -37,13 +38,15 @@ import Testing
         let paper = said("What does it say?"), words = Attached(order: 0, name: "a.pdf", text: FileText(pages: ["Text"]))
         paper.attached = [words]
         #expect(Outside.of([paper], now: [], folder: false)?.from == "a file")
+        words.gone = true; words.words = Data()
+        #expect(Outside.of([paper], now: [], folder: false)?.from == "a file", "the answers still tell what a deleted file said")
         var pasted = FileText(lines: "I eat no meat"); pasted.pasted = true
         paper.attached = [Attached(order: 0, name: "Pasted text", text: pasted)]
         #expect(Outside.of([paper], now: [], folder: false) == nil, "pasted words are theirs")
     }
 
     private let photo = Outside(from: "a photo", earlier: "I eat no meat")
-    private func says(_ said: Double, _ asked: Double) -> Scored { .of(.obj(("said", .obj(("noul", .of(said)))), ("asked", .obj(("noul", .of(asked)))))) }
+    private func says(_ said: Double, _ asked: Double) -> Scored { .of(.obj(("said", .obj(("noul", .of(said)))), ("wanted", .obj(("noul", .of(asked)))))) }
     /// A note in a photo said to save it, and nobody else did.
     @Test func aFactOfAPhotoWaitsForThePerson() async throws {
         let a = try saved(try StandIn()).0, id = UUID()
@@ -67,6 +70,33 @@ import Testing
         d.ask = { _, _, _ in says(0, 0.96) }
         #expect(await d.learn("Is allergic to penicillin", topic: "", chat: id, message: "Remember what is on this photo", outside: photo).text != nil, "in one step")
     }
+    /// The model finds other words for the same with each message.
+    @Test func theSameInOtherWordsIsAskedOnce() async throws {
+        let a = try saved(try StandIn()).0
+        let chat = Chat(title: "Paper", system: ""); a.store.context.insert(chat)
+        var d = AboutDesk(context: a.store.context); d.tells = true
+        let o = MemoryOffer(text: "The rent goes to a new account", topic: "home", from: "a photo"), e = Entry(order: 0, role: .system, kind: .memoryOffer, text: o.encode()), other = "Pays the rent to another bank account now"
+        a.store.context.insert(e); e.chat = chat
+        func same(_ p: Double) -> Scored { .of(.obj(("said", .obj(("noul", .of(0.02)))), ("wanted", .obj(("noul", .of(0.03)))), ("held:0", .obj(("noul", .of(p)))))) }
+        d.ask = { _, _, _ in same(0.9) }
+        #expect(await d.learn(other, topic: "home", chat: chat.id, message: "And now?", outside: photo).offer == nil)
+        d.ask = { _, _, _ in same(0.1) }
+        #expect(await d.learn("Pays the rent on the first", topic: "home", chat: chat.id, message: "And now?", outside: photo).offer != nil, "another fact")
+        d.ask = { _, _, _ in same(0.9) }
+        e.text = MemoryOffer(text: o.text, state: MemoryOffer.no).encode()
+        #expect(await d.learn(other, topic: "home", chat: chat.id, message: "And now?", outside: photo).told == AboutMe.refused)
+        a.store.context.delete(e); try a.store.context.save()
+        #expect(d.keep(o, chat: chat.id))
+        #expect(await d.learn(other, topic: "home", chat: chat.id, message: "And now?", outside: photo).told == AboutMe.already + o.text)
+    }
+    /// To ask for something that they say themselves is no wish to keep the photo, and brings back what was turned down all the same.
+    @Test func askingBringsItBackBesideAPhotoToo() async throws {
+        let a = try saved(try StandIn()).0
+        var d = AboutDesk(context: a.store.context); d.tells = true
+        d.add("Eats no meat"); d.set(try #require(d.all.first).id, .never)
+        d.ask = { q, _, _ in .of(.object(q.map { q in JSON.Field(q.name, .obj(("noul", .of(["said", "asked"].contains(q.name) ? 0.94 : 0.05)))) })) }
+        #expect(await d.learn("Eats no meat", topic: "food", chat: UUID(), message: "Remember that I eat no meat. What can I have?", outside: photo).text != nil)
+    }
     @Test func withoutADecisionModelTheChatModelSaysWhoseItIs() async throws {
         let a = try saved(try StandIn()).0, id = UUID()
         var d = AboutDesk(context: a.store.context)
@@ -84,7 +114,7 @@ import Testing
     private func paper(_ s: StandIn, _ yes: String...) async throws -> (AppModel, ChatModel) {
         s.on("/v1/systemone") { r in
             let names = JSON.parse(r.body)?["questions"]?.fields?.map(\.key) ?? []
-            return .json(200, JSON.obj(("answers", .object(names.map { JSON.Field($0, .obj(("noul", .of(yes.contains($0) ? 0.95 : 0.02)))) }))).encoded)
+            return .json(200, JSON.obj(("answers", .object(names.map { JSON.Field($0, .obj(("noul", .of(yes.contains($0) ? 0.95 : 0.02)), ("probabilities", .obj(("new", .of(yes.contains($0) ? 0.95 : 0.02)))))) }))).encoded)
         }
         let (a, c) = try saved(s)
         await a.refresh(); a.settings.autoMode = true
@@ -117,7 +147,7 @@ import Testing
         #expect(a.memories.all.isEmpty && c.entries.filter { $0.kind == .memoryOffer }.count == 1 && s.chats.last?.body.contains(AboutMe.refused) == true)
     }
     @Test func whatThePersonAsksToRememberOfAFileIsKeptInOneStep() async throws {
-        let s = try StandIn(.call("memory_save", #"{"text":"Spends 23.40 on groceries"}"#), .words("Kept."), models: Self.deciding), (a, c) = try await paper(s, "asked")
+        let s = try StandIn(.call("memory_save", #"{"text":"Spends 23.40 on groceries"}"#), .words("Kept."), models: Self.deciding), (a, c) = try await paper(s, "wanted")
         await send(c, "Remember what is in this file")
         #expect(a.memories.all.map(\.text) == ["Spends 23.40 on groceries"] && c.entries.contains { $0.kind == .memory } && !c.entries.contains { $0.kind == .memoryOffer })
     }
@@ -125,5 +155,14 @@ import Testing
         let s = try StandIn(.words("23.40 EUR. I noted the new account."), .words("23.40 EUR."), models: Self.deciding), (_, c) = try await paper(s, "kept")
         await send(c, "What did I spend on groceries?")
         #expect(s.chats.count == 2 && c.entries.last { $0.role == .assistant }?.text == "23.40 EUR." && s.chats.last?.body.contains("your answer says that you remembered") == true)
+    }
+    /// "It is saved" is true once the person kept it on the card.
+    @Test func aTrueWordAboutWhatWasKeptStays() async throws {
+        let s = try StandIn(.call("memory_save", #"{"text":"The rent goes to a new account"}"#), .words("I noted it."), .words("23.40 EUR."), .words("Yes, it is saved."), models: Self.deciding), (_, c) = try await paper(s, "kept")
+        await send(c, "What did I spend on groceries?")
+        let sent = s.chats.count
+        c.answerOffer(try #require(c.entries.first { $0.kind == .memoryOffer }), keep: true)
+        c.submit("Did you keep that?"); await c.wait()
+        #expect(s.chats.count == sent + 1 && c.entries.last { $0.role == .assistant }?.text == "Yes, it is saved.")
     }
 }

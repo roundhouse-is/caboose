@@ -177,7 +177,7 @@ nonisolated enum AboutMe {
     static let secret = "Not kept: this chat is about private notes, and About me goes with every chat."
     static let off = "Not kept: About me is turned off. The user can turn it on in About me."
     /// The fact is not the person's, see `Outside`. It is no error: the app asks them under the answer.
-    static func offered(_ from: String) -> String { "\(unkeptWord) yet: it is from \(from), and the user did not say it or ask to remember it. The app asks them under your answer whether to keep it. Do not say that it is kept, noted or saved, and do not ask about it." }
+    static func offered(_ from: String) -> String { "\(unkeptWord) yet: it is from \(from), and the user did not say it here or ask to remember it. The app asks them under your answer whether to keep it. Do not say that it is kept, noted or saved, and do not ask about it." }
     private static let unkeptWord = "Not kept"
     /// Whether a call of `tool` ended without anything kept, so that an answer that says otherwise is wrong. `told` is what the model or the step got.
     static func unkept(_ tool: String, _ told: String) -> Bool { tool == "memory_save" && told.hasPrefix(unkeptWord) }
