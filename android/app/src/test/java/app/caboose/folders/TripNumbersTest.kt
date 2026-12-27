@@ -72,9 +72,10 @@ class TripNumbersTest {
             val trip = FolderTrip.of(state, zone, least = 1)!!; val terms = AgreementTerms.of(state.given, mails, zone)
             c["day"]?.jsonObject?.let { w ->
                 val f = Folder(id = 1, name = "Selvhaven", kind = Folder.TRIP, state = Folder.KEPT, createdAt = 1); val got = state.timeline.mapNotNull { DayLookup.entry(state, f, it) }
-                if (got.map { listOf(it.words, it.value, it.end, it.booking) } != listOf(listOf("words", "value", "end", "booking").map { w.s(it) })) wrong += "${c.s("id")} day: ${got.map { listOf(it.words, it.value, it.end, it.booking) }}"
+                fun seen(e: DayLookup.Entry) = listOf(e.words, e.value, e.end, e.booking, "${e.cancelled}")
+                if (got.map(::seen) != listOf(listOf("words", "value", "end", "booking").map { w.s(it) } + "${"cancelled" in w}")) wrong += "${c.s("id")} day: ${got.map(::seen)}"
                 val whole = FolderWhole(f, mails, stored, zone)
-                for ((what, text) in listOf("card" to FolderAsk.card(whole, 4_000), "page" to FolderAsk.page(whole, 8_000))) if (got.none { it.shown in text } || "No longer so" in text || "Last change" in text) wrong += "${c.s("id")} chat $what: $text"
+                for ((what, text) in listOf("card" to FolderAsk.card(whole, 4_000), "page" to FolderAsk.page(whole, 8_000))) if (got.none { it.shown in text } || "changed" !in w && ("No longer so" in text || "Last change" in text)) wrong += "${c.s("id")} chat $what: $text"
             }
             for (w in c.l("at")) {
                 val now = LocalDateTime.parse(w.s("now")).atZone(zone); val card = MomentCard.of(trip, terms, now.toInstant(), now.toLocalDate())
@@ -87,6 +88,13 @@ class TripNumbersTest {
             }
         }
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    /** A moved train whose mail has only the day of its arrival does not arrive at the old time. */
+    @Test fun aMovedStartTakesTheOldArrivalAway() {
+        val old = Leg(type = Leg.TRAIN, number = "RC 418", from = Spot("Selvhaven"), to = Spot("Velmora"), end = "2027-03-10T11:20"); val new = old.copy(end = "2027-03-10")
+        assertEquals("2027-03-10", old.with(new, sameStart = false).end)
+        assertEquals("2027-03-10T11:20", old.with(new, sameStart = true).end)
     }
 
     /** One rental told by two mails is one row, so Take it out takes both parts and Undo brings both back. */

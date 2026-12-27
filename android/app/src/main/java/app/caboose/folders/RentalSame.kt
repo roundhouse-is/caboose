@@ -1,6 +1,8 @@
 package app.caboose.folders
 
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * One rental that several mails tell in parts: the confirmation has the company and the days, the contract or the invoice the number. A
@@ -18,7 +20,7 @@ object RentalSame {
     }
 
     /** [all] with the parts of each rental behind the newest of them, and without a town that stands in the place of a company. */
-    fun of(all: List<FolderEntry>, mails: List<FolderMail>): List<FolderEntry> {
+    fun of(all: List<FolderEntry>, mails: List<FolderMail>, zone: ZoneId): List<FolderEntry> {
         if (all.none { it.kind == Leg.KIND && Leg.of(it)?.type == Leg.CAR }) return all
         val byId = mails.associateBy { it.id }
         fun mail(e: FolderEntry) = if (e.source == FolderEntry.MAIL) byId[e.sourceId] else null
@@ -29,7 +31,9 @@ object RentalSame {
             if (mail(e)?.let { Firm.sent(it, l.name) } == true) continue
             now[e.id] = e.copy(plan = l.copy(name = "", from = if (l.from.known) l.from else Spot(l.name)).text)
         }
-        val cars = now.values.filter { it.kind == Leg.KIND && it.sure }.mapNotNull { e -> Leg.of(e)?.takeIf { it.type == Leg.CAR && !it.cancelled && it.part.isEmpty() && FolderCheck.date(e.value) != null }?.let { Car(e, it, mail(e)) } }
+        fun cars() = now.values.filter { it.kind == Leg.KIND && it.sure }.mapNotNull { e -> Leg.of(e)?.takeIf { it.type == Leg.CAR && !it.cancelled && it.part.isEmpty() && FolderCheck.date(e.value) != null }?.let { Car(e, it, mail(e)) } }
+        while (true) { val (id, by) = ended(cars(), now) ?: break; now[id] = now.getValue(id).copy(replacedBy = by) }
+        val cars = cars()
         val heads = cars.filter { it.e.replacedBy == null }.sortedWith(compareBy({ it.e.at }, { it.e.id }))
         val left = heads.toMutableList()
         while (left.isNotEmpty()) {
@@ -41,17 +45,45 @@ object RentalSame {
             val whole = group.filter { it.last != null }.maxWithOrNull(compareBy({ it.e.at }, { it.e.id }))
             // The one with the return can have the day alone, and another part the time of that day.
             val start = if (whole == null || FolderCheck.time(whole.e.value) != null) whole?.e?.value else group.filter { it.day == whole.day && !it.e.mine && FolderCheck.time(it.e.value) != null }.maxWithOrNull(compareBy({ it.e.at }, { it.e.id }))?.e?.value ?: whole.e.value
-            for (c in group) {
-                // One without the return has the start of the paper at most, and another start would take the return away, see [Leg.with].
-                val value = if (start != null && (c.last == null || c === whole) && !c.e.mine) start else c.e.value
-                // The person moved the start, and only another part has the return.
-                val plan = if (c.e.mine && c.leg.end.isEmpty() && whole != null && whole.last!! > c.day) c.leg.copy(end = whole.leg.end).text else now.getValue(c.e.id).plan
+            // The newest return can be the day alone, and an older part the time of that day.
+            val end = if (whole == null || FolderCheck.time(whole.leg.end) != null) whole?.leg?.end else group.filter { it.last == whole.last && FolderCheck.time(it.leg.end) != null }.maxWithOrNull(compareBy({ it.e.at }, { it.e.id }))?.leg?.end ?: whole.leg.end
+            var begins = start
+            for (c in group.sortedWith(compareBy({ it.e.at }, { it.e.id }))) {
+                // A start that was still to come when its mail was sent is a new one. Any other is the day of the paper.
+                val moves = whole != null && c.last == null && !c.e.mine && c.e.at > whole.e.at && c.day > Instant.ofEpochMilli(c.e.at).atZone(zone).toLocalDate() && FolderState.held(whole.e.value, c.e.value) != whole.e.value
+                if (moves) begins = c.e.value
+                val value = if (begins != null && (c.last == null || c === whole) && !c.e.mine) begins else c.e.value
+                // Another start takes the return away that only another part has, see [Leg.with].
+                val plan = if (whole != null && end != null && (moves || c === whole || c.e.mine && c.leg.end.isEmpty() && whole.last!! > c.day)) c.leg.copy(end = end).text else now.getValue(c.e.id).plan
                 now[c.e.id] = now.getValue(c.e.id).copy(value = value, plan = plan, replacedBy = head.e.id.takeIf { c !== head })
             }
             val moved = group.filter { it !== head }.map { it.e.id }.toSet()
             for (e in now.values.toList()) if (e.replacedBy in moved) now[e.id] = e.copy(replacedBy = head.e.id)
         }
         return now.values.toList()
+    }
+
+    /**
+     * A rental of [cars] whose other part was cancelled or moved so far that the two share nothing any more, with what took its place, or null.
+     * That mail knew one number or one company and speaks of the whole rental.
+     */
+    private fun ended(cars: List<Car>, now: Map<Long, FolderEntry>): Pair<Long, Long>? {
+        val heads = cars.filter { it.e.replacedBy == null }
+        fun one(a: Car, b: Car) = !apart(a, b, cars) && told(a, b)
+        for (q in heads) if (!q.e.mine) {
+            val parts = cars.filter { it.e.replacedBy != null && one(it, q) }
+            val n = parts.mapNotNull { now[it.e.replacedBy] }.distinctBy { it.id }.singleOrNull()?.takeIf { it.at > q.e.at } ?: continue
+            val l = Leg.of(n)?.takeIf { it.type == Leg.CAR && it.part.isEmpty() } ?: continue
+            if (!l.cancelled) {
+                val c = cars.firstOrNull { it.e.id == n.id } ?: continue
+                // One that starts as this one ends can be its return, see [RentalEnd].
+                if (!apart(q, c, cars) || c.last == null && c.day == q.last) continue
+            }
+            // It fits another rental as well.
+            if (heads.any { r -> r !== q && r.e.id != n.id && one(q, r) && parts.none { one(it, r) } }) continue
+            return q.e.id to n.id
+        }
+        return null
     }
 
     /** The towns that the bookings name: those of their addresses, those of a journey, and the place of a rental that has a company beside it. */

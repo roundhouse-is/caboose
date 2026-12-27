@@ -16,7 +16,7 @@ data class NextStep(val yours: Boolean, val words: String, /** The last day, or 
 class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault(),
     /** The day it is, for what stands now: an absence whose day has passed is over. */
     private val today: LocalDate = Instant.now().atZone(zone).toLocalDate()) {
-    private val told = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.filterNot(::quiet).map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }.let { RentalEnd.of(RentalSame.of(it, mails), mails, zone) }
+    private val told = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.filterNot(::quiet).map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }.let { RentalEnd.of(RentalSame.of(it, mails, zone), mails, zone) }
     private val entries = told.entries
     /** What may be the return of a rental or the start of another car, for the page to ask, see [RentalEnd]. */
     val rentalAsks: List<RentalEnd.Ask> get() = told.asks
@@ -176,8 +176,14 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         return if (e.id !in free) setOf(e.id) else entries.filter { it.id in free && Leg.of(it)?.type == Leg.CAR && holds(it) == head }.map { it.id }.toSet() + e.id
     }
 
-    /** The place that was looked up for the booking [e], also for another part of its rental: the newest that has an address. */
-    fun place(e: FolderEntry): TripPlace? = parts(e).let { ids -> chain(e).filter { it.id in ids }.mapNotNull { TripPlace.of(it.place) } }.let { l -> l.lastOrNull { it.address.isNotEmpty() } ?: l.lastOrNull() }
+    /** The place that was looked up for the booking [e], also for another part of its rental in the same town: the newest that has an address. */
+    fun place(e: FolderEntry): TripPlace? {
+        val ids = parts(e); if (ids.size < 2) return TripPlace.of(e.place)
+        fun town(x: FolderEntry) = Leg.of(x)?.let(RentalBranch::town).orEmpty()
+        val here = town(whole(e))
+        val l = chain(e).filter { it.id == e.id || it.id in ids && town(it).let { t -> t.isEmpty() || here.isEmpty() || BookingTerms.near(Spot(t), Spot(here)) } }.mapNotNull { TripPlace.of(it.place) }
+        return l.lastOrNull { it.address.isNotEmpty() } ?: l.lastOrNull()
+    }
 
     /**
      * What [e] took the place of, when that said something else. A step is only the same thing told anew when it is of the same side and its
