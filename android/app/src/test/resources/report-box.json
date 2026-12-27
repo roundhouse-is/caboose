@@ -1,0 +1,145 @@
+{
+  "warning": "TEST KEYS ONLY - NEVER USE IN PRODUCTION. Made for the contract tests of all sides.",
+  "suite": {
+    "mode": 0,
+    "kem_id": 32,
+    "kdf_id": 1,
+    "aead_id": 2,
+    "kem": "DHKEM(X25519, HKDF-SHA256)",
+    "kdf": "HKDF-SHA256",
+    "aead": "AES-256-GCM"
+  },
+  "key_hash_cases": [
+    {
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "report_key": "11112222333344445555666677778888",
+      "hash": "ed84673885e7fe3fb651899c911c657e912fd70bab1a138bdb7bad0cf7e20327"
+    },
+    {
+      "report_id": "abcdef0123456789abcdef0123456789",
+      "report_key": "9999aaaabbbbccccddddeeeeffff0000",
+      "hash": "e53ce5e93e81a2b1841710e808d18bcc6fc18b2be1b45a70ceafa8c82b4355e6"
+    }
+  ],
+  "context_cases": [
+    {
+      "purpose": "report",
+      "key_id": 1,
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "info": "caboose-report-box-v1|info|report|1|0123456789abcdef0123456789abcdef",
+      "aad": "caboose-report-box-v1|aad|report|1|0123456789abcdef0123456789abcdef"
+    },
+    {
+      "purpose": "answer",
+      "key_id": 1,
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "info": "caboose-report-box-v1|info|answer|1|0123456789abcdef0123456789abcdef",
+      "aad": "caboose-report-box-v1|aad|answer|1|0123456789abcdef0123456789abcdef"
+    },
+    {
+      "purpose": "report",
+      "key_id": 2,
+      "report_id": "abcdef0123456789abcdef0123456789",
+      "info": "caboose-report-box-v1|info|report|2|abcdef0123456789abcdef0123456789",
+      "aad": "caboose-report-box-v1|aad|report|2|abcdef0123456789abcdef0123456789"
+    }
+  ],
+  "test_keys": {
+    "note": "TEST KEYS ONLY - derived from ASCII labels via SHA-256. Never ship these in an app or desk.",
+    "desk_key_id": 1,
+    "desk_public_b64u": "SowHeUxkcxH4DoTUuuJiDHrYy0nijzR2jqwTHq8jmBA",
+    "desk_private_b64u": "Vpnjf5dCIUqCeufckyvc0TFlc00IeNqB8nwAnYwQtZY",
+    "reply_public_b64u": "PjkEuiTpe51jOTWgLECn06Es2OV-q86aAccdZM8siis",
+    "reply_private_b64u": "Z8FXkENlqEh5q7e-UCiPHEUv45QOAgKDm-WHaojhIDQ"
+  },
+  "sealed_reports": [
+    {
+      "id": "problem on bills",
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "key_id": 1,
+      "sealed_report_b64u": "uRrURV6WwK8O4S3onpBIYBXBblWCrjoX4N_oFP2Q81ArdJrce-ILrvHt1JOc5doVfySs7NLxnutWx_ywwV2sot0mR0bWt-5oLm5kM-FUtVgHLmx4gPUv_fS8cXTpTkfVTmRnXQIUJb2dH65zkKBJDBoUFXXZjOu5akCpjhHs5qcF3CfXD76pIjZYzRKN1wL2aWnoHPAoSaKAvZU0JssLiBOR3QDym5J01xgjSCDMhiYutz-b7TK6HCE9WkVPPjmlKB--GmfBSJ6eYwxZXHkyRGCKNtxxaEgVkVWAwYL6eQHyGyGE0Cdkn4KowXLG-Q9LXPHDeSZo132neD2w0Wtk6Op9abROZEf9aA",
+      "plaintext_utf8": "{\"version\":1,\"wish\":false,\"words\":\"The button Paid does nothing.\",\"app\":\"Caboose 0.21.1, Pixel 9, Android 16\",\"page\":\"bills\",\"server\":\"Ollama, LFM3 8B\",\"reply_public_key\":\"PjkEuiTpe51jOTWgLECn06Es2OV-q86aAccdZM8siis\"}"
+    },
+    {
+      "id": "wish with unicode words",
+      "report_id": "abcdef0123456789abcdef0123456789",
+      "key_id": 1,
+      "sealed_report_b64u": "TH6uKMOCRpBYJwVwi7Yn7y9t7bw64Iqf2OW4nmXfeCKUb0W8iop3Z4k6BbEJG2fBAXS7V0Kc3bpuNRiDDUBh942NTsTPvhDhomKLBWehYUewKpiGx5Ob-rWcZCPYKleTcYDLg6IuSynqc6LgLCOCBlSOOcCibLTDP_UZGXcPYKuT6xg8oVse03xavPa3E3j4g0xotXv0Mxexs2YI5d55q17FW8_3_zJMaKEoEBafGv0oezlBxprbVTsfrFKGHpChJKwnGrTePx-epJNeQhwfaEwLCLkoHtR7eBRyPU0DEjnhvsWh7g",
+      "plaintext_utf8": "{\"version\":1,\"wish\":true,\"words\":\"Müller, Café, Straße, 東京 🚂\",\"app\":\"Caboose 0.21.1, iPhone 17, iOS 26.2\",\"reply_public_key\":\"PjkEuiTpe51jOTWgLECn06Es2OV-q86aAccdZM8siis\"}"
+    },
+    {
+      "id": "reply to the first report",
+      "report_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "key_id": 1,
+      "sealed_report_b64u": "FZOAkuzDfr73BQsLh3RZjL3RDuyxYCrKNSfv6UtrEWONgaq5HdK4x0Ohkw3_j4IXXjGKKv8ULRv5EAvAHgr5cSPLeKG3WOipVNnx-vpShiDj0dvFImsK2DpIXUSDeFZYaJ5v5SwaM_5rEi1Q6UFTm2HkDG_vcvzDWCzY-inEh34sGQ6i_QXWzE6xjQ9aKiSlm6BsE50VlbOpDyDm5E7vyj2rwAzmbTPMUVzmL8IiKLzl5jDvuOyw50sWhVhUmGu_4AFB7AqMC6rnMFr3S7ZF2Yaw1jBNwP5GfDOkSaNbiyU6jPzgA-YYgG3durwb2KX0cB9lBKm-44SPovszU8UBx7UWQMXndpc",
+      "plaintext_utf8": "{\"version\":1,\"wish\":false,\"words\":\"The one of the plumber.\",\"app\":\"Caboose 0.21.1, Pixel 9, Android 16\",\"reply_public_key\":\"PjkEuiTpe51jOTWgLECn06Es2OV-q86aAccdZM8siis\",\"reply_to\":\"0123456789abcdef0123456789abcdef\"}"
+    }
+  ],
+  "sealed_answers": [
+    {
+      "id": "read reply with unicode words",
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "key_id": 1,
+      "sealed_answer_b64u": "F_7xyE6ELjXE8_0Z7A1POMD1ED2BHm-AmmrT9s9c_2Ifr-CPQJVEjSCgl26DhS7XqwS5nnUI6MwSlZA1xe9VFvV-6-uREKWyJAheaKNA9EE3uaKlQ1hUu0elBX2OdQZ6YK41RaIuGxQqHsk7pqDh0JWfWcp7WKkygU2oB-fa2KdWaMoJiwNX8TNW-VddXb1HpUqdcuf5Fau-lA92",
+      "plaintext_utf8": "{\"version\":1,\"state\":\"read\",\"message\":\"Thank you, we reproduced this. Müller, Café, Straße, 東京 🚂\"}"
+    }
+  ],
+  "negative_cases": [
+    {
+      "id": "report tampered tag byte",
+      "kind": "report",
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "key_id": 1,
+      "sealed_b64u": "uRrURV6WwK8O4S3onpBIYBXBblWCrjoX4N_oFP2Q81ArdJrce-ILrvHt1JOc5doVfySs7NLxnutWx_ywwV2sot0mR0bWt-5oLm5kM-FUtVgHLmx4gPUv_fS8cXTpTkfVTmRnXQIUJb2dH65zkKBJDBoUFXXZjOu5akCpjhHs5qcF3CfXD76pIjZYzRKN1wL2aWnoHPAoSaKAvZU0JssLiBOR3QDym5J01xgjSCDMhiYutz-b7TK6HCE9WkVPPjmlKB--GmfBSJ6eYwxZXHkyRGCKNtxxaEgVkVWAwYL6eQHyGyGE0Cdkn4KowXLG-Q9LXPHDeSZo132neD2w0Wtk6Op9abROZEf9aQ",
+      "private_b64u": "Vpnjf5dCIUqCeufckyvc0TFlc00IeNqB8nwAnYwQtZY"
+    },
+    {
+      "id": "report wrong key_id",
+      "kind": "report",
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "key_id": 2,
+      "sealed_b64u": "uRrURV6WwK8O4S3onpBIYBXBblWCrjoX4N_oFP2Q81ArdJrce-ILrvHt1JOc5doVfySs7NLxnutWx_ywwV2sot0mR0bWt-5oLm5kM-FUtVgHLmx4gPUv_fS8cXTpTkfVTmRnXQIUJb2dH65zkKBJDBoUFXXZjOu5akCpjhHs5qcF3CfXD76pIjZYzRKN1wL2aWnoHPAoSaKAvZU0JssLiBOR3QDym5J01xgjSCDMhiYutz-b7TK6HCE9WkVPPjmlKB--GmfBSJ6eYwxZXHkyRGCKNtxxaEgVkVWAwYL6eQHyGyGE0Cdkn4KowXLG-Q9LXPHDeSZo132neD2w0Wtk6Op9abROZEf9aA",
+      "private_b64u": "Vpnjf5dCIUqCeufckyvc0TFlc00IeNqB8nwAnYwQtZY"
+    },
+    {
+      "id": "report moved to other report_id",
+      "kind": "report",
+      "report_id": "abcdef0123456789abcdef0123456789",
+      "key_id": 1,
+      "sealed_b64u": "uRrURV6WwK8O4S3onpBIYBXBblWCrjoX4N_oFP2Q81ArdJrce-ILrvHt1JOc5doVfySs7NLxnutWx_ywwV2sot0mR0bWt-5oLm5kM-FUtVgHLmx4gPUv_fS8cXTpTkfVTmRnXQIUJb2dH65zkKBJDBoUFXXZjOu5akCpjhHs5qcF3CfXD76pIjZYzRKN1wL2aWnoHPAoSaKAvZU0JssLiBOR3QDym5J01xgjSCDMhiYutz-b7TK6HCE9WkVPPjmlKB--GmfBSJ6eYwxZXHkyRGCKNtxxaEgVkVWAwYL6eQHyGyGE0Cdkn4KowXLG-Q9LXPHDeSZo132neD2w0Wtk6Op9abROZEf9aA",
+      "private_b64u": "Vpnjf5dCIUqCeufckyvc0TFlc00IeNqB8nwAnYwQtZY"
+    },
+    {
+      "id": "report wrong private key",
+      "kind": "report",
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "key_id": 1,
+      "sealed_b64u": "uRrURV6WwK8O4S3onpBIYBXBblWCrjoX4N_oFP2Q81ArdJrce-ILrvHt1JOc5doVfySs7NLxnutWx_ywwV2sot0mR0bWt-5oLm5kM-FUtVgHLmx4gPUv_fS8cXTpTkfVTmRnXQIUJb2dH65zkKBJDBoUFXXZjOu5akCpjhHs5qcF3CfXD76pIjZYzRKN1wL2aWnoHPAoSaKAvZU0JssLiBOR3QDym5J01xgjSCDMhiYutz-b7TK6HCE9WkVPPjmlKB--GmfBSJ6eYwxZXHkyRGCKNtxxaEgVkVWAwYL6eQHyGyGE0Cdkn4KowXLG-Q9LXPHDeSZo132neD2w0Wtk6Op9abROZEf9aA",
+      "private_b64u": "YoaEFfC7MjaeikvHvzbIOeD4EHuAjyzfwHQq9JgLtjk"
+    },
+    {
+      "id": "report opened as answer",
+      "kind": "answer",
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "key_id": 1,
+      "sealed_b64u": "uRrURV6WwK8O4S3onpBIYBXBblWCrjoX4N_oFP2Q81ArdJrce-ILrvHt1JOc5doVfySs7NLxnutWx_ywwV2sot0mR0bWt-5oLm5kM-FUtVgHLmx4gPUv_fS8cXTpTkfVTmRnXQIUJb2dH65zkKBJDBoUFXXZjOu5akCpjhHs5qcF3CfXD76pIjZYzRKN1wL2aWnoHPAoSaKAvZU0JssLiBOR3QDym5J01xgjSCDMhiYutz-b7TK6HCE9WkVPPjmlKB--GmfBSJ6eYwxZXHkyRGCKNtxxaEgVkVWAwYL6eQHyGyGE0Cdkn4KowXLG-Q9LXPHDeSZo132neD2w0Wtk6Op9abROZEf9aA",
+      "private_b64u": "Vpnjf5dCIUqCeufckyvc0TFlc00IeNqB8nwAnYwQtZY"
+    },
+    {
+      "id": "answer moved to other report_id",
+      "kind": "answer",
+      "report_id": "abcdef0123456789abcdef0123456789",
+      "key_id": 1,
+      "sealed_b64u": "F_7xyE6ELjXE8_0Z7A1POMD1ED2BHm-AmmrT9s9c_2Ifr-CPQJVEjSCgl26DhS7XqwS5nnUI6MwSlZA1xe9VFvV-6-uREKWyJAheaKNA9EE3uaKlQ1hUu0elBX2OdQZ6YK41RaIuGxQqHsk7pqDh0JWfWcp7WKkygU2oB-fa2KdWaMoJiwNX8TNW-VddXb1HpUqdcuf5Fau-lA92",
+      "private_b64u": "Z8FXkENlqEh5q7e-UCiPHEUv45QOAgKDm-WHaojhIDQ"
+    },
+    {
+      "id": "answer opened as report",
+      "kind": "report",
+      "report_id": "0123456789abcdef0123456789abcdef",
+      "key_id": 1,
+      "sealed_b64u": "F_7xyE6ELjXE8_0Z7A1POMD1ED2BHm-AmmrT9s9c_2Ifr-CPQJVEjSCgl26DhS7XqwS5nnUI6MwSlZA1xe9VFvV-6-uREKWyJAheaKNA9EE3uaKlQ1hUu0elBX2OdQZ6YK41RaIuGxQqHsk7pqDh0JWfWcp7WKkygU2oB-fa2KdWaMoJiwNX8TNW-VddXb1HpUqdcuf5Fau-lA92",
+      "private_b64u": "Z8FXkENlqEh5q7e-UCiPHEUv45QOAgKDm-WHaojhIDQ"
+    }
+  ]
+}

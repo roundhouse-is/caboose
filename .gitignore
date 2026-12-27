@@ -6,6 +6,8 @@ _site/
 
 # build output
 site/dist/
+reports/**/node_modules/
+.wrangler/
 build/
 .gradle/
 .kotlin/

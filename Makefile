@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install android/ui ios/generate ios/project ios/build ios/build/tests ios/build/release ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
+.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install android/ui ios/generate ios/project ios/build ios/build/tests ios/build/release ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean reports/install reports/test
 
 # GRADLE_FLAGS adds to every Gradle command. The checks on GitHub set a smaller Kotlin heap with it.
 GRADLE := cd android && ./gradlew --console=plain $(GRADLE_FLAGS)
@@ -80,9 +80,10 @@ android/check/play: ## The same checks for the play flavor only (EVERY=1: all it
 android/check/full: ## The same checks for the full flavor only
 	$(GRADLE) --continue $(call CHECK_TASKS,Full)
 
-check: ## Run every gate: hooks, docs validation, lint and tests
+check: ## Run every gate: hooks, docs validation, the box for reports, lint and tests
 	pre-commit run --all-files
 	$(MAKE) docs/check
+	@if [ -d reports/node_modules ]; then $(MAKE) reports/test; else echo "reports/test left out: make reports/install fetches what it needs"; fi
 	$(MAKE) android/check
 
 clean: ## Remove build output
@@ -129,6 +130,14 @@ site/serve: site/build ## Serve site/dist on 127.0.0.1:$(SITE_PORT)
 
 site/clean: ## Remove site/dist
 	rm -rf site/dist
+
+##@ Report box
+
+reports/install: ## Fetch what the box and the desk need, as the locked file says (needs Node 24)
+	cd reports && npm ci
+
+reports/test: ## Check the types and run the tests of the box and the desk, without network
+	cd reports && npm test
 
 ##@ Device
 

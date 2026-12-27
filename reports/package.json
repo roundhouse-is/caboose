@@ -1,0 +1,27 @@
+{
+  "name": "caboose-reports",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p box/tsconfig.json --noEmit && tsc -p desk/tsconfig.json --noEmit",
+    "test:box": "WRANGLER_SEND_METRICS=false vitest run --config box/vitest.config.ts --maxWorkers=4",
+    "test:desk": "WRANGLER_SEND_METRICS=false vitest run --config desk/vitest.config.ts --maxWorkers=4",
+    "test": "npm run typecheck && npm run test:box && npm run test:desk",
+    "desk": "node desk/src/cli.ts"
+  },
+  "dependencies": {
+    "hpke": "1.1.10"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2",
+    "vitest": "4.1.12",
+    "wrangler": "4.177.0"
+  }
+}
