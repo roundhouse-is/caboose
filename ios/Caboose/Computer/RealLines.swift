@@ -23,7 +23,7 @@ nonisolated final class RealLines: ComputerMeeting {
     private let model: String, back: Duration, tunnel: @Sendable () -> Bool, pairs: Pairs, opens: Opens
     private let network = NWPathMonitor()
 
-    /// `model` is what this phone is, see `LineRules.model`. `back` is the longest that a line which broke may take to come back while somebody
+    /// `model` is what this phone is, see `PhoneName.model`. `back` is the longest that a line which broke may take to come back while somebody
     /// at the computer is asked. `tunnel` is whether this phone is in a private network such as Tailscale now.
     init(model: String, back: Duration = ComputerBound.answer, tunnel: @escaping @Sendable () -> Bool = { LineRules.hasTunnel }, pairs: @escaping Pairs = { try await pair(text: $0, kind: .iphone, tunnel: $1, stop: $2) }, opens: @escaping Opens = { try PhoneLine(key: $0, events: $1) }) {
         self.model = model; self.back = back; self.tunnel = tunnel; self.pairs = pairs; self.opens = opens

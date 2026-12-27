@@ -41,8 +41,8 @@ private final class Here {}
     }
     @Test func thePhoneSaysWhatItIsInPlainLetters() throws {
         for c in try of("hello") { let wait = try #require(c["wait"]?.flag), model = try #require(c["model"]?.text); #expect(LineRules.hello(wait: wait, model: model) == c["path"]?.text, "\(c)") }
-        for c in try of("iphone") { let code = try #require(c["code"]?.text); #expect(LineRules.model(code) == c["is"]?.text, "\(c)") }
-        #expect(LineRules.model(LineRules.thisPhone) != "iPhone")
+        for c in try of("iphone") { let code = try #require(c["code"]?.text); #expect(PhoneName.model(code) == c["is"]?.text, "\(c)") }
+        #expect(PhoneName.model(PhoneName.code) != "iPhone")
     }
     @Test func messagesComeInPieces() throws {
         for c in try of("events") {

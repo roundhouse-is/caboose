@@ -22,7 +22,7 @@ nonisolated enum ComputerBuild {
     static let door = address(ProcessInfo.processInfo.environment["CABOOSE_COMPUTER_DOOR"])
     static let pretend = PretendComputers(door: door)
     /// The lines to real computers.
-    static let real: RealLines? = door == "line" ? { let lines = RealLines(model: LineRules.model(LineRules.thisPhone)); lines.follow(); return lines }() : nil
+    static let real: RealLines? = door == "line" ? { let lines = RealLines(model: PhoneName.model(PhoneName.code)); lines.follow(); return lines }() : nil
     /// Nil at an address: the line there connects without a square.
     static var meeting: (any ComputerMeeting)? { pretend ?? real }
     @MainActor static var standIn: (any ComputerStandIn)? { pretend.flatMap { $0.withCamera ? nil : $0 } ?? (real == nil ? nil : square) }

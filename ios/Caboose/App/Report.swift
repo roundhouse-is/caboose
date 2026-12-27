@@ -91,6 +91,6 @@ extension Report {
     }
     @MainActor static var thisPhone: String {
         let v = ProcessInfo.processInfo.operatingSystemVersion
-        return "Caboose \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""), \(LineRules.model(LineRules.thisPhone)), iOS \(v.majorVersion).\(v.minorVersion)"
+        return "Caboose \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""), \(PhoneName.model(PhoneName.code)), iOS \(v.majorVersion).\(v.minorVersion)"
     }
 }
