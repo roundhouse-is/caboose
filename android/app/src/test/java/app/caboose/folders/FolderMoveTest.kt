@@ -165,6 +165,41 @@ class FolderMoveTest {
         }
     }
 
+    /** What the person decided since the move is theirs, also on what was there before it. */
+    @Test fun undoKeepsWhatThePersonChangedSince() = runBlocking {
+        for (new in listOf(true, false)) {
+            val dao = FakeFolders(); dao.insert(folder(1, "Trip to Lyon")); dao.insert(folder(2, "Car service")); dao.insert(folder(3, "Taxes"))
+            dao.insertMails(listOf(mail(10), mail(12, subject = "Tickets", messageId = "<tickets@rail.example>").copy(place = FolderMail.WAITS)))
+            fun entry(id: Long, words: String, source: Long = 0) = FolderEntry(id = id, folderId = 1, kind = "money", words = words, value = "120.00 EUR", quote = "Paid", source = if (source > 0) FolderEntry.MAIL else FolderEntry.ADDED, sourceId = source, at = day + id)
+            dao.insertEntries(listOf(entry(20, "Garage", 10), entry(21, "Hotel"), entry(22, "Museum"), entry(23, "Tax adviser")))
+            val w = work(dao); val r = (if (new) w.moveNew(1, listOf(10L), name = "Dryer claim") else w.move(1, listOf(10L), emptyList(), 2))!!
+            dao.updateEntries(dao.allEntries().filter { it.id == 20L }.map { it.copy(value = "95.00 EUR", fix = FolderEntry.MINE, fixedAt = day + 50) })
+            dao.updateEntries(dao.allEntries().filter { it.id == 21L }.map { it.copy(value = "88.00 EUR", fix = FolderEntry.MINE, fixedAt = day + 50) })
+            w.takeOut(1, 22); w.decide(1, 12, true); assertNotNull(w.move(1, emptyList(), listOf(23L), 3))
+            // Read from the moved mail after the move.
+            dao.insertEntries(listOf(entry(24, "Deposit").copy(folderId = r.to, source = FolderEntry.MAIL, sourceId = dao.mailsOnce(r.to).single { it.messageId == "<garage@nordlicht.example>" }.id)))
+            dao.setGiven(1, "Lyon in May"); dao.setTrip(1, "{\"set\":1}")
+            w.undoMove(r); val at = dao.allEntries().associateBy { it.id }; val got = ArrayList<String>()
+            if (at[20]?.value != "95.00 EUR") got += "moved entry corrected"
+            if (at[21]?.value != "88.00 EUR") got += "other entry corrected"
+            if (at[22]?.fix != FolderEntry.GONE) got += "entry taken out"
+            if (at[23]?.folderId != 3L) got += "entry moved on"
+            if (dao.mailsOnce(1).single { it.id == 12L }.place != FolderMail.IN) got += "mail let in"
+            if (at[24]?.let { it.folderId == 1L && it.sourceId == 10L } != true) got += "read since"
+            if (dao.one(1)!!.given != "Lyon in May") got += "name"
+            if (dao.one(1)!!.trip.isEmpty()) got += "trip"
+            assertEquals("new $new", emptyList<String>(), got)
+        }
+    }
+
+    @Test fun undoBringsBackWhatWentWithADeletedFolder() = runBlocking {
+        val dao = FakeFolders(); dao.insert(folder(1, "Trip to Lyon")); dao.insert(folder(2, "Car service")); dao.insertMails(listOf(mail(10)))
+        dao.insertEntries(listOf(FolderEntry(id = 20, folderId = 1, kind = "money", words = "Garage", value = "120.00 EUR", quote = "Paid", source = FolderEntry.MAIL, sourceId = 10, at = day)))
+        val w = work(dao); val r = w.move(1, listOf(10L), emptyList(), 2)!!
+        dao.dropEntries(dao.entriesOnce(2).map { it.id }); dao.dropMails(dao.mailsOnce(2).map { it.id }); dao.drop(2); w.undoMove(r)
+        assertEquals(FolderMail.IN, dao.mailsOnce(1).single().place); assertEquals(listOf("Garage"), dao.entriesOnce(1).map { it.words }); assertNull(dao.one(2))
+    }
+
     @Test fun someIntoANewFolderTakesTheirName() = runBlocking {
         val dao = FakeFolders()
         dao.insert(folder(1, "Washing machine"))

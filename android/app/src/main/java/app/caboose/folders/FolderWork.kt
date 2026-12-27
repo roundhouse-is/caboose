@@ -3017,40 +3017,77 @@ class FolderWork(
     }
 
     /**
-     * Puts both folders back as they were before [r], with what came in since. That goes to the folder it was moved from when the other one
-     * was made by the move and goes away. A card in a chat can be weeks old.
+     * Takes the move [r] back. A card in a chat can be weeks old, so only what the move changed goes back: what came in since stays, and so does
+     * what the person changed since. When the other folder was made by the move and goes away, what came in there goes to the one it was moved from.
      */
     suspend fun undoMove(r: FolderMoveReceipt) = writing.withLock {
+        if (r.removedTo) return@withLock undoJoin(r)
+        val from = dao.one(r.from) ?: return@withLock; val to = dao.one(r.to)
+        val oldMails = r.oldFromMails + r.oldToMails; val hadMails = oldMails.associateBy { it.id }; val hadEntries = (r.oldFromEntries + r.oldToEntries).associateBy { it.id }
+        fun sameMail(a: FolderMail, b: FolderMail) = a.isPaper == b.isPaper && (if (a.isPaper) a.subject == b.subject && a.at == b.at && a.messageId == b.messageId else FolderFit.same(a) == FolderFit.same(b))
+        val mails = dao.mailsOnce(r.from) + dao.mailsOnce(r.to); val entries = dao.entriesOnce(r.from) + dao.entriesOnce(r.to)
+        // The copies that the move made go, and the rows that it took out or along are as before. What was read from them since stays read.
+        val copies = mails.filter { m -> m.id !in hadMails && m.folderId == r.to && r.oldFromMails.any { sameMail(it, m) } }.associate { m -> m.id to r.oldFromMails.first { sameMail(it, m) }.id }
+        val moved = mails.mapNotNull { m -> hadMails[m.id]?.takeIf { it.folderId != m.folderId || m.place == FolderMail.OUT && it.place != FolderMail.OUT } }; val files = moved.filter { it.file != 0L && FolderPapers.told(it) }.map { it.file }.toSet()
+        // The copy that got the words of a paper that went gives them back.
+        val lent = mails.mapNotNull { m -> hadMails[m.id]?.takeIf { o -> m.isPaper && o.file in files && moved.none { it.id == o.id } && FolderPapers.told(m) && !FolderPapers.told(o) }?.let { FolderPapers.emptied(it) } }
+        val hand = FolderPapers.putBack(mails, moved)
+        val back = hand.rows.map { o -> mails.firstOrNull { copies[it.id] == o.id }?.let { o.copy(readAt = maxOf(o.readAt, it.readAt), filesAt = maxOf(o.filesAt, it.filesAt)) } ?: o } + lent
+        if (back.isNotEmpty()) dao.updateMails(back)
+        entries.filter { it.id !in hadEntries && it.source == FolderEntry.MAIL && it.sourceId in copies }.map { it.copy(folderId = r.from, sourceId = copies.getValue(it.sourceId)) }.let { if (it.isNotEmpty()) dao.updateEntries(it) }
+        if (copies.isNotEmpty()) dao.dropMails(copies.keys.toList())
+        entries.mapNotNull { e -> hadEntries[e.id]?.takeIf { it.folderId != e.folderId }?.let { e.copy(folderId = it.folderId, sourceId = it.sourceId) } }.let { if (it.isNotEmpty()) dao.updateEntries(it) }
+        // What went with the other folder when the person deleted that is only in the card. A file has to come from the mail again.
+        if (to == null) {
+            val mailsHere = dao.allMails().map { it.id }.toSet(); val entriesHere = dao.allEntries().map { it.id }.toSet()
+            r.oldFromMails.filter { it.id !in mailsHere }.map { it.copy(file = 0) }.let { if (it.isNotEmpty()) dao.insertMails(it) }
+            r.oldFromEntries.filter { it.id !in entriesHere }.let { if (it.isNotEmpty()) dao.insertEntries(it) }
+        }
+        // A paper that was fetched since goes with its mail, and an entry with the paper or mail that it was read from.
+        val goes = dao.mailsOnce(r.to).filter { r.createdTo || it.part in copies }.map { it.copy(folderId = r.from, part = copies[it.part] ?: it.part) }
+        if (goes.isNotEmpty()) dao.updateMails(goes)
+        val inFrom = dao.mailsOnce(r.from).map { it.id }.toSet()
+        dao.entriesOnce(r.to).filter { r.createdTo || it.id !in hadEntries && it.source == FolderEntry.MAIL && it.sourceId in inFrom }.map { it.copy(folderId = r.from) }.let { if (it.isNotEmpty()) dao.updateEntries(it) }
+        val hadFiles = (r.oldFromFiles + r.oldToFiles).associateBy { it.id }; val rows = dao.mailsOnce(r.from) + dao.mailsOnce(r.to)
+        for (f in dao.allFiles().filter { it.folderId == r.from || it.folderId == r.to }) {
+            val row = rows.firstOrNull { it.file == f.id } ?: rows.firstOrNull { it.id == f.mailId && it.file == 0L }
+            val now = hadFiles[f.id] ?: row?.let { f.copy(folderId = it.folderId) }
+            if (now == null) dao.dropFiles(listOf(f.id)) else if (now != f) dao.updateFiles(listOf(now))
+        }
+        // The name, the state and the trip are not from the move. What it wrote into the rest is taken out again.
+        val was = FolderTold.of(r.oldFrom); val fromTold = FolderTold.of(from); val toTold = to?.let(FolderTold::of) ?: FolderTold()
+        val receipts = r.oldFromMails.filter { it.id in copies.values }.flatMap { listOf(FolderExpenses.receiptKey(it), it.messageId) }.toSet() - was.notReceipts.toSet()
+        val told = handedTold(fromTold, hand.handed).copy(moved = was.moved + toTold.moved.filterKeys { it in was.moved } + fromTold.moved, notReceipts = fromTold.notReceipts.filter { it !in receipts },
+            cancels = (was.cancels + fromTold.cancels).distinct(), numbersRead = (was.numbersRead + fromTold.numbersRead).distinct())
+        val asWas = dao.entriesOnce(r.from).toSet() == r.oldFromEntries.toSet() && dao.mailsOnce(r.from).toSet() == r.oldFromMails.toSet()
+        dao.updateFolder(from.copy(state = if (from.state == Folder.REMOVED) r.oldFrom.state else from.state, said = if (asWas) r.oldFrom.said else "", told = if (told == was) r.oldFrom.told else FolderTold.write(told)))
+        if (r.createdTo) dao.drop(r.to) else if (to != null) r.oldTo?.let { o ->
+            val before = FolderTold.of(o); val rest = toTold.copy(moved = toTold.moved.filterKeys { it in before.moved || it !in was.moved }, cancels = toTold.cancels.filter { it in before.cancels || it.mail !in copies }, numbersRead = toTold.numbersRead.filter { it !in copies })
+            val same = dao.entriesOnce(r.to).toSet() == r.oldToEntries.toSet() && dao.mailsOnce(r.to).toSet() == r.oldToMails.toSet()
+            dao.updateFolder(to.copy(said = if (same) o.said else "", told = if (rest == before) o.told else FolderTold.write(rest)))
+        }
+    }
+
+    /** Puts both folders back as they were before they were put together. This Undo is there for a few seconds only. */
+    private suspend fun undoJoin(r: FolderMoveReceipt) {
         // Drop copies that did not exist before the move.
         val hadMails = (r.oldFromMails + r.oldToMails).map { it.id }.toSet()
         val nowFromTo = (dao.mailsOnce(r.from) + dao.mailsOnce(r.to)).map { it.id }.toSet()
-        val oldMails = r.oldFromMails + r.oldToMails
-        fun sameMail(a: FolderMail, b: FolderMail) = a.isPaper == b.isPaper && (if (a.isPaper) a.subject == b.subject && a.at == b.at && a.messageId == b.messageId else FolderFit.same(a) == FolderFit.same(b))
-        val lateMails = (dao.mailsOnce(r.from) + dao.mailsOnce(r.to)).filter { m -> m.id !in hadMails && oldMails.none { sameMail(it, m) } }; val lateIds = lateMails.map { it.id }.toSet()
-        val extra = nowFromTo - hadMails - lateIds
+        val extra = nowFromTo - hadMails
         if (extra.isNotEmpty()) dao.dropMails(extra.toList())
         val hadEntries = (r.oldFromEntries + r.oldToEntries).map { it.id }.toSet()
         val nowEntries = (dao.entriesOnce(r.from) + dao.entriesOnce(r.to)).map { it.id }.toSet()
-        val oldEntries = r.oldFromEntries + r.oldToEntries
-        // An entry read from a mail that goes is read again there.
-        val lateEntries = (dao.entriesOnce(r.from) + dao.entriesOnce(r.to)).filter { e -> e.id !in hadEntries && (e.sourceId in lateIds || e.source != FolderEntry.MAIL) && oldEntries.none { it.at == e.at && it.kind == e.kind && it.source == e.source } }
-        val extraEntries = nowEntries - hadEntries - lateEntries.map { it.id }.toSet()
+        val extraEntries = nowEntries - hadEntries
         if (extraEntries.isNotEmpty()) dao.dropEntries(extraEntries.toList())
         if (r.oldFromMails.isNotEmpty()) dao.updateMails(r.oldFromMails + r.oldToMails)
         if (r.oldFromEntries.isNotEmpty() || r.oldToEntries.isNotEmpty()) dao.updateEntries(r.oldFromEntries + r.oldToEntries)
         val allFiles = dao.allFiles()
         val hadFiles = (r.oldFromFiles + r.oldToFiles).map { it.id }.toSet()
-        val lateFiles = allFiles.filter { f -> (f.folderId == r.from || f.folderId == r.to) && f.id !in hadFiles && lateMails.any { it.file == f.id || it.id == f.mailId } }
-        val extraFiles = allFiles.filter { it.folderId == r.from || it.folderId == r.to }.map { it.id }.filter { id -> id !in hadFiles && lateFiles.none { it.id == id } }
+        val extraFiles = allFiles.filter { it.folderId == r.from || it.folderId == r.to }.map { it.id }.filter { it !in hadFiles }
         if (extraFiles.isNotEmpty()) dao.dropFiles(extraFiles)
         val restoreFiles = (r.oldFromFiles + r.oldToFiles).filter { f -> allFiles.any { it.id == f.id } }
         if (restoreFiles.isNotEmpty()) dao.updateFiles(restoreFiles)
         dao.updateFolder(r.oldFrom)
-        if (r.createdTo) {
-            lateMails.filter { it.folderId == r.to }.let { l -> if (l.isNotEmpty()) dao.updateMails(l.map { it.copy(folderId = r.from) }) }
-            lateEntries.filter { it.folderId == r.to }.let { l -> if (l.isNotEmpty()) dao.updateEntries(l.map { it.copy(folderId = r.from) }) }
-            lateFiles.filter { it.folderId == r.to }.let { l -> if (l.isNotEmpty()) dao.updateFiles(l.map { it.copy(folderId = r.from) }) }
-        }
         if (r.createdTo) dao.drop(r.to) else r.oldTo?.let { dao.updateFolder(it) }
     }
 

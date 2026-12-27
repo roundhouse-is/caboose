@@ -67,11 +67,11 @@ object FolderPapers {
     /** True when [m] is in the folder, with the mail that it came with. */
     private fun here(m: FolderMail, rows: Map<Long, FolderMail>) = m.place == FolderMail.IN && (m.part == 0L || rows[m.part]?.place == FolderMail.IN)
     /** True when [m] has what the reading of its file gave. */
-    private fun told(m: FolderMail) = m.text.isNotBlank() || m.photoKind.isNotEmpty() || m.lookedAt > 0
+    internal fun told(m: FolderMail) = m.text.isNotBlank() || m.photoKind.isNotEmpty() || m.lookedAt > 0
     /** True when the file of [m] is still to be read for words, or was being read when that broke off. */
     private fun wordless(m: FolderMail) = !told(m) && (m.filesAt == 0L || m.lookedAt in -2L..-1L)
     /** [m] as a copy: done, and without words. */
-    private fun emptied(m: FolderMail, filesAt: Long = m.filesAt): FolderMail { val at = maxOf(filesAt, 1)
+    internal fun emptied(m: FolderMail, filesAt: Long = m.filesAt): FolderMail { val at = maxOf(filesAt, 1)
         return m.copy(text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0, photoBy = "", filesAt = at, readAt = if (m.readAt == 0L) at else m.readAt) }
     private fun carried(to: FolderMail, from: FolderMail) = to.copy(text = from.text, reader = from.reader, title = from.title, photoKind = from.photoKind, shows = from.shows, lookedAt = from.lookedAt, photoBy = from.photoBy, codes = from.codes.ifEmpty { to.codes },
         filesAt = maxOf(to.filesAt, from.filesAt), readAt = if (from.readAt == 0L) 0 else maxOf(to.readAt, from.readAt), termsAt = from.termsAt, termsWhy = from.termsWhy, hintAt = from.hintAt)
