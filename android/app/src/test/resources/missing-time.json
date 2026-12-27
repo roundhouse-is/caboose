@@ -1,0 +1,51 @@
+{
+  "about": "Bookings without their time. All names and numbers are invented. Android and iPhone both read this file. [says] stands where the time would stand and is blank where nothing is missing or where the time of boarding stands there; [add] is the button for a screen reader, blank where there is none; [saved] is the line after 09:50 was written. In [written] a folder has [mail], the person writes [time], and then the mail [later] comes. In [cancelled] a mail of that [value] calls the first flight of [written] off after the person wrote its time. [differs]: what a row says that waits for an answer.",
+  "zone": "Europe/Berlin",
+  "cases": [
+    { "id": "a flight", "leg": { "type": "flight", "number": "XQ 418", "from": { "name": "Munich", "code": "MUC", "zone": "Europe/Berlin" }, "to": { "name": "Lisbon", "code": "LIS" } }, "start": "2027-02-12",
+      "says": "No departure time yet", "question": "When does it leave?", "whose": "Friday 12 February, time in Munich", "add": "Add the time, flight XQ 418 to Lisbon", "edit": "Edit flight XQ 418 to Lisbon", "saved": "Leaves at 09:50" },
+    { "id": "an airport with its words", "leg": { "type": "flight", "from": { "name": "Bergen Airport", "code": "BGO" }, "to": { "name": "Lisbon" } }, "start": "2027-02-12",
+      "says": "No departure time yet", "question": "When does it leave?", "whose": "Friday 12 February, time in Bergen", "add": "Add the time, flight to Lisbon", "edit": "Edit flight to Lisbon", "saved": "Leaves at 09:50" },
+    { "id": "a train from nowhere known", "leg": { "type": "train", "to": { "name": "Tindvik" } }, "start": "2027-02-12",
+      "says": "No departure time yet", "question": "When does it leave?", "whose": "Friday 12 February, local time", "add": "Add the time, train to Tindvik", "edit": "Edit train to Tindvik", "saved": "Leaves at 09:50" },
+    { "id": "a bus", "leg": { "type": "bus", "from": { "name": "Olsund" }, "to": { "name": "Kornmark" } }, "start": "2027-02-12",
+      "says": "No departure time yet", "question": "When does it leave?", "whose": "Friday 12 February, time in Olsund", "add": "Add the time, bus to Kornmark", "edit": "Edit bus to Kornmark", "saved": "Leaves at 09:50" },
+    { "id": "a boat", "leg": { "type": "boat", "from": { "name": "Olsund" }, "to": { "name": "Tarn" } }, "start": "2027-02-12",
+      "says": "No departure time yet", "question": "When does it leave?", "whose": "Friday 12 February, time in Olsund", "add": "Add the time, boat to Tarn", "edit": "Edit boat to Tarn", "saved": "Leaves at 09:50" },
+    { "id": "a table", "leg": { "type": "table", "name": "Casa Lumi", "from": { "name": "Casa Lumi", "address": "Rua do Exemplo 40, 1200-001 Lisbon", "zone": "Europe/Lisbon" } }, "start": "2027-02-12",
+      "says": "No time yet", "question": "When is your table?", "whose": "Friday 12 February, time in Lisbon", "add": "Add the time, table at Casa Lumi", "edit": "Edit table at Casa Lumi", "saved": "Table at 09:50" },
+    { "id": "a table with only a zone", "leg": { "type": "table", "name": "Casa Lumi", "from": { "name": "Casa Lumi", "zone": "Europe/Lisbon" } }, "start": "2027-02-12",
+      "says": "No time yet", "question": "When is your table?", "whose": "Friday 12 February, Lisbon time", "add": "Add the time, table at Casa Lumi", "edit": "Edit table at Casa Lumi", "saved": "Table at 09:50" },
+    { "id": "a rental car", "leg": { "type": "car", "name": "Kestrel Cars", "from": { "name": "Tindvik" } }, "start": "2027-02-12",
+      "says": "No time yet", "question": "When do you pick it up?", "whose": "Friday 12 February, time in Tindvik", "add": "Add the time, car from Kestrel Cars", "edit": "Edit car from Kestrel Cars", "saved": "Pick-up at 09:50" },
+    { "id": "a rental car whose branch has only its company", "leg": { "type": "car", "name": "Kestrel Cars", "from": { "name": "Kestrel Cars" } }, "words": "Kestrel booking", "start": "2027-02-12",
+      "says": "No time yet", "question": "When do you pick it up?", "whose": "Friday 12 February, local time", "add": "Add the time, Kestrel booking", "edit": "Edit Kestrel booking", "saved": "Pick-up at 09:50" },
+    { "id": "a stay", "leg": { "type": "stay", "name": "Casa Aurelia" }, "start": "2027-02-12", "says": "", "add": "", "edit": "Edit stay at Casa Aurelia" },
+    { "id": "a day ticket", "leg": { "type": "event", "name": "Glass Museum" }, "words": "Day ticket Glass Museum", "start": "2027-02-12", "says": "", "add": "", "edit": "Edit Day ticket Glass Museum" },
+    { "id": "something else", "leg": { "type": "other", "name": "Harbour Summit" }, "start": "2027-02-12", "says": "", "add": "", "edit": "Edit Harbour Summit" },
+    { "id": "a flight with its time", "leg": { "type": "flight", "to": { "name": "Lisbon" } }, "start": "2027-02-12T09:50", "says": "", "add": "", "edit": "Edit flight to Lisbon" },
+    { "id": "a flight that was cancelled", "leg": { "type": "flight", "to": { "name": "Lisbon" }, "cancelled": true }, "start": "2027-02-12", "says": "", "add": "", "edit": "Edit flight to Lisbon" },
+    { "id": "boarding stands where the time would stand", "leg": { "type": "flight", "from": { "name": "Munich" }, "to": { "name": "Lisbon" }, "boards": "09:15" }, "start": "2027-02-12",
+      "says": "", "question": "When does it leave?", "whose": "Friday 12 February, time in Munich", "add": "Add the time, flight to Lisbon", "edit": "Edit flight to Lisbon", "saved": "Leaves at 09:50" }
+  ],
+  "written": [
+    { "id": "the missing time of a flight", "time": "09:50", "now": "2027-02-11T12:00",
+      "mail": { "text": "Your booking K7QM2X\nFlight XQ 418 from Munich (MUC) to Lisbon (LIS)\nFriday 12 February 2027\nSeat 14C", "quote": "Flight XQ 418 from Munich (MUC) to Lisbon (LIS)", "value": "2027-02-12", "leg": { "type": "flight", "number": "XQ 418", "booking": "K7QM2X", "from": { "name": "Munich", "code": "MUC", "zone": "Europe/Berlin" }, "to": { "name": "Lisbon", "code": "LIS", "zone": "Europe/Lisbon" }, "people": [ { "name": "Anna Müller", "seat": "14C" } ] } },
+      "before": { "says": "No departure time yet", "clock": "", "due": "" }, "after": { "clock": "09:50", "due": "2027-02-12T07:50", "seat": "14C", "boards": "", "end": "" },
+      "later": { "text": "Your flight XQ 418 on Friday 12 February 2027 leaves at 10:20.\nBooking K7QM2X", "quote": "Your flight XQ 418 on Friday 12 February 2027 leaves at 10:20.", "value": "2027-02-12T10:20" } },
+    { "id": "beside boarding, the gate and the landing", "time": "11:40", "now": "2027-02-11T12:00",
+      "mail": { "text": "Boarding pass\nFlight XQ 418 Munich (MUC) to Lisbon (LIS)\n12 February 2027\nBoarding 11:00 Gate closes 11:25 Arrival 14:10\nSeat 14C", "quote": "Flight XQ 418 Munich (MUC) to Lisbon (LIS)", "value": "2027-02-12", "leg": { "type": "flight", "number": "XQ 418", "booking": "K7QM2X", "from": { "name": "Munich", "code": "MUC", "zone": "Europe/Berlin" }, "to": { "name": "Lisbon", "code": "LIS", "zone": "Europe/Lisbon" }, "boards": "11:00", "closes": "11:25", "end": "2027-02-12T14:10", "people": [ { "name": "Anna Müller", "seat": "14C" } ] } },
+      "before": { "says": "", "clock": "Boarding 11:00" }, "after": { "clock": "11:40", "role": "departure", "seat": "14C", "boards": "11:00", "closes": "11:25", "end": "2027-02-12T14:10" },
+      "later": { "text": "Your flight XQ 418 on Friday 12 February 2027 leaves at 12:05.\nBooking K7QM2X", "quote": "Your flight XQ 418 on Friday 12 February 2027 leaves at 12:05.", "value": "2027-02-12T12:05" } }
+  ],
+  "cancelled": [
+    { "id": "without a time", "value": "2027-02-12", "start": "2027-02-12T09:50" },
+    { "id": "with another time", "value": "2027-02-12T10:20", "start": "2027-02-12T10:20" }
+  ],
+  "differs": [
+    { "id": "the airline has another time", "mine": "2027-02-12T09:50", "theirs": "2027-02-12T10:20", "says": "Flight XQ 418 to Lisbon: theirs says 10:20, you wrote 09:50" },
+    { "id": "and another day", "mine": "2027-02-12T09:50", "theirs": "2027-02-13T07:05", "says": "Flight XQ 418 to Lisbon: theirs says Sat 13 Feb, 07:05, you wrote Fri 12 Feb, 09:50" },
+    { "id": "another day and no time", "mine": "2027-02-12T09:50", "theirs": "2027-02-13", "says": "Flight XQ 418 to Lisbon: theirs says Sat 13 Feb, you wrote Fri 12 Feb, 09:50" },
+    { "id": "it is cancelled", "mine": "2027-02-12T09:50", "theirs": "2027-02-12T09:50", "cancelled": true, "says": "Flight XQ 418 to Lisbon: theirs says it is cancelled" }
+  ]
+}

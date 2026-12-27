@@ -621,7 +621,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 takeOut = if (closed) null else ({ e -> away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }),
                 day = if (closed) null else DayActs(if (asks && appVm!!.caps.collectAsStateWithLifecycle().value.tools) ({ d, w -> ask(null); exchange?.send(FolderTool.planWords(d, w), emptyList(), "Text", FolderTool.planRef(d)); ComposerFocus.wanted.value = false }) else null,
                     { d -> away("The plan of ${FolderTrip.on(d).substringBefore(' ')} is off the day") { w -> val old = w.clearPlan(id, "$d"); { it.undo(id, entries = old) } } }, id),
-                keep = keep, ask = if (asks) ({ q -> FolderDesk.question.value = id to q }) else null, close = { scope.launch { FolderDesk.close(ctx, id) } })
+                keep = keep, time = if (closed) null else ({ e, type, at -> away(MissingTime.saved(type, at)) { w -> w.writeTime(id, e, at).ifEmpty { null }?.let { old -> { it.undo(id, entries = old) } } } }), ask = if (asks) ({ q -> FolderDesk.question.value = id to q }) else null, close = { scope.launch { FolderDesk.close(ctx, id) } })
             // One booking alone makes no trip, but it has the same card.
             val booking = trip ?: state.dayTrip.takeIf { shopRole == null }
             val clock = if (booking != null) rememberNow() else null
@@ -892,7 +892,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     chips.held?.let { h -> ChipSheet(h, chips, heldNumber?.first.orEmpty(), heldNumber?.second.orEmpty()) { chips.held = null; heldNumber = null } }
     entries.firstOrNull { it.id == fixing }?.let { e ->
-        FixSheet(e, state.mail(e), { fixing = null }, { fixing = null; away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }, covered = under(e)) { new ->
+        // The calendar opens over this page with what stands on it, and leads back to it.
+        val fixedStop = if (Leg.of(e) == null) null else f?.let(state::journey)?.stops?.firstOrNull { it.entry.id == e.id }
+        val calendar = tripCalendarOn(); var adding by remember(e.id) { mutableStateOf<Stop?>(null) }
+        adding?.let { s -> TripCalendar(listOf(s)) { adding = null } }
+        FixSheet(e, state.mail(e), { fixing = null }, { fixing = null; away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }, covered = under(e),
+            onCalendar = if (calendar && f?.state == Folder.KEPT && fixedStop != null && !fixedStop.leg.cancelled) ({ x -> adding = fixedStop.with(x) }) else null) { new ->
             fixing = null
             away("Saved") { w -> val old = w.correct(id, new); { it.undo(id, entries = old) } }
         }
@@ -1277,9 +1282,6 @@ private fun FolderNumbers(state: FolderState, trip: FolderTrip?, today: java.tim
         listOfNotNull(MsgAction(if (does.paper(e)) "Open the paper" else "Open the mail") { does.show(e) }.takeIf { e.source == FolderEntry.MAIL },
             MsgAction("Edit") { does.fix(e) }.takeIf { does.open },
             MsgAction("Take it out", danger = true) { takeOut(e) }.takeIf { does.open && own })
-    }, heading = { s ->
-        listOfNotNull(MsgAction(if (does.paper(s.entry)) "Open the paper" else "Open the mail") { does.show(s.entry) }.takeIf { s.entry.source == FolderEntry.MAIL && !s.entry.said },
-            MsgAction("Edit", note = "Correct it or take it out") { does.fix(s.entry) }.takeIf { does.open })
     }, show = does.show, doubt = { e -> Doubt(state, e, does) })
     val hold = { r: NumberLine, g: NumberGroup -> onHold(r.kind(g), acts.rows(r)) }
     if (trip != null) {
@@ -1305,7 +1307,7 @@ private fun NumberRow(state: FolderState, e: FolderEntry, does: RowActs) {
 @Composable
 private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, before: Boolean = false) {
     val changed = state.changed(e); val old = if (before) state.before(e) else null
-    WithMenu(does.menu(e), "More for ${e.words}") { row ->
+    WithMenu(does.menu(e), "More for ${e.words.ifBlank { FolderWords.label(e) }}") { row ->
         Column(if (e.said || e.source == FolderEntry.LETTER && !does.open) row.line() else row.opens(opening(e, does.paper(e))) { does.show(e) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(FolderWords.came(e, does.paper(e)), style = T.small, color = C.text2)
             Text(e.words.ifBlank { FolderWords.label(e) }, style = T.bold, color = if (changed != null) C.text2 else C.text)
@@ -1367,7 +1369,7 @@ internal fun RentalAskRow(a: RentalEnd.Ask, mail: FolderMail?, onOpen: () -> Uni
 /** What is right in place of [e], or that it is not so at all. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onOut: () -> Unit, /** [mail] is under the lock though its folder is not. */ covered: Boolean = false, onSave: (FolderEntry) -> Unit) {
+internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onOut: () -> Unit, /** [mail] is under the lock though its folder is not. */ covered: Boolean = false, /** Shows the booking as it stands here for the calendar. */ onCalendar: ((FolderEntry) -> Unit)? = null, onSave: (FolderEntry) -> Unit) {
     val ctx = LocalContext.current; val shut = AppLockUi.hides(covered)
     val named = e.kind == "number" || e.kind == "person"; val plan = Leg.of(e); val dated = e.kind == "deadline" || e.kind == "appointment" || plan != null; val step = e.kind == "step"
     val isExpense = e.kind == "money" && (e.label == "paid" || FolderExpenses.parseInfo(e) != ExpenseInfo())
@@ -1380,6 +1382,15 @@ internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, on
     var address by rememberSaveable(e.id) { mutableStateOf(plan?.from?.address.orEmpty()) }
     var expDay by rememberSaveable(e.id) { mutableStateOf(initialInfo.day.ifEmpty { Instant.ofEpochMilli(e.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() }) }
     var paidWith by rememberSaveable(e.id) { mutableStateOf(initialInfo.paidWith) }
+    /** The entry as it stands on the page. */
+    fun changed(): FolderEntry {
+        val nextPlan = when {
+            plan != null -> PlanTime.of(plan.copy(name = words.trim().ifBlank { plan.name }, from = plan.from.copy(address = address.trim())), e.value, value.trim(), mail, ZoneId.systemDefault()).text
+            isExpense -> FolderExpenses.encodeInfo(initialInfo.copy(day = expDay, merchant = words.trim(), paidWith = paidWith.trim()))
+            else -> e.plan
+        }
+        return e.copy(plan = nextPlan, words = words.trim(), value = value.trim(), label = label, who = who, due = due)
+    }
     fun day(now: String, set: (LocalDate) -> Unit) = (FolderCheck.date(now) ?: LocalDate.now()).let { d -> DatePickerDialog(ctx, { _, y, m, x -> set(LocalDate.of(y, m + 1, x)) }, d.year, d.monthValue - 1, d.dayOfMonth).show() }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
@@ -1438,34 +1449,21 @@ internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, on
                 if (dated) {
                     val time = FolderCheck.time(value)
                     Stencil("Day"); ButtonPair {
-                        (FolderCheck.date(value)?.let(FolderState::on) ?: "Choose a day").let { OutlineButton(it, spoken = "Day, $it") { day(value) { d -> value = d.toString() + (time?.let { t -> "T$t" } ?: "") } } }
+                        (FolderCheck.date(value)?.let(FolderState::on) ?: "Choose a day").let { OutlineButton(if (plan == null) it else FolderCheck.date(value)?.let(TripFrame::short) ?: it, spoken = "Day, $it") { day(value) { d -> value = d.toString() + (time?.let { t -> "T$t" } ?: "") } } }
                         OutlineButton(time?.toString() ?: "Add time", spoken = "Time") {
                             val t0 = time ?: LocalTime.of(12, 0)
                             TimePickerDialog(ctx, { _, h, m -> value = value.take(10) + "T%02d:%02d".format(h, m) }, t0.hour, t0.minute, true).show()
                         }
                     }
                     if (plan != null && time != null) TextAction("No time", C.text2) { value = value.take(10) }
+                    if (onCalendar != null && plan != null && FolderCheck.date(value) != null) OutlineButton("Add to your calendar") { onCalendar(changed()) }
                 }
                 Spacer(Modifier.height(2.dp))
             }
             val whole = when { e.kind == "money" -> FolderCheck.amount(value) != null; named -> value.isNotBlank(); dated -> FolderCheck.date(value) != null && words.isNotBlank(); else -> words.isNotBlank() }
-            val nextPlan = when {
-                plan != null -> {
-                    val updatedLeg = plan.copy(
-                        name = words.trim().ifBlank { plan.name },
-                        from = plan.from.copy(address = address.trim()),
-                    )
-                    PlanTime.of(updatedLeg, e.value, value.trim(), mail, ZoneId.systemDefault()).text
-                }
-                isExpense -> FolderExpenses.encodeInfo(initialInfo.copy(day = expDay, merchant = words.trim(), paidWith = paidWith.trim()))
-                else -> e.plan
-            }
-            val buildSaved = {
-                e.copy(plan = nextPlan, words = words.trim(), value = value.trim(), label = label, who = who, due = due)
-            }
             if (bigText()) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = whole) { onSave(buildSaved()) }
+                    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = whole) { onSave(changed()) }
                     OutlineButton("Take it out", Modifier.fillMaxWidth(), onClick = onOut)
                     OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
                 }
@@ -1473,7 +1471,7 @@ internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, on
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ButtonPair {
                         OutlineButton("Take it out", Modifier.heightIn(min = 52.dp), onClick = onOut)
-                        PrimaryButton("Save", enabled = whole) { onSave(buildSaved()) }
+                        PrimaryButton("Save", enabled = whole) { onSave(changed()) }
                     }
                     TextAction("Cancel", C.text2, onClose)
                 }

@@ -32,4 +32,17 @@ import Testing
             }
         }
     }
+
+    /// The times of the paper stand there to pick from, so nobody is asked to write one beside them.
+    @Test func noTimeIsAskedForBesideTheTimesOfThePaper() throws {
+        let doc = try vectors("booking-compare"), zone = try #require(TimeZone(identifier: s(doc, "zone"))), c = try #require(doc["cases"]?.items?.first { s($0, "id") == "another-time" })
+        let o = try #require(c["mails"]?.items?.first)
+        var m = FolderMail(); m.id = 1; m.box = 1; m.uid = 1; m.sender = "post@nordbahn.example"; m.name = s(o, "name"); m.subject = s(o, "subject")
+        m.at = try #require(ISO8601DateFormatter().date(from: s(o, "at"))); m.text = s(o, "text"); m.place = .inside
+        for asked in [false, true] {
+            var e = vectorEntry(try #require(c["entry"])); e.value = String(e.value.prefix(10)); e.at = m.at; e.doubt = asked ? nil : .compare
+            let state = FolderState([m], [e], zone: zone), stop = try #require(FolderTrip.of(state, zone, least: 1)?.stops.first)
+            #expect((BookingCompare.of(stop.entry, state) != nil) == !asked); #expect(MissingTime.of(stop) != nil); #expect((MissingTime.of(stop, state) != nil) == asked)
+        }
+    }
 }

@@ -219,3 +219,4 @@ Entries from December 2026.
 - [A run that is stopped goes on where it was](27-a-stopped-run-goes-on.md)
 - [Folders do not ask about a mail that plainly does not fit](27-a-mail-that-does-not-fit.md)
 - [A boarding pass is enough for the card of a flight](27-a-boarding-pass-is-enough.md)
+- [A missing time can be added, and Edit is a word](27-a-missing-time-and-the-word-edit.md)

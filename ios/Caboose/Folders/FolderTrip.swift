@@ -30,6 +30,11 @@ nonisolated struct Stop: Sendable {
         guard let boards, boards >= Self.late else { return "" }
         return "The flight is on \(TripFrame.short(day))" + (boards >= Self.eve ? ", so boarding is the evening before." : ". When it leaves after midnight, boarding is the evening before.") + " Check the day on your pass."
     }
+    /// This with what stands on the page of **Edit** and is not saved yet.
+    func with(_ e: FolderEntry) -> Stop {
+        guard let n = Leg.of(e), FolderCheck.date(e.value) != nil else { return self }
+        return Stop(entry: e, leg: leg.with(n, sameStart: Bookings.sameStart(e.value, start)), start: e.value)
+    }
     private static let late = 22 * 60 + 30, eve = 23 * 60 + 30
     var endDay: Day? { FolderCheck.date(leg.end) }
     var endTime: Int? { FolderCheck.time(leg.end).map { $0.hour * 60 + $0.minute } ?? FolderTrip.clock(leg.end) }
@@ -290,7 +295,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         let board = s.leg.moves ? " Check the board." : ""
         if s.entry.added { return "You added this." + board }
         if s.entry.said { return "You said this in a chat on \(state.day(s.entry.at).short)." + board }
-        if s.entry.mine { return "You wrote this." + board }
+        if s.entry.mine, !MissingTime.wrote(s.entry) { return "You wrote this." + board }
         guard let m = state.mail(s.entry) else { return "" }
         if m.isPaper {
             let title = FolderPapers.title(m).map { "From the paper \"\($0)\"" } ?? "From a paper you added on \(TripFrame.monthDay(state.day(m.at)))"
@@ -372,7 +377,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             guard let last = steps.last, FolderCheck.date(last.0) != nil, last.1.from.known || last.1.to.known || !last.1.name.isEmpty else { return nil }
             let (start, leg) = last
             let chainBefore = steps.last { $0.0 != start && ($0.0.count > 10 || $0.0.prefix(10) != start.prefix(10)) }?.0 ?? ""
-            let before = !chainBefore.isEmpty ? chainBefore : (e.mine && !(e.was ?? "").isEmpty && e.was != start && FolderCheck.date(e.was!) != nil ? (e.was ?? "") : "")
+            let before = !chainBefore.isEmpty ? chainBefore : (e.mine && !MissingTime.wrote(e) && !(e.was ?? "").isEmpty && e.was != start && FolderCheck.date(e.was!) != nil ? (e.was ?? "") : "")
             let endBefore = steps.last { !$0.1.end.isEmpty && $0.1.end != leg.end }?.1.end ?? ""
             return Stop(entry: e, leg: leg, start: start, before: before, endBefore: endBefore, firstStart: steps[0].0, firstEnd: steps.first { !$0.1.end.isEmpty }?.1.end ?? "")
         }

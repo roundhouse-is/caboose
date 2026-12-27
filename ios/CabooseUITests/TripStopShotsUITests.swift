@@ -1,6 +1,6 @@
 import XCTest
 
-/// A day of a trip that the person plans: adding a place, its row among the bookings, its menu, its time and Undo. Light and dark, normal and
+/// A day of a trip that the person plans: adding a place, its row among the bookings, its page, its time and Undo. Light and dark, normal and
 /// largest text. All data is invented.
 final class TripStopShotsUITests: ScreenTest {
     private func shot(_ name: String) {
@@ -36,6 +36,13 @@ final class TripStopShotsUITests: ScreenTest {
         XCTAssert(b.waitForExistence(timeout: patience), "no button \(text)")
         b.tap()
     }
+    /// A button under the form, which can be below the edge of the screen.
+    private func below(_ text: String) {
+        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
+        XCTAssert(b.waitForExistence(timeout: patience), "no button \(text)")
+        for _ in 0..<4 where !b.isHittable { app.swipeUp() }
+        b.tap()
+    }
     private func type(_ field: String, _ text: String) {
         let f = app.descendants(matching: .any).matching(NSPredicate(format: "(elementType == %d OR elementType == %d) AND label == %@", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue, field)).firstMatch
         XCTAssert(f.waitForExistence(timeout: patience), "no field \(field)")
@@ -54,20 +61,21 @@ final class TripStopShotsUITests: ScreenTest {
         XCTAssert(element("Planned for").waitForExistence(timeout: patience), "no word that it is planned"); shot("4-day")
         show(exactly("Directions to \(long)")); shot("5-stops")
         show(exactly("Open the day in Maps, Tuesday 13 April")); shot("6-end")
-        let mill = exactly("More for Old mill"); show(mill); mill.tap()
-        XCTAssert(exactly("Take it out").waitForExistence(timeout: patience)); shot("7-menu"); press("Earlier")
+        let mill = exactly("Edit Old mill"); show(mill); mill.tap()
+        XCTAssert(exactly("Take it out").waitForExistence(timeout: patience)); shot("7-page"); below("Earlier: ")
         XCTAssert(exactly("Undo").waitForExistence(timeout: patience)); shot("8-undo"); press("Undo")
-        let museum = exactly("More for Glass Museum"); show(museum); museum.tap(); press("Later")
+        let museum = exactly("Edit Glass Museum"); show(museum); museum.tap(); below("Later: ")
         XCTAssert(element("about 17:00").waitForExistence(timeout: patience), "it is not half an hour later")
-        show(museum); museum.tap(); press("Change")
+        show(museum); museum.tap()
         XCTAssert(element("Change the place").waitForExistence(timeout: patience)); shot("9-change")
         let time = app.switches["Set a time"].firstMatch
         if !exactly("Save").isHittable { app.swipeUp() }
         shot("13-change-end")
-        XCTAssert(time.waitForExistence(timeout: patience)); time.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); press("Save")
+        XCTAssert(time.waitForExistence(timeout: patience)); if !time.isHittable { app.swipeDown() }
+        time.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); below("Save")
         XCTAssert(element("Saved").waitForExistence(timeout: patience), "the time did not go"); XCTAssertFalse(element("about 17:00").exists)
         // Rain on Tuesday: the museum goes to another day, and back.
-        show(museum); museum.tap(); press("Change")
+        show(museum); museum.tap()
         XCTAssert(element("Change the place").waitForExistence(timeout: patience))
         let day = exactly("Day, Tuesday 13 April")
         XCTAssert(day.waitForExistence(timeout: patience)); if !day.isHittable { app.swipeUp() }
@@ -79,7 +87,7 @@ final class TripStopShotsUITests: ScreenTest {
         press("Save")
         XCTAssert(element("Moved to Wednesday 14 April").waitForExistence(timeout: patience), "it did not move"); shot("14-moved"); press("Undo")
         XCTAssert(element("Moved to Wednesday 14 April").waitForNonExistence(timeout: patience))
-        show(museum); museum.tap(); press("Take it out")
+        show(museum); museum.tap(); below("Take it out")
         XCTAssert(element("Taken out").waitForExistence(timeout: patience)); XCTAssert(museum.waitForNonExistence(timeout: patience), "it is still there")
     }
     func testPlannedDayNormal() { walk(large: false) }

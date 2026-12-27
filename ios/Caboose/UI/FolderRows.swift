@@ -74,7 +74,7 @@ struct FolderTimeRow: View {
     let state: FolderState, entry: FolderEntry, acts: FolderActs
     var before = false
     var body: some View {
-        FolderLine(menu: acts.open || !entry.said ? "More for \(entry.words)" : nil, more: { acts.more(.entry(entry)) }) {
+        FolderLine(menu: acts.open || !entry.said ? "More for \(entry.words.isBlank ? FolderWords.label(entry) : entry.words)" : nil, more: { acts.more(.entry(entry)) }) {
             VStack(alignment: .leading, spacing: 0) {
                 // What the person said has nothing to open.
                 if entry.said { words.accessibilityElement(children: .combine) } else {

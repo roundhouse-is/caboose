@@ -33,6 +33,8 @@ import app.caboose.folders.FolderState
 import app.caboose.folders.FolderTold
 import app.caboose.folders.FolderWatch
 import app.caboose.folders.HealthOrders
+import app.caboose.folders.Leg
+import app.caboose.folders.MissingTime
 import app.caboose.folders.PackDesk
 import app.caboose.folders.Nudge
 import app.caboose.folders.People
@@ -356,7 +358,8 @@ object ActionsStore {
 
             for (e in state.asks) {
                 val mine = state.against(e, told.movedSame)
-                val title = if (mine != null) {
+                val title = if (mine != null && e.kind == Leg.KIND) MissingTime.differs(e, mine)
+                else if (mine != null) {
                     "Theirs says ${e.value.ifBlank { e.words }}, you wrote ${mine.value.ifBlank { mine.words }}"
                 } else {
                     "A mail says ${e.words} again"

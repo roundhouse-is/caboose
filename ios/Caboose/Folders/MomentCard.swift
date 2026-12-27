@@ -79,6 +79,8 @@ nonisolated enum MomentCard {
         var leaves: Date?
         /// The other time of a flight: "Leaves 11:30" beside boarding, "Boarding 11:00" beside the departure.
         var both = ""
+        /// What is asked while the time is missing.
+        var ask: MissingTime.Ask?
         /// What the person has to check about the day.
         var check = ""
         /// What the map looks for of a journey: the airport or the station that it leaves from.
@@ -282,7 +284,7 @@ nonisolated enum MomentCard {
         // Opening hours that were looked up belong to the address that was looked up.
         func hours(_ m: TripMoment) -> String { let s = spot(m); return at?.site == "" && !s.site.isEmpty && s.hours == trip.state.place(m.stop.entry)?.hours ? "" : s.hours }
         let (bring, deposit) = BookingTerms.termsFor(stops, trip, terms.agreements)
-        let zone = Zones.shown(g.first.role == "arrival" || g.first.ends ? leg.last.zone : leg.from.zone), way = leg.moves ? leg.title(stop.entry.words) : ""
+        let zone = g.first.role == "arrival" || g.first.ends ? Zones.shown(leg.last.zone) : MissingTime.zone(stop), way = leg.moves ? leg.title(stop.entry.words) : ""
         var sources: [Int] = []
         for id in stops.flatMap({ [$0.entry.id] + trip.state.parts($0.entry).sorted() }) where !sources.contains(id) { sources.append(id) }
         var papers: [Int] = []
@@ -302,6 +304,7 @@ nonisolated enum MomentCard {
             gateCloses: g.first.role == "departure" ? FolderTrip.clock(pick(near) { $0.stop.leg.closes }).map(FolderTrip.shown) ?? "" : "", closed: g.moments.contains(where: trip.closed), arrives: leg.moves ? arrival(trip, stops) : nil)
         if !leg.moves { card.places = Self.places(g.moments) }
         card.boarding = g.boarding
+        if !g.first.ends, g.first.role == "departure" || g.first.role == "start", g.times.isEmpty || g.boarding { card.ask = MissingTime.of(stop, trip.state) }
         if leg.moves { card.goes = pick(near) { $0.stop.leg.to.known ? TripFrame.town($0.stop.leg.to) : "" } }
         if leg.moves { card.stop = near.map { TripFrame.stop(leg.type, spot($0)) }.reduce("") { $1.count > $0.count ? $1 : $0 } }
         if leg.moves, !leg.cancelled {

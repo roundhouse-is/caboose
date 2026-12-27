@@ -601,6 +601,8 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
                 if (free && e.kind == Leg.KIND) {
                     // What the person said about this very booking, unless they took the word of a later mail since.
                     val d = l.lastOrNull { it.fix.isNotEmpty() && it.id != e.id && !together(it, e) && Leg.rank(it, e) > 0 }?.takeIf { d -> l.none { it.confirmed && it.at > d.at && Leg.rank(it, d) > 0 } }
+                        // Who only filled in a missing time said nothing about whether it takes place, so a cancellation needs no answer.
+                        ?.takeUnless { d -> MissingTime.wrote(d) && (marked.filter { it.sure } + e).any { it.at > d.at && Leg.of(it)?.cancelled == true && Leg.rank(it, d) > 0 } }
                     if (d != null) {
                         val agrees = d.mine && Bookings.sameStart(d.value, e.value) && Leg.of(d)?.cancelled == Leg.of(e)?.cancelled
                         if (later(e, d)) { if (agrees) follows[e.id] = d.id else asks = true } else if (d.gone && d.at > e.at) follows[e.id] = d.id

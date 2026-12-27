@@ -83,26 +83,28 @@ internal fun TripDayPart(d: TripStops.DayPlan, now: Instant, acts: TripActs, pla
 private fun PlannedRow(d: TripStops.DayPlan, s: PlannedStop, past: Boolean, acts: TripActs, planned: DayStops) {
     val ctx = LocalContext.current; val id = s.entry.id; var changing by rememberSaveable(id) { mutableStateOf(false) }
     val ink = if (past) C.text2 else C.text
-    val menu = buildList {
-        val plan = acts.plan ?: return@buildList
-        for (later in listOf(false, true)) d.step(id, later).takeIf { it.isNotEmpty() }?.let { to ->
-            add(MsgAction(if (later) "Later" else "Earlier", note = to) { plan("${s.name}: ${to.replaceFirstChar(Char::lowercase)}", d.moved(id, later)) })
-        }
-        if (acts.change != null) add(MsgAction("Change", note = "Name, address, day or time") { changing = true })
-        acts.takeOut?.let { out -> add(MsgAction("Take it out", danger = true) { out(s.entry) }) }
-    }
-    WithMenu(menu, "More for ${s.name}") { row ->
-        Column(row) {
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = if (past) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val edits = acts.open && acts.change != null
+    Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = if (past && !edits) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (s.about != null) Text("about ${s.mark.about}", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = ink)
                 Text(s.name, style = T.bold, color = ink)
                 if (s.address.isNotEmpty()) Text(s.address, style = T.body, color = ink)
                 if (!past) StopSource(s, d.day)
             }
-            if (!past) Box(Modifier.padding(start = 6.dp)) { TextAction("Directions", C.accentText, "Directions to ${s.name}") { directions(ctx, TripStops.where(s, planned.town(d.day)), null) } }
-        }
+            if (!past || edits) FlowRow(Modifier.padding(start = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!past) TextAction("Directions", C.accentText, "Directions to ${s.name}") { directions(ctx, TripStops.where(s, planned.town(d.day)), null) }
+                if (edits) TextAction("Edit", C.text, "Edit ${s.name}") { changing = true }
+            }
     }
-    if (changing) StopSheet(s, planned.span(s.day), { changing = false }) { name, address, day, about ->
+    // Its place among the others and Take it out, each done at once and with Undo.
+    val more = if (!changing) emptyList() else buildList {
+        val plan = acts.plan
+        if (plan != null) for (later in listOf(false, true)) d.step(id, later).takeIf { it.isNotEmpty() }?.let { to ->
+            val low = to.replaceFirstChar(Char::lowercase); add("${if (later) "Later" else "Earlier"}: $low" to { plan("${s.name}: $low", d.moved(id, later)) })
+        }
+        acts.takeOut?.let { out -> add("Take it out" to { out(s.entry) }) }
+    }
+    if (changing) StopSheet(s, planned.span(s.day), more, { changing = false }) { name, address, day, about ->
         changing = false
         val new = TripStops.changed(s, name, address, day, about, d.items.first { it.stop?.entry?.id == id }.at)
         TripStops.said(s, new).takeIf { it.isNotEmpty() }?.let { acts.change?.invoke(it, new) }
@@ -111,11 +113,12 @@ private fun PlannedRow(d: TripStops.DayPlan, s: PlannedStop, past: Boolean, acts
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StopSheet(s: PlannedStop, days: ClosedRange<LocalDate>, onClose: () -> Unit, onSave: (String, String, LocalDate, String) -> Unit) {
+private fun StopSheet(s: PlannedStop, days: ClosedRange<LocalDate>, more: List<Pair<String, () -> Unit>>, onClose: () -> Unit, onSave: (String, String, LocalDate, String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Display("Change the place", 28)
             StopForm(s, s.day, days, onSave = onSave)
+            more.forEach { (word, run) -> OutlineButton(word, Modifier.fillMaxWidth()) { onClose(); run() } }
             OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
         }
     }

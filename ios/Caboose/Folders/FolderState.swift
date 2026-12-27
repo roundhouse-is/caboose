@@ -708,7 +708,7 @@ nonisolated struct FolderState: Sendable {
                 if e.kind == .term || e.kind == .closed { marked.append(e); continue }
                 // What only says that somebody is away is no step: it asks nothing and takes nothing. It stays marked as it is.
                 if FolderState.quiet(e, mails, all) { var q = e; q.replaced = nil; if q.doubt != .compare { q.doubt = nil }; marked.append(q); continue }
-                let asks = e.fix == nil && !e.confirmed && (e.kind == .plan ? booked(e) : speaksAgainst(e, marked))
+                let asks = e.fix == nil && !e.confirmed && (e.kind == .plan ? booked(e, marked) : speaksAgainst(e, marked))
                 var e = e
                 e.replaced = nil
                 if e.doubt != .compare && e.doubt != .awaits { e.doubt = doubts.asked(e, marked) ? .new : asks ? .asks : nil }
@@ -729,9 +729,11 @@ nonisolated struct FolderState: Sendable {
         }
         /// For a booking: notes in `follows` when it says what the person wrote about this very booking, unless they took the word of a later
         /// mail since. True when it says otherwise and they have to decide.
-        private mutating func booked(_ e: FolderEntry) -> Bool {
+        private mutating func booked(_ e: FolderEntry, _ marked: [FolderEntry]) -> Bool {
             guard let d = all.last(where: { $0.fix != nil && $0.id != e.id && !Self.together($0, e) && Leg.rank($0, e) > 0 }),
                   !all.contains(where: { $0.confirmed && $0.at > d.at && Leg.rank($0, d) > 0 }) else { return false }
+            // Who only filled in a missing time said nothing about whether it takes place, so a cancellation needs no answer.
+            if MissingTime.wrote(d), (marked.filter(\.sure) + [e]).contains(where: { $0.at > d.at && Leg.of($0)?.cancelled == true && Leg.rank($0, d) > 0 }) { return false }
             if later(e, d) {
                 guard d.mine, Bookings.sameStart(d.value, e.value), Leg.of(d)?.cancelled == Leg.of(e)?.cancelled else { return true }
                 follows[e.id] = d.id

@@ -22,6 +22,8 @@ struct YourTurnSection: View {
     @State private var reply: ReplyTarget?
     @State private var cancelSub: ReplyTarget?
     @State private var all = false
+    @State private var timing: TimeOf?
+    private struct TimeOf: Identifiable { let folder: Folder, of: MissingTimeOf; var id: Int { of.id } }
     private struct ReplyTarget: Identifiable { let id = UUID(), folder: UUID, entry: Int }
 
     var body: some View {
@@ -132,12 +134,21 @@ struct YourTurnSection: View {
                 ParcelCard(parcel: p, moment: app.parcels.now, region: app.parcels.region, onOpen: { open(row) }, onCode: { app.parcels.open = .init(id: id, code: true) }, onPicked: { sayParcel(row, Parcel.picked) }).padding(.vertical, 4).plainRow().listRowSeparator(.hidden)
             } else if let row = i.row { rowView(row, grouped: grouped).plainRow() } else if let o = i.one {
                 if o.card.cancelled || i.id == list.hero, !o.hidden, let f = o.folder.flatMap({ app.store.folder($0) }) {
-                    NextMomentCardView(folder: f, card: o.card, state: FolderState([], []), onClose: closing(o), next: true, ask: { ask(f, $0) },
+                    NextMomentCardView(folder: f, card: o.card, state: FolderState([], []), onClose: closing(o), next: true, ask: { ask(f, $0) }, time: o.folder == nil ? nil : { t in timing = TimeOf(folder: f, of: t) },
                                        brief: .init(now: now, today: Day(now, .current), leave: o.plan.map { Leave.leave($0, .current) } ?? "", onOpen: { openBooking(o) }, onTicket: { t in if let id = o.folder { _ = router.open(folder: id, at: FolderSpot.ticket + t) } }))
+                        // On the card and not on the section, whose rows would each open it.
+                        .sheetUnderLock(item: $timing) { t in TimeSheet(ask: t.of.ask) { write(t, $0) } }
                         .padding(.vertical, 4).plainRow().listRowSeparator(.hidden)
                 } else { BookingLine(one: o, dated: dated, eve: !grouped && o.card.day == Day(now, .current).plus(days: 1), onClose: closing(o)) { openBooking(o) }.plainRow() }
                 ForEach(Array(i.then.enumerated()), id: \.offset) { _, t in BookingLine(one: t, dated: dated, eve: !grouped && t.card.day == Day(now, .current).plus(days: 1), onClose: nil) { openBooking(t) }.plainRow() }
             }
+        }
+    }
+    private func write(_ t: TimeOf, _ minutes: Int) {
+        Task {
+            let old = await app.folders.act(t.folder) { await $0.writeTime(t.folder, t.of.id, minutes) }
+            guard !old.isEmpty else { return }
+            onUndo(MissingTime.saved(t.of.type, minutes)) { Task { await app.folders.act(t.folder) { await $0.undo(t.folder, entries: old) } } }
         }
     }
     private func openBooking(_ o: Ahead.One) { if let id = o.folder { _ = router.open(folder: id, at: "booking:\(o.card.entryId)") } }

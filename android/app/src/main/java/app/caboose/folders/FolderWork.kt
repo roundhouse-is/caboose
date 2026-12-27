@@ -14,6 +14,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 /** A model without tools. [room] is how many characters of mail one request may hold. */
@@ -1426,6 +1427,12 @@ class FolderWork(
     /** The person says what is right, as [e] with other words, value, day or turn. No later reading changes it. Gives the entry as it was. */
     suspend fun correct(id: Long, e: FolderEntry): List<FolderEntry> = fix(id, e.id) { old ->
         e.copy(folderId = old.folderId, kind = old.kind, quote = old.quote, source = old.source, sourceId = old.sourceId, at = old.at, doubt = old.doubt, confirmed = false, fix = FolderEntry.MINE, fixedAt = clock(), was = old.was.ifEmpty { old.value.ifEmpty { old.words } })
+    }
+
+    /** The person writes the time that the booking [entry] left open. All else that is known of it stays. Gives the entry as it was. */
+    suspend fun writeTime(id: Long, entry: Long, time: LocalTime): List<FolderEntry> {
+        val e = dao.entriesOnce(id).firstOrNull { it.id == entry && it.kind == Leg.KIND && FolderCheck.date(it.value) != null && FolderCheck.time(it.value) == null } ?: return emptyList()
+        return correct(id, e.copy(value = "${e.value.take(10)}T$time"))
     }
 
     /** The person picks [c] for the booking [entry], see [BookingCompare.card]. Gives the entries as they were. */

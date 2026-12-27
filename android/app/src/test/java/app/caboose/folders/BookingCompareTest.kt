@@ -35,6 +35,16 @@ class BookingCompareTest {
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
+    /** The times of the paper stand there to pick from, so nobody is asked to write one beside them. */
+    @Test fun noTimeIsAskedForBesideTheTimesOfThePaper() {
+        val given = state(doc.l("cases").first { it.s("id") == "another-time" })
+        for ((doubt, asked) in listOf(FolderEntry.COMPARE to false, "" to true)) {
+            val s = FolderState(given.mails, given.given.map { it.copy(value = it.value.take(10), doubt = doubt) }, zone); val stop = FolderTrip.of(s, zone, 1)!!.stops.single()
+            assertEquals(doubt, !asked, BookingCompare.of(stop.entry, s) != null)
+            assertTrue(MissingTime.of(stop) != null); assertEquals(doubt, asked, MissingTime.of(stop, s) != null)
+        }
+    }
+
     @Test fun aTapKeepsOneAndUndoAsksAgain() = runBlocking {
         val c = doc.l("cases").first { it.s("id") == "one-time-in-english" }; val given = state(c); val at = Instant.parse("2027-02-05T09:00:00Z").toEpochMilli()
         val dao = FakeFolders(); val fid = dao.insert(Folder(name = "Kornmark", state = Folder.KEPT, kind = Folder.TRIP, createdAt = at, checkedAt = at, said = Folder.NONE))

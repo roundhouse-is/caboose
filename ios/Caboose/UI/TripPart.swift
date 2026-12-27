@@ -3,7 +3,7 @@ import SwiftUI
 /// What the parts of a trip can do. Nothing is changed in a closed folder, and the calendar is offered only while its tool is not off.
 struct TripActs {
     let open: Bool, calendar: Bool
-    let read: (FolderEntry) -> Void, more: (Stop) -> Void, add: ([Stop]) -> Void, close: () -> Void
+    let read: (FolderEntry) -> Void, add: ([Stop]) -> Void, close: () -> Void
     /// Opens a ticket or pass.
     var paper: (FolderMail) -> Void = { _ in }
     var fix: ((FolderEntry) -> Void)? = nil
@@ -11,7 +11,9 @@ struct TripActs {
     var openChat: ((UUID) -> Void)? = nil
     /// Opens what the card says about the return of the car or the check-out that the entry books.
     var returns: (FolderEntry) -> Void = { _ in }
-    /// Opens the menu of a planned stop. Nil where nothing can be changed.
+    /// Asks for the missing time of a booking. Nil where nothing can be changed.
+    var time: ((MissingTimeOf) -> Void)? = nil
+    /// Opens the page of a planned stop. Nil where nothing can be changed.
     var planned: ((TripStops.DayPlan, PlannedStop) -> Void)? = nil
     /// The plan of a day. Nil where nothing can be changed.
     var day: DayActs? = nil
@@ -24,6 +26,8 @@ struct TripActs {
 struct CompareActs {
     var keep: ((FolderEntry, BookingCompare.Choice) -> Void)? = nil
     var fix: ((FolderEntry) -> Void)? = nil
+    /// The row has **Edit** itself.
+    var edits = false
 }
 
 /// What of the doubtful bookings `ids` does not agree with their papers. With `acts` in full and with the buttons that they have, else in one line.
@@ -66,13 +70,13 @@ private struct CompareChoices: View {
     /// "Keep 08:05" and "Use 08:20" fit beside one another, longer words do not.
     private var short: Bool { !type.isAccessibilitySize && note.choices.count == 2 && note.choices.allSatisfy { $0.label.count <= 12 } }
     var body: some View {
-        if let keep = acts.keep {
+        if let keep = acts.keep, !acts.edits || !note.choices.isEmpty {
             Group { if short { Pair { buttons(keep) } } else { Wrap(gap: 8) { buttons(keep) } } }.padding(.vertical, 4)
         }
     }
     @ViewBuilder private func buttons(_ keep: @escaping (FolderEntry, BookingCompare.Choice) -> Void) -> some View {
         ForEach(Array(note.choices.enumerated()), id: \.offset) { _, c in Button(c.label) { keep(entry, c) }.buttonStyle(OutlineButton()) }
-        if let fix = acts.fix, !note.choices.contains(where: { $0.entry != nil }) { Button("Edit") { fix(entry) }.buttonStyle(OutlineButton()).accessibilityLabel("Edit this booking") }
+        if let fix = acts.fix, !acts.edits, !note.choices.contains(where: { $0.entry != nil }) { Button("Edit") { fix(entry) }.buttonStyle(OutlineButton()).accessibilityLabel("Edit this booking") }
     }
 }
 
@@ -111,6 +115,8 @@ struct NextMomentCardView: View {
     var way: Bool? = nil
     /// Opens a new chat with these words in it, not sent.
     var ask: ((String) -> Void)? = nil
+    /// Asks for the missing time. Nil where nothing can be changed.
+    var time: ((MissingTimeOf) -> Void)? = nil
     /// On Chats and the Timetable: only what is needed now, and the rest is one tap away.
     var brief: Brief? = nil
     /// `leave`: "Leave by 10:55", where it is known.
@@ -153,6 +159,7 @@ struct NextMomentCardView: View {
             if eve { Stencil("Tomorrow", Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1) } else if brief == nil || lost || card.day != brief?.today { Stencil((lost ? "Cancelled: " : next ? "Next: " : "") + dayLabel, Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
             if let brief, !lost, !eve, card.timed { Stencil(DayList.until(card.at, brief.now), Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
             if !time.isEmpty { Text(time).font(.largeTitle).fontWeight(.heavy).strikethrough(lost).foregroundStyle(lost ? Ink.soft : Ink.text).fixedSize(horizontal: false, vertical: true) }
+            missing
             if !card.before.isEmpty { Text("Was \(card.before)").voice(.body, Ink.soft).strikethrough().fixedSize(horizontal: false, vertical: true).accessibilityLabel("Before it was \(card.before)") }
             // The clock of the place is large. That of the iPhone stands beside it only where the two differ.
             let clocks = [brief == nil || !elsewhere.isEmpty ? card.zone : "", elsewhere]
@@ -228,13 +235,18 @@ struct NextMomentCardView: View {
         .task(id: card) { if brief != nil { ticket = lost ? nil : await TicketKept.ticket(card, folder, app) } }
     }
 
+    @ViewBuilder private var missing: some View {
+        if let ask = card.ask, !ask.says.isEmpty, let time { NoTime(ask: ask, large: true) { time(.init(id: card.entryId, type: card.legType, ask: ask)) } }
+    }
+    /// While boarding stands in the place of the time, the departure is only offered, and not on the short card.
+    private var offer: MissingTime.Ask? { brief == nil && time != nil && card.ask?.says.isEmpty == true ? card.ask : nil }
     @ViewBuilder private var buttons: some View {
         let lost = card.cancelled
         let hasWay = !card.directions.isEmpty && !lost
         let hasCall = !card.phone.isEmpty, pass = lost ? nil : ticket
         let primarySource = lost || !hasWay && !hasCall && tickets == nil
         let phone = URL(string: "tel:" + card.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") })
-        if hasWay || hasCall || !source.isEmpty || !card.map.isEmpty || !papers.isEmpty || onClose != nil || brief != nil {
+        if hasWay || hasCall || !source.isEmpty || !card.map.isEmpty || !papers.isEmpty || onClose != nil || brief != nil || offer != nil {
             Wrap(gap: 8) {
                 let lead: ((URL) -> Void) = { u in Task { await app.leave.follow(folder, card); open(MapLink.app(u)) } }
                 let way = hasWay ? MapLink.directions(card.directions, leaving.plan?.by.maps ?? "drive") : nil
@@ -252,6 +264,7 @@ struct NextMomentCardView: View {
                 }
                 if brief == nil, hasCall, hasWay || lost || tickets != nil, let phone { Button("Call") { open(phone) }.buttonStyle(OutlineButton()).accessibilityLabel("Call \(card.phone)") }
                 if brief == nil, !card.map.isEmpty, !lost, let u = MapLink.search(card.map) { Button("Map") { open(MapLink.app(u)) }.buttonStyle(OutlineButton()).accessibilityLabel("Map of \(card.map)") }
+                if let offer { Button(MissingTime.add) { time?(.init(id: card.entryId, type: card.legType, ask: offer)) }.buttonStyle(OutlineButton()).accessibilityLabel(offer.spoken) }
                 ForEach(papers) { p in
                     let short = PaperWords.button(p)
                     Button(PaperWords.open(p, among: papers)) { onPaper(p) }.buttonStyle(OutlineButton()).accessibilityLabel("Open \(short) \(p.subject)")
@@ -401,7 +414,7 @@ struct TripDayPart: View {
                     if plan.planned { Text(x.stop == nil ? "Booked" : "Planned").voice(.small, Ink.soft).padding(.top, 10) }
                     if let s = x.stop { PlannedRow(plan: plan, stop: s, past: plan.past(x, now, .current), town: town, acts: acts) }
                     if let trip, let r = x.row {
-                        TripStopRow(trip: trip, row: r, acts: acts, showFrom: showFrom[i] ?? true)
+                        TripStopRow(trip: trip, row: r, acts: acts, today: Day(now, .current), showFrom: showFrom[i] ?? true)
                             .id(r.ends ? AnyHashable("end-\(r.stop.entry.id)-\(day.iso)") : AnyHashable(FolderSpot.Part.entry(r.stop.entry.id)))
                     }
                 }
@@ -429,24 +442,27 @@ private struct TripRoutes: View {
     }
 }
 
-/// A place that the person plans to go to. A tap on its menu moves it, times it or takes it out.
+/// A place that the person plans to go to. **Edit** moves it, times it or takes it out.
 private struct PlannedRow: View {
     let plan: TripStops.DayPlan, stop: PlannedStop, past: Bool, town: String, acts: TripActs
     @Environment(\.openURL) private var open
     var body: some View {
         let ink = past ? Ink.soft : Ink.text
         VStack(alignment: .leading, spacing: 0) {
-            FolderLine(menu: acts.planned == nil ? nil : "More for \(stop.name)", more: { acts.planned?(plan, stop) }) {
-                VStack(alignment: .leading, spacing: 3) {
-                    if stop.about != nil { Text("about \(stop.mark.about)").voice(.lead, ink).fontWeight(.bold) }
-                    Text(stop.name).voice(.strong, ink)
-                    if !stop.address.isEmpty { Text(stop.address).voice(.body, ink) }
-                }
-                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).accessibilityElement(children: .combine)
+            VStack(alignment: .leading, spacing: 3) {
+                if stop.about != nil { Text("about \(stop.mark.about)").voice(.lead, ink).fontWeight(.bold) }
+                Text(stop.name).voice(.strong, ink)
+                if !stop.address.isEmpty { Text(stop.address).voice(.body, ink) }
             }
+            .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).padding(.trailing, 14).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).accessibilityElement(children: .combine)
             if !past { StopSource(stop: stop, day: plan.day).padding(.trailing, 14) }
-            if !past, let u = MapLink.directions(TripStops.search(stop, town), "") {
-                Button("Directions") { open(MapLink.app(u)) }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Directions to \(stop.name)")
+            let way = past ? nil : MapLink.directions(TripStops.search(stop, town), "")
+            if way != nil || acts.planned != nil {
+                Wrap(gap: 12) {
+                    if let way { Button("Directions") { open(MapLink.app(way)) }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Directions to \(stop.name)") }
+                    if let edit = acts.planned { Button("Edit") { edit(plan, stop) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Edit \(stop.name)") }
+                }
+                .padding(.trailing, 14)
             }
         }
     }
@@ -518,10 +534,16 @@ struct StopForm: View {
 
 /// What the person changes on a planned stop.
 struct StopSheet: View {
-    let stop: PlannedStop, days: ClosedRange<Day>, save: (String, String, Day, String) -> Void
+    let stop: PlannedStop, days: ClosedRange<Day>
+    /// Its place among the others and **Take it out**, each done at once and with Undo.
+    var more: [Choice] = []
+    let save: (String, String, Day, String) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        SheetPage(title: "Change the place") { StopForm(stop: stop, day: stop.day, days: days) { dismiss(); save($0, $1, $2, $3) } }
+        SheetPage(title: "Change the place") {
+            StopForm(stop: stop, day: stop.day, days: days) { dismiss(); save($0, $1, $2, $3) }
+            ForEach(more) { c in Button(c.label) { dismiss(); c.act() }.buttonStyle(OutlineButton()) }
+        }
     }
 }
 
@@ -554,8 +576,10 @@ struct TripGapsPanel: View {
 }
 
 private struct TripStopRow: View {
-    let trip: FolderTrip, row: TripRow, acts: TripActs
+    let trip: FolderTrip, row: TripRow, acts: TripActs, today: Day
     var showFrom = true
+    /// Nobody writes the time of what is over.
+    private var ask: MissingTime.Ask? { row.ends || acts.time == nil || s.day < today ? nil : MissingTime.of(s, trip.state) }
     private var s: Stop { row.stop }
     private var l: Leg { s.leg }
     var body: some View { if row.ends, l.type == Leg.car || l.type == Leg.stay, !l.cancelled { back } else { booking } }
@@ -575,34 +599,37 @@ private struct TripStopRow: View {
         .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens the time, the place and the telephone")
     }
     @ViewBuilder private var booking: some View {
-        let title = l.title(s.entry.words)
         let manual = s.entry.said || s.entry.added
         VStack(alignment: .leading, spacing: 0) {
-            FolderLine(menu: "More for \(title)", more: { acts.more(s) }) {
-                Button {
-                    if manual { if acts.open { acts.fix?(s.entry) } }
-                    else { acts.read(s.entry) }
-                } label: {
-                    words.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .disabled(manual && (!acts.open || acts.fix == nil))
-                .accessibilityElement(children: .combine)
-                .accessibilityHint(manual ? (acts.open ? "Edits this entry" : "") : "Opens its mail")
+            let ask = ask, asks = { (a: MissingTime.Ask) in acts.time?(.init(id: s.entry.id, type: l.type, ask: a)) }
+            if let ask, !ask.says.isEmpty { NoTime(ask: ask) { asks(ask) }.padding(.top, 8).padding(.trailing, 14) }
+            Button {
+                if manual { if acts.open { acts.fix?(s.entry) } }
+                else { acts.read(s.entry) }
+            } label: {
+                words.multilineTextAlignment(.leading).padding(.trailing, 14).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
             }
-            CompareButtons(state: trip.state, id: s.entry.id, acts: acts.compare)
-            TripActions(trip: trip, stop: s, ends: row.ends, papers: row.ends || l.cancelled ? [] : trip.papers(s), acts: acts, cancelled: l.cancelled)
+            .buttonStyle(.plain)
+            .disabled(manual && (!acts.open || acts.fix == nil))
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(manual ? (acts.open ? "Edits this entry" : "") : "Opens its mail")
+            CompareButtons(state: trip.state, id: s.entry.id, acts: CompareActs(keep: acts.compare.keep, fix: acts.compare.fix, edits: true))
+            TripActions(trip: trip, stop: s, ends: row.ends, papers: row.ends || l.cancelled ? [] : trip.papers(s), acts: acts, cancelled: l.cancelled, today: today,
+                        onTime: ask.flatMap { a in a.says.isEmpty ? { asks(a) } : nil }).padding(.trailing, 4)
         }
     }
     private var words: some View {
         let title = l.title(s.entry.words), stay = l.type == Leg.stay, car = l.type == Leg.car
-        let time = (row.ends ? s.endTime : s.time).map(FolderTrip.shown), zone = Zones.shown(row.ends ? l.last.zone : l.from.zone), old = row.ends || l.cancelled ? "" : s.before
+        let time = (row.ends ? s.endTime : s.time).map(FolderTrip.shown), zone = row.ends ? Zones.shown(l.last.zone) : MissingTime.zone(s), old = row.ends || l.cancelled ? "" : s.before
         let ink = l.cancelled ? Ink.soft : Ink.text
+        // Boarding is all that is known of the time, so it stands in its place.
+        let boards = row.ends || l.cancelled ? nil : s.boards
+        let shown = time.map { (row.ends ? "By " : stay ? "From " : "") + $0 } ?? boards.map { "Boarding \(FolderTrip.shown($0))" }
         return VStack(alignment: .leading, spacing: 3) {
             if l.cancelled { Text("Cancelled").voice(.strong, Ink.amberText) }
-            if let time {
+            if let shown {
                 Wrap(gap: 8) {
-                    Text((row.ends ? "By " : stay ? "From " : "") + time).voice(.lead, ink).fontWeight(.bold).strikethrough(l.cancelled)
+                    Text(shown).voice(.lead, ink).fontWeight(.bold).strikethrough(l.cancelled)
                     if !old.isEmpty { let o = was(old, s.day); Text("Was \(o)").voice(.small, Ink.soft).strikethrough().accessibilityLabel("Was \(o)") }
                     Text(zone).voice(.small, Ink.soft)
                 }
@@ -615,7 +642,7 @@ private struct TripStopRow: View {
             } else if l.moves {
                 let where_ = [l.from.known ? "From \(l.from.shown)" : "", more(l.from, l.type)].filter { !$0.isEmpty }.joined(separator: ", ")
                 if !where_.isEmpty { Text(capital(where_)).voice(.body) }
-                if !l.boards.isEmpty, !l.cancelled { Text("Boarding \(l.boards)").voice(.body) }
+                if !l.boards.isEmpty, boards == nil, !l.cancelled { Text("Boarding \(l.boards)").voice(.body) }
                 if !l.closes.isEmpty, !l.cancelled { Text("Gate closes \(l.closes)").voice(.body) }
                 if !l.cancelled { lands }
             } else if !row.ends {
@@ -630,7 +657,7 @@ private struct TripStopRow: View {
             }
             let fromText = trip.from(s)
             if showFrom, !fromText.isEmpty { Text(fromText).voice(.small, Ink.soft) }
-            if s.entry.mine, !s.entry.said, !s.entry.added { Text("You wrote this").voice(.small, Ink.soft) }
+            if s.entry.mine, !s.entry.said, !s.entry.added { Text(MissingTime.wrote(s.entry) ? MissingTime.wrote : "You wrote this").voice(.small, Ink.soft) }
         }
         .padding(.vertical, 6)
     }
@@ -664,19 +691,24 @@ private struct TripActions: View {
     var cancelled = false
     /// In the NEXT card the actions are buttons; in the timetable they are words.
     var card = false
+    var today: Day? = nil
+    /// The time is missing, and boarding stands in its place.
+    var onTime: (() -> Void)? = nil
     @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
+    /// The rows of the days end with **Edit**.
+    private var edit: ((FolderEntry) -> Void)? { card || acts?.open != true ? nil : acts?.fix }
     private var there: [FolderMail] { papers.filter { FolderFiles.there(app.store, $0) } }
     var body: some View {
-        if stop.leg.type == Leg.car { TripRentalActions(trip: trip, stop: stop, ends: ends, acts: acts, cancelled: cancelled, card: card) } else { places }
+        if stop.leg.type == Leg.car { TripRentalActions(trip: trip, stop: stop, ends: ends, acts: acts, cancelled: cancelled, card: card, today: today) } else { places }
     }
     @ViewBuilder private var places: some View {
         let l = stop.leg, at = ends ? l.last : l.from
         let place = placeText(l, at)
         let canOpenChat = sHasChat && acts?.openChat != nil
         let canOpenMail = !stop.entry.said && !stop.entry.added && stop.entry.mail > 0 && acts != nil
-        if !place.isEmpty || (!cancelled && !at.phone.isEmpty) || !there.isEmpty || canOpenChat || canOpenMail {
+        if !place.isEmpty || (!cancelled && !at.phone.isEmpty) || !there.isEmpty || canOpenChat || canOpenMail || edit != nil {
             if card {
                 if type.isAccessibilitySize {
                     VStack(spacing: 8) { buttons(place, at, canOpenChat, canOpenMail) }.padding(.bottom, 8)
@@ -688,7 +720,7 @@ private struct TripActions: View {
                     .padding(.bottom, 8)
                 }
             } else {
-                Wrap(gap: 4) { buttons(place, at, canOpenChat, canOpenMail) }
+                Wrap(gap: 12) { buttons(place, at, canOpenChat, canOpenMail) }
             }
         }
     }
@@ -714,6 +746,8 @@ private struct TripActions: View {
         } else if canOpenMail, let acts, !there.prefix(3).contains(where: { $0.id == stop.entry.mail }) {
             button(trip?.paper(stop) == true ? "Open the paper" : "Open the mail") { acts.read(stop.entry) }
         }
+        if let onTime { button(MissingTime.add, label: MissingTime.of(stop)?.spoken, onTime) }
+        if let edit { button("Edit", label: MissingTime.edit(stop.leg, stop.entry.words)) { edit(stop.entry) } }
     }
     private func placeText(_ l: Leg, _ at: TripSpot) -> String {
         if cancelled { return "" }
@@ -739,10 +773,10 @@ private struct TripBranch: View {
     }
 }
 
-/// A rental has two actions: its mail on the left, and Directions to the branch's address on the right, the main one. No map of a town and no
-/// phone beside them: the phone of the branch is in the menu of the row.
+/// A rental has its mail, and Directions to the branch's address as the main one. On its day also the telephone of the branch, which is in
+/// Numbers before. No map of a town. In the days **Edit** comes last.
 private struct TripRentalActions: View {
-    let trip: FolderTrip?, stop: Stop, ends: Bool, acts: TripActs?, cancelled: Bool, card: Bool
+    let trip: FolderTrip?, stop: Stop, ends: Bool, acts: TripActs?, cancelled: Bool, card: Bool, today: Day?
     @Environment(\.openURL) private var open
     var body: some View {
         let to = cancelled ? "" : stop.leg.directions(ends), spoken = "Directions to \(stop.leg.desk(ends))"
@@ -759,13 +793,26 @@ private struct TripRentalActions: View {
                 }
                 .padding(.top, 4).padding(.bottom, 8)
             }
-        } else if !source.isEmpty || !to.isEmpty {
-            Wrap(gap: 4) {
+        } else if !source.isEmpty || !to.isEmpty || acts?.open == true {
+            let phone = cancelled || today != (ends ? stop.endDay : stop.day) ? "" : stop.leg.branch(ends).phone
+            Wrap(gap: 12) {
                 if let run = chat ?? mail { Button(source, action: run).buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48) }
                 if !to.isEmpty { Button("Directions", action: go).buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel(spoken) }
+                if !phone.isEmpty, let u = URL(string: "tel:" + phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
+                    Button("Call") { open(u) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel("Call \(phone)")
+                }
+                if let acts, acts.open, let fix = acts.fix {
+                    Button("Edit") { fix(stop.entry) }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48).accessibilityLabel(MissingTime.edit(stop.leg, stop.entry.words))
+                }
             }
         }
     }
+}
+
+/// The bookings that the page of the calendar opens with.
+struct TripAdd: Identifiable {
+    let id = UUID()
+    let stops: [Stop]
 }
 
 /// The bookings for the calendar: what goes in, with the same checks as the calendar tool of a chat, and one yes before anything is added.

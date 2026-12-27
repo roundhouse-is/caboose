@@ -887,7 +887,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "flightday", "flightdaychats", "flightboth", "flightclash", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripafterrental", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime", "tripday", "tripdayrain", "tripdaybroken", "tripdayweb", "tripdaywait", "packing", "packingtrip"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "flightday", "flightdaychats", "flightboth", "flightclash", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripafterrental", "tripbybooking", "tripstops", "tripstopsempty", "tripedit", "tripeditagain", "tripeditchats", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime", "tripday", "tripdayrain", "tripdaybroken", "tripdayweb", "tripdaywait", "packing", "packingtrip"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -2260,6 +2260,28 @@ enum Debug {
                                        "Glass Museum, Kornmark": Spot(lat: 62.738, lon: 7.15), "Kornmark": Spot(lat: 62.74, lon: 7.16)][$0].map { Located(spot: $0, zone: zone) } }
             app.leave.eta = { _, _, _, _ in .nothing }
             app.leave.live = true
+            try? ctx.save()
+            router.path = [.folder(f.id)]
+            return
+        }
+        // Bookings without their time; `tripeditchats` has one of today and opens Chats, `tripeditagain` opens what an earlier start left.
+        if let navSeed, navSeed.hasPrefix("tripedit") {
+            if navSeed == "tripeditagain", let f = app.store.everyFolder.first(where: { $0.name == "Lisbon" }) { router.path = [.folder(f.id)]; return }
+            for old in app.store.everyFolder where old.name == "Lisbon" { ctx.delete(old) }
+            let f = Folder(name: "Lisbon", at: .now), lisbon = "Europe/Lisbon"
+            f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            ctx.insert(f); app.store.number(f)
+            func book(_ quote: String, _ value: String, _ leg: Leg) {
+                let m = FolderMail(id: f.numbered(), box: 1, uid: f.mails.count + 1, sender: "tickets@nordvind.example", name: "Nordvind", subject: "Your booking", at: .now, text: quote, place: .inside, read: true, readAt: .now)
+                f.mails.append(m)
+                f.entries.append(FolderEntry(id: f.numbered(), kind: .plan, value: value, quote: quote, mail: m.id, at: m.at, plan: leg.text))
+            }
+            let out = Leg(type: Leg.flight, number: "XQ 418", booking: "K7QM2X", from: TripSpot(name: "Munich", code: "MUC", zone: "Europe/Berlin"), to: TripSpot(name: "Lisbon", code: "LIS", zone: lisbon), people: [Rider(name: "Anna Müller", seat: "14C")])
+            if navSeed == "tripeditchats" { book("Flight XQ 418 from Munich to Lisbon", Day(.now, .current).iso, out); try? ctx.save(); router.path = []; return }
+            book("Flight XQ 418 from Munich to Lisbon on 12 February 2027", "2027-02-12", out)
+            book("Your table at Casa Lumi on 12 February 2027", "2027-02-12", Leg(type: Leg.table, name: "Casa Lumi", from: TripSpot(name: "Casa Lumi", address: "Rua do Exemplo 40, 1200-001 Lisbon", zone: lisbon)))
+            book("Kestrel Cars, pick-up on 13 February 2027, return on 14 February 2027", "2027-02-13", Leg(type: Leg.car, name: "Kestrel Cars", from: TripSpot(name: "Kestrel Cars", address: "4 Harbour Road, 1200-002 Lisbon", phone: "+351 21 555 0142", zone: lisbon), end: "2027-02-14T18:00"))
+            book("Flight XQ 419 from Lisbon to Munich on 15 February 2027, boarding 11:00", "2027-02-15", Leg(type: Leg.flight, number: "XQ 419", booking: "K7QM2X", from: TripSpot(name: "Lisbon", code: "LIS", zone: lisbon), to: TripSpot(name: "Munich", code: "MUC", zone: "Europe/Berlin"), boards: "11:00"))
             try? ctx.save()
             router.path = [.folder(f.id)]
             return

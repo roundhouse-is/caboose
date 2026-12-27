@@ -151,12 +151,10 @@ struct FolderPage: View {
     /// What iOS lets Caboose show.
     @State private var leave: UNAuthorizationStatus?
     /// The booking whose menu is open, the days of a trip that are over are shown too, and what goes to the calendar.
-    @State private var stop: Stop?
-    @State private var stopAsks = false
-    /// The planned stop whose menu is open, with its day.
-    @State private var planned: (day: TripStops.DayPlan, stop: PlannedStop)?
-    @State private var plannedAsks = false
-    @State private var changing: PlannedStop?
+    @State private var timing: MissingTimeOf?
+    /// The planned stop whose page is open, with its day. One state, since a sheet does not see a second one that the page never reads.
+    @State private var changing: Planned?
+    private struct Planned: Identifiable { let day: TripStops.DayPlan, stop: PlannedStop; var id: Int { stop.id } }
     /// Where the places of the planned days are, as far as the iPhone knows.
     @State private var places = Leave.Known()
     @State private var tried = LeaveDesk.Tried()
@@ -165,7 +163,6 @@ struct FolderPage: View {
     /// The rental or the stay whose end was opened from the list of days, and what follows once its sheet is gone.
     @State private var returning: FolderEntry?
     @State private var returned: (() -> Void)?
-    private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
     @State private var showAllOrders = false
     @Environment(\.openURL) private var openURL
     /// The Food and rides screen, all of Your shopping or, from a trip, only that trip's days.
@@ -347,8 +344,7 @@ struct FolderPage: View {
             }
         }
         .sheetUnderLock(item: $numberPick) { PartSheet(held: $0, label: "") { _ in } }
-        .background { Color.clear.choices($plannedAsks, planned?.stop.name ?? "") { plannedChoices } }
-        .sheetUnderLock(item: $changing) { s in StopSheet(stop: s, days: span(s.day)) { change(s, $0, $1, $2, $3) } }
+        .sheetUnderLock(item: $changing) { p in StopSheet(stop: p.stop, days: span(p.stop.day), more: plannedChoices(p)) { change(p, $0, $1, $2, $3) } }
         .task(id: PlacesKey(asked: stopAddresses, news: app.leave.news)) { [asked = stopAddresses] in
             await app.leave.locate(asked, tried) { k in
                 // What the iPhone keeps no more is still known to this page.
@@ -356,7 +352,7 @@ struct FolderPage: View {
                 places = k; places.spots.merge(before.spots) { new, _ in new }; places.zones.merge(before.zones) { new, _ in new }
             }
         }
-        .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
+        .sheetUnderLock(item: $timing) { t in TimeSheet(ask: t.ask) { writeTime(t, $0) } }
         .sheetUnderLock(item: $adding) { TripCalendar(stops: $0.stops) }
         .sheetUnderLock(item: $returning, onDismiss: { let next = returned; returned = nil; next?() }) { e in returnSheet(e) }
         .onChange(of: askedMedicine, initial: true) { _, asked in
@@ -385,7 +381,7 @@ struct FolderPage: View {
         .sheetUnderLock(isPresented: $sharing, covered: !medical.isEmpty, paper: sharing && !ofHealth(), when: .closes) { if let folder { FolderShare(folder: folder, state: state) } }
         .sheetUnderLock(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
         .paperOpen($ticket, covered: { medical[$0.id] != nil }, words: read)
-        .sheetUnderLock(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), covered: under(e), out: { takeOut(e, "Taken out") }) { new in if let folder { Task { let old = await desk.act(folder) { await $0.correct(folder, new) }; back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } } } } } }
+        .sheetUnderLock(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), covered: under(e), booked: booked(e), out: { takeOut(e, "Taken out") }) { new in if let folder { Task { let old = await desk.act(folder) { await $0.correct(folder, new) }; back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } } } } } }
         .sheetUnderLock(item: $addRequest, onDismiss: { let next = addNext; addNext = nil; next?() }) { req in
             if let folder {
                 FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day,
@@ -1080,14 +1076,15 @@ struct FolderPage: View {
         }
     }
     private struct PlacesKey: Equatable { let asked: [String], news: Int }
-    private var plannedChoices: [Choice] {
-        guard let (day, s) = planned, folder?.state == .kept else { return [] }
+    private func plannedChoices(_ p: Planned) -> [Choice] {
+        guard folder?.state == .kept else { return [] }
+        let day = p.day, s = p.stop
         var l: [Choice] = []
         for later in [false, true] {
             let to = day.step(s.id, later: later)
-            if !to.isEmpty { l.append(Choice(label: later ? "Later" : "Earlier", detail: to, icon: later ? "arrow.down" : "arrow.up") { replan("\(s.name): \(to.prefix(1).lowercased() + to.dropFirst())", day.moved(s.id, later: later)) }) }
+            if !to.isEmpty { let low = to.prefix(1).lowercased() + to.dropFirst(); l.append(Choice(label: "\(later ? "Later" : "Earlier"): \(low)") { replan("\(s.name): \(low)", day.moved(s.id, later: later)) }) }
         }
-        return l + [Choice(label: "Change", detail: "Name, address, day or time", icon: "pencil") { changing = s }, Choice(label: "Take it out", icon: "trash", red: true) { takeOut(s.entry, "Taken out") }]
+        return l + [Choice(label: "Take it out") { takeOut(s.entry, "Taken out") }]
     }
     /// The days that a stop of `day` can move to: those of the trip and its own.
     private func span(_ day: Day) -> ClosedRange<Day> {
@@ -1095,8 +1092,9 @@ struct FolderPage: View {
         let all = [day] + (dayPlan(f)?.plan.sections ?? []).flatMap { $0.days.map(\.day) } + (trip(f)?.days ?? []).map(\.day)
         return (all.min() ?? day)...(all.max() ?? day)
     }
-    private func change(_ s: PlannedStop, _ name: String, _ address: String, _ day: Day, _ about: String) {
-        let new = TripStops.changed(s, name, address, day, about: about, stands: planned?.day.items.first { $0.stop?.id == s.id }?.at), said = TripStops.said(s, new)
+    private func change(_ p: Planned, _ name: String, _ address: String, _ day: Day, _ about: String) {
+        let s = p.stop
+        let new = TripStops.changed(s, name, address, day, about: about, stands: p.day.items.first { $0.stop?.id == s.id }?.at), said = TripStops.said(s, new)
         guard let folder, !said.isEmpty else { return }
         Task {
             let old = await desk.act(folder) { await $0.correct(folder, new) }
@@ -1110,17 +1108,19 @@ struct FolderPage: View {
             back = Back(said: said) { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
         }
     }
-    private func choices(_ s: Stop) -> [Choice] {
-        let acts = tripActs(folder?.state == .kept)
-        var l: [Choice] = s.entry.said || s.entry.added ? [] : [Choice(label: state.mail(s.entry)?.isPaper == true ? "Open its paper" : "Open its mail", icon: "envelope") { read(s.entry) }]
-        // A rental shows no Call beside Directions, so the branch's phone is here. The menu does not know the row, so the pick-up branch comes first.
-        if s.leg.type == Leg.car, !s.leg.cancelled, let phone = [s.leg.branch().phone, s.leg.branch(true).phone].first(where: { !$0.isEmpty }),
-           let u = URL(string: "tel:" + phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
-            l.append(Choice(label: "Call the branch", detail: phone, icon: "phone") { UIApplication.shared.open(u) })
+    /// The booking of `e` for the calendar, or nil where it does not go in.
+    private func booked(_ e: FolderEntry) -> Stop? {
+        guard e.kind == .plan, let f = folder, tripActs(f.state == .kept).calendar else { return nil }
+        return trip(f)?.stops.first { $0.entry.id == e.id && !$0.leg.cancelled }
+    }
+    private func writeTime(_ t: MissingTimeOf, _ minutes: Int) {
+        guard let folder else { return }
+        Task {
+            let old = await desk.act(folder) { await $0.writeTime(folder, t.id, minutes) }
+            // A mail or paper brought the time meanwhile.
+            guard !old.isEmpty else { return }
+            back = Back(said: MissingTime.saved(t.type, minutes)) { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
         }
-        if acts.calendar, !s.leg.cancelled { l.append(Choice(label: "Add to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: [s]) }) }
-        if acts.open { l.append(Choice(label: "Edit", detail: "Correct it or take it out", icon: "pencil") { fixing = s.entry }) }
-        return l
     }
     /// What the card on the day before says about the return or the check-out, opened from its row.
     @ViewBuilder private func returnSheet(_ e: FolderEntry) -> some View {
@@ -1134,14 +1134,15 @@ struct FolderPage: View {
     private func tripActs(_ open: Bool) -> TripActs {
         let calendar = open && Tools.named(EventPlan.name).map { app.settings.level($0) != .off } == true
         return TripActs(
-            open: open, calendar: calendar, read: read, more: { stop = $0; stopAsks = true }, add: { adding = TripAdd(stops: $0) }, close: { if let folder { desk.close(folder) } },
+            open: open, calendar: calendar, read: read, add: { adding = TripAdd(stops: $0) }, close: { if let folder { desk.close(folder) } },
             paper: { ticket = $0 }, fix: { fixing = $0 }, addOnDay: { d in addRequest = AddRequest(choice: .day, day: d) },
             openChat: { msgId in
                 let desc = FetchDescriptor<Entry>(predicate: #Predicate { $0.id == msgId })
                 if let chat = (try? app.store.context.fetch(desc).first)?.chat { router.open(chat, at: msgId) }
             },
             returns: { returning = $0 },
-            planned: open ? { planned = ($0, $1); plannedAsks = true } : nil,
+            time: open ? { timing = $0 } : nil,
+            planned: open ? { changing = Planned(day: $0, stop: $1) } : nil,
             day: open ? folder.map(dayActs) : nil,
             keep: { e, c in
                 guard let folder else { return }
@@ -1211,7 +1212,7 @@ struct FolderPage: View {
             if open { l.append(Choice(label: "Edit") { fixing = e }) }
             if open, own { l.append(Choice(label: "Take it out", red: true) { takeOut(e, "Taken out") }) }
             return l
-        }, heading: { stop = $0; stopAsks = true }, folder: acts(open), state: state)
+        }, folder: acts(open), state: state)
     }
     private func acts(_ open: Bool) -> FolderActs {
         FolderActs(open: open, read: read, more: { row = $0; asks = true }) { e in if let folder { Task { await desk.act(folder) { await $0.confirm(folder, e.id) } } } }
@@ -1886,7 +1887,7 @@ struct FolderPage: View {
         let kept = f.state == .kept, acts = tripActs(kept)
         return NextMomentCardView(folder: f, card: c, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: acts.openChat, acts: acts.compare,
                                   onClose: kept && c.closable(tripNow(cardNow) ?? cardNow, tripToday) ? { close(f, c) } : nil, next: first, tickets: tickets, way: true,
-                                  ask: kept ? { askNew(f, $0) } : nil)
+                                  ask: kept ? { askNew(f, $0) } : nil, time: acts.time)
             .id(FolderSpot.Part.card(c.entryId))
     }
     /// What of today is past and nobody closed.
@@ -1906,7 +1907,7 @@ struct FolderPage: View {
             let up = kept ? upNext(f, next, cardNow) : nil
             if let up {
                 PlannedNext(plan: up.day, item: up.item, stop: up.stop, town: up.town, skip: { takeOut($0, "Taken out") }, booked: next) {
-                    if let next { NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(kept).openChat, acts: tripActs(kept).compare, next: false) }
+                    if let next { NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(kept).openChat, acts: tripActs(kept).compare, next: false, time: tripActs(kept).time) }
                 }
             }
             // What is planned next stands first, with the booking after it, and visits stand after both.

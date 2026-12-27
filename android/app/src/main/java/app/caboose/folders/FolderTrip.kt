@@ -34,6 +34,8 @@ class Stop(val entry: FolderEntry, val leg: Leg, val start: String, val before: 
     val doubtful get() = !entry.sure
     /** "This ticket does not cover the 18:09 train to Tindvik. You need another one." */
     val coverLine get() = if (leg.notCovered) leg.coverLine(start) else ""
+    /** This with what stands on the page of **Edit** and is not saved yet. */
+    fun with(e: FolderEntry): Stop { val n = Leg.of(e) ?: return this; return if (FolderCheck.date(e.value) == null) this else Stop(e, leg.with(n, Bookings.sameStart(e.value, start)), e.value) }
     private companion object { val LATE: LocalTime = LocalTime.of(22, 30); val EVE: LocalTime = LocalTime.of(23, 30) }
 }
 
@@ -193,7 +195,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
         val board = if (s.leg.moves) " Check the board." else ""
         if (s.entry.added) return "You added this." + board
         if (s.entry.said) return "You said this in a chat on ${short(state.day(s.entry.at))}." + board
-        if (s.entry.mine) return "You wrote this." + board
+        if (s.entry.mine && !MissingTime.wrote(s.entry)) return "You wrote this." + board
         val m = state.mail(s.entry) ?: return ""
         if (m.isPaper) return (FolderPapers.title(m)?.let { "From the paper \"$it\"." } ?: "From a paper you added on ${state.day(m.at).format(monthDay)}.") + board
         // A rental's mail often comes from a team name, so the company the booking names says better whose it is.
@@ -261,7 +263,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
                 val (start, leg) = steps.lastOrNull() ?: return@mapNotNull null
                 if (FolderCheck.date(start) == null || !leg.from.known && !leg.to.known && leg.name.isEmpty()) return@mapNotNull null
                 val chainBefore = steps.lastOrNull { it.first != start && (it.first.length > 10 || it.first.take(10) != start.take(10)) }?.first.orEmpty()
-                val before = chainBefore.ifEmpty { if (e.mine && e.was.isNotEmpty() && e.was != start && FolderCheck.date(e.was) != null) e.was else "" }
+                val before = chainBefore.ifEmpty { if (e.mine && !MissingTime.wrote(e) && e.was.isNotEmpty() && e.was != start && FolderCheck.date(e.was) != null) e.was else "" }
                 Stop(e, leg, start, before, steps.lastOrNull { it.second.end.isNotEmpty() && it.second.end != leg.end }?.second?.end.orEmpty(), steps.first().first, steps.firstOrNull { it.second.end.isNotEmpty() }?.second?.end.orEmpty())
             }
             if (stops.size < least) return null

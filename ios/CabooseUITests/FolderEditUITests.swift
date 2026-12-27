@@ -200,9 +200,7 @@ final class FolderEditUITests: ScreenTest {
         shot("ios-\(sizeTag)-trip-day")
 
         // Open Edit form on Harbour Summit stop row
-        findLast("More for Harbour Summit").tap()
-        let editBtn = button("Edit")
-        if editBtn.waitForExistence(timeout: 3) { editBtn.tap() } else { tap("Not right") }
+        findLast("Edit Harbour Summit").tap()
         seen("What is right?")
         seen("Address")
         shot("ios-\(sizeTag)-edit-form")

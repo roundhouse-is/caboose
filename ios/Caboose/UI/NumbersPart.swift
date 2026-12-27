@@ -32,7 +32,7 @@ struct NumberChip: View {
 /// What the rows of Numbers do beyond copying and calling: the folder's rows for a held number, the menu of a group's booking, and the rows
 /// of the folder that open and check a doubtful one.
 struct NumberActs {
-    let rows: (NumberLine) -> [Choice], heading: (Stop) -> Void, folder: FolderActs, state: FolderState
+    let rows: (NumberLine) -> [Choice], folder: FolderActs, state: FolderState
 }
 
 /// The numbers of a folder as rows of its list: on a trip a group per booking, the ones needed now first and the rest behind More, then what
@@ -55,7 +55,7 @@ struct NumbersRows: View {
     @ViewBuilder private func group(_ g: NumberGroup, first: Bool) -> some View {
         let shown = open.contains(g.id)
         if !g.title.isEmpty {
-            FolderLine(menu: g.stop == nil ? nil : "More for \(g.title)", more: { if let s = g.stop { acts.heading(s) } }) {
+            FolderLine(menu: nil, more: {}) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(g.title).voice(.strong).accessibilityAddTraits(.isHeader)
                     if !g.line.isEmpty { Text(g.line).voice(.small, Ink.soft) }

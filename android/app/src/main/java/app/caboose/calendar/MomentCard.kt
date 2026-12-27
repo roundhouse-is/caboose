@@ -8,6 +8,7 @@ import app.caboose.folders.Closing
 import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderTrip
 import app.caboose.folders.Leg
+import app.caboose.folders.MissingTime
 import app.caboose.folders.Moment
 import app.caboose.folders.RentalBranch
 import app.caboose.folders.Rider
@@ -84,6 +85,7 @@ object MomentCard {
         /** [time] is that of boarding, since nothing says when it leaves. */ val boarding: Boolean = false,
         /** When boarding is, where [time] is that of the departure. */ val boards: Instant? = null, /** When it leaves, where [time] is that of boarding or of the gate. */ val leaves: Instant? = null,
         /** The other time of a flight: "Leaves 11:30" beside boarding, "Boarding 11:00" beside the departure. */ val both: String = "", /** What the person has to check about the day. */ val check: String = "",
+        /** What is asked while the time is missing. */ val ask: MissingTime.Ask? = null,
         /** What the map looks for of a journey: the airport or the station that it leaves from. */ val stop: String = "",
     ) {
         /** The word that closes it, blank when there is none. */
@@ -242,7 +244,7 @@ object MomentCard {
         return Card(
             day = g.first.day, time = g.times.singleOrNull(), times = if (g.times.size > 1) g.times else emptyList(), conflict = g.times.size > 1,
             title = title, way = if (leg.moves) leg.title(stop.entry.words).takeIf { it != title }.orEmpty() else "",
-            zone = Zones.shown(if (g.first.role == "arrival" || g.first.ends) leg.last.zone else leg.from.zone).replaceFirstChar(Char::uppercase),
+            zone = (if (g.first.role == "arrival" || g.first.ends) Zones.shown(leg.last.zone) else MissingTime.zone(stop)).replaceFirstChar(Char::uppercase),
             company = company, place = places.firstOrNull { plain(it) != plain(company) } ?: places.firstOrNull().orEmpty(), address = at?.address.orEmpty(),
             lat = at?.lat ?: 0.0, lon = at?.lon ?: 0.0, found = at?.let(RentalBranch::found).orEmpty(),
             booking = g.moments.pick { it.stop.leg.booking }, phone = desk.pick { spot(it).phone }, hours = desk.pick(::hours), deposit = deposit,
@@ -258,6 +260,7 @@ object MomentCard {
             before = before(g.first), people = people(leg.type, stops), agreed = if (g.first.ends) emptyList() else BookingTerms.agreed(stops, trip, terms.agreements),
             elsewhere = there.firstOrNull { it.ends && elsewhere(it.stop.leg, stops) }?.let { m -> val from = named(m.stop.leg.from); if (from.isEmpty()) "" else "Return it at ${named(m.stop.leg.to)}, not at $from" }.orEmpty(),
             change = change?.second.orEmpty(), short = change != null && change.first < SHORT, cancelled = leg.cancelled, question = if (leg.cancelled) question(leg, title, g) else "", boarding = g.boarding,
+            ask = if (g.first.ends || g.first.role != "departure" && g.first.role != "start" || g.times.isNotEmpty() && !g.boarding) null else MissingTime.of(stop, trip.state),
             goes = if (leg.moves) near.pick { m -> m.stop.leg.to.takeIf { it.known }?.let(TripFrame::town).orEmpty() } else "",
             stop = if (leg.moves) near.map { TripFrame.stop(leg.type, spot(it)) }.maxByOrNull { it.length }.orEmpty() else "",
             boards = if (g.first.role == "departure" && !g.boarding) stops.firstNotNullOfOrNull(trip::boarded) else null,

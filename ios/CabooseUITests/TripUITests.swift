@@ -79,7 +79,7 @@ final class TripUITests: ScreenTest {
         find("Keep this folder").tap()
         seenNext()
         // The hotel is another sender, so the folder may ask whether its mail belongs.
-        let hotel = button("Belongs here: Reserva"), there = button("More for Stay at Casa Azulina")
+        let hotel = button("Belongs here: Reserva"), there = button("Edit stay at Casa Azulina")
         var swiped = 0
         while !hotel.exists, !there.exists, swiped < 14 { app.swipeUp(velocity: .fast); swiped += 1 }
         if hotel.exists { hotel.tap() }
@@ -121,12 +121,14 @@ final class TripUITests: ScreenTest {
         text("Friday \(Later.day(19))")
         seen("From NordVia's mail of \(Later.day(16)). Check the board.")
         shot("trip-day")
-        find("More for Flight NV 412").tap()
-        tap("Add to your calendar")
+        find("Edit flight NV 412").tap()
+        find("Add to your calendar").tap()
         seen("Add this to your calendar?")
         seen("Booking NV8K2P")
         shot("trip-calendar-one")
         tap("Not now")
+        // The way back leads to the page of the booking.
+        seen("What is right?"); find("Cancel").tap()
         // The whole trip goes in from the button on the page, as on Android.
         let whole = app.buttons["Add the trip to your calendar"].firstMatch
         for _ in 0..<10 where !(whole.exists && whole.isHittable) { app.swipeUp() }
@@ -150,12 +152,13 @@ final class TripUITests: ScreenTest {
         shot("trip-next-largest")
         text("Friday \(Later.day(19))")
         shot("trip-day-largest")
-        find("More for Flight NV 412").tap()
-        tap("Add to your calendar")
+        find("Edit flight NV 412").tap()
+        find("Add to your calendar").tap()
         seen("Add this to your calendar?")
         shot("trip-calendar-largest")
         tap("Not now")
-        _ = find("More for Stay at Casa Azulina")
+        seen("What is right?"); find("Cancel").tap()
+        _ = find("Edit stay at Casa Azulina")
         shot("trip-hotel-largest")
     }
 }

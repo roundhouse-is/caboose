@@ -1363,6 +1363,12 @@ struct FolderWork {
         settle(cur)
         return [old]
     }
+    /// The person writes the time that the booking `entry` left open. All else that is known of it stays. Gives the entry as it was.
+    @discardableResult func writeTime(_ f: Folder, _ entry: Int, _ minutes: Int) async -> [FolderEntry] {
+        guard var e = f.entries.first(where: { $0.id == entry && $0.kind == .plan }), let day = FolderCheck.date(e.value), FolderCheck.time(e.value) == nil else { return [] }
+        e.value = "\(day.iso)T\(FolderTrip.shown(minutes))"
+        return await correct(f, e)
+    }
     /// The person picks `c` for the booking `entry`, see `BookingCompare.card`. Gives the entries as they were.
     @discardableResult func choose(_ f: Folder, _ entry: Int, _ c: BookingCompare.Choice) async -> [FolderEntry] {
         if !c.part.isEmpty { return await rental(f, entry, c.part) }

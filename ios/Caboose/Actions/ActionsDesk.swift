@@ -254,7 +254,7 @@ final class ActionsDesk {
                     ActionInput(
                         id: "folder:\(f.id.uuidString):decide:\(ask.id)",
                         kind: .folderDecide,
-                        title: ask.words,
+                        title: ask.kind == .plan ? s.against(ask, told.movedSame).map { MissingTime.differs(ask, $0) } ?? Leg.of(ask)?.title(ask.words) ?? ask.words : ask.words,
                         fromKind: "Folder",
                         fromName: f.shown,
                         at: Int64(ask.at.timeIntervalSince1970 * 1000),

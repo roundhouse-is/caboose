@@ -3,6 +3,9 @@ import SwiftUI
 /// What is right in place of an entry, or that it is not so at all.
 struct FolderFix: View {
     let entry: FolderEntry, mail: FolderMail?, out: () -> Void, save: (FolderEntry) -> Void
+    /// The booking of the entry, where it can go into the calendar.
+    private let booked: Stop?
+    @State private var adding: TripAdd?
     @Environment(\.dismiss) private var dismiss
     @State private var new: FolderEntry
     @State private var address: String
@@ -15,8 +18,8 @@ struct FolderFix: View {
 
     /// `mail` is under the lock though its folder is not, so its sentence goes with the lock.
     private let covered: Bool
-    init(entry: FolderEntry, mail: FolderMail?, covered: Bool = false, out: @escaping () -> Void, save: @escaping (FolderEntry) -> Void) {
-        self.entry = entry; self.mail = mail; self.covered = covered; self.out = out; self.save = save
+    init(entry: FolderEntry, mail: FolderMail?, covered: Bool = false, booked: Stop? = nil, out: @escaping () -> Void, save: @escaping (FolderEntry) -> Void) {
+        self.entry = entry; self.mail = mail; self.covered = covered; self.booked = booked; self.out = out; self.save = save
         let p = Leg.of(entry)
         self.plan = p
         var initial = entry
@@ -73,6 +76,7 @@ struct FolderFix: View {
             .padding(.top, 4)
             Button("Cancel") { dismiss() }.buttonStyle(WordButton(color: Ink.soft))
         }
+        .sheetUnderLock(item: $adding) { TripCalendar(stops: $0.stops) }
     }
     @ViewBuilder private var source: some View {
         if entry.added { Text("You added this").voice(.small, Ink.soft) }
@@ -114,6 +118,8 @@ struct FolderFix: View {
                 }
                 .buttonStyle(WordButton(color: Ink.soft))
             }
+            // The calendar opens over this page with what stands on it, and leads back to it.
+            if let booked { Button("Add to your calendar") { adding = TripAdd(stops: [booked.with(tidied)]) }.buttonStyle(OutlineButton()) }
         }
     }
     /// The days of an entry are those of this calendar, whatever the iPhone shows.

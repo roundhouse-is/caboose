@@ -56,6 +56,7 @@ import app.caboose.folders.FolderSpot
 import app.caboose.folders.FolderState
 import app.caboose.folders.HealthWords
 import app.caboose.folders.Leave
+import app.caboose.folders.MissingTime
 import app.caboose.folders.TicketKept
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -171,7 +172,7 @@ fun DaySection(
 }
 
 /** What a booking in the list can do. */
-class BookingActs(val onOpen: (MomentCard.Card) -> Unit, val onClose: (MomentCard.Card) -> Unit, val onAsk: (MomentCard.Card) -> Unit, /** Shows the ticket with this id. */ val onTicket: (MomentCard.Card, String) -> Unit = { _, _ -> })
+class BookingActs(val onOpen: (MomentCard.Card) -> Unit, val onClose: (MomentCard.Card) -> Unit, val onAsk: (MomentCard.Card) -> Unit, /** Shows the ticket with this id. */ val onTicket: (MomentCard.Card, String) -> Unit = { _, _ -> }, /** Writes the missing time. */ val onTime: (MomentCard.Card, java.time.LocalTime) -> Unit = { _, _ -> })
 
 private val bookingDay = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
 
@@ -185,7 +186,7 @@ internal fun BookingItem(i: DayList.Item, list: DayList.Board, now: ZonedDateTim
         val ctx = LocalContext.current
         val ticket by produceState<String?>(null, c.entryId, c.mails, c.day) { value = if (c.cancelled) null else TicketKept.of(ctx, c, now) }
         val none = remember(now.zone) { FolderState(emptyList(), emptyList(), now.zone) }
-        NextMomentCard(c.copy(title = DayList.title(o)), none, emptyList(), TripActs(open = true, show = {}, fix = {}, file = {}, close = {}, ask = { acts.onAsk(c) }), onClose = close, brief = Brief(at, now.toLocalDate(), leave, ticket?.let { t -> { acts.onTicket(c, t) } }) { acts.onOpen(c) })
+        NextMomentCard(c.copy(title = DayList.title(o)), none, emptyList(), TripActs(open = true, show = {}, fix = {}, file = {}, close = {}, ask = { acts.onAsk(c) }, time = { _, _, t -> acts.onTime(c, t) }), onClose = close, brief = Brief(at, now.toLocalDate(), leave, ticket?.let { t -> { acts.onTicket(c, t) } }) { acts.onOpen(c) })
         i.then.forEach { t -> BookingLine(t, now, dated, named, null) { acts.onOpen(t.card) } }
         return
     }
@@ -224,6 +225,10 @@ internal fun rememberBookingActs(snack: SnackbarHostState, onOpenFolder: (Long, 
             val care = FolderCare(FolderDesk.work(ctx)); val at = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
             val e = withContext(Dispatchers.IO) { care.close(c.folderId, c) } ?: return@launch
             if (snack.offerUndo(ctx, "${c.closing} at $at")) withContext(Dispatchers.IO) { care.reopen(c.folderId, e) }
+        } },
+        onTime = { c, t -> scope.launch {
+            val w = FolderDesk.work(ctx); val old = withContext(Dispatchers.IO) { w.writeTime(c.folderId, c.entryId, t) }.ifEmpty { return@launch }
+            if (snack.offerUndo(ctx, MissingTime.saved(c.legType, t))) withContext(Dispatchers.IO) { w.undo(c.folderId, entries = old) }
         } },
         onAsk = { c -> FolderDesk.question.value = c.folderId to c.question },
     ) }

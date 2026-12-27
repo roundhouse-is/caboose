@@ -19,7 +19,7 @@ import org.junit.Test
 import java.io.File
 import java.time.LocalDate
 
-/** A day of a trip that the person plans: adding a place, its row among the bookings, its menu, its time and Undo. All data is invented. */
+/** A day of a trip that the person plans: adding a place, its row among the bookings, its page, its time and Undo. All data is invented. */
 class TripStopShotsUiTest {
     @get:Rule val page = createComposeRule()
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext; private val dao = FolderDesk.dao(ctx)
@@ -55,6 +55,9 @@ class TripStopShotsUiTest {
         catch (e: ComposeTimeoutException) { shot("missing"); throw AssertionError("missing: $s", e) }
     private fun to(s: String) = page.onAllNodes(hasText(s) or hasContentDescription(s))[0].performScrollTo()
     private fun press(s: String) { wait(s); page.onAllNodes((hasText(s) or hasContentDescription(s)) and hasClickAction())[0].performClick() }
+    private fun step(s: String) { wait(s); page.onAllNodes(hasText(s, substring = true) and hasClickAction())[0].performScrollTo().performClick() }
+    /** The bar with Undo covers the words at the foot of the page. */
+    private fun free() = page.waitUntil("the bar with Undo goes", 20_000) { page.onAllNodes(hasText("Undo")).fetchSemanticsNodes().isEmpty() }
     private fun marks() = runBlocking { TripStops.of(dao.entriesOnce(id)).associate { it.name to it.mark } }
     private fun marked(what: String, ok: (Map<String, StopMark>) -> Boolean) = page.waitUntil("$what, but was ${marks()}", 10_000) { ok(marks()) }
 
@@ -77,13 +80,13 @@ class TripStopShotsUiTest {
         runBlocking { dao.insertEntries(listOf(TripStops.entry(id, "Glass Museum", "", day, "16:30", 20), TripStops.entry(id, "Old mill", "", day, "", 30))) }
         // The person's word is on the row at once, and the ways once the places are looked up.
         wait("Open the day in Maps"); wait("by car"); to(add); shot("4-day"); to(LONG); shot("5-stops"); to("Open the day in Maps, Tuesday 13 April"); shot("6-end")
-        val menu = "More for Old mill"; to(menu); press(menu); wait("Take it out"); shot("7-menu")
-        press("Earlier"); marked("moved up") { it.getValue("Old mill").turn != null }; wait("Undo"); shot("8-undo"); press("Undo"); marked("moved back") { it.getValue("Old mill").turn == null }
-        val museum = "More for Glass Museum"; to(museum); press(museum); press("Later"); marked("half an hour later") { it.getValue("Glass Museum").about == "17:00" }
-        to(museum); press(museum); press("Change"); wait("CHANGE THE PLACE"); shot("9-change"); to("Save"); shot("13-change-end")
+        val menu = "Edit Old mill"; free(); to(menu); press(menu); wait("Take it out"); shot("7-menu")
+        step("Earlier: "); marked("moved up") { it.getValue("Old mill").turn != null }; wait("Undo"); shot("8-undo"); press("Undo"); marked("moved back") { it.getValue("Old mill").turn == null }
+        val museum = "Edit Glass Museum"; free(); to(museum); press(museum); step("Later: "); marked("half an hour later") { it.getValue("Glass Museum").about == "17:00" }
+        free(); to(museum); press(museum); wait("CHANGE THE PLACE"); shot("9-change"); to("Save"); shot("13-change-end")
         press("No time"); wait("Set a time"); to("Save"); press("Save"); marked("no time") { it.getValue("Glass Museum").about.isEmpty() }
         moveMuseum()
-        to(museum); press(museum); press("Take it out"); marked("taken out") { "Glass Museum" !in it }; wait("Taken out")
+        free(); to(museum); press(museum); to("Take it out"); press("Take it out"); marked("taken out") { "Glass Museum" !in it }; wait("Taken out")
         val ahead = runBlocking { Ahead.of(FolderState(emptyList(), dao.entriesOnce(id)), java.time.ZoneId.systemDefault()) }
         assertTrue("nothing of it is a booking", ahead.isNotEmpty() && ahead.none { "Lighthouse" in it.card.title || "mill" in it.card.title })
     }
@@ -95,8 +98,8 @@ class TripStopShotsUiTest {
     }
     /** Rain on Tuesday: the museum goes to another day, and back. */
     private fun moveMuseum() {
-        val museum = "More for Glass Museum"; val ways = ways()
-        to(museum); press(museum); press("Change"); wait("CHANGE THE PLACE")
+        val museum = "Edit Glass Museum"; val ways = ways()
+        free(); to(museum); press(museum); wait("CHANGE THE PLACE")
         page.onNode(hasContentDescription("Address") and hasSetTextAction()).performTextInput("5 Fjord Road, Kornmark")
         to("Day, Tuesday 13 April"); press("Day, Tuesday 13 April")
         dialog("14"); dialog("OK")
@@ -124,7 +127,7 @@ class TripStopShotsUiTest {
     @Test fun aStopThatHasPassed() {
         TripBuild.timeOverride = java.time.LocalTime.of(14, 0); seed()
         runBlocking { dao.insertEntries(listOf(TripStops.entry(id, "Tarn Lighthouse", "9 Cliff Road, Tarn", day, "11:10", 10), TripStops.entry(id, "Glass Museum", "", day, "16:30", 20))) }
-        open("light", 1f); wait("about 11:10"); to("More for Tarn Lighthouse"); shot("12-past")
+        open("light", 1f); wait("about 11:10"); to("Edit Tarn Lighthouse"); shot("12-past")
         page.onAllNodes(hasContentDescription("Directions to Tarn Lighthouse")).assertCountEquals(0)
     }
 

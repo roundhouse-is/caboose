@@ -41,12 +41,12 @@ On 25 December 2026:
 | **A place to go** | Planned, with no notice. The time can be open. | Name, and if wanted an address and a time |
 | **A booking or an appointment** | It is fixed, so a notice comes before it. | The form of an event, as before |
 
-A planned stop has **Directions** and a menu:
+A planned stop has **Directions** and **Edit**, which opens its page:
 
-| In the menu | What it does |
+| On the page | What it does |
 |---|---|
-| **Earlier**, **Later** | With a time: half an hour. Without one: past the line before or after it. The menu says what comes out, as in "About 10:40" or "After Hotel Brygga" |
-| **Change** | The form that added it, filled in: name, address, day and time. The day is one of the trip. On another day it keeps its time, and without one it finds its place there anew. Without a time on the same day it stays where it stands |
+| **Earlier**, **Later** | With a time: half an hour. Without one: past the line before or after it. The button says what comes out, as in "About 10:40" or "After Hotel Brygga" |
+| The form | The form that added it, filled in: name, address, day and time. The day is one of the trip. On another day it keeps its time, and without one it finds its place there anew. Without a time on the same day it stays where it stands |
 | **Take it out** | Takes it off the day |
 
 Each of them has **Undo**. All of it works offline and without a model.

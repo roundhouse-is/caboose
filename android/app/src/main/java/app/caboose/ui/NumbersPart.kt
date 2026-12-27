@@ -39,10 +39,9 @@ import app.caboose.folders.NumberLook
 import app.caboose.folders.Stop
 
 /**
- * What the rows of Numbers do beyond copying and calling. [rows] are those of the folder for a held number, under the rule of its sheet;
- * [heading] those of the menu of a group's booking; [show] opens where a doubtful one comes from; [doubt] says what is wrong with it.
+ * What the rows of Numbers do beyond copying and calling. [rows] are those of the folder for a held number, under the rule of its sheet; [show] opens where a doubtful one comes from; [doubt] says what is wrong with it.
  */
-internal class NumberActs(val rows: (NumberLine) -> List<MsgAction>, val heading: (Stop) -> List<MsgAction>, val show: (FolderEntry) -> Unit, val doubt: @Composable (FolderEntry) -> Unit)
+internal class NumberActs(val rows: (NumberLine) -> List<MsgAction>, val show: (FolderEntry) -> Unit, val doubt: @Composable (FolderEntry) -> Unit)
 
 /** "Booking, Rental car, Kestrel Cars": what a held number is, over its text in the sheet and to a screen reader. */
 internal fun NumberLine.kind(g: NumberGroup) = if (g.stop == null) label else "$label, ${g.title}"
@@ -80,14 +79,10 @@ private fun NumberGroupRows(g: NumberGroup, chips: ChipState, acts: NumberActs, 
     var open by rememberSaveable(g.title) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         if (g.title.isNotEmpty()) {
-            val head: @Composable (Modifier) -> Unit = { m ->
-                Column(m.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(g.title, style = T.bold.copy(fontSize = 17.sp, lineHeight = 23.sp), color = C.text)
                     if (g.line.isNotEmpty()) Text(g.line, style = T.small, color = C.text2)
                 }
-            }
-            val menu = g.stop?.let(acts.heading).orEmpty()
-            if (menu.isEmpty()) head(Modifier) else WithMenu(menu, "More for ${g.title}") { head(it) }
         }
         (if (open) g.shown + g.rest else g.shown).forEach { r -> if (g.title.isNotEmpty() || r !== g.shown.firstOrNull()) Rule(); NumberRow(r, g, chips, acts, onHold) }
         if (g.rest.isNotEmpty()) {
