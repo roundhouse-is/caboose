@@ -790,6 +790,18 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         return try { Http.fresh.newCall(req(sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
     }
 
+    /**
+     * Like [reachable], but a proxy or a tunnel that takes the call in place of a server that is off does not count: it answers 502 to 504, or
+     * hangs up. One that only takes long does.
+     */
+    suspend fun answers(): Boolean {
+        if (sv.computer != null) return reachable()
+        val conn = Connected()
+        val ask = if (login) Request.Builder().url(base + sv.listPath) else req(sv.listPath)
+        return try { Http.fresh.newCall(ask.tag(Connected::class.java, conn).get().build()).await().reading { it.code !in 502..504 } }
+        catch (e: IOException) { conn.yes && e is java.io.InterruptedIOException }
+    }
+
     suspend fun image(model: String, prompt: String, size: String = "1024x1024", seed: Long? = null): ByteArray {
         val body = buildJsonObject { put("model", model); put("prompt", prompt); /* Which sizes OpenRouter takes depends on the model, and it answers with the picture itself. */ if (sv.service != Service.OpenRouter) { put("size", size); put("n", 1); put("response_format", "b64_json") }; if (seed != null) put("seed", seed) }
         val c = Http.client.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()

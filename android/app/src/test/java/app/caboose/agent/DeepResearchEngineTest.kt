@@ -244,6 +244,32 @@ class DeepResearchEngineTest {
         }
     }
 
+    /** Research on the server costs the most of all requests. It is cut while a cited page is opened, and is not asked for again. */
+    @Test fun aDeepResearchModelIsAskedOnceAlsoAfterACut() {
+        Catalog.put(ModelServer.FIRST, SavedList(listOf(RhModel("deep-research-v1", "text", "Deep Research", alias = false, searches = true)), url = "https://rh.example"), keep = false)
+        try {
+            MockWebServer().use { s ->
+                val asked = java.util.concurrent.atomic.AtomicInteger()
+                s.dispatcher = object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest) = if ("Research the question thoroughly." in request.body.readUtf8()) {
+                        asked.incrementAndGet()
+                        sse("""{"claims":[{"claim":"It costs 0 EUR.","quote":"Nordbank costs 0 EUR per month","url":"https://nordbank.example/fee"}]}""")
+                    } else sse("""{"title":"Fees","confidence":"clear","verdict":"It costs 0 EUR [C1]."}""")
+                }
+                var kept: ResearchKept? = null
+                suspend fun run(from: ResearchKept?, fetch: suspend (String) -> Web.Page) = Research.execute(
+                    s = one(url = s.url("/").toString(), key = "k"), question = "What does Nordbank charge?", chatModel = "deep-research-v1",
+                    fetch = fetch, decide = { _, _ -> SupportVerdict.Yes }, kept = from, keep = { kept = it }, away = { true },
+                )
+                val r = runBlocking {
+                    try { run(null) { throw java.io.IOException("cut") }; org.junit.Assert.fail("it goes on without its server") } catch (_: ServerGone) { }
+                    run(kept) { Web.Page(it, "Nordbank", "Nordbank costs 0 EUR per month.", emptyList(), false) }
+                }
+                assertEquals(1 to 1, r.checkedClaims to asked.get())
+            }
+        } finally { Catalog.forget(ModelServer.FIRST) }
+    }
+
     @Test fun titleOver70CharsNeverCutAndPromptPrefixByteStable() {
         val longQ = "Which free euro checking account in Germany offers instant SEPA transfers without a monthly income requirement and free physical cards?"
         val longTitleReport = ResearchReport.assemble(
@@ -363,6 +389,36 @@ class DeepResearchEngineTest {
                 assertEquals(ResearchLineState.STOPPED, finalLines.first { it.id == "L1" }.status)
                 assertEquals(ResearchLineState.DONE, finalLines.first { it.id == "L2" }.status)
             }
+        }
+    }
+
+    /** The time ends while the second question waits for its page. */
+    @Test fun aQuestionThatTheTimeCutSaysSoInTheReport() {
+        MockWebServer().use { s ->
+            s.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val body = request.body.readUtf8()
+                    return when {
+                        "Write a grounded research report" in body -> sse("{\"title\":\"Fees\",\"confidence\":\"clear\",\"verdict\":\"It costs 0 EUR [C1].\"}")
+                        "Write 1 to 3 short web search queries" in body -> sse("{\"queries\":[]}")
+                        else -> sse("{\"source_kind\":\"official\",\"claims\":[{\"claim\":\"It costs 0 EUR.\",\"quote\":\"Nordbank costs 0 EUR per month\",\"kind\":\"fact\"}]}")
+                    }
+                }
+            }
+            val r = runBlocking {
+                Research.execute(
+                    s = one(url = s.url("/").toString(), key = "k"), question = "What does Nordbank charge?", chatModel = "m", depth = ResearchDepth.Quick,
+                    b = ResearchBudget(maxQueries = 3, perQuery = 3, avenuesPerLine = 1, maxSources = 9, concurrency = 1, timeMs = 3_000, writeReserveMs = 500, tokens = 80_000),
+                    plannedLines = listOf(PlanLine("Monthly fee", listOf(PlanAvenue("official", "fee"))), PlanLine("Card fee", listOf(PlanAvenue("official", "card"))), PlanLine("Cash fee", listOf(PlanAvenue("official", "cash")))),
+                    search = { q -> listOf(Builtins.Hit(q, "https://$q.example/", "")) },
+                    fetch = { if ("card" in it) kotlinx.coroutines.awaitCancellation(); Web.Page(it, "Nordbank", "Nordbank costs 0 EUR per month.", emptyList(), false) },
+                    decide = { _, _ -> SupportVerdict.Yes },
+                )
+            }
+            assertTrue(r.partial)
+            assertTrue(r.text, "**Card fee:** Only part of this was searched. ${Research.TIME_UP}" in r.text)
+            assertTrue(r.text, "**Cash fee:** This was not searched. ${Research.TIME_UP}" in r.text)
+            assertEquals(listOf("done", "stopped", "stopped"), r.lines.map { it.status })
         }
     }
 }

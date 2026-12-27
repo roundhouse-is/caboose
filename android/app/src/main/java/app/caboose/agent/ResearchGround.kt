@@ -60,6 +60,7 @@ data class ParsedPageClaims(
     val claims: List<ExtractedClaim>,
 )
 
+@Serializable
 data class GroundedClaim(
     val id: String,
     val lineId: String,
@@ -78,6 +79,7 @@ data class GroundedClaim(
     val sellerName: String = "",
 )
 
+@Serializable
 data class SourceRecord(
     val n: Int,
     val url: String,

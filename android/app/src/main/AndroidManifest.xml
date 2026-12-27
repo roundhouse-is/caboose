@@ -187,6 +187,8 @@
         <service android:name=".speech.EarService" android:exported="false" android:process=":ear" />
         <service android:name=".LiveService" android:exported="false" android:foregroundServiceType="microphone" />
         <!-- Finishes the answers the user sent for and then left. Runs only while the app is off the screen and an answer is being written. -->
+        <!-- Of WorkManager, for a research that a person started: without it Android stops the job two minutes after the screen went off. -->
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:exported="false" android:foregroundServiceType="dataSync" tools:node="merge" />
         <service android:name=".turns.AnswerService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- Optional "Watch continuously" for mail: an IMAP IDLE connection that lasts as long as the user leaves it on. dataSync is for finite transfers and times out after 6 hours on Android 15. -->
         <service android:name=".mail.MailIdleService" android:exported="false" android:foregroundServiceType="specialUse">

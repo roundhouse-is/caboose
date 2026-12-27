@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
         app.caboose.agent.ContextEngine.scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.caboose.data.Prefs.get(this@MainActivity).reopen(); app.caboose.drive.DriveStore.get(this@MainActivity).reopen(); app.caboose.net.KagiSignIn.controller(this@MainActivity).reopen(); app.caboose.net.ChatGptAccounts.here.reopen()
             app.caboose.net.McpAuth.get(this@MainActivity).reopen(); app.caboose.mail.MailHub.accounts(this@MainActivity).all.forEach { it.auth.again() } } }
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@MainActivity) } }
+        app.caboose.agent.ContextEngine.scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.caboose.work.ResearchWorker.wake(applicationContext) } }
         app.caboose.computer.ComputerDesk.wake(applicationContext)
     }
 

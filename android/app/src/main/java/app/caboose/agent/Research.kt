@@ -127,9 +127,16 @@ object Research {
         "\"sections\":[{\"heading\":\"sub-question\",\"answer\":\"short answer first then detail with [C1]\"}],\"table\":{\"title\":\"...\",\"cols\":[\"Option\",\"Attr1\",\"Attr2\"],\"rows\":[[\"Name\",\"val1\",\"val2\"]]}}. " +
         PersonLanguage.chat(language)
 
+    private const val OTHER = "other"
+    const val TIME_UP = "The time was up."
+
     private const val SUPPORT_QUESTION = "Does this passage directly support this claim?"
 
     private fun host(u: String) = ResearchGround.hostOf(u)
+
+    /** What only loses something of its own when it fails. A stop, and a server that is away, end the whole start. */
+    private suspend fun <T> orNull(block: suspend () -> T): T? =
+        try { block() } catch (e: CancellationException) { throw e } catch (e: ServerGone) { throw e } catch (_: Exception) { null }
     private fun countLabel(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
 
     suspend fun execute(
@@ -146,9 +153,14 @@ object Research {
         told: () -> List<String> = { emptyList() },
         decide: (suspend (String, String) -> SupportVerdict)? = null,
         givenAddresses: List<String>? = null,
+        kept: ResearchKept? = null,
+        keep: suspend (ResearchKept) -> Unit = {},
+        away: suspend () -> Boolean = { false },
+        finish: String = "",
     ): Report = coroutineScope {
-        val t0 = System.currentTimeMillis()
-        val tally = Tally(b.tokens)
+        // Only the time at work counts, also when the work was cut in between.
+        val t0 = System.currentTimeMillis() - (kept?.spentMs ?: 0)
+        val tally = Tally(b.tokens).apply { add(kept?.tokens ?: 0) }
         val resolved = if (chatModel.isNotBlank()) Use(s.of(ModelJob.Chat), chatModel) else Jobs.research(s)
         val model = resolved.model.ifBlank { s.chatModel }
         val server = resolved.server
@@ -175,29 +187,68 @@ object Research {
         val home = HomeStart.program(server, model) != null
         val concurrency = if (home) 1 else b.concurrency
 
-        val seenUrls = ConcurrentHashMap.newKeySet<String>()
+        /** Pages that somebody has begun with, and those that are done. */
+        val seenUrls = ConcurrentHashMap.newKeySet<String>().apply { addAll(kept?.seen.orEmpty()) }
+        val doneUrls = LinkedHashSet(kept?.seen.orEmpty())
         val sourceLock = Mutex()
-        val sourceList = CopyOnWriteArrayList<SourceRecord>()
-        val claimsList = CopyOnWriteArrayList<GroundedClaim>()
+        val sourceList = CopyOnWriteArrayList(kept?.sources.orEmpty())
+        val claimsList = CopyOnWriteArrayList(kept?.claims.orEmpty())
         val disagreementsList = CopyOnWriteArrayList<Disagreement>()
-        val problems = ConcurrentHashMap<Int, String>()
-        val refused = AtomicReference<String?>(null)
-        val pagesReadCount = AtomicInteger(0)
-        val openedCount = AtomicInteger(0)
-        val foundPages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-        val searchUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-        val readFailed = java.util.concurrent.atomic.AtomicBoolean(false)
-        val extractOk = AtomicInteger(0)
+        val problems = ConcurrentHashMap(kept?.problems.orEmpty())
+        val refused = AtomicReference<String?>(kept?.refused)
+        val pagesReadCount = AtomicInteger(kept?.pages ?: 0)
+        var pagesDone = pagesReadCount.get()
+        val openedCount = AtomicInteger(kept?.opened ?: 0)
+        val foundPages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>().apply { addAll(kept?.seen.orEmpty()) }
+        val searchUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>().apply { addAll(kept?.searchUrls.orEmpty()) }
+        val readFailed = java.util.concurrent.atomic.AtomicBoolean(kept?.readFailed == true)
+        val extractOk = AtomicInteger(kept?.extractOk ?: 0)
         val givenFailedHosts = given.failed.map { host(it) }.distinct()
-        val extractedCount = AtomicInteger(0)
-        val unfoundedCount = AtomicInteger(0)
-        val checkedSupport = AtomicInteger(0)
-        val unsureSupport = AtomicInteger(0)
-        val claimSeq = AtomicInteger(0)
+        val extractedCount = AtomicInteger(kept?.extracted ?: 0)
+        val unfoundedCount = AtomicInteger(kept?.unfounded ?: 0)
+        val checkedSupport = AtomicInteger(kept?.checked ?: 0)
+        val unsureSupport = AtomicInteger(kept?.unsure ?: 0)
+        val claimSeq = AtomicInteger(claimsList.maxOfOrNull { it.id.drop(1).toIntOrNull() ?: 0 } ?: 0)
+        val sawWiki = java.util.concurrent.atomic.AtomicBoolean(kept?.wiki == true)
+        val sawWeb = java.util.concurrent.atomic.AtomicBoolean(kept?.web == true)
+        val lineMap = ConcurrentHashMap<Int, ResearchLineState>()
+        val hitsOf = ConcurrentHashMap(kept?.hits.orEmpty())
+        val said = ConcurrentHashMap(kept?.said.orEmpty())
+        var planned: List<PlanLine> = kept?.plan.orEmpty()
+        var planFallback = kept?.planFallback ?: planFallbackInit
 
-        suspend fun addSource(url: String, title: String, kind: SourceKind, date: String, status: String): Int = sourceLock.withLock {
+        /** Writes down how far it is. Only under [sourceLock]. */
+        suspend fun note() = keep(ResearchKept(
+            plan = planned, planFallback = planFallback, lines = planned.indices.mapNotNull { lineMap[it] }, spentMs = System.currentTimeMillis() - t0, tokens = tally.spent,
+            pages = pagesDone, seen = doneUrls.toList(), sources = sourceList.toList(), claims = claimsList.toList(), problems = problems.toMap(), refused = refused.get(),
+            opened = openedCount.get(), extractOk = extractOk.get(), extracted = extractedCount.get(), unfounded = unfoundedCount.get(), checked = checkedSupport.get(), unsure = unsureSupport.get(),
+            readFailed = readFailed.get(), wiki = sawWiki.get(), web = sawWeb.get(), searchUrls = searchUrls.toList(), hits = hitsOf.toMap(), said = said.toMap(),
+        ))
+        /** The page is done, whatever came of it. */
+        suspend fun pageDone(vararg urls: String) = sourceLock.withLock {
+            pagesDone++; urls.filter { it.isNotBlank() }.forEach { doneUrls += Citations.key(it) }; note()
+        }
+
+        suspend fun ask(system: String, user: String, intent: String, maxOut: Int): String = try {
+            serverRh.ask(model, system, user, session, intent, maxOut, tally)
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) { throw if (away()) ServerGone() else e }
+
+        /** What the model said once for the whole research, not asked for again after a cut. */
+        suspend fun askOnce(what: String, system: String, user: String, maxOut: Int, intent: String = "background", failed: () -> Unit = {}): String =
+            said[what] ?: (orNull { ask(system, user, intent, maxOut) } ?: "".also { failed() }).also { said[what] = it; sourceLock.withLock { note() } }
+
+        /** A search is made once, because some cost money. */
+        suspend fun find(query: String): List<Builtins.Hit> = hitsOf[query]?.map { it.hit } ?: try {
+            search(query).also { l -> hitsOf[query] = l.map(::KeptHit); sourceLock.withLock { note() } }
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) { throw if (away()) ServerGone() else e }
+
+        suspend fun open(url: String): Web.Page = try { fetch(url) } catch (e: CancellationException) { throw e } catch (e: Exception) { throw if (away()) ServerGone() else e }
+
+        fun source(url: String, title: String, kind: SourceKind, date: String, status: String): Int {
             val existing = sourceList.indexOfFirst { Citations.key(it.url) == Citations.key(url) }
-            if (existing >= 0) {
+            return if (existing >= 0) {
                 val cur = sourceList[existing]
                 if (status == SourceRecord.USED && cur.status != SourceRecord.USED) {
                     sourceList[existing] = cur.copy(status = SourceRecord.USED, date = cur.date.ifBlank { date })
@@ -209,6 +260,7 @@ object Research {
                 n
             }
         }
+        suspend fun addSource(url: String, title: String, kind: SourceKind, date: String, status: String): Int = sourceLock.withLock { source(url, title, kind, date, status) }
 
         suspend fun checkSupport(claim: String, passage: String): SupportVerdict {
             if (decide != null) return decide(claim, passage)
@@ -238,6 +290,7 @@ object Research {
             }
         }
 
+        /** Reads the page for claims and checks each one. All that comes of it is kept at once, so a page that is cut is read anew and counts once. */
         suspend fun extractAndGround(
             lineId: String,
             url: String,
@@ -245,91 +298,65 @@ object Research {
             page: Web.Page,
             defaultKind: SourceKind,
         ): Pair<Int, Int> {
+            val at = page.url.ifBlank { url }
+            val name = page.title.ifBlank { hitTitle }
             if (!Web.hasWords(page.text)) {
-                addSource(page.url.ifBlank { url }, page.title.ifBlank { hitTitle }, defaultKind, "", SourceRecord.FAILED)
+                addSource(at, name, defaultKind, "", SourceRecord.FAILED)
+                pageDone(url, page.url)
                 return 0 to 0
             }
-            openedCount.incrementAndGet()
             val userBody = askedPrefix + WebText.wrap("web_fetch", "Page: ${page.title}\n\n${page.text.take(b.pageChars)}")
-            val raw = try {
-                serverRh.ask(model, EXTRACT_SYSTEM, userBody, session, "background", 900, tally)
-            } catch (e: CancellationException) { throw e
-            } catch (_: Exception) {
+            val raw = orNull { ask(EXTRACT_SYSTEM, userBody, "background", 900) }
+            openedCount.incrementAndGet()
+            if (raw == null) {
                 readFailed.set(true)
+                pageDone(url, page.url)
                 return 0 to 0
             }
             extractOk.incrementAndGet()
             val parsed = ResearchClaims.parse(raw, defaultKind)
-            if (parsed.claims.isEmpty()) {
-                addSource(page.url.ifBlank { url }, page.title.ifBlank { hitTitle }, parsed.sourceKind, parsed.pageDate, SourceRecord.READ)
-                return 0 to 0
+            var unfounded = 0
+            val found = parsed.claims.mapNotNull { ec ->
+                if (!ResearchGround.quoteFound(page.text, ec.quote)) { unfounded++; return@mapNotNull null }
+                ec to checkSupport(ec.claim, ResearchGround.passageAround(page.text, ec.quote))
             }
+            val unsure = found.count { it.second == SupportVerdict.Unsure }
+            // A check that got no answer counts as unsure, and a server that went away gives none.
+            if (unsure > 0 && away()) throw ServerGone()
             var kept = 0
             var views = 0
-            var sourceN: Int? = null
-            for (ec in parsed.claims) {
-                extractedCount.incrementAndGet()
-                if (!ResearchGround.quoteFound(page.text, ec.quote)) {
-                    unfoundedCount.incrementAndGet()
-                    continue
-                }
-                checkedSupport.incrementAndGet()
-                val passage = ResearchGround.passageAround(page.text, ec.quote)
-                val verdict = checkSupport(ec.claim, passage)
-                when (verdict) {
-                    SupportVerdict.No -> continue
-                    SupportVerdict.Unsure -> {
-                        unsureSupport.incrementAndGet()
-                        val n = sourceN ?: addSource(page.url.ifBlank { url }, page.title.ifBlank { hitTitle }, parsed.sourceKind, parsed.pageDate, SourceRecord.READ).also { sourceN = it }
-                        claimsList += GroundedClaim(
-                            id = "C${claimSeq.incrementAndGet()}",
-                            lineId = lineId,
-                            sourceN = n,
-                            host = host(page.url.ifBlank { url }),
-                            sourceKind = parsed.sourceKind,
-                            sourceDate = parsed.pageDate,
-                            text = ec.claim,
-                            quote = ec.quote,
-                            kind = ec.kind,
-                            eventDate = ec.date,
-                            state = ClaimState.NotConfirmed,
-                            subject = ec.subject,
-                            about = ec.about,
-                            value = ec.value,
-                        )
+            sourceLock.withLock {
+                extractedCount.addAndGet(parsed.claims.size); unfoundedCount.addAndGet(unfounded)
+                checkedSupport.addAndGet(found.size); unsureSupport.addAndGet(unsure)
+                val n = source(at, name, parsed.sourceKind, parsed.pageDate, if (found.any { it.second == SupportVerdict.Yes }) SourceRecord.USED else SourceRecord.READ)
+                for ((ec, verdict) in found) {
+                    if (verdict == SupportVerdict.No) continue
+                    val state = when {
+                        verdict == SupportVerdict.Unsure -> ClaimState.NotConfirmed
+                        ec.kind == ClaimKind.Opinion || parsed.sourceKind == SourceKind.People -> ClaimState.View
+                        ec.kind == ClaimKind.Marketing -> ClaimState.Marketing
+                        else -> ClaimState.Solid
                     }
-                    SupportVerdict.Yes -> {
-                        val n = sourceN ?: addSource(page.url.ifBlank { url }, page.title.ifBlank { hitTitle }, parsed.sourceKind, parsed.pageDate, SourceRecord.USED).also { sourceN = it }
-                        sourceList.indexOfFirst { it.n == n }.takeIf { it >= 0 }?.let { idx ->
-                            if (sourceList[idx].status != SourceRecord.USED) sourceList[idx] = sourceList[idx].copy(status = SourceRecord.USED)
-                        }
-                        val state = if (ec.kind == ClaimKind.Opinion || parsed.sourceKind == SourceKind.People) ClaimState.View
-                        else if (ec.kind == ClaimKind.Marketing) ClaimState.Marketing
-                        else ClaimState.Solid
-                        claimsList += GroundedClaim(
-                            id = "C${claimSeq.incrementAndGet()}",
-                            lineId = lineId,
-                            sourceN = n,
-                            host = host(page.url.ifBlank { url }),
-                            sourceKind = parsed.sourceKind,
-                            sourceDate = parsed.pageDate,
-                            text = ec.claim,
-                            quote = ec.quote,
-                            kind = ec.kind,
-                            eventDate = ec.date,
-                            state = state,
-                            subject = ec.subject,
-                            about = ec.about,
-                            value = ec.value,
-                        )
-                        kept++
-                        if (state == ClaimState.View) views++
-                    }
+                    claimsList += GroundedClaim(
+                        id = "C${claimSeq.incrementAndGet()}",
+                        lineId = lineId,
+                        sourceN = n,
+                        host = host(at),
+                        sourceKind = parsed.sourceKind,
+                        sourceDate = parsed.pageDate,
+                        text = ec.claim,
+                        quote = ec.quote,
+                        kind = ec.kind,
+                        eventDate = ec.date,
+                        state = state,
+                        subject = ec.subject,
+                        about = ec.about,
+                        value = ec.value,
+                    )
+                    if (verdict == SupportVerdict.Yes) { kept++; if (state == ClaimState.View) views++ }
                 }
             }
-            if (sourceN == null) {
-                addSource(page.url.ifBlank { url }, page.title.ifBlank { hitTitle }, parsed.sourceKind, parsed.pageDate, SourceRecord.READ)
-            }
+            pageDone(url, page.url)
             return kept to views
         }
 
@@ -346,20 +373,15 @@ object Research {
             }
         }
 
-        val lineMap = ConcurrentHashMap<Int, ResearchLineState>()
-        var planFallback = planFallbackInit
-        val planned: List<PlanLine>
-
-        if (deepModel) {
+        /** Why the sub-questions were not searched to their end. Blank when they were. */
+        var cut = finish
+        if (deepModel && finish.isEmpty()) {
             planned = listOf(PlanLine(q))
             lineMap[0] = ResearchLineState("L1", q, status = ResearchLineState.WORKING, detail = "Researching on the server", stopKey = "$session-0")
             progress(DeepProgress("Researching on the server", listOf(lineMap[0]!!)))
-            withTimeoutOrNull(b.timeMs - b.writeReserveMs) {
+            val inTime = withTimeoutOrNull(t0 + b.timeMs - b.writeReserveMs - System.currentTimeMillis()) {
                 readGivenPages()
-                val raw = try {
-                    serverRh.ask(model, DEEP_MODEL_SYSTEM, "${ResearchPrep.dated(q, today)}\nDepth: ${depth.label}.", session, "interactive", 2_048, tally)
-                } catch (e: CancellationException) { throw e
-                } catch (_: Exception) { readFailed.set(true); "" }
+                val raw = askOnce("deep", DEEP_MODEL_SYSTEM, "${ResearchPrep.dated(q, today)}\nDepth: ${depth.label}.", 2_048, "interactive") { readFailed.set(true) }
                 val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
                 val arr = if (from >= 0 && to >= from) runCatching {
                     Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject["claims"] as? JsonArray
@@ -378,8 +400,8 @@ object Research {
                     val page = try {
                         foundPages += Citations.key(url)
                         pagesReadCount.incrementAndGet()
-                        fetch(url)
-                    } catch (e: CancellationException) { throw e } catch (_: Exception) {
+                        open(url)
+                    } catch (e: CancellationException) { throw e } catch (e: ServerGone) { throw e } catch (_: Exception) {
                         addSource(url, title, kind, date, SourceRecord.FAILED)
                         unfoundedCount.incrementAndGet()
                         continue
@@ -426,25 +448,26 @@ object Research {
                     claims = claimsList.size,
                     sources = sourceList.count { it.status == SourceRecord.USED },
                 )
+                true
             }
+            if (inTime == null) { cut = TIME_UP; problems[999] = "Stopped when the time was up." }
         } else {
-            progress(DeepProgress("Planning the search"))
-            planned = if (!plannedLines.isNullOrEmpty()) {
+            if (kept == null) progress(DeepProgress("Planning the search"))
+            planned = if (kept != null && kept.plan.isNotEmpty()) {
+                kept.plan
+            } else if (!plannedLines.isNullOrEmpty()) {
                 plannedLines.take(b.maxQueries)
             } else if (!canPlan) {
                 emptyList()
             } else {
-                val rawPlan = try {
-                    serverRh.ask(model, PLAN_SYSTEM, ResearchPrep.planPrompt(question, givenPages, "", today, failedHosts = publicFailedHosts), session, "background", 500, tally)
-                } catch (e: CancellationException) { throw e
-                } catch (_: Exception) { "" }
+                val rawPlan = orNull { ask(PLAN_SYSTEM, ResearchPrep.planPrompt(question, givenPages, "", today, failedHosts = publicFailedHosts), "background", 500) }.orEmpty()
                 val draft = ResearchPrep.parseDeepDraft(rawPlan, question, b.maxQueries, pageTitle = givenTitle)
                 planFallback = draft.fallback
                 draft.lines
             }
 
             planned.forEachIndexed { i, line ->
-                lineMap[i] = ResearchLineState(
+                lineMap[i] = kept?.lines?.getOrNull(i)?.takeIf { it.ended } ?: ResearchLineState(
                     id = "L${i + 1}",
                     question = line.question,
                     avenues = line.avenues,
@@ -463,12 +486,11 @@ object Research {
 
             val gate = Semaphore(concurrency)
             val wikiSearched = ConcurrentHashMap.newKeySet<Boolean>()
-            val sawWiki = java.util.concurrent.atomic.AtomicBoolean(false)
-            val sawWeb = java.util.concurrent.atomic.AtomicBoolean(false)
-            val timedOut = withTimeoutOrNull(b.timeMs - b.writeReserveMs) {
+            val inTime = if (cut.isNotEmpty()) true else withTimeoutOrNull(t0 + b.timeMs - b.writeReserveMs - System.currentTimeMillis()) {
                 readGivenPages()
                 planned.mapIndexed { i, line ->
                     async {
+                        if (lineMap[i]!!.ended) return@async
                         val lineId = "L${i + 1}"
                         val stopKey = "$session-$i"
                         val res = ResearchLines.stoppable(stopKey) {
@@ -486,8 +508,10 @@ object Research {
                                     progress(snapshot("Searching"))
                                     val query = searchQuery(av.query)
                                     val hits = if (query.isEmpty()) emptyList() else try {
-                                        search(query)
+                                        find(query)
                                     } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: ServerGone) {
                                         throw e
                                     } catch (e: Exception) {
                                         if (e is SearchRefused) refused.set(e.message)
@@ -498,7 +522,7 @@ object Research {
                                     if (hits.any { it.wikipediaOnly }) { anyWiki = true; sawWiki.set(true) }
                                     if (hits.any { !it.wikipediaOnly }) sawWeb.set(true)
                                     val extra = if (anyWiki && wikiSearched.add(true) && wikiSubject.isNotEmpty() && query != wikiSubject) {
-                                        try { search(wikiSubject).also { ex -> if (ex.any { !it.wikipediaOnly }) sawWeb.set(true); ex.forEach { if (it.url.isNotBlank()) searchUrls += Citations.key(it.url) } } } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+                                        orNull { find(wikiSubject) }.orEmpty().also { ex -> if (ex.any { !it.wikipediaOnly }) sawWeb.set(true); ex.forEach { if (it.url.isNotBlank()) searchUrls += Citations.key(it.url) } }
                                     } else emptyList()
                                     val candidates = (hits + extra).filter { it.url.isNotBlank() }
                                     val defaultKind = SourceKind.of(av.kind) ?: SourceKind.Press
@@ -512,11 +536,14 @@ object Research {
                                         progress(snapshot("Reading"))
                                         val page = try {
                                             pagesReadCount.incrementAndGet()
-                                            fetch(hit.url)
+                                            open(hit.url)
                                         } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: ServerGone) {
                                             throw e
                                         } catch (e: Exception) {
                                             addSource(hit.url, hit.title, defaultKind, "", SourceRecord.FAILED)
+                                            pageDone(hit.url)
                                             val nextLabel = avenues.getOrNull(aIdx + 1)?.label?.ifBlank { ResearchPrep.avenueLabel(avenues[aIdx + 1].kind) }
                                             lineMap[i] = lineMap[i]!!.copy(detail = "Could not read ${host(hit.url)}." + if (nextLabel != null) " Trying $nextLabel" else " Trying next")
                                             progress(snapshot("Reading"))
@@ -537,12 +564,13 @@ object Research {
                                 }
                                 if (depth == ResearchDepth.Deep && lineKept == 0 && !tally.exceeded && pagesReadCount.get() < b.maxSources) {
                                     val followQuery = searchQuery("${line.question} ${safeQuestion.take(50)}")
-                                    val followHits = if (followQuery.isEmpty()) emptyList() else runCatching { search(followQuery) }.getOrDefault(emptyList())
+                                    val followHits = if (followQuery.isEmpty()) emptyList() else orNull { find(followQuery) }.orEmpty()
                                     followHits.forEach { if (it.url.isNotBlank()) searchUrls += Citations.key(it.url) }
                                     for (hit in followHits) {
                                         if (tally.exceeded || pagesReadCount.get() >= b.maxSources || !seenUrls.add(Citations.key(hit.url))) continue
                                         foundPages += Citations.key(hit.url)
-                                        val page = runCatching { pagesReadCount.incrementAndGet(); fetch(hit.url) }.getOrNull() ?: continue
+                                        pagesReadCount.incrementAndGet()
+                                        val page = orNull { open(hit.url) } ?: run { pageDone(hit.url); null } ?: continue
                                         val (kept, views) = extractAndGround(lineId, hit.url, hit.title, page, SourceKind.Independent)
                                         lineKept += kept; lineViews += views
                                         if (lineKept > 0) break
@@ -556,44 +584,45 @@ object Research {
                                 } else {
                                     lineMap[i]!!.copy(status = ResearchLineState.SPENT, detail = "Nothing found. This stays open in the report", claims = 0, sources = 0, views = 0)
                                 }
+                                sourceLock.withLock { note() }
                                 progress(snapshot("Reading"))
                             }
                         }
                         if (res == null) {
                             lineMap[i] = lineMap[i]!!.copy(status = ResearchLineState.STOPPED, detail = "Stopped by you")
+                            sourceLock.withLock { note() }
                             progress(snapshot("Reading"))
                         }
                     }
                 }.awaitAll()
                 true
             }
-            if (timedOut == null) problems[999] = "Stopped when the time was up."
+            if (inTime == null) { cut = TIME_UP; problems[999] = "Stopped when the time was up." }
             if (sawWiki.get()) problems[-1] = if (sawWeb.get()) WebSearch.SOME_WIKIPEDIA else WebSearch.WIKIPEDIA_ONLY
 
             // Other-side pass against the load-bearing claims
-            val usableBeforeOtherAll = claimsList.filter { it.state != ClaimState.NotConfirmed && it.state != ClaimState.Unfounded }
+            val usableBeforeOtherAll = claimsList.filter { it.lineId != "other" && it.state != ClaimState.NotConfirmed && it.state != ClaimState.Unfounded }
             val privateSourceNs = sourceList.filter { Citations.key(it.url) in givenPrivateKeys }.map { it.n }.toSet()
             val usableBeforeOther = if (privateSourceNs.isEmpty()) usableBeforeOtherAll else usableBeforeOtherAll.filter { it.sourceN !in privateSourceNs }
-            if (usableBeforeOther.isNotEmpty() && !tally.exceeded && pagesReadCount.get() < b.maxSources) {
+            if (finish.isEmpty() && usableBeforeOther.isNotEmpty() && (said.containsKey(OTHER) || !tally.exceeded && pagesReadCount.get() < b.maxSources)) {
                 progress(snapshot("Check and write: looking for the other side"))
                 val maxCounter = when (depth) { ResearchDepth.Quick -> 1; ResearchDepth.Normal -> 2; ResearchDepth.Deep -> 3 }
                 val claimBlock = usableBeforeOther.take(10).joinToString("\n") { "[${it.id}] (${it.sourceKind.key}) ${it.text}" }
                 val queryPrefix = if (ResearchPrep.addresses(question).isEmpty()) askedPrefix else ResearchPrep.dated("Question: $safeQuestion", today) + "\n\n"
-                val rawOther = runCatching {
-                    serverRh.ask(model, OTHER_SIDE_SYSTEM, "${queryPrefix}Scope: ${depth.otherSideScope}\n\nClaims so far:\n$claimBlock", session, "background", 400, tally)
-                }.getOrDefault("")
+                val rawOther = askOnce(OTHER, OTHER_SIDE_SYSTEM, "${queryPrefix}Scope: ${depth.otherSideScope}\n\nClaims so far:\n$claimBlock", 400)
                 val fallbackQ = safeQuestion
                 val counterQueries = ResearchPlan.parse(rawOther, fallbackQ, maxCounter).filter { !it.equals(q, true) && !it.equals(fallbackQ, true) }.take(maxCounter)
                 for (cq in counterQueries) {
                     if (tally.exceeded || pagesReadCount.get() >= b.maxSources) break
                     val query = searchQuery(cq)
                     if (query.isEmpty()) continue
-                    val hits = runCatching { search(query) }.getOrDefault(emptyList())
+                    val hits = orNull { find(query) }.orEmpty()
                     hits.forEach { if (it.url.isNotBlank()) searchUrls += Citations.key(it.url) }
                     for (hit in hits.take(2)) {
                         if (tally.exceeded || pagesReadCount.get() >= b.maxSources || !seenUrls.add(Citations.key(hit.url))) continue
                         foundPages += Citations.key(hit.url)
-                        val page = runCatching { pagesReadCount.incrementAndGet(); fetch(hit.url) }.getOrNull() ?: continue
+                        pagesReadCount.incrementAndGet()
+                        val page = orNull { open(hit.url) } ?: run { pageDone(hit.url); null } ?: continue
                         extractAndGround("other", hit.url, hit.title, page, SourceKind.Independent)
                     }
                 }
@@ -615,7 +644,7 @@ object Research {
                     val askContra = "Do any of these new claims contradict or qualify an earlier claim? Reply JSON: {\"contradictions\":[{\"claim_id\":\"C1\",\"counter_id\":\"C2\",\"point\":\"...\"}]}"
                     val input = "Earlier:\n" + usableBeforeOther.take(8).joinToString("\n") { "[${it.id}] ${it.text}" } +
                         "\n\nNew:\n" + otherClaims.take(6).joinToString("\n") { "[${it.id}] ${it.text}" }
-                    val cRaw = runCatching { serverRh.ask(model, askContra, input, session, "background", 300, tally) }.getOrDefault("")
+                    val cRaw = askOnce("contra", askContra, input, 300)
                     val cf = cRaw.indexOf('{'); val ct = cRaw.lastIndexOf('}')
                     if (cf >= 0 && ct >= cf) {
                         val arr = runCatching { Json.parseToJsonElement(cRaw.substring(cf, ct + 1)).jsonObject["contradictions"] as? JsonArray }.getOrNull()
@@ -663,9 +692,15 @@ object Research {
         if (usableClaims.isNotEmpty() && givenFailedHosts.isNotEmpty()) {
             unknowns += ReportUnknown("Given page", "Caboose could not open ${givenFailedHosts.joinToString(" and ")}.")
         }
+        // A sub-question that was cut says so, also when something was found for it.
+        if (cut.isNotEmpty()) planned.indices.filter { lineMap[it]?.ended == false }.forEach { i ->
+            val begun = lineMap[i]!!.status == ResearchLineState.WORKING || claimsList.any { it.lineId == "L${i + 1}" }
+            unknowns += ReportUnknown(planned[i].question, if (begun) "Only part of this was searched. $cut" else "This was not searched. $cut")
+            lineMap[i] = lineMap[i]!!.copy(status = ResearchLineState.STOPPED, detail = if (begun) "Searched in part" else "Not searched", claims = usableClaims.count { it.lineId == "L${i + 1}" })
+        }
         planned.forEachIndexed { i, line ->
             val lid = "L${i + 1}"
-            if (usableClaims.none { it.lineId == lid }) {
+            if (usableClaims.none { it.lineId == lid } && unknowns.none { it.label == line.question }) {
                 val st = lineMap[i]
                 val why = when {
                     st?.status == ResearchLineState.STOPPED -> "Stopped by you."
@@ -722,11 +757,10 @@ object Research {
             }
             val maxOut = Budget.forCtx(Catalog.find(model)?.ctx ?: 0).maxOut ?: 2_048
             val left = b.timeMs - (System.currentTimeMillis() - t0)
-            val writtenRaw = runCatching {
-                withTimeoutOrNull(maxOf(left, 30_000L)) {
-                    serverRh.ask(model, writeSystem(PersonLanguage.name(s)), writerInput, session, "interactive", maxOut, tally)
-                }
-            }.getOrNull().orEmpty()
+            // A research that is given up is put together without the model.
+            val writtenRaw = if (finish.isNotEmpty()) "" else orNull {
+                withTimeoutOrNull(maxOf(left, 30_000L)) { ask(writeSystem(PersonLanguage.name(s)), writerInput, "interactive", maxOut) }
+            }.orEmpty()
 
             val wf = writtenRaw.indexOf('{'); val wt = writtenRaw.lastIndexOf('}')
             val wObj = if (wf >= 0 && wt >= wf) runCatching { Json.parseToJsonElement(writtenRaw.substring(wf, wt + 1)).jsonObject }.getOrNull() else null
@@ -793,6 +827,7 @@ object Research {
             usableClaims.isNotEmpty() -> ""
             refused.get().orEmpty().isNotBlank() -> refused.get().orEmpty()
             deepModel && readFailed.get() -> "The server stopped answering while the pages were read."
+            finish.isNotEmpty() -> finish
             opened == 0 -> when {
                 givenFailedHosts.isNotEmpty() && searchUrls.isEmpty() -> "Caboose could not open ${givenFailedHosts.joinToString(" and ")}, and the search found no other pages about it."
                 searchUrls.isEmpty() -> "The search found no pages for this question."
@@ -829,12 +864,18 @@ object Research {
         lines: List<PlanLine>? = null,
         planFallback: Boolean = false,
         given: List<String>? = null,
+        kept: ResearchKept? = null,
+        keep: suspend (ResearchKept) -> Unit = {},
+        away: suspend () -> Boolean = { false },
+        finish: String = "",
+        /** Written together with the report, so that one that is there is never made a second time. */
+        stored: suspend (Report) -> Unit = {},
         progress: suspend (DeepProgress) -> Unit = {},
     ): Report {
         val prefs = Prefs.get(ctx)
         val s = prefs.value
         val by = Searching.of(s, { rests, last -> prefs.update { it.copy(searchRests = rests, searchLast = last) } })
-        val t0 = System.currentTimeMillis()
+        val t0 = System.currentTimeMillis() - (kept?.spentMs ?: 0)
         val used = Jobs.research(s)
         val r = execute(
             s = s,
@@ -848,20 +889,14 @@ object Research {
             search = by::hits,
             told = by::notes,
             givenAddresses = given,
+            kept = kept,
+            keep = keep,
+            away = away,
+            finish = finish,
         )
         val mins = ((System.currentTimeMillis() - t0) / 60_000L).toInt().coerceAtLeast(1)
-        prefs.update { it.recordResearchMinutes(depth, used.server, model.ifBlank { used.model }, mins) }
-        var storedId = 0L
-        if (r.checkedClaims > 0) AppDb.get(ctx).let { db ->
-            db.withTransaction {
-                val now = System.currentTimeMillis()
-                db.dao().insert(Message(conversationId = convId, role = "assistant", content = Reports.lead(r.text), createdAt = now, model = model.ifBlank { used.model }))
-                val card = Reports.store(db.documents(), convId, r.text, now)
-                storedId = card.doc
-                db.dao().insert(card.row(convId, now))
-            }
-        }
-        return Report(
+        if (finish.isEmpty()) prefs.update { it.recordResearchMinutes(depth, used.server, model.ifBlank { used.model }, mins) }
+        fun done(doc: Long) = Report(
             text = r.text,
             sources = r.sources,
             partial = r.partial,
@@ -872,10 +907,22 @@ object Research {
             disagreements = r.disagreements,
             deepModel = r.deepModel,
             lines = r.lines,
-            docId = storedId,
+            docId = doc,
             failReason = r.failReason,
             opened = r.opened,
         )
+        var storedId = 0L
+        if (r.checkedClaims > 0) AppDb.get(ctx).let { db ->
+            db.withTransaction {
+                val now = System.currentTimeMillis()
+                db.dao().insert(Message(conversationId = convId, role = "assistant", content = Reports.lead(r.text), createdAt = now, model = model.ifBlank { used.model }))
+                val card = Reports.store(db.documents(), convId, r.text, now)
+                storedId = card.doc
+                db.dao().insert(card.row(convId, now))
+                stored(done(storedId))
+            }
+        }
+        return done(storedId)
     }
 
     /** The `research` tool: the report goes back to the model, which answers from it, and is stored as a document of the chat. */

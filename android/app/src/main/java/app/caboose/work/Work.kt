@@ -194,7 +194,8 @@ object RunSteps {
     /** What is left of runs that have ended, and of those that never come back, such as one that Run now took the place of. A run that Android still starts again keeps its rows, and so does [but], the one that asks. */
     suspend fun sweep(ctx: Context, now: Long = System.currentTimeMillis(), but: UUID? = null) {
         val dao = AppDb.get(ctx).workSteps()
-        for (w in dao.going().map { it.work }) if (w != WORK + but && over(ctx, w)) replaced(ctx, w)
+        // A research that waits is in the same table, and its own worker ends it.
+        for (w in dao.going().map { it.work }) if (w.startsWith(WORK) && w != WORK + but && over(ctx, w)) replaced(ctx, w)
         for (w in dao.over(now - WorkStep.KEEP_MS)) if (w != WORK + but && over(ctx, w)) dao.end(w)
     }
     private suspend fun over(ctx: Context, work: String): Boolean {

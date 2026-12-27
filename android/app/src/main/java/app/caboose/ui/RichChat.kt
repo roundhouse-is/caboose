@@ -347,13 +347,15 @@ fun ResearchCard(
                     TextAction("Cancel", C.text2, onCancel)
                 }
                 j.active -> {
+                    // Only the time at work counts, so no clock runs meanwhile.
+                    val waits = j.status == ResearchRun.QUEUED
                     if (j.deepModel) {
-                        Text("Researching on the server  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
+                        Text(if (waits) "${j.stage}." else "Researching on the server  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
                     } else if (j.lines.isNotEmpty()) {
                         val done = j.lines.count { it.ended }
                         Panel {
                             val headTitle = @Composable { Text("${j.lines.size} lines", style = T.bold, color = C.text) }
-                            val headCount = @Composable { Text("$done done, ${ResearchJob.elapsed(j, now)}", style = T.small, color = C.text2) }
+                            val headCount = @Composable { Text(if (waits) "$done done" else "$done done, ${ResearchJob.elapsed(j, now)}", style = T.small, color = C.text2) }
                             if (large) Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { headTitle(); headCount() }
                             else Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { headTitle(); headCount() }
                             Rule()
@@ -381,9 +383,9 @@ fun ResearchCard(
                                 }
                             }
                         }
-                        Text("You can leave the app. Caboose tells you when the report is ready.", style = T.small, color = C.text2)
+                        Text((if (waits && j.stage.isNotBlank()) "${j.stage}. " else "") + "You can leave the app. Caboose tells you when the report is ready.", style = T.small, color = C.text2)
                     } else {
-                        Text(j.stage.ifBlank { "Waiting for a connection" } + "  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
+                        Text(j.stage.ifBlank { "Waiting for a connection" } + if (waits) "" else "  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
                     }
                     OutlineButton("Cancel", onClick = onCancel)
                 }

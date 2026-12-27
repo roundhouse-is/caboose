@@ -111,7 +111,7 @@ class ResearchTest {
         val j = ResearchRun(q, ResearchRun.WORKING, "3 of 8 sources read", startedAt = 1)
         assertEquals(ResearchRun.STOPPED, ResearchJob.interrupted(j, cancelled = true, now = 9).status)
         val again = ResearchJob.interrupted(j, cancelled = false, now = 9)
-        assertEquals(ResearchRun.QUEUED, again.status); assertEquals("Waiting to start again", again.stage); assertEquals(0, again.endedAt)
+        assertEquals(ResearchRun.QUEUED, again.status); assertEquals(ResearchJob.LATER, again.stage); assertEquals(0, again.endedAt)
         assertEquals("a wait for the network is not a fault", again, ResearchJob.effective(again, 10 * ResearchRun.STALE_MS))
     }
 }

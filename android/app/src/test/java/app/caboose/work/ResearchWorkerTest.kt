@@ -1,0 +1,289 @@
+package app.caboose.work
+
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.Constraints
+import androidx.work.ListenableWorker
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
+import app.caboose.MockWebServer
+import app.caboose.TestKeyStore
+import app.caboose.agent.Catalog
+import app.caboose.agent.PlanAvenue
+import app.caboose.agent.ResearchJob
+import app.caboose.agent.ResearchKept
+import app.caboose.agent.ResearchLineState
+import app.caboose.agent.ResearchRun
+import app.caboose.agent.SavedList
+import app.caboose.data.AppDb
+import app.caboose.data.Conversation
+import app.caboose.data.JobPick
+import app.caboose.data.Message
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
+import app.caboose.data.Prefs
+import app.caboose.data.SearchLogin
+import app.caboose.data.Settings
+import app.caboose.net.parseModels
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.Timeout
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.util.Collections
+import java.util.UUID
+
+/** A research that Android stops, or whose server goes away, against invented searches and pages. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class ResearchWorkerTest {
+    @get:Rule val bound: Timeout = Timeout.seconds(120)
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val db get() = AppDb.get(app)
+    private val prefs get() = Prefs.get(app)
+    private val web = MockWebServer()
+    private lateinit var model: MockWebServer
+    private lateinit var saved: Settings
+    private val searched: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val opened: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val read: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    /** Called with the page that the model is asked to read, before it answers. */
+    @Volatile private var before: (String) -> Unit = {}
+
+    private fun sse(text: String) = MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":${JsonPrimitive(text)}}}]}\n\ndata: [DONE]\n\n")
+
+    private val answers = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            if (request.path?.startsWith("/v1/chat") != true) return MockResponse().setResponseCode(404)
+            val body = request.body.readUtf8()
+            return when {
+                "Read the page text" in body -> {
+                    val p = Regex("Garden (\\w+) opens").find(body)!!.groupValues[1]; read += p; before(p)
+                    sse("""{"source_kind":"press","claims":[{"claim":"Garden $p opens at 7.","quote":"Garden $p opens at 7 in the morning","kind":"fact"}]}""")
+                }
+                "Write a grounded research report" in body -> sse("""{"title":"Gardens","confidence":"clear","verdict":"They open at 7 [C1]."}""")
+                "short web search queries" in body -> sse("""{"queries":[]}""")
+                else -> sse("yes")
+            }
+        }
+    }
+
+    @Before fun up() {
+        TestKeyStore.install()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        web.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val u = request.requestUrl!!
+                if (u.encodedPath == "/search") {
+                    val q = u.queryParameter("q")!!; searched += q; val n = q.substringAfterLast(' ')
+                    return MockResponse().setHeader("Content-Type", "application/json").setBody("""{"results":[{"url":"http://127.0.0.1:${web.url("/").port}/p/${n}a","title":"A","content":""},{"url":"http://localhost:${web.url("/").port}/p/${n}b","title":"B","content":""}]}""")
+                }
+                val p = u.encodedPath.substringAfterLast('/'); opened += p
+                return MockResponse().setHeader("Content-Type", "text/html").setBody("<html><head><title>$p</title></head><body><article><p>Garden $p opens at 7 in the morning on every day of the week, and visitors bring their own water.</p></article></body></html>")
+            }
+        }
+        web.start()
+        saved = prefs.value
+        serve()
+    }
+
+    /** The server of the models, at a new address each time. */
+    private fun serve() {
+        model = MockWebServer().apply { dispatcher = answers; start() }
+        val url = model.url("/").toString().trimEnd('/')
+        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, key = "stand-in")), jobs = mapOf(ModelJob.Chat to JobPick("", "m")), onboarded = true, restored = false,
+            searchBy = "searxng", searchLogins = mapOf("searxng" to SearchLogin(url = web.url("/").toString().trimEnd('/'))), searchRests = emptyMap()) }
+        Catalog.put(ModelServer.FIRST, SavedList(parseModels("""{"data":[{"id":"m","context_length":64000,"supported_parameters":["max_tokens"]}]}"""), url = url, at = System.currentTimeMillis()), keep = false)
+    }
+
+    @After fun down() {
+        prefs.update { saved }; Catalog.forget(ModelServer.FIRST)
+        runCatching { model.shutdown() }; web.shutdown()
+    }
+
+    /** A chat with a research of three questions, each with one search. */
+    private suspend fun plan(): Message {
+        val now = System.currentTimeMillis(); val c = "research-${UUID.randomUUID()}"
+        db.dao().upsert(Conversation(id = c, title = "Gardens", createdAt = now, updatedAt = now))
+        val lines = (1..3).map { ResearchLineState("L$it", "When does garden $it open?", listOf(PlanAvenue("press", "garden $it", "papers"))) }
+        val m = Message(conversationId = c, role = "system", kind = ResearchJob.KIND, createdAt = now, content = ResearchJob.encode(ResearchRun("When do gardens open?", status = ResearchRun.QUEUED, subs = lines.map { it.question }, lines = lines, depth = "deep")))
+        return m.copy(id = db.dao().insert(m))
+    }
+
+    /** Known to WorkManager and not begun by it, so a stop is one by Android and not by the person. */
+    private fun known(): UUID = OneTimeWorkRequestBuilder<ResearchWorker>().setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED)).build().also { WorkManager.getInstance(app).enqueue(it).result.get() }.id
+    private fun worker(m: Message, id: UUID, attempt: Int = 0) =
+        TestListenableWorkerBuilder<ResearchWorker>(app).setId(id).setRunAttemptCount(attempt).setInputData(workDataOf(ResearchWorker.MSG to m.id, ResearchWorker.CONV to m.conversationId)).build()
+
+    /** Android stops the worker when the model is asked to read [page], and [others] pages and the questions they end are written down. */
+    private suspend fun stopped(m: Message, id: UUID, page: String, others: Int) = coroutineScope {
+        val job = async(Dispatchers.IO, CoroutineStart.LAZY) { worker(m, id).doWork() }
+        before = { if (it == page) { runBlocking { while (db.workSteps().one("research:${m.id}", "kept")?.let { w -> Json.decodeFromString<ResearchKept>(w.result) }?.let { k -> k.pages == others && k.lines.count { it.ended } == others / 2 } != true) delay(20) }; job.cancel() } }
+        job.join(); before = {}
+        assertTrue("it was stopped", job.isCancelled)
+    }
+
+    private suspend fun card(m: Message) = db.dao().messagesOnce(m.conversationId).single { it.id == m.id }.let { ResearchJob.decode(it.content)!! }
+    private suspend fun reports(m: Message) = db.documents().of(m.conversationId)
+    private fun notices() = app.getSystemService(NotificationManager::class.java).activeNotifications.map { it.notification.extras.let { e -> "${e.getCharSequence(Notification.EXTRA_TITLE)}: ${e.getCharSequence(Notification.EXTRA_TEXT)}" } }
+
+    @Test fun aResearchThatAndroidStopsGoesOnAndReadsNoPageTwice() = runBlocking {
+        val m = plan(); val id = known()
+        stopped(m, id, "3b", others = 5)
+        assertEquals("it waits for its next start", ResearchRun.QUEUED, card(m).status)
+        assertEquals("no question looks as if it were at work", emptyList<String>(), card(m).lines.filter { it.status == ResearchLineState.WORKING }.map { it.id })
+        assertTrue(notices().toString(), notices().any { "It goes on by itself" in it })
+        val done = read.toSet() - "3b"; read.clear()
+        assertEquals(ListenableWorker.Result.success(), worker(m, id, 1).doWork())
+        assertEquals("only what was not done is read", emptySet<String>(), read.toSet() intersect done)
+        assertEquals("each search is made once", listOf("garden 1", "garden 2", "garden 3"), searched.sorted())
+        val r = card(m)
+        assertEquals(ResearchRun.DONE to 6, r.status to r.checkedClaims)
+        assertEquals("one report", 1, reports(m).size)
+        assertEquals("nothing is left of its steps", emptyList<Any>(), db.workSteps().of("research:${m.id}"))
+    }
+
+    /** The timetable clears away runs that never come back. A research that waits is none of them. */
+    @Test fun aRunOfTheTimetableLeavesItsStepsAlone() = runBlocking {
+        val m = plan()
+        stopped(m, known(), "3b", others = 5)
+        RunSteps.sweep(app)
+        assertEquals(listOf("", "kept"), db.workSteps().of("research:${m.id}").map { it.step }.sorted())
+        db.workSteps().forget(m.conversationId)
+        assertEquals("its chat was deleted", listOf(""), db.workSteps().of("research:${m.id}").map { it.step })
+    }
+
+    @Test fun aServerThatGoesAwayIsWaitedFor() = runBlocking {
+        val m = plan(); val id = known()
+        before = { if (it.startsWith("3")) model.shutdown() }
+        assertEquals(ListenableWorker.Result.retry(), worker(m, id).doWork())
+        before = {}
+        assertEquals("nothing is told as a result", ResearchRun.QUEUED, card(m).status); assertEquals(0, reports(m).size)
+        serve()
+        assertEquals(ListenableWorker.Result.success(), worker(m, id, 1).doWork())
+        assertEquals(ResearchRun.DONE to 6, card(m).let { it.status to it.checkedClaims })
+    }
+
+    /** A proxy or a tunnel takes the call in place of a server that is off: it answers 502, or hangs up. */
+    @Test fun aServerThatIsOffBehindAProxyIsWaitedForToo() = runBlocking {
+        for (off in listOf(MockResponse().setResponseCode(502), MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))) {
+            val m = plan(); val id = known()
+            before = { if (it.startsWith("3")) model.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = off } }
+            assertEquals("$off", ListenableWorker.Result.retry(), worker(m, id).doWork())
+            before = {}; assertEquals("$off", 0, reports(m).size)
+            model.dispatcher = answers
+            assertEquals("$off", ListenableWorker.Result.success(), worker(m, id, 1).doWork())
+            assertEquals("$off", ResearchRun.DONE to 6, card(m).let { it.status to it.checkedClaims })
+        }
+    }
+
+    @Test fun oneThatNeverGetsOnBecomesAReportThatSaysWhatIsMissing() = runBlocking {
+        val m = plan(); val id = known()
+        repeat(4) { stopped(m, id, "3a", others = 4) }
+        read.clear()
+        assertEquals(ListenableWorker.Result.success(), worker(m, id, 4).doWork())
+        assertEquals("nobody is asked again", emptyList<String>(), read.toList())
+        val r = card(m); assertEquals(ResearchRun.DONE, r.status); assertTrue("it does not look whole", r.gaps)
+        assertEquals("Report ready, with gaps", ResearchJob.doneTitle(r))
+        val gaveUp = "Caboose was stopped 3 times without getting on."
+        val text = db.documents().newest(reports(m).single().id)!!.text
+        assertTrue(text, "**When does garden 3 open?:** Only part of this was searched. $gaveUp" in text || "**When does garden 3 open?:** This was not searched. $gaveUp" in text)
+    }
+
+    /** Without the one that stands for the pile. */
+    private fun own() = notices().filterNot { it.startsWith("Caboose: ") }
+    private suspend fun steps(m: Message) = db.workSteps().of("research:${m.id}").map { it.step }
+
+    /** The computer sleeps over a night or a weekend, and the job is tried many times meanwhile. */
+    @Test fun aServerThatIsAwayForDaysIsWaitedForAndThenGivenUp() = runBlocking {
+        val m = plan(); val id = known()
+        before = { if (it == "3b") runBlocking { while ((db.workSteps().one("research:${m.id}", "kept")?.let { w -> Json.decodeFromString<ResearchKept>(w.result).pages } ?: 0) < 5) delay(20); model.shutdown() } }
+        assertEquals(ListenableWorker.Result.retry(), worker(m, id).doWork()); before = {}
+        assertEquals("Waiting for the server", card(m).stage)
+        repeat(3) { assertEquals(ListenableWorker.Result.retry(), worker(m, id, 40 + it).doWork()) }
+        assertTrue(own().toString(), own().single().startsWith("Research not finished yet: 2 of 3 questions are done."))
+        val since = db.workSteps().one("research:${m.id}", "away")!!
+        db.workSteps().put(since.copy(at = since.at - ResearchWorker.AWAY_MS))
+        assertEquals(ListenableWorker.Result.success(), worker(m, id, 90).doWork())
+        assertTrue(ResearchJob.AWAY in db.documents().newest(reports(m).single().id)!!.text)
+        assertEquals(emptyList<String>(), steps(m))
+    }
+
+    /** It goes away again at each try, before a page is done. That is no start that broke off by itself. */
+    @Test fun aServerThatComesAndGoesDoesNotUseUpTheStarts() = runBlocking {
+        val m = plan(); val id = known()
+        repeat(5) {
+            before = { p -> if (p.startsWith("3")) model.shutdown() }
+            assertEquals(ListenableWorker.Result.retry(), worker(m, id, it).doWork()); before = {}
+            serve()
+        }
+        assertEquals(ListenableWorker.Result.success(), worker(m, id, 5).doWork())
+        assertEquals(ResearchRun.DONE to 6, card(m).let { it.status to it.checkedClaims }); assertEquals(false, card(m).gaps)
+    }
+
+    /** The person changes the server while a research is at work: the old one takes the key no more, the new one answers. */
+    @Test fun aServerThatIsChangedInTheMiddleIsNoFaultOfThePages() = runBlocking {
+        val m = plan(); val id = known(); var replaced: MockWebServer? = null
+        before = { if (it.startsWith("3")) { before = {}; val old = model; old.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = MockResponse().setResponseCode(401) }; replaced = old; serve() } }
+        assertEquals(ListenableWorker.Result.retry(), worker(m, id).doWork())
+        assertEquals(ListenableWorker.Result.success(), worker(m, id, 1).doWork())
+        assertEquals(ResearchRun.DONE to 6, card(m).let { it.status to it.checkedClaims })
+        replaced!!.shutdown()
+    }
+
+    /** Chats run on another server, which answers all the time. */
+    @Test fun itWaitsForTheServerOfTheResearch() = runBlocking {
+        val chats = MockWebServer().apply { dispatcher = answers; start() }
+        val own = prefs.value.servers.single()
+        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, chats.url("/").toString().trimEnd('/'), key = "stand-in"), own.copy(id = "own")),
+            jobs = mapOf(ModelJob.Chat to JobPick("", "m"), ModelJob.Research to JobPick("own", "m"))) }
+        Catalog.put("own", SavedList(parseModels("""{"data":[{"id":"m","context_length":64000,"supported_parameters":["max_tokens"]}]}"""), url = own.url, at = System.currentTimeMillis()), keep = false)
+        val m = plan()
+        before = { if (it.startsWith("3")) model.shutdown() }
+        try { assertEquals(ListenableWorker.Result.retry(), worker(m, known()).doWork()); assertEquals(0, reports(m).size) }
+        finally { chats.shutdown(); Catalog.forget("own") }
+    }
+
+    /** Android ended the app between the report and its notice. */
+    @Test fun aReportThatWasNotToldIsToldByTheNextStart() = runBlocking {
+        val m = plan()
+        db.dao().update(m.copy(content = ResearchJob.encode(card(m).copy(status = ResearchRun.DONE, found = 2, checkedClaims = 2))))
+        db.workSteps().begin("research:${m.id}", "", "begun", m.conversationId, System.currentTimeMillis())
+        assertEquals(ListenableWorker.Result.success(), worker(m, known(), 1).doWork())
+        assertTrue(notices().toString(), own().single().startsWith("Report ready"))
+        assertEquals("told once, and nothing is made again", emptyList<String>() to 0, steps(m) to reports(m).size)
+    }
+
+    @Test fun oneThatThePersonStopsWhileItWaitsLeavesNothing() = runBlocking {
+        val m = plan()
+        stopped(m, known(), "3b", others = 5)
+        ResearchWorker.cancel(app, m.id)
+        assertEquals(emptyList<String>(), steps(m)); assertEquals(emptyList<String>(), notices())
+    }
+}

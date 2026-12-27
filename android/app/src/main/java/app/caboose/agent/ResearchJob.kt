@@ -138,14 +138,30 @@ object ResearchJob {
     fun givenAddresses(j: ResearchRun): List<String> =
         j.given.distinctBy { Citations.key(it) }.take(3)
 
+    /** Android has stopped it or the server is away, and it goes on from its steps without anybody. */
+    const val LATER = "It goes on by itself"
+
+    /** The line of the notice meanwhile. */
+    fun laterText(j: ResearchRun): String {
+        val done = j.lines.count { it.ended }
+        return if (done == 0) "$LATER." else "$done of ${j.lines.size} questions are done. $LATER."
+    }
+
+    /** Why it was given up, for its report. */
+    const val GAVE_UP = "Caboose was stopped ${app.caboose.data.WorkStep.MAX_STARTS} times without getting on."
+    const val AWAY = "The server went away and did not come back."
+
     fun workName(messageId: Long) = "research-$messageId"
 
-    /** Not running now, but it starts by itself when it can. */
-    fun waiting(j: ResearchRun, why: String = "Waiting for the server") = j.copy(status = ResearchRun.QUEUED, stage = why, endedAt = 0, reason = "")
+    /** Not running now, but it starts by itself when it can. A question that was at work waits like the others. */
+    fun waiting(j: ResearchRun, why: String = "Waiting for the server") = j.copy(
+        status = ResearchRun.QUEUED, stage = why, endedAt = 0, reason = "",
+        lines = j.lines.map { if (it.status == ResearchLineState.WORKING) it.copy(status = ResearchLineState.WAITING, detail = "Waiting") else it },
+    )
 
     /** The worker was stopped. Only a cancel is the end: after a lost network or a system stop, Android starts the job again. */
     fun interrupted(j: ResearchRun, cancelled: Boolean, now: Long) =
-        if (cancelled) j.copy(status = ResearchRun.STOPPED, stage = "", endedAt = now) else waiting(j, "Waiting to start again")
+        if (cancelled) j.copy(status = ResearchRun.STOPPED, stage = "", endedAt = now) else waiting(j, LATER)
 
     /** The end of a run that read [sources] pages. A run that read none has no report. [refused] says why the search itself did not work. */
     fun ended(

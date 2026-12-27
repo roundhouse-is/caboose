@@ -73,7 +73,7 @@ object ResearchSeed {
             return chatId to 0L
         }
 
-        if (kind == "running") {
+        if (kind == "running" || kind == "waiting") {
             val runLines = listOf(
                 lines[0].copy(status = ResearchLineState.DONE, detail = "Checked 6 pages", claims = 5, sources = 3, views = 2),
                 lines[1].copy(status = ResearchLineState.WORKING, detail = "Reading bank schedules · GiroDirect card terms", claims = 2, sources = 2, views = 1),
@@ -91,7 +91,7 @@ object ResearchSeed {
                 lines = runLines,
                 depth = ResearchDepth.Normal.key,
                 depthChosen = true,
-            )
+            ).let { if (kind == "waiting") ResearchJob.waiting(it) else it }
             dao.insert(Message(conversationId = chatId, role = "system", kind = ResearchJob.KIND, content = ResearchJob.encode(run), createdAt = now - 125_000L))
             return chatId to 0L
         }

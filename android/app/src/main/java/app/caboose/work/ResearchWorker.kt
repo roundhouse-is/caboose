@@ -6,28 +6,39 @@ import app.caboose.surfaces.Pile
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import app.caboose.R
 import app.caboose.agent.Catalog
+import app.caboose.agent.Jobs
 import app.caboose.agent.PlanLine
+import app.caboose.agent.Report
+import app.caboose.agent.ResearchKept
 import app.caboose.agent.ResearchRun
+import app.caboose.agent.ServerGone
 import app.caboose.agent.Research
 import app.caboose.agent.ResearchJob
 import app.caboose.agent.ResearchPrep
 import app.caboose.data.AppDb
 import app.caboose.data.Message
+import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.WorkStep
+import app.caboose.net.Json
+import app.caboose.net.Rh
 import app.caboose.surfaces.Links
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 
 /**
  * Runs the research engine as a background job that outlives the screen. The user's tap on Start is the consent:
- * the worker is only ever enqueued from that button. No foreground service, so a killed process leaves the job
- * for WorkManager to start again from the top.
+ * the worker is only ever enqueued from that button. Android can stop it or end the app, and WorkManager then starts it again. It goes on
+ * from what it has kept, see [ResearchKept].
  */
 class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     private val app = applicationContext
@@ -40,51 +51,43 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
     override suspend fun doWork(): Result {
         val msgId = inputData.getLong(MSG, 0)
         val conv = inputData.getString(CONV).orEmpty()
-        var m = message(msgId) ?: return Result.failure()
+        val m = message(msgId) ?: return Result.failure()
         var job = ResearchJob.decode(m.content) ?: return Result.failure()
         val note = noteOf(msgId)
-        val start = System.currentTimeMillis()
+        val notes = Notes(app, msgId, conv).load()
+        ensureChannel(app)
+        // The steps go last, so a start that finds them knows that the end was not told yet.
         suspend fun end(title: String, text: String): Result {
-            write(m, job); Shade.cancel(app, pile(RUNS, note), note, RUNS); finished(app, note, title, text, conv)
+            write(m, job); quiet(app, note); finished(app, note, title, text, conv); notes.close()
             return if (job.status == ResearchRun.DONE) Result.success() else Result.failure()
         }
-        fun failed(why: String) { job = job.copy(status = ResearchRun.FAILED, stage = "", endedAt = System.currentTimeMillis(), reason = why.take(120)) }
-        /** Null when the gateway answers. Otherwise the job waits for another try, or ends when there were enough. */
-        suspend fun unreachable(): Result? = when (Reach.start(Reach.gateway(Prefs.get(app).value), runAttemptCount, waited = false)) {
-            Reach.Start.GO -> null
-            Reach.Start.LATER -> { job = ResearchJob.waiting(job); write(m, job); Shade.cancel(app, pile(RUNS, note), note, RUNS); Result.retry() }
-            Reach.Start.GIVE_UP -> { failed("Cannot reach the server."); end("Research stopped", job.reason) }
+        // Android starts a job again that it did not see end.
+        if (!job.active) return when {
+            notes.none || job.status == ResearchRun.STOPPED -> { notes.close(); quiet(app, note); if (job.status == ResearchRun.DONE) Result.success() else Result.failure() }
+            job.status == ResearchRun.DONE -> end(ResearchJob.doneTitle(job), ResearchJob.doneText(job))
+            else -> end("Research stopped", job.reason)
         }
-        ensureChannel(app)
+        fun failed(why: String) { job = job.copy(status = ResearchRun.FAILED, stage = "", endedAt = System.currentTimeMillis(), reason = why.take(120)) }
+        suspend fun later(): Result { notes.away(); job = ResearchJob.waiting(job); write(m, job); waits(app, note, job, conv); return Result.retry() }
+        val server = serverOf(app)
+        suspend fun answers() = Rh(server).answers()
         try {
             job = ResearchJob.waiting(job); write(m, job)
-            unreachable()?.let { return it }
-            job = job.copy(status = ResearchRun.WORKING, stage = "Starting", startedAt = start); write(m, job); running(app, note, job, id, conv)
+            // After the tap on Start a server gets two minutes to come up. A later try looks once and shows nothing, so a night without the
+            // server costs next to nothing.
+            val first = runAttemptCount == 0
+            if (first) front(note, job, conv)
+            val up = if (first) Reach.until(Reach.PROBES, Reach.EVERY_MS) { answers() } else answers()
+            if (!up && !notes.awayTooLong()) return later()
+            if (!first) front(note, job, conv)
+            // Why it is given up. What is checked by then still becomes a report, which says what is missing.
+            val finish = when { !up -> ResearchJob.AWAY; notes.begin() -> ""; else -> ResearchJob.GAVE_UP }
+            if (finish.isNotEmpty() && notes.kept?.claims.isNullOrEmpty()) { failed(if (finish == ResearchJob.AWAY) "Cannot reach the server." else finish); return end("Research stopped", job.reason) }
+            job = job.copy(status = ResearchRun.WORKING, stage = "Starting", startedAt = System.currentTimeMillis() - (notes.kept?.spentMs ?: 0)); write(m, job); running(app, note, job, id, conv)
             Catalog.load(Prefs.get(app).value)
             val plannedLines = job.lines.takeIf { it.isNotEmpty() }?.map { PlanLine(it.question, it.avenues) }
                 ?: job.subs.takeIf { it.isNotEmpty() }?.map { PlanLine(it, ResearchPrep.defaultAvenues(it)) }
-            val report = Research.run(
-                ctx = app,
-                convId = conv,
-                question = ResearchJob.asked(job),
-                model = inputData.getString(MODEL).orEmpty(),
-                depth = job.parsedDepth,
-                lines = plannedLines,
-                planFallback = job.planFallback,
-                given = ResearchJob.givenAddresses(job),
-            ) { p ->
-                job = job.copy(
-                    status = ResearchJob.statusOf(p.stage),
-                    stage = p.stage,
-                    lines = if (p.lines.isNotEmpty()) p.lines else job.lines,
-                    checkedClaims = p.checkedClaims,
-                    disagreements = p.disagreements,
-                )
-                write(m, job); running(app, note, job, id, conv)
-            }
-            // Nothing could be read because the connection went: that is not an answer about the sources.
-            if (report.sources.isEmpty() && report.checkedClaims == 0) unreachable()?.let { return it }
-            job = ResearchJob.ended(
+            fun ended(report: Report) = ResearchJob.ended(
                 j = job.copy(
                     lines = report.lines.ifEmpty { job.lines },
                     checkedClaims = report.checkedClaims,
@@ -102,17 +105,92 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
                 checkedClaims = report.checkedClaims,
                 reason = report.failReason,
             )
+            val report = Research.run(
+                ctx = app,
+                convId = conv,
+                question = ResearchJob.asked(job),
+                model = inputData.getString(MODEL).orEmpty(),
+                depth = job.parsedDepth,
+                lines = plannedLines,
+                planFallback = job.planFallback,
+                given = ResearchJob.givenAddresses(job),
+                kept = notes.kept,
+                keep = notes::keep,
+                // One that has another address or key by now is none that this start can ask.
+                away = { !server.sameLogin(serverOf(app)) || !answers() },
+                finish = finish,
+                stored = { job = ended(it); write(m, job) },
+            ) { p ->
+                job = job.copy(
+                    status = ResearchJob.statusOf(p.stage),
+                    stage = p.stage,
+                    lines = if (p.lines.isNotEmpty()) p.lines else job.lines,
+                    checkedClaims = p.checkedClaims,
+                    disagreements = p.disagreements,
+                )
+                write(m, job); running(app, note, job, id, conv)
+            }
+            if (report.checkedClaims == 0) job = ended(report)
             return if (job.status == ResearchRun.DONE) end(ResearchJob.doneTitle(job), ResearchJob.doneText(job)) else end("No report", job.reason)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
-                val cancelled = WorkManager.getInstance(app).getWorkInfoByIdFlow(id).first()?.state.let { it == null || it == WorkInfo.State.CANCELLED }
-                write(m, ResearchJob.interrupted(job, cancelled, System.currentTimeMillis()))
-                Shade.cancel(app, pile(RUNS, note), note, RUNS)
+                val works = WorkManager.getInstance(app)
+                // One that [wake] put in its place goes on, so nobody has stopped the research.
+                val cancelled = works.getWorkInfoByIdFlow(id).first()?.state.let { it == null || it == WorkInfo.State.CANCELLED } &&
+                    works.getWorkInfosForUniqueWorkFlow(ResearchJob.workName(msgId)).first().all { it.state.isFinished }
+                // The report is there, and only its notice is missing. The next start tells it.
+                if (job.status == ResearchRun.DONE) { if (cancelled) { notes.close(); quiet(app, note) }; return@withContext }
+                job = ResearchJob.interrupted(job, cancelled, System.currentTimeMillis()); write(m, job)
+                if (cancelled) { notes.close(); quiet(app, note) } else waits(app, note, job, conv)
             }
             throw e
+        } catch (_: ServerGone) {
+            notes.uncount()
+            return later()
         } catch (e: Exception) {
             failed(e.told("Something went wrong.")); return end("Research stopped", job.reason)
         }
+    }
+
+    /**
+     * The notice of a running research holds its work in the foreground, so a phone that lies still does not stop it. Android allows it only
+     * soon after the app was on the screen, which it is at the tap on Start. A later start goes without, as far as Android lets it.
+     */
+    private suspend fun front(note: Int, j: ResearchRun, conv: String) {
+        val n = working(app, note, j, id, conv).build()
+        try { setForeground(if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(note, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(note, n)) }
+        catch (e: CancellationException) { throw e } catch (_: IllegalStateException) { }
+    }
+
+    /** What a research has done so far, in the table of steps. */
+    private class Notes(ctx: Context, msgId: Long, private val conv: String) {
+        private val dao = AppDb.get(ctx).workSteps()
+        private val work = workOf(msgId)
+        private var moved = false
+        var kept: ResearchKept? = null
+            private set
+        /** Nothing is written down: it has not begun, or its end was told. */
+        var none = true
+            private set
+
+        suspend fun load() = apply { none = dao.of(work).isEmpty(); kept = dao.one(work, KEPT)?.let { runCatching { Json.decodeFromString<ResearchKept>(it.result) }.getOrNull() } }
+        /** Counts a start. False when the last ones all ended before anything was done. */
+        suspend fun begin() = dao.begin(work, "", WorkStep.BEGUN, conv, System.currentTimeMillis()).tries <= WorkStep.MAX_STARTS
+        suspend fun keep(k: ResearchKept) {
+            val now = System.currentTimeMillis()
+            dao.put(WorkStep(work, KEPT, WorkStep.REPEATS, result = Json.encodeToString(k), at = now))
+            if (!moved) { dao.put(WorkStep(work, "", WorkStep.BEGUN, result = conv, at = now)); dao.drop(work, AWAY); moved = true }
+        }
+        /** The server is away since the first time that nothing was done in between. */
+        suspend fun away() {
+            val now = System.currentTimeMillis()
+            if (dao.one(work, AWAY) == null) dao.put(WorkStep(work, AWAY, WorkStep.REPEATS, at = now))
+            if (dao.one(work, "") == null) dao.put(WorkStep(work, "", WorkStep.BEGUN, result = conv, at = now))
+        }
+        suspend fun awayTooLong() = dao.one(work, AWAY)?.let { System.currentTimeMillis() - it.at >= AWAY_MS } == true
+        /** A start that the server ended is none that broke off by itself. */
+        suspend fun uncount() { if (!awayTooLong()) dao.one(work, "")?.let { dao.put(it.copy(tries = 0)) } }
+        suspend fun close() = dao.end(work)
     }
 
     companion object {
@@ -121,24 +199,53 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
         const val MODEL = "model"
         const val CHANNEL = "research"
 
-        fun enqueue(ctx: Context, conv: String, messageId: Long, model: String) {
+        fun enqueue(ctx: Context, conv: String, messageId: Long, model: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
             val req = OneTimeWorkRequestBuilder<ResearchWorker>()
                 .setInputData(workDataOf(MSG to messageId, CONV to conv, MODEL to model))
                 .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
                 .setBackoffCriteria(BackoffPolicy.LINEAR, Reach.BACKOFF_S, java.util.concurrent.TimeUnit.SECONDS).build()
-            WorkManager.getInstance(ctx).enqueueUniqueWork(ResearchJob.workName(messageId), ExistingWorkPolicy.KEEP, req)
+            WorkManager.getInstance(ctx).enqueueUniqueWork(ResearchJob.workName(messageId), policy, req)
         }
 
-        fun cancel(ctx: Context, messageId: Long) {
+        /** The research goes to the server of its own job, which can be another one than that of the chats. */
+        private fun serverOf(ctx: Context): ModelServer = Jobs.research(Prefs.get(ctx).value).server
+
+        /** The app came to the front. What waits for a server that answers again goes on now and not at its next try. */
+        suspend fun wake(ctx: Context) {
+            val waiting = AppDb.get(ctx).workSteps().going().filter { it.work.startsWith(WORK) }.ifEmpty { return }
+            val works = WorkManager.getInstance(ctx)
+            for (w in waiting) {
+                val id = w.work.removePrefix(WORK).toLongOrNull() ?: continue
+                suspend fun rests() = works.getWorkInfosForUniqueWorkFlow(ResearchJob.workName(id)).first().any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount > 0 }
+                if (rests() && Rh(serverOf(ctx)).answers() && rests()) enqueue(ctx, w.result, id, "", ExistingWorkPolicy.REPLACE)
+            }
+        }
+
+        private const val KEPT = "kept"
+        private const val AWAY = "away"
+        /** A computer that sleeps over a weekend is still waited for. */
+        const val AWAY_MS = 3 * 86_400_000L
+        private const val WORK = "research:"
+        private fun workOf(messageId: Long) = WORK + messageId
+        /** The person starts it anew, and it begins at its first page. */
+        suspend fun forget(ctx: Context, messageId: Long) = AppDb.get(ctx).workSteps().end(workOf(messageId))
+
+        suspend fun cancel(ctx: Context, messageId: Long) {
             WorkManager.getInstance(ctx).cancelUniqueWork(ResearchJob.workName(messageId))
-            noteOf(messageId).let { n -> for (t in listOf(RUNS, ENDED)) Shade.cancel(ctx, pile(t, n), n, t) }
+            forget(ctx, messageId)
+            noteOf(messageId).let { n -> quiet(ctx, n); Shade.cancel(ctx, pile(ENDED, n), n, ENDED) }
         }
 
-        // The id is that of the message, which a scheduled run or the next research may have as well. The tag keeps them apart.
+        /** It neither runs nor waits any more. */
+        private fun quiet(ctx: Context, n: Int) { Shade.cancel(ctx, pile(RUNS, n), n); Shade.cancel(ctx, pile(LATER, n), n, LATER) }
+
+        // The id is that of the message, which the next research may have as well. The tag keeps them apart. The notice that holds the work in
+        // the foreground can have none, so its id is one that no other notice has.
         private const val RUNS = "research"
+        private const val LATER = "research_later"
         private const val ENDED = "research_ended"
         private fun pile(tag: String, id: Int) = Pile.alone("$tag:$id")
-        private fun noteOf(messageId: Long) = messageId.toInt() and 0x7fffff
+        private fun noteOf(messageId: Long) = (messageId.toInt() and 0x7fffff) or 0x52000000
 
         private fun ensureChannel(ctx: Context) {
             ctx.getSystemService(NotificationManager::class.java)
@@ -146,13 +253,23 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
         }
 
         /** Ongoing and quiet. The text names the stage and never any report content. */
+        private fun working(ctx: Context, id: Int, j: ResearchRun, work: java.util.UUID, conv: String) =
+            NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Researching")
+                .setContentText(j.stage.ifBlank { "Working" }).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Links.chat(ctx, id, conv))
+                .addAction(0, "Cancel", WorkManager.getInstance(ctx).createCancelPendingIntent(work))
         private fun running(ctx: Context, id: Int, j: ResearchRun, work: java.util.UUID, conv: String) {
             if (!Notif.canPost(ctx)) return
-            val cancel = WorkManager.getInstance(ctx).createCancelPendingIntent(work)
-            val b = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Researching")
-                .setContentText(j.stage.ifBlank { "Working" }).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Links.chat(ctx, id, conv))
-                .addAction(0, "Cancel", cancel)
-            Shade.post(ctx, pile(RUNS, id), id, b, tag = RUNS)
+            Shade.cancel(ctx, pile(LATER, id), id, LATER)
+            Shade.post(ctx, pile(RUNS, id), id, working(ctx, id, j, work, conv))
+        }
+
+        /** In the place of the notice of a running one, until it goes on. */
+        private fun waits(ctx: Context, id: Int, j: ResearchRun, conv: String) {
+            if (!Notif.canPost(ctx)) return
+            val b = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Research not finished yet").setContentText(ResearchJob.laterText(j))
+                .setOnlyAlertOnce(true).setContentIntent(Links.chat(ctx, id, conv))
+            Shade.cancel(ctx, pile(RUNS, id), id)
+            Shade.post(ctx, pile(LATER, id), id, b, tag = LATER)
         }
 
         private fun finished(ctx: Context, id: Int, title: String, text: String, conv: String) {

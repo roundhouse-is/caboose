@@ -1510,6 +1510,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             if (j.subs.isEmpty() && !j.planFallback) { prepare(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.PREP, startedAt = System.currentTimeMillis()))), askFirst = false); return@launch }
             if (j.status == ResearchRun.FAILED || j.status == ResearchRun.STOPPED || j.status == ResearchRun.DONE) ResearchGiven.forgetFailures()
             research.update(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.QUEUED, stage = "Waiting to start", startedAt = System.currentTimeMillis(), endedAt = 0, reason = "", checkedClaims = 0, disagreements = 0, light = false, lightReasons = emptyList()))))
+            ResearchWorker.forget(ctx, m.id)
             ResearchWorker.enqueue(ctx, m.conversationId, m.id, "")
         }
     }
