@@ -50,6 +50,8 @@ nonisolated struct FolderMoveReceipt: Codable, Equatable {
     let oldFrom: FolderMoveSide
     let oldTo: FolderMoveSide?
     let createdTo: Bool, removedTo: Bool
+    /// The rows that the move took out of the old folder. Nil on a card of an older version.
+    var out: Set<Int>? = nil
 }
 
 /// Finds the mails of a matter, reads them, and keeps the folder in line with what was read. What the person decides is done at once, also
@@ -927,7 +929,8 @@ struct FolderWork {
         from.mails = oldMails; from.entries = keptEntries; from.told = fromTold; from.said = ""
         to.mails = newMails; to.entries = newEntries; to.told = toTold; to.said = ""
         save()
-        return FolderMoveReceipt(from: from.id, to: to.id, fromName: from.shown, toName: to.shown, oldFrom: oldFrom, oldTo: oldTo, createdTo: createdTo, removedTo: false)
+        return FolderMoveReceipt(from: from.id, to: to.id, fromName: from.shown, toName: to.shown, oldFrom: oldFrom, oldTo: oldTo, createdTo: createdTo, removedTo: false,
+                                 out: Set(oldMails.filter { $0.place == .out && byId[$0.id]?.place != .out }.map(\.id)))
     }
 
     /// Moves some items into a new folder, named from what was picked unless `name` says otherwise.
@@ -1168,7 +1171,7 @@ struct FolderWork {
         // The copies that the move made go, and the rows that it took out are as before. What was read from them since stays read.
         var copies: [Int: Int] = [:]
         for m in to?.mails ?? [] where oldTo?.mails.contains(where: { $0.id == m.id }) != true { if let o = oldFrom.mails.first(where: { same($0, m) }) { copies[m.id] = o.id } }
-        let outs = from.mails.compactMap { m in oldFrom.mails.first { $0.id == m.id && m.place == .out && $0.place != .out } }
+        let outs = from.mails.compactMap { m in oldFrom.mails.first { $0.id == m.id && m.place == .out && $0.place != .out && r.out?.contains(m.id) != false } }
         let hand = FolderPapers.putBack(from.mails, outs), rows = Dictionary(hand.rows.map { ($0.id, $0) }) { a, _ in a }
         from.mails = from.mails.map { m in
             guard var o = rows[m.id] else { return m }
