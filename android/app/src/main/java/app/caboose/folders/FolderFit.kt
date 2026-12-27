@@ -11,14 +11,15 @@ import app.caboose.mail.Providers
  * [mails] are all it has of mails, by [FolderFit.same], for another folder that has the same one. [matter] is false for a folder that gathers
  * mails of many matters, such as Your bills: what stands there says nothing about where else a mail belongs.
  */
-class FolderKey(val senders: Set<String>, val numbers: Set<String>, val ids: Set<String>, val out: Set<String> = emptySet(), val mails: Map<String, FolderMail> = emptyMap(), val matter: Boolean = true) {
+class FolderKey(val senders: Set<String>, val numbers: Set<String>, val ids: Set<String>, val out: Set<String> = emptySet(), val mails: Map<String, FolderMail> = emptyMap(), val matter: Boolean = true,
+    /** The [senders] as their addresses are written, to search for: a mail server knows no other way to write one. */ val written: Set<String> = senders) {
     companion object {
         /** The key of another folder, with its mails. */
         fun other(mails: List<FolderMail>, matter: Boolean): FolderKey = of(mails).let { k -> FolderKey(k.senders, k.numbers, k.ids, k.out, mails.filter { !it.isPaper }.associateBy { FolderFit.same(it) }, matter) }
         fun of(mails: List<FolderMail>): FolderKey = mails.filter { it.place == IN && !it.isPaper }.let { l ->
             val ids = l.flatMap { FolderFit.ids(it) }.toSet()
             FolderKey(l.filter { !it.own }.map { FolderFit.sender(it.sender) }.toSet(), l.map { it.number }.filter { it.isNotEmpty() }.toSet(), ids,
-                mails.filter { it.place == OUT && it.byPerson }.flatMap { FolderFit.ids(it) }.toSet() - ids)
+                mails.filter { it.place == OUT && it.byPerson }.flatMap { FolderFit.ids(it) }.toSet() - ids, written = l.filter { !it.own }.flatMap { FolderFit.written(it.sender) }.toSet())
         }
     }
 }
@@ -35,7 +36,11 @@ object FolderFit {
             "tutanota.com", "zoho.com", "yandex.com", "mail.ru", "orange.fr", "free.fr", "laposte.net", "libero.it", "qq.com", "163.com", "naver.com", "yahoo.co.uk", "yahoo.de", "yahoo.fr", "hotmail.co.uk", "hotmail.de", "hotmail.fr")
 
     /** The domain, or the whole address where anybody can have one at that domain. */
-    fun sender(address: String): String = Mime.domain(address).let { if (it.isEmpty() || it in shared) Providers.key(address) else it }
+    fun sender(address: String): String = named(address, Providers::key)
+    /** The same to search for: an address with dots is found by one with dots. One with a `+` part is one of a person who also writes without it. */
+    fun written(address: String): Set<String> { val a = named(address) { it.trim().lowercase() }
+        return if ('+' !in a || named(address, Providers::key) == a) setOf(a) else setOf(a, a.substringBefore('+') + a.substring(a.lastIndexOf('@'))) }
+    private fun named(address: String, whole: (String) -> String): String = Mime.domain(address).let { if (it.isEmpty() || it in shared) whole(address) else it }
 
     fun ids(m: FolderMail): List<String> = (m.refs.split(' ') + m.messageId).filter { it.isNotBlank() }
 
@@ -117,7 +122,7 @@ object FolderFit {
         val fit = mails.filter { it.fits == "yes" && !it.own && !it.failed && !it.newsletter }
         val group = fit.groupBy { sender(it.sender) }.values.maxWithOrNull(compareBy<List<FolderMail>>({ it.size }, { l -> l.count { it.number.isNotEmpty() } }).thenByDescending { l -> l.minOf { it.at } }) ?: return null
         val number = group.filter { it.number.isNotEmpty() }.groupBy { it.number }.values.maxWithOrNull(compareBy<List<FolderMail>> { it.size }.thenBy { l -> l.maxOf { it.at } })?.first()?.number
-        return FolderKey(setOf(sender(group.first().sender)), setOfNotNull(number), emptySet())
+        return FolderKey(setOf(sender(group.first().sender)), setOfNotNull(number), emptySet(), written = group.flatMap { written(it.sender) }.toSet())
     }
 
     /**

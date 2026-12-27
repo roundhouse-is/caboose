@@ -172,7 +172,7 @@ struct FolderWork {
     /// Everything with the numbers of `key`, from the day `since` on.
     private static func numbers(_ key: FolderKey, since: String) throws -> [String] { try key.numbers.map { try ImapSearch.build(text: $0, after: since) } }
     /// What the senders of `key` and the person wrote to each other after the day `since`.
-    private static func senders(_ key: FolderKey, since: String) throws -> [String] { try key.senders.flatMap { try ImapSearch.forSender($0, after: since) } }
+    private static func senders(_ key: FolderKey, since: String) throws -> [String] { try key.written.flatMap { try ImapSearch.forSender($0, after: since) } }
 
     /// `l` with what the model says about each. A mail that talks to assistants is not shown to it and stays unsure.
     /// `mails` and `entries` are what the folder has. A mail with no words is not shown either. A no would take a mail away that `others` or its

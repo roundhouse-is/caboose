@@ -318,7 +318,7 @@ class FolderWork(
         val got = if (start.numbers.isEmpty()) null else numbered(start.numbers, if (far) PER_NUMBER else PER_TERM, reach); val more = if (got == null) all else wider(name, all, start, others, got.mails)
         val oldest = FolderFit.settle(more, start, others).filter { it.fits == "yes" || it.place == FolderMail.IN }.minOfOrNull { it.at } ?: clock()
         val from = since(Instant.ofEpochMilli(oldest).atZone(zone).toLocalDate())
-        val wide = start.senders.flatMap { ImapSearch.forSender(it, from) }
+        val wide = start.written.flatMap { ImapSearch.forSender(it, from) }
         return (if (wide.isEmpty()) more else wider(name, more, start, others, search(wide, PER_LOOK, reach).mails)) to
             (if (got != null && far && got.missed.isEmpty()) FolderTold(backTries = BACK_TRIES, backMore = got.more) else null)
     }
@@ -654,7 +654,7 @@ class FolderWork(
         val since = if (isHealth && old.none { !it.isPaper }) HealthMail.sinceDate(today).toString()
             else Instant.ofEpochMilli(base).atZone(zone).toLocalDate().minusDays(2).toString()
         val title = f.shown
-        val baseTerms = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { ImapSearch.forSender(it, since) }
+        val baseTerms = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.written.flatMap { ImapSearch.forSender(it, since) }
         val healthTerms = if (isHealth) HealthMail.searchTerms(title, FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id))).map { ImapSearch.build(text = it, after = since) } else emptyList()
         val trip = if (f.kind == Folder.TRIP) tripSearch(f, old, today) else null
         val tripTerms = trip?.let { t -> t.words.map { ImapSearch.build(text = it, after = t.since(since), before = t.before) } }.orEmpty()

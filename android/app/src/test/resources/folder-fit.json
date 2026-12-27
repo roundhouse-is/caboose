@@ -579,6 +579,14 @@
    "why": "two"
   }
  ],
+ "searched": [
+  {"about": "Dots say nothing at Gmail, but another mailbox holds the address as it is written", "senders": ["Lena.Muster@gmail.com"], "keys": ["lenamuster@gmail.com"], "written": ["lena.muster@gmail.com"]},
+  {"about": "One person who writes in two ways is searched in both", "senders": ["lena.muster@googlemail.com", "lenamuster@gmail.com"], "keys": ["lenamuster@gmail.com"], "written": ["lena.muster@googlemail.com", "lenamuster@gmail.com"]},
+  {"about": "A part after a plus is one of a person who also writes without it", "senders": ["Lena.Muster+shop@gmail.com"], "keys": ["lenamuster@gmail.com"], "written": ["lena.muster+shop@gmail.com", "lena.muster@gmail.com"]},
+  {"about": "Elsewhere a plus is part of the address", "senders": ["l.muster+shop@web.de"], "keys": ["l.muster+shop@web.de"], "written": ["l.muster+shop@web.de"]},
+  {"about": "Elsewhere the dots tell two people apart", "senders": ["l.muster@web.de", "lmuster@web.de"], "keys": ["l.muster@web.de", "lmuster@web.de"], "written": ["l.muster@web.de", "lmuster@web.de"]},
+  {"about": "A company is searched by its domain", "senders": ["Bill.North@kestrel-laptops.example"], "keys": ["kestrel-laptops.example"], "written": ["kestrel-laptops.example"]}
+ ],
  "people": [
   {
    "address": "ada@gmail.com",

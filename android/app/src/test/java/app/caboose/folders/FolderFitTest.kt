@@ -47,8 +47,8 @@ class FolderFitTest {
         val zone: ZoneId = ZoneId.of("Europe/Berlin"); val dao = FakeFolders(); var time = 1_798_800_000_000L; val asked = ArrayList<String>(); var down = false; var number = ""; val doubts = setOf("Repair")
         val box = Box()
         class Box : MailBackend {
-            override val own = "alex@post.example"; var items = listOf<Full>()
-            override fun list(folder: String, criteria: String, limit: Int) = if (criteria.startsWith("FROM")) items else emptyList()
+            override val own = "alex@post.example"; var items = listOf<Full>(); val searched = ArrayList<String>()
+            override fun list(folder: String, criteria: String, limit: Int) = (if (criteria.startsWith("FROM")) items else emptyList()).also { searched += criteria }
             override fun get(folder: String, uid: Long) = items.firstOrNull { it.header.uid == uid }
             override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = throw UnsupportedOperationException()
             override fun saveDraft(raw: ByteArray) {}
@@ -133,6 +133,19 @@ class FolderFitTest {
             val m = dao.mailsOnce(trip).single { it.messageId == "<it@m.example>" }; assertEquals("no news", 0L, m.news)
             assertTrue("what the person decided stays", dao.mailsOnce(repair).single { it.messageId == "<kept@m.example>" }.let { it.byPerson && it.place == "out" })
             val n = asked.size; look(repair, trip); assertEquals("asked once", n, asked.size)
+        }
+    }
+
+    @Test fun aSenderIsSearchedForAsTheAddressIsWrittenAndComparedWithoutTheDotsOfGmail() = doc.l("searched").forEach { c ->
+        val l = c.words("senders").map { mail(buildJsonObject { put("from", it); put("name", "Lena Muster") }).copy(place = FolderMail.IN, fits = "yes") }; val k = FolderKey.of(l)
+        assertEquals(c.s("about"), c.words("keys").toSet(), k.senders); assertEquals(c.s("about"), c.words("written").toSet(), k.written)
+        assertTrue(c.s("about"), FolderFit.start(l)!!.let { it.written.isNotEmpty() && k.written.containsAll(it.written) })
+    }
+
+    @Test fun aLookAsksTheMailboxForTheAddressWithItsDots() = runBlocking {
+        Two(mutableMapOf("Trip" to "yes")).run {
+            val trip = folder("Trip"); dao.updateMails(dao.mailsOnce(trip).map { it.copy(sender = "ada.brandt@gmail.com") }); comes(); look(trip)
+            assertTrue(box.searched.toString(), box.searched.any { "ada.brandt@gmail.com" in it } && box.searched.none { "adabrandt@gmail.com" in it })
         }
     }
 }

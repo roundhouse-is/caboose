@@ -18,10 +18,12 @@ extension Sequence {
 nonisolated struct FolderKey: Equatable, Sendable {
     var senders: Set<String> = [], numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = []
     var mails: [String: FolderMail] = [:], matter = true
-    init(senders: Set<String>, numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = []) { self.senders = senders; self.numbers = numbers; self.ids = ids; self.out = out }
+    /// The `senders` as their addresses are written, to search for: a mail server knows no other way to write one.
+    var written: Set<String> = []
+    init(senders: Set<String>, numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = [], written: Set<String>? = nil) { self.senders = senders; self.numbers = numbers; self.ids = ids; self.out = out; self.written = written ?? senders }
     init(_ mails: [FolderMail]) {
         for m in mails where m.place == .inside && !m.isPaper {
-            if !m.own { senders.insert(FolderFit.sender(m.sender)) }
+            if !m.own { senders.insert(FolderFit.sender(m.sender)); written.formUnion(FolderFit.written(m.sender)) }
             if !m.number.isEmpty { numbers.insert(m.number) }
             ids.formUnion(FolderFit.ids(m))
         }
@@ -33,7 +35,7 @@ nonisolated struct FolderKey: Equatable, Sendable {
         k.mails = Dictionary(mails.filter { !$0.isPaper }.map { (FolderFit.same($0), $0) }) { _, b in b }; k.matter = matter
         return k
     }
-    func with(_ k: FolderKey) -> FolderKey { FolderKey(senders: senders.union(k.senders), numbers: numbers.union(k.numbers), ids: ids.union(k.ids), out: out.union(k.out).subtracting(k.ids)) }
+    func with(_ k: FolderKey) -> FolderKey { FolderKey(senders: senders.union(k.senders), numbers: numbers.union(k.numbers), ids: ids.union(k.ids), out: out.union(k.out).subtracting(k.ids), written: written.union(k.written)) }
 }
 
 /// Decides what belongs to a folder. The first rule that fits decides, as in the table of docs/architecture/folders.md.
@@ -44,9 +46,16 @@ nonisolated enum FolderFit {
     ])
 
     /// The domain, or the whole address where anybody can have one at that domain.
-    static func sender(_ address: String) -> String {
+    static func sender(_ address: String) -> String { named(address, Providers.key) }
+    /// The same to search for: an address with dots is found by one with dots. One with a `+` part is one of a person who also writes without it.
+    static func written(_ address: String) -> Set<String> {
+        let a = named(address) { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        guard named(address, Providers.key) != a, let at = a.lastIndex(of: "@"), let plus = a[..<at].firstIndex(of: "+") else { return [a] }
+        return [a, String(a[..<plus] + a[at...])]
+    }
+    private static func named(_ address: String, _ whole: (String) -> String) -> String {
         let d = Providers.domain(address)
-        return d.isEmpty || shared.contains(d) ? Providers.key(address) : d
+        return d.isEmpty || shared.contains(d) ? whole(address) : d
     }
     static func ids(_ m: FolderMail) -> [String] { (m.refs + [m.messageId]).filter { !$0.isBlank } }
 
@@ -122,7 +131,7 @@ nonisolated enum FolderFit {
         guard let group = fit.grouped(by: { sender($0.sender) }).max(by: { weight($0.all) < weight($1.all) }) else { return nil }
         func last(_ l: [FolderMail]) -> (Int, Date) { (l.count, l.map(\.at).max() ?? .distantPast) }
         let number = group.all.filter { !$0.number.isEmpty }.grouped(by: \.number).max { last($0.all) < last($1.all) }
-        return FolderKey(senders: [group.key], numbers: Set([number?.key].compactMap(\.self)))
+        return FolderKey(senders: [group.key], numbers: Set([number?.key].compactMap(\.self)), written: Set(group.all.flatMap { written($0.sender) }))
     }
 
     /// Places all `mails` that the person has not decided on. A mail can bring in the rest of its thread, so it goes on until nothing moves,

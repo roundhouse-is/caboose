@@ -142,4 +142,15 @@ import Testing
         let n = t.asked.count
         try await t.look(repair, trip); #expect(t.asked.count == n, "asked once")
     }
+
+    @Test func aSenderIsSearchedForAsTheAddressIsWrittenAndComparedWithoutTheDotsOfGmail() throws {
+        let rows = try #require(doc["searched"]?.items)
+        #expect(rows.count == 6)
+        for c in rows {
+            func words(_ k: String) -> [String] { c[k]?.items?.compactMap(\.text) ?? [] }
+            let l = words("senders").map { FolderMail(box: 1, uid: 1, sender: $0, name: "Lena Muster", subject: "Hello", at: .distantPast, text: "Hello.", fits: .yes, place: .inside) }, k = FolderKey(l)
+            #expect(k.senders == Set(words("keys")) && k.written == Set(words("written")), "\(s(c, "about"))")
+            #expect(FolderFit.start(l).map { !$0.written.isEmpty && k.written.isSuperset(of: $0.written) } == true, "\(s(c, "about"))")
+        }
+    }
 }
