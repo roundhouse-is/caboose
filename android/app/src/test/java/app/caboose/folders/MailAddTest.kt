@@ -53,7 +53,7 @@ class MailAddTest {
     private val reads: (String) -> String = { if ("VW-418833" in it) """{"kind":"order","booking":"none","order":"VW-418833","shop":"Voltwerk","step":"ordered","words":"Thank you for your order.","items":[{"name":"Nimbus mini PC N5","qty":1,"amount":"229.00 EUR"}],"paid":{"amount":"229.00 EUR"}}""" else """{"kind":"none"}""" }
 
     @Before fun clean() = runBlocking { TestKeyStore.install(); AppDb.get(app).shop().clearPages(); dao.clear() }
-    @After fun end() { FolderDesk.workFor = null }
+    @After fun end() { FolderDesk.workFor = null; runBlocking { AppDb.get(app).shop().clearPages(); dao.clear() } }
 
     @Test fun `an order added to Your shopping becomes an order and Undo takes it away`() = runBlocking {
         val w = work(listOf(order, chat), reads); FolderDesk.workFor = { w }

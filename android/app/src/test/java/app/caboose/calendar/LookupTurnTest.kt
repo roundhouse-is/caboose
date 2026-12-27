@@ -126,6 +126,8 @@ class LookupTurnTest {
         savedLists[ModelServer.FIRST]?.let { Catalog.put(ModelServer.FIRST, it, keep = false) } ?: Catalog.forget(ModelServer.FIRST)
         server.shutdown()
         db.close()
+        // One test puts a folder in the database of the app, which the next class in this process gets too.
+        runBlocking { app.caboose.data.AppDb.get(ctx).folders().clear() }
     }
 
     private fun serve(vararg rows: String) {

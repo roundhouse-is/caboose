@@ -15,6 +15,7 @@ import app.caboose.data.AppDb
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderEntry
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -34,6 +35,7 @@ class ShopSpendStoreTest {
         db.shop().clearPages()
         LaterStore.clear(app)
     }
+    @After fun tidy() = runBlocking { db.folders().clear(); db.shop().clearPages(); LaterStore.clear(app) }
 
     private suspend fun order(name: String, sender: String = "", kind: String = ShopPage.ORDER, by: String = "", at: Long = 0): Long {
         val id = db.folders().insert(Folder(name = name, state = Folder.KEPT, createdAt = 1L, checkedAt = 1L))

@@ -48,6 +48,7 @@ class FolderPasteNoteTest {
     private val doc = Json.parseToJsonElement(javaClass.getResource("/folder-paste.json")!!.readText()).jsonObject
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
     private var raw = ""
+    private val made = mutableListOf<String>()
 
     @Before fun up() {
         app.caboose.TestKeyStore.install()
@@ -68,6 +69,7 @@ class FolderPasteNoteTest {
         prefs.update { saved }
         Catalog.forget(ModelServer.FIRST)
         server.shutdown()
+        runBlocking { FolderDesk.dao(ctx).clear(); made.forEach { AppDb.get(ctx).dao().deleteConversation(it) } }
     }
 
     private fun words(text: String) = MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
@@ -84,7 +86,7 @@ class FolderPasteNoteTest {
             FolderEntry(folderId = id, source = FolderEntry.MAIL, kind = "appointment", words = "IT training", value = "2027-01-05T09:00", quote = "IT training", at = at),
             FolderEntry(folderId = id, source = FolderEntry.MAIL, kind = "appointment", words = "Onboarding", value = "2027-01-06T08:30", quote = "Onboarding", at = at),
         ))
-        val chat = "chat-paste-${System.nanoTime()}"
+        val chat = "chat-paste-${System.nanoTime()}"; made += chat
         dao.upsert(Conversation(chat, "New job", at, at, folder = id))
         val lines = DocText.ofLines(pasted ?: doc["session"]!!.jsonObject.s("pasted"))
         val text = DocText(lines.unit, lines.pages, lines.total, pasted = true)
