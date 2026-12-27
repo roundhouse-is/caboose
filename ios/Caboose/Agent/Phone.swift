@@ -13,17 +13,12 @@ enum Phone {
     /// What was added since the app started. Access that can only add finds nothing again, so the events are held here for Undo.
     nonisolated(unsafe) private static let events = EKEventStore()
     private static var added: [String: EKEvent] = [:]
-    /// Events added through a calendar of a mail account, by their receipt id, with the call that takes them out again.
-    private static var remote: [String: () async -> Bool] = [:]
     static var mayWriteEvents: Bool {
         let s = EKEventStore.authorizationStatus(for: .event)
         return s == .fullAccess || s == .writeOnly
     }
-    /// The iCalendar UID of those.
-    private static var uids: [String: String] = [:]
-    static func registerRemote(_ id: String, uid: String, _ undo: @escaping () async -> Bool) { remote[id] = undo; uids[id] = uid }
     /// The short name of an event that was just added, for the model.
-    static func short(_ id: String, _ p: PlannedEvent) -> String { EventId.of(uids[id] ?? "phone:\(id)", p.title, p.span.range(.current).lowerBound) }
+    static func short(_ id: String, _ p: PlannedEvent) -> String { EventId.of("phone:\(id)", p.title, p.span.range(.current).lowerBound) }
     /// An event as EventKit made it, which crosses from the calendar's queue.
     private nonisolated struct Made: @unchecked Sendable, Hashable {
         let event: EKEvent, id: String
@@ -81,17 +76,13 @@ enum Phone {
     private static func find(_ id: String) -> EKEvent? { (CalendarRead.allowed ? events.event(withIdentifier: id) : nil) ?? added[id] }
     /// Whether any of them is known to be there. The look by identifier runs on the calendar's queue, without a bound: `TakeBacks` bounds it.
     static func canTakeBack(_ ids: [String]) async -> Bool {
-        if ids.contains(where: { added[$0] != nil || remote[$0] != nil }) { return true }
+        if ids.contains(where: { added[$0] != nil }) { return true }
         guard CalendarRead.allowed else { return false }
         return (try? await Patience.on(CalendarRead.queue) { ids.contains { events.event(withIdentifier: $0) != nil } }) ?? false
     }
     /// Takes them out of the calendar again. iOS is asked for full access only when it does not let go of them without. False also when the
     /// calendar did not answer in time: then the person looks in Calendar.
     static func takeBack(_ ids: [String]) async -> Bool {
-        // One call adds to one calendar. What is still there at the server is not out, and iOS is not asked about it.
-        let far = ids.filter { remote[$0] != nil }
-        for id in far where await remote[id]?() == true { remote[id] = nil }
-        if !far.isEmpty { return far.allSatisfy { remote[$0] == nil } }
         if await remove(ids) { return true }
         guard !CalendarRead.allowed, await CalendarRead.ask() else { return false }
         events.reset()

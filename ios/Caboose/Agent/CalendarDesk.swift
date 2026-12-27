@@ -335,7 +335,7 @@ nonisolated enum CalendarLabels {
     }
 
     /// Adds events through the usual approval: to the phone's calendar when it has access, else to a writable calendar of an account.
-    func addEvents(_ a: Arguments, off: Set<String>, alone: Bool = false, _ done: @escaping ([String]) -> Void) async throws -> String {
+    func addEvents(_ a: Arguments, off: Set<String>, alone: Bool = false, far: ([EventBack]) -> Void = { _ in }, _ done: @escaping ([String]) -> Void) async throws -> String {
         let plan = try EventPlan(a)
         guard plan.open == 0 else { throw ToolFault("The day of an event is not clear. Nothing was added. Ask the user.") }
         let named = ["none", "null"].contains(a.text("calendar").lowercased()) ? "" : a.text("calendar")
@@ -348,21 +348,22 @@ nonisolated enum CalendarLabels {
         let phoneLikely = Phone.mayWriteEvents || status == .fullAccess || status == .writeOnly
         let target = match ?? ((!phoneLikely && !writable.isEmpty) ? writable.first : nil)
         guard let t = target else { return try await Phone.addEvents(a, done) }
-        let ids = try await addRemote(plan, in: t.calendar, account: t.accountId, calendarName: t.calendar.name, alone: alone)
-        done(ids)
+        let made = try await addRemote(plan, in: t.calendar, account: t.accountId, calendarName: t.calendar.name, alone: alone)
+        done(made.map(\.id)); far(made)
+        func short(_ n: Int) -> String { EventId.of(made[n].uid, plan.events[n].title, plan.events[n].span.range(.current).lowerBound) }
         let name = t.calendar.name.isEmpty ? "the calendar" : t.calendar.name
         let when = plan.events.map { plan.when($0) }
         if plan.events.count == 1 {
-            return "Added \"\(plan.events[0].title)\" to \(name) for \(when[0]) {id: \(Phone.short(ids[0], plan.events[0]))}."
+            return "Added \"\(plan.events[0].title)\" to \(name) for \(when[0]) {id: \(short(0))}."
         }
-        return "Added \(plan.events.count) events to \(name):\n" + plan.events.enumerated().map { "- \($0.element.title), \(when[$0.offset]) {id: \(Phone.short(ids[$0.offset], $0.element))}" }.joined(separator: "\n")
+        return "Added \(plan.events.count) events to \(name):\n" + plan.events.enumerated().map { "- \($0.element.title), \(when[$0.offset]) {id: \(short($0.offset))}" }.joined(separator: "\n")
     }
 
-    /// Adds events to a remote calendar through CalDAV. All or none.
-    func addRemote(_ plan: EventPlan, in calendar: RemoteCalendar, account id: Int, calendarName: String, alone: Bool = false) async throws -> [String] {
+    /// Adds events to a remote calendar through CalDAV. All or none. Gives what `takeOut` needs of each.
+    func addRemote(_ plan: EventPlan, in calendar: RemoteCalendar, account id: Int, calendarName: String, alone: Bool = false) async throws -> [EventBack] {
         guard let box = mail[id], let cred = credential(box) else { throw ToolFault("This calendar's mail account needs you to sign in again.") }
         let events = plan.events, hosts = Self.hosts(box), began = mail.signedIn(id), at = calendar.href
-        var made: [String] = []
+        var made: [EventBack] = []
         var written: [CalDavWritten] = []
         do {
             for p in events {
@@ -370,12 +371,10 @@ nonisolated enum CalendarLabels {
                 let ics = IcalWrite.event(uid: uid, title: p.title, begin: p.span.start, end: p.span.end, allDay: p.span.allDay, place: p.place, notes: p.notes, zone: .current)
                 let done = try await asked(id, began, at, alone: alone) { try await client.put(calendar: calendar, uid: uid, ics: ics, user: cred.0, password: cred.1, hosts: hosts) }
                 written.append(done)
-                let eventId = "caldav:\(id):\(done.href)"
-                made.append(eventId)
                 // A server that does not say the tag is asked, or Undo could not tell whether somebody changed the event since.
                 let found = done.etag.isEmpty ? try? await asked(id, began, at, alone: alone) { try await client.find(calendar: calendar, uid: uid, user: cred.0, password: cred.1, hosts: hosts) } : nil
-                let href = done.href, etag = found.flatMap { Ical.uidOf($0.ics) == uid ? $0.etag : nil } ?? done.etag, user = cred.0, pass = cred.1, client = self.client
-                Phone.registerRemote(eventId, uid: uid) { (try? await self.asked(id, began, at) { try await client.delete(href: href, etag: etag, user: user, password: pass, hosts: hosts) }) != nil }
+                let etag = found.flatMap { Ical.uidOf($0.ics) == uid ? $0.etag : nil } ?? done.etag
+                made.append(EventBack(how: .added, id: "caldav:\(id):\(done.href)", title: p.title, begin: p.span.start, account: id, calendar: calendar.id, href: done.href, etag: etag, uid: uid))
             }
         } catch let e as CalDavFault {
             for done in written {
@@ -385,6 +384,43 @@ nonisolated enum CalendarLabels {
             throw ToolFault(e.message.isEmpty ? "The calendar did not take it. Nothing was added." : e.message)
         }
         return made
+    }
+
+    /// Takes out what `addRemote` put in, also after a restart. What somebody changed since stays. False when one of them is still there, or the
+    /// calendar cannot be asked. One that is gone already counts as out where the server
+    /// has tags, so a second try goes on with the rest.
+    func takeOut(_ all: [EventBack]) async -> Bool {
+        var out = 0
+        for b in all where await takeOut(b) { out += 1 }
+        return !all.isEmpty && out == all.count
+    }
+    private func takeOut(_ b: EventBack) async -> Bool {
+        guard b.how == .added, let c = entries.first(where: { $0.accountId == b.account && $0.calendar.id == b.calendar })?.calendar, let box = mail[b.account], let cred = credential(box) else { return false }
+        let hosts = Self.hosts(box), began = mail.signedIn(box.id)
+        /// The event as it stands there now. Nil when it is gone.
+        func now() async throws -> CalDavItem? {
+            let item = try await asked(box.id, began, c.href) { try await client.find(calendar: c, uid: b.uid, user: cred.0, password: cred.1, hosts: hosts) }
+            return item.flatMap { Ical.uidOf($0.ics) == b.uid ? $0 : nil }
+        }
+        do {
+            var tag = b.etag
+            if tag.isEmpty {
+                // Without the tag of the write a delete would take an event that somebody changed since.
+                guard let item = try await now(), Self.added(item.ics, b) else { return false }
+                tag = item.etag
+            }
+            do { try await asked(box.id, began, c.href) { try await client.delete(href: b.href, etag: tag.isEmpty ? nil : tag, user: cred.0, password: cred.1, hosts: hosts) } }
+            catch let e as CalDavFault where !e.refused {
+                // It may be out by an earlier try, or by one whose answer was lost.
+                return try await now() == nil
+            }
+            return true
+        } catch { return false }
+    }
+    /// Whether it is still what Caboose added. Other people and repeats are never from Caboose.
+    private static func added(_ ics: String, _ b: EventBack) -> Bool {
+        let f = IcalEdit.facts(ics, own: [])
+        return Ical.uidOf(ics) == b.uid && !f.repeats && f.guests == 0 && Ical.occurrences(ics, from: b.begin - 1, to: b.begin + 1, calendar: "").contains { $0.title == b.title && $0.begin == b.begin }
     }
 
     // MARK: Changes

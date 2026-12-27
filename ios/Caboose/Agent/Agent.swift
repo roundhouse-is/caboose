@@ -621,8 +621,8 @@ struct Agent {
         let written = await LinkFields.plain(tool.name, args.json, known), plain = written != args.json
         if plain, let a = Arguments(json: written) { args = a; step.arguments = written.encoded }
         var alarm: UUID?
-        var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, card: FactCard?, setUp: SetUpOffer?, finds: [FoundLinks.Found]?, context = context { alarm = $0 }
-        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onHealth = { step.health = true }; context.onCard = { [attended = context.attended && !context.scheduled] c in
+        var events: [String]?, adds: [EventBack]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, card: FactCard?, setUp: SetUpOffer?, finds: [FoundLinks.Found]?, context = context { alarm = $0 }
+        context.events = { events = $0 }; context.adds = { adds = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onHealth = { step.health = true }; context.onCard = { [attended = context.attended && !context.scheduled] c in
             card = c
             // What goes on after the answer is there at once, with how far it is.
             if attended, c.kind == FactCard.watch { step.card = c; show(step) }
@@ -687,7 +687,7 @@ struct Agent {
             var result = try await tool.run(args, context)
             if plain, !result.lowercased().hasPrefix("error:") { result += LinkFields.note }
             try Task.checkCancellation()
-            step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
+            step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.adds = adds; step.undo = undo
             step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather; step.setUp = setUp; step.finds = finds
             if context.attended, !context.scheduled { step.card = card }
             end(.done, result)

@@ -41,7 +41,7 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
             case "PROPFIND" where path == "/principal/": return xml(prop(path, "<c:calendar-home-set><d:href>\(home)</d:href></c:calendar-home-set>"))
             case "PROPFIND": return xml(prop("/home/work/", "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>\(name)</d:displayname>"))
             case "REPORT": return xml("")
-            case "PUT": return Reply(code: 201)
+            case "PUT": return Reply(code: 201, headers: ["ETag": "\"1\""])
             case "DELETE": return Reply(code: 204)
             default: return Reply(code: 405)
             }
@@ -366,11 +366,11 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
         web.calendars("imap.post.example")
         let id = try stored("imap.post.example"), cal = try box(id).caldavCalendars[0]
         let call = try #require(Arguments(#"{"events":[{"title":"Dentist","start":"2036-12-28T10:00","end":"2036-12-28T11:00"}]}"#))
-        let ids = try await desk().addRemote(EventPlan(call), in: cal, account: id, calendarName: "Work")
+        let made = try await desk().addRemote(EventPlan(call), in: cal, account: id, calendarName: "Work")
         mail.change(id) { $0.calendarRefused["imap.post.example"] = CalendarRefusal(times: 1, at: .now, since: .now) }
-        #expect(await Phone.takeBack(ids) == false)
+        #expect(await !desk().takeOut(made))
         mail.change(id) { $0.calendarRefused = [:] }
-        #expect(await Phone.takeBack(ids) == true && web.seen.last?.method == "DELETE")
+        #expect(await desk().takeOut(made) && web.seen.last?.method == "DELETE")
     }
 
     @Test func aRefusedCalendarLoginIsNotTriedOverAndOver() async throws {

@@ -14,6 +14,8 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var writes: [(String, String?)] = []
     /// Whether it says the new ETag after a write, which it does not have to. `good`: how many writes it takes.
     nonisolated(unsafe) static var tells = true, good = Int.max
+    /// It says no ETag when it is asked for an event either.
+    nonisolated(unsafe) static var mute = false
     /// The next write comes through, and its answer is lost on the way.
     nonisolated(unsafe) static var lose = false
     /// Called before each write, to change something in between.
@@ -21,7 +23,7 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
     static let path = "/home/work/a.ics"
 
     static var events: [String: String] { lock.withLock { kept } }
-    static func clear() { lock.withLock { kept = [:]; tags = [:]; writes = []; tells = true; good = .max; lose = false; before = {} } }
+    static func clear() { lock.withLock { kept = [:]; tags = [:]; writes = []; tells = true; mute = false; good = .max; lose = false; before = {} } }
     static func set(_ path: String, _ ics: String) { lock.withLock { kept[path] = ics; tags[path, default: 0] += 1 } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -47,7 +49,7 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         if r.httpMethod == "REPORT" {
             let uid = body.firstMatch(of: /<c:text-match[^>]*>([^<]*)</).map { String($0.1) }
             return lock.withLock { (207, #"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"# + kept.filter { uid == nil || $0.value.contains("UID:\(uid!)") }.map { p, i in
-                "<d:response><d:href>\(p)</d:href><d:propstat><d:prop><d:getetag>\(tag(p))</d:getetag><c:calendar-data>\(i.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;"))</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                "<d:response><d:href>\(p)</d:href><d:propstat><d:prop><d:getetag>\(mute ? "" : tag(p))</d:getetag><c:calendar-data>\(i.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;"))</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
             }.joined() + "</d:multistatus>", nil) }
         }
         before()
@@ -317,11 +319,34 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         for changed in [false, true] {
             DavWeb.clear(); web.tells = false
             let cal = try #require(desk.entries.first), call = try #require(Arguments(#"{"events":[{"title":"Müller","start":"2036-12-28T10:00","end":"2036-12-28T11:00"}]}"#))
-            let ids = try await desk.addRemote(EventPlan(call), in: cal.calendar, account: cal.accountId, calendarName: "Work"), path = try #require(web.events.keys.first)
+            let made = try await desk.addRemote(EventPlan(call), in: cal.calendar, account: cal.accountId, calendarName: "Work"), path = try #require(web.events.keys.first)
             if changed { web.set(path, web.events[path]!.replacingOccurrences(of: "END:VEVENT", with: "ATTENDEE:mailto:lena@post.example\r\nEND:VEVENT")) }
-            #expect(await Phone.takeBack(ids) == !changed)
+            #expect(await desk.takeOut(made) == !changed)
             #expect(web.events.isEmpty == !changed)
         }
+    }
+
+    /// The chat keeps the way back with the step, so the receipt has **Undo** after a restart too. Red while it was in memory only.
+    @Test func whatWasAddedIsTakenOutAfterARestartUnlessItChangedSince() async throws {
+        for tells in [true, false] { for tags in [true, false] { for since in ["", "ATTENDEE:mailto:lena@post.example", "RRULE:FREQ=WEEKLY", "DTSTART"] {
+            DavWeb.clear(); web.tells = tells; web.mute = !tags
+            var step = Step(id: "c", tool: EventPlan.name, arguments: "{}", state: .done)
+            let call = try args(#"{"calendar":"Work","events":[{"title":"Müller","start":"2036-12-28T10:00","end":"2036-12-28T11:00"},{"title":"Hike","start":"2036-12-29"}]}"#)
+            _ = try await desk.addEvents(call, off: [], far: { step.adds = $0 }) { step.events = $0 }
+            let kept = try JSONDecoder().decode(Step.self, from: JSONEncoder().encode(step)), adds = try #require(kept.adds)
+            #expect(web.events.count == 2 && adds.count == 2 && kept.events?.count == 2)
+            #expect(ReceiptView.offers(kept, nil), "Undo is not offered after a restart")
+            let path = try #require(web.events.first { $0.value.contains("Müller") }?.key), was = web.events[path]!
+            if since == "DTSTART" { web.set(path, was.replacingOccurrences(of: "20361228T1", with: "20361227T1")) }
+            else if !since.isEmpty { web.set(path, was.replacingOccurrences(of: "END:VEVENT", with: "\(since)\r\nEND:VEVENT")) }
+            let anew = CalendarDesk(mail: mail, proton: ProtonCalendars(folder: .temporaryDirectory, saved: false), client: CalDavClient(protocols: [DavWeb.self]), named: { _ in "" }), name = "\(tells) \(tags) \(since)"
+            #expect(await anew.takeOut(adds) == since.isEmpty, "\(name)")
+            #expect(web.events.count == (since.isEmpty ? 0 : 1), "what was changed since was taken out, or the other one was not: \(name)")
+            // What is out already is out, where the server has tags to say so. Another account is not asked.
+            #expect(await anew.takeOut(adds.filter { $0.title == "Hike" }) == (tells || tags))
+            var other = adds[0]; other.account = 99
+            #expect(await !anew.takeOut([other]))
+        } } }
     }
 
     /// 0.20.0 said "Added" of a changed event too. The way back of an account's event was in memory only, so an old receipt has none and asks no server.

@@ -235,6 +235,8 @@ struct ReceiptView: View {
     var body: some View { if step.tool == NearTool.name, step.state == .done { NearReceipt(step: step) } else { PlainReceipt(step: step, undo: undo, change: change, folder: folder, addToFolder: addToFolder, takeBacks: takeBacks) } }
     /// Undo only once the calendar said that the events are there: one that did not answer may hold the delete as well.
     static func offers(_ answer: TakeBacks.Answer?) -> Bool { answer == .there }
+    /// What went into a calendar of an account brings its way back along, and the calendar of iOS knows nothing of it.
+    static func offers(_ s: Step, _ answer: TakeBacks.Answer?) -> Bool { s.adds?.isEmpty == false || offers(answer) }
     static let stalled = "The calendar did not answer in time, so Undo is not offered. Delete it in the Calendar app."
     /// What a screen reader says of a receipt: without Undo, why.
     static func spoken(_ words: String, _ answer: TakeBacks.Answer?) -> String { answer == .stalled ? "\(words). \(stalled)" : words }
@@ -266,7 +268,7 @@ private struct PlainReceipt: View {
             if set, let id = step.alarm { Button("Cancel") { Phone.cancel(id); set = Phone.stillSet(id) }.buttonStyle(WordButton()).accessibilityLabel("Cancel \(step.label.lowercased())") }
             if [SelfHelp.changeName, NotForMeTool.name].contains(step.tool), step.undo != nil, let change { Button("Undo") { takeBackChange(change) }.buttonStyle(WordButton()).accessibilityLabel("Undo, take back this change") }
             else if changed, step.events?.isEmpty != false, undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, put the calendar back as it was") }
-            else if ReceiptView.offers(answer), undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
+            else if ReceiptView.offers(step, answer), undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
             if step.events?.isEmpty == false, step.undo == nil, let folder, let addToFolder {
                 Button("Also add to \(folder.shown)") { addToFolder(step, folder) }.buttonStyle(WordButton(color: Ink.redText))
             }
@@ -280,7 +282,7 @@ private struct PlainReceipt: View {
     private var answer: TakeBacks.Answer? { step.events.flatMap { takeBacks.answers[$0] } }
     private func look() {
         set = step.alarm.map(Phone.stillSet) ?? false
-        if let ids = step.events, !ids.isEmpty { takeBacks.ask(ids) }
+        if let ids = step.events, !ids.isEmpty, step.adds?.isEmpty != false { takeBacks.ask(ids) }
     }
     private func takeBack() {
         Task { @MainActor in

@@ -21,6 +21,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var settings: Bool?
     /// The calendar events this call added, so they can be taken back from its receipt. Empty once they were.
     var events: [String]?
+    /// How to take out those of `events` that went into a calendar of an account. It is kept with the chat, so it works after a restart too.
+    var adds: [EventBack]?
     /// How to take back an `app_change`, encoded as `SelfHelpUndo`. Nil when it cannot be undone or was taken back.
     var undo: String?
     /// The sources of a web search, for the line under the answer.
@@ -61,6 +63,7 @@ struct ToolContext {
     var draw: @MainActor (String, Int) async throws -> String
     var alarm: @MainActor (UUID) -> Void
     var events: @MainActor ([String]) -> Void = { _ in }
+    var adds: @MainActor ([EventBack]) -> Void = { _ in }
     var search: @MainActor (String) async throws -> String
     /// What the last search answered with, and the fault card when nothing did.
     var searchNotice: @MainActor () -> (SearchTrace?, SearchProblem?) = { (nil, nil) }

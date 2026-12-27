@@ -3,7 +3,7 @@ import Foundation
 
 /// What Undo needs to put an event back as it was. It is kept with the step, so it works after a restart too.
 nonisolated struct EventBack: Codable, Equatable, Sendable {
-    enum How: String, Codable { case changed, /** Taken out whole. */ out, /** One day of a series that was taken out. */ hidden }
+    enum How: String, Codable { case changed, /** Taken out whole. */ out, /** One day of a series that was taken out. */ hidden, /** Put in as a new one, which Undo takes out. */ added }
     var how = How.changed
     /// The event as it is after the change. When it is another one by now, somebody changed it since, and it is left alone.
     var id = "", title = "", begin = Date.distantPast
@@ -178,7 +178,7 @@ enum CalendarChange {
         if !new.isEmpty {
             let call = new.count == plan.events.count ? a : plan.call(new, a)
             do {
-                if let desk = c.calendars { said.append(try await desk.addEvents(call, off: c.calendarsOff, alone: c.scheduled, c.events)) } else { said.append(try await Phone.addEvents(call, c.events)) }
+                if let desk = c.calendars { said.append(try await desk.addEvents(call, off: c.calendarsOff, alone: c.scheduled, far: c.adds, c.events)) } else { said.append(try await Phone.addEvents(call, c.events)) }
             } catch { _ = await undo(changed.back, reach); throw error }
         }
         if !steps.isEmpty { c.setUndo(encoded(changed.back)); said.append(told(steps, changed.ids)) } else { said.append("The user sees an Undo button for this.") }
