@@ -44,14 +44,19 @@ import XCTest
         // Each launch has only its own seed.
         for k in ["CABOOSE_SEED_HEALTH", "CABOOSE_CAMERA", "CABOOSE_LOCK", "CABOOSE_LOCK_PROMPT", "CABOOSE_SEED_PEOPLE"] { app.launchEnvironment[k] = more[k] }
         app.launch()
+        // In the largest text the first card fills the screen, and what stands below it is drawn only when the list gets there.
+        var down = 0
+        if !any(text).waitForExistence(timeout: tag == "large" ? 3 : patience), tag == "large" { while down < 8, !any(text).exists { app.swipeUp(velocity: .slow); down += 1 } }
         XCTAssert(any(text).waitForExistence(timeout: patience), "\(text) is not there")
+        for _ in 0..<down { app.swipeDown() }
         let allow = question("Allow")
         if allow.waitForExistence(timeout: 1) { allow.tap() }
     }
     func any(_ text: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch }
     func with(_ text: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch }
     func bring(_ e: XCUIElement) {
-        for _ in 0..<20 where !(e.exists && e.isHittable && e.frame.minY > 110 && e.frame.maxY < app.frame.height - 110) { if e.exists, e.frame.minY < 110 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) } }
+        // A row above the screen is not drawn, so a list that was scrolled past it is searched upwards too.
+        for step in 0..<30 where !(e.exists && e.isHittable && e.frame.minY > 110 && e.frame.maxY < app.frame.height - 110) { if e.exists ? e.frame.minY < 110 : step >= 15 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) } }
         XCTAssert(e.exists && e.isHittable, "\(e) is not on the screen")
     }
     func tap(_ text: String, then next: String) {
