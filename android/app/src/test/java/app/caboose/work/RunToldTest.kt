@@ -16,6 +16,7 @@ import app.caboose.actions.ActionsStore
 import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Catalog
+import app.caboose.agent.CutStep
 import app.caboose.agent.Gates
 import app.caboose.agent.KeptTurn
 import app.caboose.agent.RunCheck
@@ -45,6 +46,8 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.data.RunHistory
 import app.caboose.data.Settings
+import app.caboose.data.WorkStep
+import app.caboose.data.needsYou
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
@@ -53,6 +56,7 @@ import app.caboose.net.Decide
 import app.caboose.net.McpClient
 import app.caboose.net.Scored
 import app.caboose.net.parseModels
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
@@ -94,6 +98,10 @@ class RunToldTest {
     @Volatile private var answers: List<MockResponse> = emptyList()
     /** Called with the number of each chat request before it is answered. */
     @Volatile private var before: (Int) -> Unit = {}
+    /** Answers in place of [answers]. */
+    @Volatile private var reply: ((JsonObject) -> MockResponse)? = null
+    /** Called when the server of articles gets a call. */
+    @Volatile private var called: () -> Unit = {}
     /** The chance that an answer only asks. Null: the decision model is busy. */
     @Volatile private var chance: (String) -> Double? = { a -> if (a.startsWith("Shall I") || a.startsWith("Please confirm")) 0.95 else 0.05 }
 
@@ -109,7 +117,7 @@ class RunToldTest {
                 val raw = request.body.readUtf8()
                 val body = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
                 return when (request.path?.substringBefore('?')) {
-                    "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; before(n); answers.getOrNull(n) ?: MockResponse().setResponseCode(500) }
+                    "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; before(n); reply?.invoke(body) ?: answers.getOrNull(n) ?: MockResponse().setResponseCode(500) }
                     "/v1/systemone" -> decide(body)
                     "/v1/images/generations" -> json("""{"data":[{"b64_json":"AQI="}]}""")
                     "/mcp/articles" -> mcp(raw, body)
@@ -151,7 +159,7 @@ class RunToldTest {
         val id = body["id"] ?: JsonPrimitive(1)
         val result = when {
             "tools/list" in raw -> """{"tools":[{"name":"list","description":"Lists saved articles.","annotations":{"readOnlyHint":true}},{"name":"save","description":"Saves an article."}]}"""
-            "tools/call" in raw -> { toolCalls += body["params"]!!.jsonObject.text("name"); mcpCall ?: """{"content":[{"type":"text","text":"A guide to slow trains"}]}""" }
+            "tools/call" in raw -> { toolCalls += body["params"]!!.jsonObject.text("name"); called(); mcpCall ?: """{"content":[{"type":"text","text":"A guide to slow trains"}]}""" }
             else -> "{}"
         }
         return MockResponse().setBody("""{"jsonrpc":"2.0","id":$id,"result":$result}""")
@@ -165,6 +173,8 @@ class RunToldTest {
         return db.runs().latestPerAutomationOnce().single { it.automationId == id }
     }
 
+    /** The steps that are still written down. */
+    private suspend fun left(work: UUID): List<String> = db.workSteps().of("run:$work").map { it.step }.filter { it.isNotEmpty() }
     private fun notice(id: Long): Notification = nm.activeNotifications.single { it.id == (id * 7 + 1).toInt() && it.tag == null }.notification
     private fun Notification.title() = extras.getCharSequence(Notification.EXTRA_TITLE).toString()
     private fun Notification.big() = extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
@@ -511,14 +521,16 @@ class RunToldTest {
             val (by, end) = state(db.dao().messagesOnce(done.conversationId!!))
             assertTrue(end is ComputerWorkState.Ended && by.byRule)
 
-            // Android stopped a run and starts it anew under the same id. Its chat is new, and the job is the one of before.
+            // Android stopped a run just after the job began, and starts it again under the same id. The job is the one of before.
             chats.clear(); prefs.update { it.copy(autoMode = false) }
-            answers = listOf(sorts, words("The photos wait."), sorts, words("They still wait."))
-            val again = plan("Sort my photos"); val work = UUID.randomUUID()
-            val one = run(again, work).conversationId!!; val jobs = ComputerBuild.pretend!!.jobs.works.size
-            val two = run(again, work).conversationId!!
-            assertNotEquals(one, two); assertEquals("no second job", jobs, ComputerBuild.pretend!!.jobs.works.size)
-            assertEquals("one card, where the run goes on", listOf(0, 1), listOf(one, two).map { c -> db.dao().messagesOnce(c).count { it.kind == JobNote.KIND } })
+            answers = listOf(sorts, words("The photos wait."))
+            val again = plan("Sort my photos"); val work = UUID.randomUUID(); val jobs = ComputerBuild.pretend!!.jobs.works.size
+            stoppedAt(again, work, "computer_sort")
+            assertEquals("the job is there", jobs + 1, ComputerBuild.pretend!!.jobs.works.size)
+            val r2 = run(again, work)
+            assertEquals("no second job", jobs + 1, ComputerBuild.pretend!!.jobs.works.size)
+            assertEquals("one card", 1, db.dao().messagesOnce(r2.conversationId!!).count { it.kind == JobNote.KIND })
+            assertEquals("the model was asked for the job once", 2, chats.size)
         } finally { ComputerStore.get(app).disconnect("pretend-1"); ComputerBuild.given(app, "") }
     }
 
@@ -607,14 +619,136 @@ class RunToldTest {
 
     @Test fun aRunStartedAgainAfterItWasKilledGetsNoOtherTry() = runBlocking {
         val id = plan(EVERY_MORNING); val work = UUID.randomUUID()
-        assertTrue("the first process took the try and was killed in it", SecondTry.take(app, id, work.toString()))
-        answers = listOf(words(ASKS))
+        answers = listOf(words(ASKS), words("Never read"), words(ASKS))
+        stopped(id, work, 1)
         assertEquals(RunHistory.ASKS, run(id, work).status)
-        assertEquals(1, chats.size)
+        assertEquals("the first took the try and was stopped in it", 3, chats.size)
         // The run of the next day is another work.
         chats.clear(); answers = listOf(words(ASKS), words("Nothing was saved yesterday."))
         assertEquals("ok", run(id).status)
         assertEquals(2, chats.size)
+    }
+
+    /** Android stops the run while [at] goes on: a request to the model by its number, or the first call of a tool of the server when null. */
+    private suspend fun stopped(id: Long, work: UUID, at: Int?) = kotlinx.coroutines.coroutineScope {
+        val w = TestListenableWorkerBuilder<AutomationWorker>(app).setId(work).setInputData(workDataOf("id" to id)).build()
+        val job = async(kotlinx.coroutines.Dispatchers.IO, kotlinx.coroutines.CoroutineStart.LAZY) { w.doWork() }
+        if (at == null) called = { job.cancel() } else before = { n -> if (n == at) job.cancel() }
+        job.join(); called = {}; before = {}
+        assertTrue("it was stopped", job.isCancelled)
+    }
+
+    /** A run that was stopped in the middle of [tool]: what the tool did is done, and nobody wrote it down. */
+    private suspend fun stoppedAt(id: Long, work: UUID, tool: String) {
+        stopped(id, work, 1)
+        val row = db.workSteps().of("run:$work").single { it.step == "0.0" }
+        assertTrue(row.result, tool.replaceFirst('_', '.') in row.result)
+        db.workSteps().put(row.copy(state = WorkStep.REPEATS)); chats.removeAt(1)
+    }
+
+    @Test fun aReminderThatWasSetAndNotWrittenDownIsFoundAgain() = runBlocking {
+        prefs.update { it.copy(toolPerm = mapOf("reminder_add" to "auto")) }
+        db.reminders().allOnce().forEach { db.reminders().delete(it.id) }
+        answers = listOf(calls("reminder_add" to """{"title":"Water the ferns","due":"${java.time.LocalDateTime.now().plusDays(1).withNano(0)}"}"""), words("The reminder is set."))
+        val id = plan("Remind me to water the ferns"); val work = UUID.randomUUID()
+        stoppedAt(id, work, "reminder_add")
+        assertEquals("ok", run(id, work).status)
+        assertEquals(1, db.reminders().allOnce().size)
+    }
+
+    /** The server got the call and nobody heard its answer. */
+    @Test fun aStepThatMayHaveBeenDoneIsNotDoneAgainByItself() = runBlocking {
+        articles(mapOf("articles__save" to "auto"))
+        val save = "articles__save" to """{"title":"Trains"}"""
+        answers = listOf(calls(save), calls(save), words("It may have been saved already."))
+        val id = plan("Save the article of the day"); val work = UUID.randomUUID()
+        stopped(id, work, null)
+        val r = run(id, work)
+        assertEquals("saved once, also when the model asks for the same again", listOf("save"), toolCalls.toList())
+        assertEquals(RunHistory.UNSURE, r.status); assertTrue(r.needsYou)
+        assertTrue("the model hears that nobody knows", CutStep.TOLD in chats[1].messages().last().text("content"))
+        val m = db.dao().messagesOnce(r.conversationId!!).last(); val step = Json.decodeFromString<List<ToolStep>>(m.toolJson!!).single()
+        assertEquals(CutStep.UNSURE to CutStep.LINE, step.status to step.result)
+        assertEquals("Morning reading needs a look", notice(id).title())
+        val row = ActionsStore.snapshot(app, db).rows.single { (it.input.target as? ActionTarget.RunStop)?.automationId == id }.input
+        assertEquals("Morning reading needs a look", row.title)
+        assertTrue(CutStep.WAITS in SelfHelpApp.report(app, "runs")!!)
+        // Do it again is the person's word.
+        val done = Agent(app).rerun(step, r.conversationId!!) { if (it is AgentEvent.Gate) Gates.resolve(Gates.openFlow.value.single().id, allow = true) }
+        assertEquals("done", done.status); assertEquals(2, toolCalls.size)
+    }
+
+    @Test fun aStepThatOnlyReadsIsDoneAgainWithoutAWord() = runBlocking {
+        articles()
+        answers = listOf(calls(LIST), words("Saved yesterday: A guide to slow trains."))
+        val id = plan(EVERY_MORNING); val work = UUID.randomUUID()
+        stopped(id, work, null)
+        val r = run(id, work)
+        assertEquals(listOf("list", "list"), toolCalls.toList()); assertEquals("the model is not asked for it again", 2, chats.size)
+        assertEquals("ok", r.status); assertEquals("Morning reading", notice(id).title())
+    }
+
+    @Test fun aRunIsGivenUpAfterThreeStartsAndSaysSo() = runBlocking {
+        articles(mapOf("articles__list" to "auto", "articles__save" to "auto"))
+        reply = { b -> if (b.messages().none { it.text("role") == "tool" }) calls(LIST) else words("Never read") }
+        val id = plan(EVERY_MORNING); val work = UUID.randomUUID()
+        for (n in 1..3) stopped(id, work, n)
+        val r = run(id, work)
+        assertEquals("the fourth start asks nobody", 4, chats.size); assertEquals(listOf("list"), toolCalls.toList())
+        assertEquals("fault", r.status); assertEquals("Morning reading did not finish", notice(id).title())
+        val rows = db.dao().messagesOnce(r.conversationId!!)
+        assertEquals(listOf(EVERY_MORNING, RunSteps.GAVE_UP), rows.map { it.content })
+        assertEquals("what it did is in the chat", listOf("done"), Json.decodeFromString<List<ToolStep>>(rows.last().toolJson!!).map { it.status })
+        assertEquals(emptyList<String>(), left(work))
+    }
+
+    @Test fun aRunThatWasStoppedAfterItsLastWordsIsNotToldTwice() = runBlocking {
+        answers = listOf(words("Two articles were saved."))
+        val id = plan(EVERY_MORNING); val work = UUID.randomUUID()
+        val r = run(id, work); assertEquals("ok", r.status)
+        // The system never heard of the end, so it starts the run once more.
+        run(id, work)
+        assertEquals(1, chats.size); assertEquals(1, db.runs().allOnce().count { it.automationId == id })
+        assertEquals(listOf("user", "assistant"), db.dao().messagesOnce(r.conversationId!!).map { it.role })
+    }
+
+    @Test fun aStoppedRunWhoseChatWasDeletedDoesNothingMore() = runBlocking {
+        prefs.update { it.copy(toolPerm = mapOf("reminder_add" to "auto")) }
+        reply = { calls("reminder_add" to """{"title":"Water the ferns","due":"${java.time.LocalDateTime.now().plusDays(1).withNano(0)}"}""") }
+        val id = plan("Remind me to water the ferns"); val work = UUID.randomUUID()
+        stopped(id, work, 1)
+        val asked = chats.size; val chat = db.workSteps().one("run:$work", "")!!.result
+        db.dao().deleteConversation(chat)
+        val w = TestListenableWorkerBuilder<AutomationWorker>(app).setId(work).setInputData(workDataOf("id" to id, "now" to true)).build()
+        assertEquals(ListenableWorker.Result.success(), w.doWork())
+        assertEquals("nobody is asked", asked, chats.size); assertNull(db.dao().conversation(chat)); assertEquals(emptyList<String>(), left(work))
+    }
+
+    @Test fun stepsOfWorkThatIsGoneAreDroppedAfterSevenDays() = runBlocking {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val now = System.currentTimeMillis(); val old = "run:${UUID.randomUUID()}"; val young = "run:${UUID.randomUUID()}"
+        db.workSteps().begin(old, "0.0", WorkStep.BEGUN, "", now - WorkStep.KEEP_MS - 1); db.workSteps().begin(young, "0.0", WorkStep.BEGUN, "", now - WorkStep.KEEP_MS + 60_000)
+        RunSteps.sweep(app)
+        assertEquals(0 to 1, db.workSteps().of(old).size to db.workSteps().of(young).size)
+    }
+
+    /** Red while a stopped run began from the top in another chat: the reminder was set twice. */
+    @Test fun aStoppedRunGoesOnInItsChatAndDoesNothingTwice() = runBlocking {
+        prefs.update { it.copy(toolPerm = mapOf("reminder_add" to "auto")) }
+        db.reminders().allOnce().forEach { db.reminders().delete(it.id) }
+        val due = java.time.LocalDateTime.now().plusDays(1).withNano(0)
+        val sets = calls("reminder_add" to """{"title":"Water the ferns","due":"$due"}""")
+        // A model that hears nothing of the reminder sets it.
+        reply = { b -> if (b.messages().none { it.text("role") == "tool" }) sets else words("The reminder is set.") }
+        val id = plan("Remind me to water the ferns"); val work = UUID.randomUUID()
+        stopped(id, work, 1)
+        val r = run(id, work)
+        assertEquals("one reminder", listOf("Water the ferns"), db.reminders().allOnce().map { it.text })
+        assertEquals("one chat", 1, db.dao().allConversations().count { it.id.startsWith("auto-$id-") })
+        assertEquals("the model goes on where it was", chats[1]["messages"], chats[2]["messages"])
+        assertEquals(listOf("ok", "The reminder is set."), listOf(r.status, r.text))
+        assertEquals("nothing is left of the steps", emptyList<String>(), left(work))
+        assertEquals(listOf("user", "assistant"), db.dao().messagesOnce(r.conversationId!!).map { it.role })
     }
 
     @Test fun withoutASureAnswerTheRunCountsAsToday() = runBlocking {

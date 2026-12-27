@@ -250,12 +250,14 @@ class DocTurn(private val dao: DocumentDao, private val chat: String, private va
     }
 
     /** One card for each document this answer wrote or changed. Handed out once. */
-    suspend fun cards(): List<DocCard> = touched.keys.toList().mapNotNull { id ->
-        val d = dao.one(id) ?: return@mapNotNull null; val v = dao.newest(id) ?: return@mapNotNull null
-        DocCard(d.id, d.name, d.about, v.number, v.whole, d.kind)
-    }.also { touched.clear() }
+    suspend fun cards(): List<DocCard> = touched.keys.toList().mapNotNull { card(dao, it) }.also { touched.clear() }
 
     companion object {
+        /** The card of a document as it is now. Null when it is gone or has no text. */
+        suspend fun card(dao: DocumentDao, id: Long): DocCard? {
+            val d = dao.one(id) ?: return null; val v = dao.newest(id) ?: return null
+            return DocCard(d.id, d.name, d.about, v.number, v.whole, d.kind)
+        }
         /** In the others nothing is a link. */
         private val linked = setOf(DocKind.MARKDOWN, DocKind.WEB)
         const val PLAIN_LINKS = " An address in it that no search, page or message of this chat gave is written as plain text, not as a link."

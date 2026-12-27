@@ -260,7 +260,7 @@ A bank or a payment service that somebody added is only read. The contract has n
 | No answer comes to the start | The card says that it is not known whether it began. **Try again**, and the assistant too, ask with the same id, so it never runs twice |
 | No answer comes to a yes | The assistant is told that it is not known whether it was done |
 | The person taps **Undo** | The next message tells the assistant, at its end. The phone waits up to half an hour for the answer, because each file is moved back first |
-| Android stops a run of the timetable and starts it anew | The new run finds the jobs, the presses and the cards of the one before |
+| Android stops a run of the timetable | The run goes on in its chat and finds its jobs, presses and cards there |
 | A run of the timetable meets a question | The card stays open for as long as the computer keeps it, the run ends as waiting, and a notice says so |
 | Many jobs end while nobody looks | The phone takes the ends and tells the computer, which takes no new job while 20 wait for that |
 

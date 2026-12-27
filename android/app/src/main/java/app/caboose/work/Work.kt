@@ -16,6 +16,8 @@ import androidx.work.*
 import app.caboose.R
 import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
+import app.caboose.agent.CutStep
+import app.caboose.agent.StepBook
 import app.caboose.agent.Gates
 import app.caboose.data.*
 import app.caboose.surfaces.Approvals
@@ -27,7 +29,10 @@ import app.caboose.surfaces.Plan
 import app.caboose.surfaces.RunTools
 import app.caboose.surfaces.ActionReceiver
 import android.app.AlarmManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.*
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 object Notif {
@@ -177,39 +182,54 @@ internal fun afterRun(fresh: Automation, started: Automation, scheduled: Boolean
     return fresh.copy(lastRun = at, lastStatus = status, lastResult = result, enabled = fresh.enabled && !over)
 }
 
-/** The one more try of a run whose answer only asked. Android starts a killed worker again under the same [work] id, and that one gets no other. */
-internal object SecondTry {
-    /** False when this run has used it. Written before the try begins, since the process may end in it. */
-    fun take(ctx: Context, automation: Long, work: String): Boolean {
-        val sp = ctx.getSharedPreferences("run_again", Context.MODE_PRIVATE)
-        return sp.getString("$automation", null) != work && sp.edit().putString("$automation", work).commit()
+/** The runs that Android stopped, see [StepBook]. Android starts a job under the same id again, so a run finds its steps by it. */
+object RunSteps {
+    private const val WORK = "run:"
+    fun book(ctx: Context, id: UUID) = StepBook(AppDb.get(ctx), WORK + id)
+
+    /** What is left of runs that have ended, and of those that never came back, such as one that Run now took the place of. A run that Android still starts again keeps its rows. */
+    suspend fun sweep(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val dao = AppDb.get(ctx).workSteps()
+        for (w in dao.over(now - WorkStep.KEEP_MS)) {
+            val id = runCatching { UUID.fromString(w.removePrefix(WORK)) }.getOrNull()
+            if (id == null || withContext(Dispatchers.IO) { WorkManager.getInstance(ctx).getWorkInfoById(id).get() }?.state?.isFinished != false) dao.end(w)
+        }
     }
+
+    fun gaveUp(name: String) = "$name did not finish"
+    const val GAVE_UP = "Android stopped this run ${WorkStep.MAX_STARTS} times before its end, so Caboose gave it up. Its chat shows what was done until then."
 }
 
-/** The chats of one run of the timetable. Android stops a run after ten minutes, or kills it, and starts it anew under the same [work] id with another chat. */
-object RunChats {
-    private fun file(ctx: Context) = ctx.getSharedPreferences("run_chats", Context.MODE_PRIVATE)
-    /** [chat] is the one that this try writes into. Written before it does anything. */
-    fun begin(ctx: Context, automation: Long, work: String, chat: String) {
-        val sp = file(ctx); val was = sp.getString("$automation", null)?.split('|').orEmpty()
-        sp.edit().putString("$automation", ((if (was.firstOrNull() == work) was else listOf(work)) + chat).joinToString("|")).commit()
-    }
-    /** Those of the tries before the one of [chat], the oldest first. */
-    fun before(ctx: Context, chat: String): List<String> = file(ctx).all.values.firstNotNullOfOrNull { v -> (v as? String)?.split('|')?.drop(1)?.takeIf { it.lastOrNull() == chat } }?.dropLast(1).orEmpty()
-}
-
-/** Runs one automation without a screen: the agent may only use tools that need no approval. */
+/**
+ * Runs one automation without a screen: the agent may only use tools that need no approval. Android gives such a job a few minutes and
+ * stops it, or ends the app, and then starts it again under the same id. The run goes on in its chat from the steps it has written.
+ */
 class AutomationWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
-        val dao = AppDb.get(ctx).dao()
-        val a = dao.automation(inputData.getLong("id", -1)) ?: return Result.success()
+        val db = AppDb.get(ctx); val dao = db.dao()
+        val book = RunSteps.book(ctx, id).load(); val before = book.start
+        val a = dao.automation(inputData.getLong("id", -1)) ?: return Result.success().also { book.close() }
+        val scheduled = !inputData.getBoolean("now", false)
         val st = Prefs.get(ctx).value
         val waited = inputData.getBoolean("now", false) && !inputData.getBoolean("later", false)
-        if (st.of(ModelJob.Chat).ready &&
+        runCatching { RunSteps.sweep(ctx) }
+        if (book.over) {
+            // It was stopped just after its end.
+            if (scheduled) Scheduler.schedule(ctx, a)
+            return Result.success()
+        }
+        val tired = before != null && before.tries >= WorkStep.MAX_STARTS
+        if (!tired && st.of(ModelJob.Chat).ready &&
             Reach.start(Reach.gateway(st), runAttemptCount, waited) == Reach.Start.LATER) return Result.retry()
-        val now = System.currentTimeMillis()
-        val convId = RunHistory.chatId(a.id, now)
-        var chat: String? = null
+        val had = before?.let { dao.conversation(it.result) }
+        if (before != null && had == null) {
+            // The person has deleted the chat of the run, so nothing of it is wanted.
+            book.close(); if (scheduled) Scheduler.schedule(ctx, a)
+            return Result.success()
+        }
+        val now = had?.createdAt ?: System.currentTimeMillis()
+        val convId = had?.id ?: RunHistory.chatId(a.id, now)
+        var chat: String? = had?.id
         var out = StringBuilder()
         var status = "ok"
         // The steps that waited for an OK which nobody gave.
@@ -222,15 +242,24 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         var done = false
         var steps: List<app.caboose.agent.ToolStep> = emptyList()
         val made = mutableListOf<app.caboose.documents.DocCard>()
-        try {
+        // What the end of the run puts into its chat.
+        val rows = mutableListOf<Message>()
+        fun answer(kept: List<app.caboose.agent.ToolStep>) = Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(kept))
+        if (tired) {
+            steps = book.left(); done = true; status = if (steps.any { it.status == CutStep.UNSURE }) RunHistory.UNSURE else "fault"
+            out.append(RunSteps.GAVE_UP); rows += answer(steps)
+        } else try {
             val s = Prefs.get(ctx).value
             if (!s.of(ModelJob.Chat).ready) throw app.caboose.net.RhException("No server is set up. Open Settings, then Models.")
             app.caboose.agent.Catalog.load(s)
-            dao.upsert(Conversation(convId, a.name, now, now)); chat = convId
-            RunChats.begin(ctx, a.id, id.toString(), convId)
-            val user = Message(conversationId = convId, role = "user", content = a.prompt, createdAt = now).let { it.copy(id = dao.insert(it)) }
+            val user = db.withTransaction {
+                book.begin(convId)
+                if (had == null) dao.upsert(Conversation(convId, a.name, now, now))
+                dao.messagesOnce(convId).firstOrNull { it.role == "user" } ?: Message(conversationId = convId, role = "user", content = a.prompt, createdAt = now).let { it.copy(id = dao.insert(it)) }
+            }
+            chat = convId
             // Interactive so that a tool needing approval raises a Gate; here the gate becomes a notification, and no answer means no.
-            Agent(ctx).run(convId, listOf(user), null, useTools = true, interactive = true, action = app.caboose.agent.Action.Scheduled, only = RunTools.get(ctx).of(a.id, a.prompt), again = { SecondTry.take(ctx, a.id, id.toString()) }) { ev ->
+            Agent(ctx).run(convId, listOf(user), null, useTools = true, interactive = true, action = app.caboose.agent.Action.Scheduled, only = RunTools.get(ctx).of(a.id, user.content), again = { book.once("again") }, book = book) { ev ->
                 when (ev) {
                     is AgentEvent.Text -> out.append(ev.delta)
                     is AgentEvent.Unsay -> ev.from(out)
@@ -251,30 +280,34 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
             out = StringBuilder(app.caboose.calendar.CalendarAccess.report(app.caboose.surfaces.PhoneStart.report(out.toString().trim(), steps), steps))
             undone.keys.retainAll(missed)
             if (undone.isNotEmpty()) out = StringBuilder(app.caboose.calendar.CalendarAdd.waits(undone.values) + "\n\n" + out)
-            dao.insert(Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis(),
-                toolJson = SavedSteps.encode(app.caboose.agent.FoundLinks.carried(steps, steps.filter { it.parts.isNotEmpty() || it.id in missed }))))
-            made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
+            val unsure = steps.any { it.status == CutStep.UNSURE }
+            rows += answer(app.caboose.agent.FoundLinks.carried(steps, steps.filter { it.parts.isNotEmpty() || it.id in missed || it.status == CutStep.UNSURE }))
             done = true
             asks = asks || card
-            if (asks) status = RunHistory.ASKS else if (missed.isNotEmpty()) status = "open"
+            if (asks) status = RunHistory.ASKS else if (missed.isNotEmpty()) status = "open" else if (unsure) status = RunHistory.UNSURE
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             status = "fault"; out = StringBuilder((out.trim().toString() + "\n\n" + e.told("Something went wrong.")).trim())
         }
+        // Documents of an earlier start have no card yet. The chat is that of the run, so all of them are its own.
+        if (done && before != null) db.documents().of(convId).filter { d -> made.none { it.doc == d.id } }.forEach { d -> app.caboose.documents.DocTurn.card(db.documents(), d.id)?.let { made.add(it) } }
         // It read what is under the lock, and a notice can be read on a locked phone.
         val told = app.caboose.folders.HealthChats.told(ctx, convId)
-        val title = if (!done && told) "${a.name} broke off" else if (!done) "${a.name} did not run" else if (asks) app.caboose.agent.RunCheck.title(a.name) else a.name
+        val title = if (!done && told) "${a.name} broke off" else if (!done) "${a.name} did not run" else if (tired) RunSteps.gaveUp(a.name) else if (asks) app.caboose.agent.RunCheck.title(a.name) else if (status == RunHistory.UNSURE) CutStep.title(a.name) else a.name
         val said = out.toString().trim().ifBlank { "The run ended without an answer." }
         // Reply only where there is a server to answer it.
         val reply = RunReply.About(a.id, now, a.name, said).takeIf { Prefs.get(ctx).value.of(ModelJob.Chat).ready }
-        val shown = if (!told) said else if (done) app.caboose.folders.HealthWords.RUN_READY else app.caboose.folders.HealthWords.RUN_BROKE
+        val shown = if (!told) said else if (done && !tired) app.caboose.folders.HealthWords.RUN_READY else app.caboose.folders.HealthWords.RUN_BROKE
         Notif.post(ctx, (a.id * 7 + 1).toInt(), title, shown, autoId = a.id, chat = convId.takeIf { done }, reply = reply)
-        val scheduled = !inputData.getBoolean("now", false)
-        val updated = AppDb.get(ctx).withTransaction {
+        // All of the end at once, and after the notice, which only comes once more in its place: a run that is stopped here has either not ended or ended once.
+        val updated = db.withTransaction {
+            rows.forEach { dao.insert(it) }
+            if (done) made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
+            book.ended()
             dao.automation(a.id)?.let { afterRun(it, a, scheduled, now, status, out.toString().trim().take(RunHistory.MAX_TEXT)) }?.also {
                 dao.update(it)
-                AppDb.get(ctx).runs().record(AutomationRun(automationId = a.id, at = now, status = status, text = it.lastResult, conversationId = chat))
+                db.runs().record(AutomationRun(automationId = a.id, at = now, status = status, text = it.lastResult, conversationId = chat))
             }
         }
         if (scheduled && updated != null) Scheduler.schedule(ctx, updated)

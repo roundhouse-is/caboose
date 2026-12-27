@@ -55,6 +55,23 @@ Snooze 1h enqueues one extra worker an hour out under its own name. It carries t
 
 With the app closed, Android blocks its network until the system's own job for the work starts. WorkManager runs the worker inside the app before that; on a Sony phone the gap was 19 seconds. Every connection until then is refused at once although the phone is online. `Reach` makes the worker try for a connection every two seconds, up to 60 times, before it runs anything. It counts tries and not time, because Android can freeze a closed app. A run started by an exact alarm is expedited, so its job and its network start at once. If there is still none, the work goes back to WorkManager and is tried again after 1, 2, 3 minutes and so on, up to seven more times. Only then does the run report that it failed. Run now does not wait for another try: someone is watching, so it says so at once.
 
+## A run that Android stops
+
+Android does not let the job of a run go on for as long as it likes. One started by an exact alarm is expedited: the system promises it 3 minutes and allows 10 at most. An ordinary one, such as the next start, gets 10 minutes and up to 30. In a trial on Android 15 with the screen off they were stopped after 10 and after 24 minutes. Then, or when the process was killed, WorkManager starts the work again under the same id. The run goes on in the same chat and does nothing twice. Code: `work/Work.kt` (`AutomationWorker`, `RunSteps`), `agent/StepBook.kt`, `data/WorkSteps.kt`.
+
+| What | How |
+|---|---|
+| Table | `work_steps` with the work, the step, its state, how often it was begun, when it is due again and a short result. The work is `run:` and the id of WorkManager, a step is the round and the number of the call. The row with an empty step is the run itself, and holds its chat |
+| Before a step | What the model said, with its calls, goes into the turn log of the message, then the row is written. After it the result and `done` are written in one transaction |
+| The next start | Takes the rounds from the turn log and sends the same bytes again, so the model is asked only for what it has not said yet. A last answer that was not in the chat yet is taken as it is |
+| A cut step that only reads | Is done again without a word |
+| A cut step that looks first | A reminder, an event and a job at the computer are found by their words and time or by their number, and not made again |
+| Any other cut step that changes something | Is not done again by itself, also not when the model asks for the same. The step says "This may have been done already." with **Do it again**, and the run waits in **Your turn** as `unsure` |
+| After three starts | The run is given up. The notice and the chat say so, and what it did until then is in the chat |
+| When the rows go | With the end of the run, and after 7 days at the latest unless WorkManager still has the run. Not in a backup |
+
+A try that ends because the server cannot be reached before the run begins is not a start.
+
 ## Plain reminders
 
 Code: `remind/Reminders.kt`. A reminder is a row with words and a time, and an alarm of its own. No worker, no model and no network is part of it.

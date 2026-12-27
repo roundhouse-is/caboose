@@ -15,15 +15,15 @@ data class AutomationRun(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val automationId: Long,
     val at: Long,
-    /** ok | fault | open, an OK that nobody gave | [RunHistory.ASKS] */
+    /** ok | fault | open, an OK that nobody gave | [RunHistory.ASKS] | [RunHistory.UNSURE] */
     val status: String,
     val text: String,
     /** The chat the run wrote, when it got far enough to start one. */
     val conversationId: String? = null,
 )
 
-/** The run waits for the person: for an OK or for an answer. */
-val AutomationRun.needsYou get() = status == "open" || status == RunHistory.ASKS
+/** The run waits for the person: for an OK, for an answer or for a look at what may have been done. */
+val AutomationRun.needsYou get() = status == "open" || status == RunHistory.ASKS || status == RunHistory.UNSURE
 
 @Dao
 interface RunDao {
@@ -57,6 +57,8 @@ object RunHistory {
     const val MAX_TEXT = 600
     /** The answer of the run only asks. */
     const val ASKS = "asks"
+    /** The run was stopped during a step, and nobody can tell whether it was done. */
+    const val UNSURE = "unsure"
 
     /** The runs a backup brings back. A backup made before runs were kept has only each schedule's last one. */
     fun restored(d: BackupDoc): List<AutomationRun> {

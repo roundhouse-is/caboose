@@ -2,6 +2,7 @@ package app.caboose.actions
 
 import android.content.Context
 import androidx.room.InvalidationTracker
+import app.caboose.agent.CutStep
 import app.caboose.agent.Gates
 import app.caboose.bills.BankApps
 import app.caboose.bills.Bill
@@ -187,7 +188,7 @@ object ActionsStore {
             out += ActionInput(
                 id = "run:${r.id}",
                 kind = ActionKind.RUN,
-                title = if (asks) RunCheck.title(a.name) else "${a.name} stopped for your OK",
+                title = if (asks) RunCheck.title(a.name) else if (r.status == RunHistory.UNSURE) CutStep.title(a.name) else "${a.name} stopped for your OK",
                 fromKind = "Run",
                 fromName = a.name,
                 at = r.at,

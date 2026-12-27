@@ -13,6 +13,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.MIGRATION_ABOUT_ME
 import app.caboose.data.MIGRATION_INSIGHTS
 import app.caboose.folders.ENTRY_ABOUT_MOVE
+import app.caboose.data.WORK_STEPS_MOVE
 import app.caboose.folders.PRIVATE_NOTES_MOVE
 import app.caboose.folders.MIGRATION_ENTRY_ABOUT
 import app.caboose.folders.MIGRATION_41_42
@@ -128,6 +129,7 @@ class ShopMigrationTest {
                 },
                 ENTRY_ABOUT_MOVE,
                 PRIVATE_NOTES_MOVE,
+                WORK_STEPS_MOVE,
             )
             .allowMainThreadQueries()
             .build()

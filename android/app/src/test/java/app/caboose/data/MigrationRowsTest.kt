@@ -62,6 +62,7 @@ class MigrationRowsTest {
             if (version < 50) sql = sql.replace(", `key` TEXT NOT NULL DEFAULT '', `counted` TEXT NOT NULL DEFAULT '', `fresh` INTEGER NOT NULL DEFAULT 0", "")
             if (version < 48) sql = sql.replace(", `never` INTEGER NOT NULL DEFAULT 0, `neverAt` INTEGER NOT NULL DEFAULT 0, `topic` TEXT NOT NULL DEFAULT '', `chat` TEXT NOT NULL DEFAULT '', `said` INTEGER NOT NULL DEFAULT 0", "").replace(", `forgot` INTEGER NOT NULL DEFAULT 0", "")
             if (version < 47 && sql.contains("CREATE TABLE IF NOT EXISTS `private_papers`")) continue
+            if (version < 53 && "`work_steps`" in sql) continue
             if (version < PRIVATE_NOTES_SINCE && "`people_private`" in sql) continue
             if (version < 49) {
                 if ("price_watches" in sql) continue
@@ -145,7 +146,23 @@ class MigrationRowsTest {
         override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_INSIGHTS.forEach { db.execSQL(it) } }
     }
 
-    private val newest = arrayOf(aboutMe, priceWatches, insights, ENTRY_ABOUT_MOVE, PRIVATE_NOTES_MOVE)
+    private val newest = arrayOf(aboutMe, priceWatches, insights, ENTRY_ABOUT_MOVE, PRIVATE_NOTES_MOVE, WORK_STEPS_MOVE)
+
+    @Test fun theStepsOfWorkHaveTheirPlaceInADatabaseOfEachVersionSince47() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        for (version in 47..52) {
+            val file = File(ctx.cacheDir, "migration-rows-steps-$version-${System.nanoTime()}.db")
+            val old = SQLiteDatabase.openOrCreateDatabase(file, null)
+            for (sql in schema(version)) old.execSQL(sql)
+            old.execSQL("INSERT INTO automations (id, name, prompt, kind, hour, minute, onceAt, enabled, lastRun, lastStatus, lastResult) VALUES (7, 'Ferns', 'Water the ferns', 'daily', 7, 30, 0, 1, 0, '', '')")
+            old.version = version; old.close()
+            val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*newest).allowMainThreadQueries().build()
+            try {
+                val step = runBlocking { assertEquals("Ferns", db.dao().automation(7)!!.name); db.workSteps().begin("run:a", "0.0", WorkStep.BEGUN, "", 5); db.workSteps().begin("run:a", "0.0", WorkStep.BEGUN, "", 6) }
+                assertEquals("$version", listOf(step.copy(tries = 2, at = 6)), runBlocking { db.workSteps().of("run:a") })
+            } finally { db.close(); file.delete() }
+        }
+    }
 
     @Test fun anEntryOfAnOlderDatabaseIsAboutNobody() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()

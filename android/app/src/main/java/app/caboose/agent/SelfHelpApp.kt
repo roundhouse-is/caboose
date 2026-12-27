@@ -316,10 +316,11 @@ object SelfHelpApp {
             rows += "${a.name}: ${if (a.enabled) "on" else "off"}, ${rhythm(a)}. Next: ${next ?: "none"}."
             val r = runs[a.id]
             if (r != null) {
-                val word = when (r.status) { "fault" -> "failed"; "open" -> "stopped"; RunHistory.ASKS -> "needs you"; else -> "done" }
+                val word = when (r.status) { "fault" -> "failed"; "open" -> "stopped"; RunHistory.ASKS, RunHistory.UNSURE -> "needs you"; else -> "done" }
                 val reason = when (r.status) {
                     "open" -> "It waited for your OK, and nobody answered in 5 minutes."
                     RunHistory.ASKS -> RunCheck.WAITS
+                    RunHistory.UNSURE -> CutStep.WAITS
                     "fault" -> "The run reported a fault."
                     else -> "It finished."
                 }

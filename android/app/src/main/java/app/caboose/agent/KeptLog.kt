@@ -16,7 +16,28 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
     private var rounds = emptyList<KeptRound>()
     private var thought = ""
     private var saved = false
-    private val own: TurnLog? get() = if (!keeps || saved || asked <= 0 || (tail.isEmpty() && rounds.isEmpty() && thought.isEmpty())) null else TurnLog(asked, chat, tail, KeptTurn(rounds = rounds, apart = true, thought = thought).encode())
+    private val own: TurnLog? get() = if (!keeps || saved || asked <= 0 || (tail.isEmpty() && rounds.isEmpty() && thought.isEmpty())) null else TurnLog(asked, chat, tail, KeptTurn(rounds = rounds + earlier, apart = true, thought = thought).encode())
+
+    /** The rounds of an earlier start of this turn that were not gone through yet, see [StepBook]. */
+    private var earlier = emptyList<KeptRound>()
+    /** The round that goes on, as it was written down before its first call. */
+    private var open: KeptRound? = null
+    /** What rode with the message at the earlier start, empty when there was none. The turn goes on from the same bytes. */
+    var rode = ""; private set
+    /** Takes up what an earlier start of this turn has written. */
+    suspend fun resume() { dao.of(chat).firstOrNull { it.messageId == asked }?.let { l -> rode = l.tail; KeptTurn.decode(l.rounds)?.let { earlier = it.rounds; thought = it.thought } } }
+    /** The next round of the earlier start, null when all were gone through. */
+    fun next(): KeptRound? = earlier.firstOrNull()?.also { earlier = earlier.drop(1); thought = "" }
+    /** The thinking before the last answer of the earlier start. */
+    val last: String get() = thought
+    /** A round before any of its calls ran, or [again], the one of an earlier start. Gives its number. */
+    fun open(text: String, calls: List<ToolCall>, thought: String, aside: Boolean, again: KeptRound?): Int {
+        open = null; round(text, calls, emptyList(), thought, aside)
+        if (again != null) rounds = rounds.dropLast(1) + again
+        open = rounds.last(); return rounds.lastIndex
+    }
+    /** Writes the turn as it is now. Its message may be gone, with its chat. */
+    suspend fun keep() { own?.let { l -> runCatching { dao.put(l) } } }
 
     val byId: Map<Long, TurnLog> get() = rows.associateBy { it.messageId }
     val size: Int get() = (rows + listOfNotNull(own)).sumOf(KeptTurn::size)
@@ -50,9 +71,9 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
     fun tail(sent: String) { tail = sent }
     /** The newest round of this turn, with the [results] so far. Called after each, so that an answer that is cut off keeps what it had. */
     fun round(text: String, calls: List<ToolCall>, results: List<String>, thought: String = "", aside: Boolean = false, pictures: List<List<KeptToolPicture>> = emptyList()): TurnLog? {
-        val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: NOT_RUN, pictures.getOrNull(i).orEmpty()) }, thought, aside)
-        rounds = (if (results.size > 1) rounds.dropLast(1) else rounds) + r
-        heard = (if (results.size > 1) heard.dropLast(1) else heard) + listOf(calls.zip(results).mapIndexed { i, (c, said) -> KeptCall(c.id, c.name, c.args, said, pictures.getOrNull(i).orEmpty()) })
+        val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: open?.calls?.getOrNull(i)?.result ?: NOT_RUN, pictures.getOrNull(i).orEmpty()) }, thought, aside)
+        rounds = (if (results.size > 1 || open != null) rounds.dropLast(1) else rounds) + r
+        heard = (if (results.size > 1 || open != null) heard.dropLast(1) else heard) + listOf(calls.zip(results).mapIndexed { i, (c, said) -> KeptCall(c.id, c.name, c.args, said, pictures.getOrNull(i).orEmpty()) })
         return own
     }
     /** The reasoning the model streamed before its answer, sent back with the answer in later turns, see [callMessage]. */

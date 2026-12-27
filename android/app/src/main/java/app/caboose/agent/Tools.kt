@@ -23,7 +23,7 @@ data class ToolStep(
     val id: String,
     val name: String,
     val args: String = "",
-    val status: String = "running",   // running | waiting | done | failed | denied
+    val status: String = "running",   // running | waiting | done | failed | denied | unsure, see [CutStep]
     val result: String = "",
     val ms: Long = 0,
     val risk: String = "read",
@@ -97,6 +97,8 @@ class ToolEnv(
     val before: List<ToolStep> = emptyList(), val beforeCalls: List<KeptCall> = emptyList(),
     /** Set for a part of a job, which puts nothing in the chat. */
     val part: Boolean = false,
+    /** The run was stopped by the system before and goes on in its chat, see [StepBook]. */
+    val resumed: Boolean = false,
 ) {
     /** Pictures that a tool of a service sent. They go to the model with the result, see [pictureMessage]. */
     val gotPictures = mutableListOf<KeptToolPicture>()
@@ -368,7 +370,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     private val servers = shared(auth, db)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", outside: Outside? = null, noted: Boolean? = null, before: List<ToolStep> = emptyList(), beforeCalls: List<KeptCall> = emptyList(), show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, outside = outside, noted = noted, alone = !attended, before = before, beforeCalls = beforeCalls)
+    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", outside: Outside? = null, noted: Boolean? = null, before: List<ToolStep> = emptyList(), beforeCalls: List<KeptCall> = emptyList(), resumed: Boolean = false, show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, outside = outside, noted = noted, alone = !attended, before = before, beforeCalls = beforeCalls, resumed = resumed)
 
     fun forget(id: Long) = servers.forget(id)
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)

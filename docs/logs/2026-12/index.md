@@ -215,3 +215,4 @@ Entries from December 2026.
 - [An open backup says what it lacks](27-an-open-backup-says-what-it-lacks.md)
 - [An answer to a letter has its day](27-an-answer-with-the-day-in-it.md)
 - [Report box contract and ADR](27-report-box-contract-and-adr.md)
+- [A run that Android stops goes on where it was](27-a-stopped-run-goes-on.md)

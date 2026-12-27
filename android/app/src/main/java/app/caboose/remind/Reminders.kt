@@ -106,7 +106,8 @@ object Reminders {
     suspend fun run(a: JsonObject, env: ToolEnv): String {
         val now = System.currentTimeMillis(); val r = of(a, now)
         val old = ReminderChange.old(a)?.takeIf { held(env.ctx, it.id, it.text) != null && change(env.ctx, it.id, r.text, r.at) }
-        val id = old?.id ?: add(env.ctx, r)
+        // The same words at the same time are the same reminder. A run that was stopped just after it had set one asks for it again.
+        val id = old?.id ?: dao(env.ctx).allOnce().firstOrNull { it.text == r.text && it.at == r.at && it.shownAt == 0L }?.also { arm(env.ctx, it) }?.id ?: add(env.ctx, r)
         env.draw(FactCard(FactCard.REMINDER, at = now, title = r.text, ref = "$id", due = r.at, state = if (old == null) FactCard.SET else FactCard.CHANGED, was = old?.at ?: 0, had = old?.text.orEmpty()))
         return (if (old == null) "Reminder set for ${time(r.at)}: ${r.text}" else "Reminder changed from ${time(old.at)} to ${time(r.at)}: ${r.text}. There is one reminder, not two.") + (if (Scheduler.canExact(env.ctx)) "" else "\nIt can come a few minutes late: Android has not allowed Caboose exact alarms. The user can allow them in the Timetable.") +
             if (canShow(env.ctx)) "" else "\nAndroid does not let Caboose show notices yet. Tell the user to allow them, or this stays silent."

@@ -13,7 +13,6 @@ import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.net.Json
 import app.caboose.turns.Journal
-import app.caboose.work.RunChats
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -178,9 +177,7 @@ object ComputerTools {
         is JobArgs.Read.What -> {
             // An answer that was cut off asks for the same once more. It goes on with the one that is there.
             val run = run(desk, env, tool); val rows = env.db.dao().messagesOnce(env.chat)
-            val left = left(env); val here = rows.mapNotNull(::note)
-            val before = JobRun.before(left + here, read.what, desk.id, now(), desk::work) { n -> n.work in JobRun.handed || heard(n, rows, env) }
-            if (before != null && left.any { it.work == before.note.work }) JobNotes.move(env.ctx, before.note.work, env.chat)
+            val before = JobRun.before(rows.mapNotNull(::note), read.what, desk.id, now(), desk::work) { n -> n.work in JobRun.handed || heard(n, rows, env) }
             val end = when (before?.then) {
                 null -> run.start(read.what, read.folder)
                 JobRun.Companion.Then.Same -> run.start(read.what, read.folder, again = before.note)
@@ -194,8 +191,8 @@ object ComputerTools {
 
     private fun now() = System.currentTimeMillis() / 1000
     private fun note(m: Message) = if (m.kind == JobNote.KIND) JobNote.of(m.content) else null
-    /** The cards of the same run of the timetable, which Android stopped or killed and started anew in another chat. */
-    private suspend fun left(env: ToolEnv): List<JobNote> = if (!env.alone) emptyList() else RunChats.before(env.ctx, env.chat).flatMap { env.db.dao().messagesOnce(it) }.mapNotNull(::note)
+    /** The cards of a run of the timetable from before the system stopped it, without those whose end the model has heard. */
+    private suspend fun left(env: ToolEnv): List<JobNote> = if (!env.resumed) emptyList() else env.db.dao().messagesOnce(env.chat).let { rows -> rows.mapNotNull(::note).filterNot { heard(it, rows, env) } }
     /** The chat still has the call that told the model how [n] ended. The answer stands after the card, and some models count their calls anew in each. */
     private fun heard(n: JobNote, rows: List<Message>, env: ToolEnv): Boolean {
         val call = n.told?.ifEmpty { null } ?: return false
@@ -280,9 +277,8 @@ object ComputerTools {
         val here = pages[at(env, desk)] ?: throw Not("No page is open.", "Open it with computer_website first.")
         val step = when (val s = JobArgs.step(a)) { is JobArgs.Read.Step -> s; is JobArgs.Read.Secret -> return@told secret(s.number, here, desk, env); is JobArgs.Read.Not -> throw Not(UNCLEAR, s.why); else -> throw Not(UNCLEAR) }
         val press = PressNote(ComputerText.clean(here.things.firstOrNull { it.number == step.number }?.label.orEmpty(), ComputerText.NAME), here.website, a.text("means"))
-        // The run was stopped and began anew: each press of before counts once, and is not done a second time.
+        // The run was stopped and goes on: each press of before counts once, and is not done a second time.
         if (step.step is ComputerStep.Press) JobRun.pressed(left(env), press, desk.id, now(), desk::work)?.let { b ->
-            JobNotes.move(env.ctx, b.note.work, env.chat)
             val end = if (b.then == JobRun.Companion.Then.Over) JobRun.End.Over(b.note, b.work!!) else run(desk, env, ACT).goOn(b.note)
             if (done(end)) env.acted()
             return@told tell(end, env, before = true)

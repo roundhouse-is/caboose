@@ -99,12 +99,6 @@ object JobNotes {
         }
     } }
 
-    /** Puts the card of [work] into [chat], where its run goes on. So one job keeps one card. */
-    suspend fun move(ctx: Context, work: ComputerId, chat: String) { one.withLock {
-        val dao = AppDb.get(ctx).dao()
-        dao.ofKind(JobNote.KIND).lastOrNull { JobNote.of(it.content)?.work == work }?.let { dao.update(it.copy(conversationId = chat)) }
-    } }
-
     /** "Always" of a card that a chat waits for: the tool is not asked about any more. */
     fun always(ctx: Context, work: ComputerId): Boolean = Gates.openFlow.value.firstOrNull { it.gate.work == work }?.let { Gates.resolve(it.id, allow = true, always = true, prefs = Prefs.get(ctx)) } == true
 }
