@@ -36,8 +36,8 @@ interface RunDao {
     @Query("SELECT * FROM automation_runs WHERE id IN (SELECT MAX(id) FROM automation_runs GROUP BY automationId)")
     suspend fun latestPerAutomationOnce(): List<AutomationRun>
     @Query("UPDATE automation_runs SET status = :status WHERE id = :id") suspend fun setStatus(id: Long, status: String)
-    /** The chats of the newest runs that have [status]. */
-    @Query("SELECT conversationId FROM automation_runs WHERE conversationId IS NOT NULL AND status = :status AND id IN (SELECT MAX(id) FROM automation_runs GROUP BY automationId)")
+    /** The chats of the runs that have [status]. */
+    @Query("SELECT conversationId FROM automation_runs WHERE conversationId IS NOT NULL AND status = :status")
     fun chatsThat(status: String): Flow<List<String>>
     /** Settles the runs that wrote [chat] and have [was]. Returns how many. */
     @Query("UPDATE automation_runs SET status = 'ok' WHERE conversationId = :chat AND status = :was") suspend fun answered(chat: String, was: String): Int
@@ -76,6 +76,8 @@ object RunHistory {
 
     /** The id of the chat a run writes. */
     fun chatId(automation: Long, at: Long) = "auto-$automation-$at"
+    /** The entry of the timetable that [chat] belongs to. */
+    fun automation(chat: String): Long? = chat.split('-').takeIf { it.size == 3 && it[0] == "auto" }?.get(1)?.toLongOrNull()
 }
 
 /** The 5 to 6 migration. Matches what Room generates for [AutomationRun], and keeps the one run each schedule had. */

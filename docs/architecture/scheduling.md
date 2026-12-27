@@ -66,7 +66,10 @@ Android does not let the job of a run go on for as long as it likes. One started
 | The next start | Takes the rounds from the turn log and sends the same bytes again, so the model is asked only for what it has not said yet. A last answer that was not in the chat yet is taken as it is |
 | A cut step that only reads | Is done again without a word |
 | A cut step that looks first | A reminder, an event and a job at the computer are found by their words and time or by their number, and not made again |
-| Any other cut step that changes something | Is not done again by itself, also not when the model asks for the same. The step says "This may have been done already." with **Do it again**, and the run waits in **Your turn** as `unsure`. Its chat says "Needs a look" in Chats until it is opened |
+| Any other cut step that changes something | Is not done again by itself, also not when the model asks for the same. The step says "This may have been done already." with **Do it again**, and the run waits in **Your turn** as `unsure`. Its chat says "Needs a look" in Chats until it is opened, also when a later run went well |
+| A yes that was given | Counts for this very call only. A tool that was set to always, or Auto mode, is looked at again at the next start. Without a yes the step is `unsure` |
+| A run that something takes the place of | Run now, the next day's alarm, an edit or a pause end the work without telling it. `RunSteps.sweep` writes into its chat how far it came and records it, `unsure` with a notice when a step is. Planning all alarms anew leaves a run alone that waits for its next start |
+| Stop in a chat, or the app closed in an answer | The turn log says from the moment a call begins that nobody knows. The step is `unsure` in the same cases, by the table `ends` in `cut-step.json`. After Stop a new reminder or event is too, because nothing goes on that would find it |
 | After three starts | The run is given up. The notice and the chat say so, and what it did until then is in the chat |
 | When the rows go | With the end of the run, and after 7 days at the latest unless WorkManager still has the run. Not in a backup |
 

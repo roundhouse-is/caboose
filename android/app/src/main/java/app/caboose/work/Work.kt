@@ -155,8 +155,12 @@ object Scheduler {
         ctx.getSystemService(AlarmManager::class.java).cancel(alarmIntent(ctx, id))
     }
 
+    /** A run that was stopped and waits for its next start has the name that [schedule] gives anew. It plans the next one itself, at its end. */
+    private suspend fun underWay(ctx: Context, id: Long) = withContext(Dispatchers.IO) { WorkManager.getInstance(ctx).getWorkInfosForUniqueWork("auto-$id").get() }
+        .any { !it.state.isFinished && (it.state == WorkInfo.State.RUNNING || it.runAttemptCount > 0) }
+
     suspend fun reschedule(ctx: Context) {
-        AppDb.get(ctx).dao().automationsOnce().forEach { schedule(ctx, it) }
+        AppDb.get(ctx).dao().automationsOnce().forEach { if (!it.enabled || !underWay(ctx, it.id)) schedule(ctx, it) }
     }
 
     fun rescheduleAll(ctx: Context) = kotlinx.coroutines.runBlocking { reschedule(ctx) }
@@ -187,14 +191,33 @@ object RunSteps {
     private const val WORK = "run:"
     fun book(ctx: Context, id: UUID) = StepBook(AppDb.get(ctx), WORK + id)
 
-    /** What is left of runs that have ended, and of those that never came back, such as one that Run now took the place of. A run that Android still starts again keeps its rows. */
-    suspend fun sweep(ctx: Context, now: Long = System.currentTimeMillis()) {
+    /** What is left of runs that have ended, and of those that never come back, such as one that Run now took the place of. A run that Android still starts again keeps its rows, and so does [but], the one that asks. */
+    suspend fun sweep(ctx: Context, now: Long = System.currentTimeMillis(), but: UUID? = null) {
         val dao = AppDb.get(ctx).workSteps()
-        for (w in dao.over(now - WorkStep.KEEP_MS)) {
-            val id = runCatching { UUID.fromString(w.removePrefix(WORK)) }.getOrNull()
-            if (id == null || withContext(Dispatchers.IO) { WorkManager.getInstance(ctx).getWorkInfoById(id).get() }?.state?.isFinished != false) dao.end(w)
-        }
+        for (w in dao.going().map { it.work }) if (w != WORK + but && over(ctx, w)) replaced(ctx, w)
+        for (w in dao.over(now - WorkStep.KEEP_MS)) if (w != WORK + but && over(ctx, w)) dao.end(w)
     }
+    private suspend fun over(ctx: Context, work: String): Boolean {
+        val id = runCatching { UUID.fromString(work.removePrefix(WORK)) }.getOrNull() ?: return true
+        return withContext(Dispatchers.IO) { WorkManager.getInstance(ctx).getWorkInfoById(id).get() }?.state?.isFinished != false
+    }
+
+    /** Ends a run that was begun and that nothing starts again. Its chat says how far it came, and a step that may have been done is told like any other. */
+    private suspend fun replaced(ctx: Context, work: String) {
+        val db = AppDb.get(ctx); val dao = db.dao(); val book = StepBook(db, work).load(); val steps = book.left()
+        val status = if (steps.any { it.status == CutStep.UNSURE }) RunHistory.UNSURE else "fault"
+        val (a, chat) = db.withTransaction {
+            val chat = db.workSteps().one(work, "")?.takeIf { it.state != WorkStep.DONE }?.let { dao.conversation(it.result) }
+            book.close()
+            if (chat == null) return@withTransaction null
+            dao.insert(Message(conversationId = chat.id, role = "assistant", content = REPLACED, createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(steps)))
+            val a = RunHistory.automation(chat.id)?.let { dao.automation(it) }?.let { afterRun(it, it, scheduled = false, chat.createdAt, status, REPLACED) } ?: return@withTransaction null
+            dao.update(a); db.runs().record(AutomationRun(automationId = a.id, at = chat.createdAt, status = status, text = REPLACED, conversationId = chat.id))
+            a to chat.id
+        } ?: return
+        if (status == RunHistory.UNSURE) Notif.post(ctx, (a.id * 7 + 2).toInt(), CutStep.title(a.name), CutStep.WAITS, autoId = a.id, chat = chat)
+    }
+    const val REPLACED = "This run was stopped before its end and does not go on. Its steps show what was done until then."
 
     fun gaveUp(name: String) = "$name did not finish"
     const val GAVE_UP = "This run was stopped ${WorkStep.MAX_STARTS} times before its end, so Caboose gave it up. Its chat shows what was done until then."
@@ -212,7 +235,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         val scheduled = !inputData.getBoolean("now", false)
         val st = Prefs.get(ctx).value
         val waited = inputData.getBoolean("now", false) && !inputData.getBoolean("later", false) && before == null
-        runCatching { RunSteps.sweep(ctx) }
+        runCatching { RunSteps.sweep(ctx, but = id) }
         if (book.over) {
             // It was stopped just after its end.
             if (scheduled) Scheduler.schedule(ctx, a)
@@ -292,6 +315,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         } catch (e: Exception) {
             // A server or a network that went away is a stop like any other: the next start goes on from the steps.
             if (Reach.passes(e) && (steps.isNotEmpty() || !waited) && (book.start?.tries ?: 0) < WorkStep.MAX_STARTS) return Result.retry()
+            // It may have ended before it came to the steps of its earlier starts.
+            if (before != null) book.left().let { if (it.size > steps.size) steps = it }
             cut = steps.isNotEmpty()
             status = if (steps.any { it.status == CutStep.UNSURE }) RunHistory.UNSURE else "fault"
             out = StringBuilder((out.trim().toString() + "\n\n" + e.told("Something went wrong.")).trim())

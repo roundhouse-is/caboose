@@ -15,3 +15,5 @@ status: stable
 | A run that never ends | It was started again without a limit. After three starts Caboose gives it up and says so |
 | [A run that iOS stops](../../architecture/scheduling.md#a-run-that-ios-stops) | One that ran when the app was closed counted as failed, and one that ran out of time waited until its chat was opened. Now both get their next try by themselves, up to three times |
 | An answer on iPhone that was cut when the app was closed | Only its words were kept. Now its steps are too, so **Go on** does none of them twice |
+| A run that another one takes the place of | Run now, the next day or an edit could end a stopped run without a word. Now its chat and Your turn say how far it came, and a restart of the phone leaves it alone |
+| Stop while a mail is on its way | The step said "Stopped." or stayed "running". Now it says that it may have been done already. The same after the app was closed in the middle of an answer on Android |

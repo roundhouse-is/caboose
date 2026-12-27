@@ -13,6 +13,7 @@ import app.caboose.MockWebServer
 import app.caboose.TestKeyStore
 import app.caboose.actions.ActionTarget
 import app.caboose.actions.ActionsStore
+import app.caboose.agent.Fault
 import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Catalog
@@ -37,6 +38,7 @@ import app.caboose.computer.JobNote
 import app.caboose.data.AppDb
 import app.caboose.data.Automation
 import app.caboose.data.AutomationRun
+import app.caboose.data.ChatFiles
 import app.caboose.data.Conversation
 import app.caboose.data.JobPick
 import app.caboose.data.McpServer
@@ -785,6 +787,104 @@ class RunToldTest {
         assertEquals(listOf("ok", "The reminder is set."), listOf(r.status, r.text))
         assertEquals("nothing is left of the steps", emptyList<String>(), left(work))
         assertEquals(listOf("user", "assistant"), db.dao().messagesOnce(r.conversationId!!).map { it.role })
+    }
+
+    private suspend fun told(chat: String) = db.turns().of(chat).single().rounds
+    private fun steps(m: Message) = Json.decodeFromString<List<ToolStep>>(m.toolJson!!)
+
+    /** Its chat goes on with what the person writes there, and the model must not take a call that may have been done for one that never ran. */
+    @Test fun aRunThatIsGivenUpSaysOfItsCutStepThatNobodyKnows() = runBlocking {
+        articles(mapOf("articles__save" to "auto"))
+        answers = listOf(calls(SAVE))
+        val id = plan("Save the article of the day"); val work = UUID.randomUUID()
+        stopped(id, work, null)
+        // Two more starts that were stopped before they came to anything.
+        db.workSteps().put(db.workSteps().one("run:$work", "")!!.copy(tries = WorkStep.MAX_STARTS))
+        val r = run(id, work)
+        assertEquals(listOf("save"), toolCalls.toList()); assertEquals(RunHistory.UNSURE, r.status)
+        val log = told(r.conversationId!!)
+        assertTrue(log, CutStep.TOLD in log); assertFalse(log, "[Not run." in log)
+    }
+
+    /** Between two starts the person took their "Always" back. */
+    @Test fun aCutStepAsksWhenItsYesWasTakenBack() = runBlocking {
+        articles(); shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        answers = listOf(calls(LIST), words("I could not look."))
+        val id = plan(EVERY_MORNING); val work = UUID.randomUUID()
+        stopped(id, work, null)
+        prefs.update { it.copy(toolPerm = emptyMap()) }
+        run(id, work)
+        assertEquals("only the call of before", listOf("list"), toolCalls.toList())
+    }
+
+    /** The server was taken out of the settings before the next start. What was done stays told. */
+    @Test fun aRunThatCannotGoOnStillShowsWhatMayHaveBeenDone() = runBlocking {
+        articles(mapOf("articles__save" to "auto"))
+        answers = listOf(calls(SAVE))
+        val id = plan("Save the article of the day"); val work = UUID.randomUUID()
+        stopped(id, work, null)
+        prefs.update { it.copy(servers = emptyList(), jobs = emptyMap()) }
+        val r = run(id, work)
+        assertEquals(RunHistory.UNSURE, r.status); assertEquals("Morning reading did not finish", notice(id).title())
+        assertEquals(listOf(CutStep.UNSURE), steps(db.dao().messagesOnce(r.conversationId!!).last()).map { it.status })
+    }
+
+    /** Run now, or the next day, took the place of a run that was stopped. */
+    @Test fun aRunThatWasReplacedSaysHowFarItCame() = runBlocking {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        articles(mapOf("articles__save" to "auto"))
+        answers = listOf(calls(SAVE), words("Nothing to save."))
+        val id = plan("Save the article of the day"); val work = UUID.randomUUID()
+        stopped(id, work, null)
+        val chat = db.workSteps().one("run:$work", "")!!.result
+        RunSteps.sweep(app)
+        val end = db.dao().messagesOnce(chat).last()
+        assertEquals("assistant", end.role); assertEquals(listOf(CutStep.UNSURE), steps(end).map { it.status })
+        assertEquals("Morning reading needs a look", nm.activeNotifications.single { it.id == (id * 7 + 2).toInt() }.notification.title()); assertEquals(emptyList<WorkStep>(), db.workSteps().of("run:$work"))
+        assertEquals("ok", run(id).status)
+        assertEquals("the next run does not hide it", listOf(chat), db.runs().chatsThat(RunHistory.UNSURE).first())
+        ActionsStore.runLooked(db, chat); assertEquals(emptyList<String>(), db.runs().chatsThat(RunHistory.UNSURE).first())
+    }
+
+    /** After a restart of the phone or an update all alarms are planned anew. The run that waits for its next start stays. */
+    @Test fun planningAnewLeavesARunThatWasStoppedAlone() = runBlocking {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val wm = androidx.work.WorkManager.getInstance(app)
+        articles(mapOf("articles__save" to "auto"))
+        reply = { b -> if (b.messages().none { it.text("role") == "tool" }) calls(SAVE) else MockResponse().setResponseCode(503) }
+        val id = plan("Save the article of the day"); Scheduler.schedule(app, db.dao().automation(id)!!)
+        fun info() = wm.getWorkInfosForUniqueWork("auto-$id").get().last()
+        val work = info().id
+        androidx.work.testing.WorkManagerTestInitHelper.getTestDriver(app)!!.apply { setInitialDelayMet(work); setAllConstraintsMet(work) }
+        kotlinx.coroutines.withTimeout(20_000) { wm.getWorkInfoByIdFlow(work).first { it != null && it.state == androidx.work.WorkInfo.State.ENQUEUED && it.runAttemptCount > 0 } }
+        Scheduler.reschedule(app)
+        assertEquals(work to false, info().let { it.id to it.state.isFinished })
+    }
+
+    @Test fun deletingAChatDeletesWhatItsRunHadWrittenDown() = runBlocking {
+        articles(mapOf("articles__save" to "auto")); answers = listOf(calls(SAVE))
+        val id = plan("Save the article of the day"); val work = UUID.randomUUID()
+        stopped(id, work, null)
+        ChatFiles.deleteChat(app, db, db.workSteps().one("run:$work", "")!!.result)
+        assertEquals("only that it was begun", listOf(""), db.workSteps().of("run:$work").map { it.step })
+    }
+
+    /** The person pressed Stop while the call was on its way. */
+    @Test fun aChatThatWasStoppedInACallDoesNotSayThatItNeverRan() = runBlocking {
+        articles(mapOf("articles__save" to "auto")); answers = listOf(calls(SAVE))
+        db.dao().upsert(Conversation("c-stop", "Articles", 1, 1)); db.dao().insert(Message(conversationId = "c-stop", role = "user", content = "Save it", createdAt = 1))
+        var last = emptyList<ToolStep>()
+        kotlinx.coroutines.coroutineScope {
+            val job = async(kotlinx.coroutines.Dispatchers.IO, kotlinx.coroutines.CoroutineStart.LAZY) { Agent(app).run("c-stop", db.dao().messagesOnce("c-stop"), null, useTools = true) { if (it is AgentEvent.Steps) last = it.steps } }
+            called = { job.cancel() }; job.join(); called = {}
+        }
+        assertEquals(listOf("running"), last.map { it.status })
+        val log = told("c-stop"); assertTrue(log, CutStep.TOLD in log)
+        // A model that calls for the same again when it goes on does not get it.
+        var again = 0; chats.clear(); called = { again++ }; answers = listOf(calls(SAVE), words("It may have been saved."))
+        db.dao().insert(Message(conversationId = "c-stop", role = "user", content = Fault.GO_ON, createdAt = 3))
+        Agent(app).run("c-stop", db.dao().messagesOnce("c-stop"), null, useTools = true) {}
+        called = {}; assertEquals(0, again)
     }
 
     @Test fun withoutASureAnswerTheRunCountsAsToday() = runBlocking {
