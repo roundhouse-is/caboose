@@ -1713,7 +1713,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val given = CalendarAdd.given(rows, m); val later = ArrayList<app.caboose.calendar.Written>()
             val out = CalendarAdd.takeOut(ctx, m.made, given, later)
             if (later.isNotEmpty()) {
-                if (!out.isNullOrEmpty()) s.dao.update(m.copy(made = Json.encodeToString<List<app.caboose.calendar.Written>>(later)))
+                if (!out.isNullOrEmpty()) s.dao.update(m.copy(made = Json.encodeToString(CalendarAdd.left(CalendarAdd.written(m.made), out, later))))
                 notice.tryEmit(CalendarAdd.offline(out?.size ?: 0)); return@launch
             }
             if (out == null) { notice.tryEmit("Android no longer lets Caboose change the calendar. Delete the events there."); return@launch }

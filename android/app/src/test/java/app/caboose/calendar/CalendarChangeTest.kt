@@ -123,13 +123,13 @@ class CalendarChangeTest {
         for (x in listOf(old, "2027-01-07-physio", "")) assertTrue(why(change("""{"id":"$x","remove":true}""")).contains("Do not ask the user for an id"))
         // Undo leaves alone what somebody changed after Caboose did.
         go(change("""{"id":"${id("Physio")}","location":"Hafenstraße 3"}""")); phone.db.execSQL("UPDATE events SET title = 'Doctor' WHERE _id = $e")
-        assertEquals("0 of 1 are as before. The others were changed or deleted meanwhile.", back())
+        assertEquals("0 of 1 are as before. Changed or deleted since, so left alone: Physio.", back())
     }
 
     @Test fun aPlaceANoteOrAnEndThatThePersonWroteSinceIsNotWrittenOver() = runBlocking {
         val e = phone.event(1, "Physio", ms("2027-01-07T15:00"), ms("2027-01-07T15:45"), "eventLocation" to "Town hall")
         fun now() = phone.rows("eventLocation", "description", "dtend").single()
-        val stays = "0 of 1 are as before. The others were changed or deleted meanwhile."
+        val stays = "0 of 1 are as before. Changed or deleted since, so left alone: Physio."
         go(change("""{"id":"${id("Physio")}","location":"Hafenstraße 3","notes":"Bring the card"}"""))
         phone.db.execSQL("UPDATE events SET eventLocation = 'Hafenstraße 5' WHERE _id = $e"); var was = now()
         assertEquals(stays, back()); assertEquals(was, now())
@@ -248,7 +248,7 @@ class CalendarChangeTest {
         assertEquals(one.replace("teal", "red"), dav.events.getValue("/cal/a.ics"))
         // The same for the way back.
         go(change("""{"id":"${id("Dentist")}","location":"Town hall"}""")); val by = dav.events.getValue("/cal/a.ics").replace("red", "blue"); dav.set("/cal/a.ics", by)
-        assertEquals("0 of 1 are as before. The others were changed or deleted meanwhile.", back()); assertEquals(by, dav.events.getValue("/cal/a.ics"))
+        assertEquals("0 of 1 are as before. Changed or deleted since, so left alone: Dentist.", back()); assertEquals(by, dav.events.getValue("/cal/a.ics"))
     }
 
     @Test fun oneThatFailsPutsTheOthersBack() = runBlocking {
@@ -285,7 +285,7 @@ class CalendarChangeTest {
         // The numbers of the other phone mean another calendar and another event here.
         phone.db.execSQL("UPDATE calendars SET account_name = 'other@example.test' WHERE _id = 1"); phone.db.execSQL("UPDATE events SET title = 'Rent' WHERE original_id IS NOT NULL")
         val there = phone.rows("title", "dtstart", "eventStatus")
-        assertEquals("0 of 2 are as before. The others were changed or deleted meanwhile.", back()); assertEquals(there, phone.rows("title", "dtstart", "eventStatus"))
+        assertEquals("0 of 2 are as before. Changed or deleted since, so left alone: Swimming, Choir.", back()); assertEquals(there, phone.rows("title", "dtstart", "eventStatus"))
     }
 
     @Test fun aSeriesWithALastDayKeepsItWhenAllMove() = runBlocking {

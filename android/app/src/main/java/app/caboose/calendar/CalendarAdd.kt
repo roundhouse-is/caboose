@@ -520,6 +520,9 @@ object CalendarAdd {
         return Ical.uidOf(ics) == w.uid && !f.repeats && f.guests == 0 && Ical.occurrences(ics, at.minusSeconds(1), at.plusSeconds(1), "").any { it.title == w.title && it.begin == w.begin }
     }
 
+    /** What stays on the card of [all] after a try that could not reach everything: all but [out], also what was changed since, so that the last note names it. [later] knows the newer versions. */
+    fun left(all: List<Written>, out: List<Written>, later: List<Written>): List<Written> = (all - out.toSet()).map { w -> later.firstOrNull { it.copy(remoteEtag = w.remoteEtag) == w } ?: w }
+
     /** The words when the calendar could not be reached, with [out] of the events taken back and Undo still on the card. */
     fun offline(out: Int): String = (if (out == 0) "" else if (out == 1) "1 is taken back. " else "$out are taken back. ") + "The calendar cannot be reached. Try Undo again when you are online."
 
@@ -544,12 +547,13 @@ object CalendarAdd {
     /** The same for the person, on the note below the answer. */
     fun undone(all: List<Written>, out: List<Written>, given: Set<String> = emptySet()): String {
         val old = all.count { unproven(it, given) }
+        val stays = "Changed or deleted since, so left alone: ${(all - out.toSet()).filter { !unproven(it, given) }.joinToString(", ") { flat(it.title, 80) }}."
         return when {
             old == all.size && old > 0 -> (if (old == 1) "This was" else "These were") + BEFORE + (if (old == 1) "it was before. Change it" else "they were before. Change them") + " back in the calendar."
-            all.any { it.how.isNotEmpty() } -> if (out.size == all.size) "Your calendar is as it was before." else "${out.size} of ${all.size} are as before. The others were changed or deleted meanwhile."
+            all.any { it.how.isNotEmpty() } -> if (out.size == all.size) "Your calendar is as it was before." else "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} as before. $stays"
             out.size == all.size -> (if (out.size == 1) "The event is" else "${out.size} events are") + " out of your calendar again."
             old > 0 && out.size + old == all.size -> "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} out again. The ${if (old == 1) "other was" else "others were"}$BEFORE" + (if (old == 1) "it was before. Change it" else "they were before. Change them") + " back in the calendar."
-            else -> "${out.size} of ${all.size} are out again. The others were changed or deleted meanwhile."
+            else -> "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} out again. $stays"
         }
     }
     private const val BEFORE = " changed before version 0.21.0, and Caboose does not know what "

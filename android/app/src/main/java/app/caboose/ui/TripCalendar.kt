@@ -57,7 +57,7 @@ internal fun TripCalendar(stops: List<Stop>, onClose: () -> Unit) {
                     done != null -> {
                         EventsChip(done.text) { if (!busy) { busy = true; scope.launch { try {
                             val later = ArrayList<Written>(); val n = CalendarAdd.takeOut(ctx, done.made, later = later)
-                            if (later.isNotEmpty()) { made = done.copy(made = Json.encodeToString<List<Written>>(later)); wait = CalendarAdd.offline(n?.size ?: 0) }
+                            if (later.isNotEmpty()) { made = done.copy(made = Json.encodeToString(CalendarAdd.left(CalendarAdd.written(done.made), n.orEmpty(), later))); wait = CalendarAdd.offline(n?.size ?: 0) }
                             else out = if (n == null) "Caboose may not change the calendar any more. Take them out there." else CalendarAdd.undone(CalendarAdd.written(done.made), n)
                         } finally { busy = false } } } }
                         if (wait.isNotEmpty()) Text(wait, style = T.body, color = C.text, modifier = Told)
