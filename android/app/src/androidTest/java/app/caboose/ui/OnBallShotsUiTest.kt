@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -315,14 +318,16 @@ class OnBallShotsUiTest {
         assertFalse("Ask about this can only fail here", has("Ask about this"))
     }
 
+    /** The row of a folder. The card of the day names the same things, but only a folder can be renamed. */
+    private fun folderRow(name: String) = hasContentDescription("$name.", substring = true) and
+        SemanticsMatcher("can be renamed") { n -> n.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == "Rename" } }
+
     @Test fun chatsPutsTheFolderOfTodayFirst() {
         chats("light", 1f, "light-normal")
         // The card of the day stands above the folders, so they may be under the edge of the screen.
-        page.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Bike service.", substring = true))
+        page.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(folderRow("Bike service"))
         page.waitUntil(10_000) { hasDesc("Selvhaven in December. 1 thing today") }
-        val tops = listOf("Selvhaven in December", "Bike service").map { s ->
-            page.onAllNodesWithContentDescription("$s.", substring = true).onFirst().fetchSemanticsNode().boundsInRoot.top
-        }
+        val tops = listOf("Selvhaven in December", "Bike service").map { page.onNode(folderRow(it)).fetchSemanticsNode().positionInRoot.y }
         assertTrue("today's folder stands above a missed step: $tops", tops[0] < tops[1])
     }
 
