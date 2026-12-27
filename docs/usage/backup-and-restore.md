@@ -44,6 +44,8 @@ The sign-in asks only for the files Caboose makes, never for your mail. A Google
 
 A backup without a passphrase leaves out your folders with their mails, bills, shopping, parcels, private notes about people and places that are not for you. Caboose says so before you make one, and again after a restore. What the phone has of them stays.
 
+Tools that you always allowed are allowed after a restore too, and the page before it says so. From an Android phone to an iPhone some of them ask again, and the page after it says that.
+
 A chat you deleted is not in later backups, and neither are its images. Live voice recordings are not stored by the app, so there is nothing to include.
 
 Which papers you made [private](folders.md#private-papers) is always in it, so they are locked on the next phone too. A backup without a passphrase still holds the files of your chats readable.

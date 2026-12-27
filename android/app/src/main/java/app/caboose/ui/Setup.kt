@@ -114,7 +114,7 @@ fun RestorePanel(file: File, finishLabel: String, cancelLabel: String, onCancel:
                     if (sealed) Text("Locked with a passphrase or a 64-character key. Neither Roundhouse, Caboose nor the place it was kept in can recover it for you.", style = T.small, color = C.text3)
                 }
             }
-            Text("This replaces the chats, About me and the timetable on this phone. The keys of your model servers stay as they are.", style = T.small, color = C.text2)
+            Text("This replaces the chats, About me and the timetable on this phone. What you always allowed there is allowed here. The keys of your model servers stay as they are.", style = T.small, color = C.text2)
             if (sealed) Field(pass, "Passphrase or 64-character key", secret = true, mono = true) { pass = it; err = "" }
             if (err.isNotBlank()) Text(err, style = T.small, color = C.accentText)
             if (sealed && refused) Text("Forgotten it? Then this file stays shut for good: there is no reset and no copy of the passphrase. If the phone it came from still works, set a new passphrase there and back up again. Otherwise start fresh.", style = T.small, color = C.text2)
