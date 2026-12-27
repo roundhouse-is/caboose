@@ -437,7 +437,13 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, singleLine
         var from by rememberSaveable { mutableIntStateOf(value.length) }
         var to by rememberSaveable { mutableIntStateOf(value.length) }
         var held by remember { mutableStateOf(TextFieldValue(value, TextRange(from, to))) }
-        if (held.text.isEmpty() && value.isNotEmpty()) held = TextFieldValue(value, TextRange(value.length))
+        // [stood]: what stood in it before, [said]: what the person made of it last. Another text is from the app.
+        var stood by remember { mutableStateOf(value) }
+        var said by remember { mutableStateOf(value) }
+        if (value != stood) {
+            if (value != said && (held.text == stood || held.text.isEmpty())) { from = value.length; to = value.length; held = TextFieldValue(value, TextRange(from)) }
+            stood = value
+        }
         var last by remember(value) { mutableStateOf(value) }
         // The text size at which the person types in it, 0 while they do not.
         var typing by rememberSaveable { mutableFloatStateOf(0f) }
@@ -451,7 +457,7 @@ fun Field(value: String, hint: String, modifier: Modifier = Modifier, singleLine
                 held = next; from = next.selection.start; to = next.selection.end
                 val changed = next.text != last
                 last = next.text
-                if (changed) onChange(if (singleLine) next.text.replace("\n", "") else next.text)
+                if (changed) { said = if (singleLine) next.text.replace("\n", "") else next.text; onChange(said) }
             }, singleLine = oneLine,
                 maxLines = if (wraps) 4 else if (singleLine) 1 else Int.MAX_VALUE,
                 textStyle = (if (mono) T.mono.copy(fontSize = 14.sp) else T.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),

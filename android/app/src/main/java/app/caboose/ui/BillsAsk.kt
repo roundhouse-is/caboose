@@ -182,7 +182,8 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
 private fun FilledField(value: String, onChange: (String) -> Unit, keep: (String) -> String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle, keyboard: KeyboardOptions = KeyboardOptions.Default) {
     var held by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     BasicTextField(if (held.text == value) held else TextFieldValue(value, TextRange(value.length)), { n ->
-        val kept = keep(n.text); held = if (kept == n.text) n else TextFieldValue(kept, TextRange(minOf(n.selection.end, kept.length))); onChange(kept)
+        // What is left out before the caret takes the caret back with it.
+        val kept = keep(n.text); held = if (kept == n.text) n else TextFieldValue(kept, TextRange(minOf(keep(n.text.take(n.selection.end)).length, kept.length))); onChange(kept)
     }, modifier, textStyle = style, singleLine = true, cursorBrush = SolidColor(C.accent), keyboardOptions = keyboard)
 }
 
