@@ -48,7 +48,7 @@ class NoticeQuietUiTest {
 
     @Test fun theTimetableReminderCardKeepsOneQuietLineAndNoAllowButton() {
         page.setContent {
-            CabooseTheme("light") { ReminderList(listOf(PlainReminder(id = 1, text = "Call the dentist", at = System.currentTimeMillis()))) }
+            CabooseTheme("light") { ReminderList(listOf(PlainReminder(id = 1, text = "Call the dentist", at = System.currentTimeMillis()))) {} }
         }
         page.waitUntil(5_000) { page.onAllNodesWithText("REMINDERS").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Notices are off. Reminders only show here.").assertExists()

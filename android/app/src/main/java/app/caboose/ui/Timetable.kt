@@ -85,9 +85,11 @@ import app.caboose.surfaces.RunTools
 import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -167,7 +169,18 @@ fun TimetableScreen(
     val runsOf = if (win.split) shown?.id else picked?.id
     val runs by remember(runsOf) { runsOf?.let { AppDb.get(ctx).runs().of(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     fun pause(a: Automation) = scope.launch { val n = a.copy(enabled = !a.enabled); dao.update(n); Scheduler.schedule(ctx, n) }
-    fun delete(a: Automation) { scope.launch { dao.deleteAutomation(a.id); RunTools.get(ctx).set(a.id, "", null); Scheduler.cancel(ctx, a.id) }; detailId = null }
+    fun delete(a: Automation) {
+        detailId = null
+        scope.launch {
+            val tools = RunTools.get(ctx); val may = tools.of(a.id, a.prompt); val ran = AppDb.get(ctx).runs().of(a.id).first(); val due = Scheduler.nextRun(a)
+            dao.deleteAutomation(a.id); tools.set(a.id, "", null); Scheduler.cancel(ctx, a.id)
+            if (snack.offerUndo(ctx, "Deleted: ${shorten(a.name, 40)}")) withContext(NonCancellable) {
+                dao.insert(a); AppDb.get(ctx).runs().insertAll(ran); tools.set(a.id, a.prompt, may)
+                // Its time came while it was gone.
+                if (due != null && due <= java.time.ZonedDateTime.now()) Scheduler.fire(ctx, a.id) else Scheduler.schedule(ctx, a)
+            }
+        }
+    }
     // A phone has no width for a column of large times, so they stand over the names.
     val over = win.bigFont && !win.split
     val timeW = if (over) 0.dp else 62.dp * win.fontScale.coerceAtLeast(1f)
@@ -231,7 +244,9 @@ fun TimetableScreen(
                 }
             }
             }
-            ReminderList(futureReminders, anyReminders = reminders.isNotEmpty())
+            ReminderList(futureReminders, anyReminders = reminders.isNotEmpty()) { r ->
+                scope.launch { Reminders.done(ctx, r.id); if (snack.offerUndo(ctx, "Deleted: ${shorten(r.text, 40)}")) Reminders.add(ctx, r) }
+            }
             // The + of the bar does the same. Here it says what a run is made of.
             OutlineButton("Describe a new run") { sheet = true }
             if (list.isNotEmpty()) {

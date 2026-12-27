@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 /** The plain reminders in the Timetable. One that came and has no answer yet stands first, with the buttons of its notice. */
 @Composable
-fun ReminderList(all: List<PlainReminder>, anyReminders: Boolean = all.isNotEmpty()) {
+fun ReminderList(all: List<PlainReminder>, anyReminders: Boolean = all.isNotEmpty(), onDelete: (PlainReminder) -> Unit) {
     if (all.isEmpty() && !anyReminders) return
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var shows by remember { mutableStateOf(Reminders.canShow(ctx)) }
@@ -33,7 +33,7 @@ fun ReminderList(all: List<PlainReminder>, anyReminders: Boolean = all.isNotEmpt
                             Text(r.text, style = T.bold, color = C.text)
                             Text((if (due) "Due since " else "") + Reminders.time(r.at), style = T.small, color = if (due) C.amberText else C.text2)
                         }
-                        if (!due) IconBtn(Ic.Trash, "Delete the reminder ${r.text}", C.text2) { scope.launch { Reminders.done(ctx, r.id) } }
+                        if (!due) IconBtn(Ic.Trash, "Delete the reminder ${r.text}", C.text2) { onDelete(r) }
                     }
                     if (due) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextAction("Later", C.text, "Later, in an hour, ${r.text}") { scope.launch { Reminders.later(ctx, r.id) } }
