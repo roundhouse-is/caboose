@@ -3016,26 +3016,41 @@ class FolderWork(
         dao.allOnce().filter { it.id !in oldIds }.forEach { dao.drop(it.id) }
     }
 
-    /** Puts both folders back as they were before [r]. */
+    /**
+     * Puts both folders back as they were before [r], with what came in since. That goes to the folder it was moved from when the other one
+     * was made by the move and goes away. A card in a chat can be weeks old.
+     */
     suspend fun undoMove(r: FolderMoveReceipt) = writing.withLock {
         // Drop copies that did not exist before the move.
         val hadMails = (r.oldFromMails + r.oldToMails).map { it.id }.toSet()
         val nowFromTo = (dao.mailsOnce(r.from) + dao.mailsOnce(r.to)).map { it.id }.toSet()
-        val extra = nowFromTo - hadMails
+        val oldMails = r.oldFromMails + r.oldToMails
+        fun sameMail(a: FolderMail, b: FolderMail) = a.isPaper == b.isPaper && (if (a.isPaper) a.subject == b.subject && a.at == b.at && a.messageId == b.messageId else FolderFit.same(a) == FolderFit.same(b))
+        val lateMails = (dao.mailsOnce(r.from) + dao.mailsOnce(r.to)).filter { m -> m.id !in hadMails && oldMails.none { sameMail(it, m) } }; val lateIds = lateMails.map { it.id }.toSet()
+        val extra = nowFromTo - hadMails - lateIds
         if (extra.isNotEmpty()) dao.dropMails(extra.toList())
         val hadEntries = (r.oldFromEntries + r.oldToEntries).map { it.id }.toSet()
         val nowEntries = (dao.entriesOnce(r.from) + dao.entriesOnce(r.to)).map { it.id }.toSet()
-        val extraEntries = nowEntries - hadEntries
+        val oldEntries = r.oldFromEntries + r.oldToEntries
+        // An entry read from a mail that goes is read again there.
+        val lateEntries = (dao.entriesOnce(r.from) + dao.entriesOnce(r.to)).filter { e -> e.id !in hadEntries && (e.sourceId in lateIds || e.source != FolderEntry.MAIL) && oldEntries.none { it.at == e.at && it.kind == e.kind && it.source == e.source } }
+        val extraEntries = nowEntries - hadEntries - lateEntries.map { it.id }.toSet()
         if (extraEntries.isNotEmpty()) dao.dropEntries(extraEntries.toList())
         if (r.oldFromMails.isNotEmpty()) dao.updateMails(r.oldFromMails + r.oldToMails)
         if (r.oldFromEntries.isNotEmpty() || r.oldToEntries.isNotEmpty()) dao.updateEntries(r.oldFromEntries + r.oldToEntries)
         val allFiles = dao.allFiles()
         val hadFiles = (r.oldFromFiles + r.oldToFiles).map { it.id }.toSet()
-        val extraFiles = allFiles.filter { it.folderId == r.from || it.folderId == r.to }.map { it.id }.filter { it !in hadFiles }
+        val lateFiles = allFiles.filter { f -> (f.folderId == r.from || f.folderId == r.to) && f.id !in hadFiles && lateMails.any { it.file == f.id || it.id == f.mailId } }
+        val extraFiles = allFiles.filter { it.folderId == r.from || it.folderId == r.to }.map { it.id }.filter { id -> id !in hadFiles && lateFiles.none { it.id == id } }
         if (extraFiles.isNotEmpty()) dao.dropFiles(extraFiles)
         val restoreFiles = (r.oldFromFiles + r.oldToFiles).filter { f -> allFiles.any { it.id == f.id } }
         if (restoreFiles.isNotEmpty()) dao.updateFiles(restoreFiles)
         dao.updateFolder(r.oldFrom)
+        if (r.createdTo) {
+            lateMails.filter { it.folderId == r.to }.let { l -> if (l.isNotEmpty()) dao.updateMails(l.map { it.copy(folderId = r.from) }) }
+            lateEntries.filter { it.folderId == r.to }.let { l -> if (l.isNotEmpty()) dao.updateEntries(l.map { it.copy(folderId = r.from) }) }
+            lateFiles.filter { it.folderId == r.to }.let { l -> if (l.isNotEmpty()) dao.updateFiles(l.map { it.copy(folderId = r.from) }) }
+        }
         if (r.createdTo) dao.drop(r.to) else r.oldTo?.let { dao.updateFolder(it) }
     }
 

@@ -145,6 +145,26 @@ class FolderMoveTest {
         }
     }
 
+    /** The card with Undo stays in the chat, so weeks can lie between the move and the tap. */
+    @Test fun undoKeepsWhatCameInSince() = runBlocking {
+        for (new in listOf(true, false)) {
+            val dao = FakeFolders(); dao.insert(folder(1, "Trip to Lyon")); dao.insert(folder(2, "Car service"))
+            dao.insertMails(listOf(mail(10), mail(12, subject = "Tickets", messageId = "<tickets@rail.example>")))
+            dao.insertEntries(listOf(FolderEntry(id = 20, folderId = 1, kind = "money", words = "Garage", value = "120.00 EUR", quote = "Paid", source = FolderEntry.MAIL, sourceId = 10, at = day)))
+            val w = work(dao); val r = (if (new) w.moveNew(1, listOf(10L), name = "Dryer claim") else w.move(1, listOf(10L), emptyList(), 2))!!
+            val note = w.addTyped(r.to, FolderEntry(folderId = r.to, kind = "event", words = "Müller called", quote = "", source = FolderEntry.ADDED, at = day + 5))
+            dao.insertMails(listOf(mail(30, folder = r.to, subject = "Pick it up at Café Straße", messageId = "<later@nordlicht.example>", at = day + 6).copy(file = 0),
+                mail(31, folder = r.to, subject = "Photo", messageId = "", at = day + 7).copy(paper = FolderMail.SHARED, part = 0, file = 300)))
+            dao.insertFile(FolderFile(id = 300, folderId = r.to, mailId = 31, name = "photo.jpg", mime = "image/jpeg", size = 10))
+            dao.insertEntries(listOf(FolderEntry(id = 40, folderId = r.to, kind = "step", words = "Pick it up", quote = "Pick it up", source = FolderEntry.MAIL, sourceId = 30, at = day + 6)))
+            w.undoMove(r); val home = if (new) 1L else 2L
+            assertEquals("new $new", setOf("Müller called", "Pick it up") + if (new) setOf("Garage") else emptySet(), dao.entriesOnce(home).map { it.words }.toSet())
+            assertEquals(home, dao.entriesOnce(home).single { it.id == note.id }.folderId); assertTrue(dao.mailsOnce(home).map { it.id }.containsAll(listOf(30L, 31L)))
+            assertEquals(home, dao.allFiles().single { it.id == 300L }.folderId); assertEquals("the mail that was moved is there once", 1, (dao.mailsOnce(1) + dao.mailsOnce(2)).count { it.messageId == "<garage@nordlicht.example>" })
+            assertEquals(FolderMail.IN, dao.mailsOnce(1).single { it.id == 10L }.place); assertEquals(!new, dao.one(2L) != null && r.to == 2L)
+        }
+    }
+
     @Test fun someIntoANewFolderTakesTheirName() = runBlocking {
         val dao = FakeFolders()
         dao.insert(folder(1, "Washing machine"))
