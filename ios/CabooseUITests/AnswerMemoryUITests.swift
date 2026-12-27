@@ -33,7 +33,7 @@ final class AnswerMemoryUITests: ScreenTest {
         let row = button(ferry)
         XCTAssert(row.waitForExistence(timeout: patience))
         row.tap()
-        tap("Delete")
+        tap("Take it out")
         XCTAssert(row.waitForNonExistence(timeout: patience))
         back(); reopen()
         XCTAssert(save.waitForExistence(timeout: patience) && !remove.exists)
