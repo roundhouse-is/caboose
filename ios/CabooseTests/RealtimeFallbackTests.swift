@@ -122,4 +122,13 @@ import Testing
         #expect(s.waiting("/v1/realtime?model=talk-2b") == 1)
         #expect(Refusals.shared.refused(route.server.url, route.model.id, key: ""))
     }
+
+    /// The word that it opened may still wait to be read when the socket has gone. It is no refusal: one more session is tried.
+    @Test(.timeLimit(.minutes(1))) func aSocketThatGoesRightAfterItOpenedHasDropped() async throws {
+        let s = try StandIn(), talks = RealtimeStandIn(leaves: true)
+        s.realtime = talks
+        let (v, route) = try voice(s)
+        #expect(await v.run() == .fallback(RealtimeVoice.switched))
+        #expect(talks.sessions.count == 2 && !Refusals.shared.refused(route.server.url, route.model.id, key: ""))
+    }
 }

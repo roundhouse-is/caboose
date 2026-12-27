@@ -41,11 +41,13 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     private let serves: Set<String>?
     /// Where it hears no turns, see `turnless`. `commits`: it takes an end of words. `crowded`: it has no time for any answer.
     private let hearsTurns: Bool, commits: Bool, crowded: Bool
+    /// It closes right after it said that the session is open, as one that fails then.
+    private let leaves: Bool
     private var started = false, turnOpen = false, hasAudio = false, results = false, asked = 0, taken = 0, responding: String?
     private var no: [String] = [], cancels: [String] = [], parts = 0
 
-    init(_ turns: Turn..., refuse: String? = nil, waits: Bool = false, serves: Set<String>? = nil, hearsTurns: Bool = true, commits: Bool = true, crowded: Bool = false) {
-        self.turns = turns; self.refuse = refuse; self.waits = waits; self.serves = serves; self.hearsTurns = hearsTurns; self.commits = commits; self.crowded = crowded
+    init(_ turns: Turn..., refuse: String? = nil, waits: Bool = false, serves: Set<String>? = nil, hearsTurns: Bool = true, commits: Bool = true, crowded: Bool = false, leaves: Bool = false) {
+        self.turns = turns; self.refuse = refuse; self.waits = waits; self.serves = serves; self.hearsTurns = hearsTurns; self.commits = commits; self.crowded = crowded; self.leaves = leaves
     }
     /// What it said no to, the responses it was told to cancel while it made them, and how many parts of sound came. Where it hears no turns.
     var errors: [String] { lock.withLock { no } }
@@ -138,6 +140,8 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
             var session: [String: Any] = ["id": "s1", "type": "realtime"]
             if waits { session["audio"] = ["input": ["turn_detection": ["type": "server_vad", "silence_duration_ms": 500, "create_response": false]]] }
             send(c, ["type": "session.updated", "event_id": "e1", "session": session])
+            // The code 1011: the server failed.
+            if leaves { c.send(content: Data([0x88, 2, 0x03, 0xf3]), completion: .contentProcessed { _ in }) }
         case "input_audio_buffer.append":
             let n = Data(base64Encoded: e["audio"] as? String ?? "")?.count ?? 0
             let next: Turn? = lock.withLock {
