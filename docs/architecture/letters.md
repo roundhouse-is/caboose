@@ -88,7 +88,7 @@ The quote of a step to pay is its own sentence, also in calendar notes and in th
 |---|---|
 | Calendar | One call of [`calendar_add`](calendar-events.md) with all days, without a model. It asks first |
 | Remind me | [Plain reminders](scheduling.md#plain-reminders) for every dated step, see [below](#reminders) |
-| Write an answer | A message in the chat (`LetterSay.answer`). Its words are fixed but for the day of the phone, and the letter goes along as a file that is marked as data. It asks for the full name or the office, for no guess of Mr or Ms, and for a gap only where the letter cannot go out without it |
+| Write an answer | A message in the chat (`LetterSay.answer`). Its words are fixed but for the day of the phone, and the letter goes along as a file that is marked as data. It asks for the full name or the office, for no guess of Mr or Ms, and for a gap only for what the letter asks and the person did not say, such as a meter reading: without that gap the model made a number up. A line that holds nothing but a gap, such as "[Your Name]", is left out by the app, in the chat and in a document (`LetterSay.whole`). A name in About me is filled in |
 | Pay it | Makes the card of a bill from the kept file, with the confirmed sum as its amount |
 | Show the letter | The files of the card, in the viewer for papers (`PagesViewer`). A letter that is kept in a Health folder waits for the [lock](../design/health-folder.md) and closes when it shuts, also when the app comes back after the five minutes |
 | Keep in a folder | Only when exactly one open [folder](folders.md) has a number that stands on the letter. Its entries have the source `letter` |

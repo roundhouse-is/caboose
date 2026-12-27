@@ -202,11 +202,27 @@ nonisolated enum LetterSay {
     static func time(_ value: String) -> String? { FolderCheck.time(value).map { String(format: "%02d:%02d", $0.hour, $0.minute) } }
     private static func left(_ d: Day, _ today: Day) -> String { switch today.days(to: d) { case 0: "today"; case 1: "tomorrow"; case let n: "in \(n) days" } }
 
-    /// What "Write an answer" asks. The day is the one of the phone, and no gap is left for what such a letter does without.
+    /// What "Write an answer" asks. The day is the one of the phone, and a line for what is not known is left out.
     static func answer(above: Bool, _ today: Day) -> String {
         "Write my answer to \(above ? "the letter above" : "this letter"), in the language of the letter. Date it \(today.long). "
             + "Use the full name or the office of the sender and do not guess Mr or Ms. The letter is in this chat, so look for no attachment. "
-            + "Leave a gap in square brackets only where the letter cannot go out without it, not for my phone number or mail address. Only write it, do not send it."
+            + "What the letter asks for and I did not tell you is named in square brackets, for me to fill in; never make it up. There are no brackets for my name or address: when you do not know them, look for them nowhere, and the letter ends with its closing words and has nothing below them. Only write it, do not send it."
+    }
+    /// `text` of an answer to `asked` as a letter that can go out: a line that holds nothing but gaps, such as a name that is not known, is left out. A gap in a sentence or after a colon stays, so that nobody sends what is not known.
+    static func whole(_ asked: String, _ text: String) -> String {
+        guard ["the letter above", "this letter"].contains(where: { asked.hasPrefix("Write my answer to \($0), in the language") }) else { return text }
+        let gap = #/[ \t*_]*(?:\[[^\[\]\n]*[\p{L}\d][^\[\]\n]*\](?!\()[ \t,.;*_\\]*)+/#
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        var before = ""
+        let kept = lines.filter { l in
+            guard l.wholeMatch(of: gap) == nil || before.hasSuffix(":") else { return false }
+            if !l.allSatisfy(\.isWhitespace) { before = l.trimmingCharacters(in: CharacterSet(charactersIn: " \t*_")) }
+            return true
+        }
+        guard kept.count < lines.count else { return text }
+        var out = kept.joined(separator: "\n").replacing(#/\n{3,}/#, with: "\n\n")
+        while out.last?.isWhitespace == true { out.removeLast() }
+        return out
     }
     static func title(_ l: Letter, _ today: Day) -> String { l.main(today).map(name) ?? (l.asked.isEmpty ? "This letter wants nothing from you." : "It asks for money") }
     /// What was done, on top of a card that is done. Its steps may have been ended one by one.

@@ -155,6 +155,7 @@ class LookupTurnTest {
             when (e) {
                 is AgentEvent.Text -> text.append(e.delta)
                 is AgentEvent.Unsay -> e.from(text)
+                is AgentEvent.Reworded -> { text.setLength(0); text.append(e.text) }
                 is AgentEvent.Gate -> e.decide.complete(false)
                 else -> {}
             }
@@ -438,6 +439,12 @@ class LookupTurnTest {
             assertTrue(toolResult, "is free" in toolResult && "cannot see" !in toolResult)
             assertEquals("once in a chat", "Yes, you are free.", asked("free-waits"))
         } finally { app.caboose.mail.MailHub.accounts(ctx).remove(core.id) }
+    }
+
+    /** The model ends the letter with a gap for the name, and the person reads and copies one without. */
+    @Test fun aLetterHasNoLineForANameThatIsNotKnown() = runBlocking {
+        serve(DEEPSEEK); chat = { _, _ -> words("Dear Ms Berg,\n\nI live alone.\n\nYours faithfully,\n\n[Your Name]") }
+        assertEquals("Dear Ms Berg,\n\nI live alone.\n\nYours faithfully,", say("letter-gap", app.caboose.letters.LetterSay.answer(above = false, LocalDate.now()), Action.Main).first)
     }
 
     @Test fun healthFolderIsReadInAnotherChatWhenLockIsOff() = runBlocking {

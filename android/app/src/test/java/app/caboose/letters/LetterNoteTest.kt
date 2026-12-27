@@ -206,9 +206,20 @@ class LetterNoteTest {
         assertEquals(1, LetterCheck.known(listOf(Letter("Amt", items = listOf(a.copy(confirmed = true))) to 1L)).size)
     }
 
+    /** A line that is only a gap goes; one in a sentence stays, and so does every other text. The iPhone app does the same. */
+    @Test fun aLineThatIsOnlyAGapIsLeftOut() {
+        val asked = LetterSay.answer(above = false, java.time.LocalDate.parse("2026-12-27"))
+        for ((text, out) in listOf(
+            "Dear Sir,\n\nMy reading is [reading].\n\nYours faithfully,\n\n[Your Name]\n[Your Address]" to "Dear Sir,\n\nMy reading is [reading].\n\nYours faithfully,",
+            "[Your Name], [Your Address]\n\nDear Sir,\nI live alone.\n\n**[Name]**  \n\nEnclosed: a copy" to "\nDear Sir,\nI live alone.\n\nEnclosed: a copy",
+            "**Reading:**\n[reading]\n\n[Name]" to "**Reading:**\n[reading]",
+            "- [ ] one\n[1]: x\n[The office](https://a.example)" to "- [ ] one\n[1]: x\n[The office](https://a.example)",
+        )) { assertEquals(out, LetterSay.whole(asked, text)); assertEquals(text, LetterSay.whole("Write me a form with [Name]", text)) }
+    }
+
     /** The day is known, so it is no gap, and nobody is made a Mr. The iPhone app asks the same. */
     @Test fun theAnswerIsAskedWithTheDayAndWithoutAGuess() = assertEquals("Write my answer to the letter above, in the language of the letter. Date it 27 December 2026. " +
         "Use the full name or the office of the sender and do not guess Mr or Ms. The letter is in this chat, so look for no attachment. " +
-        "Leave a gap in square brackets only where the letter cannot go out without it, not for my phone number or mail address. Only write it, do not send it.",
+        "What the letter asks for and I did not tell you is named in square brackets, for me to fill in; never make it up. There are no brackets for my name or address: when you do not know them, look for them nowhere, and the letter ends with its closing words and has nothing below them. Only write it, do not send it.",
         LetterSay.answer(above = true, java.time.LocalDate.parse("2026-12-27")))
 }

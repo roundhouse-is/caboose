@@ -174,10 +174,20 @@ object LetterSay {
 
     private fun left(d: LocalDate, today: LocalDate): String = when (val n = ChronoUnit.DAYS.between(today, d)) { 0L -> "today"; 1L -> "tomorrow"; else -> "in $n days" }
 
-    /** What **Write an answer** asks. The day is the one of the phone, and no gap is left for what such a letter does without. */
+    /** What **Write an answer** asks. The day is the one of the phone, and a line for what is not known is left out. */
     fun answer(above: Boolean, today: LocalDate) = "Write my answer to ${if (above) "the letter above" else "this letter"}, in the language of the letter. Date it ${today.dayOfMonth} ${today.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)} ${today.year}. " +
         "Use the full name or the office of the sender and do not guess Mr or Ms. The letter is in this chat, so look for no attachment. " +
-        "Leave a gap in square brackets only where the letter cannot go out without it, not for my phone number or mail address. Only write it, do not send it."
+        "What the letter asks for and I did not tell you is named in square brackets, for me to fill in; never make it up. There are no brackets for my name or address: when you do not know them, look for them nowhere, and the letter ends with its closing words and has nothing below them. Only write it, do not send it."
+
+    private val gap = Regex("""[ \t*_]*(?:\[[^\[\]\n]*[\p{L}\d][^\[\]\n]*](?!\()[ \t,.;*_\\]*)+""")
+    /** [text] of an answer to [asked] as a letter that can go out: a line that holds nothing but gaps, such as a name that is not known, is left out. A gap in a sentence or after a colon stays, so that nobody sends what is not known. */
+    fun whole(asked: String, text: String): String {
+        if (!asked.startsWith("Write my answer to the letter above, in the language") && !asked.startsWith("Write my answer to this letter, in the language")) return text
+        val lines = text.lines(); var before = ""
+        val kept = lines.filter { l -> (!gap.matches(l) || before.endsWith(":")).also { if (it && l.isNotBlank()) before = l.trimEnd(' ', '\t', '*', '_') } }
+        if (kept.size == lines.size) return text
+        return kept.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trimEnd()
+    }
 
     fun title(l: Letter, today: LocalDate): String = l.main(today)?.let { name(it) } ?: if (l.asked.isNotEmpty()) "It asks for money" else "This letter wants nothing from you."
     /** What was done, on top of a card that is done. Its steps may have been ended one by one. */

@@ -165,7 +165,7 @@ import UserNotifications
         #expect(LetterBell.parts(LetterBell.name(id, 7))?.card == id && LetterBell.parts(LetterBell.name(id, 7))?.id == 7 && LetterBell.parts("bill:\(id.uuidString)") == nil)
     }
     @Test func theAnswerIsADraftInTheChat() async throws {
-        let s = try StandIn(.words("Sehr geehrte Damen und Herren")), (_, c) = try saved(s), e = try card(c)
+        let s = try StandIn(.words("Sehr geehrte Damen und Herren\n\n[Ihr Name]")), (_, c) = try saved(s), e = try card(c)
         var n = try #require(e.letter)
         n.words = try c.store.keep(FileText(pages: [Self.text]).data, as: "txt"); e.letter = n
         #expect(c.answer(n)); await c.wait()
@@ -173,8 +173,17 @@ import UserNotifications
         #expect(q.text.hasPrefix("Write my answer to this letter, in the language of the letter.") && !q.text.contains("Amt") && q.files.map(\.name) == ["letter"])
         #expect(LetterSay.answer(above: true, Day("2026-12-27")!) == "Write my answer to the letter above, in the language of the letter. Date it 27 December 2026. "
             + "Use the full name or the office of the sender and do not guess Mr or Ms. The letter is in this chat, so look for no attachment. "
-            + "Leave a gap in square brackets only where the letter cannot go out without it, not for my phone number or mail address. Only write it, do not send it.")
-        #expect(s.chats.count == 1 && s.chats[0].body.contains("35502-0012345") && s.chats[0].body.contains("do not send it") && c.entries.last?.text.hasPrefix("Sehr geehrte") == true)
+            + "What the letter asks for and I did not tell you is named in square brackets, for me to fill in; never make it up. There are no brackets for my name or address: when you do not know them, look for them nowhere, and the letter ends with its closing words and has nothing below them. Only write it, do not send it.")
+        #expect(s.chats.count == 1 && s.chats[0].body.contains("35502-0012345") && s.chats[0].body.contains("do not send it") && c.entries.last?.text == "Sehr geehrte Damen und Herren")
+    }
+    @Test func aLineThatIsOnlyAGapIsLeftOut() {
+        let asked = LetterSay.answer(above: false, Day("2026-12-27")!)
+        for (text, out) in [
+            ("Dear Sir,\n\nMy reading is [reading].\n\nYours faithfully,\n\n[Your Name]\n[Your Address]", "Dear Sir,\n\nMy reading is [reading].\n\nYours faithfully,"),
+            ("[Your Name], [Your Address]\n\nDear Sir,\nI live alone.\n\n**[Name]**  \n\nEnclosed: a copy", "\nDear Sir,\nI live alone.\n\nEnclosed: a copy"),
+            ("**Reading:**\n[reading]\n\n[Name]", "**Reading:**\n[reading]"),
+            ("- [ ] one\n[1]: x\n[The office](https://a.example)", "- [ ] one\n[1]: x\n[The office](https://a.example)"),
+        ] { #expect(LetterSay.whole(asked, text) == out && LetterSay.whole("Write me a form with [Name]", text) == text) }
     }
     @Test func autoModeSavesTheDaysAtOnceUnlessADayIsInDoubt() async throws {
         let s = try StandIn(), (a, c) = try saved(s); _ = try card(c)

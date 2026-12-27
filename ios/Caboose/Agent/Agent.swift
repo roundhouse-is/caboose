@@ -175,7 +175,8 @@ struct Agent {
         var asks = false, touched = false, asked: (text: String, served: String?, finish: String?)?
         // Every address of the answer is judged before anybody sees it.
         let turn = TurnLinks(found), links = AnswerLinks { await turn.now() }
-        documents?.judge = { kind, text, had in
+        documents?.judge = { kind, raw, had in
+            let text = LetterSay.whole(question, raw)
             func there() async -> FoundLinks.Known { FoundLinks.Known(await turn.now().all + FoundLinks.said(had, .page)) }
             return kind == .web ? await AnswerLinks.ofPage(text, there) : await AnswerLinks.of(text, there)
         }
@@ -544,7 +545,9 @@ struct Agent {
             if !more.isEmpty { steps[at].finds = (steps[at].finds ?? []) + more; emit(.steps(steps)) }
         }
         if said.text.contains("http") { net.turn.found = await turn.now() }
-        let end = await net.end(said.text, Cards.Trust(steps), inDocument: wrote(steps), decide)
+        let whole = LetterSay.whole(question, said.text)
+        if whole != said.text { emit(.reworded(whole)) }
+        let end = await net.end(whole, Cards.Trust(steps), inDocument: wrote(steps), decide)
         if let words = end.text { emit(.reworded(words)) }
         if !end.calls.isEmpty {
             // Later turns see a call where the words had a card, so the model goes on with its numbers and makes the next one right.

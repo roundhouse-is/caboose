@@ -490,7 +490,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             recovered = false
             toolsDropped = false
             textNudged = false
-            docs.judge = { kind, text, had ->
+            docs.judge = { kind, raw, had ->
+                val text = app.caboose.letters.LetterSay.whole(userTexts.lastOrNull().orEmpty(), raw)
                 val there: suspend () -> FoundLinks.Known = { FoundLinks.Known(known().all + FoundLinks.said(had, FoundLinks.From.PAGE)) }
                 if (kind == app.caboose.documents.DocKind.WEB) AnswerLinks.ofPage(text, there) else AnswerLinks.of(text, there)
             }
@@ -1106,7 +1107,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (unseen.isNotEmpty() && interactive && said.text.isNotBlank() && (history.map { it.content } + said.text).none { app.caboose.calendar.AskedTime.UNSEEN in it }) say("\n\n$unseen")
             keepLinks()
             if ("http" in said.text) cards.found = known()
-            net.close(said.text.toString(), steps, usual, log.takeIf { hasSendTools }, SkillGuard.pending(skillNamedBefore, skillOk).let { if (it.isEmpty()) "" else SkillGuard.correction(it) }, { docs.spill(emit) }, emit)
+            val whole = app.caboose.letters.LetterSay.whole(userTexts.lastOrNull().orEmpty(), said.text.toString())
+            if (whole != said.text.toString()) emit(AgentEvent.Reworded(whole))
+            net.close(whole, steps, usual, log.takeIf { hasSendTools }, SkillGuard.pending(skillNamedBefore, skillOk).let { if (it.isEmpty()) "" else SkillGuard.correction(it) }, { docs.spill(emit) }, emit)
             firstUsage?.let { u -> firstEst?.takeIf { it > 0 && u.prompt > 0 }?.let { ToolRoom.record(ctx, s.url, useModel, u.prompt, it) } }
             if (!temporary) firstUsage?.let { Telemetry.last.value = TurnStats(served ?: useModel, it.prompt, it.cached, it.completion, toolCount, budget.tier, System.currentTimeMillis(), if (kitAdded) SensorPlan.MODEL else sensedBy, budget.ctx) }
             if (skillRepo != null || skillSes.useIds.isNotEmpty()) {
