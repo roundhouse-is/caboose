@@ -21,6 +21,21 @@ struct TripKindTests {
         }
     }
 
+    /// Red while an appointment typed by hand and the day of a letter made a trip page.
+    @Test func appointmentsOfThePersonMakeNoTrip() {
+        let zone = TimeZone(identifier: "UTC")!
+        func day(_ id: Int, _ type: String, letter: Bool = false) -> FolderEntry {
+            var leg = Leg(); leg.type = type; leg.name = "Pick up Harold"; leg.from = TripSpot(name: "Berlin Hauptbahnhof")
+            return FolderEntry(id: id, kind: .plan, words: "Pick up Harold", value: "2027-01-1\(id)T14:00", quote: "Pick up Harold", mail: letter ? -1 : 0, at: Date(timeIntervalSince1970: Double(id)), plan: leg.text)
+        }
+        func trip(_ l: FolderEntry..., least: Int = 2) -> FolderTrip? { FolderTrip.of(FolderState([], l, zone: zone), zone, least: least) }
+        let hand = day(1, Leg.other)
+        #expect(trip(hand, day(2, Leg.other, letter: true)) == nil && trip(hand, day(2, Leg.event)) == nil)
+        #expect(trip(day(2, Leg.other, letter: true), day(3, Leg.table, letter: true)) != nil, "two that were booked")
+        for way in ["train", Leg.stay, Leg.car] { #expect(trip(hand, day(2, way)) != nil, "\(way)") }
+        #expect(trip(hand, least: 1)?.stops.count == 1, "its day still counts")
+    }
+
     @Test func aPlaceMustStandInTheLineSignBySign() {
         #expect(TripKind.stands("Selvhaven Trip December 2026", "selvhaven"))
         #expect(!TripKind.stands("Selvhavens Trip", "Selvhaven"))

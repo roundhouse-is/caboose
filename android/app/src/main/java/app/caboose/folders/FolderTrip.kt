@@ -241,6 +241,8 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
                 Stop(e, leg, start, before, steps.lastOrNull { it.second.end.isNotEmpty() && it.second.end != leg.end }?.second?.end.orEmpty(), steps.first().first, steps.firstOrNull { it.second.end.isNotEmpty() }?.second?.end.orEmpty())
             }
             if (stops.size < least) return null
+            // Appointments that the person wrote in are days at home, not a journey. One that a mail or a letter confirms counts, and so does one over several days.
+            if (least > 1 && stops.all { it.leg.type in Leg.visits && (it.leg.end.isEmpty() || it.leg.end.take(10) == it.start.take(10)) } && stops.count { it.entry.source != FolderEntry.ADDED && it.entry.source != FolderEntry.SAID } < least) return null
             val known = stops.flatMap { listOf(it.leg.from, it.leg.to) }.filter { it.zone.isNotEmpty() && it.name.isNotEmpty() }
             fun zoned(s: Spot, more: String): Spot = if (s.zone.isNotEmpty() || !s.known && more.isEmpty()) s else s.copy(zone = known.filter { k -> names(k.name).any { n -> holds("${s.name} ${s.address} $more", n) } }.map { it.zone }.distinct().singleOrNull().orEmpty())
             val paths = stops.map { s -> returned(found(state, s.entry, s.leg)).let { l -> l.copy(from = zoned(l.from, if (l.moves) "" else l.name), to = zoned(l.to, "")) } }

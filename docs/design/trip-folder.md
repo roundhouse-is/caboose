@@ -100,7 +100,7 @@ The first row that fits decides. The person is never asked "Is this a trip?".
 |---|---|---|
 | 1 | The person tapped **A trip** on step 1, or the folder came from **Keep this plan** of Plan the trip | Kind `trip` |
 | 2 | The line names a place and a time, read as in [The line](#what-the-line-gives), and the decision model says it is about travel, with 0.6 or more | Kind `trip` |
-| 3 | The folder holds two bookings that hold, with a day and a place: today's rule of `FolderTrip.of` | Kind `trip` from that reading on. Folders that show a trip today become trip folders at the update, with no question |
+| 3 | The folder holds two bookings that hold, with a day and a place: today's rule of `FolderTrip.of`. An appointment that the person wrote in is none of them, unless a journey, a stay, a car or something over several days is there too | Kind `trip` from that reading on. Folders that show a trip today become trip folders at the update, with no question |
 | 4 | None of these | A general folder, as today |
 
 The menu of a trip folder has **Not a trip**. It sets the kind back to general, keeps the day view if two bookings make one, and is never undone by a later reading. A folder can also become a trip from the menu, **This is a trip**, which shows the setup card.

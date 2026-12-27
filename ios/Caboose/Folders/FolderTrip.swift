@@ -344,6 +344,8 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             return Stop(entry: e, leg: leg, start: start, before: before, endBefore: endBefore, firstStart: steps[0].0, firstEnd: steps.first { !$0.1.end.isEmpty }?.1.end ?? "")
         }
         guard stops.count >= least else { return nil }
+        // Appointments that the person wrote in are days at home, not a journey. One that a mail or a letter confirms counts, and so does one over several days.
+        if least > 1, stops.allSatisfy({ Leg.visits.contains($0.leg.type) && ($0.leg.end.isEmpty || $0.leg.end.prefix(10) == $0.start.prefix(10)) }), stops.count(where: { !$0.entry.added && !$0.entry.said }) < least { return nil }
         let known = stops.flatMap { [$0.leg.from, $0.leg.to] }.filter { !$0.zone.isEmpty && !$0.name.isEmpty }
         func zoned(_ s: TripSpot, _ more: String) -> TripSpot {
             if !s.zone.isEmpty || !s.known && more.isEmpty { return s }

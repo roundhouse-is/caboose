@@ -28,6 +28,19 @@ class TripKindTest {
         }
     }
 
+    private fun day(id: Long, type: String, source: String) = FolderEntry(id = id, folderId = 1, kind = Leg.KIND, words = "Pick up Harold", value = "2027-01-1${id}T14:00", quote = "Pick up Harold",
+        source = source, sourceId = if (source == FolderEntry.LETTER) -1 else 0, at = id, plan = Leg(type = type, name = "Pick up Harold", from = Spot("Berlin Hauptbahnhof")).text)
+    private fun trip(vararg l: FolderEntry, least: Int = 2) = FolderTrip.of(FolderState(emptyList(), l.toList(), ZoneId.of("UTC")), ZoneId.of("UTC"), least)
+
+    /** Red while an appointment typed by hand and the day of a letter made a trip page. */
+    @Test fun appointmentsOfThePersonMakeNoTrip() {
+        val hand = day(1, Leg.OTHER, FolderEntry.ADDED); val letter = day(2, Leg.OTHER, FolderEntry.LETTER)
+        assertNull("one by hand and one of a letter", trip(hand, letter)); assertNull(trip(hand, day(2, Leg.EVENT, FolderEntry.SAID)))
+        assertNotNull("two that were booked", trip(letter, day(3, Leg.TABLE, FolderEntry.LETTER)))
+        for (way in listOf(Leg.TRAIN, Leg.STAY, Leg.CAR)) assertNotNull(way, trip(hand, day(2, way, FolderEntry.ADDED)))
+        assertEquals("its day still counts", 1, trip(hand, least = 1)?.stops?.size)
+    }
+
     @Test fun aPlaceMustStandInTheLineSignBySign() {
         assertTrue(TripKind.stands("Selvhaven Trip December 2026", "selvhaven"))
         assertFalse(TripKind.stands("Selvhavens Trip", "Selvhaven"))
