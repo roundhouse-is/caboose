@@ -29,6 +29,7 @@ Both phones. A test is the cheapest one that can fail for the reason it exists.
 - First-existence waits stay short (about 10 s). A longer bound only where a real network or model step is in the path, with a comment saying which.
 - Put the app in the state a test needs through debug launch extras (`docs/reference/debug-flags.md`), not by tapping through other screens or scrolling step by step.
 - Tests do not depend on order or on state left by another class. Each sets up and clears its own.
+- `make android/ui CLASSES="<class> ..."` runs Android UI tests on an emulator and clears the data and permissions of the app before each class, so a class grants what it needs itself. One location permission that stayed on made another class red.
 - A test that needs an HTTP server uses `app.caboose.MockWebServer`, not OkHttp's own: it ignores programs that probe new local ports, and a test without an answer fails instead of waiting.
 
 ## Data

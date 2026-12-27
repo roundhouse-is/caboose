@@ -1,10 +1,11 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install ios/generate ios/project ios/build ios/build/tests ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
+.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install android/ui ios/generate ios/project ios/build ios/build/tests ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
 
 # GRADLE_FLAGS adds to every Gradle command. The checks on GitHub set a smaller Kotlin heap with it.
 GRADLE := cd android && ./gradlew --console=plain $(GRADLE_FLAGS)
 FLAVOR ?= full
+ADB ?= adb
 APK = android/app/build/outputs/apk/$(FLAVOR)/debug/app-$(FLAVOR)-debug.apk
 
 # Where every download button on the landing page leads.
@@ -128,7 +129,28 @@ site/clean: ## Remove site/dist
 ##@ Device
 
 android/install: build/$(FLAVOR) ## Install a flavor on the connected device (FLAVOR=full or play)
-	adb install -r $(APK)
+	$(ADB) install -r $(APK)
+
+APP := is.roundhouse.caboose
+UI_TESTS := android/app/src/androidTest/java
+CLASSES ?= $(shell cd $(UI_TESTS) && grep -roE '^class [A-Za-z0-9]+Test\b' . | sed -e 's|^\./\(.*\)/[^/]*:class |\1/|' -e 's|/|.|g' | sort)
+UI_OUT := android/app/build/ui-tests
+UI_SHOTS := /sdcard/Android/data/$(APP)/files/shots
+
+# pm clear takes back the data and the permissions of the app, appops what a shell allowed it. No test can do this for the
+# next class: Android ends the app, and the test in it, when a permission is taken back. A phone is refused: the debug
+# build has the name of the release there, and pm clear would delete the chats of its owner.
+android/ui: ## Run the interface tests on a running emulator, each class on a cleared app (CLASSES="app.caboose.ui.ChatsUiTest")
+	@test "$$($(ADB) shell getprop ro.boot.qemu | tr -d '\r')" = 1 || { echo "This deletes the data of the app, so it needs an emulator."; exit 1; }
+	$(GRADLE) :app:assembleFullDebug :app:assembleFullDebugAndroidTest
+	$(ADB) install -r android/app/build/outputs/apk/full/debug/app-full-debug.apk
+	$(ADB) install -r android/app/build/outputs/apk/androidTest/full/debug/app-full-debug-androidTest.apk
+	@mkdir -p $(UI_OUT); red=; for class in $(CLASSES); do \
+		$(ADB) shell pm clear $(APP) < /dev/null | grep -q Success && $(ADB) shell cmd appops reset $(APP) < /dev/null > /dev/null || { echo "The app could not be cleared"; exit 1; }; \
+		timeout 900 $(ADB) shell am instrument -w -e class $$class $(APP).test/androidx.test.runner.AndroidJUnitRunner < /dev/null > $(UI_OUT)/$$class.log 2>&1; \
+		if $(ADB) shell test -d $(UI_SHOTS) < /dev/null; then mkdir -p $(UI_OUT)/$$class && $(ADB) pull $(UI_SHOTS)/. $(UI_OUT)/$$class/ > /dev/null; fi; \
+		if grep -q '^OK (' $(UI_OUT)/$$class.log; then echo "ok   $$class"; else echo "RED  $$class"; red="$$red $$class"; fi; \
+	done; test -z "$$red" || { echo "Red:$$red"; echo "The logs are in $(UI_OUT)"; exit 1; }
 
 ##@ The line to a computer, in Rust (docs/contribution/computer-line.md)
 
