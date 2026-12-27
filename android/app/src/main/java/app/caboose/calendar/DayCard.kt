@@ -48,7 +48,7 @@ object DayCard {
             start = text(m.start), end = if (private) "" else text(m.end), kind = if (private) "private" else if (entry != null) "entry" else if (m.role == "reminder") "reminder" else "event",
             free = cancelled || event != null && (event.free || event.answer == android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED),
             ref = entry?.takeIf { it.entryId != 0L }?.let { "${it.entryId}" } ?: event?.event?.takeIf { it > 0 }?.let { "$it" }.orEmpty(),
-            folder = entry?.let { "${it.folderId}" }.orEmpty(), health = health,
+            folder = entry?.let { "${it.folderId}" }.orEmpty(), health = health, way = !private && m.role == "departs",
         )
     }
 }

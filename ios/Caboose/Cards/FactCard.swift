@@ -12,11 +12,11 @@ nonisolated struct FactValue: Codable, Equatable, Hashable {
 
 /// One row of a card. `start` and `end` are local, as "2026-12-29" or "2026-12-29T13:30". `kind`: event, entry, reminder, private,
 /// contact or mail. `free`: it takes no time away, such as an event marked as free. `ref` is what a tap opens on this phone, with `folder` for
-/// an entry of a folder. `health`: from a health folder, so the lock can still close it.
+/// an entry of a folder. `health`: from a health folder, so the lock can still close it. `way`: a journey, which other entries can fall into.
 nonisolated struct FactRow: Codable, Equatable, Hashable {
-    var text: String, sub = "", start = "", end = "", kind = "event", free = false, ref = "", folder = "", health = false, values: [FactValue] = []
-    init(_ text: String, sub: String = "", start: String = "", end: String = "", kind: String = "event", free: Bool = false, ref: String = "", folder: String = "", health: Bool = false, values: [FactValue] = []) {
-        self.text = text; self.sub = sub; self.start = start; self.end = end; self.kind = kind; self.free = free; self.ref = ref; self.folder = folder; self.health = health; self.values = values
+    var text: String, sub = "", start = "", end = "", kind = "event", free = false, ref = "", folder = "", health = false, values: [FactValue] = [], way = false
+    init(_ text: String, sub: String = "", start: String = "", end: String = "", kind: String = "event", free: Bool = false, ref: String = "", folder: String = "", health: Bool = false, values: [FactValue] = [], way: Bool = false) {
+        self.text = text; self.sub = sub; self.start = start; self.end = end; self.kind = kind; self.free = free; self.ref = ref; self.folder = folder; self.health = health; self.values = values; self.way = way
     }
     init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -24,7 +24,7 @@ nonisolated struct FactRow: Codable, Equatable, Hashable {
         text = try c.decode(String.self, forKey: .text); sub = try s(.sub); start = try s(.start); end = try s(.end)
         kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "event"; free = try c.decodeIfPresent(Bool.self, forKey: .free) ?? false
         ref = try s(.ref); folder = try s(.folder); health = try c.decodeIfPresent(Bool.self, forKey: .health) ?? false
-        values = try c.decodeIfPresent([FactValue].self, forKey: .values) ?? []
+        values = try c.decodeIfPresent([FactValue].self, forKey: .values) ?? []; way = try c.decodeIfPresent(Bool.self, forKey: .way) ?? false
     }
 }
 
@@ -92,20 +92,27 @@ nonisolated enum FactCards {
     /// Time between two entries of one day, shown after row `after`. The times are local.
     struct Free: Equatable { var after: Int, from: Date, to: Date }
 
-    /// The free time between two entries. None when something was not read, when the look was on another day than `now`, for the rest of a
-    /// day after an entry whose end nobody knows, or when it is over.
+    /// The free time between two entries. None when something was not read, when the look was on another day than `now`, or when it is
+    /// over. An entry whose end nobody knows lasts until a later one that has an end is over, and a journey until a later journey is: a
+    /// call can be on the ferry.
     static func free(_ c: FactCard, now: Date, zone: TimeZone) -> [Free] {
         let here = local(now, zone)
         guard c.kind == FactCard.day, c.whole, c.more == 0, same(local(Date(ms: c.at), zone), here) else { return [] }
         let busy = c.rows.enumerated().filter { !$0.element.free && $0.element.kind != "reminder" && point($0.element.start) != nil }.sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
-        var out: [Free] = [], cover: Date?, before: (offset: Int, element: FactRow)?, open: Date?
+        var out: [Free] = [], cover: Date?, before: (offset: Int, element: FactRow)?, open: Date?, away: Date?
         for x in busy {
             guard let start = point(x.element.start) else { continue }
-            if let before, let till = cover, open.map({ same($0, start) }) != true, same(till, start), start.timeIntervalSince(till) >= gap, start > here {
+            if let before, let till = cover, open == nil, away.map({ same($0, start) }) != true, same(till, start), start.timeIntervalSince(till) >= gap, start > here {
                 out.append(Free(after: before.offset, from: till, to: start))
             }
             cover = [cover, point(x.element.end), start].compactMap(\.self).max(); before = x
-            if point(x.element.end) == nil { open = start }
+            if point(x.element.end) == nil {
+                open = start
+                if x.element.way { away = start }
+            } else {
+                if let o = open, start > o { open = nil }
+                if x.element.way, let a = away, start > a { away = nil }
+            }
         }
         return out
     }

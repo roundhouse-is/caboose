@@ -795,6 +795,17 @@ class TimeStoreTest {
         assertTrue(text, text.endsWith(app.caboose.cards.FactCards.NOTE))
     }
 
+    /** The time of an appointment in a mail or a letter comes without an end. */
+    @Test fun aCallAfterAnAppointmentEndsItAndOnAJourneyItDoesNot() = runBlocking {
+        event("Call with Nadia", 10, 0, 10, 30); event("Choir", 17, 0, 19, 0)
+        suspend fun free() = app.caboose.cards.FactCards.free(card().first!!, now.toLocalDateTime(), berlin).map { "${it.from.toLocalTime()} ${it.to.toLocalTime()}" }
+        folder("Dr Marlow", entries = listOf(appointment("Check-up", "${day}T09:00", confirmed = true)))
+        assertEquals(listOf("10:30 17:00"), free())
+        val ferry = ticket(words = "Ferry", hour = 9, minute = 0)
+        folder("Trip to Kornmark", entries = listOf(ferry.copy(plan = Leg.of(ferry)!!.copy(end = "").text)))
+        assertEquals(emptyList<String>(), free())
+    }
+
     @Test fun noFreeTimeWhenSomethingWasNotRead() = runBlocking {
         event("Stand-up", 9, 0, 9, 15); event("Choir", 17, 0, 19, 0)
         assertTrue(card().first!!.whole)

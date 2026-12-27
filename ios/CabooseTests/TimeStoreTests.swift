@@ -659,6 +659,19 @@ struct TimeStoreTests {
         #expect(FactCards.free(c, now: now, zone: berlin).map { "\(FactCards.iso($0.from, .gmt)) \(FactCards.iso($0.to, .gmt))" } == ["2026-12-15T09:15 2026-12-15T10:30", "2026-12-15T11:30 2026-12-15T17:00"])
     }
 
+    /// The time of an appointment in a mail or a letter comes without an end.
+    @Test func aCallAfterAnAppointmentEndsItAndOnAJourneyItDoesNot() async throws {
+        let store = try Store.temporary(); defer { store.discard() }
+        let l = [event("Call with Nadia", "2026-12-15T10:00", "2026-12-15T10:30"), event("Choir", "2026-12-15T17:00", "2026-12-15T19:00")]
+        func free() async throws -> [String] { FactCards.free(try #require(try await card(store, events: l)), now: now, zone: berlin).map { "\(FactCards.iso($0.from, .gmt)) \(FactCards.iso($0.to, .gmt))" } }
+        try addFolder(store, "Dr Marlow", entries: [appointment("Check-up", "\(day.iso)T09:00", confirmed: true)])
+        #expect(try await free() == ["2026-12-15T10:30 2026-12-15T17:00"])
+        var ferry = ticket("Ferry", hour: 9, minute: 0), leg = try #require(Leg.of(ferry))
+        leg.end = ""; ferry.plan = leg.text
+        try addFolder(store, "Trip to Kornmark", kind: Folder.tripKind, entries: [ferry])
+        #expect(try await free().isEmpty)
+    }
+
     @Test func noFreeTimeWhenSomethingWasNotRead() async throws {
         let store = try Store.temporary(); defer { store.discard() }
         let l = [event("Stand-up", "2026-12-15T09:00", "2026-12-15T09:15"), event("Choir", "2026-12-15T17:00", "2026-12-15T19:00")]

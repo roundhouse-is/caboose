@@ -17,11 +17,12 @@ import java.util.Locale
 /**
  * One row of a card. [start] and [end] are local, as "2026-12-29" or "2026-12-29T13:30". [kind]: event, entry, reminder, private,
  * contact or mail. [free]: it takes no time away, such as an event marked as free. [ref] is what a tap opens on this phone, with [folder] for
- * an entry of a folder. [health]: from a health folder, so the lock can still close it.
+ * an entry of a folder. [health]: from a health folder, so the lock can still close it. [way]: a journey, which other entries can fall into.
  */
 @Serializable data class FactRow(
     val text: String, val sub: String = "", val start: String = "", val end: String = "", val kind: String = "event",
     val free: Boolean = false, val ref: String = "", val folder: String = "", val health: Boolean = false, val values: List<FactValue> = emptyList(),
+    val way: Boolean = false,
 )
 
 /**
@@ -76,18 +77,22 @@ object FactCards {
     data class Free(val after: Int, val from: LocalDateTime, val to: LocalDateTime)
 
     /**
-     * The free time between two entries. None when something was not read, when the look was on another day than [now], for the rest of a
-     * day after an entry whose end nobody knows, or when it is over.
+     * The free time between two entries. None when something was not read, when the look was on another day than [now], or when it is
+     * over. An entry whose end nobody knows lasts until a later one that has an end is over, and a journey until a later journey is: a
+     * call can be on the ferry.
      */
     fun free(c: FactCard, now: LocalDateTime, zone: ZoneId): List<Free> {
         if (c.kind != FactCard.DAY || !c.whole || c.more > 0 || Instant.ofEpochMilli(c.at).atZone(zone).toLocalDate() != now.toLocalDate()) return emptyList()
         val busy = c.rows.withIndex().filter { (_, r) -> !r.free && r.kind != "reminder" && time(r.start) != null }.sortedBy { it.value.start }
-        val out = ArrayList<Free>(); var cover: LocalDateTime? = null; var before: IndexedValue<FactRow>? = null; var open: LocalDate? = null
+        val out = ArrayList<Free>(); var cover: LocalDateTime? = null; var before: IndexedValue<FactRow>? = null
+        var open: LocalDateTime? = null; var away: LocalDateTime? = null
         for (x in busy) {
             val start = point(x.value.start) ?: continue; val end = point(x.value.end); val till = cover
-            if (before != null && open != start.toLocalDate() && till != null && till.toLocalDate() == start.toLocalDate() &&
+            if (before != null && open == null && away?.toLocalDate() != start.toLocalDate() && till != null && till.toLocalDate() == start.toLocalDate() &&
                 Duration.between(till, start).toMinutes() >= GAP_MIN && start > now) out += Free(before.index, till, start)
-            cover = listOfNotNull(cover, end, start).max(); before = x; if (end == null) open = start.toLocalDate()
+            cover = listOfNotNull(cover, end, start).max(); before = x
+            if (end == null) { open = start; if (x.value.way) away = start }
+            else { if (open != null && start > open) open = null; if (x.value.way && away != null && start > away) away = null }
         }
         return out
     }

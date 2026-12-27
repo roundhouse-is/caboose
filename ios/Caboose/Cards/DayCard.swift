@@ -41,6 +41,6 @@ nonisolated enum DayCard {
         let sub = cancelled ? "Cancelled" : !m.place.isBlank ? m.place : m.sources.first { $0.from != "calendar" }?.name ?? ""
         return FactRow(closed ? FactCards.hidden : Moments.flat(m.what), sub: closed ? "" : Moments.flat(sub), start: text(m.start), end: closed ? "" : text(m.end),
                        kind: closed ? "private" : entry != nil ? "entry" : "event", free: cancelled || event.map { $0.free || $0.answer == .declined } == true,
-                       ref: entry.map { $0.entryId.map { "\($0)" } ?? "" } ?? event?.event.id ?? "", folder: folder?.uuidString ?? "", health: folder.map(health.contains) == true)
+                       ref: entry.map { $0.entryId.map { "\($0)" } ?? "" } ?? event?.event.id ?? "", folder: folder?.uuidString ?? "", health: folder.map(health.contains) == true, way: !closed && m.role == "departs")
     }
 }
