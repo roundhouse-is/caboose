@@ -77,6 +77,11 @@ object AgreementTerms {
     }
     /** The days on which the cancelled trip starts, without the days of a refund. */
     private fun startDays(detail: Map<String, String>): Set<String> = cancelDays(detail.filterKeys { it == "start" || it == "window" || it == "departs" })
+    /** Two plain numbers of one train: a mail may write "9001" for "ICE 9001", but "2" is not "9002". */
+    private fun sameTrain(a: String, b: String): Boolean {
+        val (long, short) = if (a.length >= b.length) a to b else b to a
+        return short.isNotEmpty() && long.endsWith(short) && (long.length == short.length || !long[long.length - short.length - 1].isDigit())
+    }
     private data class Span(val from: String, val to: String)
     private fun span(v: Validity): Span? {
         if (v.start.isEmpty() && v.end.isEmpty()) return null
@@ -849,16 +854,35 @@ object AgreementTerms {
             return TicketCancel.Mark(sourceFor(sayers.getValue(s).first()), t?.paper ?: 0L, a.base, by[a.key to s] ?: "", agrees,
                 marks.getValue(a.key).filter { m -> carried.none { it.mail == m } }.map { it to by[a.key to it].orEmpty() })
         }
-        /** The trains that go with a mark. A mail that names one train or one day of several means only that one, and one that speaks of one way without naming it says nothing of the trains of more days. */
+        /** The trains among [then] that mail [s] means. Empty when that is not sure. */
+        fun meantBy(s: Long, then: List<Pair<FolderEntry, Leg>>): List<Pair<FolderEntry, Leg>> {
+            val ls = cancelLines.filter { it.entry.sourceId == s }; val own = legs.filter { it.sourceId == s }.mapNotNull { e -> Leg.of(e)?.takeIf { it.cancelled }?.let { e to it } }
+            fun day(e: FolderEntry) = FolderCheck.date(e.value)?.toString()
+            val days = ls.flatMap { startDays(it.fact.detail) }.toSet() + own.mapNotNull { day(it.first) }
+            val numbers = (ls.map { it.fact.leg } + own.map { it.second.number }).map(Leg::plain).filter { it.any(Char::isDigit) }
+            val there = if (days.isEmpty()) then else then.filter { day(it.first) in days }
+            // A train that is not in the folder says nothing of the others.
+            if (numbers.isNotEmpty() && then.any { it.second.number.isNotBlank() }) return there.filter { (_, l) -> numbers.any { sameTrain(it, Leg.plain(l.number)) } }
+            if (there.size < 2) return there
+            if (numbers.isNotEmpty() || ls.any { it.fact.scope == TermFact.LEG && it.fact.detail["direction"].isNullOrBlank() }) return emptyList()
+            // One way without its train: not when they are of more days, or when the last one ends where the first one began.
+            if (ls.none { !it.fact.detail["direction"].isNullOrBlank() }) return there
+            val inOrder = there.sortedBy { it.first.value }; val from = inOrder.first().second.from; val to = inOrder.last().second.to
+            return if (there.distinctBy { day(it.first) }.size > 1 || from.known && to.known && BookingTerms.near(from, to)) emptyList() else there
+        }
+        /**
+         * The trains that go with a mark, each with the time until which a booking is meant by it. Only what is sure: a mail that names a train or
+         * a day means only that one, and where it stays open which of several trains is meant, none goes. A train that is hidden though it runs
+         * is worse than one that is still named.
+         */
         fun lostOf(a: Aggregate): Map<Long, Long> {
             val trips = bookingsByKey[a.key].orEmpty().filter { (e, l) -> l.type == a.kind && !l.cancelled && e.fix != FolderEntry.GONE }; val out = HashMap<Long, Long>()
             for (s in marks[a.key].orEmpty()) {
                 val at = sayers.getValue(s).minOf { it.at }; val chosen = by[a.key to s] == CancelTold.YOU
-                val then = trips.filter { (e, _) -> e.sourceId != s && (chosen || e.at <= at) }
-                val (_, days, numbers) = said(s); fun day(e: FolderEntry) = FolderCheck.date(e.value)?.toString()
-                val named = then.filter { (_, l) -> Leg.plain(l.number).let { n -> n.isNotEmpty() && numbers.any { it.endsWith(n) || n.endsWith(it) } } }.ifEmpty { then.filter { (e, _) -> day(e) in days } }
-                val part = cancelLines.any { it.entry.sourceId == s && (it.fact.scope == TermFact.LEG || it.fact.detail["direction"].orEmpty().isNotBlank()) }
-                for ((e, _) in named.ifEmpty { if (part && then.distinctBy { day(it.first) }.size > 1) emptyList() else then }) out[e.id] = maxOf(at, e.at, out[e.id] ?: 0)
+                // The ticket that the person chose can have come after the mail that cancels. What was booked after both is a new one.
+                val until = if (chosen) maxOf(at, settledOnes.filter { it.mail == s && it.answers }.maxOfOrNull { t -> sayers[t.ticket]?.maxOf { it.at } ?: at } ?: at) else at
+                val then = trips.filter { (e, _) -> e.sourceId != s && e.at <= until }
+                for ((e, _) in meantBy(s, then).ifEmpty { if (chosen && then.size == 1) then else emptyList() }) out[e.id] = maxOf(until, out[e.id] ?: 0)
             }
             return out
         }

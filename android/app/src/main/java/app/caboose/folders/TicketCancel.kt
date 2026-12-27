@@ -64,12 +64,13 @@ object TicketCancel {
         val until = AgreementTerms.of(s.given, s.mails, s.zone, told).agreements.flatMap { it.lost.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.max() }
         if (until.isEmpty()) return emptySet()
         val open = s.planEntries.mapNotNull { e -> Leg.of(e)?.takeIf { it.moves && !it.cancelled }?.let { e to it } }
-        val gone = open.mapNotNull { (e, l) -> s.chain(e).mapNotNull { until[it.id] }.maxOrNull()?.takeIf { e.at <= it }?.let { Triple(e, l, it) } }
+        // The new train in the mail that cancels came with it, not before it.
+        val gone = open.mapNotNull { (e, l) -> (until[e.id] ?: s.chain(e).mapNotNull { until[it.id] }.maxOrNull()?.takeIf { e.at < it })?.let { Triple(e, l, it) } }
         fun same(e: FolderEntry, l: Leg, o: FolderEntry, x: Leg): Boolean {
             val day = FolderCheck.date(e.value) ?: return false; val time = FolderCheck.time(e.value)?.toString()
             return e.value == o.value && !BookingTerms.apart(e, o) && BookingTerms.sameMoment(l, day, time, e.words, x, day, time, o.words)
         }
-        return open.filter { (e, l) -> gone.any { (o, x, at) -> o.id == e.id || e.at <= at && same(e, l, o, x) } }.map { it.first.id }.toSet()
+        return open.filter { (e, l) -> gone.any { (o, x, at) -> o.id == e.id || e.at < at && same(e, l, o, x) } }.map { it.first.id }.toSet()
     }
 
     const val WHICH = "Which ticket does this cancel?"

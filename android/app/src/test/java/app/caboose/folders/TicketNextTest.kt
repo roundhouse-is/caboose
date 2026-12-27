@@ -22,14 +22,15 @@ class TicketNextTest {
         val plan = if (e.s("kind") == "plan") Leg(type = Leg.TRAIN, number = e.s("number"), booking = e.s("booking"), from = Spot(e.s("from")), to = Spot(e.s("to"))).text
         else TermFact(agreement_kind = e.s("kind"), agreement_id = e.s("agreement"), topic = e.s("topic"), effect = e.s("effect").ifEmpty { TermFact.BASE }, scope = TermFact.AGREEMENT, leg = e.s("leg"),
             label = e.s("topic"), summary = e.s("summary"), detail = (e["detail"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }.orEmpty(), quote = e.s("summary")).text()
-        return FolderEntry(id = e.n("id"), folderId = 1, kind = if (e.s("kind") == "plan") Leg.KIND else TermFact.KIND, words = "Train", value = e.s("start").ifEmpty { e.s("summary") }, quote = "q${e.n("id")}", sourceId = e.n("source"), at = e.n("at"), plan = plan)
+        return FolderEntry(id = e.n("id"), folderId = 1, kind = if (e.s("kind") == "plan") Leg.KIND else TermFact.KIND, words = "Train", value = e.s("start").ifEmpty { e.s("summary") }, quote = "q${e.n("id")}", sourceId = e.n("source"), at = e.n("at"), plan = plan, replacedBy = e["replaced"]?.jsonPrimitive?.longOrNull)
     }
     private fun told(c: JsonObject) = c.all("told").map { CancelTold(it.n("mail"), it.n("ticket"), it.s("order"), it["not"]?.jsonPrimitive?.booleanOrNull == true, it.s("by").ifEmpty { CancelTold.YOU }) }
     private fun state(c: JsonObject, told: List<CancelTold>? = told(c)) = FolderState(emptyList(), c.all("entries").map(::entry), zone, cancels = told)
     private fun days(c: JsonObject, k: String) = c[k]!!.jsonArray.map { LocalDate.parse(it.jsonPrimitive.content) }
 
     @Test fun theBookingsOfACancelledTicketDoNotRun() {
-        for (c in cases) assertEquals("${c.s("id")}: ${c.s("why")}", c["lost"]!!.jsonArray.map { it.jsonPrimitive.long }.toSet(), TicketCancel.lost(state(c), told(c)))
+        assertEquals(cases.joinToString("\n") { c -> "${c.s("id")}: ${c["lost"]!!.jsonArray.map { it.jsonPrimitive.long }.sorted()}" },
+            cases.joinToString("\n") { c -> "${c.s("id")}: ${TicketCancel.lost(state(c), told(c)).sorted()}" })
     }
 
     /** The cards, the notices, the Timetable, the widget and Leave by all come from the moments of the trip. */
