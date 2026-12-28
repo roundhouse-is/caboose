@@ -13,7 +13,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
@@ -77,41 +81,48 @@ import kotlin.math.sin
 /** With motion off the ring stays put, so the level reads from a bar below it, which takes this much more height. */
 private const val LEVEL_DP = 20
 
-/** The turntable, with [size] across. [tapOver] is on the turntable alone, not on the bar below it. */
+/** The least ms between two pictures of the wave: with the next frame of the screen that is 30 in a second. */
+private const val WAVE_MS = 25L
+
+/**
+ * The turntable, with [size] across, and [shown] where what is around it makes it smaller still. [tapOver] is on the turntable alone, not on
+ * the bar below it. [loud] is asked for each picture, and [LiveWave] says what the picture is. Only the drawing reads it, so nothing
+ * is composed anew for it.
+ */
 @Composable
-internal fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boolean, size: Dp = Adaptive.DIAL_DP.dp, tapOver: (() -> Unit)? = null) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    val spin by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(if (phase == LivePhase.Thinking || phase == LivePhase.Starting) 6000 else 24000, easing = LinearEasing)), label = "r")
+internal fun Turntable(loud: () -> Float, phase: LivePhase, muted: Boolean, still: Boolean, size: Dp = Adaptive.DIAL_DP.dp, tapOver: (() -> Unit)? = null, shown: Dp = size, wave: LiveWave = remember { LiveWave() }) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val state = WaveState.of(phase, muted); val small = shown.value < LiveWave.SMALL_UNDER
+    val hears by rememberUpdatedState(loud)
+    var look by remember { mutableStateOf(wave.look(0.0)) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // With the screen off or another app in front nothing is drawn. Another page takes this one out of the composition.
+    LaunchedEffect(state, still, small, owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            fun show(nanos: Long) { val t = nanos / 1e9; wave.hear(t, hears().toDouble(), state); look = wave.look(t, small, still) }
+            show(System.nanoTime())
+            while (true) { delay(WAVE_MS); withInfiniteAnimationFrameNanos(::show) }
+        }
+    }
     // The turntable swings into place once when the screen opens.
     val enter = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (!still) enter.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
-    val smooth by animateFloatAsState(level, if (still) snap() else tween(90), label = "lvl")
     val accent = C.accent
     val tap = if (tapOver != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Speak over the answer") { tapOver() } else Modifier
-    Box(Modifier.testTag("live-dial").then(tap).size(size).wrapContentSize(unbounded = true).size(Adaptive.DIAL_DP.dp).alpha(enter.value).scale((0.8f + 0.2f * enter.value) * (size / Adaptive.DIAL_DP.dp)), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().rotate((if (muted) 0f else spin) + (1f - enter.value) * -120f).drawBehind {
-            val r = this.size.minDimension / 2
+    Box(Modifier.testTag("live-dial").then(tap).size(size).wrapContentSize(unbounded = true).size(Adaptive.DIAL_DP.dp).alpha(enter.value).scale((0.8f + 0.2f * enter.value) * (size / Adaptive.DIAL_DP.dp)).drawBehind {
+        val r = this.size.minDimension / 2; val now = look
+        rotate(now.turn.toFloat() + (1f - enter.value) * -120f) {
             drawCircle(DarkC.line, r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
             for (i in 0 until 24) {
                 val a = Math.toRadians(i * 15.0)
                 drawLine(DarkC.line, Offset(center.x + (r * 0.8f) * cos(a).toFloat(), center.y + (r * 0.8f) * sin(a).toFloat()), Offset(center.x + (r - 2.dp.toPx()) * cos(a).toFloat(), center.y + (r - 2.dp.toPx()) * sin(a).toFloat()), 3.dp.toPx())
             }
-        })
-        Box(Modifier.size(if (still) 186.dp else 172.dp + (28.dp * smooth)).border(3.dp, accent.copy(alpha = if (muted) 0.3f else 0.9f), CircleShape))
-        Box(Modifier.size(176.dp).border(2.dp, DarkC.text, CircleShape), contentAlignment = Alignment.Center) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                val idle by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "idle").animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "i")
-                for (i in 0 until 7) {
-                    val base = if (still) 20f else if (phase == LivePhase.Thinking || phase == LivePhase.Starting) 8f + 18f * ((idle + i * 0.15f) % 1f) else 8f + 52f * smooth * (0.55f + 0.45f * sin(i * 1.7f + idle * 3f).let { (it + 1) / 2 })
-                    Box(Modifier.width(6.dp).height(base.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(if (i % 2 == 0) DarkC.text else accent))
-                }
-            }
         }
-    }
-    if (still) {
-        Box(Modifier.padding(top = (LEVEL_DP - 8).dp).testTag("live-level").widthIn(max = size).width(200.dp).height(8.dp).clip(CircleShape).background(DarkC.line)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(smooth.coerceIn(0f, 1f)).background(accent))
-        }
-    }
+        val red = if (still) 186.dp else 172.dp + 28.dp * now.ring.toFloat()
+        drawCircle(accent.copy(alpha = if (muted) 0.3f else 0.9f), (red / 2 - 1.5.dp).toPx(), style = Stroke(3.dp.toPx()))
+        drawCircle(DarkC.text, 87.dp.toPx(), style = Stroke(2.dp.toPx()))
+        for (b in now.boxes) drawRoundRect(if (b.red) accent else DarkC.text, center + Offset(b.x.dp.toPx(), b.y.dp.toPx()), Size(b.w.dp.toPx(), b.h.dp.toPx()), CornerRadius(if (b.round) minOf(2.0, b.h / 2).dp.toPx() else 0f))
+    })
+    if (still) Box(Modifier.padding(top = (LEVEL_DP - 8).dp).testTag("live-level").widthIn(max = size).width(200.dp).height(8.dp).clip(CircleShape).background(DarkC.line).drawBehind { drawRect(accent, size = Size(this.size.width * look.level.toFloat(), this.size.height)) })
 }
 
 /** What back does in Live: an open sheet closes first, else the talk ends. A card that waits then gets no yes. */
@@ -181,7 +192,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     val err by vm.error.collectAsStateWithLifecycle()
     val secs by vm.seconds.collectAsStateWithLifecycle()
     val wait by vm.wait.collectAsStateWithLifecycle()
-    val level by vm.level.collectAsStateWithLifecycle(0f)
+    // Kept here, so that the wave goes on when the turntable gets another size or place.
+    val wave = remember { LiveWave() }
     val into by vm.into.collectAsStateWithLifecycle()
     // Kept while the screen closes, when the session has already let go of its chat.
     val name = remember { liveWhere(into != null, into?.turn?.temporary == true, into?.title.orEmpty()) }
@@ -291,7 +303,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         if (short && filming) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { lookUi.Preview(short = true) }
         else if (short) BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             val high = 280.dp + if (still) LEVEL_DP.dp else 0.dp
-            Box(Modifier.requiredSize(280.dp, high).scale(minOf(1f, maxHeight / high, maxWidth / 280.dp))) { Turntable(level, phase, muted, still, tapOver = tapOver) }
+            val fit = minOf(1f, maxHeight / high, maxWidth / 280.dp)
+            Box(Modifier.requiredSize(280.dp, high).scale(fit)) { Turntable(vm::loud, phase, muted, still, tapOver = tapOver, shown = 280.dp * fit, wave = wave) }
         }
         // Scrolls so a large font size never pushes the controls off screen.
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -306,7 +319,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             // In large text it would push the way out of a missing microphone below the screen.
             // In large text the words of an answer need the room more than the turntable does, and the card of events does at any size.
             if (!short && dial > 0.dp && folder == null && cards.none { it.gate?.card != null } && !(denied && bigText()) && !(bigText() && (cards.isNotEmpty() || said.isNotBlank() || firstTime.isNotEmpty())) && !earless) {
-                Turntable(level, phase, muted, still, dial, tapOver)
+                Turntable(vm::loud, phase, muted, still, dial, tapOver, wave = wave)
                 Spacer(Modifier.height(20.dp))
             }
             if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = DarkC.text3, modifier = Modifier.padding(bottom = 8.dp))

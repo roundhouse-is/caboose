@@ -25,7 +25,7 @@ class TurntableTest {
 
     @Test fun theLevelBarIsBelowTheTurntableAndInItsMiddle() {
         var size: Dp by mutableStateOf(Adaptive.DIAL_DP.dp)
-        rule.setContent { Turntable(0.6f, LivePhase.Listening, muted = false, still = true, size = size) }
+        rule.setContent { Turntable({ 0.06f }, LivePhase.Listening, muted = false, still = true, size = size) }
         for (s in listOf(Adaptive.DIAL_DP, 180, 96)) {
             size = s.dp; rule.waitForIdle()
             val dial = rule.onNodeWithTag("live-dial").getUnclippedBoundsInRoot(); val bar = rule.onNodeWithTag("live-level").getUnclippedBoundsInRoot()

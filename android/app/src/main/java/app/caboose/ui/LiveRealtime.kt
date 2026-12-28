@@ -36,7 +36,7 @@ enum class RtSwitch(val line: String) {
  * Live through a realtime model: one session that hears and speaks, with the chat's prompt, tools and gate. It writes into the same flows
  * of [LiveVm] as the loop, so the screen stays one. Returns why the loop has to take over.
  */
-internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, private val route: RtRoute, private val db: AppDb, private val agent: Agent, private val temporary: Boolean, private val inChat: Boolean, private val level: MutableStateFlow<Float>) {
+internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, private val route: RtRoute, private val db: AppDb, private val agent: Agent, private val temporary: Boolean, private val inChat: Boolean, /** Takes what tells the loudness that is heard now, null when the session ends. */ private val hears: ((() -> Float)?) -> Unit) {
     private val setup = RtSetup(ctx, db, agent, temporary)
     private val dao get() = db.dao()
     /** What the tools of the turn that is answered now did. */
@@ -133,7 +133,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         var spoke = false; var noises = 0; var counted = false
         vm.waits.starts()
         val loading = launch { vm.waits.loads(route.server, route.model.id, LiveWait.VOICE) }
-        val levels = launch { kotlinx.coroutines.flow.combine(mic.level, player.level) { a, b -> maxOf(a, b) }.collect { level.value = it } }
+        // While Caboose speaks, what the microphone hears is no part of its voice.
+        hears { player.loud ?: if (vm.phase.value == LivePhase.Speaking) 0f else mic.level.value }
         val host = object : RtHost {
             override suspend fun tail(): String = RtSetup.tail(here = app.caboose.place.TownNow.line(ctx, chat))
             override suspend fun run(calls: List<RtCall>): List<Pair<String, String>> = calls.map { c -> c.callId to call(p, c) }
@@ -178,7 +179,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         } finally {
             current = null; vm.speakOver.value = null
             if (vm.cards.asks.open.value) vm.cards.asks.lost()
-            levels.cancel(); loading.cancel(); vm.waits.over(); looks?.cancel(); player.close(); call.close(); level.value = 0f
+            hears(null); loading.cancel(); vm.waits.over(); looks?.cancel(); player.close(); call.close()
         }
     }
 

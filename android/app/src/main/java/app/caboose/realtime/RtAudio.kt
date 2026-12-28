@@ -5,18 +5,13 @@ import android.media.*
 import android.os.Build
 import app.caboose.audio.MicException
 import app.caboose.audio.MicIn
+import app.caboose.audio.loudAt
+import app.caboose.audio.rms
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import java.util.concurrent.LinkedBlockingQueue
-import kotlin.math.sqrt
-
-/** Level of 16-bit PCM, 0..1, for the turntable. */
-internal fun pcmLevel(b: ByteArray): Float {
-    var sum = 0.0; var i = 0
-    while (i + 1 < b.size) { val s = ((b[i].toInt() and 0xff) or (b[i + 1].toInt() shl 8)).toShort().toInt(); sum += s.toDouble() * s; i += 2 }
-    return if (b.size < 2) 0f else (sqrt(sum / (b.size / 2)) / 32768.0 * 10).toFloat().coerceIn(0f, 1f)
-}
+import kotlin.math.pow
 
 /**
  * The phone's audio set up as for a call while a realtime session runs, so that its echo canceller works: most phones take the
@@ -86,7 +81,7 @@ class RtMic(private val call: RtCallAudio, private val rate: Int = RtWire.RATE) 
                 while (currentCoroutineContext().isActive) {
                     val buf = ByteArray(bytes); var n = 0
                     while (n < bytes) { val r = mic.read(buf, n, bytes - n); if (r <= 0) throw MicException("The microphone stopped."); n += r }
-                    level.value = pcmLevel(buf)
+                    level.value = rms(buf, n)
                     part(buf)
                 }
             } finally {
@@ -101,7 +96,6 @@ class RtMic(private val call: RtCallAudio, private val rate: Int = RtWire.RATE) 
  * The track says when it has played all it was given, so nothing waits for a fixed time.
  */
 class RtPlayer(private val rate: Int = RtWire.RATE) : RtSink {
-    val level = MutableStateFlow(0f)
     private val queue = LinkedBlockingQueue<ByteArray>()
     private val track: AudioTrack = AudioTrack.Builder()
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -123,6 +117,13 @@ class RtPlayer(private val rate: Int = RtWire.RATE) : RtSink {
         while (levels.size > 1 && (levels.elementAtOrNull(1)?.first ?: Long.MAX_VALUE) <= h) levels.pollFirst()
         return levels.peekFirst()?.takeIf { it.first <= h }?.second?.plus(gainDb) ?: -100f
     }
+    /** The frame after the last of [levels]. A long part is written while it plays, so [written] comes later. */
+    @Volatile private var given = 0L
+    /**
+     * The [rms] of what leaves the loudspeaker now, for the bars of Live, null when nothing does. It takes nothing out of [levels], because
+     * [outDb] does that on another thread.
+     */
+    val loud: Float? get() = runCatching { loudAt(levels, head(), given) }.getOrNull()?.let { 10f.pow((it + gainDb) / 20) }
     /** The volume of [duck] in dB, 0 at full volume: the guard compares the microphone with what really leaves the loudspeaker. */
     @Volatile private var gainDb = 0f
 
@@ -141,17 +142,17 @@ class RtPlayer(private val rate: Int = RtWire.RATE) : RtSink {
             val gen = generation
             val part = rate * 2 * RtWire.PART_MS / 1000
             for (at in pcm.indices step part) levels.addLast(written + at / 2 to EchoGuard.db(pcm.copyOfRange(at, minOf(pcm.size, at + part))))
+            given = written + pcm.size / 2
             track.write(pcm, 0, pcm.size)
             if (gen != generation) continue
             written += pcm.size / 2
-            level.value = pcmLevel(pcm)
             if (queue.isEmpty()) track.notificationMarkerPosition = written.toInt().coerceAtLeast(1)
         }
     }.apply { name = "rt-player"; isDaemon = true }
 
     init {
         track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
-            override fun onMarkerReached(t: AudioTrack) { if (queue.isEmpty() && head() >= written) { level.value = 0f; drained() } }
+            override fun onMarkerReached(t: AudioTrack) { if (queue.isEmpty() && head() >= written) drained() }
             override fun onPeriodicNotification(t: AudioTrack) {}
         }, android.os.Handler(android.os.Looper.getMainLooper()))
         track.play(); writer.start()
@@ -166,7 +167,7 @@ class RtPlayer(private val rate: Int = RtWire.RATE) : RtSink {
     override fun stop() {
         generation++; queue.clear()
         runCatching { track.pause(); track.flush(); track.play() }
-        written = 0; markAt = 0; level.value = 0f; levels.clear()
+        written = 0; markAt = 0; given = 0; levels.clear()
         duck(false)
     }
 

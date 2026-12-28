@@ -1902,9 +1902,10 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     val chat get() = convId
     /** The recorder is open only while listening, so every other phase is off. */
     val mic: Flow<Mic> = combine(phase, muted) { p, m -> micOf(p, m) }
-    /** The level of a realtime session, whose microphone and player are its own. */
-    private val rtLevel = MutableStateFlow(0f)
-    val level: Flow<Float> get() = combine(recorder.level, speaker.level, rtLevel) { a, b, c -> maxOf(a, b, c) }
+    /** The loudness of a realtime session, whose microphone and player are its own. */
+    @Volatile private var rtLoud: (() -> Float)? = null
+    /** What is heard now, the person or Caboose: the root mean square of the sound, 1 for full scale. */
+    fun loud(): Float = rtLoud?.invoke() ?: speaker.loud ?: recorder.level.value
     /** The realtime model this session talks to, empty while Live runs the loop. */
     val realtimeModel = MutableStateFlow("")
     /** Set while a realtime session runs on a phone that cannot hear the person over the answer: a tap on the circle speaks over it. */
@@ -1982,7 +1983,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
 
     private suspend fun runRealtime(r: RtRoute): RtSwitch {
         val here = into.value
-        try { return LiveRealtime(this, ctx, r, here?.db ?: saved, here?.agent ?: own, here?.turn?.temporary == true, here != null, rtLevel).run() }
+        try { return LiveRealtime(this, ctx, r, here?.db ?: saved, here?.agent ?: own, here?.turn?.temporary == true, here != null, { rtLoud = it }).run() }
         finally { realtimeModel.value = ""; heard.value = ""; said.value = ""; saying.value = "" }
     }
 

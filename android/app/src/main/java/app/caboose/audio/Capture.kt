@@ -23,7 +23,7 @@ internal fun capture(
         if (n == 0) continue
         out.write(buf, 0, n)
         val l = rms(buf, n)
-        level((l * 14f).coerceIn(0f, 1f))
+        level(l)
         totalMs += 50
         if (vad) {
             val before = ear.spoke; ear.hear(l); if (ear.spoke && !before) began()

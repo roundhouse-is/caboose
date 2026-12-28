@@ -240,4 +240,26 @@ class SpeakerStreamTest {
             assertEquals(0, opened.get())
         }
     }
+
+    /** A second of sound may lie in the player before it is heard: the bars of Live show what is heard. */
+    @Test fun theLoudnessIsThatOfTheSoundAtTheHead() = runBlocking {
+        val given = CompletableDeferred<() -> Unit>()
+        val sink = object : PcmSink by FakeSink() {
+            @Volatile var head = 0L
+            override val headFrames get() = head
+            override fun drainAt(frames: Long, onDone: () -> Unit) { given.complete(onDone) }
+        }
+        fun tone(v: Int) = ByteArray(16_000) { if (it % 2 == 0) (v and 0xff).toByte() else (v shr 8).toByte() }
+        val speaker = Speaker { _, _ -> sink }
+        assertEquals(null, speaker.loud)
+        val job = launch(Dispatchers.IO) { speaker.play(tone(16_384) + tone(328), 8_000) }
+        // It is given in parts of 1024 frames.
+        val done = given.await()
+        assertEquals(0.5f, speaker.loud!!, 0.001f)
+        sink.head = 7_100; assertEquals(0.5f, speaker.loud!!, 0.001f)
+        sink.head = 8_300; assertEquals(0.01f, speaker.loud!!, 0.001f)
+        sink.head = 16_000; assertEquals(null, speaker.loud)
+        done(); job.join()
+        assertEquals(null, speaker.loud)
+    }
 }

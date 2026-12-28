@@ -38,7 +38,7 @@ internal fun rms(buf: ByteArray, n: Int): Float {
     return if (cnt == 0) 0f else (sqrt(sum / cnt) / 32768.0).toFloat()
 }
 
-/** Microphone capture. Level is 0..1 for the UI. */
+/** Microphone capture. The level is the [rms] of the newest 50 ms, for the bars of Live. */
 class Recorder {
     val level = MutableStateFlow(0f)
 
@@ -56,6 +56,17 @@ class Recorder {
         }
         if (pcm == null || pcm.size < REC_RATE * 2 / 5) null else pcmToWav(pcm, REC_RATE)
     }
+}
+
+/**
+ * What sounds at the frame [head]. [parts] are the loudness of the sound given to the player, each by the frame it starts at, and [end] is
+ * the frame after the last. Sound may be given long before it is heard. Null when nothing sounds.
+ */
+internal fun loudAt(parts: Iterable<Pair<Long, Float>>, head: Long, end: Long): Float? {
+    if (head >= end) return null
+    var now: Float? = null
+    for ((at, loud) in parts) { if (at > head) break; now = loud }
+    return now
 }
 
 /** A 16-bit mono PCM stream whose bytes arrive as the server makes them. [cancel] stops the source behind it from any thread. */
@@ -120,6 +131,9 @@ internal class ActivePlayback(private val stream: PcmStream) {
     val drained = CompletableDeferred<Unit>()
     private val sinkRef = AtomicReference<PcmSink?>()
 
+    /** Null before the sound starts and once its track is gone. */
+    val headFrames: Long? get() = runCatching { sinkRef.get()?.headFrames }.getOrNull()
+
     fun attach(sink: PcmSink): Boolean {
         sinkRef.set(sink)
         if (cancelled.get()) {
@@ -141,7 +155,8 @@ internal suspend fun playPcmStream(
     stream: PcmStream,
     speed: Float,
     openSink: (rate: Int, speed: Float) -> PcmSink,
-    onLevel: (Float) -> Unit,
+    /** The loudness of the next part and the frame after it, before it is written. */
+    onPart: (loud: Float, end: Long) -> Unit,
     setActive: (ActivePlayback?) -> Unit,
     onStart: () -> Unit = {},
 ) = withContext(Dispatchers.IO) {
@@ -186,16 +201,14 @@ internal suspend fun playPcmStream(
                 onStart()
                 created.start()
             }
+            onPart(rms(out, even), totalFrames + even / 2)
             var off = 0
             while (off < even && isActive && !playback.cancelled.get()) {
                 val wrote = sink.write(out, off, even - off)
                 if (wrote <= 0) break
                 off += wrote
             }
-            if (off > 0) {
-                totalFrames += off / 2
-                onLevel((rms(out, off) * 10f).coerceIn(0f, 1f))
-            }
+            if (off > 0) totalFrames += off / 2
         }
         val activeSink = sink
         if (activeSink != null && totalFrames > 0 && isActive && !playback.cancelled.get()) {
@@ -209,7 +222,6 @@ internal suspend fun playPcmStream(
     } finally {
         done.set(true)
         guard.cancel()
-        onLevel(0f)
         setActive(null)
         sink?.let { runCatching { it.stop() }; runCatching { it.release() } }
         withContext(NonCancellable + Dispatchers.IO) { runCatching { stream.close() } }
@@ -220,10 +232,13 @@ internal suspend fun playPcmStream(
 class Speaker internal constructor(private val openSink: (rate: Int, speed: Float) -> PcmSink) {
     constructor() : this({ rate, speed -> AndroidPcmSink(rate, speed) })
 
-    val level = MutableStateFlow(0f)
     private val active = AtomicReference<ActivePlayback?>()
     /** A sound was begun and has not ended, also while it runs dry and waits for its next part. */
     val playing get() = active.get() != null
+    private val parts = java.util.concurrent.ConcurrentLinkedDeque<Pair<Long, Float>>()
+    @Volatile private var end = 0L
+    /** The [rms] of what is heard now, null when nothing is. */
+    val loud: Float? get() = active.get()?.headFrames?.let { loudAt(parts, it, end) }
 
     /** [speed] changes how fast it is, not how high it sounds. */
     suspend fun play(pcm: ByteArray, rate: Int, speed: Float = 1f) = play(PcmStream.of(pcm, rate), speed)
@@ -235,9 +250,9 @@ class Speaker internal constructor(private val openSink: (rate: Int, speed: Floa
             stream = stream,
             speed = speed,
             openSink = openSink,
-            onLevel = { level.value = it },
+            onPart = { loud, to -> parts.addLast(end to loud); end = to },
             setActive = { next ->
-                if (next != null) { mine = next; active.set(next) }
+                if (next != null) { mine = next; parts.clear(); end = 0; active.set(next) }
                 else active.compareAndSet(mine, null)
             },
             onStart = onStart,
