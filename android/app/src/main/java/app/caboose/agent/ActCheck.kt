@@ -189,7 +189,9 @@ object ActCheck {
             Verdict.Wrong(two[0], Kind.TWICE, who, one?.let(::words).orEmpty(), one?.first?.let(::clock), one?.second?.let(::clock)) }
         (listOf(once) + each).firstOrNull { it is Verdict.Wrong && certain(it, acts, two, all, reminder) }?.let { return it }
         // No model works out a zone well, and what is done for an event has a time of its own: a doubt there would cost more right ones than it finds.
-        val leave = reminder || all.any { zone.containsMatchIn(it.text) } || acts.all { made.containsMatchIn(it.title) }
+        // But a zone moves an event by one day at most, so a day further away than that is still asked about.
+        val far = each.withIndex().any { (i, v) -> v is Verdict.Wrong && v.kind == Kind.DAY && all.none { r -> r.days.any { d -> (-1L..1L).any { d.names(acts[i].day.plusDays(it)) } } } }
+        val leave = reminder || !far && all.any { zone.containsMatchIn(it.text) } || acts.all { made.containsMatchIn(it.title) }
         return if (!leave && (once != null || each.any { it != Verdict.Fits })) Verdict.Unsure else Verdict.Fits
     }
     /** A reminder is often for what has to be done before an event, so a day or a time of the event says nothing against its own. */

@@ -214,7 +214,12 @@ nonisolated enum ActCheck {
         found += acts.enumerated().map { remind && apart($1, said, all) ? .fits : one($0, $1, said, all, today) }
         for case .wrong(let w) in found where certain(w, acts, two, all, remind) { return .wrong(w) }
         // No model works out a zone well, and what is done for an event has a time of its own: a doubt there would cost more right ones than it finds.
-        let leave = remind || all.contains { zone.hit($0.text) } || acts.allSatisfy { made.hit($0.title) }
+        // But a zone moves an event by one day at most, so a day further away than that is still asked about.
+        let far = found.contains { v in
+            guard case .wrong(let w) = v, w.kind == .day else { return false }
+            return all.allSatisfy { r in !r.days.contains { d in (-1...1).contains { d.names(acts[w.at].day.plus(days: $0)) } } }
+        }
+        let leave = remind || !far && all.contains { zone.hit($0.text) } || acts.allSatisfy { made.hit($0.title) }
         return leave || found.allSatisfy { $0 == .fits } ? .fits : .unsure
     }
     /// A reminder is often for what has to be done before an event, so a day or a time of the event says nothing against its own.

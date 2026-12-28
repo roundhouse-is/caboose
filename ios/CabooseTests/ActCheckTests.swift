@@ -15,7 +15,7 @@ private final class ActCheckBundle {}
 
     @Test func eachActIsHeldAgainstItsWords() throws {
         let cases = try #require(all["cases"]?.items)
-        #expect(cases.count == 351)
+        #expect(cases.count == 354)
         for c in cases {
             func s(_ k: String) -> String { c[k]?.text ?? "" }
             let tool = s("tool"), call = try #require(c["call"]), acts = ActCheck.acts(tool, try #require(Arguments(json: call))) ?? [], name = "\(s("message")) \(call.encoded)"
@@ -46,7 +46,7 @@ private final class ActCheckBundle {}
     }
 
     /// What a folder takes from the subject of a calendar mail, see `Invites`, is never sent back when a chat adds it, also where another zone moves
-    /// it to the next day. The day on which the mail came does not pass, unless the subject names a zone: there the check says nothing.
+    /// it to the next day. The day on which the mail came does not pass, also where the subject names a zone: that moves an event by one day at most.
     @Test func aCalendarMailSaysTheSameDayHereAsInAFolder() throws {
         let doc = try vectors("invites"), sent = try #require(Day(String((doc["sent"]?.text ?? "").prefix(10)))); var seen = 0
         for c in try #require(doc["cases"]?.items) where c["ics"] == nil {
@@ -55,7 +55,9 @@ private final class ActCheckBundle {}
             let mail = [ActCheck.Source(name: "The mail", text: "From: Mara Example <mara@post.example>\nDate: Mon, 11 Jan 2027 11:00\nSubject: \(subject)\n\nSee you then.")]
             func of(_ d: Day, _ l: Day) -> ActCheck.Verdict { ActCheck.of([.init(e["title"]?.text ?? "", d, clock.count == 2 ? clock[0] * 60 + clock[1] : nil, last: l)], "Put it in my calendar", mail, sent, EventPlan.name) }
             if case .wrong(let w) = of(day, last) { Issue.record("\(subject): \(w)") }
-            seen += 1; if subject.contains(try Regex("\\((?!Mara)")) { continue }
+            seen += 1
+            // Two days and a zone: the check says nothing.
+            if subject.contains("- Wed") { continue }
             #expect(of(sent, sent.plus(days: EventPlan.days(day.iso, last.iso))) != .fits, "\(subject): the day of the mail fits")
         }
         #expect(seen > 20)

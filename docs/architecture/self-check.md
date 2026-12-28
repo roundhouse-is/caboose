@@ -40,7 +40,7 @@ These are never doubted:
 
 - A reminder. To pay, pack, learn or answer comes before the event, on a day of its own
 - An act whose title says that it is for, before or after something
-- Words with a time zone. No model that was tried works one out well
+- Words with a time zone. No model that was tried works one out well. A zone moves an event by one day at most, so a day further away than that is doubted
 
 ## What happens then
 
