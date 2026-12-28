@@ -771,6 +771,8 @@ import SwiftData
         var sameSignFault = false
         let another = asking, on = askingAt, model = another ?? app.model(.chat), caps = app.caps(of: model, on: on)
         let at = entries.lastIndex { $0.role == .user } ?? 0, above = entries[at...].dropFirst().filter { $0.kind == .text && !$0.text.isEmpty }
+        /// The answer that this one goes on with.
+        var broken: GoOn.Broken?
         let turnAskedId = entries.last { $0.role == .user }?.id
         if another == nil { pendingMailOfferForAsked = nil }
         var statusCards: [String: String] = [:], loading: Task<Void, Never>?
@@ -804,6 +806,7 @@ import SwiftData
             if rewrites { chat.system = system(entries.first { $0.role == .user && $0.kind == .text }?.text ?? "") }
             try Task.checkCancellation()
             let asked = entries.last { $0.role == .user }, question = asked?.text ?? ""
+            broken = question == Self.goOn ? GoOn.broken(entries.prefix { $0 != asked }) : nil
             let id = chat.id.uuidString.lowercased()
             let all = try await offered(caps, id, another: another != nil), tools = self.run.map { RunTools.hold(all, $0.tools) } ?? all
             func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
@@ -863,10 +866,11 @@ import SwiftData
                 let answers = entries.prefix { $0 != asked }.filter { $0.role == .assistant && $0.kind == .text }.map(\.steps)
                 let taps = FactCards.tail(ReminderChange.made(answers), since: before.ms, zone: .current)
                 let undone = JobTold.tail(entries.compactMap { $0.kind == .computerJob ? JobNote.of($0.text) : nil }, since: before.ms)
-                asked?.tail = places + tail + taps + undone + people + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
+                asked?.tail = places + tail + (broken?.tail ?? "") + taps + undone + people + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
             }
             // Of one moment, because a summary can be written while the answer comes.
-            var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
+            func replayed() -> [Turn] { live.compactMap { e in var t = e.turn; if let broken, e === broken.entry { t?.text = broken.stays }; return t } }
+            var turns = another == nil ? replayed() : self.turns(to: at, budget), system = sent
             let calls = !tools.isEmpty && !(gated && carried.isEmpty) && caps.native && !app.plain(model, on: on) && turns.contains { $0.kept != nil }
             let own = LiveText.own == LiveText.noTranscript ? "" : LiveText.own.trimmingCharacters(in: .whitespacesAndNewlines)
             func front(_ photos: Bool, _ calls: Bool) -> [JSON] {
@@ -1085,7 +1089,7 @@ import SwiftData
                     guard let self else { return nil }
                     app.tooLong(model, e, sent: size(turns) + block)
                     guard await sumUpNow(app.budget(of: model), force: true) else { return nil }
-                    turns = live.compactMap(\.turn); system = sent
+                    turns = replayed(); system = sent
                     return front(photos, false)
                 } }
                 let silence = Silence { q in Task { @MainActor [weak self] in self?.quiet = q } }
@@ -1095,7 +1099,7 @@ import SwiftData
                     // Everything but this comes after the server has read the prompt.
                     if case .added(_, _, _, _) = e {} else { app.connections.tools.sent(id); reached?() }
                     switch e {
-                    case .text(let t): if waitsFor == LiveText.loadsChat { waitsFor = nil }; say(t)
+                    case .text(let t): if waitsFor == LiveText.loadsChat { waitsFor = nil }; say(t); if !t.isBlank { broken?.settle() }
                     case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
                     case .hold(let on): waits?(on)
                     case .card(let c): show(c)
@@ -1166,6 +1170,7 @@ import SwiftData
         // A card that was stopped on its way is no word of the answer.
         let written = await documents.close()
         let words = [(Task.isCancelled ? seen : full).trimmingCharacters(in: .whitespacesAndNewlines), written.text].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        if words.isEmpty { broken?.undo() }
         if let another, let reason = why {
             let stands = above.isEmpty ? "" : " Your first answer stands."
             why = reason + stands

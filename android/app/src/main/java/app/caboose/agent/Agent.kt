@@ -238,6 +238,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var ctxWindow = 0
         private lateinit var budget: Budget
         private lateinit var history: List<Message>
+        private var broken: GoOn.Broken? = null
         private lateinit var session: String
         private lateinit var route: TurnRoute
         private lateinit var ledger: String
@@ -387,7 +388,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (gated) it.copy(emptyBase = true) else it
             }
             // Files went out for the window of the usual model. Another one may have a smaller window, and its turn is not compacted.
-            history = if (oneOff) withContext(Dispatchers.IO) { DocTool.fitted(stored, TempChat.mediaDir(ctx.filesDir, tempDir), ctxWindow) } else stored
+            broken = GoOn.broken(db, stored)
+            history = (if (oneOff) withContext(Dispatchers.IO) { DocTool.fitted(stored, TempChat.mediaDir(ctx.filesDir, tempDir), ctxWindow) } else stored).let { broken?.view(it) ?: it }
             val cur = conv
             session = conversationId + (if ((cur?.epoch ?: 0) > 0) ".${cur!!.epoch}" else "") + if (oneOff) ".think" else ""
             route = TurnRoute(session)
@@ -533,7 +535,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0, here = action != Action.Scheduled && action != Action.Background) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + ReminderChange.tail(history) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + peopleTail + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0, here = action != Action.Scheduled && action != Action.Background) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + broken?.tail.orEmpty() + ReminderChange.tail(history) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + peopleTail + found.tail + wordsMore()).also(log::tail)
         }
 
         // Builds the front half again under what this turn has added since.

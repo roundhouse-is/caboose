@@ -229,7 +229,7 @@ Each chat keeps its own, with the photos, files and pasted texts, until you send
 
 ## When an answer fails
 
-A red card under the question says what happened, with **Try again**, which asks the same message again. When part of an answer came, **Go on** is there too: it sends "Go on from where you stopped." as your next message.
+A red card under the question says what happened, with **Try again**, which asks the same message again. When part of an answer came, **Go on** is there too: it sends "Go on from where you stopped." as your next message. The model says a sentence that broke off in the middle anew, and the broken one goes as soon as the new words are there, so the two parts read as one. When no answer comes, everything you read stays. In code, or where no whole sentence stands yet, the part stays as it is and the model goes on at the next word.
 
 A line that comes over a chat you are looking at, such as "Your server is not answering." on iPhone, covers the top of the chat and moves nothing, so no button goes away under your finger. Pull the chat down to see what it covers. With TalkBack nothing is covered: the chat begins below the line.
 

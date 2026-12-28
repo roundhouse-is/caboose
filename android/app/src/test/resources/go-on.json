@@ -1,0 +1,21 @@
+{
+  "about": "What stays of an answer that was cut in the middle when the person taps Go on, for both apps. A sentence that broke off is taken back, and the model says it anew. The end stays as it is in code, where nothing whole stands, and where too much would be lost. `whole` says whether the model begins with a new sentence or with the very next word. All data is invented.",
+  "cases": [
+    {"name": "a broken sentence", "text": "The ship left at dawn. The crew sang. The last storm", "stays": "The ship left at dawn. The crew sang.", "whole": true},
+    {"name": "a whole sentence", "text": "The ship left at dawn. The crew sang.", "stays": "The ship left at dawn. The crew sang.", "whole": true},
+    {"name": "a new paragraph has begun", "text": "The crew sang.\n\nThe last sto", "stays": "The crew sang.", "whole": true},
+    {"name": "under a heading", "text": "# Chapter 1\n\nThe last storm", "stays": "# Chapter 1", "whole": true},
+    {"name": "a question in quotes", "text": "She asked: \"Is it far?\" He did not kn", "stays": "She asked: \"Is it far?\"", "whole": true},
+    {"name": "a day is no end", "text": "Es war kalt. Am 12. Dezember kam", "stays": "Es war kalt.", "whole": true},
+    {"name": "a short form is no end", "text": "Take fruit. Pears, e.g. the yellow ones, ke", "stays": "Take fruit.", "whole": true},
+    {"name": "a number is no end", "text": "It is long. It measures 3.5 met", "stays": "It is long.", "whole": true},
+    {"name": "a title is no end", "text": "It was late. They met Dr. Moss at the ha", "stays": "It was late.", "whole": true},
+    {"name": "a short form before a number", "text": "Go in. The room is Nr. 5 on the le", "stays": "Go in.", "whole": true},
+    {"name": "a list", "text": "You need:\n- flour\n- two eg", "stays": "You need:\n- flour", "whole": true},
+    {"name": "a table", "text": "| Day | Ship |\n|---|---|\n| Monday | Auk |\n| Tues", "stays": "| Day | Ship |\n|---|---|\n| Monday | Auk |", "whole": true},
+    {"name": "Japanese", "text": "船は出た。最後の嵐", "stays": "船は出た。", "whole": true},
+    {"name": "nothing whole stands", "text": "The last storm", "stays": "The last storm", "whole": false},
+    {"name": "code", "text": "Run this:\n```\nprint(1)\nprint(", "stays": "Run this:\n```\nprint(1)\nprint(", "whole": false},
+    {"name": "a line that has ended", "text": "The crew sang.\nThe last storm came\n", "stays": "The crew sang.\nThe last storm came", "whole": true}
+  ]
+}

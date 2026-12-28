@@ -729,6 +729,9 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         private val cards = mutableListOf<AgentEvent.Card>()
         private var plan: String? = null
         val cost = CostMeter()
+        /** The answer that this one goes on with. */
+        var broken: GoOn.Broken? = null
+        private var onward = false
         private val docs = mutableListOf<DocCard>()
         /** Cards of bills and letters. */
         private val sheets = mutableListOf<AgentEvent>()
@@ -745,7 +748,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
         suspend fun on(ev: AgentEvent) {
             when (ev) {
-                is AgentEvent.Text -> words.add(ev)
+                is AgentEvent.Text -> { words.add(ev); if (!onward && ev.delta.isNotBlank()) { onward = true; broken?.settle(s.db) } }
                 is AgentEvent.Unsay -> words.take(ev)
                 is AgentEvent.Reworded -> words.put(ev)
                 is AgentEvent.Steps -> { steps = ev.steps; if (ev.steps.any { it.name in ScreenLane.phoneTools && it.status == "done" }) s.turn.onScreen = true; s.live.update { (it ?: LiveTurn()).stepped(ev.steps) } }
@@ -772,6 +775,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         /** [added] is the tag of an answer that was asked for after a first one, null for an ordinary answer. */
         suspend fun store(added: String? = null, fault: Throwable? = null) {
             val text = words.toString().trim()
+            if (text.isEmpty()) broken?.undo(s.db)
             // These calls are shown as their cards, not as tool steps.
             steps = steps.filter { it.name != UiShow.LABEL && it.name != DocWrite.LABEL }.map { CutStep.stopped(it) }
             if (text.isNotEmpty() || steps.isNotEmpty()) {
@@ -836,6 +840,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 ImageChange.asked(all, all.indexOfFirst { it.id == mine.last() })?.let { picture(s, id, it); s.turn.end = End.Ready }
                 return
             }
+            if (t == Fault.GO_ON) c.broken = GoOn.broken(s.db, dao.messagesOnce(id))
             val lastUser = paths.lastOrNull()?.let { userImageMessage(t, Base64.encodeToString(File(it).readBytes(), Base64.NO_WRAP)) }
             withContext(c.cost) {
                 // One answer from somebody else leaves the chat as it was for the usual model.
