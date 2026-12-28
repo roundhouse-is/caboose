@@ -495,6 +495,15 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         if Self.gone.contains(code) { learnEdits(model, false, takes: false) }
         return false
     }
+    /// How many pictures `model` takes for one change, the changed one included. Without a number from the server it is one, but for the model
+    /// that the server names for changes: others take several without a word and draw a broken picture. A refusal changes nothing here: it can
+    /// also be about the words or about one of the pictures.
+    func pictures(with model: String) -> Int {
+        let m = listed(model, settings.of(.images))
+        return m?.pictures.map { max(1, $0) } ?? (model == ImageMaker.editor && m?.vision == true ? Pictures.most + 1 : 1)
+    }
+    /// Whether `code` after a change with several pictures is a refusal that says nothing of why, from a server that stated no number.
+    func refusedSeveral(_ model: String, _ code: Int) -> Bool { [400, 415, 422].contains(code) && listed(model, settings.of(.images))?.pictures == nil }
     /// After an edit failed with `code`: whether this server cannot do it with `model`.
     func refusedEdit(_ model: String, _ code: Int) -> Bool {
         let takes = listed(model, settings.of(.images))?.vision == true

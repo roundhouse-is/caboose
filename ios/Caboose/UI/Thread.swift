@@ -370,7 +370,7 @@ struct EntryView: View {
             if let o = MemoryOffer(entry.text), o.state == MemoryOffer.open { MemoryOfferCard(offer: o) { chat.answerOffer(entry, keep: $0) } }
         case .fault:
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.red).firstLine(of: .label); Stencil(entry.service?.title ?? (entry.cut ? "Cut off" : "Did not run"), Ink.redText) }
+                HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.red).firstLine(of: .label); Stencil(entry.service?.title ?? (entry.without != nil ? "The picture was not changed" : entry.cut ? "Cut off" : "Did not run"), Ink.redText) }
                 Text(entry.text).voice(.small)
                 if newest, !chat.busy {
                     Wrap(gap: 18) {
@@ -381,8 +381,9 @@ struct EntryView: View {
                         if entry.cut, entry.another == nil { Button("Go on") { chat.submit(ChatModel.goOn) }.buttonStyle(WordButton()) }
                         // Asked anew, a step that may have been done would be done again.
                         let anew = !chat.onlyGoOn(entry)
+                        if anew, let w = entry.without { Button("Change it without \(w)") { chat.regenerate(alone: true) }.buttonStyle(WordButton()) }
                         if anew { Button("Try again") { chat.regenerate() }.buttonStyle(WordButton()) }
-                        if anew, let o = offer { Button("Ask another model") { ask(o) }.buttonStyle(WordButton()).sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
+                        if anew, entry.without == nil, let o = offer { Button("Ask another model") { ask(o) }.buttonStyle(WordButton()).sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
                         if let why = entry.service, why != .busy, why != .message { Button("Use another server") { another = entry.place == nil || entry.another != nil ? .chat : .images }.buttonStyle(WordButton()) }
                     }
                     .padding(.bottom, -12)

@@ -152,7 +152,7 @@ The line under the result says what was done. Press it to go to the image or pho
 
 When the app is not sure that you wanted a change, the result also has **New picture**. It draws your words alone. The first image always stays.
 
-To start from your own photo, attach it, pick **Make a picture** and say what to make of it. With several photos, only the first is used. You can also send a photo in an ordinary message or show something to the camera in Live, and ask for a picture of it.
+To start from your own photo, attach it, pick **Make a picture** and say what to make of it. You can also send a photo in an ordinary message or show something to the camera in Live, and ask for a picture of it.
 
 | Your server | What happens |
 |---|---|
@@ -160,7 +160,29 @@ To start from your own photo, attach it, pick **Make a picture** and say what to
 | Does not edit photos | A model that can see puts the photo into words, and a new picture is drawn from them. People in it look different. |
 | Does not edit photos, and no model can see | Only your words are drawn. |
 
+With several photos on a server that does not edit photos, only the first is used.
+
 In the last two cases a line says so: above the text box with **Make a picture**, again while the picture is made, and under the result. Live shows the same line while it draws. A likeness can only be kept by a server that edits photos. **Use another server** under the picture opens the models in Settings, where Images can have [its own server](model-servers.md) and its own path to change an image.
+
+### Change a picture with a second one
+
+Put a face, a thing or a style from your photo into a picture of the chat. With **Make a picture** and a photo attached, all pictures stand over the text box with a name under each:
+
+| Name | Meaning |
+|---|---|
+| **Is changed** | This one is the start of the result. It is the picture of the chat, unless you tap another one. |
+| Is used | The model looks at it for the change. |
+| Not used | The model does not take so many pictures at once, and is not sent this one. |
+
+Tap a picture to change that one instead. **x** takes one away. The same works with several photos and no picture of the chat. Say which person you mean by the place or the clothes, such as "the woman on the left".
+
+The line under the result names what went in, such as "Edited from the earlier image, with your photo". **Draw again** and **Try again** use the same pictures in the same order.
+
+How many pictures go at once depends on the model. When its server states a number, that counts, and no more photos can be attached. Without a number, only the model that the server names for changes, `image-edit`, gets several, and any other model gets one. The server may still refuse them. Then the chat says "The server did not take these pictures together. Both are kept." and nothing is drawn. **Change it without the photo** does what is possible, and **Try again** sends both once more. When a picture was deleted from the phone since, the chat says that, and nothing is drawn.
+
+In an ordinary message your words decide: "Put this face on her" changes the picture of the chat, "Draw me as a cartoon" changes the photo, and a question about the photo is answered. When the words fit both, the answer asks which one you mean.
+
+A face that is put into another picture is similar and not the same. Hair, glasses and beard come over well, fine features less, the more so in a drawing.
 
 On iPhone the same happens, with these differences. **Change this image** stands under **More** below an image, and in the viewer. The chip says `Change this image`, and the line under the result names no number. **Use another server** opens the choice of the server for images.
 

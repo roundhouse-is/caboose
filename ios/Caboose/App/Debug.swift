@@ -107,6 +107,7 @@ enum Debug {
     static var tidySeed: String? { env["CABOOSE_SEED_TIDY"]?.lowercased() }
     static var privateSeed: String? { env["CABOOSE_SEED_PRIVATE"]?.lowercased() }
     static var pictureSeed: String? { env["CABOOSE_SEED_PICTURES"]?.lowercased() }
+    static var changeSeed: String? { env["CABOOSE_SEED_CHANGE"]?.lowercased() }
     static var lookupSeed: String? { env["CABOOSE_SEED_LOOKUP"]?.lowercased() }
     static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
     static var healthOpenSheet: String?
@@ -3838,6 +3839,45 @@ enum Debug {
             router.settingsFocus = .suggestions
             router.showSettings = true
         }
+    }
+
+    /// Seeds a chat with a picture for a change with a photo (`CABOOSE_SEED_CHANGE=roles|many|one|result|refused`). The pictures are `made.png`,
+    /// `photo.png` and `result.png` of the folder `CABOOSE_SEED_CHANGE_DIR`, or plain shapes.
+    @MainActor
+    static func seedChange(_ app: AppModel, router: Router) {
+        guard let mode = changeSeed else { return }
+        let url = "http://127.0.0.1:1", one = mode == "one"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false; app.greeting = false
+        app.settings.jobs = ["chat": JobPick(server: ModelServer.first, model: "chat"), "images": JobPick(server: ModelServer.first, model: "flux")]
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let draws = (one ? ["flux"] : ["flux", "image-edit"]).map { ServerModel(id: $0, kind: "image_generation", vision: true) }
+        app.states.set(url, list: ModelList(models: [ServerModel(id: "chat", tools: true, vision: true)] + draws, roundhouse: true, url: url)); app.states.set(url, link: .ok)
+        func picture(_ name: String, _ color: UIColor) -> Data {
+            if let dir = env["CABOOSE_SEED_CHANGE_DIR"], let d = try? Data(contentsOf: URL(filePath: dir).appending(path: name)) { return d }
+            let box = CGRect(x: 0, y: 0, width: 600, height: 400)
+            return UIGraphicsImageRenderer(bounds: box).pngData { c in color.setFill(); c.fill(box); UIColor.white.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 200, y: 100, width: 200, height: 200)) }
+        }
+        let ctx = app.store.context, chat = Chat(title: "Park bench", system: ""), face = picture("photo.png", .systemTeal)
+        ctx.insert(chat)
+        func add(_ role: Turn.Role, _ kind: Entry.Kind, _ text: String, _ file: Data? = nil) -> Entry {
+            let e = Entry(order: chat.entries.count, role: role, kind: kind, text: text, file: file.flatMap { try? app.store.keep($0, as: "png") }); ctx.insert(e); e.chat = chat; return e
+        }
+        add(.user, .text, "Two people on a park bench").draws = true
+        let bench = add(.assistant, .picture, "Two people on a park bench", picture("made.png", .systemOrange))
+        bench.model = "flux"
+        if mode == "result" || mode == "refused" {
+            let q = add(.user, .text, "Put this face on the woman on the left", face)
+            q.draws = true; q.changes = bench.id; q.sure = true
+            if mode == "refused" { let e = add(.assistant, .fault, NoSeveral(pictures: 2, without: "the photo").errorDescription ?? ""); e.without = "the photo" } else {
+                let e = add(.assistant, .picture, "Two people on a park bench", picture("result.png", .systemGreen))
+                e.model = "image-edit"; e.made = Made(how: .edited, from: bench.id, words: q.text, with: [.init(from: q.id, photo: true)])
+            }
+        }
+        try? ctx.save()
+        let model = router.model(chat)
+        router.open(model)
+        if ["roles", "many", "one"].contains(mode) { model.mode = .image; model.photos = mode == "many" ? [face, face, face] : [face]; model.draft = "Put this face on the woman on the left" }
     }
 
     /// Seeds an invented server and a measured check for the probe screenshots (`CABOOSE_SEED_PROBE=before|running|done|yes|no|unknown|mammouth`).

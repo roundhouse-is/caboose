@@ -1,0 +1,34 @@
+{"note": "What happens to each of several pictures for one change. `made`: the chat has a picture that goes along, which stands first. `turned`: the place among the photos of the one that was picked. `most`: how many pictures the model takes at once. `sent` is the order in which they go out, by their place.",
+ "roles": [
+  {"id": "the made picture is changed", "made": true, "photos": 1, "most": 5, "words": ["Is changed", "Is used"], "sent": [0, 1], "hint": "Tap a picture to change that one."},
+  {"id": "one tap turns it round", "made": true, "photos": 1, "turned": 0, "most": 5, "words": ["Is used", "Is changed"], "sent": [1, 0], "hint": "Tap a picture to change that one."},
+  {"id": "the others keep their order", "made": true, "photos": 3, "turned": 1, "most": 5, "words": ["Is used", "Is used", "Is changed", "Is used"], "sent": [2, 0, 1, 3], "hint": "Tap a picture to change that one."},
+  {"id": "photos alone", "made": false, "photos": 2, "most": 5, "words": ["Is changed", "Is used"], "sent": [0, 1], "hint": "Tap a picture to change that one."},
+  {"id": "the second photo alone", "made": false, "photos": 2, "turned": 1, "most": 5, "words": ["Is used", "Is changed"], "sent": [1, 0], "hint": "Tap a picture to change that one."},
+  {"id": "one picture only", "made": true, "photos": 2, "most": 1, "words": ["Is changed", "Not used", "Not used"], "sent": [0], "hint": "This model works with one picture. Tap the one to change."},
+  {"id": "one picture only and turned", "made": true, "photos": 1, "turned": 0, "most": 1, "words": ["Not used", "Is changed"], "sent": [1], "hint": "This model works with one picture. Tap the one to change."},
+  {"id": "more than it takes", "made": true, "photos": 3, "turned": 2, "most": 3, "words": ["Is used", "Is used", "Not used", "Is changed"], "sent": [3, 0, 1], "hint": "This model takes 3 pictures at once. Tap the one to change."},
+  {"id": "a photo that is not there any more", "made": true, "photos": 1, "turned": 4, "most": 5, "words": ["Is changed", "Is used"], "sent": [0, 1], "hint": "Tap a picture to change that one."}
+ ],
+ "labels": [
+  {"photo": false, "with": [true], "label": "Edited from the earlier image, with your photo"},
+  {"photo": false, "with": [true, true], "label": "Edited from the earlier image, with 2 photos"},
+  {"photo": true, "with": [false], "label": "Edited from your photo, with the earlier image"},
+  {"photo": true, "with": [true], "label": "Edited from your photo, with another photo"},
+  {"photo": true, "with": [false, true, true], "label": "Edited from your photo, with the earlier image and 2 other photos"},
+  {"photo": true, "with": [], "label": "Edited from your photo"},
+  {"photo": false, "with": [], "label": "Edited from the earlier image"}
+ ],
+ "tags": [
+  {"tag": "mode:image:1:7:-:1", "from": 7, "turned": null},
+  {"tag": "mode:image:1:7:-:1:0", "from": 7, "turned": 0},
+  {"tag": "mode:image:1:0:-:1:1", "from": null, "turned": 1},
+  {"tag": "mode:image:1", "from": null, "turned": null}
+ ],
+ "orders": [
+  {"pictures": 1, "words": "a red hat", "sent": "a red hat"},
+  {"pictures": 2, "words": "put this face on her", "sent": "Image 1 is the picture to change. Image 2 is only used for it. put this face on her"},
+  {"pictures": 3, "words": "put both there", "sent": "Image 1 is the picture to change. The others are only used for it. put both there"}
+ ],
+ "which": [{"earlier": 0.92, "says": "yes"}, {"earlier": 0.55, "says": "yes"}, {"earlier": 0.4, "says": "unsure"}, {"earlier": 0.25, "says": "no"}, {"earlier": 0.05, "says": "no"}, {"earlier": null, "says": "unsure"}]
+}

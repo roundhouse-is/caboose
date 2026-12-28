@@ -652,7 +652,8 @@ private struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if lit {
+            // At the largest text the keyboard leaves room for the pictures and the words only. The names say what is made.
+            if lit, !(typing.wrappedValue && type.isAccessibilitySize && PictureRoles.shows(chat)) {
                 Wrap { chips }.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
             }
             if app.onPlan, !lit, atEnd { PlanLine().padding(.vertical, type.isAccessibilitySize ? 10 : 0).card().padding(.horizontal, 12) }
@@ -664,7 +665,7 @@ private struct Composer: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 Group {
-                    if chat.mode == .image { PictureStart(chat: chat) }
+                    if chat.mode == .image { PictureStart(chat: chat, typing: typing.wrappedValue) }
                     // Only a fact counts: the model takes no tools, and twice it failed to write a call in words.
                     if !caps.tools { Text(Self.noTools).voice(.small, Ink.soft) }
                     if let note = note ?? chat.files.problem ?? chat.hint { Text(note).voice(.small, Ink.redText) }
@@ -680,10 +681,10 @@ private struct Composer: View {
                         plus
                     } else { Color.clear.frame(width: 12, height: 44) }
                     VStack(alignment: .leading, spacing: 8) {
-                        if !chat.photos.isEmpty { Wrap { ForEach(Array(chat.photos.enumerated()), id: \.offset) { at, data in
+                        if !chat.photos.isEmpty, !PictureRoles.shows(chat) { Wrap { ForEach(Array(chat.photos.enumerated()), id: \.offset) { at, data in
                             Image(uiImage: UIImage(data: data) ?? UIImage()).resizable().scaledToFill().frame(width: thumb, height: thumb).clipShape(.rect(cornerRadius: 10)).accessibilityLabel("Attached photo")
                                 .overlay(alignment: .topTrailing) {
-                                    Button("Remove photo", systemImage: "xmark.circle.fill") { chat.photos.remove(at: at) }.labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(Ink.ground, Ink.text).target().offset(x: 18, y: -18)
+                                    Button("Remove photo", systemImage: "xmark.circle.fill") { chat.drop(photo: at) }.labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(Ink.ground, Ink.text).target().offset(x: 18, y: -18)
                                         // Larger, it would cover the photo.
                                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                                 }
@@ -723,7 +724,7 @@ private struct Composer: View {
 
     private var plus: some View {
         Button { adds = true } label: { Image.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to your message")
-            .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $picks, maxSelectionCount: Pictures.most - chat.photos.count, matching: .images)
+            .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $picks, maxSelectionCount: max(1, chat.room - chat.photos.count), matching: .images)
             .background { Color.clear.fileImporter(isPresented: $opening, allowedContentTypes: FileReader.types, allowsMultipleSelection: true, onCompletion: opened) }
             .background { Color.clear.modifier(PageCamera(open: $shooting, take: photographed, failed: noCamera, refused: $cameraOff)) }
             .background { Color.clear.modifier(PageCamera(open: $scanning, take: scanned, failed: noCamera, refused: $cameraOff)) }
@@ -769,7 +770,7 @@ private struct Composer: View {
     private var additions: [Choice] {
         var all: [Choice] = []
         func mode(_ m: ChatModel.Mode, _ detail: String) { all.append(Choice(label: m.name, detail: detail, icon: m.icon, on: chat.mode == m) { chat.mode = chat.mode == m ? .text : m }) }
-        if chat.mode != .research, caps.vision || chat.mode == .image, chat.photos.count < Pictures.most { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
+        if chat.mode != .research, caps.vision || chat.mode == .image, chat.photos.count < chat.room { all.append(Choice(label: "Photo", icon: "photo.on.rectangle") { picking = true }) }
         if !alone, chat.files.own.count < FileMessage.most, PageCamera.there { all.append(Choice(label: "Camera", detail: "Photographs pages and reads them", icon: "camera") { cameraOff = false; shooting = true }) }
         if !alone, chat.files.own.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
         if !alone, app.mail.all.contains(where: \.read) { all.append(Choice(label: "Mail", detail: "One or several from your mailbox", icon: "envelope") { typing.wrappedValue = false; chat.pickingMails = true }) }
@@ -814,12 +815,16 @@ private struct Composer: View {
 /// What Make a picture starts from: the attached photo if there is one, else the picture that it would change.
 private struct PictureStart: View {
     @Bindable var chat: ChatModel
-    @State private var edits: Bool?
+    let typing: Bool
     @Environment(\.dynamicTypeSize) private var type
+    /// What decides which model makes the change.
+    private var by: String { "\(chat.changing?.entry.uuidString ?? "") \(chat.turned ?? -1) \(chat.photos.count) \(chat.app.model(.images)) \(chat.app.list(of: .images)?.models.count ?? 0)" }
     var body: some View {
         Group {
-            if !chat.photos.isEmpty {
-                Text(ImageChange.photoNote(chat.photos.count, edits: edits, sees: chat.app.caps.vision) ?? "").voice(.small, Ink.soft).task { edits = await chat.editsPhotos() }
+            if PictureRoles.shows(chat) {
+                PictureRoles(chat: chat, typing: typing)
+            } else if !chat.photos.isEmpty {
+                Text(ImageChange.photoNote(chat.photos.count, edits: chat.taken.map { $0 > 0 }, sees: chat.app.caps.vision) ?? "").voice(.small, Ink.soft)
             } else if let s = chat.changing {
                 HStack(spacing: 8) {
                     PictureView(store: chat.store, file: s.file, label: s.prompt, most: 160, fills: true).frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 10))
@@ -828,7 +833,68 @@ private struct PictureStart: View {
                 }
                 .padding(.leading, 4).card(Ink.line)
             }
-            HowMany(many: $chat.many)
+            if !(typing && type.isAccessibilitySize && PictureRoles.shows(chat)) { HowMany(many: $chat.many) }
+        }
+        .task(id: by) { await chat.countTaken() }
+    }
+}
+
+/// Several pictures for one change, each with a name that says what happens to it. A tap makes it the one that is changed, and the cross
+/// takes it away. In large text they stand one under the other.
+private struct PictureRoles: View {
+    let chat: ChatModel, typing: Bool
+    @Environment(\.dynamicTypeSize) private var type
+    /// With one picture, and where nothing can be changed, all looks as it did.
+    static func shows(_ chat: ChatModel) -> Bool { chat.mode == .image && !chat.photos.isEmpty && (chat.taken ?? 0) > 0 && chat.photos.count + (chat.changing == nil ? 0 : 1) > 1 }
+    private var large: Bool { type.isAccessibilitySize }
+    var body: some View {
+        let made = chat.changing, most = chat.taken ?? 1, roles = Role.of(made: made != nil, photos: chat.photos.count, turned: chat.turned, most: most)
+        VStack(alignment: .leading, spacing: 6) {
+            Lines(large: large, most: typing ? 130 : 214, hint: Role.hint(roles.count, most)) {
+                if let made { one(roles[0], "Image of this chat: \(made.prompt.prefix(120))", "Do not use this image", { chat.turned = nil }, { chat.dropChange() }) { PictureView(store: chat.store, file: made.file, label: "", most: 256, fills: true) } }
+                ForEach(Array(chat.photos.enumerated()), id: \.offset) { at, data in
+                    let n = chat.photos.count > 1 ? " \(at + 1)" : ""
+                    if case let i = at + (made == nil ? 0 : 1), i < roles.count {
+                        one(roles[i], "Your photo\(n)", "Remove photo\(n)", { chat.turned = at }, { chat.drop(photo: at) }) { Image(uiImage: UIImage(data: data) ?? UIImage()).resizable().scaledToFill() }
+                    }
+                }
+            }
+        }
+    }
+    /// A row that wraps, or a column, and the hint under it.
+    private struct Lines<V: View>: View {
+        /// `most` is the height of the column: two pictures with their names at the largest text, or one and a part of the next over the
+        /// keyboard. What is more scrolls, so that the text box stays on the screen.
+        let large: Bool, most: CGFloat, hint: String
+        @State private var tall: CGFloat = 0
+        @ViewBuilder let content: V
+        private var words: some View { Text(hint).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+        var body: some View {
+            if large {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) { content; words }.frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize).frame(height: min(max(tall, 1), most))
+            } else { Wrap(gap: 12) { content }; words }
+        }
+    }
+    @ViewBuilder private func one(_ role: Role, _ what: String, _ drop: String, _ turn: @escaping () -> Void, _ away: @escaping () -> Void, @ViewBuilder _ picture: () -> some View) -> some View {
+        let on = role == .changed
+        // "changed" stays in one piece at the largest text, also on a narrow phone.
+        let side: CGFloat = type >= .accessibility4 ? 54 : large ? 64 : 84
+        let shown = Color.clear.frame(width: side, height: side).overlay { picture() }.clipShape(.rect(cornerRadius: 12)).padding(on ? 3 : 0)
+            .overlay { RoundedRectangle(cornerRadius: on ? 15 : 12).stroke(on ? Ink.text : Ink.line, lineWidth: on ? 3 : 2) }.padding(on ? 0 : 3)
+        let name = Text(role.rawValue).voice(on ? .smallStrong : .small, on ? Ink.text : Ink.soft).fixedSize(horizontal: false, vertical: true)
+        let words = Button(action: turn) {
+            if large { HStack(spacing: 10) { shown; name.frame(maxWidth: .infinity, alignment: .leading) }.contentShape(.rect) } else { VStack(alignment: .leading, spacing: 6) { shown; name }.contentShape(.rect) }
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(what).accessibilityValue(role.rawValue).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityHint(on ? "" : "Makes this the one that is changed")
+        if large {
+            HStack(spacing: 0) { words; Button(drop, systemImage: "xmark", action: away).labelStyle(.iconOnly).foregroundStyle(Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1).target() }
+        } else {
+            words.padding(.top, 10).padding(.trailing, 14).overlay(alignment: .topTrailing) {
+                Button(drop, systemImage: "xmark.circle.fill", action: away).labelStyle(.iconOnly).symbolRenderingMode(.palette).foregroundStyle(Ink.ground, Ink.text).font(.title2).target().offset(x: 4, y: -6)
+            }
         }
     }
 }

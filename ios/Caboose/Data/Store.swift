@@ -86,6 +86,8 @@ import SwiftData
     var draws = false
     var changes: UUID?
     var sure = false
+    /// The place among its photos of the one that was picked to be changed. Nil for the picture in `changes`, or else the first photo.
+    var turned: Int?
     /// How many pictures were asked for with Make a picture, so that Draw again draws as many. Nil for one.
     var many: Int?
     /// On a question of **Make a plan**: the day of the trip that it is about.
@@ -114,6 +116,11 @@ import SwiftData
     var role: Turn.Role { Turn.Role(rawValue: roleName) ?? .system }
     var kind: Kind { Kind(rawValue: kindName) ?? .text }
     var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
+    /// On a fault: what a second try can leave out, when the server did not take several pictures.
+    var without: String? {
+        get { reason.flatMap { $0.hasPrefix(BackupWords.pictures) ? String($0.dropFirst(BackupWords.pictures.count)) : nil } }
+        set { reason = newValue.map { BackupWords.pictures + $0 } }
+    }
     /// It stands beside an answer and is not one, so the answer above it is still the newest. Words of the system are the receipt of what a
     /// person did on a card.
     var beside: Bool { [.memory, .card, .document, .research, .bill, .folder, .letter, .audio, .selfHelp, .messageDraft, .shopDraft, .shopListing, .doctors, .shopIdeas, .computerJob, .memoryOffer].contains(kind) || kind == .text && role == .system }

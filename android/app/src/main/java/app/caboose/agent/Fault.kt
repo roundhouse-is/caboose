@@ -4,6 +4,7 @@ import app.caboose.documents.DocCard
 import app.caboose.net.told
 import app.caboose.data.Message
 import app.caboose.net.Json
+import app.caboose.net.NoSeveral
 import app.caboose.net.PhotoRefused
 import app.caboose.net.SameSign
 import app.caboose.net.ServiceFault
@@ -15,6 +16,7 @@ object Fault {
     const val CUT = "cut"
     private const val PHOTO = "photo:"
     private const val SERVICE = "service:"
+    private const val PICTURES = "pictures:"
     private const val CUT_OF = "$CUT:"
     private const val NONE_OF = "none:"
     private const val PART_OF = "part:"
@@ -35,17 +37,19 @@ object Fault {
     fun isPartial(m: Message) = m.kind == "error" && (m.mediaPath == CUT || m.mediaPath?.let { it.startsWith(CUT_OF) || it.startsWith(PART_OF) } == true)
 
     fun row(chat: String, e: Throwable, partial: Boolean) = row(chat, e.told(if (e is java.io.IOException) "The connection was lost. Try again." else "Something went wrong. Try again."), partial && e !is SameSign).let {
-        when (e) { is PhotoRefused -> it.copy(mediaPath = PHOTO + e.model); is ServiceFault -> it.copy(mediaPath = code(e)); else -> it }
+        when (e) { is PhotoRefused -> it.copy(mediaPath = PHOTO + e.model); is ServiceFault -> it.copy(mediaPath = code(e)); is NoSeveral -> it.copy(mediaPath = PICTURES + e.without); else -> it }
     }
     /** The model that took no photo, when that is what the row [m] says. */
     fun blind(m: Message): String? = m.mediaPath?.takeIf { m.kind == "error" && it.startsWith(PHOTO) }?.removePrefix(PHOTO)
+    /** What a second try can leave out, when the row [m] says that the server did not take several pictures. */
+    fun several(m: Message): String? = m.mediaPath?.takeIf { m.kind == "error" && it.startsWith(PICTURES) }?.removePrefix(PICTURES)
     /** Why a known service said no, with the id of its server, when that is what the row [m] says. */
     fun service(m: Message): Pair<ServiceFault.Why, String>? = (second(m)?.substringBefore('\n') ?: m.mediaPath)?.takeIf { m.kind == "error" && it.startsWith(SERVICE) }?.removePrefix(SERVICE)?.split(':', limit = 2)
         ?.let { (why, server) -> ServiceFault.Why.entries.firstOrNull { it.name == why }?.to(server) }
     fun row(chat: String, why: String, partial: Boolean) =
         Message(conversationId = chat, role = "assistant", content = why, createdAt = System.currentTimeMillis(), kind = "error", mediaPath = if (partial) CUT else null)
 
-    fun title(m: Message) = service(m)?.first?.title ?: if (isCut(m)) "Cut off" else "Did not run"
+    fun title(m: Message) = service(m)?.first?.title ?: if (several(m) != null) "The picture was not changed" else if (isCut(m)) "Cut off" else "Did not run"
 
     /** Why an answer that has words is not whole, from the gateway's finish reason, or null when it is. */
     fun cut(finish: String?): String? = when (finish) {

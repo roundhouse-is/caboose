@@ -45,7 +45,14 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     suspend fun plan(a: ImageAsk, chatModel: String, step: (String) -> Unit = {}): Redraw {
         val plain = Redraw(a.words, current, a.n)
         if (a.frame) return plain.copy(made = Made(how = Made.DESCRIBED, words = a.said)).also { note(ImageChange.NO_PHOTO_EDITS) }
+        if (a.gone) throw RhException(ImageChange.GONE)
         val src = a.source ?: return plain
+        if (a.with.isNotEmpty()) {
+            // Where nothing can be changed, the first photo is described, as when it came alone.
+            val by = editor(src.model.takeIf { !src.photo }) ?: return plan(a.copy(source = (listOf(src) + a.with).first { it.photo }, with = emptyList()), chatModel, step)
+            val r = plan(a.copy(sure = true, with = emptyList()), chatModel, step)
+            return with(r.copy(model = by.id), a.with)
+        }
         if (src.photo) {
             val by = editor(null)
             if (by == null) {
@@ -63,15 +70,34 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
         return Redraw(seen(src, a.words, chatModel) ?: rewrite(src.prompt, a.words), drawer(src.model), a.n, made)
     }
 
+    /** [r] with as many of the [others] used for it as its model takes. */
+    fun with(r: Redraw, others: List<Source>): Redraw {
+        val used = find(r.model)?.let { others.take(edits.most(it) - 1) }.orEmpty()
+        return r.copy(made = r.made.copy(with = used.map { it.used }), with = used)
+    }
+    /** How many pictures the model takes that would change one drawn by [drew], the changed one included. 0 when this server cannot change any. */
+    suspend fun most(drew: String?): Int = editor(drew)?.let(edits::most) ?: 0
+
     /** What the chat model means by [prompt]: the newest photo, the newest image or a new picture. It sees too little of the chat to be asked, so the decision model is. Null when that cannot tell whether a photo that came with the words is to be changed: then nothing is drawn. */
     suspend fun meant(messages: List<Message>, prompt: String): ImageAsk? {
         val said = messages.lastOrNull { it.role == "user" }
         val (photo, answer) = ImageChange.photo(messages) ?: (null to null)
         if (said != null && photo != null) {
+            val made = ImageChange.latest(messages)
+            // A server that cannot change a picture has no use for a second one.
+            val most = if (made == null) 0 else most(made.model)
+            if (made != null && most > 0) {
+                val v = which(made.prompt, said.content, prompt)
+                if (v == Word.Yes) return if (most < 2) ImageAsk(prompt, tell = ImageChange.ONE_ONLY)
+                    // The words of an answer to a question back say too little.
+                    else ImageAsk(if (answer == null) said.content.ifBlank { prompt } else prompt, source = made, sure = true, with = ImageChange.photos(messages, photo))
+                // Also when nobody could be asked: the wrong one of two would be changed.
+                if (v != Word.No && answer == null) return ImageAsk(prompt, tell = ImageChange.ASK_WHICH)
+            }
             // One that came with these words is meant, also when nobody could be asked. When it is not clear, the user is. One from before has to be asked for.
             val v = same(ImageChange.photo(answer), said.content, prompt)
             if (v == Word.Unsure && answer == null) return null
-            if (v == Word.Yes || (answer == null && v != Word.No)) return ImageAsk(said.content.ifBlank { prompt }, source = photo, sure = true)
+            if (v == Word.Yes || (answer == null && v != Word.No)) return ImageAsk(said.content.ifBlank { prompt }, source = photo, sure = true, with = ImageChange.photos(messages, photo) - photo)
         }
         // A frame of Live is never kept, so nothing is left to edit. The chat model saw it and [prompt] is its description.
         if (said != null && said.content.endsWith(Look.MARKER) && same(ImageChange.photo(), said.content.removeSuffix(Look.MARKER).trim(), prompt) == Word.Yes && editor(null) == null) return ImageAsk(prompt, frame = true)
@@ -84,7 +110,10 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     /** The same request after the server turned an edit down: by the next model that can, else without an edit. */
     suspend fun without(r: Redraw, chatModel: String): Redraw {
         val src = r.source ?: return r
-        next(r)?.let { return r.copy(model = it.id) }
+        val by = next(r)
+        // A picture is never left out without a word.
+        if (r.with.isNotEmpty() && (by == null || edits.most(by) <= r.with.size)) throw refused(r)
+        by?.let { return r.copy(model = it.id) }
         if (src.photo) note(ImageChange.NO_PHOTO_EDITS)
         return if (src.photo) described(src, r.made.words, r.n, chatModel) else Redraw(r.prompt, drawer(src.model), r.n, r.made.copy(how = Made.REDRAWN))
     }
@@ -98,10 +127,10 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     suspend fun bytes(r: Redraw, seed: Long?): ByteArray {
         if (r.made.how == Made.EDITED && r.source == null) throw NoEdits(NoEdits.GONE)
         val src = r.source ?: return fromWords(r, seed)
-        val file = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes() } ?: throw NoEdits(NoEdits.GONE)
-        return try { edits.edit(find(r.model) ?: RhModel(r.model, "image_generation", r.model, false), file, r.made.words, seed) } catch (e: RhException) {
+        val files = withContext(Dispatchers.IO) { (listOf(src) + r.with).map { s -> File(s.path).takeIf { it.exists() }?.readBytes() } }.map { it ?: throw if (r.with.isEmpty()) NoEdits(NoEdits.GONE) else RhException(ImageChange.GONE) }
+        return try { edits.edit(find(r.model) ?: RhModel(r.model, "image_generation", r.model, false), files, r.made.words, seed, others(r)) } catch (e: RhException) {
             // The key, the credit and a limit are the same for every model there.
-            if (e.code in setOf(0, 401, 402, 429) || next(r) == null) throw e
+            if (e.code in setOf(0, 401, 402, 429) || (next(r)?.let(edits::most) ?: 0) <= r.with.size) throw e
             throw NoEdits(NoEdits.OTHER)
         }
     }
@@ -127,6 +156,19 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     /** Nothing was made when a model turns out to need a picture, so another one draws it, once. */
     private suspend fun able(r: Redraw): Drawn = try { drawn(r) } catch (e: NeedsPicture) { drawn(instead(r) ?: throw e) }
     private suspend fun drawn(r: Redraw): Drawn { val seed = seeds(r).first(); return Drawn(bytes(r, seed), r.prompt, r.model, r.made.copy(seed = seed)) }
+
+    fun refused(r: Redraw) = NoSeveral(r.with.size + 1, others(r))
+    private fun others(r: Redraw) = when { r.with.all { it.photo } -> if (r.with.size == 1) "the photo" else "the photos"; r.with.size == 1 -> "the earlier image"; else -> "the others" }
+
+    /** Whether the picture [earlier] of the chat is the one to change, with the photo that came with [said] used for it. Null when nobody answered. */
+    private suspend fun which(earlier: String, said: String, drawing: String): Word? {
+        val state = buildJsonObject { put("earlier", earlier.take(1_500)); put("message", said.take(1_500)); put("drawing", drawing.take(1_500)) }
+        return when (val r = Decide.of(s).scores(buildJsonObject { put(Decide.ONE, Decide.choice(ImageChange.WHICH, ImageChange.WHICH_OPTIONS)) }, state, 5_000, "interactive")) {
+            is Scored.Of -> ImageChange.which(r.odds()?.get("earlier"))
+            Scored.Missing, Scored.Unread -> Decide(s.of(ModelJob.Chat), null).word(small(), ImageChange.WHICH_WORD, state.toString(), 8_000, SESSION, "interactive")
+            Scored.Silent -> null
+        }
+    }
 
     /** Whether [said] is about the [picture] that is there. [drawing] is what the chat model asks for. */
     private suspend fun same(picture: String, said: String, drawing: String) = judge(ImageChange.QUESTION, "picture" to picture, "message" to said, "drawing" to drawing)

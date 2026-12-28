@@ -379,7 +379,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     } catch (e: CancellationException) { throw e } catch (e: IOException) { currentCoroutineContext().ensureActive(); null }
 
     /** Which image models cannot draw from words, or null when this server does not say. The answer is free and nothing waits long for it. */
-    suspend fun needPicture(): Map<String, Boolean>? = sv.service?.pictures?.ifBlank { null }?.let { path -> withTimeoutOrNull(5_000) { page(path) } }?.let(::needPicture)
+    suspend fun needPicture(): Map<String, TakesPictures>? = sv.service?.pictures?.ifBlank { null }?.let { path -> withTimeoutOrNull(5_000) { page(path) } }?.let(::needPicture)
 
     /** The program behind a server that lists no models yet. */
     suspend fun program(): HomeProgram? = HomeReader.empty { page(it) }
@@ -818,20 +818,21 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     private fun editForm(model: String) = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("model", model)
 
-    /** Changes [image] as [words] say. The size is left out, so the server keeps the shape of the picture. */
-    suspend fun edit(model: String, image: ByteArray, words: String, seed: Long? = null): ByteArray {
-        val (name, mime) = if (image.size > 1 && image[0] == 0xFF.toByte() && image[1] == 0xD8.toByte()) "image.jpg" to "image/jpeg" else "image.png" to "image/png"
+    private fun kind(image: ByteArray) = if (image.size > 1 && image[0] == 0xFF.toByte() && image[1] == 0xD8.toByte()) "image.jpg" to "image/jpeg" else "image.png" to "image/png"
+
+    /** Changes the first of [images] as [words] say, with the others used for it. The size is left out, so the server keeps the shape of the picture. */
+    suspend fun edit(model: String, images: List<ByteArray>, words: String, seed: Long? = null): ByteArray {
         val c = Http.client.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
         if (sv.service == Service.OpenRouter) {
             val body = buildJsonObject {
                 put("model", model); put("prompt", words); if (seed != null) put("seed", seed)
-                putJsonArray("input_references") { addJsonObject { put("type", "image_url"); putJsonObject("image_url") { put("url", "data:$mime;base64," + java.util.Base64.getEncoder().encodeToString(image)) } } }
+                putJsonArray("input_references") { images.forEach { addJsonObject { put("type", "image_url"); putJsonObject("image_url") { put("url", "data:${kind(it).second};base64," + java.util.Base64.getEncoder().encodeToString(it)) } } } }
             }
             return send(c, req(sv.edits).post(body.toString().toRequestBody("application/json".toMediaType()))) { picture(it) }
         }
         val form = editForm(model).addFormDataPart("prompt", words).addFormDataPart("n", "1").addFormDataPart("response_format", "b64_json")
             .apply { if (seed != null) addFormDataPart("seed", "$seed") }
-            .addFormDataPart("image", name, image.toRequestBody(mime.toMediaType())).build()
+            .apply { images.forEach { val (name, mime) = kind(it); addFormDataPart(if (images.size > 1) "image[]" else "image", name, it.toRequestBody(mime.toMediaType())) } }.build()
         return send(c, req(sv.edits).post(form)) { picture(it) }
     }
 

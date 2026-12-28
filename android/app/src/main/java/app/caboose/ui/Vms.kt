@@ -686,8 +686,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val docs = docsOf(attach)
         val t = withDocs(Quote.join(about, typed), docs, if (docs.isEmpty()) 0 else window())
         val photos = attach.any { it is Attachment.Image }
-        val pick = if (mode == "Image" && !photos) changing(messages.value) else null
-        val tag = ref ?: when (mode) { "Search" -> Modes.ref(Modes.SEARCH); "Phone" -> Modes.ref(Modes.PHONE); "Image" -> ImageChange.ref(count, pick, tapped.value != null); else -> null }
+        // The picture of the chat goes along with the photos. The labels over the text box said which one is changed.
+        val pick = if (mode == "Image") changing(messages.value) else null
+        val turned = attach.filterIsInstance<Attachment.Image>().indexOfFirst { it.turned }.takeIf { it >= 0 }
+        val tag = ref ?: when (mode) { "Search" -> Modes.ref(Modes.SEARCH); "Phone" -> Modes.ref(Modes.PHONE); "Image" -> ImageChange.ref(count, pick, photos || tapped.value != null, turned); else -> null }
         val name = typed.ifBlank { docs.firstOrNull()?.name ?: "Photo" }
         val s = here()
         if (mode == "Image") { if (needsGateway(ModelJob.Images)) return false; tapped.value = null }
@@ -1052,16 +1054,17 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val start = maker(s).seeds(r).map { Tile(seed = it) }
         val row = Message(conversationId = id, role = "assistant", content = r.prompt, createdAt = System.currentTimeMillis(), kind = "image", model = r.model, tiles = Tiles.encode(start), made = ImageChange.encode(r.made))
             .let { it.copy(id = s.dao.insert(it)) }
-        val end = fill(s, row, start, start.indices.toList(), r.source)
+        val end = fill(s, row, start, start.indices.toList(), r.source, r.with)
         val why = Tiles.failure(end) ?: return
         s.dao.deleteMessage(row.id)
         maker(s).instead(r)?.let { draw(s, id, it); return }
         // Every edit was turned down, so another model changes it, or the server has none after all.
-        if (r.source != null && why in NoEdits.all) draw(s, id, maker(s).without(r, prefs.value.chatModel)) else throw RhException(why)
+        if (r.source != null && why in NoEdits.all) draw(s, id, maker(s).without(r, prefs.value.chatModel))
+        else throw if (why.startsWith(NoSeveral.START)) maker(s).refused(r) else RhException(why)
     }
 
     /** Makes the takes at [which], each as its own request, and stores every one as it ends. */
-    private suspend fun fill(s: Here, m: Message, from: List<Tile>, which: List<Int>, source: Source?): List<Tile> {
+    private suspend fun fill(s: Here, m: Message, from: List<Tile>, which: List<Int>, source: Source?, with: List<Source> = emptyList()): List<Tile> {
         val lock = Mutex()
         var tiles = from.mapIndexed { i, t -> if (i in which) Tile(seed = t.seed) else t }
         suspend fun save(f: (List<Tile>) -> List<Tile>) = lock.withLock { tiles = f(tiles); s.dao.setTiles(m.id, Tiles.encode(tiles)) }
@@ -1070,7 +1073,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val old = m.model?.substringAfterLast(", ")
         val model = old?.takeIf { o -> listed.isEmpty() || listed.any { it.id == o && (source != null || it.needsPicture != true) } } ?: now.model
         if (old != null && model != old) s.dao.update(m.copy(model = "${m.model}, $model"))
-        val r = Redraw(m.content, model, from.size, ImageChange.decode(m.made) ?: Made(), source)
+        val r = Redraw(m.content, model, from.size, ImageChange.decode(m.made) ?: Made(), source, with)
         drawing.update { it + m.id }
         try {
             save { it }
@@ -1103,7 +1106,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 val all = s.dao.messagesOnce(m.conversationId)
                 val now = all.firstOrNull { it.id == m.id } ?: return@start
                 drawsThere(s, m.conversationId)
-                fill(s, now, Tiles.settle(Tiles.decode(now.tiles)), listOf(i), editSource(all, ImageChange.decode(now.made)))
+                val made = ImageChange.decode(now.made)
+                fill(s, now, Tiles.settle(Tiles.decode(now.tiles)), listOf(i), editSource(all, made), used(all, made))
             } catch (e: RhException) { notice.tryEmit(e.told("Could not draw that."))
             } finally { s.live.value = null }
         }
@@ -1116,13 +1120,18 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val now = Jobs.use(prefs.value, ModelJob.Images) ?: return
         val r = Tiles.again(m.copy(model = m.model?.substringAfterLast(", ")), Catalog.lists.value[now.server.id]?.models.orEmpty(), now.model) ?: return
         redraw(m.conversationId, null) { s, id ->
-            val from = editSource(s.dao.messagesOnce(id), r.made)
+            val all = s.dao.messagesOnce(id); val from = editSource(all, r.made); val with = used(all, r.made)
+            if (with.isNotEmpty() && from != null) { val m = maker(s); return@redraw draw(s, id, m.with(r.copy(source = from, model = m.editor(r.model)?.id ?: r.model), with)) }
             draw(s, id, if (r.made.how == Made.EDITED && from == null) r.copy(made = r.made.copy(how = Made.REDRAWN), model = maker(s).drawer(r.model)) else r.copy(source = from, model = from?.let { maker(s).editor(r.model)?.id } ?: r.model))
         }
     }
 
     /** The picture an edited image is edited from, null for one drawn from words. */
     private fun editSource(all: List<Message>, made: Made?): Source? = if (made?.how == Made.EDITED) ImageChange.source(all, made) else null
+
+    /** The pictures that were only used for that edit. Fails when one of all of them is no longer in the chat: without it another picture would come. */
+    private fun used(all: List<Message>, made: Made?): List<Source> =
+        if (made?.how != Made.EDITED || made.with.isEmpty()) emptyList() else ImageChange.used(all, made)?.takeIf { ImageChange.source(all, made) != null } ?: throw RhException(ImageChange.GONE_FROM)
 
     /** For a change that may not have been one: draws the words of [m] on their own. */
     fun newPicture(m: Message) {
@@ -1142,7 +1151,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             catch (e: Exception) {
                 val why = e.told("Could not draw that.")
                 if (card == null) notice.tryEmit("Could not draw it again. " + why.take(120))
-                else { s.dao.deleteMessage(card.id); s.dao.insert(card.copy(id = 0, content = why, createdAt = System.currentTimeMillis())) }
+                else { s.dao.deleteMessage(card.id); s.dao.insert(card.copy(id = 0, content = why, createdAt = System.currentTimeMillis(), mediaPath = Fault.row(id, e, false).mediaPath)) }
             } finally { withContext(NonCancellable) { s.live.value = null; touch(s.dao, id) } }
         }
     }
@@ -1162,11 +1171,14 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** The picture the chip above the text box shows. Sending it uses the same one. */
     fun changing(all: List<Message>): Source? = ImageChange.chip(all, tapped.value, away.value)
-    fun change(path: String) { tapped.value = path; mode.value = "Image"; ComposerFocus.wanted.value = true }
+    fun change(path: String) { tapped.value = path; turn(null); mode.value = "Image"; ComposerFocus.wanted.value = true }
     fun dropChange() { tapped.value = null; away.value = ImageChange.latest(messages.value)?.path }
 
-    /** Whether the server can change a photo. Asked without sending one. */
-    suspend fun editsPhotos(): Boolean = withContext(Dispatchers.Default) { try { ImageMaker(prefs.value).editor(null) != null } catch (_: RhException) { false } }
+    /** Makes the photo at [at] among those attached the one that is changed, or the picture of the chat again with null. */
+    fun turn(at: Int?) { var i = 0; attached.value = attached.value.map { if (it is Attachment.Image) it.copy(turned = i++ == at) else it } }
+
+    /** How many pictures the model takes that would change [from], or a photo with null, that one included. 0 when the server cannot change any. Asked without sending one. */
+    suspend fun picturesTaken(from: Source?): Int = withContext(Dispatchers.Default) { try { ImageMaker(prefs.value).most(from?.model) } catch (_: RhException) { 0 } }
 
     // ----- another answer -----
 
@@ -1244,7 +1256,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     }
 
     /** Re-runs the chat from the user message at or before [m], dropping everything after it. */
-    fun regenerateFrom(m: Message) {
+    /** [alone]: of several pictures for a change only the one that is changed goes along. */
+    fun regenerateFrom(m: Message, alone: Boolean = false) {
         val id = convId.value ?: return
         if (busy) return
         Fault.asked(m)?.let { return retry(m, it) }
@@ -1259,7 +1272,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             // It drops the old answer first, so it must not start without a server to give the new one.
             if (needsGateway(if (drawn != null) ModelJob.Images else ModelJob.Chat)) return@launch
             // A drawing that failed is asked for again in place of its card. Pictures above it stay.
-            ImageChange.asked(msgs, u)?.let { a -> redraw(id, m.takeIf { it.kind == "error" }) { s, c -> picture(s, c, a) }; return@launch }
+            ImageChange.asked(msgs, u)?.let { if (alone) it.copy(with = emptyList()) else it }?.let { a -> redraw(id, m.takeIf { it.kind == "error" }) { s, c -> picture(s, c, a) }; return@launch }
             var first = u
             while (first > 0 && msgs[first - 1].let { it.role == "user" && it.kind == "image" && it.content.isEmpty() }) first--
             val atts = msgs.subList(first, u + 1).mapNotNull { x -> x.mediaPath?.takeIf { x.kind == "image" && it != ChatFiles.DELETED }?.let { Attachment.Image(Uri.fromFile(File(it)), "image") } }
@@ -1279,7 +1292,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
-    fun regenerate() { messages.value.lastOrNull { it.role == "assistant" }?.let { regenerateFrom(it) } }
+    fun regenerate(alone: Boolean = false) { messages.value.lastOrNull { it.role == "assistant" }?.let { regenerateFrom(it, alone) } }
 
     /** Takes back an `app_change` from its receipt and updates the receipt in place. */
     fun undoChange(m: Message?, step: ToolStep) {

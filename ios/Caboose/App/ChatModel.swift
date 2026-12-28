@@ -25,6 +25,10 @@ import SwiftData
     var secret = 0
     /// What goes with the next message, see `attach`.
     var photos: [Data] = []
+    /// Of several pictures for a change only the one that is changed goes with the next drawing.
+    private var single = false
+    /// The photo that was picked as the one to change, for Make a picture, by its place in `photos`.
+    var turned: Int?
     private(set) var files = FileDrafts()
     /// How many pictures the next message with Make a picture asks for.
     var many = 1
@@ -239,8 +243,18 @@ import SwiftData
         part = Quote.clip(words)
         if alone(mode) { mode = .text }
     }
+    /// How many pictures the model takes that Make a picture would change with, the changed one included: 0 for none, nil while nobody knows.
+    var taken: Int?
+    func countTaken() async { taken = await ImageMaker(app: app, store: store).most(photos.indices.contains(turned ?? -1) ? nil : changing?.model) }
+    /// How many photos one message takes. With Make a picture no more than the model takes at once, the picture of the chat included.
+    var room: Int { mode == .image && (taken ?? 0) > 1 ? min(Pictures.most, taken! - (changing == nil ? 0 : 1)) : Pictures.most }
+    func drop(photo at: Int) {
+        photos.remove(at: at)
+        if let t = turned { turned = t == at ? nil : t > at ? t - 1 : t }
+    }
     func attach(photos new: [Data]) {
         let all = photos + new
+        if room < Pictures.most, all.count > room { photos = Array(all.prefix(room)); hint = "This model takes \(taken!) pictures at once. The others were left out."; return }
         photos = Array(all.prefix(Pictures.most))
         if all.count > Pictures.most { hint = "One message takes \(Pictures.most) photos. The others were left out." }
     }
@@ -286,7 +300,7 @@ import SwiftData
     }
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
-    func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; files = c.files; shared = c.shared; sharedLink = c.sharedLink; mode = c.mode }
+    func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; turned = c.turned; files = c.files; shared = c.shared; sharedLink = c.sharedLink; mode = c.mode }
     /// The PDF of a file that has pages read from a picture, which is kept to read again. Nil for any other file.
     static func original(_ d: FileDrafts.Draft) -> Data? { d.text.by != nil || !d.text.bare.isEmpty ? d.pdf : nil }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] {
@@ -419,7 +433,8 @@ import SwiftData
         regenerate(spoken: true)
     }
     /// Drops everything after the newest question and answers it again.
-    func regenerate(spoken: Bool = false) {
+    /// `alone`: of several pictures for a change only the one that is changed goes along.
+    func regenerate(spoken: Bool = false, alone: Bool = false) {
         // One that was added is asked for again in its place. The answer above it stays.
         if let e = entries.last, let another = e.another { return ask(another: another, on: e.place) }
         guard !busy, let at = entries.lastIndex(where: { $0.role == .user }) else { return }
@@ -438,7 +453,14 @@ import SwiftData
         let question = old.first?.kind == .research ? entries[at].text : nil
         let drew = entries[at].draws || old.contains { $0.kind == .picture } && !old.contains { $0.role == .assistant && $0.kind == .text }
         // As many as the chat model drew, when nothing but pictures came.
-        if drew, !entries[at].draws { entries[at].many = old.count { $0.kind == .picture } }
+        if drew, !entries[at].draws {
+            entries[at].many = old.count { $0.kind == .picture }
+            // The chat model had found out that the photo was meant for the picture of the chat.
+            let made = old.first { $0.kind == .picture }?.made
+            entries[at].changes = made?.with?.isEmpty == false && made?.photo == false ? made?.from : nil
+        }
+        // A picture that was changed alone is drawn again in the same way.
+        single = alone || old.last { $0.kind == .picture }?.made.map { $0.how == .edited && $0.with?.isEmpty != false } == true
         entries.removeAll(where: old.contains)
         // The new answer does not start from what the old one had found.
         entries[at].tail = ""; entries[at].kept = nil
@@ -599,8 +621,11 @@ import SwiftData
         photos.dropLast().forEach { add(Entry(order: 0, role: .user, kind: .photo, text: "", file: $0)) }
         let e = Entry(order: 0, role: .user, text: text, file: photos.last)
         e.part = part; e.search = search; e.draws = draws; e.plans = plans?.iso; e.many = draws && many > 1 ? many : nil
-        if draws, photos.isEmpty { e.changes = changing?.entry; e.sure = e.changes != nil && tapped != nil }
+        // The picture of the chat goes along with the photos. The names over the text box said which one is changed.
+        if draws { e.changes = changing?.entry; e.sure = e.changes != nil && (tapped != nil || !photos.isEmpty) }
+        if draws, let t = turned, photos.indices.contains(t) { e.turned = t }
         if draws { tapped = nil }
+        turned = nil
         files.forEach { $0.entry = e }
         add(e)
     }
@@ -1790,7 +1815,7 @@ import SwiftData
         if let tapped, let s = entries.first(where: { $0.id == tapped }).flatMap(PictureSource.init) { return s }
         return ImageMaker.latest(entries).flatMap { $0.entry == away ? nil : $0 }
     }
-    func change(_ e: Entry) { tapped = e.id; mode = .image }
+    func change(_ e: Entry) { tapped = e.id; turned = nil; mode = .image }
     func dropChange() { tapped = nil; away = ImageMaker.latest(entries)?.entry }
     /// For a change that may not have been one: draws its words on their own.
     func newPicture(_ e: Entry) {
@@ -1800,8 +1825,6 @@ import SwiftData
     }
     /// The entry that a picture was made from, while it still has its picture.
     func origin(_ e: Entry) -> Entry? { e.made?.from.flatMap { id in entries.first { $0.id == id && $0.file != nil } } }
-    /// Whether the server changes a photo. Asked without sending one.
-    func editsPhotos() async -> Bool { await ImageMaker(app: app, store: store).editor() != nil }
 
     /// The pictures of one request, which stand together: those in a row that were drawn from the same words. Just `e` for anything else.
     func takes(_ e: Entry) -> [Entry] {
@@ -1850,6 +1873,7 @@ import SwiftData
     private func draw(for prompt: String, _ count: Int) async throws -> String {
         let n = min(Pictures.most, max(1, count)), ask = await ImageMaker(app: app, store: store).meant(prompt, entries)
         guard let ask else { return ImageChange.ask }
+        if !ask.tell.isEmpty { return ask.tell }
         let all = try await draw(n) { _ in ask }
         return ImageChange.told(all.first?.made ?? Made(), all.count, of: n)
     }
@@ -1857,13 +1881,19 @@ import SwiftData
     func hadPhoto() -> Bool { entries.lastIndex { $0.role == .user }.map { !photos(at: $0).isEmpty } ?? false }
 
     private func drawOnly() async {
+        let single = single
+        self.single = false
         do {
             guard let q = entries.last(where: { $0.role == .user }) else { return }
-            let photo = ImageMaker.photo(of: q, in: entries), picked = q.changes.flatMap { id in entries.first { $0.id == id } }.flatMap(PictureSource.init)
-            let all = try await draw(min(Pictures.most, q.many ?? 1)) { _ in PictureAsk(q.text, source: photo ?? picked, sure: photo != nil || q.sure) }
+            var ask = ImageMaker.asked(q, in: entries)
+            if single { ask.with = [] }
+            let all = try await draw(min(Pictures.most, q.many ?? 1)) { [ask] _ in ask }
             all.first?.cost = meter.total
             try? store.context.save()
-        } catch is CancellationError { if let cut { fault(cut.why, cut: false) } } catch { fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service, at: app.settings.of(.images)) }
+        } catch is CancellationError { if let cut { fault(cut.why, cut: false) } } catch {
+            fault(app.told(error, Self.unknown), cut: false, (error as? ServerError)?.service, at: app.settings.of(.images))
+            if let e = error as? NoSeveral { entries.last?.without = e.without }
+        }
     }
 
     // MARK: Approvals

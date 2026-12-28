@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ComposerNotesTest {
-    @Test fun aPickSaysWhatItDoes() { listOf("Search", "Phone", "Image", "Research", "Audio").forEach { assertNotNull(pickedLine(it)) }; assertNull(pickedLine("Text")) }
+    @Test fun aPickSaysWhatItDoes() { listOf("Search", "Phone", "Image", "Research", "Audio").forEach { assertNotNull(pickedLine(it)) }; assertNull(pickedLine("Text")); assertEquals("Changes a picture", pickedLine("Image", changes = true)) }
     @Test fun aModeThatDropsAttachmentsSaysSoBeforeSending() {
         assertEquals("Research does not use attachments. Remove them, or take back the pick.", attachNote("Research", 1))
         assertNotNull(attachNote("Audio", 2))

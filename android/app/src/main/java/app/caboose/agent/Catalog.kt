@@ -9,6 +9,7 @@ import app.caboose.net.Checked
 import app.caboose.net.HomeProgram
 import app.caboose.net.Rh
 import app.caboose.net.RhModel
+import app.caboose.net.TakesPictures
 import app.caboose.net.running
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -72,7 +73,7 @@ data class SavedList(
         if (was == null || was.url != url) return this
         val same = was.source.isNotEmpty() && was.source == source
         val kept = if (same) was.probed else emptyList()
-        val base = needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false)
+        val base = needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to TakesPictures(it, m.pictures) } }.toMap(), over = false)
             .copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room, closed = was.closed, checks = was.checks.filter { (id, c) -> c.isCurrent && models.any { it.id == id } })
         return if (kept.isEmpty()) base else base.marking(kept.associateWith { id -> was.models.firstOrNull { it.id == id }?.voices.orEmpty() })
     }
@@ -90,8 +91,8 @@ data class SavedList(
     fun draws(id: String) = models.none { it.id == id && it.needsPicture == true }
 
     /** This list with what [facts] say of its image models. What it knows already stays unless [over]. */
-    fun needing(facts: Map<String, Boolean>?, over: Boolean = true) = if (facts.isNullOrEmpty()) this else copy(models = models.map { m ->
-        if (m.modality != ModelJob.Images.kind || !over && m.needsPicture != null) m else m.copy(needsPicture = facts[m.id] ?: m.needsPicture) })
+    fun needing(facts: Map<String, TakesPictures>?, over: Boolean = true) = if (facts.isNullOrEmpty()) this else copy(models = models.map { m ->
+        if (m.modality != ModelJob.Images.kind || !over && m.needsPicture != null) m else facts[m.id]?.let { m.copy(needsPicture = it.needs, pictures = it.most) } ?: m })
 
     /** Whether [id] is listed as a model of [job]'s kind, also when nobody is offered it, see [forJob]. */
     fun has(job: ModelJob, id: String) = state == ListState.Full && models.any { it.id == id && (it.modality == job.kind || job == ModelJob.Tts && it.speaks) }

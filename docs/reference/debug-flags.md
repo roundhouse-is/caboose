@@ -261,6 +261,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | Variable | Effect |
 |---|---|
 | `CABOOSE_PICTURE_LOOK_DIR` | With a Mac folder of pictures, looks at each through the same look function as the app and prints one `LOOK` line per picture (`file`, `kind`, `sentence`) and a total per kind, with `could not look` as its own total. Use the 60 invented pictures from `design/picture-look/gen.py`. |
+| `CABOOSE_SEED_CHANGE`, `CABOOSE_SEED_CHANGE_DIR`, `CABOOSE_SEED_THEME` | Seeds a chat with a picture of two people on a bench. `roles` attaches a photo for Make a picture, `many` three, `one` does it with a model for one picture, `result` shows the changed picture and `refused` the card of a model that took only one. The pictures are plain shapes, or `made.png`, `photo.png` and `result.png` of the folder. |
 | `CABOOSE_SEED_PICTURES`, `CABOOSE_SEED_THEME` | With `pictures`, seeds an invented folder Repair with a picture of a thing, a picture that came as a paper and an unsure picture; `thing` or `paper` opens that paper page; with `add` or `add_nosee`, opens the Add a photo or file sheet with or without a seeing model. `CABOOSE_SEED_THEME=light` or `dark` sets the look. |
 
 ### Shopping

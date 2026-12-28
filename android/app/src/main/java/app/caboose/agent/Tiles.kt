@@ -13,8 +13,8 @@ data class Tile(val state: String = MAKING, val path: String = "", val why: Stri
     companion object { const val MAKING = "making"; const val READY = "ready"; const val FAILED = "failed"; const val DELETED = "deleted" }
 }
 
-/** What to draw. With a [source] it is an edit of that picture, and [made] holds the instruction. */
-data class Redraw(val prompt: String, val model: String, val n: Int, val made: Made = Made(), val source: Source? = null)
+/** What to draw. With a [source] it is an edit of that picture, [with] others that are only used for it, and [made] holds the instruction. */
+data class Redraw(val prompt: String, val model: String, val n: Int, val made: Made = Made(), val source: Source? = null, val with: List<Source> = emptyList())
 
 /**
  * Several takes of one prompt, kept in `Message.tiles` of one image message. Each take is its own request for one

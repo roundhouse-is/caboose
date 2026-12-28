@@ -103,14 +103,14 @@ struct BackupMake {
                     m.content = Quote.join(e.part, e.text) + e.files.map { BackupWords.sent(add($0)) }.joined()
                     let shots = e.files.flatMap(\.shots)
                     if !shots.isEmpty { m.shots = shots }
-                    if !apart, e.file != nil || e.gone { m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted } else { m.mediaPath = picked ?? (e.draws ? BackupWords.draws(e.changes.flatMap { sent[$0] }, sure: e.sure) : e.search ? "mode:search" : e.found ? "mode:web" : nil); picked = nil }
+                    if !apart, e.file != nil || e.gone { m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted } else { m.mediaPath = picked ?? (e.draws ? BackupWords.draws(e.changes.flatMap { sent[$0] }, sure: e.sure, turned: e.turned) : e.search ? "mode:search" : e.found ? "mode:web" : nil); picked = nil }
                 // The receipt of what a person did on a card, which Android keeps as an answer without words.
                 case .text where e.role == .system: m.role = Turn.Role.assistant.rawValue; m.toolJson = BackupWords.json(e.steps)
                 case .text:
                     m.mediaPath = BackupWords.tag(asked: e.asked, another: e.another, place: e.place); m.toolJson = BackupWords.json(e.steps)
                 case .photo, .picture:
                     m.kind = "image"; m.mediaPath = e.file.map(BackupWords.path) ?? BackupWords.deleted
-                    m.made = e.made.map { BackupWords.origin($0, $0.from.flatMap { sent[$0] }) }
+                    m.made = e.made.map { made in BackupWords.origin(made, made.from.flatMap { sent[$0] }, with: (made.with ?? []).compactMap { w in sent[w.from].map { .init(from: $0, take: nil, photo: w.photo) } }) }
                 case .fault:
                     m.role = Turn.Role.assistant.rawValue; m.kind = "error"; m.mediaPath = BackupWords.ref(cut: e.cut, reason: e.reason, another: e.another, server: e.place ?? app.settings.of(.chat).id, place: e.place)
                 case .memory: m.kind = "memory"

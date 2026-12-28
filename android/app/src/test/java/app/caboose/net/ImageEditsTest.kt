@@ -39,7 +39,7 @@ class ImageEditsTest {
     private fun client() = ImageEdits(server()) { t }
     private fun server() = ModelServer("draw", srv.url("/").toString(), key = "k")
     private fun can(m: RhModel = unlisted) = runBlocking { client().can(m) }
-    private fun edit(m: RhModel = listed, seed: Long? = 7) = runBlocking { client().edit(m, png, "make the hat red", seed) }
+    private fun edit(m: RhModel = listed, seed: Long? = 7) = runBlocking { client().edit(m, listOf(png), "make the hat red", seed) }
 
     @Test fun aModelThatTakesPicturesIsBelievedWithoutACall() { assertTrue(can(listed)); assertEquals(0, calls.get()) }
     @Test fun theQuestionHoldsNoPicture() {

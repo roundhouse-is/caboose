@@ -40,7 +40,9 @@ nonisolated struct BackupDoc: Codable, Sendable {
     /// A notice of a letter as Android keeps it, under the number that the card names. `shownAt` is 0 before it came.
     struct Reminder: Codable { var id: Int, text: String, at: Int, shownAt: Int? }
     /// How a picture came to be: `Made`, with the number of the message that it was made from, and which of its pictures when it has several.
-    struct Origin: Codable { var seed: Int?, how: String?, from: Int?, take: Int?, words: String?, unsure: Bool?, photo: Bool? }
+    struct Origin: Codable { var seed: Int?, how: String?, from: Int?, take: Int?, words: String?, unsure: Bool?, photo: Bool?, with: [Used]?
+        struct Used: Codable { var from: Int, take: Int?, photo: Bool? }
+    }
     /// A skill as Android keeps it. Dates are milliseconds, `allowedTools` and `extra` are JSON.
     struct SkillRow: Codable { var id: String, name: String, head: Int, enabled: Bool, pinned: Bool, source: String, trust: String, reviewedHash: String?, createdAt: Int, updatedAt: Int }
     struct SkillText: Codable { var skillId: String, v: Int, description: String, body: String, allowedTools: String, extra: String, contentHash: String, origin: String, rationale: String, createdAt: Int }
@@ -123,22 +125,28 @@ nonisolated enum BackupWords {
     // MARK: Pictures
 
     /// The tag of a question that was asked with Make a picture: how many to draw, what it was to change and whether the person picked that.
-    static func draws(_ from: Int?, sure: Bool) -> String { "mode:image:1" + (from.map { ":\($0):-:\(sure ? 1 : 0)" } ?? "") }
-    static func draws(_ tag: String?) -> (from: Int?, take: Int?, sure: Bool)? {
+    /// `turned` is the place among the photos of the one that was picked instead.
+    static func draws(_ from: Int?, sure: Bool, turned: Int? = nil) -> String {
+        "mode:image:1" + (from == nil && turned ?? 0 == 0 ? "" : ":\(from ?? 0):-:\(sure ? 1 : 0)" + (turned.map { ":\($0)" } ?? ""))
+    }
+    static func draws(_ tag: String?) -> (from: Int?, take: Int?, sure: Bool, turned: Int?)? {
         guard let p = tag?.split(separator: ":").map(String.init), p.count >= 3, p[0] == "mode", p[1] == "image" else { return nil }
-        return p.count == 6 ? (Int(p[3]), Int(p[4]), p[5] == "1") : (nil, nil, false)
+        return p.count == 6 || p.count == 7 ? (Int(p[3]), Int(p[4]), p[5] == "1", p.count == 7 ? Int(p[6]) : nil) : (nil, nil, false, nil)
     }
     /// Android writes a picture of a service with its kind alone.
-    static func origin(_ m: Made, _ from: Int?) -> String {
+    static func origin(_ m: Made, _ from: Int?, with: [BackupDoc.Origin.Used] = []) -> String {
         if let service = m.service { return "service:" + service }
-        return text(BackupDoc.Origin(seed: m.seed, how: m.how.rawValue, from: from ?? 0, words: m.words, unsure: m.unsure, photo: m.photo))
+        return text(BackupDoc.Origin(seed: m.seed, how: m.how.rawValue, from: from ?? 0, words: m.words, unsure: m.unsure, photo: m.photo, with: with.isEmpty ? nil : with))
     }
     /// Without the message that it came from, which has another name here.
-    static func made(_ json: String?) -> (made: Made, from: Int, take: Int?)? {
-        if let json, json.hasPrefix("service:") { return (ServicePicture.made(String(json.dropFirst(8))), 0, nil) }
+    static func made(_ json: String?) -> (made: Made, from: Int, take: Int?, with: [BackupDoc.Origin.Used])? {
+        if let json, json.hasPrefix("service:") { return (ServicePicture.made(String(json.dropFirst(8))), 0, nil, []) }
         guard let o = json.flatMap({ try? JSONDecoder().decode(BackupDoc.Origin.self, from: Data($0.utf8)) }) else { return nil }
-        return (Made(seed: o.seed, how: o.how.flatMap(Made.How.init) ?? .drawn, words: o.words ?? "", unsure: o.unsure ?? false, photo: o.photo ?? false), o.from ?? 0, o.take)
+        return (Made(seed: o.seed, how: o.how.flatMap(Made.How.init) ?? .drawn, words: o.words ?? "", unsure: o.unsure ?? false, photo: o.photo ?? false), o.from ?? 0, o.take, o.with ?? [])
     }
+
+    /// In front of the reason of a fault: the model did not take several pictures.
+    static let pictures = "pictures:"
 
     // MARK: Who was asked
 
@@ -172,10 +180,12 @@ nonisolated enum BackupWords {
             let parts = r.dropFirst(front.count).split(separator: "\n", maxSplits: 1).map(String.init)
             tag = parts.last; r = parts.count > 1 ? parts[0] : ""
         }
+        if r.hasPrefix(pictures) { return (cut, r, tag) }
         let why = r.hasPrefix("service:") ? r.split(separator: ":").dropFirst().first.map { $0.prefix(1).lowercased() + $0.dropFirst() } : nil
         return (cut, why, tag)
     }
     static func ref(cut: Bool, reason: String?, another: String?, server: String = server, place: String? = nil) -> String? {
+        if let reason, reason.hasPrefix(pictures) { return reason }
         let why = reason.map { "service:\($0.prefix(1).uppercased() + $0.dropFirst()):\(server)" }
         guard let tag = tag(asked: nil, another: another, place: place) else { return why ?? (cut ? "cut" : nil) }
         return (cut ? "cut:" : "none:") + (why.map { "\($0)\n" } ?? "") + tag

@@ -7,10 +7,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** What was picked from the menu for the next message, in the words of the line above the text box. Null when the app decides by itself. */
-fun pickedLine(mode: String): String? = when (mode) {
+fun pickedLine(mode: String, /** Make a picture starts from one that is there. */ changes: Boolean = false): String? = when (mode) {
     "Search" -> "Searches the web first"
     "Phone" -> "Does it on this phone"
-    "Image" -> "Makes a picture of your words"
+    "Image" -> if (changes) "Changes a picture" else "Makes a picture of your words"
     "Research" -> "Plans the research first"
     "Audio" -> "Speaks your words in a clip"
     else -> null

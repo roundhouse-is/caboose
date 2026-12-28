@@ -73,7 +73,7 @@ class ServiceFaultTest {
     @Test fun picturesGoToTheirOwnPath() {
         val m = CostMeter(); val bodies = mutableListOf<Pair<String?, JsonObject>>()
         val e = ask("openrouter", MockResponse().setBody("""{"data":[{"b64_json":"$picture"}],"usage":{"cost":0.03}}"""), MockResponse().setBody("""{"data":[{"b64_json":"$picture"}]}"""),
-            then = { s -> repeat(2) { s.takeRequest().let { bodies += it.path to Json.parseToJsonElement(it.body.readUtf8()).jsonObject } } }) { rh -> withContext(m) { assertArrayEquals(byteArrayOf(1, 2, 3), rh.image("flux", "a train")); rh.edit("flux", byteArrayOf(9), "red") } }
+            then = { s -> repeat(2) { s.takeRequest().let { bodies += it.path to Json.parseToJsonElement(it.body.readUtf8()).jsonObject } } }) { rh -> withContext(m) { assertArrayEquals(byteArrayOf(1, 2, 3), rh.image("flux", "a train")); rh.edit("flux", listOf(byteArrayOf(9)), "red") } }
         assertNull(e); assertEquals(0.03, m.total!!, 1e-9)
         assertEquals(listOf("/openrouter/v1/images", "/openrouter/v1/images"), bodies.map { it.first })
         assertEquals("sizes differ by model", setOf("model", "prompt"), bodies[0].second.keys)

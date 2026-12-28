@@ -247,6 +247,27 @@ import UIKit
         #expect(e[3].draws && e[3].changes == e[2].id && e[3].sure && e[4].made == Made(seed: 42, how: .redrawn, from: e[2].id, words: "Make it red", unsure: true))
         #expect(ImageMaker.photo(of: e[1], in: e)?.entry == e[0].id)
     }
+    /// A photo that was only used, the one that was tapped, and why nothing was drawn.
+    @Test func severalPicturesOfOneChangeComeAlong() async throws {
+        let a = try phone(), b = try phone(), c = Chat(title: "Bench", system: "")
+        a.store.context.insert(c)
+        func add(_ e: Entry) -> Entry { e.order = c.entries.count; a.store.context.insert(e); e.chat = c; return e }
+        func file(_ s: String) throws -> String { try a.store.keep(Data(s.utf8), as: "png") }
+        let bench = add(Entry(order: 0, role: .assistant, kind: .picture, text: "A bench", file: try file("bench")))
+        let face = add(Entry(order: 0, role: .user, kind: .photo, text: "", file: try file("face")))
+        let q = add(Entry(order: 0, role: .user, text: "Swap the hats", file: try file("hat")))
+        q.draws = true; q.changes = bench.id; q.sure = true; q.turned = 1
+        let made = add(Entry(order: 0, role: .assistant, kind: .picture, text: "Hats", file: try file("made")))
+        made.made = Made(how: .edited, from: q.id, words: "Swap the hats", photo: true, with: [.init(from: bench.id), .init(from: face.id, photo: true)])
+        add(Entry(order: 0, role: .assistant, kind: .fault, text: "The server did not take these pictures together.")).without = "the photo"
+        try a.store.context.save()
+        _ = try await BackupMake.write(a, pass: "", pictures: true, to: self.file)
+        _ = try await BackupRestore.run(b, self.file, pass: "")
+        let e = try chats(b)[0].ordered, again = try #require(e.first { $0.draws })
+        #expect(ImageMaker.asked(again, in: e).source?.file == q.file && ImageMaker.asked(again, in: e).with.map(\.file) == [bench.file, face.file])
+        #expect(ImageChange.label(e.last { $0.kind == .picture }?.made) == "Edited from your photo, with the earlier image and another photo")
+        #expect(e.last?.without == "the photo")
+    }
     /// Android can hold several pictures for one prompt, and names the one that was changed by its place among them.
     @Test func thePictureOfSeveralThatWasChangedIsFound() {
         #expect(BackupWords.draws("mode:image:3:4:2:1").map { [$0.from, $0.take, $0.sure ? 1 : 0] } == [4, 2, 1] && BackupWords.draws("mode:image:1:4:-:0").map { [$0.from, $0.take] } == [4, nil])

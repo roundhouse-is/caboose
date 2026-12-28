@@ -462,6 +462,9 @@ private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /*
                     val blind = Fault.blind(m); val service = Fault.service(m)
                     if (last) when {
                         blind != null -> PhotoChoices(blind, vm, app)
+                        Fault.several(m) != null -> if (retry) FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextAction("Change it without ${Fault.several(m)}") { vm.regenerate(alone = true) }; TextAction("Try again") { vm.regenerate() }
+                        }
                         service != null && retry -> Fault.asked(m).let { tag -> ServiceChoices(service.first, service.second, app, onPage, onRetry = { vm.regenerate() }, onOther = another.lastOrNull()?.run.takeIf { tag != null }, once = tag != null) }
                         else -> FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (goOn != null) TextAction("Go on", onClick = goOn)
@@ -875,9 +878,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     fun add(items: List<Attachment>, note: String = "") {
         scope.launch {
             val good = items.filter { it !is Attachment.Image || readablePhoto(ctx, it.uri) }
-            val room = MAX_ATTACH - attach.own().size
+            // With Make a picture no more than the model takes at once, the picture of the chat included, when its server says how many.
+            val most = if (mode == "Image" && good.any { it is Attachment.Image }) vm.picturesTaken(vm.changing(messages)) else 0
+            val free = if (most > 1) most - (if (vm.changing(messages) == null) 0 else 1) - attach.count { it is Attachment.Image } else MAX_ATTACH
+            val room = minOf(MAX_ATTACH - attach.own().size, free)
             attach = attach + good.take(room.coerceAtLeast(0))
-            val msg = if (good.size < items.size) photoNote(items.size - good.size) else if (good.size > room) "Up to $MAX_ATTACH attachments." else note
+            val msg = if (good.size < items.size) photoNote(items.size - good.size) else if (good.size > room) (if (room == free) "This model takes $most pictures at once." else "Up to $MAX_ATTACH attachments.") else note
             if (msg.isNotBlank()) snack.showSnackbar(msg)
         }
     }
@@ -1009,6 +1015,11 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         }
     }
     val photos = attach.count { it is Attachment.Image }
+    /** What Make a picture would change, and how many pictures the model takes that changes it: 0 for none, -1 while nobody knows. */
+    val change = if (mode == "Image") vm.changing(messages) else null
+    val changed = change.takeIf { attach.none { it is Attachment.Image && it.turned } }
+    var taken by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(mode == "Image", changed?.model, changed == null, photos > 0, lists) { taken = if (mode == "Image" && photos > 0) vm.picturesTaken(changed) else -1 }
     val attachFault = attachNote(mode, attach.size)
     val reading by vm.readingFile.collectAsStateWithLifecycle()
     val bill by vm.bills.reading.collectAsStateWithLifecycle()
@@ -1312,13 +1323,20 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(noTools) { Text(NO_TOOLS, style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 4.dp)) }
             val audioLong = mode == "Audio" && input.length > AudioStore.MAX_CHARS
             val needsServer = mode in SendQueue.needsGateway && away(SendQueue.job(mode))
-            OptionSlot(roomy && mode == "Image") { ImageStart(vm, messages, photos, caps.vision) }
+            val pictures = attach.filterIsInstance<Attachment.Image>()
+            // What happens to each of several pictures is said also where there is little room.
+            val several = mode == "Image" && taken > 0 && photos + (if (change == null) 0 else 1) > 1
+            OptionSlot(roomy && mode == "Image" && !several) { ImageStart(vm, messages, photos, taken.takeIf { it >= 0 }?.let { it > 0 }, caps.vision) }
+            OptionSlot(several) { PictureRoles(change, pictures, taken, stacked = big, hint = roomy, onTurn = vm::turn) { at ->
+                if (at == null) vm.dropChange() else pictures.getOrNull(at)?.let { a -> attach = attach.filter { it !== a } }
+            } }
             OptionSlot(needsServer) { NeedsGateway(needs(SendQueue.job(mode))) }
             OptionSlot(attachFault != null) { attachFault?.let { Text(it, style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp)) } }
             OptionSlot(audioLong) { Text("Too long for one clip. Split it.", style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp)) }
             OptionSlot(about.isNotEmpty() && sheet == null) { FolderStrip(about) { vm.pickAbout("") } }
             OptionSlot(vm.quote.value.isNotEmpty() && vm.quotes(mode)) { QuoteStrip(vm.quote.value) { vm.quote.value = "" } }
-            OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty()) { mode = "Text" } }
+            val picked = pickedLine(mode, changes = change != null || photos > 0 && taken > 0)
+            OptionSlot(picked != null) { PickedLine(picked.orEmpty()) { mode = "Text" } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
             OptionSlot(bill != null) { bill?.let { ReadingLine(it, vm.bills::stop) } }
             // What another app shared may be a paper. One tap shows its card, without a question in words.
@@ -1328,12 +1346,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(shared && attach.isNotEmpty() && !temporary) { KeepAttached(attach, { attach = attach - it.toSet() }) { vm.notice.tryEmit(it) } }
             val cards = remember(attach) { if (attach.none { it is Attachment.Doc && it.text.mail.isNotEmpty() }) emptyList() else attach.mailCards(vm.window()) }
             OptionSlot(cards.isNotEmpty()) { MailCards(cards.map { it.second }, Modifier.padding(vertical = 4.dp), onOpen = { c -> mailOpen = cards.first { it.second === c }.first }) { c -> cards.firstOrNull { it.second === c }?.let { (d, _) -> attach = attach - attach.together(d).toSet() } } }
-            OptionSlot(attach.own().isNotEmpty()) { BoxWithConstraints {
+            OptionSlot(attach.own().any { !several || it !is Attachment.Image }) { BoxWithConstraints {
                 // Never wider than the place for it, so the way to take a file off again is always in view.
                 val card = minOf(maxWidth, 320.dp * LocalDensity.current.fontScale)
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val own = attach.own().toSet()
-                    attach.forEachIndexed { i, a -> if (a !in own) return@forEachIndexed
+                    attach.forEachIndexed { i, a -> if (a !in own || several && a is Attachment.Image) return@forEachIndexed
                         when (a) {
                             is Attachment.Image -> AttachThumb(a.uri)
                             is Attachment.Doc -> { DocCard(a.name, if (crowded || tight) "" else a.text.status, Modifier.widthIn(max = card), if (a.text.pasted) ({ pasted = a to Paste.text(a.text) }) else null) { attach = attach - a }; return@forEachIndexed }
@@ -1412,9 +1430,9 @@ private fun TemporaryNote(brief: Boolean) {
     }
 }
 
-@Composable private fun AttachThumb(uri: Uri) {
+@Composable internal fun AttachThumb(uri: Uri, modifier: Modifier = Modifier.size(56.dp)) {
     val ctx = LocalContext.current
     var bmp by remember(uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(uri) { bmp = withContext(Dispatchers.IO) { runCatching { app.caboose.vision.Photo.decode(ctx, uri, 256) }.getOrNull() } }
-    Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(C.surface2)) { bmp?.let { Image(it.asImageBitmap(), "Attached photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
+    Box(modifier.clip(RoundedCornerShape(10.dp)).background(C.surface2)) { bmp?.let { Image(it.asImageBitmap(), "Attached photo", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
 }

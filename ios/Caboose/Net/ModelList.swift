@@ -17,6 +17,8 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var loaded: Bool?
     /// An image model that takes a seed. Nil in a list that was kept before the app asked.
     var seed: Bool?
+    /// How many pictures an image model takes for one change. Nil when nothing says so.
+    var pictures: Int?
     /// The voices of a speech model, when the list names them, or those a server named for one that talks in realtime, see `speaks`.
     var voices: [String]?
     /// A model that talks in realtime and reads text aloud too, as the voices say that its server named for it.
@@ -118,9 +120,13 @@ nonisolated struct ModelList: Codable, Equatable {
     /// The same list after `pictures`, where a service says how many pictures each model that draws has to be given. One that cannot do without
     /// only changes pictures, so it is not for the job of drawing.
     func drawing(_ pictures: String) -> ModelList {
-        let changers = Set((JSON.parse(pictures)?["data"]?.items ?? []).filter { ($0["supported_parameters"]?["input_references"]?.number("min") ?? 0) > 0 }.compactMap { $0["id"]?.text })
+        let takes = (JSON.parse(pictures)?["data"]?.items ?? []).compactMap { m in m["id"]?.text.map { ($0, m["supported_parameters"]?["input_references"]) } }
+        let changers = Set(takes.filter { ($0.1?.number("min") ?? 0) > 0 }.map(\.0)), most = Dictionary(takes.map { ($0.0, $0.1?.number("max")) }) { a, _ in a }
         var l = self
-        for i in l.models.indices where l.models[i].kind == Job.images.kind && changers.contains(l.models[i].id) { l.models[i].kind = ModelRow.other }
+        for i in l.models.indices where l.models[i].kind == Job.images.kind {
+            l.models[i].pictures = most[l.models[i].id] ?? nil
+            if changers.contains(l.models[i].id) { l.models[i].kind = ModelRow.other }
+        }
         return l
     }
 

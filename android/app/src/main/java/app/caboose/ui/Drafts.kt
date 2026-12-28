@@ -28,7 +28,7 @@ val List<Attachment>.copies: List<Uri> get() = mapNotNull { when (it) { is Attac
  * the disk is written behind them, one at a time and in their order.
  */
 class Drafts(private val dir: File, private val read: (Uri) -> InputStream?) {
-    @Serializable private data class KeptFile(val name: String, val file: String, val photo: Boolean, val of: String = "", val page: Int = 0, val pdf: String? = null)
+    @Serializable private data class KeptFile(val name: String, val file: String, val photo: Boolean, val of: String = "", val page: Int = 0, val pdf: String? = null, val turned: Boolean = false)
     @Serializable private data class Kept(val text: String, val mode: String, val files: List<KeptFile>)
 
     private val known = HashMap<String, Draft>()
@@ -67,7 +67,7 @@ class Drafts(private val dir: File, private val read: (Uri) -> InputStream?) {
         val k = File(at, WORDS).takeIf { it.isFile }?.let { Json.decodeFromString<Kept>(it.readText()) } ?: return null
         return Draft(k.text, k.mode, k.files.mapNotNull { f ->
             val file = File(at, f.file).takeIf { it.isFile } ?: return@mapNotNull null
-            if (f.photo) Attachment.Image(Uri.fromFile(file), f.name, f.of, f.page)
+            if (f.photo) Attachment.Image(Uri.fromFile(file), f.name, f.of, f.page, f.turned)
             else DocText.decode(file.readText())?.let { Attachment.Doc(f.name, it, f.file, f.pdf?.let { p -> File(at, p) }) }
         })
     }
@@ -80,7 +80,7 @@ class Drafts(private val dir: File, private val read: (Uri) -> InputStream?) {
                 is Attachment.Doc -> KeptFile(a.name, a.id, false, pdf = a.pdf?.let { p -> DocScan.pdf(a.id).takeIf { make(File(at, it)) { o -> p.copyTo(o) } } }).takeIf { make(File(at, a.id)) { o -> o.writeText(a.text.encode()) } }
                 // The permission for a picked photo ends with the process, and the copy a share made is cleared at the next start.
                 is Attachment.Image -> File(at, mine(a.uri)?.let { File(it).name } ?: "photo-${UUID.nameUUIDFromBytes(a.uri.toString().toByteArray())}")
-                    .let { f -> KeptFile(a.name, f.name, true, a.of, a.page).takeIf { make(f) { o -> read(a.uri)!!.use { i -> o.outputStream().use { i.copyTo(it) } } } } }
+                    .let { f -> KeptFile(a.name, f.name, true, a.of, a.page, turned = a.turned).takeIf { make(f) { o -> read(a.uri)!!.use { i -> o.outputStream().use { i.copyTo(it) } } } } }
             }
         }
         val next = File(at, "$WORDS.new"); next.writeText(Json.encodeToString(Kept(d.text, d.mode, files))); next.renameTo(File(at, WORDS))

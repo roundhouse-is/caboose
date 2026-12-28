@@ -695,6 +695,7 @@ struct CabooseApp: App {
         if Debug.contactsSeed != nil {
             Debug.seedContacts(app, router: router)
         }
+        if Debug.changeSeed != nil { Debug.seedChange(app, router: router) }
         if Debug.probeSeed != nil {
             Debug.seedProbe(app: app, router: router)
         }

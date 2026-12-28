@@ -19,6 +19,8 @@ data class RhModel(
     val strict: Boolean? = null,
     /** An image model that only changes a picture it is given and cannot draw from words, null when nothing says so. */
     val needsPicture: Boolean? = null,
+    /** How many pictures an image model takes for one change, null when nothing says so. */
+    val pictures: Int? = null,
     val local: Boolean? = null,
     val reasoning: Boolean = false,
     /** An alias that fans out to a pool of models; its caps are the gateway's promise, not a fact about one model. */
@@ -105,15 +107,18 @@ private fun realtimeOf(rows: List<ModelRow>): Set<String> {
     return rows.filter { r -> r.realtimeStated || r.targetKind == "voice" || r.target.let { t -> t != null && t != r.id && t in own } }.mapNotNull { it.id }.toSet()
 }
 
+/** What a service says of the pictures that an image model starts from: whether it cannot do without, and how many it takes, null when it does not say. */
+data class TakesPictures(val needs: Boolean, val most: Int? = null)
+
 /**
- * Which image models need a picture to start from, by id, from a [Service.pictures] body. The model list of that service only says which
+ * Which image models need a picture to start from and how many they take, by id, from a [Service.pictures] body. The model list of that service only says which
  * ones take a picture. Null when the body is no such list.
  */
-fun needPicture(body: String): Map<String, Boolean>? {
+fun needPicture(body: String): Map<String, TakesPictures>? {
     val rows = (runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject)?.get("data") as? JsonArray ?: return null
     return rows.mapNotNull { it as? JsonObject }.mapNotNull { o ->
         val id = o.text("id"); val takes = o.obj("supported_parameters")
-        if (id == null || takes == null) null else id to ((takes.obj("input_references")?.int("min") ?: 0) > 0)
+        if (id == null || takes == null) null else id to takes.obj("input_references").let { TakesPictures((it?.int("min") ?: 0) > 0, it?.int("max")) }
     }.toMap()
 }
 

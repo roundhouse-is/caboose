@@ -244,9 +244,11 @@ struct BackupRestore {
                 if e.kind == .picture, let origin {
                     e.made = origin.made
                     e.made?.from = source(origin.from, origin.take)
+                    let with = origin.with.compactMap { w in source(w.from, w.take).map { Made.Used(from: $0, photo: w.photo ?? false) } }
+                    if !with.isEmpty { e.made?.with = with }
                     if let takes { e.made?.seed = takes[n].take.seed }
                 }
-                if e.role == .user, e.kind == .text, let draws { e.draws = true; e.changes = source(draws.from, draws.take); e.sure = draws.sure && e.changes != nil }
+                if e.role == .user, e.kind == .text, let draws { e.draws = true; e.changes = source(draws.from, draws.take); e.sure = draws.sure && e.changes != nil; e.turned = draws.turned }
             }
             if let p = m.mediaPath?.split(separator: ":", omittingEmptySubsequences: false), p.count == 3, p[0] == "ui" { Int(p[1]).flatMap { cards[$0] }?.picks = p[2].split(separator: ",").compactMap { Int($0) } }
             papers.filter { $0.createdAt == m.createdAt }.forEach(way)

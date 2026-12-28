@@ -4,6 +4,7 @@ import app.caboose.audio.*
 import app.caboose.data.ModelJob
 import app.caboose.net.NeedsPicture
 import app.caboose.net.NoEdits
+import app.caboose.net.NoSeveral
 import app.caboose.net.RhException
 import app.caboose.net.Voices
 import app.caboose.net.told
@@ -19,6 +20,7 @@ object ImageTool {
     suspend fun run(prompt: String, count: Int, env: ToolEnv): String {
         val maker = ImageMaker(env.prefs.value, note = env.progress)
         val meant = maker.meant(env.db.dao().messagesOnce(env.chat), prompt) ?: return ImageChange.ASK
+        if (meant.tell.isNotEmpty()) return meant.tell
         val ask = meant.copy(n = count.coerceIn(1, Tiles.MAX))
         val r = maker.plan(ask, env.model)
         val at = System.currentTimeMillis()
@@ -43,6 +45,7 @@ object ImageTool {
             try { Tile(Tile.READY, file("_$i").also { it.writeBytes(maker.bytes(r, seed)) }.absolutePath, seed = seed) }
             catch (e: CancellationException) { throw e }
             catch (e: NoEdits) { throw e }
+            catch (e: NoSeveral) { throw e }
             catch (e: NeedsPicture) { throw e }
             catch (e: Exception) { Tile(Tile.FAILED, why = e.told("Could not draw that.").take(120), seed = seed) }
         } }.awaitAll()

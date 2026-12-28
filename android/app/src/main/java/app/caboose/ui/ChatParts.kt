@@ -11,8 +11,8 @@ internal const val PDF_PAGES = 3
 
 sealed interface Attachment {
     val name: String
-    /** [of] and [page] say which file and page it shows, when it is one of a PDF. */
-    data class Image(val uri: Uri, override val name: String, val of: String = "", val page: Int = 0) : Attachment
+    /** [of] and [page] say which file and page it shows, when it is one of a PDF. [turned]: picked as the one to change, for Make a picture. */
+    data class Image(val uri: Uri, override val name: String, val of: String = "", val page: Int = 0, val turned: Boolean = false) : Attachment
     /** [id] names its text on the phone once the message is sent. [pdf] is the draft's copy of the file, when pages of it can still be looked at. */
     class Doc(override val name: String, val text: DocText, val id: String = DocMessage.id(), val pdf: File? = null) : Attachment {
         fun named(name: String) = Doc(name, text, id, pdf)

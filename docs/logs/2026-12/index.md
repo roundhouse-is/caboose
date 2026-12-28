@@ -236,3 +236,4 @@ Entries from December 2026.
 - [An answer says what was not done](28-an-answer-says-what-was-not-done.md)
 - [The morning notice says what is due](28-the-morning-notice-says-what-is-due.md)
 - [Changes go to the model for changes](28-changes-go-to-the-model-for-changes.md)
+- [A picture is changed with a second one](28-a-picture-with-a-second-one.md)

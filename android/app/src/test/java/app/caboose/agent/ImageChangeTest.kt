@@ -28,7 +28,7 @@ class ImageChangeTest {
     }
     @Test fun aPhotoSentWithTheWordsIsWhatTheyAreAbout() {
         val all = listOf(photo(1, 1), photo(2, 9), photo(3, 9), user(4, "as a cartoon", Tiles.ref(1), 9))
-        assertEquals(ImageAsk("as a cartoon", 1, Source(2, null, "/up2.jpg"), true), ImageChange.asked(all, 3))
+        assertEquals(ImageAsk("as a cartoon", 1, Source(2, null, "/up2.jpg"), true, with = listOf(Source(3, null, "/up3.jpg"))), ImageChange.asked(all, 3))
         assertNull("one sent earlier is not part of it", ImageChange.asked(all.filter { it.id == 1L || it.id == 4L }, 1)!!.source)
     }
     @Test fun theDrawToolStaysOnceThereIsAnImage() { assertTrue("image_generate" in Modes.extra(chat)); assertFalse("image_generate" in Modes.extra(listOf(photo(1), user(2, "hi")))) }

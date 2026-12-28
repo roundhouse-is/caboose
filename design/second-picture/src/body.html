@@ -1,0 +1,43 @@
+<main>
+<h1>Put this face on that picture</h1>
+<p class="lead">You make a picture, press Change, and attach a photo of a face. Today the made picture then goes away without a word. Only the photo is sent, and the photo is what gets changed.</p>
+<p>From then on, all pictures go along. A name under each says what happens to it, before you send.</p>
+<div class="ask"><p class="q">1. When a chat has a made picture and you attach a photo under Make a picture, shall the made picture be the one that is changed?</p>
+<p><b>I recommend yes.</b> Its chip already says “Change this image” before you attach anything, so attaching should not turn that round. If it is wrong, one tap on the photo swaps them.</p></div>
+<div class="ask"><p class="q">2. When a server does not say how many pictures a model takes, shall we send several only to the model that it names for changes?</p>
+<p><b>I recommend yes.</b> On your server that is <b>image-edit</b>, and it did well with two. Another model there, <b>image-nsfw</b>, takes two without a complaint and draws a broken picture, so an error would not warn us.</p></div>
+
+<h2>Before you send</h2>
+<p>Drag the red handle to the left to see the change. The buttons switch every phone on this page. All pictures are made up. The number of pictures to draw is still there, but is left out here.</p>
+<div class="sw"><div class="seg" role="group" aria-label="Theme"><button type="button" data-t="lt" aria-pressed="true">Light</button><button type="button" data-t="dk" aria-pressed="false">Dark</button></div><div class="seg" role="group" aria-label="Text size"><button type="button" data-s="0" aria-pressed="true">Normal text</button><button type="button" data-s="1" aria-pressed="false">Largest text</button></div></div>
+<div class="pair"><!--SLIDER--></div>
+<ul><li>The picture with the ring is changed. The others are only used for it.</li><li>A tap on another picture makes that one the picture that is changed.</li><li>The cross takes a picture away. With one picture left, everything looks as it does today.</li><li>The line “Your photo is changed as you ask.” goes, as the names say it.</li></ul>
+
+<h2>The other cases</h2>
+<div class="pair"><!--STATES--></div>
+
+<h2>In an ordinary chat</h2>
+<p>Without Make a picture nobody knows yet what the photo is for, so nothing new shows before you send. Your words decide:</p>
+<table><thead><tr><th>You send a photo and write</th><th>What happens</th></tr></thead><tbody>
+<tr><th>“Put this face on the woman at the left”</th><td data-l="What happens">The made picture is changed and the photo is used. The line under the result says both.</td></tr>
+<tr><th>“Make this a watercolour”</th><td data-l="What happens">The photo is changed, as today.</td></tr>
+<tr><th>“What is this?”</th><td data-l="What happens">An answer about the photo, as today. Nothing is drawn.</td></tr>
+<tr><th>Words that could mean either</th><td data-l="What happens">Caboose asks in one sentence, as it does today when it is unsure.</td></tr>
+</tbody></table>
+
+<h2>How many pictures</h2>
+<table><thead><tr><th>What the server says</th><th>What the app does</th></tr></thead><tbody>
+<tr><th>A number, as OpenRouter does for each model</th><td data-l="The app">Takes up to that many, the changed one included. More cannot be attached.</td></tr>
+<tr><th>One picture only</th><td data-l="The app">Shows “Not used” under the others before you send.</td></tr>
+<tr><th>Nothing, as Roundhouse today</th><td data-l="The app">Sends several to the model that the server names for changes. Any other model counts as one that takes one picture.</td></tr>
+<tr><th>It said nothing and then refuses</th><td data-l="The app">Says so, draws nothing, and remembers it for that model.</td></tr>
+</tbody></table>
+<p>Best would be that Roundhouse names the number for each model. The text for that request is written. Once the number is there, the third row is no longer needed.</p>
+
+<h2>What was tried</h2>
+<p>On your server, with one picture made by it and one drawn face. One run each, so this shows that it works, not how often.</p>
+<div class="res"><div><div class="im bench"></div>The picture to change</div><div><div class="im face"></div>The face to use</div><div><div class="im both"></div><b>Both sent.</b> image-edit, about 10 seconds</div><div><div class="im one"></div><b>Only the first sent.</b> The model takes the face of the man</div></div>
+<ul><li>The picture to change has to be sent first. The other way round, only the glasses came over.</li><li>OpenRouter was not tried, as that costs money. Its list gives the number for each model, from 1 to 20.</li><li>How alike a real face stays is not known. It was only tried with a drawn one.</li></ul>
+<h2>What stays</h2>
+<ul><li>No new setting and no new button. Photo is in the menu already.</li><li>Draw again sends the same pictures in the same order.</li><li>On a server that cannot edit, all stays as it is today.</li></ul>
+</main>

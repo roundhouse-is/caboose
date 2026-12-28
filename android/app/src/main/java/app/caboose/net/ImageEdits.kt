@@ -1,6 +1,8 @@
 package app.caboose.net
 
 import app.caboose.agent.Catalog
+import app.caboose.agent.ImageChange
+import app.caboose.agent.ImageMaker
 import app.caboose.agent.LearnedRule
 import app.caboose.agent.Tri
 import app.caboose.data.ModelJob
@@ -16,6 +18,11 @@ class NoEdits(why: String = CANNOT) : java.io.IOException(why), Told {
         const val OTHER = "The server's model for changes could not do it."
         val all = setOf(CANNOT, GONE, OTHER)
     }
+}
+
+/** The server turned a request with several pictures down and did not say why, or that it takes fewer. Nothing was made. [without] names what a second try can leave out. */
+class NoSeveral(pictures: Int, val without: String) : java.io.IOException("$START ${if (pictures == 2) "Both" else "All"} are kept."), Told {
+    companion object { const val START = "The server did not take these pictures together." }
 }
 
 /** [model] only changes pictures, so it was not asked to draw from words, or it refused and nothing was made. */
@@ -49,6 +56,13 @@ class ImageEdits(private val sv: ModelServer, label: String = "", private val li
         }
     }
 
+    /**
+     * How many pictures [model] takes for one change, the changed one included. Without a number from the server it is one, but for the model
+     * that the server names for changes: others take several without a word and draw a broken picture.
+     * A refusal changes nothing here: it can also be about the words or about one of the pictures.
+     */
+    fun most(model: RhModel): Int = model.pictures?.coerceAtLeast(1) ?: if (model.id == ImageMaker.EDITOR && model.vision == true) MANY else 1
+
     /** Asked by a person who typed the path. Null when it is there, else why not. No picture is sent. */
     suspend fun test(model: String): String? {
         val code = try { rh.editProbe(model) } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { return e.told("It did not answer.") }
@@ -61,10 +75,17 @@ class ImageEdits(private val sv: ModelServer, label: String = "", private val li
         }
     }
 
-    suspend fun edit(model: RhModel, picture: ByteArray, words: String, seed: Long?): ByteArray = try { rh.edit(model.id, picture, words, seed) } catch (e: RhException) {
+    /** Changes the first of [pictures]. [without] names the others. */
+    suspend fun edit(model: RhModel, pictures: List<ByteArray>, words: String, seed: Long?, without: String = ""): ByteArray = try { rh.edit(model.id, pictures, ImageChange.order(words, pictures.size), seed) } catch (e: RhException) {
         if (e.code in Decide.GONE) { learn(model.id, model.vision == true, false); throw NoEdits() }
+        if (pictures.size > 1 && model.pictures == null && e.code in setOf(400, 415, 422)) throw NoSeveral(pictures.size, without)
         // The path is there, but a model that never said it takes pictures may still refuse one.
         if (model.vision != true && e.code in setOf(400, 415, 422)) throw NoEdits()
         throw e
+    }
+
+    companion object {
+        /** The picture of the chat and as many photos as one message takes. */
+        const val MANY = 5
     }
 }

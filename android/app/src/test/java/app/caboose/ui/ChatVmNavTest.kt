@@ -12,9 +12,11 @@ import app.caboose.MockWebServer
 import app.caboose.TestKeyStore
 import app.caboose.agent.Answer
 import app.caboose.agent.Catalog
+import app.caboose.agent.Fault
 import app.caboose.agent.ImageChange
 import app.caboose.agent.Made
 import app.caboose.agent.SavedList
+import app.caboose.agent.Source
 import app.caboose.agent.ToolStep
 import app.caboose.audio.Listen
 import app.caboose.calendar.CalendarAdd
@@ -24,6 +26,7 @@ import app.caboose.calendar.RemoteCalendar
 import app.caboose.calendar.Written
 import app.caboose.computer.JobNote
 import app.caboose.data.AppDb
+import app.caboose.data.ChatFiles
 import app.caboose.data.Conversation
 import app.caboose.data.JobPick
 import app.caboose.data.Message
@@ -162,6 +165,63 @@ class ChatVmNavTest {
             val words = again(edited(3, 99).copy(model = "image-edit"))
             assertEquals("flux" to Made.REDRAWN, words.model to ImageChange.decode(words.made)!!.how); assertEquals("/v1/images/generations", sent.last().first)
         } finally { runBlocking { Prefs.get(app).update { saved } }; Catalog.forget(ModelServer.FIRST); GatewayLink.forget(ModelServer.FIRST); photo.delete(); web.shutdown() }
+    }
+
+    /** The picture of the chat and two photos, the second of them picked: the order holds when it is asked again and drawn again, and the reason for a refusal stays with the message. */
+    @Test fun severalPicturesKeepTheirOrder() {
+        val web = MockWebServer(); val sent = java.util.concurrent.CopyOnWriteArrayList<String>(); var code = 200
+        web.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+                if (request.path != "/v1/images/edits") return okhttp3.mockwebserver.MockResponse().setResponseCode(404)
+                sent += request.body.readString(Charsets.ISO_8859_1)
+                return if (code == 200) okhttp3.mockwebserver.MockResponse().setBody("""{"data":[{"b64_json":"AQI="}]}""") else okhttp3.mockwebserver.MockResponse().setResponseCode(code)
+            }
+        }
+        web.start()
+        val saved = Prefs.get(app).value; val dao = AppDb.get(app).dao(); val url = web.url("/").toString()
+        val files = listOf("BENCH", "FACE", "HAT").map { n -> java.io.File(app.filesDir, "$n.jpg").apply { writeText(n) } }
+        fun rows() = runBlocking { dao.messagesOnce("c") }
+        fun orders() = sent.map { b -> Regex("BENCH|FACE|HAT").findAll(b).map { it.value }.toList() }
+        val tag = ImageChange.ref(1, Source(1, null, files[0].path, "a bench"), true, 1)
+        try {
+            runBlocking {
+                Prefs.get(app).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, key = "stand-in")), jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a"), ModelJob.Images to JobPick("", "flux")), onboarded = true) }
+                dao.upsert(Conversation("c", "Bench", 1, 1))
+                dao.insert(Message(1, "c", "assistant", "a bench", 1, "image", files[0].path, model = "flux", made = ImageChange.encode(Made(42))))
+                files.drop(1).forEachIndexed { i, f -> dao.insert(Message(2L + i, "c", "user", "", 2, "image", f.path)) }
+                dao.insert(Message(4, "c", "user", "swap the hats", 2, mediaPath = tag))
+            }
+            Catalog.put(ModelServer.FIRST, SavedList(listOf("flux", "image-edit").map { RhModel(it, "image_generation", it, false, vision = true) }, url = url, roundhouse = true), keep = false)
+            val chat = vm(); chat.open("c"); until { chat.convId.value == "c" }
+            fun after(tap: () -> Unit): Message { val had = rows().maxOf { it.id }; tap(); until { rows().maxOf { it.id } > had && !chat.busy }; return rows().maxBy { it.id } }
+            val new = after { chat.regenerateFrom(rows().last()) }
+            assertEquals("Edited from your photo, with the earlier image and another photo", ImageChange.label(ImageChange.decode(new.made)))
+            val again = after { chat.drawAgain(new) }; assertEquals(ImageChange.decode(new.made)!!.with, ImageChange.decode(again.made)!!.with)
+            assertEquals(List(2) { listOf("HAT", "BENCH", "FACE") }, orders())
+            // Drawn again without one of them, it would be another picture.
+            runBlocking { dao.update(rows().first { it.id == 2L }.copy(mediaPath = ChatFiles.DELETED)) }
+            val notes = java.util.concurrent.CopyOnWriteArrayList<String>(); val hears = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { chat.notice.collect { notes += it } }
+            chat.drawAgain(new); until { notes.isNotEmpty() && !chat.busy }; hears.cancel()
+            assertEquals("Could not draw it again. A picture that it was made from is no longer in this chat.", notes.single()); assertEquals(2, sent.size)
+            // The server turns several down: a card says so, and its button changes the picked one alone.
+            runBlocking { dao.update(rows().first { it.id == 2L }.copy(mediaPath = files[1].path)); rows().filter { it.id > 4 }.forEach { dao.deleteMessage(it.id) }; dao.insert(Fault.row("c", "The connection was lost. Try again.", false)) }
+            code = 400; val card = after { chat.regenerateFrom(rows().last()) }
+            assertEquals(listOf("error", "The server did not take these pictures together. All are kept.", "the others"), listOf(card.kind, card.content, Fault.several(card)))
+            assertEquals(listOf("image", "image", "image", "text", "error"), rows().map { it.kind })
+            val twice = after { chat.regenerateFrom(card) }; assertEquals("trying again sends all", 3, orders().last().size); assertEquals("the others", Fault.several(twice))
+            code = 200; val alone = after { chat.regenerateFrom(twice, alone = true) }
+            assertEquals(listOf("HAT"), orders().last()); assertEquals("Edited from your photo", ImageChange.label(ImageChange.decode(alone.made))); assertTrue(rows().none { it.kind == "error" })
+            after { chat.drawAgain(alone) }; assertEquals("drawn again in the same way", listOf("HAT"), orders().last())
+        } finally { runBlocking { Prefs.get(app).update { saved } }; Catalog.forget(ModelServer.FIRST); GatewayLink.forget(ModelServer.FIRST); files.forEach { it.delete() }; web.shutdown() }
+    }
+
+    /** With Make a picture: which photo was picked as the one to change, and their order. */
+    @Test fun thePhotoThatWasPickedIsStillPickedAfterARestart() {
+        val dir = java.io.File(app.filesDir, "kept"); fun drafts() = Drafts(dir) { u -> java.io.File(u.path!!).inputStream() }
+        val two = listOf("face", "hat").map { Attachment.Image(android.net.Uri.fromFile(java.io.File(app.filesDir, "$it.jpg").apply { writeText(it) }), it, turned = it == "hat") }
+        runBlocking { drafts().put("a", Draft("swap", "Image", two))!!.join() }
+        assertEquals(listOf("face" to false, "hat" to true), drafts().of("a").files.map { it as Attachment.Image; java.io.File(it.uri.path!!).readText() to it.turned })
+        dir.deleteRecursively()
     }
 
     @Test fun aTemporaryChatStaysUntilAnotherChatOpens() {

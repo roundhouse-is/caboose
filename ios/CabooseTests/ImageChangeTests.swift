@@ -214,8 +214,8 @@ struct ImageChangeTests {
         set(edits: 200)
         let c = try chat(drawsTakesPictures: true)
         c.photos = [jpeg, jpeg]; c.mode = .image; c.draft = "as a watercolour"
-        let can = await c.editsPhotos()
-        #expect(ImageChange.photoNote(2, edits: can, sees: true) == "Your photo is changed as you ask. Only the first photo is used.")
+        await c.countTaken()
+        #expect(c.taken == 1 && ImageChange.photoNote(1, edits: true, sees: true) == "Your photo is changed as you ask.")
         c.send(); await c.wait()
         let e = try #require(c.entries.last), form = sent("/v1/images/edits")
         #expect(form.count == 1 && form[0].contains("filename=\"image.jpg\"") && form[0].components(separatedBy: "filename=").count == 2)

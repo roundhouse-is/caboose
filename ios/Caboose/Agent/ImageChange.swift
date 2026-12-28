@@ -16,6 +16,28 @@ nonisolated struct Made: Codable, Equatable, Sendable {
     var photo = false
     /// The mime of a picture that a tool of a connected service returned.
     var service: String? = nil
+    /// What was only used for the change next to `from`, in the order in which it was sent. Nil for none.
+    var with: [Used]? = nil
+    struct Used: Codable, Equatable, Sendable { var from: UUID, photo = false }
+}
+
+/// What happens to one of several pictures, as it stands under it before they are sent.
+nonisolated enum Role: String {
+    case changed = "Is changed", used = "Is used", unused = "Not used"
+    /// For the picture of the chat, when `made`, and then the photos. The first is changed unless the photo at `turned` was picked. The model
+    /// takes `most` at once, that one included.
+    static func of(made: Bool, photos: Int, turned: Int?, most: Int) -> [Role] {
+        let before = made ? 1 : 0, at = turned.flatMap { (0..<photos).contains($0) ? $0 + before : nil } ?? 0
+        var left = most - 1
+        return (0..<(before + photos)).map { i in
+            if i == at { return .changed }
+            left -= 1
+            return left >= 0 ? .used : .unused
+        }
+    }
+    static func hint(_ n: Int, _ most: Int) -> String {
+        most <= 1 ? "This model works with one picture. Tap the one to change." : n > most ? "This model takes \(most) pictures at once. Tap the one to change." : "Tap a picture to change that one."
+    }
 }
 
 /// A picture that a tool of a connected service returned. Its file is kept like a drawn one, with its kind in `Made`.
@@ -32,6 +54,7 @@ struct PictureSource: Equatable {
     let entry: UUID, file: String
     var prompt = "", seed: Int?, model: String?
     var photo: Bool { prompt.isEmpty }
+    var used: Made.Used { .init(from: entry, photo: photo) }
 
     /// Nil when nothing is there that can be changed.
     init?(_ e: Entry) {
@@ -48,7 +71,13 @@ struct PictureAsk: Equatable {
     var sure = false
     /// What the person typed, when `words` are the chat model's.
     var said: String
-    init(_ words: String, source: PictureSource? = nil, sure: Bool = false, said: String? = nil) { self.words = words; self.source = source; self.sure = sure; self.said = said ?? words }
+    /// More pictures, which are only used for the change.
+    var with: [PictureSource] = []
+    /// One of the pictures is no longer there.
+    var gone = false
+    /// Nothing is drawn, and the chat model hears this.
+    var tell = ""
+    init(_ words: String, source: PictureSource? = nil, sure: Bool = false, said: String? = nil, with: [PictureSource] = []) { self.words = words; self.source = source; self.sure = sure; self.said = said ?? words; self.with = with }
 }
 
 /// What a follow-up refers to, and what is said about the result. The calls are in `ImageMaker`. The questions, limits and words are those of
@@ -60,6 +89,17 @@ nonisolated enum ImageChange {
     /// How `question` calls a photo. The answer to it says what it shows, once there is one.
     static func photo(_ answer: String? = nil) -> String { "A photo that the user sent" + (answer.flatMap { $0.isBlank ? nil : ". It was answered with: \($0.prefix(400))" } ?? "") }
     static func verdict(_ chance: Double?) -> Verdict { chance.map { $0 >= 0.6 ? .yes : $0 <= 0.25 ? .no : .unsure } ?? .unsure }
+
+    /// Asked when a photo came with the words and the chat has a picture too. Measured on Android's side; what fits both is asked back.
+    static let which = Question(name: "which", words: "The user sends a photo with `message`. Before it, the picture `earlier` was made in this chat. An assistant asks an image model for `drawing`. Which of the two is changed?", options: [
+        ("earlier", "The earlier picture is changed, and a face, a person, a thing or a style from the photo is put into it"),
+        ("photo", "The photo itself is changed, drawn in another way or asked about"),
+        ("new", "Neither: something unrelated is drawn"),
+        ("unclear", "The words fit both pictures"),
+    ])
+    /// The same as a yes or no, for a chat model.
+    static let whichWord = "The user sends a photo with `message`, after the picture `earlier` was made in the chat. Does the user want `earlier` to be changed with the help of the photo? The answer is no when the photo itself is to be changed or asked about, or when something unrelated is to be drawn."
+    static func which(_ earlier: Double?) -> Verdict { earlier.map { $0 >= 0.55 ? .yes : $0 <= 0.25 ? .no : .unsure } ?? .unsure }
 
     // MARK: Prompts
 
@@ -107,19 +147,32 @@ nonisolated enum ImageChange {
     static func label(_ made: Made?) -> String? {
         switch made?.how {
         case .redrawn: "Drawn again from the new description"
-        case .edited: made?.photo == true ? "Edited from your photo" : "Edited from the earlier image"
+        case .edited: (made?.photo == true ? "Edited from your photo" : "Edited from the earlier image") + with(made)
         // `note` says the rest.
         default: made?.photo == true ? "Show your photo" : nil
         }
+    }
+    private static func with(_ made: Made?) -> String {
+        let all = made?.with ?? [], n = all.count(where: \.photo)
+        let photos = made?.photo == true ? (n == 1 ? "another photo" : "\(n) other photos") : n == 1 ? "your photo" : "\(n) photos"
+        let words = (all.contains { !$0.photo } ? ["the earlier image"] : []) + (n > 0 ? [photos] : [])
+        return words.isEmpty ? "" : ", with " + words.joined(separator: " and ")
     }
     /// Said over the text box before a photo is sent. `edits` is nil while it is not known yet.
     static func photoNote(_ photos: Int, edits: Bool?, sees: Bool) -> String? {
         guard photos > 0, let edits else { return nil }
         let which = photos > 1 ? " Only the first photo is used." : ""
-        return edits ? "Your photo is changed as you ask." + which : sees ? noEdits + which : wordsOnly
+        return edits ? "Your photo is changed as you ask." : sees ? noEdits + which : wordsOnly
     }
+    /// The instruction as it goes out with `n` pictures. Without the first sentence a face went to the wrong one of three people.
+    static func order(_ words: String, _ n: Int) -> String { n < 2 ? words : "Image 1 is the picture to change. \(n == 2 ? "Image 2 is" : "The others are") only used for it. \(words)" }
     /// What the chat model is told when it wants to change a photo and the words of the person may not mean that.
     static let ask = "Nothing was drawn, and the photo is as it was. It is not clear whether the user wants that photo changed. Answer what they said about the photo, or ask in one sentence whether it is to be changed. Call this again only once they say so."
+    /// The same when the photo could also be meant for the picture that the chat already has.
+    static let askWhich = "Nothing was drawn. It is not clear which picture is to be changed: the one made earlier in this chat, with the photo used for it, or the photo itself. Ask the user in one sentence which of the two. Call this again only once they say so."
+    /// What the chat model is told when the server's model cannot take the photo next to the picture.
+    static let oneOnly = "Nothing was drawn. The image model of this server works with one picture at a time, so it cannot use the photo for the earlier picture. Say so in one sentence. Both pictures are kept."
+    static let gone = "One of the pictures is no longer on this phone, so nothing was drawn. Attach it again to go on."
     /// What the chat model is told after its draw tool ran.
     /// The same for several pictures of one request.
     static func told(_ made: Made, _ ready: Int, of n: Int) -> String {
@@ -128,7 +181,7 @@ nonisolated enum ImageChange {
     static func told(_ made: Made) -> String {
         switch made.how {
         case .redrawn: "The image was drawn again from a changed description and shown to the user. It is a new picture, so small details may differ."
-        case .edited: "The image was edited and shown to the user."
+        case .edited: made.with?.isEmpty != false ? "The image was edited and shown to the user." : "The image was edited, with the other pictures used for it, and shown to the user."
         case .described: "The photo was not edited, because this server cannot edit photos. A new picture was drawn from a description of it and shown to the user. People in it look different from the photo. Never say that the photo was edited or that a likeness was kept."
         case .drawn: made.photo ? "The photo was not used, because this server cannot edit photos. A new picture was drawn from words alone and shown to the user. Never say that the photo was edited." : "The image was created and shown to the user."
         }
