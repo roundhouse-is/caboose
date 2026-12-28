@@ -42,7 +42,9 @@ sealed interface AgentEvent {
     data class Steps(val steps: List<ToolStep>) : AgentEvent
     /** Whether a spoken answer waits until it is whole, because it may have to be taken back, see [DoneCheck]. */
     data class Hold(val on: Boolean) : AgentEvent
-    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The events to add, which the person can change before the yes. */ val card: app.caboose.calendar.EventCard? = null, /** The tools that "Always for this tool" saves. */ val saves: List<String> = emptyList(), /** The card's own step tool name, for "Always for this tool". */ val own: String = "", /** The work at the computer that it is about, whose own card asks in the chat. */ val work: String = "", /** What the person types on the card before this can be allowed. */ val secret: app.caboose.computer.TypedSecret? = null) : AgentEvent {
+    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The events to add, which the person can change before the yes. */ val card: app.caboose.calendar.EventCard? = null, /** The tools that "Always for this tool" saves. */ val saves: List<String> = emptyList(), /** The card's own step tool name, for "Always for this tool". */ val own: String = "", /** The work at the computer that it is about, whose own card asks in the chat. */ val work: String = "", /** What the person types on the card before this can be allowed. */ val secret: app.caboose.computer.TypedSecret? = null, /** The call as the card shows it, where a spoken change can alter it. */ val call: app.caboose.asks.GateCall? = null) : AgentEvent {
+        // Whatever answers the card, from then on nothing changes the call.
+        init { if (call != null) decide.invokeOnCompletion { call.close() } }
         /** Only the card itself can say yes, because something has to be picked or typed on it. */
         val onCard get() = card?.state?.value?.ready == false || secret != null
         /** Something on the card is still missing. */
@@ -615,10 +617,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             }
             var answers = ""
             val attended = action != Action.Scheduled && action != Action.Background
+            suspend fun pinned(g: JsonObject) = CalendarChange.pin(ctx, def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive), attended && interactive).let { a ->
+                ReminderChange.pin(ctx, def.name, a, if (attended) history else emptyList(), usual, moved) { q, data -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, usual, "").model, q, data, 8_000, "$session.ask", "interactive") }
+            }
             val settled = given?.let { g ->
-                try { (if (cut != null) null else CalendarAdd.first(ctx, def.name, g, steps.dropLast(1)))?.let { throw NothingToDo(it) }; Result.success(CalendarChange.pin(ctx, def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended && interactive), attended && interactive).let { a ->
-                    ReminderChange.pin(ctx, def.name, a, if (attended) history else emptyList(), usual, moved) { q, data -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, usual, "").model, q, data, 8_000, "$session.ask", "interactive") }
-                }) }
+                try { (if (cut != null) null else CalendarAdd.first(ctx, def.name, g, steps.dropLast(1)))?.let { throw NothingToDo(it) }; Result.success(pinned(g)) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
             }
             val args0 = settled?.getOrNull()?.let { LinkFields.plain(def.name, it) { known() } }
@@ -649,9 +652,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 var decision = ""
                 var answer = Answer.No
                 var told = ""; var changed = ""
-                suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES, card: app.caboose.calendar.EventCard? = null, saves: List<String> = emptyList()): Boolean {
+                suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES, card: app.caboose.calendar.EventCard? = null, saves: List<String> = emptyList(), call: app.caboose.asks.GateCall? = null): Boolean {
                     step = step.copy(status = "waiting"); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
-                    val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes, card, saves, own = def.name)
+                    val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes, card, saves, own = def.name, call = call)
                     val ok = Gates.ask(gate, chatId = conversationId, chatTitle = conv?.title.orEmpty(), isRun = action == Action.Scheduled, temporary = temporary) { emit(gate); ScreenLane.question(conversationId, true) }; answer = gate.answer
                     ScreenLane.question(conversationId, false)
                     // The time a person takes to answer is not the time the step took.
@@ -707,7 +710,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     val askTool = ToolGate.asking(prefs.value, def, c)
                     val askDef = if (askTool == def.name) def else Builtins.all.firstOrNull { it.name == askTool } ?: def
                     val saves = ToolGate.saves(prefs.value, def, c)
-                    allowed = if (careful || doubt) asked(askSummary, "", card = card) else asked(askSummary, askTool, card = card, saves = saves)
+                    // A spoken change is checked like a call of its own, and the card says what comes of it.
+                    val call = if (card != null || def.name == SelfHelp.CHANGE_NAME) null else app.caboose.asks.GateCall(given!!, args, askSummary, def) { g ->
+                        ToolArgs.error(def, g)?.let { throw RhException(it) }
+                        LinkFields.plain(def.name, pinned(g)) { known() }.let { it to summarize(def.label, it) + otherDay?.takeIf { _ -> it["due"] == args["due"] }?.let { d -> "\n" + DayWords.card(d) }.orEmpty() }
+                    }
+                    allowed = if (careful || doubt) asked(askSummary, "", card = card, call = call) else asked(askSummary, askTool, card = card, saves = saves, call = call)
+                    if (allowed && call != null) call.state.value.takeIf { it.revision > 0 }?.let { now -> changed = app.caboose.asks.CardChange.told(args, now.args); args = now.args; step = step.copy(args = args.toString()) }
                     // What is written is what the card showed.
                     if (allowed && card != null) { args = card.add() ?: run { allowed = false; answer = Answer.CannotAsk; args }; changed = card.told() }
                     // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".
@@ -1257,8 +1266,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
         val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g -> EventZones.settle(def.name, g, { EventZones.texts(db, chat) }, zoned(prefs.value)) } ?: return no(step.copy(status = "failed", result = "Bad arguments."))
         ToolArgs.error(def, given)?.let { return no(step.copy(status = "failed", result = it)) }
-        var args = runCatching { LinkFields.plain(def.name, CalendarChange.pin(ctx, def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, given), attended = true), attended = true).let { a -> ReminderChange.pin(ctx, def.name, a, db.dao().messagesOnce(chat), prefs.value) { _, _ -> null } }) { FoundLinks.inChat(db, chat, prefs.value.instructions) } }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; if (it is NothingToDo) return step.copy(status = "done", result = it.message.orEmpty()) to it.message.orEmpty(); return no(step.copy(status = "failed", result = "${it.message}")) }
-        var decision = ""; var changed = ""
+        suspend fun pinned(g: JsonObject) = LinkFields.plain(def.name, CalendarChange.pin(ctx, def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended = true), attended = true).let { a -> ReminderChange.pin(ctx, def.name, a, db.dao().messagesOnce(chat), prefs.value) { _, _ -> null } }) { FoundLinks.inChat(db, chat, prefs.value.instructions) }
+        var args = runCatching { pinned(given) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; if (it is NothingToDo) return step.copy(status = "done", result = it.message.orEmpty()) to it.message.orEmpty(); return no(step.copy(status = "failed", result = "${it.message}")) }
+        var decision = ""; var changed = ""; var asked = step
         val doubt = CalendarAdd.mustAsk(def.name, args)
         val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {
             val action = args["action"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -1272,9 +1282,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         else if ((askOnce || doubt) && def.name !in app.caboose.computer.ComputerTools.askThemselves) {
             val d = CompletableDeferred<Boolean>()
             val card = if (def.name == CalendarAdd.NAME) CalendarAdd.cardOf(ctx, args) else null
-            val gate = if (card != null) AgentEvent.Gate(step.copy(status = "waiting"), card.summary(), d, if (doubt) "" else def.name, card = card) else AgentEvent.Gate(step.copy(status = "waiting"), summarize(def.label, args), d, def.name)
+            val gate = if (card != null) AgentEvent.Gate(step.copy(status = "waiting"), card.summary(), d, if (doubt) "" else def.name, card = card) else summarize(def.label, args).let { words ->
+                val call = if (def.name == SelfHelp.CHANGE_NAME) null else app.caboose.asks.GateCall(given, args, words, def) { g -> ToolArgs.error(def, g)?.let { throw RhException(it) }; pinned(g).let { it to summarize(def.label, it) } }
+                AgentEvent.Gate(step.copy(status = "waiting"), words, d, def.name, call = call)
+            }
             val title = db.dao().conversation(chat)?.title.orEmpty()
             if (!Gates.ask(gate, chatId = chat, chatTitle = title, isRun = false, temporary = temporary) { emit(gate) }) return no(step.copy(status = "denied", result = "You said no.", decision = "skipped"))
+            gate.call?.state?.value?.takeIf { it.revision > 0 }?.let { now -> changed = app.caboose.asks.CardChange.told(args, now.args); args = now.args; asked = step.copy(args = args.toString()) }
             if (card != null) { args = card.add() ?: return no(step.copy(status = "denied", result = Answer.CannotAsk.line, decision = "skipped")); changed = card.told() }
             decision = if (registry.perm(def) == "auto") "always" else "once"
         }
@@ -1294,12 +1308,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             PictureServer.agreed(prefs)
         }
         val t0 = System.currentTimeMillis()
-        var cur = step
+        var cur = asked
         return try {
             if (download) Builtins.python(ctx).install()
             val env = registry.env(chat = chat, tools = all, call = step.id, step = { change -> cur = change(cur) }, voice = voice) { emit(it) }
-            val r = withPictures(def.run(args, env), env.gotPictures, sees = false)
-            cur.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0, undo = env.undo) to (if (changed.isEmpty() || r.startsWith("Error:")) r else "$r\n$changed")
+            val r = withPictures(def.run(args, env), env.gotPictures, sees = false).let { if (changed.isEmpty() || it.startsWith("Error:")) it else "$it\n$changed" }
+            cur.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0, undo = env.undo) to r
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) {
             val failed = cur.copy(status = "failed", result = e.told("It did not work."), decision = decision)
@@ -1307,6 +1321,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             failed to if (said.startsWith("Error:")) said else "Error: $said"
         }
     }
+
+    /** The words that a card has for the call of [s]. */
+    suspend fun summary(s: ToolStep): String = summarize(s.name, runCatching { Json.parseToJsonElement(s.args).jsonObject }.getOrDefault(JsonObject(emptyMap())))
 
     private suspend fun summarize(label: String, a: JsonObject): String = when (label) {
         CalendarAdd.LABEL -> CalendarAdd.summary(ctx, a)

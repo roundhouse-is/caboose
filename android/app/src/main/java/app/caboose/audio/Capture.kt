@@ -10,7 +10,7 @@ class MicException(message: String) : IllegalStateException(message), app.caboos
  * what was heard up to a mute is dropped, not sent.
  */
 internal fun capture(
-    read: (ByteArray) -> Int, active: () -> Boolean, muted: () -> Boolean, vad: Boolean, stopped: () -> Boolean, maxSeconds: Int, level: (Float) -> Unit,
+    read: (ByteArray) -> Int, active: () -> Boolean, muted: () -> Boolean, vad: Boolean, stopped: () -> Boolean, maxSeconds: Int, /** Speech was told from noise. */ began: () -> Unit = {}, level: (Float) -> Unit,
 ): ByteArray? {
     val out = ByteArrayOutputStream()
     val buf = ByteArray(1600) // 50 ms
@@ -26,7 +26,7 @@ internal fun capture(
         level((l * 14f).coerceIn(0f, 1f))
         totalMs += 50
         if (vad) {
-            ear.hear(l)
+            val before = ear.spoke; ear.hear(l); if (ear.spoke && !before) began()
             if (ear.spoke && ear.quietMs >= 1100) break
             if (!ear.spoke && totalMs > 12000) return null
         } else if (stopped()) break

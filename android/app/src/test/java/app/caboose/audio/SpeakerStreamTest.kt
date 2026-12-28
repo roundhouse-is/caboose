@@ -1,13 +1,20 @@
 package app.caboose.audio
 
 import app.caboose.MockWebServer
+import app.caboose.asks.AskedCard
+import app.caboose.asks.AskingCard
+import app.caboose.asks.LiveAsk
+import app.caboose.asks.Reply
 import app.caboose.data.ModelServer
 import app.caboose.net.Rh
 import app.caboose.net.RhException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.mockwebserver.MockResponse
 import okio.Buffer
@@ -90,6 +97,35 @@ class SpeakerStreamTest {
                 playJob.cancel()
                 withTimeoutOrNull(3_000L) { playJob.join() }
             }
+        }
+    }
+
+    /** What a spoken yes may count for: never while the app's own sound is not over, also in a gap where nothing comes out of it. */
+    @Test fun aYesCountsOnlyOnceTheAppsOwnSoundIsOver() = runBlocking {
+        val sound = java.io.PipedOutputStream(); val source = java.io.PipedInputStream(sound, 1 shl 16)
+        val sink = FakeSink(); val speaker = Speaker { _, _ -> sink }
+        val did = mutableListOf<Int>(); val again = mutableListOf<String>(); var time = 0L
+        val here = CoroutineScope(Dispatchers.Unconfined)
+        val asks = LiveAsk(here, { again += it; true }, { _, _, _ -> Reply.YES }, {}, { speaker.playing }, { time })
+        asks.ask(object : AskingCard {
+            override val id = "a"
+            override fun asked() = AskedCard("a", 0, "Dentist. Shall I add it?", "Shall I add it?", "the dentist")
+            override suspend fun change(words: String): AskedCard? = null
+            override fun allow(version: Int): Boolean { did += version; return true }
+            override fun deny() {}
+        })
+        fun yes(since: Long) { time = since; asks.began(); asks.heard("Yes.", since) }
+        val play = launch(Dispatchers.Default) { try { speaker.play(PcmStream(24_000, source), 1f) } finally { asks.sounded() } }
+        // Closed also when a check fails, or the player would wait for its next part for ever.
+        sound.use {
+            sound.write(pcmBytes(2400)); sound.flush(); sink.firstWrite.await()
+            yes(1_000); assertEquals("while it sounds", emptyList<Int>(), did)
+            // Two silent parts, and then nothing more for a while: the sound is not over. With the second one written, the first is dealt with.
+            repeat(2) { sound.write(ByteArray(2400)) }; sound.flush(); withTimeout(5_000) { while (sink.bytes().size < 7200) yield() }
+            yes(2_000); assertEquals("in a gap of it", emptyList<Int>(), did)
+            time = 3_000; sound.close(); play.join()
+            yes(2_900); assertEquals("begun before its end", emptyList<Int>(), did)
+            yes(3_300); assertEquals("after it", listOf(0), did)
         }
     }
 

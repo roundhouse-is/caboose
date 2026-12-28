@@ -423,6 +423,8 @@ class RtTalkTest {
         assertEquals("Milk.", RtSetup.withDone("Milk.", all.take(1)))
         val own = "Reminder set for Sun 27 Dec 2026, 10:00: Call the dentist"
         assertEquals("what is the answer already is not said twice", own, RtSetup.withDone(own, all))
+        assertEquals("the app says it without the line for the voice model", "OK, it is set.", RtSetup.aloud(RtSetup.withDone("OK, it is set.", all), all))
+        assertEquals(own, RtSetup.aloud(own, all)); assertEquals("It did not work.\n\nTry again.", RtSetup.aloud("Error: It did not work.\n\nTry again.", emptyList()))
     }
 
     @Test fun thePickerRulesMatchTheirSharedCases() {

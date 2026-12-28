@@ -79,7 +79,7 @@ import kotlinx.serialization.json.*
 import java.io.File
 import java.util.UUID
 
-data class GateReq(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", val yes: String = Approvals.YES, val card: app.caboose.calendar.EventCard? = null, val saves: List<String> = emptyList(), val own: String = "", /** The work at the computer whose own card asks in the chat. */ val work: String = "", val secret: app.caboose.computer.TypedSecret? = null)
+data class GateReq(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", val yes: String = Approvals.YES, val card: app.caboose.calendar.EventCard? = null, val saves: List<String> = emptyList(), val own: String = "", /** The work at the computer whose own card asks in the chat. */ val work: String = "", val secret: app.caboose.computer.TypedSecret? = null, val call: app.caboose.asks.GateCall? = null)
 data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList(), val gate: GateReq? = null, val working: String = "", /** What the person should know now and not only at the end. */ val note: String = "", val kept: app.caboose.data.TurnLog? = null, /** Documents this answer writes, see [DocLive]. */ val docs: List<DocLive> = emptyList(), /** What [working] says whenever the model is waited for again. */ val waits: String = THINKING, /** The server has sent nothing for a while, see [app.caboose.net.Silence]. */ val quiet: Boolean = false, /** The text when the last step came. */ val before: String? = null) {
     /** The model has gone on to a step, so nothing more comes to the last line of [text]. */
     val ended get() = before == text
@@ -1224,7 +1224,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     private suspend fun touch(dao: ChatDao, id: String) { dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = System.currentTimeMillis())) } }
 
     private suspend fun gate(s: Here, g: AgentEvent.Gate) {
-        s.live.update { (it ?: LiveTurn()).copy(gate = GateReq(g.step, g.summary, g.decide, g.tool, g.yes, g.card, g.saves, g.own, g.work, g.secret)) }
+        s.live.update { (it ?: LiveTurn()).copy(gate = GateReq(g.step, g.summary, g.decide, g.tool, g.yes, g.card, g.saves, g.own, g.work, g.secret, call = g.call)) }
         g.decide.invokeOnCompletion { s.live.update { l -> if (l?.gate?.decide === g.decide) l.copy(gate = null) else l } }
         if (!s.turn.onScreen) Away.ask(g, Turns.away(s.turn), s.turn.chat, s.temp)
     }
@@ -1726,23 +1726,9 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         if (!undoing.add(tapped.id)) return
         val s = here()
         viewModelScope.launch {
-            val rows = s.dao.messagesOnce(tapped.conversationId)
-            // The screen may still show a card that is a note by now.
-            val m = rows.firstOrNull { it.id == tapped.id && it.kind == CalendarAdd.KIND } ?: return@launch
-            val given = CalendarAdd.given(rows, m); val later = ArrayList<app.caboose.calendar.Written>()
-            val out = CalendarAdd.takeOut(ctx, m.made, given, later)
-            if (later.isNotEmpty()) {
-                if (!out.isNullOrEmpty()) s.dao.update(m.copy(made = Json.encodeToString(CalendarAdd.left(CalendarAdd.written(m.made), out, later))))
-                notice.tryEmit(CalendarAdd.offline(out?.size ?: 0)); return@launch
-            }
-            if (out == null) { notice.tryEmit("Android no longer lets Caboose change the calendar. Delete the events there."); return@launch }
-            val made = CalendarAdd.written(m.made)
-            val said = CalendarAdd.undone(made, out, given)
-            if (out.isEmpty() && !CalendarAdd.undoes(rows, m)) { notice.tryEmit(said); return@launch }
-            // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
-            s.dao.deleteMessage(m.id); s.dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = null))
-            notice.tryEmit(said)
-            made.firstOrNull { it.call.isNotEmpty() }?.call?.let { answerAnew(s, m, it, CalendarAdd.takenBack(made, out)) }
+            val u = undoEvents(ctx, s.dao, tapped) ?: return@launch
+            notice.tryEmit(u.said)
+            if (u.call != null) answerAnew(s, tapped, u.call, u.told)
         }.invokeOnCompletion { undoing -= tapped.id }
     }
 
@@ -1843,7 +1829,30 @@ private const val FAULT_SHOWN_MS = 2_000L
 private const val CARD_SAID = "I put it in the chat."
 
 /** In a chat whose answer is stored, see [ChatVm]: the turn that the card [m] came with reads [text] as what its [call] said. */
-private suspend fun answerAnew(db: AppDb, m: Message, call: String, text: String) {
+/** What became of taking events out. [call]: of the turn that wrote them, whose result is [told] now, or null when nothing was taken out. */
+internal class EventsOut(val said: String, val out: Boolean, val call: String? = null, val told: String = "")
+
+/** Takes the events of [tapped] out of the calendar again. Null when its card is a note by now. */
+internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.data.ChatDao, tapped: Message): EventsOut? {
+    val rows = dao.messagesOnce(tapped.conversationId)
+    // The screen may still show a card that is a note by now.
+    val m = rows.firstOrNull { it.id == tapped.id && it.kind == CalendarAdd.KIND } ?: return null
+    val given = CalendarAdd.given(rows, m); val later = ArrayList<app.caboose.calendar.Written>()
+    val out = CalendarAdd.takeOut(ctx, m.made, given, later)
+    if (later.isNotEmpty()) {
+        if (!out.isNullOrEmpty()) dao.update(m.copy(made = Json.encodeToString(CalendarAdd.left(CalendarAdd.written(m.made), out, later))))
+        return EventsOut(CalendarAdd.offline(out?.size ?: 0), false)
+    }
+    if (out == null) return EventsOut("Android no longer lets Caboose change the calendar. Delete the events there.", false)
+    val made = CalendarAdd.written(m.made)
+    val said = CalendarAdd.undone(made, out, given)
+    if (out.isEmpty() && !CalendarAdd.undoes(rows, m)) return EventsOut(said, false)
+    // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
+    dao.deleteMessage(m.id); dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = null))
+    return EventsOut(said, true, made.firstOrNull { it.call.isNotEmpty() }?.call, CalendarAdd.takenBack(made, out))
+}
+
+internal suspend fun answerAnew(db: AppDb, m: Message, call: String, text: String) {
     val asked = db.dao().messagesOnce(m.conversationId).lastOrNull { it.role == "user" && it.id < m.id }?.id
     val turns = db.turns(); val row = turns.of(m.conversationId).firstOrNull { it.messageId == asked } ?: return
     KeptTurn.decode(row.rounds)?.answering(call, text)?.let { turns.put(row.copy(rounds = it.encode())) }
@@ -1882,7 +1891,8 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     /** The sentence the voice is at, or was at last in this turn. Empty before the first one and when the voice fails. */
     val saying = MutableStateFlow("")
     val steps = MutableStateFlow<List<ToolStep>>(emptyList())
-    val gate = MutableStateFlow<GateReq?>(null)
+    /** What asks in this talk and what was done, see [LiveCards]. */
+    internal val cards = LiveCards(ctx, prefs, viewModelScope, { into.value?.db ?: saved }, { convId ?: into.value?.turn?.chat }) { speaker.playing }
     val error = MutableStateFlow("")
     val seconds = MutableStateFlow(0)
     /** The card of a folder that the last turn made. It is in the chat too. */
@@ -1913,7 +1923,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     fun start() {
         if (on) return
         look.reset(); clock?.cancel()
-        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); folder.value = null; seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
+        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); cards.clear(); folder.value = null; seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
         clock = viewModelScope.launch { while (true) { delay(SECOND_MS); seconds.value += 1 } }
         loop = viewModelScope.launch(Dispatchers.Default) { runLive() }
         into.value?.turn?.talk = loop
@@ -1923,18 +1933,16 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     suspend fun answeredBy(): String? = (convId ?: into.value?.turn?.chat)?.let { dao.lastModel(it) }
 
     /** The next session is a new chat, unless [about] says otherwise. */
-    fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; gate.value?.decide?.complete(false); gate.value = null; convId = null; pendingId = null; realtimeModel.value = ""; into.value = null; savedTurns = 0; ctx.stopService(android.content.Intent(ctx, app.caboose.LiveService::class.java)) }
+    fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; cards.end(convId, into.value?.db ?: saved); convId = null; pendingId = null; realtimeModel.value = ""; into.value = null; savedTurns = 0; ctx.stopService(android.content.Intent(ctx, app.caboose.LiveService::class.java)) }
     /** A spoken answer was heard, so its saved chat needs no dot. */
     internal fun seenAnswer(chat: String, answerId: Long) {
         if (answerId <= 0) return
         prefs.update { s -> if ((s.chatSeen[chat] ?: 0L) >= answerId) s else s.copy(chatSeen = s.chatSeen + (chat to answerId)) }
     }
     fun toggleMute() { muted.value = !muted.value }
-    fun resolve(allow: Boolean, always: Boolean = false) {
-        val g = gate.value
-        if (g != null && allow && always) rememberApproval(prefs, g)
-        g?.decide?.complete(allow); gate.value = null
-    }
+    fun resolve(id: String, allow: Boolean, always: Boolean = false) = cards.resolve(id, allow, always)
+    /** Undo on a card. */
+    fun undo(id: String) { viewModelScope.launch { cards.undo(id)?.let { said.value = it } } }
     /** Turns written to the thread, so the screen can confirm a saved transcript once on end. */
     @Volatile var savedTurns = 0
     /** The model wrote its thinking as an answer once, so the voice waits for the whole answer from then on. */
@@ -1980,7 +1988,58 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
 
     /** The loop until End, or until the person picks the other way: a question that waits then gets a no. */
     private suspend fun runTurns() {
-        try { runLoop() } finally { speaker.stop(); gate.value?.decide?.complete(false); gate.value = null; answering.value = false }
+        try { runLoop() } finally { speaker.stop(); cards.list.value.forEach { it.gate?.decide?.complete(false) }; answering.value = false }
+    }
+
+    /** An answer to something else can still be spoken when a tap lets the first one go on. */
+    private val oneVoice = kotlinx.coroutines.sync.Mutex()
+    /** The cards hear when it ended, whoever spoke: words that began before that may be the app's own. */
+    private suspend fun aloud(words: String, sound: app.caboose.audio.PcmStream) = oneVoice.withLock {
+        try { speaker.play(sound, prefs.value.ttsSpeed) { phase.value = LivePhase.Speaking; saying.value = words } } finally { cards.asks.sounded() }
+    }
+    /** Says [words] of the app itself, and returns true when they were heard to their end. */
+    internal suspend fun tell(words: String): Boolean = coroutineScope {
+        var fault: Exception? = null; val was = phase.value
+        said.value = words
+        val maker = WhoSpeaks.streamMaker(prefs, { IcuNumbers.language(ctx, it, words) }) { e -> if (e is Unreachable) GatewayLink.down(e); if (!stepped) { stepped = true; wait.value = WhoSpeaks.STEPPED_IN } }
+        val voice = LiveVoice(this, { Speakable.Stream(words) { IcuNumbers.of(ctx, it) } }, maker,
+            play = { s, sound -> aloud(s, sound) },
+            failed = { fault = it; error.value = ReadAloud.why(it, prefs.value.ttsVoice) }, close = { it.close() })
+        try { voice.add(words); voice.last(); voice.end() && fault == null && maker.skipped == 0 }
+        // A question stays on the screen in full while it waits for its answer.
+        finally { saying.value = if (cards.asks.open.value) lastWords(words, 180) else ""; if (phase.value == LivePhase.Speaking) phase.value = if (cards.asks.open.value) LivePhase.Listening else was }
+    }
+
+    /**
+     * Listens while a card waits, and gives what it hears to the card first. The phone has no echo cancelling here, so it never listens while
+     * the app itself speaks. Runs until it is cancelled.
+     */
+    internal suspend fun answers() = coroutineScope {
+        // In the order in which they were said, while the next words are already recorded.
+        val order = kotlinx.coroutines.sync.Mutex()
+        while (true) {
+            val asks = cards.asks
+            asks.open.first { it }; asks.silent()
+            if (muted.value) { phase.value = LivePhase.Idle; muted.first { !it }; continue }
+            phase.value = LivePhase.Listening
+            fun off() = muted.value || asks.sounding || !asks.open.value
+            if (WhoHears.usesLiveSystem(prefs.value)) {
+                val since = asks.now(); val words = try { SystemEar.listen(60_000) { off() } } catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("Caboose could not make out the words. Say it again."); delay(SAY_AGAIN_MS); error.value = ""; continue }
+                // Android does not say when the words began. The microphone was shut until the question was out.
+                if (words.isNotBlank() && !muted.value) { asks.began(); heard.value = words; asks.heard(words, since + app.caboose.realtime.RtWire.ECHO_MS + 1) }
+                continue
+            }
+            var since = 0L; var spoke = false
+            val wav = try { recorder.record(vad = true, began = { since = asks.now(); spoke = true; asks.began() }) { off() } }
+                catch (e: CancellationException) { throw e } catch (e: Exception) { if (spoke) asks.heard("", since); error.value = e.told("The microphone is not available."); delay(SAY_AGAIN_MS); error.value = ""; continue }
+            if (wav == null || muted.value) { if (spoke) asks.heard("", since); continue }
+            val start = since
+            launch(start = CoroutineStart.UNDISPATCHED) { order.lock(); try {
+                val words = try { WhoHears.hear(prefs, wav) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } } } catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("Caboose could not make out the words. Say it again."); "" }
+                if (words.isNotBlank()) { error.value = ""; heard.value = words }
+                asks.heard(words, start)
+            } finally { order.unlock() } }
+        }
     }
 
     private var pendingId: String? = null
@@ -2025,12 +2084,29 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                 if (text.isBlank()) { look.finishSend(false); continue }
                 heard.value = text; said.value = ""; saying.value = ""; error.value = ""; steps.value = emptyList(); folder.value = null
                 ready?.join()
-                turn(text, frame)
+                val back = cards.undoes(text)
+                if (back != null) { undone(text, back); continue }
+                asking { turn(text, frame) }
             }
         } finally { PhoneEar.hold(false); if (phase.value != LivePhase.Error) phase.value = LivePhase.Idle }
     }
 
-    private suspend fun turn(text: String, frame: ByteArray?) = coroutineScope {
+    /** Runs [turn], and listens for the answer to its cards meanwhile. */
+    private suspend fun asking(turn: suspend () -> Unit) = coroutineScope {
+        cards.mouth = ::tell; cards.aside = { words -> turn(words, null, beside = true) }
+        val calls = launch { app.caboose.audio.PhoneCall.on(ctx).collect { if (it) cards.asks.lost() else cards.asks.back() } }
+        val ear = launch { answers() }
+        try { turn() } finally { ear.cancel(); calls.cancel() }
+    }
+    /** What was said and answered without a turn of the chat model is in the chat too. */
+    internal suspend fun undone(text: String, answer: String) {
+        val id = chatId(text); val now = System.currentTimeMillis()
+        dao.insert(Message(conversationId = id, role = "user", content = text, createdAt = now)); dao.insert(Message(conversationId = id, role = "assistant", content = answer, createdAt = now)); savedTurns++
+        tell(answer)
+    }
+
+    /** [beside]: it is answered while a card of another turn waits. */
+    private suspend fun turn(text: String, frame: ByteArray?, beside: Boolean = false) = coroutineScope {
         val now = System.currentTimeMillis(); val here = into.value; val dao = dao
         val id = convId ?: UUID.randomUUID().toString().also { convId = it; dao.upsert(Conversation(it, chatTitle(text), now, now)); here?.began?.invoke(it) }
         // The frame itself is never stored: the thread keeps a text marker and the frame stays in memory for this request.
@@ -2050,7 +2126,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         val full = StringBuilder(); answering.value = true
         val language = LanguageSoFar { IcuNumbers.language(ctx, it, text) }
         val voice = LiveVoice(this, { Speakable.Stream(text) { IcuNumbers.of(ctx, it) } }, WhoSpeaks.streamMaker(prefs, language::of) { e -> if (e is Unreachable) GatewayLink.down(e); if (!stepped) { stepped = true; wait.value = WhoSpeaks.STEPPED_IN } },
-            play = { words, sound -> speaker.play(sound, prefs.value.ttsSpeed) { phase.value = LivePhase.Speaking; saying.value = words } },
+            play = { words, sound -> aloud(words, sound) },
             failed = { if (fault == null) error.value = ReadAloud.why(it, prefs.value.ttsVoice) },
             close = { it.close() })
         voice.patient = thinksAloud
@@ -2072,9 +2148,10 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                         voice.unsay(); saying.value = ""; phase.value = LivePhase.Thinking
                     }
                     is AgentEvent.Hold -> { voice.patient = ev.on || thinksAloud; voice.add("") }
-                    is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
-                    is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.card, ev.saves, ev.own, ev.work, ev.secret); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Steps -> { steps.value = ev.steps; this@LiveVm.cards.stepped(ev.steps) }
+                    // The question comes after what is said already, not in the middle of it.
+                    is AgentEvent.Gate -> { voice.drain(); this@LiveVm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r -> val row = r.copy(id = dao.insert(r)); if (ev is AgentEvent.Events) this@LiveVm.cards.wrote(row, steps.value) }
                     is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }
                     is AgentEvent.Card -> cards.put(ev)
@@ -2105,7 +2182,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                 (fault?.let { Fault.row(id, it, partial = full.isNotBlank()) } ?: cut?.let { Fault.row(id, it, partial = full.isNotBlank()) })?.let { dao.insert(it) }
                 if (fault == null && cut == null && finished && here?.turn?.temporary != true) { val db = into.value?.db ?: saved; FolderOffers.think(ctx, db, id); app.caboose.shop.ShopOffer.think(ctx, db, id); app.caboose.shop.GiftOffers.think(ctx, db, id) }
             }
-            answering.value = false
+            if (!beside) answering.value = false
             if (!voice.end()) saying.value = ""
         }
         if (fault != null) { delay(FAULT_SHOWN_MS); error.value = "" }

@@ -262,6 +262,10 @@ class RtTalk(private val c: RtConfig) {
     val answering get() = response != null
     /** Calls wait for the gate or their tools. */
     val asking get() = waiting.isNotEmpty()
+    /** The person says something now that stays on the phone. */
+    val speaks get() = speaking && kept.isNotEmpty()
+    /** How many times that was no speech after all, so that no [RtOut.Weigh] came of it. */
+    var noises = 0; private set
     /** The person's sound stays on the phone and comes in as [RtIn.Spoke], [RtIn.Sound] and [RtIn.Ended]: a server takes no results after newer words. */
     val holds get() = waiting.isNotEmpty() || kept.isNotEmpty()
 
@@ -330,7 +334,7 @@ class RtTalk(private val c: RtConfig) {
     private fun ended(real: Boolean, out: MutableList<RtOut>) {
         speaking = false
         kept.lastOrNull()?.let { s ->
-            if (real) out += RtOut.Weigh(s.of, sought, s.parts.fold(ByteArray(0), ByteArray::plus)) else kept -= s
+            if (real) out += RtOut.Weigh(s.of, sought, s.parts.fold(ByteArray(0), ByteArray::plus)) else { kept -= s; noises++ }
             if (ripe) tell(out)
             return
         }

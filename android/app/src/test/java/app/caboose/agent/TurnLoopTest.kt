@@ -1058,6 +1058,24 @@ class TurnLoopTest {
         assertEquals(call.str("id"), sent.last().str("tool_call_id"))
     }
 
+    /** What a change by voice does to the card is what runs, and a yes to the card before it runs nothing. */
+    @Test fun aCallThatWasChangedOnItsCardRunsAsTheCardShowsIt() = runBlocking {
+        val day = java.time.LocalDate.now().plusDays(2)
+        serve("deepseek", DEEPSEEK, perm = mapOf("reminder_add" to "ask"))
+        chat = { _, n -> when (n) { 0 -> calls(call("a", "reminder_add", """{"title":"Dentist","due":"${day}T15:00"}""")); 1 -> words("It is set."); else -> none(n) } }
+        val t = say("c9", "Remind me the day after tomorrow at three of the dentist") { e ->
+            if (e is AgentEvent.Gate) {
+                val call = e.call!!; val was = call.state.value
+                assertNull(runBlocking { call.change(JsonObject(was.given + ("due" to JsonPrimitive("${day}T16:00")))) })
+                assertNull("the yes was for three o'clock", call.take(was.revision))
+                assertNotNull(call.take(was.revision + 1)); e.decide.complete(true)
+            }
+        }
+        assertTrue(t.steps.single().args, t.steps.single().args.contains("T16:00"))
+        val result = chats[1].messages().last().str("content")
+        assertTrue(result, result.contains("The user changed this on the card before it was done") && result.contains("T16:00"))
+    }
+
     @Test fun reasoningIsSentBackSoAServerThatWantsItAnswers() = runBlocking {
         serve("deepseek", DEEPSEEK)
         val thought = "The user asks about the battery, so I read it."

@@ -91,6 +91,9 @@ internal class LiveVoice<T>(
         }
     }
 
+    /** Returns when the sentences so far are said. What is held back stays held back. */
+    suspend fun drain() { if (!patient) flush(true); val was = line; line = Line(); was.todo.close(); was.job.join() }
+
     /** Stops at once and forgets what was not said yet. */
     suspend fun unsay() { pending.setLength(0); line.job.cancelAndJoin(); line = Line() }
 

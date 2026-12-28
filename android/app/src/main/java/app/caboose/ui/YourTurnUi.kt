@@ -313,6 +313,7 @@ private fun ApprovalActionRow(
             saves = g?.saves ?: emptyList(),
             own = g?.own.orEmpty(),
             secret = g?.secret,
+            call = g?.call,
         )
     }
     var menu by remember { mutableStateOf(false) }

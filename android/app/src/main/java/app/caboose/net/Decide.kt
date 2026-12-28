@@ -113,15 +113,23 @@ class Decide(private val address: String, private val key: String, private val m
     /** The same for a few words of the text itself. */
     suspend fun copy(small: String, question: String, data: String, limitMs: Long, session: String, intent: String = "background"): String? = said(small, COPY, question, data, limitMs, session, intent)
 
-    private suspend fun said(small: String, system: String, question: String, data: String, limitMs: Long, session: String, intent: String): String? {
+    /** One of the few words that [system] names, for [data]. */
+    suspend fun sort(small: String, system: String, data: String, limitMs: Long, session: String, intent: String = "background"): String? = send(small, system, data, limitMs, session, intent)
+    /** An answer as long as [data] needs it, such as the same arguments with one of them changed. */
+    suspend fun rewrite(small: String, system: String, data: String, limitMs: Long, session: String, intent: String = "background"): String? = send(small, system, data, limitMs, session, intent, 200 + data.length)
+
+    private suspend fun said(small: String, system: String, question: String, data: String, limitMs: Long, session: String, intent: String): String? =
+        send(small, system, "Question: $question\n\nText:\n$data", limitMs, session, intent)
+
+    private suspend fun send(small: String, system: String, text: String, limitMs: Long, session: String, intent: String, most: Int = WORD): String? {
         val messages = JsonArray(listOf(
             buildJsonObject { put("role", "system"); put("content", system) },
-            buildJsonObject { put("role", "user"); put("content", "Question: $question\n\nText:\n$data") },
+            buildJsonObject { put("role", "user"); put("content", text) },
         ))
         val sb = StringBuilder()
         return try {
             withTimeoutOrNull(limitMs) {
-                val rh = Rh(server); rh.chat(small, messages, null, session, intent, rh.roomy(small, WORD)) { sb.collect(it) }
+                val rh = Rh(server); rh.chat(small, messages, null, session, intent, rh.roomy(small, most)) { sb.collect(it) }
                 sb.toString()
             }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null }

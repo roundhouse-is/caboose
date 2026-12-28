@@ -1,0 +1,245 @@
+package app.caboose.ui
+
+import android.content.Context
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.caboose.agent.Agent
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.Jobs
+import app.caboose.agent.SelfHelp
+import app.caboose.agent.SelfHelpApp
+import app.caboose.agent.ToolNames
+import app.caboose.agent.ToolStep
+import app.caboose.asks.*
+import app.caboose.cards.FactCard
+import app.caboose.cards.FactCards
+import app.caboose.data.AppDb
+import app.caboose.data.Message
+import app.caboose.data.ModelJob
+import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
+import app.caboose.net.Decide
+import app.caboose.turns.Away
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+/** A card of a talk: one that asks, or what was done. [events]: the row in the chat of events that were written. [back]: what became of an undo. */
+data class LiveCard(val step: ToolStep, val gate: GateReq? = null, val events: Message? = null, val facts: String = "", val at: LocalTime = LocalTime.now(), val back: String = "") {
+    val id get() = step.id
+    val asks get() = gate != null
+    fun undoes(now: Long = System.currentTimeMillis()) = !asks && back.isEmpty() && step.status == "done" && (events != null || step.undo.isNotEmpty() || step.card?.let { it.kind == FactCard.REMINDER && FactCards.undoes(it, now) } == true)
+    /** The line that stands over what was done. */
+    val head: String get() = when {
+        back.isNotEmpty() -> back
+        step.status == "denied" -> NOT + when (step.name) { "calendar.add" -> "added"; "email.send" -> "sent"; else -> "done" }
+        step.status == "failed" -> "${ToolNames.plain(step.name)}: failed"
+        // Nobody can tell, so it is not told as done.
+        step.status == app.caboose.agent.CutStep.UNSURE -> app.caboose.agent.CutStep.LINE
+        step.status != "done" -> "One moment"
+        step.name == "email.send" -> "Sent, ${clock.format(at)}"
+        step.name == "calendar.add" && events != null -> "In your calendar" + if (step.decision == "auto") ", auto mode" else ""
+        else -> receiptText(step.name, step.decision, step.result)
+    }
+
+    companion object {
+        private const val NOT = "Not "
+        const val OUT = "Taken out again"
+        private val clock = DateTimeFormatter.ofPattern("HH:mm")
+        /** What a talk shows of [s]: what a card asked, and what was changed without one. */
+        fun shows(s: ToolStep) = s.status != "waiting" && s.status != "running" && (s.decision.isNotBlank() || s.undo.isNotEmpty() || s.card?.kind == FactCard.REMINDER || s.acted == true && s.risk != "read")
+    }
+}
+
+/** The cards of one talk, for both ways of Live: what asks is asked aloud and answered by voice or by a tap, and what was done stays with its Undo. */
+internal class LiveCards(private val ctx: Context, private val prefs: Prefs, private val scope: CoroutineScope, private val db: () -> AppDb, private val chat: () -> String?, /** The loop makes a sound now. */ private val loop: () -> Boolean) {
+    private val _list = MutableStateFlow<List<LiveCard>>(emptyList())
+    val list: StateFlow<List<LiveCard>> = _list
+    /** How the way of Live that runs now speaks, and how it answers something else meanwhile. */
+    @Volatile var mouth: suspend (String) -> Boolean = { false }
+    @Volatile var aside: suspend (String) -> Unit = {}
+    /** The same for the player of a session, which is another one. Null while the loop speaks. */
+    @Volatile var session: (() -> Boolean)? = null
+    val asks = LiveAsk(scope, { mouth(it) }, ::judge, { aside(it) }, { loop() || session?.invoke() == true })
+    private val gates = HashMap<String, GateReq>()
+
+    fun clear() { _list.value = emptyList() }
+    /** The next request begins: what was done stays as lines, what was only looked up was never here. */
+    private fun put(id: String, make: (LiveCard?) -> LiveCard?) = _list.update { l ->
+        val i = l.indexOfFirst { it.id == id }; val now = make(l.getOrNull(i))
+        if (now == null) l else if (i < 0) l + now else l.toMutableList().also { it[i] = now }
+    }
+
+    private fun word(s: app.caboose.data.Settings) = Decide(s.of(ModelJob.Chat), null)
+    /** The model that the person chose, as for every other decision of the chat. The small one for side jobs missed more of the yes answers. */
+    private fun small(s: app.caboose.data.Settings) = s.chatModel
+    private suspend fun judge(asked: String, words: String, light: Boolean): Reply {
+        val s = prefs.value; val d = word(s); val m = small(s)
+        return SpokenJudge.ask(asked, words, light, SpokenJudge.Judges(
+            { q, st, ms -> Decide.of(s).scores(q, st, ms, "interactive") }, { q, data, ms -> d.word(m, q, data, ms, "live.agrees", "interactive") },
+            { sys, data, ms -> d.sort(m, sys, data, ms, "live.sorts", "interactive") }))
+    }
+
+    private inner class Voice(val g: GateReq, val locked: Boolean) : AskingCard {
+        override val id get() = g.step.id
+        /** What the card showed before the last change. */
+        private var was: GateCall.Now? = null
+        /** What the last spoken change did to an event, and the revision that it made. */
+        private var moved: Pair<Int, String>? = null
+        /** The revision that a spoken change makes, which is told by the voice itself. */
+        @Volatile var told = -1; private set
+        override fun asked(): AskedCard? {
+            if (g.decide.isCompleted) return null
+            val now = g.call?.state?.value; val rev = now?.revision ?: g.card?.state?.value?.revision ?: 0
+            fun mute(words: String) = AskedCard(id, rev, words, "", ToolNames.plain(g.step.name), voice = false)
+            // Under the lock only that a question waits, and what a person types is never spoken.
+            if (locked && app.caboose.data.AppLock.applies(ctx) && app.caboose.data.AppLock.shut(ctx)) return mute(SpokenCard.LOCKED)
+            if (g.secret != null) return mute(SpokenCard.PASSWORD)
+            g.card?.let { return SpokenCard.event(id, rev, it, moved?.takeIf { (at, _) -> at == rev }?.second.orEmpty()) }
+            val card = SpokenCard.of(id, rev, g.step.name, now?.args ?: ToolArgsOf(g.step), now?.summary ?: g.summary)
+            val before = was
+            return if (before != null && now != null && now.revision > before.revision) SpokenCard.changed(card, g.step.name, before.args, now.args) else card
+        }
+        /** By [CardChange] as arguments of the card, so a tap and a voice change it in one place. */
+        private suspend fun changeEvent(card: app.caboose.calendar.EventCard, words: String): AskedCard? {
+            val s = prefs.value; val seen = card.state.value.revision; val data = CardChange.eventState(card.summary(), card.question(), card.state.value.events.map { it.event.title }, words)
+            val made = CardChange.parse(word(s).rewrite(small(s), CardChange.EVENT, data.toString(), CardChange.WAIT_MS, "live.change", "interactive")) ?: return null
+            // It may have been changed or answered by hand meanwhile.
+            if (card.state.value.revision != seen) return null
+            val change = app.caboose.calendar.EventChange.of(made); told = card.state.value.revision + 1
+            val got = card.change(change) as? app.caboose.calendar.EventChanged.Taken
+            if (got == null || got.said.isEmpty()) { told = -1; return null }
+            moved = card.state.value.revision to got.said; card.look()
+            return asked()
+        }
+        override suspend fun change(words: String): AskedCard? {
+            g.card?.let { return changeEvent(it, words) }
+            val call = g.call ?: return null; val def = call.def ?: return null; val now = call.state.value; val s = prefs.value
+            val made = CardChange.read(word(s).rewrite(small(s), CardChange.SYSTEM, CardChange.state(def, now.given, words).toString(), CardChange.WAIT_MS, "live.change", "interactive"), def, now.given) ?: return null
+            was = now
+            return if (call.change(made) == null) asked() else null
+        }
+        override fun allow(version: Int): Boolean {
+            if (g.call != null && g.call.take(version) == null || g.card != null && g.card.add(version) == null) return false
+            return g.decide.complete(true)
+        }
+        override fun deny() { g.card?.close(); g.decide.complete(false) }
+    }
+
+    /** A tool asks: its card stands in Live, and its question is spoken. */
+    suspend fun ask(ev: AgentEvent.Gate) {
+        val g = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.card, ev.saves, ev.own, ev.work, ev.secret, ev.call); val id = ev.step.id
+        put(id) { LiveCard(ev.step, g, facts = ev.summary) }
+        val voice = Voice(g, Away.underLock(ctx, chat()))
+        asks.ask(voice)
+        // A change by hand is said too. One by voice is told by the voice itself.
+        val hand = g.card?.let { p -> scope.launch { p.state.map { it.revision to it.closed }.distinctUntilChanged().drop(1).collect { (rev, closed) -> if (!closed && rev != voice.told) asks.changed(id) } } }
+        ev.decide.invokeOnCompletion {
+            hand?.cancel(); asks.done(id)
+            put(id) { c -> c?.copy(gate = null, facts = ev.card?.summary() ?: ev.call?.state?.value?.summary ?: c.facts) }
+        }
+    }
+    /** A tap on the card. */
+    fun resolve(id: String, allow: Boolean, always: Boolean) {
+        val g = _list.value.firstOrNull { it.id == id }?.gate ?: return
+        if (allow && (g.card?.let { it.add() == null } == true || g.secret?.ready == false)) return
+        if (!allow) g.card?.close()
+        if (allow && always) rememberApproval(prefs, g)
+        g.decide.complete(allow)
+    }
+    /** The lock opened or shut, so another part of the card may be said. */
+    fun unlocked() { _list.value.filter { it.asks }.forEach { asks.changed(it.id) } }
+
+    fun stepped(steps: List<ToolStep>) = steps.filter { LiveCard.shows(it) || _list.value.any { c -> c.id == it.id } }.forEach { s ->
+        if (_list.value.none { it.id == s.id }) scope.launch {
+            // Nothing asked about it, so the card gets the words that a question would have had.
+            val words = runCatching { Agent(ctx, db()).summary(s) }.getOrNull().orEmpty()
+            put(s.id) { c -> c?.copy(facts = c.facts.ifBlank { words }) }
+        }
+        put(s.id) { c -> if (c == null) LiveCard(s) else if (c.step == s) null else c.copy(step = s, at = if (c.step.status == s.status) c.at else LocalTime.now()) }
+    }
+    /** The row of events that the running call wrote. */
+    fun wrote(m: Message, steps: List<ToolStep>) { steps.lastOrNull { it.name.startsWith("calendar.") }?.let { s -> put(s.id) { (it ?: LiveCard(s)).copy(events = m, facts = m.content) } } }
+
+    /** Takes back what the card [id] did. Returns what is said about it, null when there was nothing to take back. */
+    suspend fun undo(id: String): String? {
+        val c = _list.value.firstOrNull { it.id == id }?.takeIf { it.undoes() } ?: return null; val db = db()
+        val said: String; val out: Boolean
+        when {
+            c.events != null -> { val u = undoEvents(ctx, db.dao(), c.events) ?: return null; said = u.said; out = u.out; if (u.call != null) answerAnew(db, c.events, u.call, u.told) }
+            c.step.undo.isNotEmpty() -> { said = SelfHelp.readUndo(c.step.undo)?.let { SelfHelpApp.undo(ctx, it) } ?: "That change cannot be taken back now."; out = !said.startsWith("That change") }
+            else -> { val now = ReminderTaps.undo(ctx, c.step.card!!, System.currentTimeMillis()); out = now != null; said = if (out) "" else FactCards.GONE; if (now != null) put(id) { it?.copy(step = it.step.copy(card = now)) } }
+        }
+        if (out) put(id) { it?.copy(back = LiveCard.OUT) }
+        return if (out) BACK else said
+    }
+    /** What a spoken "undo that" is about: the last thing done in this talk. */
+    private fun last() = _list.value.lastOrNull { !it.asks && it.step.status == "done" && it.back.isEmpty() }?.takeIf { it.undoes() }
+    /** When [words] take back the last thing, it is taken back and the answer is returned. */
+    suspend fun undoes(words: String): String? {
+        val c = last() ?: return null; val s = prefs.value
+        val asked = SpokenUndo.ask(ToolNames.plain(c.step.name), words, { q, st, ms -> Decide.of(s).scores(q, st, ms, "interactive") }) { q, data, ms -> word(s).word(small(s), q, data, ms, "live.undo", "interactive") }
+        return if (asked) undo(c.id) else null
+    }
+
+    /** Live ends. What still asks gets a no, and the chat says that nothing was done. */
+    fun end(chat: String?, db: AppDb) {
+        val open = _list.value.filter { it.asks }
+        open.forEach { it.gate?.decide?.complete(false) }
+        if (chat != null && open.isNotEmpty()) CoroutineScope(Dispatchers.IO).launch { open.forEach { c ->
+            val step = c.step.copy(status = "denied", decision = "skipped", result = ENDED)
+            db.dao().insert(Message(conversationId = chat, role = "assistant", content = ENDED + "\n" + c.facts.lineSequence().first(), createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(listOf(step))))
+        } }
+        clear()
+    }
+
+    companion object {
+        const val BACK = "It is out again."
+        const val ENDED = "Live ended before you answered, so this was not done."
+        private fun ToolArgsOf(s: ToolStep) = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(s.args) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: kotlinx.serialization.json.JsonObject(emptyMap())
+    }
+}
+
+/** The cards of a talk, oldest first: the newest is open, and what was done before it is one line that a tap opens. */
+@Composable
+internal fun LiveCardList(cards: List<LiveCard>, modifier: Modifier = Modifier, onUndo: (String) -> Unit, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var opened by remember { mutableStateOf("") }
+    cards.forEachIndexed { i, c -> key(c.id) {
+        val g = c.gate
+        // The question is spoken by Live, so a screen reader does not say it a second time by itself.
+        if (g != null) GateCard(g, { answer(c.id, true, false) }, { answer(c.id, false, false) }, { answer(c.id, true, true) }, stealFocus = false, scrolls = false)
+        else DoneCard(c, open = opened == c.id || i == cards.lastIndex, { opened = if (opened == c.id) "" else c.id }, { onUndo(c.id) })
+    } }
+}
+
+@Composable
+private fun DoneCard(c: LiveCard, open: Boolean, onOpen: () -> Unit, onUndo: () -> Unit) {
+    val done = c.step.status == "done" && c.back.isEmpty()
+    val lines = c.facts.lines().filter { it.isNotBlank() }.map { it.removeSuffix("?") }.filter { it != c.head }
+    Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, if (done) C.green else C.edge, CardShape).padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = lines.isNotEmpty(), role = Role.Button, onClickLabel = if (open) "Show less" else "Show the card", onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Lamp(if (done) C.green else if (c.step.status == "failed") C.accent else C.text3)
+            Column(Modifier.weight(1f)) {
+                Text(c.head, style = T.bold, color = C.text)
+                if (!open) lines.firstOrNull()?.let { Text(it, style = T.small, color = C.text2, maxLines = upTo(1), overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        if (open) lines.take(6).forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(bottom = 4.dp)) }
+        if (open && c.undoes()) Box(Modifier.offset(x = (-10).dp)) { TextAction("Undo", C.accentText, "Undo, take back this change", onUndo) }
+    }
+}

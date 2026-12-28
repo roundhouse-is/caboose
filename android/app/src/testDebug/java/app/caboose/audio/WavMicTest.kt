@@ -54,6 +54,15 @@ class WavMicTest {
         assertTrue(files.isEmpty())
     }
 
+    @Test fun aSoundThatComesLaterIsHeardAfterTheNextGap() {
+        val files = ArrayDeque<ByteArray>()
+        val mic = WavMic(rate, { files.removeFirstOrNull() }, Clock())
+        val gap = WavMic.GAP_MS / 40
+        assertTrue(parts(mic, gap + 1).all { p -> p.all { it == 0.toByte() } })
+        files += sound(part, 3)
+        assertEquals(part, parts(mic, gap + 1).sumOf { p -> p.count { it == 3.toByte() } })
+    }
+
     @Test fun aClosedMicGivesNoMore() {
         val mic = WavMic(rate, { sound(part) }, Clock())
         mic.close()

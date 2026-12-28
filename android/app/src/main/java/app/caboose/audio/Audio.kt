@@ -46,10 +46,10 @@ class Recorder {
      * Records 16 kHz mono PCM and returns a WAV, or null if nothing was said.
      * With [vad] it ends on silence after speech; otherwise it ends when [stop] completes. It ends at once when [muted] turns true.
      */
-    suspend fun record(vad: Boolean, stop: CompletableDeferred<Unit>? = null, maxSeconds: Int = 60, muted: () -> Boolean = { false }): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun record(vad: Boolean, stop: CompletableDeferred<Unit>? = null, maxSeconds: Int = 60, began: () -> Unit = {}, muted: () -> Boolean = { false }): ByteArray? = withContext(Dispatchers.IO) {
         val pcm = try {
             MicIn.open(REC_RATE, MediaRecorder.AudioSource.VOICE_RECOGNITION, 8192).use { mic ->
-                capture({ mic.read(it, 0, it.size) }, { isActive }, muted, vad, { stop?.isCompleted == true }, maxSeconds) { level.value = it }
+                capture({ mic.read(it, 0, it.size) }, { isActive }, muted, vad, { stop?.isCompleted == true }, maxSeconds, began) { level.value = it }
             }
         } finally {
             level.value = 0f
@@ -222,6 +222,8 @@ class Speaker internal constructor(private val openSink: (rate: Int, speed: Floa
 
     val level = MutableStateFlow(0f)
     private val active = AtomicReference<ActivePlayback?>()
+    /** A sound was begun and has not ended, also while it runs dry and waits for its next part. */
+    val playing get() = active.get() != null
 
     /** [speed] changes how fast it is, not how high it sounds. */
     suspend fun play(pcm: ByteArray, rate: Int, speed: Float = 1f) = play(PcmStream.of(pcm, rate), speed)

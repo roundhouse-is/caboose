@@ -53,7 +53,43 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     /** The session that runs now: whether a tap speaks over its answer changes when a headset comes or goes. */
     @Volatile private var current: RtSession? = null
 
-    suspend fun run(): RtSwitch {
+    /** Answers of the chat model that go on when their session is gone, because their card waits for the person. */
+    private lateinit var lasting: CoroutineScope
+    private val orphans = mutableListOf<Deferred<String>>()
+
+    suspend fun run(): RtSwitch = coroutineScope {
+        lasting = this
+        val calls = launch { app.caboose.audio.PhoneCall.on(ctx).collect { if (it) vm.cards.asks.lost() else vm.cards.asks.back() } }
+        try { drive() } finally { calls.cancel(); orphans.forEach { it.cancel() } }
+    }
+
+    /** A card outlives its session: until it is answered the phone asks and listens by itself, and what came of it is said and kept. */
+    private suspend fun settle(chat: String) {
+        val open = orphans.toList(); orphans.clear()
+        vm.cards.mouth = vm::tell; vm.cards.aside = { words -> beside(words, vm::tell) }
+        coroutineScope {
+            val ear = launch { vm.answers() }
+            vm.cards.asks.back()
+            try { open.forEach { job -> val said = try { job.await() } catch (e: CancellationException) { currentCoroutineContext().ensureActive(); "" }
+                if (said.isNotBlank()) { val words = RtSetup.aloud(said, turnSteps.toList()); dao.insert(Message(conversationId = chat, role = "assistant", content = words, createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(turnSteps.toList()))); vm.savedTurns++; vm.tell(words) } }
+                // One that something else asked, which has no session to go back to either.
+                vm.cards.asks.open.first { !it } }
+            finally { ear.cancel() }
+        }
+        turnSteps.clear(); answers.clear()
+    }
+
+    /** Something else that was said while a card waits: the chat model answers it beside, and [say] says it. */
+    private suspend fun beside(words: String, say: suspend (String) -> Boolean) {
+        val p = plan ?: return; val id = vm.chatId(words, p.system); val now = System.currentTimeMillis()
+        dao.insert(Message(conversationId = id, role = "user", content = words, createdAt = now))
+        val said = RtSetup.aloud(ask(p, id, words, null, words), turnSteps.toList())
+        if (said.isBlank()) return
+        dao.insert(Message(conversationId = id, role = "assistant", content = said, createdAt = System.currentTimeMillis())); vm.savedTurns++
+        say(said)
+    }
+
+    private suspend fun drive(): RtSwitch {
         var again = false
         while (true) {
             val chat = vm.chatId()
@@ -62,7 +98,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             if (!vm.muted.value) vm.phase.value = LivePhase.Starting
             vm.warm(p.system)
             vm.realtimeModel.value = route.model.name.ifBlank { route.model.id }
-            val end = session(p, chat)
+            val end = try { session(p, chat) } finally { vm.cards.session = null }
+            if (vm.cards.asks.open.value) { vm.waits.over(); settle(vm.chatId()) }
             when (end) {
                 null -> return RtSwitch.Looks
                 is RtEnd.Refused -> if (!again) { RtRoutes.refuse(route, end.status, end.code); return RtSwitch.NotStarted } else return RtSwitch.Dropped
@@ -85,6 +122,15 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val call = RtCallAudio(ctx)
         val mic = RtMic(call)
         val player = RtPlayer()
+        /** Set while the app says something of its own through the player of the session, so that the guard knows the sound. */
+        val told = java.util.concurrent.atomic.AtomicReference<CompletableDeferred<Unit>?>()
+        val sink = object : RtSink by player {
+            override var drained: () -> Unit = {}
+                set(value) { field = value; player.drained = { value(); told.getAndSet(null)?.complete(Unit); vm.cards.asks.sounded() } }
+        }
+        val say: suspend (String) -> Boolean = { words -> speak(words, player, told, p.config.rate) }
+        vm.cards.mouth = say; vm.cards.aside = { words -> beside(words, say) }; vm.cards.session = { player.playing }
+        var spoke = false; var noises = 0; var counted = false
         vm.waits.starts()
         val loading = launch { vm.waits.loads(route.server, route.model.id, LiveWait.VOICE) }
         val levels = launch { kotlinx.coroutines.flow.combine(mic.level, player.level) { a, b -> maxOf(a, b) }.collect { level.value = it } }
@@ -93,7 +139,10 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             override suspend fun run(calls: List<RtCall>): List<Pair<String, String>> = calls.map { c -> c.callId to call(p, c) }
             override suspend fun saved(turn: RtTurn) = save(turn, p)
             override suspend fun reheard(key: String, user: String) = rewrite(key, user)
-            override fun changed(talk: RtTalk, playing: Boolean) { show(talk, playing); vm.speakOver.value = current?.takeIf { it.tapToSpeak }?.let { it::interrupt } }
+            override fun changed(talk: RtTalk, playing: Boolean) {
+                if (talk.speaks != spoke) { spoke = talk.speaks; if (spoke) { counted = vm.cards.asks.open.value; if (counted) vm.cards.asks.began() } else if (counted && talk.noises > noises) vm.cards.asks.nothing() }
+                noises = talk.noises
+                show(talk, playing); vm.speakOver.value = current?.takeIf { it.tapToSpeak }?.let { it::interrupt } }
             override fun muted() = vm.muted.value
             override suspend fun loads() = RtProbe.loads(app.caboose.net.Rh(route.server).page(), route.model.id)
             // Only Parakeet, where it is the one that hears today: the sound stays on this phone.
@@ -105,10 +154,17 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             }
             override suspend fun owes(person: String, answer: String) = RtOwes.ask(person, answer, ::scores) { q, data, ms -> word("owes", q, data, ms) }
             // Whoever writes down the person's words in Live one at a time does it here too.
-            override suspend fun meant(calls: List<RtCall>, pcm: ByteArray) =
-                RtMeant.ask(calls.mapNotNull { RtSetup.question(it.arguments) }.joinToString(" "), WhoHears.hear(vm.prefs, wav(pcm, p)) {}, ::scores) { q, data, ms -> word("meant", q, data, ms) }
+            override suspend fun meant(calls: List<RtCall>, pcm: ByteArray): Meant {
+                val asks = vm.cards.asks; val waits = asks.open.value
+                // The sound begins a little before the words.
+                val since = asks.now() - pcm.size * 1000L / (p.config.rate * 2) + app.caboose.realtime.TurnEar.LEAD * app.caboose.realtime.RtWire.PART_MS
+                val words = try { WhoHears.hear(vm.prefs, wav(pcm, p)) {} } catch (e: CancellationException) { throw e } catch (e: Exception) { if (waits) asks.heard("", since); throw e }
+                // While a card waits its words are for the card, and the voice model never gets them.
+                if (waits || asks.open.value) { if (words.isNotBlank()) vm.heard.value = words; asks.heard(words, since); return Meant.NOTHING }
+                return RtMeant.ask(calls.mapNotNull { RtSetup.question(it.arguments) }.joinToString(" "), words, ::scores) { q, data, ms -> word("meant", q, data, ms) }
+            }
         }
-        val session = RtSession(route.server.url, route.server.key, route.model.id, p.config.copy(interrupt = call.headset), mic, player, host,
+        val session = RtSession(route.server.url, route.server.key, route.model.id, p.config.copy(interrupt = call.headset), mic, sink, host,
             path = RtProbe.realtimePath(route.server.path(ModelJob.Chat)))
         current = session
         // Look needs a model that reads pictures. Where the list does not say so, the loop takes over.
@@ -121,6 +177,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             }
         } finally {
             current = null; vm.speakOver.value = null
+            if (vm.cards.asks.open.value) vm.cards.asks.lost()
             levels.cancel(); loading.cancel(); vm.waits.over(); looks?.cancel(); player.close(); call.close(); level.value = 0f
         }
     }
@@ -135,25 +192,49 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     /** The chat model answers with every tool of the chat. Its steps show as the turn's own, and its gate is the same. */
     private suspend fun ask(p: RtPlan, id: String, c: RtCall): String {
         val question = RtSetup.question(c.arguments) ?: return "Error: say the question in the argument question."
+        vm.cards.undoes(c.heard.ifBlank { question })?.let { return it }
+        val job = lasting.async { ask(p, id, question, c.person, c.heard) }
+        return try { job.await() } catch (e: CancellationException) {
+            // The session went, or the person called it off. A card that waits is theirs to answer, and stays.
+            if (vm.cards.asks.open.value && !job.isCancelled) orphans += job else job.cancel()
+            throw e
+        }
+    }
+
+    /** Says [words] with the voice of the phone or the server, through the player of the session. True when they were heard to their end. */
+    private suspend fun speak(words: String, player: RtPlayer, told: java.util.concurrent.atomic.AtomicReference<CompletableDeferred<Unit>?>, rate: Int): Boolean {
+        vm.said.value = words; vm.saying.value = words
+        val maker = app.caboose.speech.WhoSpeaks.maker(vm.prefs, { app.caboose.audio.IcuNumbers.language(ctx, it, words) })
+        val end = CompletableDeferred<Unit>()
+        try {
+            val clean = app.caboose.audio.Speakable.of(words); if (clean.isBlank()) return false
+            val sounds = maker.make(clean).map { (pcm, from) -> app.caboose.audio.Pcm.resample(pcm, from, rate) }
+            maker.check()
+            // One write, so that the end of the sound is the end of the words.
+            told.set(end); player.play(sounds.fold(ByteArray(0), ByteArray::plus)); end.await(); return maker.skipped == 0
+        } catch (e: CancellationException) { if (told.compareAndSet(end, null)) player.stop(); throw e }
+    }
+
+    private suspend fun ask(p: RtPlan, id: String, question: String, person: String?, heard: String): String {
         vm.phase.value = LivePhase.Thinking
         vm.warmed(); vm.waits.starts()
         val before = turnSteps.toList()
         return try { coroutineScope {
             val s = vm.prefs.value; val loading = launch { vm.waits.loads(s.of(ModelJob.Chat), s.chatModel, LiveWait.CHAT) }
             // Its links are judged already, by what its tools said.
-            setup.ask(p, id, question, inChat, c.person, c.heard) { ev ->
+            setup.ask(p, id, question, inChat, person, heard) { ev ->
                 vm.waits.hears(ev)
                 when (ev) {
-                    is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
-                    is AgentEvent.Gate -> { vm.gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.card, ev.saves, ev.own, secret = ev.secret); Away.ask(ev, Away.front.map { !it }, id, temporary, live = true) }
+                    is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.cards.stepped(ev.steps) }
+                    is AgentEvent.Gate -> { vm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, temporary, live = true) }
                     is AgentEvent.Card -> dao.insert(Message(conversationId = id, role = "system", content = ev.stored ?: UiShow.textCard(ev.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui"))
                     is AgentEvent.Doc -> dao.insert(ev.card.row(id, System.currentTimeMillis()))
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r -> val row = r.copy(id = dao.insert(r)); if (ev is AgentEvent.Events) vm.cards.wrote(row, vm.steps.value) }
                     else -> {}
                 }
             }.also { answers += it; loading.cancel() }
-        } } catch (e: CancellationException) { throw e } catch (e: Exception) { "Error: the chat model did not answer. ${e.told("")}".trim() }
-        finally { vm.gate.value = null; vm.waits.over() }
+        }        } catch (e: CancellationException) { throw e } catch (e: Exception) { "Error: the chat model did not answer. ${e.told("")}".trim() }
+        finally { vm.waits.over() }
     }
 
     private suspend fun save(t: RtTurn, p: RtPlan) {
@@ -180,11 +261,11 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     private fun show(talk: RtTalk, playing: Boolean) {
         if (talk.ready) { RtRoutes.opened(route); if (!opened) { opened = true; vm.waits.over() } }
         RtProbe.lostLine(talk.lost).let { if (it != lost) { lost = it; vm.wait.value = it } }
-        // The last words stay on the screen until the next turn has some.
-        val question = talk.question
-        if (question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }
-        if (talk.said.isNotEmpty()) { vm.said.value = talk.said; vm.saying.value = lastWords(talk.said, CAPTION_CHARS) }
-        vm.phase.value = when { talk.asking -> LivePhase.Thinking; playing -> LivePhase.Speaking; talk.answering -> LivePhase.Thinking; !talk.ready -> LivePhase.Starting; else -> LivePhase.Listening }
+        // The last words stay on the screen until the next turn has some, and the question of a card until the card is answered.
+        val question = talk.question; val asks = vm.cards.asks.open.value
+        if (!asks && question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }
+        if (!asks && talk.said.isNotEmpty()) { vm.said.value = talk.said; vm.saying.value = lastWords(talk.said, CAPTION_CHARS) }
+        vm.phase.value = when { asks && talk.ready -> if (playing) LivePhase.Speaking else LivePhase.Listening; talk.asking -> LivePhase.Thinking; playing -> LivePhase.Speaking; talk.answering -> LivePhase.Thinking; !talk.ready -> LivePhase.Starting; else -> LivePhase.Listening }
     }
 
     companion object {

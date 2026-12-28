@@ -39,7 +39,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -160,10 +164,11 @@ object Away {
     /** Puts the question of [g] in a notification for as long as [away] says that its card is out of sight. Call it in the turn's own scope: it ends with the turn. [live]: the question is on the screen of a talk, and its chat does not have it. */
     suspend fun ask(g: AgentEvent.Gate, away: Flow<Boolean>, chat: String?, temporary: Boolean, live: Boolean = false) {
         val w = CoroutineScope(currentCoroutineContext()).launch {
-            away.collectLatest { gone ->
+            // A card that was changed is asked anew, so nobody says yes to the words from before.
+            combine(away, g.call?.state?.map { it.summary } ?: g.card?.let { c -> c.state.map { c.summary() } } ?: flowOf(g.summary), ::Pair).distinctUntilChanged().collectLatest { (gone, summary) ->
                 if (!gone) return@collectLatest
                 val open = g.takeIf { it.onCard }?.let { chat?.let { c -> Links.chat(ctx, ID_ASK, c) } ?: Links.app(ctx, ID_ASK) }
-                val a = if (temporary) quiet() else if (underLock(ctx, chat)) quiet(chat, live) else Approvals.ask(ctx, title(chat) ?: "Caboose", g.card?.summary() ?: g.summary, ASK_MS, g.yes, open)
+                val a = if (temporary) quiet() else if (underLock(ctx, chat)) quiet(chat, live) else Approvals.ask(ctx, title(chat) ?: "Caboose", summary, ASK_MS, g.yes, open)
                 // Nobody could be told, so nobody has answered: the card waits in the chat.
                 val end = if (a == Answer.Unseen) { delay(ASK_MS); Answer.Late } else a
                 if (!g.decide.isCompleted) { g.answer = end; g.decide.complete(end == Answer.Yes) }

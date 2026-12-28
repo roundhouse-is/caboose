@@ -225,10 +225,12 @@ class LiveChatTest {
         tab("Live").onFirst().performClick()
         // The ear is not downloaded yet, so its download is offered, with the other way beside it.
         waitText("How should Caboose listen?")
-        waitText("Download 672 MB")
+        // A phone on mobile data is asked about that first. Which network an emulator has can change while tests run.
+        val load = rule.onAllNodes(hasText("Download 672 MB") or hasText("Use mobile data"))
+        waitFor("the download") { load.fetchSemanticsNodes().isNotEmpty() }
         assertTrue(rule.onAllNodesWithText("Add a voice service").fetchSemanticsNodes().isNotEmpty())
         assertFalse("nothing is fetched before the tap", paths.contains("/m/words.txt"))
-        rule.onAllNodesWithText("Download 672 MB").onFirst().performClick()
+        load.onFirst().performClick()
         waitPath("/m/words.txt")
         waitText("Start talking", timeout = 30_000)
         rule.onAllNodesWithText("Start talking").onFirst().performClick()

@@ -133,6 +133,9 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
         }
         /** The [answer] and what the tools really set, sent or changed. After "I set a reminder" alone a voice model told of six days that only its own question had. */
         internal fun withDone(answer: String, steps: List<ToolStep>): String = DoneCheck.earlier(steps.filter { app.caboose.surfaces.PhoneStart.waiting(it.result) == null }).let { if (it.isEmpty() || it.lines().all(answer.lines()::contains)) answer else "$answer\n$it" }
+        /** The answer as the app says it itself, without a session: what the tools did is on the card, and only the voice model needs it in words. */
+        internal fun aloud(answer: String, steps: List<ToolStep>): String { val done = DoneCheck.earlier(steps).lines().filter { it.isNotBlank() }; val said = answer.removePrefix("Error: ")
+            return said.lines().filter { it !in done }.joinToString("\n").ifBlank { said } }
         /** The words of the chat as a session gets them. The date stands before the person's only, so that the model does not learn to say one. */
         internal fun replayed(history: List<app.caboose.data.Message>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<Pair<String, String>> =
             history.map { it.role to (if (it.role == "user") saidOn(it.createdAt, zone) else "") + LiveText.shown(it.content) }

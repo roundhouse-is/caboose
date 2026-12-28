@@ -14,8 +14,8 @@ interface MicClock {
 }
 
 /**
- * Recorded sound in place of the microphone, at the pace of one: [GAP_MS] of silence, the sound that [next] gives, and again, until
- * it gives none; then silence. A part is given once the clock has passed its last frame, counted from the first read, so the pace is
+ * Recorded sound in place of the microphone, at the pace of one: [GAP_MS] of silence, the sound that [next] gives, and again. While
+ * it gives none there is silence, and it is asked again after each gap. A part is given once the clock has passed its last frame, counted from the first read, so the pace is
  * that of the frames and does not drift. Counted from the opening, a read that came late would get sound before its time.
  */
 class WavMic(private val rate: Int, private val next: () -> ByteArray?, private val clock: MicClock = MicClock.System) : MicIn {
@@ -24,7 +24,6 @@ class WavMic(private val rate: Int, private val next: () -> ByteArray?, private 
     private var quiet = gap()
     private var sound: ByteArray? = null
     private var at = 0
-    private var done = false
     @Volatile private var closed = false
 
     override fun read(buf: ByteArray, off: Int, len: Int): Int {
@@ -39,8 +38,8 @@ class WavMic(private val rate: Int, private val next: () -> ByteArray?, private 
             val s = sound
             when {
                 s != null -> { val k = minOf(n - i, s.size - at); System.arraycopy(s, at, buf, off + i, k); i += k; at += k; if (at >= s.size) { sound = null; quiet = gap() } }
-                quiet > 0 || done -> { val k = if (done) n - i else minOf(n - i, quiet); buf.fill(0, off + i, off + i + k); i += k; if (!done) quiet -= k }
-                else -> { sound = next()?.takeIf { it.size >= 2 }?.let { it.copyOf(it.size and 1.inv()) }; at = 0; if (sound == null) done = true }
+                quiet > 0 -> { val k = minOf(n - i, quiet); buf.fill(0, off + i, off + i + k); i += k; quiet -= k }
+                else -> { sound = next()?.takeIf { it.size >= 2 }?.let { it.copyOf(it.size and 1.inv()) }; at = 0; if (sound == null) quiet = gap() }
             }
         }
         frames += n / 2

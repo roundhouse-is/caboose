@@ -68,7 +68,6 @@ import app.caboose.speech.WhoSpeaks
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import android.view.HapticFeedbackConstants
@@ -115,19 +114,17 @@ internal fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Bo
     }
 }
 
-/** What back does in Live: an open sheet closes first, a waiting question is never answered, else the talk ends. */
-internal enum class LiveBack { Sheet, Question, End }
-internal fun liveBackAction(sheetOpen: Boolean, questionWaiting: Boolean, /** The question is behind the lock, so there is nothing that Back could close. */ hidden: Boolean = false): LiveBack = when {
-    sheetOpen -> LiveBack.Sheet
-    questionWaiting && !hidden -> LiveBack.Question
-    else -> LiveBack.End
-}
+/** What back does in Live: an open sheet closes first, else the talk ends. A card that waits then gets no yes. */
+internal enum class LiveBack { Sheet, End }
+internal fun liveBackAction(sheetOpen: Boolean): LiveBack = if (sheetOpen) LiveBack.Sheet else LiveBack.End
 
 /** The line that says which chat the words go to. */
 internal fun liveWhere(open: Boolean, temporary: Boolean = false, title: String = ""): String = when { !open -> "New chat"; temporary -> "In your temporary chat"; title.isBlank() -> "In this chat"; else -> "In the chat: $title" }
 
 /** A screen reader says these by itself. The words of the talk are not among them: the app speaks those. */
 
+/** How much of the turntable is left beside a card, so that its buttons are in view without scrolling. */
+private const val CARD_DIAL = 0.6f
 private const val BACKGROUND_NOTE = "Runs with the screen off. A notification stays up while you are on air."
 
 private fun hapticFor(phase: LivePhase): Int? = when (phase) {
@@ -180,7 +177,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     val saying by vm.saying.collectAsStateWithLifecycle()
     val steps by vm.steps.collectAsStateWithLifecycle()
     val folder by vm.folder.collectAsStateWithLifecycle()
-    val gate by vm.gate.collectAsStateWithLifecycle()
+    val cards by vm.cards.list.collectAsStateWithLifecycle(); val asks = cards.any { it.asks }
     val err by vm.error.collectAsStateWithLifecycle()
     val secs by vm.seconds.collectAsStateWithLifecycle()
     val wait by vm.wait.collectAsStateWithLifecycle()
@@ -189,6 +186,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     // Kept while the screen closes, when the session has already let go of its chat.
     val name = remember { liveWhere(into != null, into?.turn?.temporary == true, into?.title.orEmpty()) }
     val health = liveHealth(vm.chat ?: into?.turn?.chat, into?.turn?.about.orEmpty()); val hidden = AppLockUi.hides(health != false)
+    LaunchedEffect(hidden) { vm.cards.unlocked() }
     val where = if (hidden) liveWhere(true) else name
     // Nobody hears yet, and this phone can after a download.
     var earless by remember { mutableStateOf(WhoHears.now(vm.prefs.value).isEmpty() && PhoneEar.can == EarCan.Load && app.caboose.agent.RtRoutes.pick(vm.prefs.value) == null) }
@@ -253,8 +251,6 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         if (earless) return@LaunchedEffect
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin() else perm.launch(Manifest.permission.RECORD_AUDIO)
     }
-    // A question waits in its sheet until the person answers. Back closes the sheet and never answers it.
-    var hiddenGate by remember { mutableStateOf<GateReq?>(null) }
     fun finish() {
         // In an open chat the words are there to see.
         val here = vm.into.value != null
@@ -263,9 +259,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         onEnd(here, savedChat)
     }
     androidx.activity.compose.BackHandler {
-        when (liveBackAction(sheetOpen = choosing || lookUi.sheet, questionWaiting = gate != null && gate !== hiddenGate, hidden = hidden)) {
+        when (liveBackAction(sheetOpen = choosing || lookUi.sheet)) {
             LiveBack.Sheet -> { if (choosing) choosing = false; if (lookUi.sheet) lookUi.sheet = false }
-            LiveBack.Question -> hiddenGate = gate
             LiveBack.End -> finish()
         }
     }
@@ -289,7 +284,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         Text(where, style = T.small, color = DarkC.text2, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
         if (choice && bigText()) LiveWayChip(way, names, Modifier.padding(top = 8.dp).align(Alignment.Start)) { choosing = true }
         val filming = look && lookUi.filming()
-        if (look && !short) { lookUi.IndicatorPill(); lookUi.Preview() }
+        // In large text the picture of the camera would leave no room for a card and its buttons. That the camera is on stays said.
+        if (look && !short) { lookUi.IndicatorPill(); if (!bigText() || cards.isEmpty()) lookUi.Preview() }
         Row(Modifier.weight(1f).fillMaxWidth()) {
         // A short window has no height for the turntable above the captions, so it goes beside them, scaled to fit. The camera takes its place.
         if (short && filming) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { lookUi.Preview(short = true) }
@@ -300,16 +296,16 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         // Scrolls so a large font size never pushes the controls off screen.
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
         // The camera takes height, and the words are what people are here for, so the turntable gives way to them.
-        val dial = Adaptive.dialDp(maxHeight.value - if (still) LEVEL_DP.toFloat() else 0f, big).dp
+        val dial = Adaptive.dialDp(maxHeight.value - if (still) LEVEL_DP.toFloat() else 0f, big).dp.let { if (cards.isEmpty()) it else it * CARD_DIAL }
         val scroll = rememberScrollState()
         // The newest words are at the end: as an answer grows past the room above the controls, the view follows it. The first line stays at the top.
-        val follow = said.isNotBlank() || heard.isNotBlank() || steps.isNotEmpty() || folder != null || err.isNotBlank() || wait.isNotBlank()
+        val follow = said.isNotBlank() || heard.isNotBlank() || steps.isNotEmpty() || cards.isNotEmpty() || folder != null || err.isNotBlank() || wait.isNotBlank()
         LaunchedEffect(scroll, follow) { snapshotFlow { scroll.maxValue }.collect { if (it > 0 && follow) scroll.animateScrollTo(it) } }
         Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             // In large text it would push the way out of a missing microphone below the screen.
-            // In large text the words of an answer need the room more than the turntable does.
-            if (!short && dial > 0.dp && folder == null && !(denied && bigText()) && !(bigText() && (said.isNotBlank() || firstTime.isNotEmpty())) && !earless) {
+            // In large text the words of an answer need the room more than the turntable does, and the card of events does at any size.
+            if (!short && dial > 0.dp && folder == null && cards.none { it.gate?.card != null } && !(denied && bigText()) && !(bigText() && (cards.isNotEmpty() || said.isNotBlank() || firstTime.isNotEmpty())) && !earless) {
                 Turntable(level, phase, muted, still, dial, tapOver)
                 Spacer(Modifier.height(20.dp))
             }
@@ -332,7 +328,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             val ready = !earless && !denied && needs.isEmpty()
             if (hidden && ready && err.isNotBlank()) Text(err, style = T.body, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told)
             if (failed && (hidden || !ready)) CompositionLocalProvider(LocalC provides DarkC) { TextAction("Try again") { begin() } }
-            LiveWords(health, asks = gate != null) {
+            LiveWords(health, asks = asks) {
             if (ready) when {
                 err.isNotBlank() && said.isBlank() -> Text(err, style = T.body, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told)
                 said.isNotBlank() -> {
@@ -349,12 +345,14 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             if (failed && ready) CompositionLocalProvider(LocalC provides DarkC) { TextAction("Try again") { begin() } }
             if (heard.isNotBlank() && said.isNotBlank()) Text("“$heard”", style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
             val weather = remember(steps) { weatherOf(steps).takeIf { steps.none { it.status == "running" || it.status == "waiting" } } }
+            // What asks or was done has a card of its own.
+            val track = steps.filter { s -> cards.none { it.id == s.id } }
             // The card takes the place of the finished steps.
             if (weather != null) CompositionLocalProvider(LocalC provides DarkC) { WeatherCardView(weather, steps, live = true, modifier = Modifier.padding(top = 14.dp)) }
-            else if (steps.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) {
+            else if (track.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) {
                 // The last three calls, oldest first, so the newest sits nearest the caption.
                 Track(Modifier.padding(top = 14.dp, start = 8.dp).fillMaxWidth()) {
-                    steps.takeLast(3).forEach { st ->
+                    track.takeLast(3).forEach { st ->
                         if (st.parts.isNotEmpty()) {
                             TrackStop(if (st.status == "running") DarkC.amber else DarkC.green, pulse = st.status == "running") { Text(PartWords.quiet(listOf(st)) ?: PartWords.folded(st), style = T.small, color = Color(0xFFB9B7A9)) }
                             return@forEach
@@ -365,14 +363,16 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     }
                 }
             }
-            if (gate != null && gate === hiddenGate) CompositionLocalProvider(LocalC provides DarkC) { OutlineButton("Needs your OK", Modifier.padding(top = 14.dp)) { hiddenGate = null } }
+            if (cards.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) { LiveCardList(cards, Modifier.padding(top = 14.dp), onUndo = vm::undo) { id, allow, always -> vm.resolve(id, allow, always) } }
             folder?.let { f -> CompositionLocalProvider(LocalC provides DarkC) { Column(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 TalkFolder(f.content, { vm.undoNote(f) }, { vm.choosePerson(f, it) }) { to -> val place = to ?: vm.chat?.let { Place.Chat(it) }; val here = vm.into.value != null; val savedChat = if (!here && vm.savedTurns > 0) vm.chat else null; vm.end(); onEnd(here, savedChat); if (place != null) Links.wanted.value = place }
             } } }
             CompositionLocalProvider(LocalC provides DarkC) { PageButtons(steps, "", Modifier.padding(top = 14.dp)) }
             }
             if (look) lookUi.Receipt()
-            if ((short || bigText()) && !denied && !earless && !(bigText() && firstTime.isNotEmpty())) Text(if (bigText()) "Runs with the screen off." else BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            // In large text its words are as high as the screen, so they scroll and the way out of Live stays.
+            if (look && !earless && bigText() && cards.isEmpty()) lookUi.Bar(short)
+            if ((short || bigText()) && !denied && !earless && cards.isEmpty() && !(bigText() && firstTime.isNotEmpty())) Text(if (bigText()) "Runs with the screen off." else BACKGROUND_NOTE, style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             Spacer(Modifier.height(12.dp))
         }
         }
@@ -401,15 +401,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                 }
             }
         }
-        val waiting = gate?.takeIf { it !== hiddenGate }
-        if (waiting != null) AppLockUi.UnderLock(health != false) {
-            ModalBottomSheet(onDismissRequest = { hiddenGate = waiting }, containerColor = Coal950, contentColor = DarkC.text) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-                    CompositionLocalProvider(LocalC provides DarkC) { GateCard(waiting, { vm.resolve(true) }, { vm.resolve(false) }, { vm.resolve(true, always = true) }) }
-                }
-            }
-        }
-        if (look && !earless) lookUi.Bar(short)
+        if (look && !earless && !bigText()) lookUi.Bar(short)
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
             if (!earless) Box(Modifier.size(64.dp).clip(CircleShape).background(if (muted) DarkC.text else Color.Transparent).border(2.dp, DarkC.text, CircleShape).focusRing(CircleShape)
                 .toggleable(muted, role = Role.Switch) { vm.toggleMute() }.semantics { contentDescription = "Mute microphone" }, contentAlignment = Alignment.Center) {

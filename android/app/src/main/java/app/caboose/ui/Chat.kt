@@ -224,7 +224,8 @@ fun FileImage(path: String, modifier: Modifier = Modifier, maxPx: Int = 1024, de
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -> Unit = {}, stealFocus: Boolean = true) {
+fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -> Unit = {}, stealFocus: Boolean = true, /** The card scrolls inside itself in large text. */ scrolls: Boolean = true) {
+    val g = asked.call?.state?.collectAsState()?.value?.let { asked.copy(summary = it.summary) } ?: asked
     // The heading and question must be in view whatever the window: the thread itself only scrolls to the top of its last item.
     val top = remember { BringIntoViewRequester() }
     if (stealFocus) InViewOnceTheKeyboardLeaves(top, rememberWin())
@@ -249,8 +250,8 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
             }
             // Where a password goes and what happens in the calendar is read whole before the answer, so nothing of it hides in a part that scrolls.
             val events = g.step.name == CalendarAdd.LABEL || g.step.name == CalendarChange.LABEL
-            val body = if (bigText() && g.secret == null && !events) {
-                // The card scrolls inside itself so its buttons rest in view above the composer.
+            val body = if (bigText() && g.secret == null && !events && scrolls) {
+                // The card scrolls inside itself, but not in Live where the words around it scroll, so its buttons rest in view above the composer.
                 val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.18f).coerceIn(96f, 140f).dp
                 Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())
             } else Modifier
