@@ -138,7 +138,7 @@ private class EventScope(val g: EventGroup, val n: EventCardNow, val does: Event
             }
             if (mine) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { One(e, alone = false) } else if (n.fault?.key == e.key) Fault(e)
         } }
-        if (rows.size < g.events.size) { Rule(); Box(Modifier.offset(x = (-8).dp)) { TextAction("Show all ${g.events.size}") { all = true } } }
+        if (rows.size < g.events.size) { Rule(); Box(Modifier.offset(x = (-8).dp)) { TextAction("Show all ${g.events.size}", C.text) { all = true } } }
         val live = g.events.filter { tappable(it) }
         if (live.size > 1 && n.held == null) {
             Rule(); val s = shown(live[0])!!; val alikes = live.map { shown(it)!!.remind }.distinct().size == 1; val into = live.map { shown(it)!!.calendar }.distinct().singleOrNull()
@@ -225,7 +225,7 @@ private class EventScope(val g: EventGroup, val n: EventCardNow, val does: Event
     } }
 
     @Composable
-    private fun Edit(start: String, label: String, onDone: (String) -> Unit) { var t by remember { mutableStateOf(start) }; Write(start, label, label, { t = it }, "Save") { onDone(t) } }
+    private fun Edit(start: String, label: String, onDone: (String) -> Unit) { var t by remember { mutableStateOf(start) }; Write(start, label, label, { t = it }, saves = true) { onDone(t) } }
 
     @Composable
     private fun Reminders(s: Seen, set: (EventChange) -> Unit) {
