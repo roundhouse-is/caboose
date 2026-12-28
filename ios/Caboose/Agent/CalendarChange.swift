@@ -13,6 +13,12 @@ nonisolated struct EventBack: Codable, Equatable, Sendable {
     var now: EventCopy?
     /// For an event of an account: where it is, and its text as the server had it.
     var account = 0, calendar = "", href = "", etag = "", uid = "", ics = ""
+    /// Its ETag before the change, which says whether it was still as the step before left it. Nil on a card of an older version.
+    var before: String?
+    /// For all of a series of this iPhone: how many days belonged to it after a change, and whether some stood for themselves when it was taken out.
+    var days: Int?, apart: Bool?
+    /// One day of a series of this iPhone.
+    var day: Bool { href.isEmpty && !all && was?.rules.isEmpty == false }
 }
 
 /// An event of this iPhone in a form that can be kept.
@@ -33,6 +39,12 @@ nonisolated struct EventCopy: Codable, Equatable, Sendable {
             return Rule(frequency: r.frequency.rawValue, interval: r.interval, until: r.recurrenceEnd?.endDate, count: r.recurrenceEnd?.occurrenceCount ?? 0, days: r.daysOfTheWeek?.map { [$0.dayOfTheWeek.rawValue, $0.weekNumber] } ?? [],
                         monthDays: n(r.daysOfTheMonth), months: n(r.monthsOfTheYear), weeks: n(r.weeksOfTheYear), yearDays: n(r.daysOfTheYear), positions: n(r.setPositions))
         } ?? []
+    }
+    /// Whether a person sees the same in both. The end of a whole day has another clock time once the calendar has it.
+    func same(_ o: EventCopy) -> Bool {
+        func plain(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        func at(_ a: Date, _ b: Date) -> Bool { allDay ? Calendar.current.isDate(a, inSameDayAs: b) : abs(a.timeIntervalSince(b)) < 60 }
+        return title == o.title && plain(place) == plain(o.place) && plain(notes) == plain(o.notes) && allDay == o.allDay && at(begin, o.begin) && at(end, o.end)
     }
     /// Writes it into a new event. `whole`: with its repeat.
     func fill(_ e: EKEvent, whole: Bool) {
@@ -127,7 +139,10 @@ enum CalendarChange {
     }
     /// What was done, for the first line of the result and for the receipt: "Changed 2 events and took 1 out".
     nonisolated static func done(_ steps: [EventStep]) -> String {
-        let out = steps.count { $0.now == nil }, changed = steps.count - out
+        let out = steps.count { $0.now == nil }
+        return done(steps.count - out, out: out)
+    }
+    nonisolated static func done(_ changed: Int, out: Int) -> String {
         func n(_ x: Int) -> String { x == 1 ? "1 event" : "\(x) events" }
         return out == 0 ? "Changed \(n(changed))" : changed == 0 ? "Took \(n(out)) out of the calendar" : "Changed \(n(changed)) and took \(out) out"
     }
@@ -218,24 +233,45 @@ enum CalendarChange {
     nonisolated static func decoded(_ s: String?) -> [EventBack] { s.flatMap { try? JSONDecoder().decode([EventBack].self, from: Data($0.utf8)) } ?? [] }
 
     /// Puts back what was, the last change first, and says how many. One that somebody changed since is left alone.
-    static func undo(_ l: [EventBack], _ reach: Reach) async -> Int {
-        var n = 0, tags: [String: String] = [:]
-        for b in l.reversed() {
-            if b.href.isEmpty { if (try? await Patience.off(CalendarRead.queue, within: .seconds(20), stalled: unsure) { putBack(b) }) == true { n += 1 } }
+    static func undo(_ l: [EventBack], _ reach: Reach) async -> Int { await back(l, reach).done.count }
+    /// The same with the places in `l` of those that worked, the new names of events that were put back, and the ETags of our last writes. Once an
+    /// event could not be put back, what was done to it before stays as well.
+    static func back(_ l: [EventBack], _ reach: Reach) async -> (done: Set<Int>, ids: [String: String], tags: [String: String]) {
+        var done = Set<Int>(), ids: [String: String] = [:], tags: [String: String] = [:], stuck = Set<String>()
+        for (i, b) in l.enumerated().reversed() {
+            if b.href.isEmpty {
+                var now = b
+                now.id = ids[b.id] ?? b.id
+                let put = now
+                if let id = (try? await Patience.off(CalendarRead.queue, within: .seconds(20), stalled: unsure) { putBack(put) }) ?? nil { done.insert(i); if id != b.id { ids[b.id] = id } }
             // Two changes of one series are two versions of one text.
-            else if let tag = await reach.desk?.putBack(b, tag: tags[b.href] ?? b.etag) { tags[b.href] = tag; n += 1 }
+            } else if !stuck.contains(b.href), let tag = await reach.desk?.putBack(b, tag: tags[b.href] ?? b.etag) { tags[b.href] = tag; done.insert(i) } else { stuck.insert(b.href) }
         }
-        return n
+        return (done, ids, tags)
+    }
+    /// Whether the event of this iPhone still stands as `b` left it.
+    static func stands(_ b: EventBack) async -> Bool { (try? await CalendarRead.bounded { store.reset(); return find(b.id, b.title, b.begin).map { e in b.now?.same(EventCopy(e)) ?? true } ?? false }) ?? false }
+    /// Takes an event out that Caboose added and changed, as `b` left it. Other people and repeats are never from Caboose.
+    static func remove(_ b: EventBack) async -> Bool {
+        (try? await CalendarRead.bounded {
+            store.reset()
+            guard let e = find(b.id, b.title, b.begin), !e.hasRecurrenceRules, !e.isDetached, e.attendees?.contains(where: { !$0.isCurrentUser }) != true else { return false }
+            do { try store.remove(e, span: .thisEvent, commit: true); return true } catch { store.reset(); return false }
+        }) ?? false
     }
 
     // MARK: EventKit, on the calendar's queue
 
     nonisolated(unsafe) private static let store = EKEventStore()
     /// The series that a day belongs to. A day that was changed alone adds its date to the name.
-    nonisolated private static func series(_ id: String) -> String { id.range(of: "/RID=").map { String(id[..<$0.lowerBound]) } ?? id }
+    nonisolated static func series(_ id: String) -> String { id.range(of: "/RID=").map { String(id[..<$0.lowerBound]) } ?? id }
     nonisolated private static func find(_ id: String, _ title: String, _ begin: Date) -> EKEvent? {
         store.events(matching: store.predicateForEvents(withStart: begin - 86_400, end: begin + 2 * 86_400, calendars: nil))
             .first { series($0.eventIdentifier ?? "") == series(id) && ($0.title ?? "") == title && ($0.isAllDay ? Calendar.current.startOfDay(for: $0.startDate) : $0.startDate) == begin }
+    }
+    /// How many days from `begin` on belong to the series. One that was changed alone or taken out does not.
+    nonisolated private static func days(_ id: String, _ begin: Date) -> Int {
+        store.events(matching: store.predicateForEvents(withStart: begin, end: begin + 4 * 365 * 86_400, calendars: nil)).count { !$0.isDetached && series($0.eventIdentifier ?? "") == series(id) }
     }
     /// How many days of a series were changed alone. iOS does not tell which were taken out.
     private static func alone(_ o: Occurrence) async -> Int {
@@ -258,6 +294,7 @@ enum CalendarChange {
                     try store.save(e, span: span, commit: false)
                 } else {
                     b.how = repeats && !s.all ? .hidden : .out; b.title = s.was.title; b.begin = s.was.begin
+                    if repeats, s.all { b.apart = s.facts.changed > 0 }
                     try store.remove(e, span: span, commit: false)
                 }
                 did.append((e, b))
@@ -265,7 +302,7 @@ enum CalendarChange {
             try store.commit()
         } catch { store.reset(); throw error is ToolFault ? error : failed }
         // A day that got an event of its own has another name now.
-        return did.map { e, b in var b = b; if b.how == .changed { b.id = e.eventIdentifier ?? b.id; b.now = EventCopy(e) }; return b }
+        return did.map { e, b in var b = b; if b.how == .changed { b.id = e.eventIdentifier ?? b.id; b.now = EventCopy(e); if b.all, e.hasRecurrenceRules { b.days = days(b.id, b.begin) } }; return b }
     }
     /// Whether somebody wrote since over what Caboose changed. Undo would put its old place or note over theirs.
     nonisolated static func written(over b: EventBack, _ e: EKEvent) -> Bool {
@@ -303,27 +340,33 @@ enum CalendarChange {
         for r in rules { if let d = new(r.recurrenceEnd?.endDate), d != r.recurrenceEnd?.endDate { r.recurrenceEnd = EKRecurrenceEnd(end: d) } }
         e.recurrenceRules = rules
     }
-    nonisolated private static func putBack(_ b: EventBack) -> Bool {
-        guard let was = b.was else { return false }
+    /// The name that the event has then. Nil when it stays.
+    nonisolated private static func putBack(_ b: EventBack) -> String? {
+        guard let was = b.was else { return nil }
         store.reset()
+        // The series of a day went, or came back under another name and has that day itself.
+        if b.day, store.event(withIdentifier: series(b.id)) == nil { return nil }
         do {
             if b.how == .changed {
-                guard let e = find(b.id, b.title, b.begin), !written(over: b, e) else { return false }
+                guard let e = find(b.id, b.title, b.begin), !written(over: b, e) else { return nil }
+                // A day that was changed alone since would stay as it is, twice or with the new place.
+                if let n = b.days, days(b.id, b.begin) != n { return nil }
                 if b.fields.contains("title") { e.title = was.title }
                 if b.fields.contains("place") { e.location = was.place.isEmpty ? nil : was.place }
                 if b.fields.contains("notes") { e.notes = was.notes.isEmpty ? nil : was.notes }
                 if b.fields.contains("time") { e.isAllDay = was.allDay; e.timeZone = was.zone.flatMap(TimeZone.init(identifier:)); e.startDate = was.begin; e.endDate = was.end }
                 if b.fields.contains("time"), b.all { var old = was.rules.map(\.until)[...]; until(e) { old.popFirst() ?? $0 } }
                 try store.save(e, span: b.all ? .futureEvents : .thisEvent, commit: true)
+                return e.eventIdentifier ?? b.id
             } else {
-                guard let calendar = store.calendar(withIdentifier: was.calendar) else { return false }
+                guard let calendar = store.calendar(withIdentifier: was.calendar) else { return nil }
                 let e = EKEvent(eventStore: store)
                 e.calendar = calendar
                 was.fill(e, whole: b.how == .out)
                 try store.save(e, span: .futureEvents, commit: true)
+                return e.eventIdentifier ?? b.id
             }
-            return true
-        } catch { store.reset(); return false }
+        } catch { store.reset(); return nil }
     }
 
     // MARK: The tool

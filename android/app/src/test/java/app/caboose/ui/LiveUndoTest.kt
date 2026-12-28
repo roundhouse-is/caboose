@@ -77,18 +77,18 @@ class LiveUndoTest {
 
     @Test fun oneOfSeveral() {
         val (live) = talk("Dinner", "Tea"); phone.db.execSQL("UPDATE events SET title = 'Tea with Ada' WHERE title = 'Tea'"); val c = tap(live)
-        assertEquals("1 of 2 is out again. Changed or deleted since, so left alone: Tea.", live.tookBack.value)
+        assertEquals("1 of 2 is out again. Changed or deleted since, so left alone: Tea. Ask here to take out what is left.", live.tookBack.value)
         assertEquals("Not all taken back", c.head); assertEquals("Not all taken back", CalendarAdd.title(stored())); assertTrue(c.lines.none { it.startsWith("Added") })
     }
 
     @Test fun oneThatWasChangedStays() {
         val (live) = talk("Dinner"); phone.db.execSQL("UPDATE events SET title = 'Dinner with Ada'"); val c = tap(live)
-        assertEquals(1, phone.rows("title").size); assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Dinner.", live.tookBack.value); assertEquals("Not taken back", c.head)
+        assertEquals(1, phone.rows("title").size); assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Dinner. Ask here to take out what is left.", live.tookBack.value); assertEquals("Not taken back", c.head)
     }
 
     @Test fun oneThatWasDeletedInTheCalendarIsNotToldAsThere() {
         val (live) = talk("Dinner"); phone.db.execSQL("DELETE FROM events"); val c = tap(live)
-        assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Dinner.", live.tookBack.value); assertEquals("Not taken back", c.head); assertFalse(c.undoes())
+        assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Dinner. Ask here to take out what is left.", live.tookBack.value); assertEquals("Not taken back", c.head); assertFalse(c.undoes())
     }
 
     /** Some servers give every round the same ids. Red while the undo before spoke for the event that was added after it. */

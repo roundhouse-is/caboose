@@ -174,30 +174,28 @@ import SwiftData
     }
 
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? []) }
-    /// Takes the events of a step out of the calendar again. The next turns read that they are gone.
+    /// Takes the events of a step out of the calendar again, with what later steps did to them. The next turns read what became of each.
     func takeBack(_ s: Step, _ e: Entry) async -> Bool {
-        let changes = CalendarChange.decoded(s.undo), ids = s.events ?? []
-        guard !changes.isEmpty || !ids.isEmpty else { return false }
-        let back = await CalendarChange.undo(changes, .init(desk: app.calendars, off: app.settings.calendarsOff))
-        guard back == changes.count else { return false }
-        // How many of the events are out, and the names of those that the person made their own since.
-        var all = 0, out = 0, stays: [String] = []
-        if let adds = s.adds, !adds.isEmpty {
-            guard let gone = await app.calendars.takeOut(adds) else { return false }
-            all = adds.count; out = gone.count; stays = adds.filter { !gone.contains($0) }.map(\.title)
-        } else if !ids.isEmpty {
-            let call = s.tool == EventPlan.name ? Arguments(s.arguments) : nil
-            guard let gone = await Phone.takeBack(ids, call: call) else { return false }
-            all = ids.count; out = gone.count; stays = call.map { Phone.stays(ids, gone, $0) } ?? []
-        }
-        let some = out < all
-        e.steps = e.steps.map { var n = $0; if n.id == s.id { n.events = []; n.adds = nil; n.undo = nil; n.result = some ? EventPlan.out(but: stays) : changes.isEmpty ? EventPlan.out : EventPlan.before }; return n }
-        let said = some ? EventPlan.out(out, of: all, but: stays) : changes.isEmpty ? "Added, but the user took it out of the calendar again." : "Done, but the user took it back: the calendar is as it was before."
-        AccessibilityNotification.Announcement(some ? EventPlan.out(but: stays) : changes.isEmpty ? EventPlan.out : EventPlan.before).post()
-        for e in entries { if let was = e.kept, let now = was.answering(s.id, said) { e.kept = now } }
-        try? store.context.save()
-        return true
+        // One after the other: each one changes what the next has to look at.
+        let before = takingBack, now = Task { _ = await before?.value; return await takeBackNow(s, e) }
+        takingBack = now
+        return await now.value
     }
+    private func takeBackNow(_ s: Step, _ e: Entry) async -> Bool {
+        let all = entries.flatMap { e in e.steps.indices.map { (entry: e, at: $0) } }
+        guard let at = all.firstIndex(where: { $0.entry === e && $0.entry.steps[$0.at].id == s.id }) else { return false }
+        let out = await EventChain(all.map { $0.entry.steps[$0.at] }, .init(desk: app.calendars, off: app.settings.calendarsOff)).undo(at)
+        for (i, step) in out.steps { var l = all[i].entry.steps; if l.indices.contains(all[i].at), l[all[i].at].id == step.id { l[all[i].at] = step; all[i].entry.steps = l } }
+        if out.ok, let words = out.steps[at]?.result { AccessibilityNotification.Announcement(words).post() }
+        for (i, words) in out.told {
+            // Some servers give every round the same ids, so only the turn of the step is told.
+            let id = all[i].entry.steps[all[i].at].id, asked = entries.prefix { $0 !== all[i].entry }.last { $0.role == .user }
+            if let asked, let now = asked.kept?.answering(id, words) { asked.kept = now }
+        }
+        try? store.context.save()
+        return out.ok
+    }
+    @ObservationIgnored private var takingBack: Task<Bool, Never>?
 
     /// Takes back an `app_change` from its receipt and makes the next turn read what became of it.
     func takeBackChange(_ s: Step, _ e: Entry? = nil) async -> Bool {

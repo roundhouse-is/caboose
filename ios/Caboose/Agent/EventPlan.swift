@@ -271,8 +271,16 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     static let out = "Taken out of your calendar again"
     /// The same where events that were there had changed.
     static let before = "Your calendar is as it was before"
+    static let toldBefore = "Done, but the user took it back: the calendar is as it was before."
+    /// The same while something that was done to the events before still stands: `made` is what the step did to them.
+    static func back(_ made: [EventBack]) -> String { made.contains { $0.how == .changed } ? stepBack : (made.count == 1 ? "The event is" : "\(made.count) events are") + inside }
+    /// A series that was put back. The days that were changed alone went with it, and nothing of them is kept.
+    static let bare = "The series is back, without the days that were changed alone"
+    private static let stepBack = "This change is taken back", inside = " back in your calendar"
+    /// Whether the result of a step says what became of its Undo.
+    static func isBack(_ s: String) -> Bool { s.hasPrefix(out) || [before, stepBack, bare].contains(s) || s.hasSuffix(inside) }
     /// The same for the receipt when only some of them are, with the names of those that stay where the call tells them.
-    static func out(but names: [String]) -> String { "\(out), but not \(names.isEmpty ? "all of them" : names.formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))). What was changed or deleted since is left alone." }
+    static func out(but names: [String]) -> String { "\(out), but not \(names.isEmpty ? "all of them" : names.formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))). What was changed or deleted since is left alone. Ask here to take out what is left." }
     /// What the model reads then.
     static func out(_ n: Int, of all: Int, but names: [String]) -> String { "Added, but the user took \(n) of \(all) out of the calendar again." + (names.isEmpty ? "" : " Left alone, maybe changed or deleted since: \(names.joined(separator: ", ")).") }
     var nothing: String { "\(Self.already), so nothing was added: \(events.map(\.title).joined(separator: ", "))." }

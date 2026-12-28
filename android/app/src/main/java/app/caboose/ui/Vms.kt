@@ -26,6 +26,7 @@ import app.caboose.vision.Photo
 import app.caboose.agent.*
 import app.caboose.agent.TempChat.readsFrom
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.UndoChain
 import app.caboose.audio.AudioStore
 import app.caboose.audio.Listen
 import app.caboose.audio.IcuNumbers
@@ -1747,6 +1748,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val u = undoEvents(ctx, s.dao, tapped) ?: return@launch
             notice.tryEmit(u.said)
             if (u.call != null) { answerAnew(s, tapped, u.call, u.told); stepAnew(s.dao, tapped, u.call, u.step) }
+            for (o in u.others) { answerAnew(s, o.card, o.call, o.told); if (o.step.isNotEmpty()) stepAnew(s.dao, o.card, o.call, o.step) }
         }.invokeOnCompletion { undoing -= tapped.id }
     }
 
@@ -1848,26 +1850,37 @@ private const val CARD_SAID = "I put it in the chat."
 
 /** In a chat whose answer is stored, see [ChatVm]: the turn that the card [m] came with reads [text] as what its [call] said. */
 /** What became of taking events out. [call]: of the turn that wrote them, whose result is [told] now, or null when nothing was taken out. */
-internal class EventsOut(val said: String, val out: Boolean, val call: String? = null, val told: String = "", /** For the step of the call, see [CalendarAdd.back]. */ val step: String = "", /** How many new events went, when all of them did and nothing else had changed. */ val gone: Int = 0)
+internal class EventsOut(val said: String, val out: Boolean, val call: String? = null, val told: String = "", /** For the step of the call, see [CalendarAdd.back]. */ val step: String = "", /** How many new events went, when all of them did and nothing else had changed. */ val gone: Int = 0,
+    /** The other cards that were about the same events. */ val others: List<Beside> = emptyList())
+/** Another [card] whose events went too. [told] and [step] are for its call as in [EventsOut], and [row] is the card with what it still holds, or null when nothing is left. */
+internal class Beside(val card: Message, val call: String, val told: String, val step: String, val row: Message?)
 
-/** Takes the events of [tapped] out of the calendar again. Null when its card is a note by now. */
-internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.data.ChatDao, tapped: Message): EventsOut? {
+/** One Undo after the other: each one changes what the next has to look at. */
+private val undoingEvents = Mutex()
+
+/** Takes the events of [tapped] out of the calendar again, with what later cards did to them, see [UndoChain]. Null when its card is a note by now. */
+internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.data.ChatDao, tapped: Message): EventsOut? = undoingEvents.withLock {
     val rows = dao.messagesOnce(tapped.conversationId)
     // The screen may still show a card that is a note by now.
     val m = rows.firstOrNull { it.id == tapped.id && it.kind == CalendarAdd.KIND } ?: return null
-    val given = CalendarAdd.given(rows, m); val later = ArrayList<app.caboose.calendar.Written>()
-    val out = CalendarAdd.takeOut(ctx, m.made, given, later)
-    if (later.isNotEmpty()) {
-        if (!out.isNullOrEmpty()) dao.update(m.copy(made = Json.encodeToString(CalendarAdd.left(CalendarAdd.written(m.made), out, later))))
-        return EventsOut(CalendarAdd.offline(out?.size ?: 0), false)
+    val given = CalendarAdd.given(rows, m); val made = CalendarAdd.written(m.made)
+    val u = UndoChain.of(rows, m, given).undo(ctx)
+    val out = u.out ?: return EventsOut("Android no longer lets Caboose change the calendar. Delete the events there.", false)
+    val others = u.others.mapNotNull { o ->
+        val row = o.row.copy(content = if (o.gone.isEmpty()) o.row.content else UndoChain.content(o.row, o.left), made = UndoChain.encode(o.left)).takeIf { o.left.isNotEmpty() }
+        if (row == null) dao.deleteMessage(o.row.id) else dao.update(row)
+        o.gone.firstOrNull()?.let { Beside(o.row, it.call, CalendarAdd.wentToo(o.gone, o.left), if (row == null) CalendarAdd.BACK else "", row) }
     }
-    if (out == null) return EventsOut("Android no longer lets Caboose change the calendar. Delete the events there.", false)
-    val made = CalendarAdd.written(m.made)
-    val said = CalendarAdd.undone(made, out, given)
+    if (u.offline) {
+        if (out.isNotEmpty() || others.isNotEmpty()) dao.update(m.copy(made = UndoChain.encode(u.left)))
+        return EventsOut(CalendarAdd.offline(out.size), false, others = others)
+    }
+    val said = CalendarAdd.undone(made, out, given, u.between, u.bare)
     if (out.isEmpty() && !CalendarAdd.undoes(rows, m)) return EventsOut(said, false)
     // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
-    dao.deleteMessage(m.id); dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = null))
-    return EventsOut(said, true, made.firstOrNull { it.call.isNotEmpty() }?.call, CalendarAdd.takenBack(made, out), CalendarAdd.back(made, out), if (out.size == made.size && CalendarAdd.onlyAdded(m.made)) out.size else 0)
+    // It keeps the new events that are out, so that a list from before does not show them as if they were there.
+    dao.deleteMessage(m.id); dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = out.filter { it.how.isEmpty() }.ifEmpty { null }?.let(UndoChain::encode)))
+    return EventsOut(said, true, made.firstOrNull { it.call.isNotEmpty() }?.call, CalendarAdd.takenBack(made, out, u.between, u.bare), CalendarAdd.back(made, out, u.between, u.bare), if (out.size == made.size && CalendarAdd.onlyAdded(m.made)) out.size else 0, others)
 }
 
 /** The step of [call] in the answer that the card [m] came with says [words] from now on, also after a restart. */

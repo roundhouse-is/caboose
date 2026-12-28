@@ -18,6 +18,8 @@ class DavServer(/** Whether it says the new ETag after a write, which it does no
     var lose = false
     /** The code that refuses every write after the first [good]. */
     var good = Int.MAX_VALUE
+    /** Those get no answer at all, as without a connection. */
+    var away = false
 
     val calendar get() = RemoteCalendar("work", "Work", web.url("/cal/").toString(), account = "me@example.test")
 
@@ -37,7 +39,7 @@ class DavServer(/** Whether it says the new ETag after a write, which it does no
                     }
                     "PUT", "DELETE" -> {
                         before(); val match = request.getHeader("If-Match"); writes += "${request.method} $path" to match
-                        if (writes.size > good) return MockResponse().setResponseCode(503)
+                        if (writes.size > good) return if (away) MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST) else MockResponse().setResponseCode(503)
                         if (match != null && (path !in events || match != tag(path)) || request.getHeader("If-None-Match") == "*" && path in events) return MockResponse().setResponseCode(412)
                         if (request.method == "DELETE") { events.remove(path); return MockResponse().setResponseCode(204) }
                         set(path, body)

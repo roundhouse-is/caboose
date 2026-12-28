@@ -427,7 +427,7 @@ nonisolated enum CalendarLabels {
         } catch { return nil }
     }
     /// Whether it is still what Caboose added. Other people and repeats are never from Caboose.
-    private static func added(_ ics: String, _ b: EventBack) -> Bool {
+    static func added(_ ics: String, _ b: EventBack) -> Bool {
         let f = IcalEdit.facts(ics, own: [])
         return Ical.uidOf(ics) == b.uid && !f.repeats && f.guests == 0 && Ical.occurrences(ics, from: b.begin - 1, to: b.begin + 1, calendar: "").contains { $0.title == b.title && $0.begin == b.begin }
     }
@@ -441,7 +441,7 @@ nonisolated enum CalendarLabels {
         do {
             guard let item = try await asked(box.id, began, c.href, alone: alone, { try await client.find(calendar: c, uid: s.was.uid, user: cred.0, password: cred.1, hosts: hosts) }), Ical.uidOf(item.ics) == s.was.uid else { throw ToolFault("That event is no longer in the calendar.") }
             let ics = try IcalEdit.change(item.ics, s.was, s.now, all: s.all, .current), tag = item.etag.isEmpty ? nil : item.etag, after = s.now ?? s.was
-            var b = EventBack(how: ics == nil ? .out : .changed, title: after.title, begin: after.begin, account: box.id, calendar: c.id, href: item.href, uid: s.was.uid, ics: item.ics)
+            var b = EventBack(how: ics == nil ? .out : .changed, title: after.title, begin: after.begin, account: box.id, calendar: c.id, href: item.href, uid: s.was.uid, ics: item.ics, before: item.etag)
             do {
                 if let ics { b.etag = try await put(c, b, ics, tag, box, cred, began, alone: alone) }
                 else { try await asked(box.id, began, c.href, alone: alone) { try await client.delete(href: item.href, etag: tag, user: cred.0, password: cred.1, hosts: hosts) } }

@@ -111,6 +111,16 @@ enum Phone {
         guard let plan = try? EventPlan(call, calendar: c) else { return false }
         return !plan.events.contains { $0.title == title && abs($0.span.start.timeIntervalSince(start)) < 60 }
     }
+    /// Whether `e` is no longer what `call` added: moved, renamed, or with another place, note or end.
+    static func changed(_ e: EventCopy, _ call: Arguments) -> Bool {
+        let zone = e.allDay ? nil : e.zone.flatMap(TimeZone.init(identifier:))
+        if moved(e.title, e.begin, zone, call) { return true }
+        var c = Calendar.current
+        if let zone { c.timeZone = zone }
+        guard let plan = try? EventPlan(call, calendar: c) else { return false }
+        func plain(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        return !plan.events.contains { $0.title == e.title && abs($0.span.start.timeIntervalSince(e.begin)) < 60 && plain($0.place) == plain(e.place) && plain($0.notes) == plain(e.notes) && (e.allDay || abs($0.span.end.timeIntervalSince(e.end)) < 60) }
+    }
     /// The names in `call` of those of `ids` that are not `out`. Empty when the call does not tell them apart.
     static func stays(_ ids: [String], _ out: Set<String>, _ call: Arguments) -> [String] {
         guard let all = try? EventPlan(call).events, all.count == ids.count else { return [] }
@@ -124,10 +134,10 @@ enum Phone {
             // What was held may be older than what stands there. Other people and repeats are never from Caboose, so such an event is the person's own by now.
             let there = m.event.refresh() || !looks
             let own = !there || m.event.hasRecurrenceRules || m.event.isDetached || m.event.attendees?.contains { !$0.isCurrentUser } == true
-            return (title: m.event.title ?? "", start: m.event.startDate ?? .distantPast, zone: m.event.isAllDay ? nil : m.event.timeZone, own: own)
+            return (event: m.event.startDate == nil ? nil : EventCopy(m.event), own: own)
         } }
         guard let now else { return nil }
-        let go = zip(all, now).filter { _, n in !n.own && !(call.map { moved(n.title, n.start, n.zone, $0) } ?? false) }.map(\.0)
+        let go = zip(all, now).filter { _, n in !n.own && !(call.map { c in n.event.map { changed($0, c) } ?? false } ?? false) }.map(\.0)
         guard !go.isEmpty else { return nil }
         let gone = (try? await CalendarRead.bounded {
             do {

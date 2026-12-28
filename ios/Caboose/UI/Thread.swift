@@ -300,6 +300,8 @@ private struct PlainReceipt: View {
         .padding(.horizontal, 14).padding(.bottom, type.isAccessibilitySize ? 10 : 0).frame(minHeight: 44).card(edge, fill: step.state == .done && !bad ? Ink.green.opacity(0.12) : .clear)
         .accessibilityElement(children: step.events == nil && !changed ? .combine : .contain)
         .onAppear(perform: look)
+        // An event that the Undo of another step put back has a new name.
+        .onChange(of: step.events) { look() }
     }
     /// It changed events that were there, and can put them back.
     private var changed: Bool { [EventPlan.name, CalendarChange.name].contains(step.tool) && step.undo != nil }
@@ -330,11 +332,11 @@ private struct PlainReceipt: View {
             if stuck { return "Not all of it was taken back, because it was changed since. Look in the Calendar app." }
             return CalendarChange.receipt(step.result) + ", \(how)"
         }
-        if step.tool == CalendarChange.name, step.events?.isEmpty == true { return EventPlan.before }
+        if step.tool == CalendarChange.name, step.events?.isEmpty == true { return EventPlan.isBack(step.result) ? step.result : EventPlan.before }
         if [EventPlan.name, CalendarChange.name].contains(step.tool), step.events == nil { return step.tool == EventPlan.name ? EventPlan.already : "Nothing to change in the calendar" }
         if let events = step.events {
             if stuck { return "Not taken back. Delete it in the Calendar app." }
-            if events.isEmpty { return step.result.hasPrefix(EventPlan.out) || step.result == EventPlan.before ? step.result : EventPlan.out }
+            if events.isEmpty { return EventPlan.isBack(step.result) ? step.result : EventPlan.out }
             return (events.count == 1 ? "Event" : "\(events.count) events") + " added to your calendar, \(how)"
         }
         let receipt = Tools.named(step.tool)?.receipt ?? ""

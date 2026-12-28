@@ -119,12 +119,12 @@ class OldCardUndoTest {
         // One was changed, one waits for the connection: both stay on the card, or the last note would say that all are out.
         val (a, b) = CalendarAdd.written(m.made); val third = b.copy(title = "Tea")
         assertEquals(listOf(a, b.copy(remoteEtag = "2")), CalendarAdd.left(listOf(a, b, third), listOf(third), listOf(b.copy(remoteEtag = "2"))))
-        assertEquals("1 of 2 is out again. Changed or deleted since, so left alone: ${a.title}.", CalendarAdd.undone(listOf(a, b), listOf(b)))
+        assertEquals("1 of 2 is out again. Changed or deleted since, so left alone: ${a.title}. Ask here to take out what is left.", CalendarAdd.undone(listOf(a, b), listOf(b)))
     }
 
     @Test fun whatThePersonChangedSinceStays() {
         val l = chat("added"); val path = dav.events.keys.single(); dav.set(path, dav.events.getValue(path).replace("Birthday of Jonas", "Birthday in the Café"))
-        assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Birthday of Jonas.", tap(l)); assertEquals(setOf(path), dav.events.keys)
+        assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Birthday of Jonas. Ask here to take out what is left.", tap(l)); assertEquals(setOf(path), dav.events.keys)
     }
 
     @Test fun withoutATagTheEventItselfSaysWhetherItIsAsAdded() {
@@ -154,8 +154,8 @@ class OldCardUndoTest {
             val id = phone.event(1, w.title, w.begin, w.begin + 3_600_000); return l.map { m -> m.copy(made = m.made?.replace("\"id\":3", "\"id\":$id")) } to id }
         val (plain, _) = lunch(); assertTrue(CalendarAdd.undoes(plain, card(plain))); assertEquals("The event is out of your calendar again.", tap(plain))
         val (invited, id) = lunch(); phone.db.execSQL("INSERT INTO attendees (event_id, attendeeName, attendeeEmail) VALUES ($id, 'Lena Müller', 'lena@post.example')")
-        assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Lunch with Lena.", tap(invited))
+        assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Lunch with Lena. Ask here to take out what is left.", tap(invited))
         val (weekly, again) = lunch(); phone.db.execSQL("UPDATE events SET rrule = 'FREQ=WEEKLY' WHERE _id = $again")
-        assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Lunch with Lena.", tap(weekly))
+        assertEquals("0 of 1 are out again. Changed or deleted since, so left alone: Lunch with Lena. Ask here to take out what is left.", tap(weekly))
     }
 }

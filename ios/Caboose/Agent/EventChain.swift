@@ -1,0 +1,145 @@
+import Foundation
+
+/// Several steps of a chat can be about the same event: it was added, moved and taken out again. Undo of one takes back what was done to its
+/// events after it too, the last first, so that any order ends with the calendar as it was. An event that was added goes, and nothing puts it
+/// back. When somebody changed an event since, or between two steps, all of it stays. The same rules as `UndoChain` on Android, see
+/// docs/architecture/calendar-events.md.
+@MainActor struct EventChain {
+    /// What a step did to one event. `kind` tells where the step keeps it.
+    private struct Act { enum Kind { case change, far, here }; let step: Int, kind: Kind, made: EventBack, key: String }
+    /// The steps that are another now, and what the model reads in place of their results. `ok` is false when the step could not be taken back in full.
+    struct Outcome { var ok = false, steps: [Int: Step] = [:], told: [Int: String] = [:] }
+
+    /// The steps of the chat in their order.
+    let steps: [Step], reach: CalendarChange.Reach
+    private let acts: [Act]
+
+    init(_ steps: [Step], _ reach: CalendarChange.Reach) {
+        self.steps = steps; self.reach = reach
+        acts = steps.enumerated().flatMap { i, s -> [Act] in
+            let far = s.adds ?? []
+            // The days of a series share one name in iOS, so each stands for itself.
+            let changes = CalendarChange.decoded(s.undo).enumerated().map { n, b in Act(step: i, kind: .change, made: b, key: b.href.isEmpty && (b.all || b.was?.rules.isEmpty == false) ? "\(i) \(n)" : Self.key(b)) }
+            let here = far.isEmpty ? Self.added(s) : []
+            return changes + far.map { Act(step: i, kind: .far, made: $0, key: Self.key($0)) } + here.map { Act(step: i, kind: .here, made: $0, key: Self.key($0)) }
+        }
+    }
+    private static func key(_ b: EventBack) -> String { b.href.isEmpty ? "phone:\(b.id)" : "\(b.account) \(b.href)" }
+    /// The events of this iPhone that a step added. Only their ids are kept, and the call has the rest.
+    private static func added(_ s: Step) -> [EventBack] {
+        let ids = s.events ?? [], names = Arguments(s.arguments).flatMap { try? EventPlan($0).events } ?? []
+        return ids.enumerated().map { i, id in names.count == ids.count ? EventBack(how: .added, id: id, title: names[i].title, begin: names[i].span.start) : EventBack(how: .added, id: id) }
+    }
+
+    /// Takes back what the step at `at` did.
+    func undo(_ at: Int) async -> Outcome {
+        let s = steps[at], call = s.tool == EventPlan.name ? Arguments(s.arguments) : nil, mine = acts.indices.filter { acts[$0].step == at }
+        guard !mine.isEmpty else { return Outcome(ok: s.events?.isEmpty == true && EventPlan.isBack(s.result)) }
+        var done = Set<Int>(), changes: [Int] = [], far: [(at: [Int], made: EventBack)] = [], here: [Int] = [], again: [[Int]] = []
+        for key in WordSearch.unique(mine.map { acts[$0].key }) {
+            let l = Array(acts.indices.filter { acts[$0].key == key }.drop { acts[$0].step != at }), first = acts[l[0]], last = acts[l.last!]
+            if l.allSatisfy({ acts[$0].step == at }) {
+                switch first.kind { case .change: changes += l; case .far: far.append((l, first.made)); case .here: here += l }
+            } else if await !unbroken(l) { continue } else if first.kind == .change { changes += l } else if last.made.how == .out { done.formUnion(l) } else if first.kind == .far {
+                var b = first.made
+                b.title = last.made.title; b.begin = last.made.begin; b.etag = last.made.etag
+                far.append((l, b))
+            } else { again.append(l) }
+        }
+        changes.sort()
+        let back = await CalendarChange.back(changes.map { acts[$0].made }, reach)
+        done.formUnion(back.done.map { changes[$0] })
+        var asked = true
+        if mine.allSatisfy({ acts[$0].kind != .change || done.contains($0) }) {
+            if !far.isEmpty {
+                if let gone = await reach.desk?.takeOut(far.map(\.made)) { for f in far where gone.contains(f.made) { done.formUnion(f.at) } } else { asked = false }
+            }
+            if !here.isEmpty, let gone = await Phone.takeBack(here.map { acts[$0].made.id }, call: call) { done.formUnion(here.filter { gone.contains(acts[$0].made.id) }) }
+            for l in again where await CalendarChange.remove(acts[l.last!].made) { done.formUnion(l) }
+        }
+        return outcome(at, mine, done, back, asked)
+    }
+
+    /// Whether nobody but Caboose changed the event of `l` from the first of these acts to the last, and since. A server says the last itself.
+    private func unbroken(_ l: [Int]) async -> Bool {
+        for (a, b) in zip(l, l.dropFirst()) where !follows(a, b) { return false }
+        let last = acts[l.last!].made
+        return !last.href.isEmpty || last.how != .changed ? true : await CalendarChange.stands(last)
+    }
+    /// Whether `b` found the event as `a` left it. A server without tags leaves only what a new event is known by.
+    private func follows(_ a: Int, _ b: Int) -> Bool {
+        let x = acts[a].made, y = acts[b].made
+        if !y.href.isEmpty {
+            if let before = y.before, !before.isEmpty, !x.etag.isEmpty { return before == x.etag }
+            return x.how == .added && CalendarDesk.added(y.ics, x)
+        }
+        guard let was = y.was else { return false }
+        if x.how == .added { return Arguments(steps[acts[a].step].arguments).map { !Phone.changed(was, $0) } ?? true }
+        return x.now.map { $0.same(was) } ?? (x.title == was.title && x.begin == was.begin)
+    }
+
+    private func outcome(_ at: Int, _ mine: [Int], _ done: Set<Int>, _ back: (done: Set<Int>, ids: [String: String], tags: [String: String]), _ asked: Bool) -> Outcome {
+        /// What a step still holds, as it is now: an event that was put back has another name or another tag.
+        func left(_ i: Int) -> (changes: [EventBack], far: [EventBack], here: [String]) {
+            let l = acts.indices.filter { acts[$0].step == i && !done.contains($0) }.map { n -> (Act.Kind, EventBack) in
+                var b = acts[n].made
+                // A series that came back has the day itself.
+                if !b.day { b.id = back.ids[b.id] ?? b.id }
+                if !b.href.isEmpty, let next = acts.indices.first(where: { $0 > n && acts[$0].key == acts[n].key }), done.contains(next), follows(n, next), let tag = back.tags[b.href] { b.etag = tag }
+                return (acts[n].kind, b)
+            }
+            return (l.filter { $0.0 == .change }.map(\.1), l.filter { $0.0 == .far }.map(\.1), l.filter { $0.0 == .here }.map(\.1.id))
+        }
+        var out = Outcome()
+        for i in WordSearch.unique(acts.map { "\($0.step)" }).compactMap(Int.init) where i != at {
+            let gone = acts.indices.filter { acts[$0].step == i && done.contains($0) }.map { acts[$0].made }, l = left(i)
+            var s = steps[i]
+            if gone.isEmpty { hold(&s, l) } else if l.changes.isEmpty && l.far.isEmpty && l.here.isEmpty {
+                s.events = []; s.adds = nil; s.undo = nil; s.result = EventPlan.before; out.told[i] = EventPlan.toldBefore
+            } else {
+                hold(&s, l)
+                s.result = Self.without(s.result, gone, acts.filter { $0.step == i && $0.kind == .change }.map(\.made), l.changes)
+                out.told[i] = "Done, but the user took it back for \(gone.map(\.title).joined(separator: ", ")). It still holds for \((l.changes + l.far).map(\.title).joined(separator: ", "))."
+            }
+            if s != steps[i] { out.steps[i] = s }
+        }
+        let changed = mine.filter { acts[$0].kind == .change }, new = mine.filter { acts[$0].kind != .change }, gone = new.filter(done.contains)
+        var s = steps[at]
+        guard asked, changed.allSatisfy(done.contains), new.isEmpty || !gone.isEmpty else {
+            // What is taken back already is not tried again.
+            hold(&s, left(at))
+            if s != steps[at] { out.steps[at] = s }
+            return out
+        }
+        // Something that was done before this step still stands, so the calendar is not as it was yet.
+        let between = mine.contains { m in
+            let b = acts[m].made, notes = steps[..<at].filter { $0.result.hasPrefix(EventPlan.out + ",") }
+            return acts.contains { $0.step < at && ($0.key == acts[m].key || b.href.isEmpty && $0.made.href.isEmpty && CalendarChange.series($0.made.id) == CalendarChange.series(b.id)) }
+                || !b.title.isEmpty && notes.contains { $0.result.contains(b.title) }
+        }
+        // iOS does not say which days of a series were taken out, but the steps of the chat do.
+        let bare = done.contains { n in
+            let b = acts[n].made
+            return b.all && b.how == .out && (b.apart == true || acts.contains { $0.made.day && $0.step < acts[n].step && CalendarChange.series($0.made.id) == CalendarChange.series(b.id) })
+        }
+        let stays = new.filter { !done.contains($0) }.map { acts[$0].made.title }.filter { !$0.isEmpty }
+        s.events = []; s.adds = nil; s.undo = nil
+        s.result = gone.count < new.count ? EventPlan.out(but: stays) : changed.isEmpty ? EventPlan.out : bare ? EventPlan.bare : between ? EventPlan.back(changed.map { acts[$0].made }) : EventPlan.before
+        out.told[at] = gone.count < new.count ? EventPlan.out(gone.count, of: new.count, but: stays) : changed.isEmpty ? "Added, but the user took it out of the calendar again."
+            : bare ? "Done, but the user took it back. \(EventPlan.bare)." : between ? "Done, but the user took it back: the calendar is as it was before this call." : EventPlan.toldBefore
+        out.steps[at] = s; out.ok = true
+        return out
+    }
+    private func hold(_ s: inout Step, _ l: (changes: [EventBack], far: [EventBack], here: [String])) {
+        if s.undo != nil, CalendarChange.decoded(s.undo) != l.changes { s.undo = l.changes.isEmpty ? nil : CalendarChange.encoded(l.changes) }
+        if s.adds?.isEmpty == false { if s.adds != l.far { s.adds = l.far; s.events = l.far.map(\.id) } } else if s.events?.isEmpty == false { s.events = l.here }
+    }
+    /// The result of a step whose events of `gone` went with the Undo of another: their lines go, and the count is that of `left`.
+    static func without(_ result: String, _ gone: [EventBack], _ all: [EventBack], _ left: [EventBack]) -> String {
+        var l = result.components(separatedBy: "\n")
+        guard let head = l.firstIndex(where: { $0.hasPrefix("Changed ") || $0.hasPrefix("Took ") }), l.count > head + all.count, l[(head + 1)...(head + all.count)].allSatisfy({ $0.hasPrefix("- ") }) else { return result }
+        for i in all.indices.reversed() where gone.contains(all[i]) { l.remove(at: head + 1 + i) }
+        l[head] = CalendarChange.done(left.count { $0.how == .changed }, out: left.count { $0.how != .changed }) + "."
+        return l.joined(separator: "\n")
+    }
+}

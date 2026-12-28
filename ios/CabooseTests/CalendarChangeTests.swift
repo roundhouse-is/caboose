@@ -438,8 +438,8 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
     @Test func theReceiptNamesWhatStays() throws {
         let call = try #require(Arguments(#"{"events":[{"title":"Lunch","start":"2027-01-06T12:30"},{"title":"Fair","start":"2027-01-08"},{"title":"Müller","start":"2027-01-09"}]}"#))
         #expect(Phone.stays(["a", "b", "c"], ["b"], call) == ["Lunch", "Müller"] && Phone.stays(["a", "b"], ["b"], call).isEmpty)
-        #expect(EventPlan.out(but: ["Lunch", "Müller"]) == "Taken out of your calendar again, but not Lunch or Müller. What was changed or deleted since is left alone.")
-        #expect(EventPlan.out(but: []) == "Taken out of your calendar again, but not all of them. What was changed or deleted since is left alone.")
+        #expect(EventPlan.out(but: ["Lunch", "Müller"]) == "Taken out of your calendar again, but not Lunch or Müller. What was changed or deleted since is left alone. Ask here to take out what is left.")
+        #expect(EventPlan.out(but: []) == "Taken out of your calendar again, but not all of them. What was changed or deleted since is left alone. Ask here to take out what is left.")
         #expect(EventPlan.out(1, of: 3, but: ["Lunch", "Müller"]) == "Added, but the user took 1 of 3 out of the calendar again. Left alone, maybe changed or deleted since: Lunch, Müller.")
     }
 
@@ -516,5 +516,193 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
             #expect(await all() == before, "\(n)")
         }
         #expect(store.events(matching: store.predicateForEvents(withStart: day, end: day + 86_400, calendars: [home])).allSatisfy { $0.alarms?.count == 1 }, "the alerts came back")
+    }
+
+    // MARK: Several steps about the same events
+
+    /// A turn that adds, moves and takes out, in the calendar of an account or of this iPhone. Every step goes through its kept form, as after a restart.
+    @MainActor private final class Turn {
+        var steps: [Step] = []
+        let reach: CalendarChange.Reach, far: Bool, tag = String(UUID().uuidString.prefix(6))
+        let from = When.date("2027-01-01", zone: .current)!, to = When.date("2027-02-01", zone: .current)!
+        init(_ reach: CalendarChange.Reach, far: Bool) { self.reach = reach; self.far = far }
+        func events() async -> [Occurrence] { await reach.all(from, to).filter { $0.title.hasSuffix(tag) }.sorted { ($0.begin, $0.title) < ($1.begin, $1.title) } }
+        func calendar() async -> [String] { await events().map { "\($0.title.dropLast(7)) \(FactCards.iso($0.begin, .current)) \($0.place)" } }
+        private func keep(_ s: Step) throws { steps.append(try JSONDecoder().decode(Step.self, from: JSONEncoder().encode(s))) }
+        func add(_ names: [String]) async throws {
+            let l = names.enumerated().map { i, n in #"{"title":"\#(n) \#(tag)","start":"2027-01-0\#(i + 4)T15:00","location":"Room \#(i + 1)"}"# }.joined(separator: ",")
+            let raw = "{" + (far ? #""calendar":"Work","# : "") + "\"events\":[\(l)]}", call = try #require(Arguments(raw))
+            var s = Step(id: "c\(steps.count)", tool: EventPlan.name, arguments: raw, state: .done)
+            s.result = far ? try await #require(reach.desk).addEvents(call, off: [], far: { s.adds = $0 }) { s.events = $0 } : try await Phone.addEvents(call) { s.events = $0 }
+            try keep(s)
+        }
+        func change(_ c: (title: String, to: String)...) async throws { try await change(c) }
+        func change(_ c: (title: String, to: String), day: Int) async throws { try await change([c], day) }
+        private func change(_ c: [(title: String, to: String)], _ day: Int? = nil) async throws {
+            var l: [String] = []
+            for x in c { let e = await events().first { $0.title == "\(x.title) \(tag)" && (day == nil || Calendar.current.component(.day, from: $0.begin) == day) }; l.append("{\"id\":\"\(EventId.of(try #require(e)))\",\(x.to)}") }
+            let raw = "{\"changes\":[\(l.joined(separator: ","))]}", a = try #require(Arguments(raw)), made = try await CalendarChange.steps(a, reach)
+            let back = try await CalendarChange.write(made, reach).back
+            try keep(Step(id: "c\(steps.count)", tool: CalendarChange.name, arguments: raw, state: .done, result: "\(CalendarChange.done(made)).\n" + made.map { "- \($0.was.title)" }.joined(separator: "\n"), undo: CalendarChange.encoded(back)))
+        }
+        func out(_ t: String...) async throws { try await change(t.map { ($0, #""remove":true"#) }) }
+        /// Whether the step can still be taken back.
+        func offers(_ i: Int) -> Bool { steps[i].undo != nil || steps[i].events?.isEmpty == false || steps[i].adds?.isEmpty == false }
+        @discardableResult func undo(_ i: Int) async throws -> Bool {
+            let o = await EventChain(steps, reach).undo(i)
+            for (n, s) in o.steps { steps[n] = try JSONDecoder().decode(Step.self, from: JSONEncoder().encode(s)) }
+            return o.ok
+        }
+        /// An event that was there before the turn.
+        func choir() throws {
+            let begin = When.date("2027-01-08T19:00", zone: .current)!
+            func stamp(_ d: Date) -> String { d.formatted(.iso8601.year().month().day().dateSeparator(.omitted).time(includingFractionalSeconds: false).timeSeparator(.omitted)) + "Z" }
+            guard !far else { return DavWeb.set("/home/work/choir.ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:choir-\(tag)\r\nSUMMARY:Choir \(tag)\r\nDTSTART:\(stamp(begin))\r\nDTEND:\(stamp(begin + 3_600))\r\nLOCATION:Old hall\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n") }
+            let store = EKEventStore(), e = EKEvent(eventStore: store)
+            e.title = "Choir \(tag)"; e.location = "Old hall"; e.startDate = begin; e.endDate = begin + 3_600; e.calendar = store.defaultCalendarForNewEvents
+            try store.save(e, span: .thisEvent)
+        }
+        /// The person writes another place or time into an event by hand.
+        func byHand(_ t: String, place: String? = nil, later: Double? = nil) throws {
+            if far {
+                let (path, ics) = try #require(DavWeb.events.first { $0.value.contains("SUMMARY:\(t) \(tag)") })
+                var now = ics
+                if let place { now = now.replacing(/LOCATION:[^\r\n]*/, with: "LOCATION:\(place)") }
+                if later != nil { now = now.replacing("T15", with: "T17").replacing("T16", with: "T18") }
+                DavWeb.set(path, now)
+                return
+            }
+            let store = EKEventStore()
+            let e = try #require(store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil)).first { $0.title == "\(t) \(tag)" })
+            if let place { e.location = place }
+            if let later { e.startDate += later; e.endDate += later }
+            try store.save(e, span: .thisEvent)
+        }
+        func clearSeries() {
+            let store = EKEventStore()
+            while let e = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil)).first(where: { $0.title?.hasSuffix(tag) == true }), (try? store.remove(e, span: .futureEvents)) != nil {}
+        }
+        func clear() {
+            guard !far else { return DavWeb.clear() }
+            let store = EKEventStore()
+            for e in store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: nil)) where e.title?.hasSuffix(tag) == true { try? store.remove(e, span: .thisEvent) }
+        }
+    }
+    private func turn(_ far: Bool) -> Turn { Turn(far ? reach : .init(desk: nil), far: far) }
+    /// The calendar of an account, one that does not say the tag of a write, and that of the simulator where it may be read.
+    private nonisolated static let places = ["account", "quiet"] + (CalendarRead.allowed ? ["iPhone"] : [])
+    private func orders(_ n: Int) -> [[Int]] { n == 0 ? [[]] : orders(n - 1).flatMap { o in (0...o.count).map { var l = o; l.insert(n - 1, at: $0); return l } } }
+    private static let lessons = ["Lesson 1", "Lesson 2", "Lesson 3"]
+
+    /// Red while an event that was added and taken out again came back for good, with the words that the calendar is as it was.
+    @Test(arguments: places) func anyOrderOfUndosEndsWithTheCalendarAsItWas(_ place: String) async throws {
+        var turns: [(String, (Turn) async throws -> Void)] = []
+        for n in 1...3 {
+            let l = Array(Self.lessons.prefix(n))
+            turns.append(("add \(n), one out", { try await $0.add(l); try await $0.out(l[n - 1]) }))
+            turns.append(("add \(n), move, one out", { try await $0.add(l); try await $0.change((l[n - 1], #""start":"16:30""#)); try await $0.out(l[n - 1]) }))
+            turns.append(("add \(n), move, place", { try await $0.add(l); try await $0.change((l[0], #""start":"16:30""#)); try await $0.change((l[0], #""location":"Studio""#)) }))
+        }
+        turns.append(("add 3, two out", { try await $0.add(Self.lessons); try await $0.out("Lesson 1", "Lesson 3") }))
+        turns.append(("add 3, two out one by one", { try await $0.add(Self.lessons); try await $0.out("Lesson 1"); try await $0.out("Lesson 3") }))
+        turns.append(("move, place, out", { try await $0.change(("Choir", #""start":"18:00""#)); try await $0.change(("Choir", #""location":"New hall""#)); try await $0.out("Choir") }))
+        turns.append(("add 1, one step for it and another", { try await $0.add(["Lesson 1"]); try await $0.change(("Lesson 1", #""start":"17:00""#), ("Choir", #""location":"New hall""#)); try await $0.out("Lesson 1") }))
+        for (name, act) in turns {
+            for order in orders(name.contains("add") && name.split(separator: ",").count == 2 && !name.contains("one by one") ? 2 : 3) {
+                let t = turn(place != "iPhone")
+                t.clear(); web.tells = place != "quiet"
+                defer { t.clear() }
+                try t.choir()
+                let was = await t.calendar()
+                try await act(t)
+                for i in order where t.offers(i) { #expect(try await t.undo(i), "\(name), \(order), \(i)") }
+                #expect(await t.calendar() == was, "\(name), \(order): \(t.steps.map(\.result))")
+                #expect(t.steps.indices.allSatisfy { !t.offers($0) } && t.steps.allSatisfy { EventPlan.isBack($0.result) }, "\(name), \(order)")
+            }
+        }
+    }
+
+    @Test(arguments: places) func whatThePersonChangedByHandStaysInAnyOrderOfUndos(_ place: String) async throws {
+        let l = ["Lesson 1", "Lesson 2"], turns: [(String, (Turn) async throws -> Void)] = [
+            ("place at the end", { try await $0.add(l); try await $0.change(("Lesson 1", #""start":"16:30""#)); try $0.byHand("Lesson 1", place: "Garden") }),
+            ("place in between", { try await $0.add(l); try $0.byHand("Lesson 1", place: "Garden"); try await $0.change(("Lesson 1", #""start":"18:00""#)) }),
+            ("place, then out", { try await $0.add(l); try $0.byHand("Lesson 1", place: "Garden"); try await $0.out("Lesson 1") }),
+            ("time in between", { try await $0.add(l); try $0.byHand("Lesson 1", later: 7_200); try await $0.change(("Lesson 1", #""location":"Studio""#)) }),
+        ]
+        for (name, act) in turns { for order in orders(2) {
+            let t = turn(place != "iPhone")
+            t.clear(); web.tells = place != "quiet"
+            defer { t.clear() }
+            try await act(t)
+            for i in order where t.offers(i) { try await t.undo(i) }
+            let now = await t.calendar()
+            #expect(now.count == 1 && now[0].hasPrefix("Lesson 1") && now[0].contains(name.hasPrefix("place") ? "Garden" : "T17:00"), "\(name), \(order): \(now)")
+            #expect(t.steps[0].result.contains("but not Lesson 1"), "\(name), \(order): \(t.steps[0].result)")
+        } }
+    }
+
+    @Test func theWordsAreTrueAfterEachUndo() async throws {
+        let t = turn(true)
+        try t.choir()
+        try await t.add(Self.lessons); try await t.out("Lesson 2", "Lesson 3")
+        try await t.undo(1); #expect(t.steps[1].result == "2 events are back in your calendar")
+        try await t.undo(0); #expect(t.steps[0].result == EventPlan.out)
+        // A step that also has an event of its own keeps that one.
+        t.steps = []
+        try await t.add(["Lesson 1"]); try await t.change(("Lesson 1", #""start":"17:00""#), ("Choir", #""remove":true"#))
+        let o = await EventChain(t.steps, reach).undo(0)
+        #expect(o.steps[1]?.result == "Took 1 event out of the calendar.\n- Choir \(t.tag)" && o.told[1]?.contains("It still holds for Choir") == true)
+        try #require(o.steps[1]).undo.map { #expect(CalendarChange.decoded($0).count == 1) }
+        for (n, s) in o.steps { t.steps[n] = s }
+        #expect(try await t.undo(1) && t.steps[1].result == EventPlan.before)
+        // One change after another: the second goes alone, and the first is the last to go.
+        t.steps = []
+        try await t.change(("Choir", #""start":"18:00""#)); try await t.change(("Choir", #""location":"New hall""#))
+        try await t.undo(1); #expect(t.steps[1].result == "This change is taken back")
+        try await t.undo(0); #expect(t.steps[0].result == EventPlan.before)
+    }
+
+    /// Two steps about one series of the iPhone: no Undo leaves a day twice or says more than it did.
+    @Test(.enabled(if: CalendarRead.allowed)) func aSeriesIsNeverPutBackBesideItsOwnDays() async throws {
+        let all = #","series":"all""#, move = #""start":"20:00""#, out = #""remove":true"#, moveAll = #""start":"18:00""# + all, placeAll = #""location":"New hall""# + all, outAll = out + all
+        let turns: [(name: String, acts: [(day: Int, to: String)], order: [Int], ok: [Bool], said: [String], as: Bool)] = [
+            ("all move, one out", [(12, moveAll), (19, out)], [1, 0], [true, false], ["The event is back in your calendar"], false),
+            ("all move, one out", [(12, moveAll), (19, out)], [0, 1], [false, true], ["The event is back in your calendar"], false),
+            ("all move, one moves", [(12, moveAll), (19, move)], [0, 1], [false, true], ["This change is taken back"], false),
+            ("another place for all, one moves", [(12, placeAll), (19, move)], [0, 1], [false, true], ["This change is taken back"], false),
+            ("one moves, all out", [(19, move), (12, outAll)], [1, 0], [true, false], [EventPlan.bare], true),
+            ("one out, all out", [(19, out), (12, outAll)], [1, 0], [true, false], [EventPlan.bare], true),
+            ("one out, all out", [(19, out), (12, outAll)], [0, 1], [false, true], [EventPlan.bare], true),
+            ("all move", [(12, moveAll)], [0], [true], [EventPlan.before], true),
+        ]
+        for x in turns {
+            let t = turn(false), store = EKEventStore(), e = EKEvent(eventStore: store)
+            defer { t.clearSeries() }
+            e.title = "Band \(t.tag)"; e.location = "Old hall"; e.startDate = When.date("2027-01-05T19:00", zone: .current)!; e.endDate = e.startDate + 3_600; e.calendar = store.defaultCalendarForNewEvents
+            e.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: .init(occurrenceCount: 4)))
+            try store.save(e, span: .futureEvents)
+            let was = await t.calendar()
+            for a in x.acts { try await t.change(("Band", a.to), day: a.day) }
+            var ok: [Bool] = []
+            for i in x.order { ok.append(try await t.undo(i)) }
+            let now = await t.calendar(), days = now.map { $0.split(separator: "T")[0] }
+            #expect(ok == x.ok, "\(x.name) \(x.order): \(now)")
+            #expect(t.steps.map(\.result).filter(EventPlan.isBack) == x.said, "\(x.name) \(x.order)")
+            #expect(Set(days).count == 4 && days.count == 4 && (now == was) == x.as, "\(x.name) \(x.order): \(now)")
+        }
+    }
+
+    /// The first step left the event alone, so the second does not say that all is as before.
+    @Test func whatWasLeftAloneIsNotToldAsBefore() async throws {
+        let t = turn(true)
+        try await t.add(["Lesson 1"]); try t.byHand("Lesson 1", place: "Garden"); try await t.change(("Lesson 1", #""start":"18:00""#))
+        try await t.undo(0); #expect(try await t.undo(1) && t.steps[1].result == "This change is taken back")
+        #expect(await t.calendar().first?.contains("Garden") == true)
+    }
+
+    /// A card of a version before this one says nothing of the tag before its change.
+    @Test func aCardOfAnOlderVersionIsRead() throws {
+        let old = #"[{"how":"out","id":"","title":"Choir","begin":0,"fields":[],"all":false,"account":1,"calendar":"work","href":"/a.ics","etag":"","uid":"a","ics":"x"}]"#
+        #expect(CalendarChange.decoded(old).count == 1)
     }
 }

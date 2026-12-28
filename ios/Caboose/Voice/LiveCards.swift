@@ -199,8 +199,13 @@ struct LiveCard: Identifiable, Equatable {
         } else if SelfHelp.readUndo(c.step.undo ?? "") != nil { ok = await chat.takeBackChange(c.step, e) } else if let e {
             ok = await chat.takeBack(c.step, e)
             let now = e.steps.first { $0.id == id }?.result ?? ""
-            if now == EventPlan.before { said = now + "."; head = now } else if now.hasPrefix(EventPlan.out + ",") { said = now; head = Self.notAll } else if max(c.step.events?.count ?? 0, c.step.adds?.count ?? 0) > 1 { said = Self.allBack }
+            if now.hasPrefix(EventPlan.out + ",") { said = now; head = Self.notAll } else if !now.hasPrefix(EventPlan.out), EventPlan.isBack(now) { said = now + "."; head = now } else if max(c.step.events?.count ?? 0, c.step.adds?.count ?? 0) > 1 { said = Self.allBack }
         } else { ok = false }
+        // Later cards about the same events went with it, or have less to take back.
+        for x in list where x.id != id {
+            guard let s = entry(x)?.steps.first(where: { $0.id == x.id }), s != x.step else { continue }
+            put(x.id) { $0.map { var c = $0; c.step = s; if c.back.isEmpty, s.undo == nil, EventPlan.isBack(s.result) { c.back = s.result }; return c } }
+        }
         guard ok else {
             guard let ids = c.step.events, !ids.isEmpty, c.step.adds?.isEmpty != false, await Phone.deleted(ids) else { return "That cannot be taken back now." }
             // Somebody took it out in Calendar, so the card does not say that it is there.

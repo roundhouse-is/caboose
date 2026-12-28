@@ -198,6 +198,10 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
                 out = u.out; said = if (u.gone == 1) BACK else if (u.gone > 1) ALL_BACK else u.said
                 if (out && u.gone == 0) head = u.step.removeSuffix(".")
                 if (u.call != null) { anew[u.call] = u.step; answerAnew(db, c.events, u.call, u.told); stepAnew(db.dao(), c.events, u.call, u.step) }
+                for (o in u.others) {
+                    answerAnew(db, o.card, o.call, o.told); if (o.step.isNotEmpty()) { anew[o.call] = o.step; stepAnew(db.dao(), o.card, o.call, o.step) }
+                    if (_list.value.any { it.id == o.call }) put(o.call) { x -> if (o.row == null) x?.copy(back = o.step.removeSuffix(".")) else x?.copy(events = o.row, facts = o.row.content) }
+                }
             }
             c.step.undo.isNotEmpty() -> { said = SelfHelp.readUndo(c.step.undo)?.let { SelfHelpApp.undo(ctx, it) } ?: "That change cannot be taken back now."; out = !said.startsWith("That change"); if (out) said = BACK }
             else -> { val now = ReminderTaps.undo(ctx, c.step.card!!, System.currentTimeMillis()); out = now != null; said = if (out) BACK else FactCards.GONE; if (now != null) put(id) { it?.copy(step = it.step.copy(card = now)) } }

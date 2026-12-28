@@ -141,8 +141,8 @@ object CalendarChange {
     // ---- writing ----
 
     /** What was done, for the first line of the result and of the receipt: "Changed 2 events and took 1 out". */
-    fun done(steps: List<EventStep>): String {
-        val out = steps.count { it.now == null }; val changed = steps.size - out
+    fun done(steps: List<EventStep>): String { val out = steps.count { it.now == null }; return done(steps.size - out, out) }
+    fun done(changed: Int, out: Int): String {
         fun n(x: Int) = if (x == 1) "1 event" else "$x events"
         return if (out == 0) "Changed ${n(changed)}" else if (changed == 0) "Took ${n(out)} out of the calendar" else "Changed ${n(changed)} and took $out out"
     }
@@ -199,18 +199,19 @@ object CalendarChange {
             val new = r.insert(ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, id), v)?.let(ContentUris::parseId) ?: throw RhException(FAILED)
             val back = mapOf(Events.TITLE to was.title, Events.EVENT_LOCATION to was.place.ifEmpty { null }, Events.DESCRIPTION to was.notes.ifEmpty { null }, Events.DTSTART to "${was.begin}", Events.DTEND to "${was.end}",
                 Events.ALL_DAY to old[Events.ALL_DAY], Events.EVENT_TIMEZONE to old[Events.EVENT_TIMEZONE], Events.STATUS to (old[Events.STATUS] ?: "${Events.STATUS_CONFIRMED}"))
-            return written(new, was, now, call, back).let { if (now == null) it else it.copy(wrote = wrote(ctx, new, back.keys)) }
+            return written(new, was, now, call, back).copy(series = id).let { if (now == null) it else it.copy(wrote = wrote(ctx, new, back.keys)) }
         }
         if (now == null) {
             // A day that was changed alone before is cancelled, or the day of the series would come back.
             if (alone != null && !s.all) {
                 if (r.update(at, values(mapOf(Events.STATUS to "${Events.STATUS_CANCELED}")), null, null) < 1) throw RhException(FAILED)
                 // The provider shows the day again only when its time is written too.
-                return written(id, was, null, call, mapOf(Events.STATUS to (own[Events.STATUS] ?: "${Events.STATUS_CONFIRMED}"), Events.DTSTART to "${was.begin}", Events.DTEND to "${was.end}"))
+                return written(id, was, null, call, mapOf(Events.STATUS to (own[Events.STATUS] ?: "${Events.STATUS_CONFIRMED}"), Events.DTSTART to "${was.begin}", Events.DTEND to "${was.end}")).copy(series = alone)
             }
             val alerts = r.query(Reminders.CONTENT_URI, arrayOf(Reminders.MINUTES, Reminders.METHOD), "${Reminders.EVENT_ID} = ?", arrayOf("$id"), null)?.use { c -> buildList { while (c.moveToNext()) add(listOf(c.getInt(0), c.getInt(1))) } }.orEmpty()
+            val apart = if (repeats) apart(ctx, id) else null
             if (r.delete(at, null, null) < 1) throw RhException(FAILED)
-            return Written(id, was.title, was.begin, call, how = Written.OUT, was = old - Events.ORIGINAL_ID, alerts = alerts)
+            return Written(id, was.title, was.begin, call, how = Written.OUT, was = old - Events.ORIGINAL_ID, alerts = alerts, apart = apart)
         }
         val new = changed(was, now, old).toMutableMap()
         if (repeats && Events.DTSTART in new) {
@@ -221,13 +222,24 @@ object CalendarChange {
             new[Events.DTEND] = null; new[Events.DURATION] = "P${(now.end - now.begin) / 1000}S"
         }
         if (r.update(at, values(new), null, null) < 1) throw RhException(FAILED)
-        return Written(id, now.title, (new[Events.DTSTART] ?: old[Events.DTSTART])!!.toLong(), call, how = Written.CHANGED, was = new.keys.associateWith { old[it] }, wrote = wrote(ctx, id, new.keys))
+        return Written(id, now.title, (new[Events.DTSTART] ?: old[Events.DTSTART])!!.toLong(), call, how = Written.CHANGED, was = new.keys.associateWith { old[it] }, wrote = wrote(ctx, id, new.keys), series = alone ?: 0, apart = if (repeats) apart(ctx, id) else null)
     }
     private fun written(id: Long, was: Occurrence, now: Occurrence?, call: String, back: Map<String, String?>) =
         if (now == null) Written(id, was.title, was.begin, call, how = Written.HIDDEN, was = back) else Written(id, now.title, now.begin, call, how = Written.CHANGED, was = back)
 
+    /** The days of the series [id] that stand for themselves: changed alone, or taken out. */
+    private fun apart(ctx: Context, id: Long): List<Long> = ctx.contentResolver.query(Events.CONTENT_URI, arrayOf(Events._ID), "${Events.ORIGINAL_ID} = ? AND ${Events.DELETED} = 0", arrayOf("$id"), null)?.use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }.orEmpty()
+
+    /** Whether the days of the series still belong to it as [w] left them. A day that was changed alone since would stay as it is, twice or with the new place. */
+    private fun whole(ctx: Context, w: Written, id: Long): Boolean {
+        val series = row(ctx, id, arrayOf(Events.ORIGINAL_ID))?.get(Events.ORIGINAL_ID)?.toLongOrNull()
+        // The series of a day went, or came back under another number and has that day itself.
+        if (series != null) return row(ctx, series, arrayOf(Events.DELETED))?.let { it[Events.DELETED] != "1" } == true
+        return w.apart == null || w.apart.containsAll(apart(ctx, id))
+    }
+
     /** What of [columns] a person can change without the name or the start becoming another, as it stands now. */
-    private fun wrote(ctx: Context, id: Long, columns: Set<String>): Map<String, String?> = listOf(Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTEND).filter { it in columns }.toTypedArray().let { c -> if (c.isEmpty()) null else row(ctx, id, c) }.orEmpty()
+    internal fun wrote(ctx: Context, id: Long, columns: Set<String> = setOf(Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTEND)): Map<String, String?> = listOf(Events.EVENT_LOCATION, Events.DESCRIPTION, Events.DTEND).filter { it in columns }.toTypedArray().let { c -> if (c.isEmpty()) null else row(ctx, id, c) }.orEmpty()
 
     /**
      * Android can only set one day of a series apart when the series has a name from its account. Without it the other days go from every
@@ -272,7 +284,7 @@ object CalendarChange {
             there?.etag.orEmpty()
         }
         return Written(0, (s.now ?: s.was).title, (s.now ?: s.was).begin, call, remoteHref = item.href, remoteEtag = etag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = s.was.uid,
-            how = if (ics == null) Written.OUT else if (s.now == null) Written.HIDDEN else Written.CHANGED, ics = item.ics)
+            how = if (ics == null) Written.OUT else if (s.now == null) Written.HIDDEN else Written.CHANGED, ics = item.ics, before = item.etag)
     }
     /** The ETag after the write. A server that does not say it is asked, or Undo could write over what somebody changed meanwhile. */
     private suspend fun put(client: CalDav, calendar: RemoteCalendar, uid: String, ics: String, c: CalendarCredential, href: String, etag: String?, fresh: Boolean = false): String =
@@ -281,20 +293,40 @@ object CalendarChange {
     // ---- Undo ----
 
     /** Puts back what was, the last change first. Returns those that worked: one that somebody changed since is left alone. [later]: see [CalendarAdd.takeOut]. */
-    suspend fun undo(ctx: Context, made: List<Written>, later: MutableList<Written> = ArrayList()): List<Written> {
-        val out = ArrayList<Written>(); val tags = HashMap<String, String>()
+    suspend fun undo(ctx: Context, made: List<Written>, later: MutableList<Written> = ArrayList(), now: Versions = Versions()): List<Written> {
+        val out = ArrayList<Written>()
         for (w in made.reversed()) {
-            val done = try { if (w.remoteHref.isEmpty()) back(ctx, w) else backRemote(ctx, w, tags) }
+            val done = w.key !in now.stuck && try { if (w.remoteHref.isEmpty()) back(ctx, w, now) else backRemote(ctx, w, now.tags) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 // The next try goes on from the version that this one wrote.
-                catch (e: Exception) { if ((e as? CalDavFault)?.offline == true) later.add(0, tags[w.remoteHref]?.let { w.copy(remoteEtag = it) } ?: w); false }
-            if (done) out += w
+                catch (e: Exception) { if ((e as? CalDavFault)?.offline == true) later.add(0, now.tags[w.remoteHref]?.let { w.copy(remoteEtag = it) } ?: w); false }
+            if (done) out += w else now.stuck += w.key
         }
         return out
     }
 
-    private fun back(ctx: Context, w: Written): Boolean {
-        val r = ctx.contentResolver
+    private fun same(a: String?, b: String?) = a.orEmpty().trim() == b.orEmpty().trim()
+    /** Whether the place, the note and the end of [w] are still those that Caboose wrote. */
+    internal fun asWritten(ctx: Context, w: Written, id: Long = w.id): Boolean = wrote(ctx, id, w.wrote.keys).let { now -> w.wrote.all { (k, v) -> same(now[k], v) } }
+
+    /** Whether [b] found the event of an account as [a] left it. A server without tags leaves only what a new event is known by. */
+    internal fun follows(a: Written, b: Written) = if (a.remoteEtag.isNotBlank() && b.before.isNotBlank()) a.remoteEtag == b.before else a.how.isEmpty() && CalendarAdd.added(b.ics, a)
+
+    /** Whether nobody but Caboose changed the event of [l] from the first of these acts to the last, and since. A server says the last itself. */
+    internal suspend fun unbroken(ctx: Context, l: List<Written>): Boolean = withContext(Dispatchers.IO) {
+        val last = l.last()
+        if (last.remoteHref.isNotEmpty()) return@withContext l.zipWithNext().all { (a, b) -> follows(a, b) }
+        val now = HashMap<String, String?>()
+        for (w in l) {
+            if (w.was.any { (k, v) -> k in now && !same(now[k], v) }) return@withContext false
+            now += w.wrote; now[Events.TITLE] = w.title; now[Events.DTSTART] = "${w.begin}"
+        }
+        // What was taken out has nothing to look at, and one day of a series that is hidden is looked at by its own Undo.
+        last.how == Written.OUT || last.how == Written.HIDDEN || row(ctx, last.id, now.keys.toTypedArray() + Events.DELETED)?.let { r -> r[Events.DELETED] != "1" && now.all { (k, v) -> same(r[k], v) } } == true
+    }
+
+    private fun back(ctx: Context, w: Written, now: Versions): Boolean {
+        val r = ctx.contentResolver; val at = now.ids[w.id] ?: w.id
         if (w.how == Written.OUT) {
             // In a chat from a backup the number can be that of another calendar.
             val into = r.query(ContentUris.withAppendedId(Calendars.CONTENT_URI, w.was[Events.CALENDAR_ID]?.toLongOrNull() ?: return false), arrayOf(Calendars.ACCOUNT_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0).orEmpty() else null }
@@ -303,12 +335,13 @@ object CalendarChange {
             // A color that the account no longer has must not keep the event out.
             val id = (runCatching { again(w.was) }.getOrNull() ?: again(w.was - Events.EVENT_COLOR_KEY))?.let(ContentUris::parseId) ?: return false
             for ((minutes, method) in w.alerts) runCatching { r.insert(Reminders.CONTENT_URI, ContentValues().apply { put(Reminders.EVENT_ID, id); put(Reminders.MINUTES, minutes); put(Reminders.METHOD, method) }) }
+            now.ids[w.id] = id
             return true
         }
         val same = if (w.how == Written.HIDDEN) "${Events.STATUS} = ${Events.STATUS_CANCELED} AND COALESCE(${Events.TITLE}, '') = ?" to listOf(w.title) else "COALESCE(${Events.TITLE}, '') = ? AND ${Events.DTSTART} = ?" to listOf(w.title, "${w.begin}")
         // The old place or note would go over one that the person wrote since.
-        if (wrote(ctx, w.id, w.wrote.keys).any { (k, v) -> v.orEmpty().trim() != w.wrote[k].orEmpty().trim() }) return false
-        return r.update(Events.CONTENT_URI, values(w.was), "${Events._ID} = ? AND ${Events.DELETED} = 0 AND ${same.first}", (listOf("${w.id}") + same.second).toTypedArray()) > 0
+        if (!asWritten(ctx, w, at) || !whole(ctx, w, at)) return false
+        return r.update(Events.CONTENT_URI, values(w.was), "${Events._ID} = ? AND ${Events.DELETED} = 0 AND ${same.first}", (listOf("$at") + same.second).toTypedArray()) > 0
     }
 
     private suspend fun backRemote(ctx: Context, w: Written, tags: HashMap<String, String>): Boolean {

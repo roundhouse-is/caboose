@@ -27,7 +27,7 @@ class PhoneCalendars : ContentProvider() {
     override fun onCreate(): Boolean {
         db = SQLiteDatabase.create(null)
         db.execSQL("CREATE TABLE calendars (_id INTEGER PRIMARY KEY, calendar_displayName TEXT, account_name TEXT, account_type TEXT, ownerAccount TEXT, visible INTEGER, calendar_access_level INTEGER, isPrimary INTEGER)")
-        db.execSQL("CREATE TABLE events (_id INTEGER PRIMARY KEY, calendar_id INTEGER, title TEXT, dtstart INTEGER, dtend INTEGER, duration TEXT, allDay INTEGER DEFAULT 0, eventTimezone TEXT, eventEndTimezone TEXT, eventLocation TEXT, " +
+        db.execSQL("CREATE TABLE events (_id INTEGER PRIMARY KEY AUTOINCREMENT, calendar_id INTEGER, title TEXT, dtstart INTEGER, dtend INTEGER, duration TEXT, allDay INTEGER DEFAULT 0, eventTimezone TEXT, eventEndTimezone TEXT, eventLocation TEXT, " +
             "description TEXT, rrule TEXT, rdate TEXT, exdate TEXT, exrule TEXT, original_id INTEGER, originalInstanceTime INTEGER, _sync_id TEXT, originalAllDay INTEGER, eventStatus INTEGER, availability INTEGER DEFAULT 0, " +
             "selfAttendeeStatus INTEGER DEFAULT 0, organizer TEXT, isOrganizer INTEGER, eventColor INTEGER, eventColor_index TEXT, accessLevel INTEGER DEFAULT 0, hasAlarm INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0)")
         db.execSQL("CREATE TABLE attendees (_id INTEGER PRIMARY KEY, event_id INTEGER, attendeeName TEXT, attendeeEmail TEXT, attendeeRelationship INTEGER, attendeeStatus INTEGER)")
@@ -112,6 +112,8 @@ class PhoneCalendars : ContentProvider() {
 
     override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int {
         writes += "delete ${uri.pathSegments[0]}"
+        // The days that were changed alone go with their series.
+        if (uri.pathSegments[0] == "events") uri.pathSegments.getOrNull(1)?.let { db.delete("events", "original_id = $it", null) }
         return db.delete(uri.pathSegments[0], listOfNotNull(selection, uri.pathSegments.getOrNull(1)?.let { "_id = $it" }).joinToString(" AND "), args)
     }
 }

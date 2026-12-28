@@ -53,10 +53,14 @@ data class Written(
     val remoteHref: String = "", val remoteEtag: String = "", val remoteAccount: String = "", val remoteCalendar: String = "", val uid: String = "",
     /** What was done with it. Empty for an event that was added. */ val how: String = "",
     /** The columns as they were, for one on this phone, and its alerts as minutes and way. */ val was: Map<String, String?> = emptyMap(), val alerts: List<List<Int>> = emptyList(),
-    /** The place, the note and the end after a change on this phone, as far as it wrote them. Empty on a card of an older version. */ val wrote: Map<String, String?> = emptyMap(),
-    /** The text of the event as the server had it. */ val ics: String = "",
+    /** The place, the note and the end after the write on this phone, for a change as far as it wrote them. Empty on a card of an older version. */ val wrote: Map<String, String?> = emptyMap(),
+    /** The text of the event as the server had it. */ val ics: String = "", /** Its ETag before the write, which says whether it was still as the card before left it. */ val before: String = "",
+    /** The series that a day of this phone belongs to, which it leaves alone. */ val series: Long = 0,
+    /** The days of a series on this phone that stood for themselves at the write to all of it. Null for what does not repeat, and on a card of an older version. */ val apart: List<Long>? = null,
     /** Caboose added it to an account. Versions before 0.21.0 do not say so, see [CalendarAdd.given]. */ val added: Boolean = false,
 ) {
+    /** The same for all that was done to one event. */
+    val key get() = if (remoteHref.isEmpty()) "phone:$id" else "$remoteAccount $remoteHref"
     companion object {
         const val CHANGED = "changed"
         /** Taken out whole. */ const val OUT = "out"
@@ -485,7 +489,7 @@ object CalendarAdd {
                 .withValue(CalendarContract.Reminders.MINUTES, m).withValue(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT).build() }
         }
         val rows = try { ctx.contentResolver.applyBatch(CalendarContract.AUTHORITY, ops) } catch (_: Exception) { throw RhException("The calendar did not take it. Nothing was added.") }
-        return new.indices.mapNotNull { i -> rows[at[i]].uri?.let { Written(ContentUris.parseId(it), new[i].title, new[i].begin, call) } }
+        return new.indices.mapNotNull { i -> rows[at[i]].uri?.let { val id = ContentUris.parseId(it); Written(id, new[i].title, new[i].begin, call, wrote = CalendarChange.wrote(ctx, id)) } }
     }
 
     /** What the address of an event ends in that Caboose made itself, in every version. */
@@ -494,7 +498,7 @@ object CalendarAdd {
      * Whether [w] may be an event that was there and was changed. Before 0.21.0 a card did not say so, and nothing of how it was is kept. On the
      * phone such a version only added. Through an account its own events end in [OURS], and a change named the event in its call, see [given].
      */
-    private fun unproven(w: Written, given: Set<String>) = w.how.isEmpty() && w.remoteHref.isNotEmpty() && (!w.uid.endsWith(OURS) || w.uid in given)
+    internal fun unproven(w: Written, given: Set<String>) = w.how.isEmpty() && w.remoteHref.isNotEmpty() && (!w.uid.endsWith(OURS) || w.uid in given)
     /**
      * The events of the card [m] that a call of the chat [l] named to change them, and those whose call is not in the chat any more. The rows
      * around a card come in any order: Live wrote it before the words of the person. Empty for a card of this version, which says it itself.
@@ -515,16 +519,17 @@ object CalendarAdd {
      * What was taken out, or null without the permission or a working account. An event that Caboose may not have added stays, see [unproven].
      * [later] gets what could not be asked because there was no connection: nothing is known of it, and a next try can still take it back.
      */
-    suspend fun takeOut(ctx: Context, made: String?, given: Set<String> = emptySet(), later: MutableList<Written> = ArrayList()): List<Written>? = withContext(Dispatchers.IO) {
-        val (changed, all) = written(made).filter { !unproven(it, given) }.partition { it.how.isNotEmpty() }
+    suspend fun takeOut(ctx: Context, made: String?, given: Set<String> = emptySet(), later: MutableList<Written> = ArrayList()): List<Written>? = takeOut(ctx, written(made).filter { !unproven(it, given) }, later, Versions())
+    internal suspend fun takeOut(ctx: Context, made: List<Written>, later: MutableList<Written>, now: Versions): List<Written>? = withContext(Dispatchers.IO) {
+        val (changed, all) = made.partition { it.how.isNotEmpty() }
         if (changed.any { it.remoteHref.isEmpty() } && !CalendarAccess.has(ctx, write = true)) return@withContext null
-        val out = ArrayList(CalendarChange.undo(ctx, changed, later))
+        val out = ArrayList(CalendarChange.undo(ctx, changed, later, now))
         val phone = all.filter { it.remoteHref.isEmpty() }
         if (phone.isNotEmpty()) {
             if (!CalendarAccess.has(ctx, write = true)) return@withContext null
             for (w in phone) {
                 // The address of a single event takes no conditions, so its id is one of them.
-                if (runCatching { CalendarChange.plain(ctx, w.id) && ctx.contentResolver.delete(Events.CONTENT_URI, "${Events._ID} = ? AND ${Events.TITLE} = ? AND ${Events.DTSTART} = ? AND ${Events.DELETED} = 0", arrayOf("${w.id}", w.title, "${w.begin}")) > 0 }.getOrDefault(false)) out += w
+                if (runCatching { CalendarChange.plain(ctx, w.id) && CalendarChange.asWritten(ctx, w) && ctx.contentResolver.delete(Events.CONTENT_URI, "${Events._ID} = ? AND ${Events.TITLE} = ? AND ${Events.DTSTART} = ? AND ${Events.DELETED} = 0", arrayOf("${w.id}", w.title, "${w.begin}")) > 0 }.getOrDefault(false)) out += w
             }
         }
         val client = CalDav()
@@ -533,9 +538,9 @@ object CalendarAdd {
             val cred = CalendarHub.credential(ctx, w.remoteAccount) ?: continue
             val gone = try {
                 // Without the tag of our write, a delete would take an event that somebody changed since.
-                val now = if (w.remoteEtag.isNotBlank()) null else CalendarHub.asked(core, cred, w.remoteHref) { client.find(around(w), w.uid, cred.user, cred.password, cred.hosts) }
-                if (w.remoteEtag.isBlank() && (now == null || !added(now.ics, w))) false
-                else { CalendarHub.asked(core, cred, w.remoteHref) { client.delete(w.remoteHref, w.remoteEtag.ifBlank { now?.etag.orEmpty() }.ifBlank { null }, cred.user, cred.password, cred.hosts) }; true }
+                val there = if (w.remoteEtag.isNotBlank()) null else CalendarHub.asked(core, cred, w.remoteHref) { client.find(around(w), w.uid, cred.user, cred.password, cred.hosts) }
+                if (w.remoteEtag.isBlank() && (there == null || !added(there.ics, w))) false
+                else { CalendarHub.asked(core, cred, w.remoteHref) { client.delete(w.remoteHref, w.remoteEtag.ifBlank { there?.etag.orEmpty() }.ifBlank { null }, cred.user, cred.password, cred.hosts) }; true }
             } catch (e: CalDavFault) { if (e.offline) later += w; false }
             if (gone) out += w
         }
@@ -543,7 +548,7 @@ object CalendarAdd {
     }
     private fun around(w: Written) = RemoteCalendar(w.remoteCalendar, "", w.remoteHref.substringBeforeLast('/') + "/")
     /** Whether [ics] is still the event [w]: its name and time, and without guests or repeats, which Caboose does not add. */
-    private fun added(ics: String, w: Written): Boolean {
+    internal fun added(ics: String, w: Written): Boolean {
         val at = Instant.ofEpochMilli(w.begin); val f = IcalEdit.facts(ics, emptySet())
         return Ical.uidOf(ics) == w.uid && !f.repeats && f.guests == 0 && Ical.occurrences(ics, at.minusSeconds(1), at.plusSeconds(1), "").any { it.title == w.title && it.begin == w.begin }
     }
@@ -555,8 +560,9 @@ object CalendarAdd {
     fun offline(out: Int): String = (if (out == 0) "" else if (out == 1) "1 is taken back. " else "$out are taken back. ") + "The calendar cannot be reached. Try Undo again when you are online."
 
     /** What the model reads in place of "Added" once the events were taken out, and which of them are still there. */
-    fun takenBack(all: List<Written>, out: List<Written>): String =
-        if (all.any { it.how.isNotEmpty() }) (if (out.size >= all.size) "Done, but the user took it back: the calendar is as it was before." else "Done, but the user took ${out.size} of ${all.size} back. Not taken back, because it was changed since: ${(all - out.toSet()).joinToString(", ") { flat(it.title, 80) }}.")
+    fun takenBack(all: List<Written>, out: List<Written>, between: Boolean = false, bare: Boolean = false): String =
+        if (bare && out.size >= all.size) "Done, but the user took it back. $BARE" else
+        if (all.any { it.how.isNotEmpty() }) (if (out.size >= all.size) if (between) "Done, but the user took it back: the calendar is as it was before this call." else "Done, but the user took it back: the calendar is as it was before." else "Done, but the user took ${out.size} of ${all.size} back. Not taken back, because it was changed since: ${(all - out.toSet()).joinToString(", ") { flat(it.title, 80) }}.")
         else if (out.size >= all.size) "Added, but the user took it out of the calendar again."
         else "Added, but the user took ${out.size} of ${all.size} out of the calendar again. Left alone, maybe changed or deleted since: ${(all - out.toSet()).joinToString(", ") { flat(it.title, 80) }}."
 
@@ -572,24 +578,35 @@ object CalendarAdd {
     fun onlyAdded(made: String?) = written(made).all { it.how.isEmpty() }
     fun written(made: String?): List<Written> = made?.let { runCatching { Json.decodeFromString<List<Written>>(it) }.getOrNull() }.orEmpty()
 
+    /** Before the names of the events that an Undo did not touch. */
+    internal const val LEFT = "Changed or deleted since, so left alone: "
     /** The same for the person, on the note below the answer. */
-    fun undone(all: List<Written>, out: List<Written>, given: Set<String> = emptySet()): String {
+    fun undone(all: List<Written>, out: List<Written>, given: Set<String> = emptySet(), between: Boolean = false, bare: Boolean = false): String {
         val old = all.count { unproven(it, given) }
-        val stays = "Changed or deleted since, so left alone: ${(all - out.toSet()).filter { !unproven(it, given) }.joinToString(", ") { flat(it.title, 80) }}."
+        val stays = "$LEFT${(all - out.toSet()).filter { !unproven(it, given) }.joinToString(", ") { flat(it.title, 80) }}."
         return when {
             old == all.size && old > 0 -> (if (old == 1) "This was" else "These were") + BEFORE + (if (old == 1) "it was before. Change it" else "they were before. Change them") + " back in the calendar."
-            all.any { it.how.isNotEmpty() } -> if (out.size == all.size) "Your calendar is as it was before." else "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} as before. $stays"
+            all.any { it.how.isNotEmpty() } -> if (out.size == all.size) (if (bare) BARE else wholly(all, between)) else "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} as before. $stays"
             out.size == all.size -> (if (out.size == 1) "The event is" else "${out.size} events are") + " out of your calendar again."
             old > 0 && out.size + old == all.size -> "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} out again. The ${if (old == 1) "other was" else "others were"}$BEFORE" + (if (old == 1) "it was before. Change it" else "they were before. Change them") + " back in the calendar."
-            else -> "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} out again. $stays"
+            else -> "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} out again. $stays Ask here to take out what is left."
         }
     }
+    /** All of a card that changed events is taken back. [between]: what a card before it did to them still stands, so the calendar is not yet as it was. */
+    private fun wholly(all: List<Written>, between: Boolean) = if (!between) BACK else if (all.any { it.how != Written.OUT && it.how != Written.HIDDEN }) STEP_BACK else if (all.size == 1) "The event is back in your calendar." else "${all.size} events are back in your calendar."
+    private const val STEP_BACK = "This change is taken back."
+    /** A series that was put back. The days that were changed alone went with it, and nothing of them is kept. */
+    private const val BARE = "The series is back, without the days that were changed alone."
+    /** For a card whose events all went with the Undo of another. */
+    const val BACK = "Your calendar is as it was before."
+    /** What the model reads of a call when [gone] of its events went with the Undo of another card, and [left] did not. */
+    fun wentToo(gone: List<Written>, left: List<Written>) = if (left.isEmpty()) "Done, but the user took it back: the calendar is as it was before." else "Done, but the user took it back for ${gone.joinToString(", ") { flat(it.title, 80) }}. It still holds for ${left.joinToString(", ") { flat(it.title, 80) }}."
     /** The same in short, for the step of the answer, which said "Added" until then. */
-    fun back(all: List<Written>, out: List<Written>): String { val added = all.all { it.how.isEmpty() }
-        return if (out.isEmpty()) "Not taken back." else if (out.size < all.size) "Not all taken back." else if (added) "Taken out of your calendar again." else "Your calendar is as it was before." }
+    fun back(all: List<Written>, out: List<Written>, between: Boolean = false, bare: Boolean = false): String { val added = all.all { it.how.isEmpty() }
+        return if (out.isEmpty()) "Not taken back." else if (out.size < all.size) "Not all taken back." else if (added) "Taken out of your calendar again." else if (bare) BARE else wholly(all, between) }
     /** Whether [s] says what [back] made of it. */
     fun isBack(s: ToolStep) = (s.name == LABEL || s.name == CalendarChange.LABEL) && backs.matches(s.result)
-    private val backs = Regex("Not taken back\\.|Not all taken back\\.|Taken out of your calendar again\\.|Your calendar is as it was before\\.")
+    private val backs = Regex("Not taken back\\.|Not all taken back\\.|Taken out of your calendar again\\.|Your calendar is as it was before\\.|This change is taken back\\.|The series is back, without the days that were changed alone\\.|(?:The event is|\\d+ events are) back in your calendar\\.")
     private const val BEFORE = " changed before version 0.21.0, and Caboose does not know what "
 
     /** "Added 3 events to Family", for the step and the receipt. Null when the calendar app was opened instead. */
