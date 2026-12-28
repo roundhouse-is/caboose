@@ -60,10 +60,13 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 74)
+        #expect(each("talks").count == 81)
         for c in each("talks") { try holds(c) }
     }
     /// Red while a session that states no turn detection was refused.
+    @Test func severalQuestionsAreAskedInOneCall() {
+        #expect(Realtime.together(["Time in Tokyo?", "And \"Lima\"?"]) == #"{"question":"Time in Tokyo? And \"Lima\"?"}"#)
+    }
     @Test func aTalkWithAServerThatHearsNoTurnsSendsAndSavesAsWritten() throws {
         try turnless("own", 28)
     }

@@ -375,7 +375,11 @@ import os
             if !heard.isEmpty { tell() }
             return
         }
-        guard !quiet else { return }
+        guard !quiet else {
+            // Muted in the middle of a sentence: the server finds its end only in quiet, and answers after that.
+            if talk?.listens == true { outbox?.yield(Realtime.append(Data(count: pcm.count))) }
+            return
+        }
         // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
         for p in go { outbox?.yield(Realtime.append(p)) }
         if let sig { signal(sig) }

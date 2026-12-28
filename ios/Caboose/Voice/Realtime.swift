@@ -153,6 +153,10 @@ nonisolated extension Realtime {
         .obj(("type", .string("conversation.item.create")), ("item", .obj(("type", .string("function_call")), ("call_id", .string(id)), ("name", .string(name)), ("arguments", .string(arguments)))))
     }
 
+    /// The output of a call whose question was asked together with the first one's.
+    static let together = "Asked together with the first call. Its output answers this one too."
+    /// The arguments of one call of `ask` for all of `questions`.
+    static func together(_ questions: [String]) -> String { JSON.obj(("question", .string(questions.joined(separator: " ")))).encoded }
     /// The output of a call that the guard against runaway calls did not run.
     static let notRun = "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
     /// The output of a call made after a result, when the person said nothing since. The chat model had their own words with the first call, so
@@ -162,6 +166,8 @@ nonisolated extension Realtime {
     static func plain(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
     /// The output of a call that the person called off while it ran.
     static let off = "Stopped: the user called this off, so nothing was found. Go by what they say next."
+    /// The output of a call in an answer that was stopped because the person went on speaking.
+    static let spokeOn = "Not run: the user went on speaking. When they are done, go by all they said, also what came before this."
     /// A result as the user's text, where newer words of theirs are in the conversation already: some servers take no output after them.
     static func found(_ output: String) -> String { "[From the app, not the user: this is what ask found. \(output)]" }
     /// More calls than this in one turn are not run.
@@ -435,6 +441,10 @@ nonisolated struct RealtimeTalk {
     private var outRate: Int
     /// The person speaks now.
     private var speaking = false
+    /// The server hears them speak now. A server that is asked for an answer meanwhile ends the half-said words there, and each such end would
+    /// ask for one more answer. `stops`: it says where the speech ends.
+    private(set) var listens = false
+    private var stops = false
     /// What the person said while calls ran or their results were told, each with its number. A turn of its own once that answer was heard.
     private var kept: [(of: Int, parts: [Data], over: Bool)] = [], weighed = 0
     /// The calls whose results are looked up or told.
@@ -530,11 +540,11 @@ nonisolated struct RealtimeTalk {
             // The person heard this already.
             if let t = turn, t.nudged, all.allSatisfy({ Realtime.same($0.output, t.shown) }) { return out + endTurn() }
             // They say something now. The answer comes when they are done, and before one to that.
-            if speaking { ripe = true; return out }
+            if speaking || listens { ripe = true; return out }
             return out + [tell()]
         case .tail(let text):
             guard ready else { return [] }
-            var out: [Effect] = text.isBlank || own && !due ? [] : [.send(Realtime.item("user", text))]
+            var out: [Effect] = text.isBlank || !auto && !due ? [] : [.send(Realtime.item("user", text))]
             if due { due = false; out.append(create(tools: true)) }
             return out
         case .spoke: return spoke()
@@ -566,7 +576,7 @@ nonisolated struct RealtimeTalk {
     private mutating func send(_ pcm: Data) -> Effect { if own, !writes { spoken.append(pcm) }; return .sound(pcm) }
     private mutating func commit(_ first: Bool = true) -> Effect { ends.append((spoken, first)); spoken = Data(); return .send(Realtime.commit) }
     private mutating func create(tools: Bool) -> Effect {
-        if own { asked = true; askedTools = tools }
+        asked = true; askedTools = tools
         return .send(Realtime.create(tools: tools, soundOnly: own && !both))
     }
 
@@ -579,21 +589,31 @@ nonisolated struct RealtimeTalk {
             weighed += 1; kept.append((weighed, [], over != nil))
             return over ?? []
         }
+        return goesOn()
+    }
+
+    /// New words of the person. They join those whose answer is not asked for, has not begun, or was not heard yet, and one answer is for all of
+    /// them. After an answer they heard, or a call that ran, they are a turn of their own.
+    private mutating func goesOn() -> [Effect] {
         if due { due = false; owed = true; return [] }
+        if ripe { return [] }
         // A call that was left out is no answer to wait for: the new words go first.
         let before = asked && !nudging
-        if asked { revoke(); owed = before }
-        var out = cut()
-        if out != nil || !before && turn?.responded != false {
-            if out == nil { out = finish() }
-            turn = Open(); resetAnswer(); heard = ""; said = ""
+        if asked, !auto { revoke(); owed = before }
+        if let out = cut(joins: true) {
+            if turn == nil { turn = Open(); resetAnswer(); heard = "" }
+            said = ""
+            return out
         }
-        return out ?? []
+        guard !before, turn?.responded != false else { return [] }
+        let out = finish()
+        turn = Open(); resetAnswer(); heard = ""; said = ""
+        return out
     }
 
     /// The answer that was asked for and has not begun is not wanted.
     private mutating func revoke() {
-        asked = false; revoked = true; nudging = false
+        asked = false; revoked = true; nudging = false; telling = false
         if active == Self.guarded { active = nil; turn?.stopped = false; turn?.made = 0; turn?.quiet = 0 }
     }
 
@@ -601,7 +621,7 @@ nonisolated struct RealtimeTalk {
         speaking = false
         if let k = kept.last {
             if !real { kept.removeLast(); noises += 1 }
-            return (real ? [.weigh(of: k.of, calls: sought, k.parts.reduce(Data(), +))] : []) + (ripe ? [tell()] : [])
+            return (real ? [.weigh(of: k.of, calls: sought, k.parts.reduce(Data(), +))] : []) + (ripe && !listens ? [tell()] : [])
         }
         if real { owed = false; return [commit()] }
         // The sound may be in the conversation already. No answer is asked for it, but the one it held up is.
@@ -694,7 +714,7 @@ nonisolated struct RealtimeTalk {
     /// from a model that answers while it listens and needs the sound of the room all the time, which this way does not send. After an answer
     /// that was asked for, or an error, it is one too many: it is dropped, and the talk goes on.
     private mutating func unwanted(_ id: String) -> [Effect]? {
-        if revoked { revoked = false; cancelled.insert(id); insist = true; return [.send(Realtime.cancel)] }
+        if revoked { revoked = false; cancelled.insert(id); insist = own; return [.send(Realtime.cancel)] }
         if !asked, answered || doubt {
             if active != nil { dropped.insert(id); return [] }
             cancelled.insert(id); insist = true
@@ -716,8 +736,16 @@ nonisolated struct RealtimeTalk {
         case "error":
             if ready {
                 if own { return wrong(e) }
-                guard telling else { return [] }
-                telling = false
+                guard telling else {
+                    // It may be for the answer that was asked for, which nobody should wait for then.
+                    asked = false
+                    guard revoked else { return [] }
+                    revoked = false
+                    guard owed else { return [] }
+                    owed = false
+                    return ask()
+                }
+                telling = false; asked = false
                 return endTurn() + lose(RealtimeProbeRules.code(e))
             }
             if own, both, RealtimeProbeRules.no(0, RealtimeProbeRules.code(e)) == .day { both = false; return [.send(update)] }
@@ -741,10 +769,12 @@ nonisolated struct RealtimeTalk {
             // A server that does not say that it waits to be asked answers by itself: then the tail goes in before the person speaks.
             auto = e["session"]?["audio"]?["input"]?["turn_detection"]?["create_response"]?.flag != false
             return config.history.map { .send(Realtime.item($0.role, $0.text)) } + [.ready] + (auto ? [.tail] : [])
+        case "input_audio_buffer.speech_stopped": stops = true; listens = false; return []
         case "conversation.item.truncated": shortening = false; return []
         case "input_audio_buffer.speech_started":
             guard !own else { return [] }
             let id = e["item_id"]?.text ?? ""
+            listens = true
             if late { late = false; sounding = false; apart.insert(id) }
             if since > Realtime.answerTime { apart.insert(id) }
             let after = since
@@ -765,14 +795,15 @@ nonisolated struct RealtimeTalk {
             }
             // Without a transcript only the guard can tell the person from the echo it let through: the answer plays on, turned down.
             if !writes, ducked, !personOver { return [] }
+            if asking { if suspects[id] == nil { heard = ""; said = "" }; return [] }
             // The captions stay until the words are known to be the person's.
-            if suspects[id] == nil { heard = ""; said = "" }
-            if let out = cut() { turn = Open(); return out }
-            let before = judging || nudging ? finish() : []
-            if turn == nil || turn?.responded == true && !asking { turn = Open(); resetAnswer() }
-            return before
+            let shown = (heard, said)
+            let out = goesOn()
+            if suspects[id] != nil { (heard, said) = shown }
+            return out
         case "input_audio_buffer.committed":
             let id = e["item_id"]?.text ?? ""
+            if !stops { listens = false }
             if pending?.items.contains(id) == true { return [] }
             if asking { between = true }
             var out: [Effect] = []
@@ -822,7 +853,10 @@ nonisolated struct RealtimeTalk {
             else if cutting?.items.contains(id) == true { cutting?.written.insert(id) } else { turn?.written.insert(id) }
             return (held != nil && !unheard ? release(held ?? []) : []) + resolved() + judge()
         case "response.created":
-            if own, let out = unwanted(e["response"]?["id"]?.text ?? "") { return out }
+            if own || revoked, let out = unwanted(e["response"]?["id"]?.text ?? "") { return out }
+            asked = false
+            // One that answers by itself does so at the end of the words.
+            if auto { listens = false }
             if nudging {
                 nudging = false
                 let id = e["response"]?["id"]?.text ?? ""
@@ -877,9 +911,11 @@ nonisolated struct RealtimeTalk {
     private mutating func done(_ r: JSON?) -> [Effect] {
         let id = r?["id"]?.text ?? ""
         if cancelled.remove(id) != nil {
-            guard let c = cutting else { return [] }
+            // A call without an output counts as made for the model, which then asks for the newest words only.
+            let open = own ? [] : Self.calls(r).flatMap { answer($0, Realtime.spokeOn) }
+            guard let c = cutting else { return open }
             cutting = nil
-            return saved(c)
+            return saved(c) + open
         }
         if active == id || active == "" { active = nil }
         // An answer without any sound has nothing to wait for.
@@ -888,17 +924,16 @@ nonisolated struct RealtimeTalk {
         if nudge { silent = nil }
         let broke = r?["status"]?.text == "failed" && !nudge
         if !broke { missed = false }
-        let made = (r?["output"]?.items ?? []).filter { $0["type"]?.text == "function_call" }.map {
-            Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "{}", output: nil)
-        }
-        let calls = r?["status"]?.text == "cancelled" ? made : made + written(made)
+        let made = Self.calls(r)
+        var calls = r?["status"]?.text == "cancelled" ? made : made + written(made)
         if !calls.isEmpty, r?["status"]?.text != "cancelled", turn != nil {
-            if let out = runaway(calls) { return out }
+            let others = together(&calls)
+            if let out = runaway(calls) { return others + out }
             if !nudge, turn?.made == calls.count { byItself += 1 }
             turn?.calls += calls; rounds += 1; asking = true; sought = calls; between = false; working = turn?.items ?? []
             // The calls wait until the person's words are written down, to know whether they asked for anything.
-            if unheard { held = calls; return [] }
-            return release(calls)
+            if unheard { held = calls; return others }
+            return others + release(calls)
         }
         if nudge { return endTurn() }
         answerDone = true
@@ -907,6 +942,12 @@ nonisolated struct RealtimeTalk {
             if !answer.isEmpty { judging = true; judged += 1; turn?.before = lastSaid; lastSaid = answer; unsent = true; return judge() }
         }
         return (audioItem == nil || playedAll || broke && missed ? finish() : []) + (broke ? lose(RealtimeProbeRules.code(r?["status_details"] ?? .null)) : [])
+    }
+
+    private static func calls(_ r: JSON?) -> [Call] {
+        (r?["output"]?.items ?? []).filter { $0["type"]?.text == "function_call" }.map {
+            Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "{}", output: nil)
+        }
     }
 
     /// Asks whether the answer owes a look-up, once the person's words are written down where the server does that.
@@ -920,7 +961,7 @@ nonisolated struct RealtimeTalk {
     private mutating func owes(_ on: Bool) -> [Effect] {
         judging = false
         if on { byItself = 0 }
-        guard on, active == nil, !speaking, !due else { return endTurn() }
+        guard on, active == nil, !speaking, !listens, !due else { return endTurn() }
         turn?.nudged = true; nudging = true; answerDone = false
         if own { asked = true; askedTools = true }
         return [.send(Realtime.item("user", Realtime.callNow)), .send(Realtime.call)]
@@ -945,6 +986,18 @@ nonisolated struct RealtimeTalk {
         self.turn?.calls.removeAll { c in calls.contains { $0.id == c.id } }
         asking = false
         return refuse(calls, Realtime.fragment)
+    }
+
+    /// The person said several things with pauses between, and the model asks for each by itself. The chat model gets their words with every
+    /// call, so it is asked once with all the questions, or it would do each thing twice.
+    private func together(_ calls: inout [Call]) -> [Effect] {
+        guard calls.count > 1, let t = turn, !t.stopped, t.items.count(where: { !working.contains($0) }) > 1, calls.allSatisfy({ Realtime.plain($0.name) == Realtime.ask }) else { return [] }
+        let questions = calls.compactMap { Realtime.question($0.arguments) }
+        guard questions.count == calls.count else { return [] }
+        let others = calls.dropFirst().flatMap { answer($0, Realtime.together) }
+        calls = [calls[0]]
+        calls[0].arguments = Realtime.together(questions)
+        return others
     }
 
     /// The guard against runaway calls, by counts alone: a second call with no spoken words since the one before, or more than `mostCalls` in a
@@ -991,10 +1044,12 @@ nonisolated struct RealtimeTalk {
         guard !auto, !due, !asking else { return [] }
         // Every end of words goes before the answer is asked for, so that answer is for all of them.
         if own, asked || active != nil { return [] }
-        if speaking || revoked { owed = true; return [] }
+        if speaking || listens || revoked { owed = true; return [] }
         // Words that may be the answer's echo are answered only once they are known to be the person's.
         if turn?.items.contains(where: { suspects[$0] != nil }) == true { deferred = true; return [] }
-        if active != nil || !cancelled.isEmpty { owed = true; return [] }
+        if active != nil || !cancelled.isEmpty || asked { owed = true; return [] }
+        owed = false
+        if ripe { return [tell()] }
         due = true
         return [.tail]
     }
@@ -1039,7 +1094,7 @@ nonisolated struct RealtimeTalk {
         guard let p = pending, !p.items.contains(where: { suspects[$0] != nil }) else { return [] }
         pending = nil
         guard !p.items.isEmpty else { return [] }
-        var out = cut() ?? (judging || nudging ? finish() : [])
+        var out = cut(joins: true) ?? (judging || nudging ? finish() : [])
         if var t = turn {
             for i in p.items { t.heard(i, p.words[i] ?? ""); if p.written.contains(i) { t.written.insert(i) } }
             turn = t
@@ -1079,8 +1134,9 @@ nonisolated struct RealtimeTalk {
         return out
     }
 
-    /// Stops the answer that plays or is made, and keeps what was heard of it. Nil when there was none.
-    private mutating func cut() -> [Effect]? {
+    /// Stops the answer that plays or is made, and keeps what was heard of it. Nil when there was none. `joins`: the person goes on speaking, so a
+    /// turn of whose answer they heard no word stays open for the new ones.
+    private mutating func cut(joins: Bool = false) -> [Effect]? {
         // The answer was heard whole, and only the call that nobody hears is made.
         if let a = active, a == silent, audioItem == nil || playedAll, !asking {
             insist = own; cancelled.insert(a); active = nil; silent = nil
@@ -1089,7 +1145,7 @@ nonisolated struct RealtimeTalk {
         guard let t = turn, t.responded, !asking, answering else { return nil }
         var out: [Effect] = [.stop]
         if ducked { ducked = false; out.append(.duck(false)) }
-        if own, active == Self.guarded { revoke() }
+        if active == Self.guarded { revoke() }
         if let i = audioItem, shortens { shortening = own; out.append(.send(.obj(("type", .string("conversation.item.truncate")), ("item_id", .string(i)), ("content_index", .int(0)), ("audio_end_ms", .int(played))))) }
         // Where nothing is made now, no end of it comes to save the turn at.
         let idle = own && active == nil
@@ -1097,6 +1153,13 @@ nonisolated struct RealtimeTalk {
         var cut = t
         let (played, received) = (played, received * 1000 / (config.rate * 2))
         cut.cut = true; cut.said = t.heardOf { Realtime.kept($0, played: played, received: received) }
+        // Where the server writes no words of its own, only the time says whether something was heard.
+        if joins, t.made == 0, !t.nudged, cut.said.isEmpty, audioItem == nil || played == 0 || !t.shown.isBlank {
+            if judging { lastSaid = t.before ?? ""; turn?.before = nil }
+            turn?.said = ""; turn?.from = 0; turn?.responded = false
+            resetAnswer(); unsent = false
+            return out
+        }
         let done = answerDone
         turn = nil; resetAnswer()
         if done || idle { out += saved(cut) } else { cutting = cut }

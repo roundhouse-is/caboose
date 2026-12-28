@@ -48,11 +48,13 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(74, each("talks").size)
+        assertEquals(81, each("talks").size)
         each("talks").forEach(::holds)
     }
 
     /** Red while a session that states no turn detection was refused. */
+    @Test fun severalQuestionsAreAskedInOneCall() = assertEquals("""{"question":"Time in Tokyo? And \"Lima\"?"}""", RtWire.together(listOf("Time in Tokyo?", "And \"Lima\"?")))
+
     @Test fun aTalkWithAServerThatHearsNoTurnsSendsAndSavesWhatItsCaseSays() {
         turnless("own", 28)
     }

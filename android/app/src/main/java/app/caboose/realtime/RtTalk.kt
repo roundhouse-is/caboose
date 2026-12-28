@@ -1,6 +1,7 @@
 package app.caboose.realtime
 
 import app.caboose.agent.LiveText
+import app.caboose.agent.RtSetup
 import app.caboose.agent.TextCalls
 import app.caboose.agent.WrittenCall
 import kotlinx.serialization.json.*
@@ -196,6 +197,12 @@ class RtTalk(private val c: RtConfig) {
     private var outRate = c.rate
     /** The person speaks now. */
     private var speaking = false
+    /**
+     * The server hears them speak now. A server that is asked for an answer meanwhile ends the half-said words there, and each such end would
+     * ask for one more answer. [stops]: it says where the speech ends.
+     */
+    private var hears = false
+    private var stops = false
     /** What the person said while calls ran or their results were told, each with its number. A turn of its own once that answer was heard. */
     private val kept = mutableListOf<Said>()
     /** [over]: they stopped an answer, so they are never dropped. */
@@ -266,6 +273,8 @@ class RtTalk(private val c: RtConfig) {
     val speaks get() = speaking && kept.isNotEmpty()
     /** How many times that was no speech after all, so that no [RtOut.Weigh] came of it. */
     var noises = 0; private set
+    /** The server waits for the end of what the person says. */
+    val listens get() = hears
     /** The person's sound stays on the phone and comes in as [RtIn.Spoke], [RtIn.Sound] and [RtIn.Ended]: a server takes no results after newer words. */
     val holds get() = waiting.isNotEmpty() || kept.isNotEmpty()
 
@@ -282,7 +291,7 @@ class RtTalk(private val c: RtConfig) {
             is RtIn.Owes -> if (judging != null && input.of == judged) owes(input.on, out)
             is RtIn.Results -> results(input.results, out)
             is RtIn.Tail -> if (ready) {
-                if (input.text.isNotBlank() && (due || !own)) out += RtOut.Send(RtWire.item("user", input.text))
+                if (input.text.isNotBlank() && (due || auto)) out += RtOut.Send(RtWire.item("user", input.text))
                 if (due) { due = false; create(true, out) }
             }
             RtIn.Interrupt -> if (waiting.isEmpty() && !cut(out) && (judging != null || nudging)) { if (own && asked) revoke(); save(out) }
@@ -305,7 +314,7 @@ class RtTalk(private val c: RtConfig) {
     private fun sound(pcm: ByteArray, out: MutableList<RtOut>) { if (own && !writes) spoken.write(pcm); out += RtOut.Sound(pcm) }
     private fun commit(out: MutableList<RtOut>, first: Boolean = true) { ends += End(spoken.toByteArray(), first); spoken.reset(); out += RtOut.Send(RtWire.commit()) }
     private fun create(toolsLeft: Boolean, out: MutableList<RtOut>) {
-        if (own) { asked = true; askedTools = toolsLeft }
+        asked = true; askedTools = toolsLeft
         out += RtOut.Send(RtWire.responseCreate(toolsLeft, soundOnly = own && !both))
     }
 
@@ -317,17 +326,26 @@ class RtTalk(private val c: RtConfig) {
             kept += Said(++weighed).also { if (waiting.isEmpty() && audioItem != null && receivedBytes > 0) it.over = cut(out) }
             return
         }
+        goesOn(out)
+    }
+
+    /**
+     * New words of the person. They join those whose answer is not asked for, has not begun, or was not heard yet, and one answer is for all of
+     * them. After an answer they heard, or a call that ran, they are a turn of their own.
+     */
+    private fun goesOn(out: MutableList<RtOut>) {
         if (due) { due = false; owed = true; return }
+        if (ripe) return
         // A call that was left out is no answer to wait for: the new words go first.
         val before = asked && !nudging
-        if (asked) { revoke(); owed = before }
-        if (cut(out)) turn = Turn()
+        if (asked && !auto) { revoke(); owed = before }
+        if (cut(out, joins = true)) { if (turn == null) turn = Turn() }
         else if (!before && turn?.responded != false) { save(out); turn = Turn() }
     }
 
     /** The answer that was asked for and has not begun is not wanted. */
     private fun revoke() {
-        asked = false; revoked = true; nudging = false
+        asked = false; revoked = true; nudging = false; telling = false
         if (response == GUARD) { response = null; turn?.apply { stopped = false; made = 0; quiet = 0 } }
     }
 
@@ -335,7 +353,7 @@ class RtTalk(private val c: RtConfig) {
         speaking = false
         kept.lastOrNull()?.let { s ->
             if (real) out += RtOut.Weigh(s.of, sought, s.parts.fold(ByteArray(0), ByteArray::plus)) else { kept -= s; noises++ }
-            if (ripe) tell(out)
+            if (ripe && !hears) tell(out)
             return
         }
         if (real) { owed = false; commit(out); return }
@@ -419,7 +437,9 @@ class RtTalk(private val c: RtConfig) {
             "error" -> if (own && both && !ready && RtProbe.no(0, RtProbe.code(e)) == RtNo.DAY) { both = false; out += RtOut.Send(RtWire.sessionUpdate(c, own = true, text = false)) }
                 else if (!ready) fail(RtProbe.code(e), e.obj("error")?.str("message").orEmpty(), out)
                 else if (own) wrong(e, out)
-                else if (telling) { telling = false; endTurn(out); lose(RtProbe.code(e), e.obj("error")?.str("message").orEmpty(), out) }
+                else if (telling) { telling = false; asked = false; endTurn(out); lose(RtProbe.code(e), e.obj("error")?.str("message").orEmpty(), out) }
+                // It may be for the answer that was asked for, which nobody should wait for then.
+                else { asked = false; if (revoked) { revoked = false; if (owed) { owed = false; ask(out) } } }
             "session.created" -> if (!updateSent) { updateSent = true; out += RtOut.Send(RtWire.sessionUpdate(c)) }
             "session.updated" -> if (updateSent && !ready) {
                 val audio = e.obj("session")?.obj("audio")
@@ -439,12 +459,13 @@ class RtTalk(private val c: RtConfig) {
                 if (auto) out += RtOut.NeedTail
             }
             "input_audio_buffer.speech_started" -> if (!own) speechStarted(e.str("item_id"), out)
+            "input_audio_buffer.speech_stopped" -> { stops = true; hears = false }
             "conversation.item.truncated" -> shortening = false
-            "input_audio_buffer.committed" -> if (pending?.words?.containsKey(e.str("item_id")) != true) {
+            "input_audio_buffer.committed" -> { if (!stops) hears = false; if (pending?.words?.containsKey(e.str("item_id")) != true) {
                 if (waiting.isNotEmpty()) between = true
                 if (own) { shortening = false; took = true; ends.removeFirstOrNull()?.let { if (it.first) refused = false; if (!writes && it.pcm.isNotEmpty()) out += RtOut.Write(e.str("item_id"), it.pcm) } }
                 (holder(e.str("item_id")) ?: turn ?: Turn().also { turn = it }).words.getOrPut(e.str("item_id")) { "" }; ask(out)
-            }
+            } }
             "conversation.item.input_audio_transcription.delta" -> e.str("item_id").takeIf { it !in savedItems && it !in suspects }?.let { id ->
                 (holder(id) ?: turn)?.let { it.words[id] = it.words[id].orEmpty() + e.str("delta") }
             }
@@ -472,7 +493,10 @@ class RtTalk(private val c: RtConfig) {
                 resolved(out)
                 judge(out)
             }
-            "response.created" -> { if (own && !wanted(rid.ifEmpty { "response" }, out)) return
+            "response.created" -> { if ((own || revoked) && !wanted(rid.ifEmpty { "response" }, out)) return
+                asked = false
+                // One that answers by itself does so at the end of the words.
+                if (auto) hears = false
                 if (nudging) {
                     nudging = false
                     // The person spoke on meanwhile.
@@ -506,7 +530,7 @@ class RtTalk(private val c: RtConfig) {
      * that was asked for, or an error, it is one too many: it is dropped, and the talk goes on.
      */
     private fun wanted(id: String, out: MutableList<RtOut>): Boolean {
-        if (revoked) { revoked = false; cancelled = id; insist = true; out += RtOut.Send(RtWire.cancel()); return false }
+        if (revoked) { revoked = false; cancelled = id; insist = own; out += RtOut.Send(RtWire.cancel()); return false }
         if (!asked && (answered || doubt)) {
             if (response != null) dropped += id else { cancelled = id; insist = true; out += RtOut.Send(RtWire.cancel()) }
             return false
@@ -521,12 +545,14 @@ class RtTalk(private val c: RtConfig) {
         if (auto || due) return
         // Every end of words goes before the answer is asked for, so that answer is for all of them.
         if (own && (asked || response != null)) return
-        if (speaking || revoked) { owed = true; return }
+        if (speaking || hears || revoked) { owed = true; return }
         // Words that may be the answer's echo are answered only once they are known to be the person's.
         if (turn?.words?.keys?.any { it in suspects } == true) { deferred = true; return }
         // The answer after the calls' results hears these words too.
         if (waiting.isNotEmpty()) return
-        if (response != null || cancelled != null) { owed = true; return }
+        if (response != null || cancelled != null || asked) { owed = true; return }
+        owed = false
+        if (ripe) return tell(out)
         due = true; out += RtOut.NeedTail
     }
 
@@ -547,6 +573,7 @@ class RtTalk(private val c: RtConfig) {
 
     private fun speechStarted(id: String, out: MutableList<RtOut>) {
         val t = turn
+        hears = true
         if (late) { late = false; sounding = false; apart += id }
         if (since > RtWire.ANSWER_MS) apart += id
         val after = since; since = 0
@@ -563,8 +590,7 @@ class RtTalk(private val c: RtConfig) {
         // Without a transcript only the guard can tell the person from the echo it let through: the answer plays on, turned down.
         if (!writes && ducked && !personOver) return
         if (waiting.isNotEmpty()) return
-        if (cut(out)) turn = Turn()
-        else if (t == null || t.responded) { if (judging != null || nudging) save(out); turn = Turn() }
+        goesOn(out)
     }
 
     /** The answer goes back up once the guard is closed and no words it let through wait to be judged. */
@@ -586,7 +612,7 @@ class RtTalk(private val c: RtConfig) {
         if (p.words.keys.any { it in suspects }) return
         pending = null
         if (p.words.isEmpty()) return
-        if (waiting.isEmpty() && !cut(out) && (judging != null || nudging)) save(out)
+        if (waiting.isEmpty() && !cut(out, joins = true) && (judging != null || nudging)) save(out)
         val t = turn
         if (t == null) turn = p else { t.words.putAll(p.words); t.written += p.written }
         ask(out)
@@ -612,8 +638,11 @@ class RtTalk(private val c: RtConfig) {
         turn = null; audioItem = null; answerDone = false; rounds = 0
     }
 
-    /** Stops the answer that plays or is made, and keeps what was heard of it. False when there was none. */
-    private fun cut(out: MutableList<RtOut>): Boolean {
+    /**
+     * Stops the answer that plays or is made, and keeps what was heard of it. False when there was none. [joins]: the person goes on speaking, so
+     * a turn of whose answer they heard no word stays open for the new ones.
+     */
+    private fun cut(out: MutableList<RtOut>, joins: Boolean = false): Boolean {
         val t = turn
         // The answer was heard whole, and only the call that nobody hears is made.
         if (t != null && audioItem == null && response != null && response == silent) {
@@ -624,11 +653,19 @@ class RtTalk(private val c: RtConfig) {
         if (t != null && (audioItem != null || response != null)) {
             out += RtOut.Stop
             if (ducked) { ducked = false; out += RtOut.Duck(false) }
-            if (own && response == GUARD) revoke()
+            if (response == GUARD) revoke()
             audioItem?.let { if (shortens) { shortening = own; out += RtOut.Send(RtWire.truncate(it, playedMs)) } }
             t.cut = true
             t.cutText = t.heardOf { RtWire.kept(it, playedMs, receivedBytes * 1000 / (c.rate * 2L)) }
+            val sounds = audioItem != null
             audioItem = null
+            // Where the server writes no words of its own, only the time says whether something was heard.
+            if (joins && t.made == 0 && !t.nudged && t.cutText.isEmpty() && (!sounds || playedMs == 0L || t.shown.isNotBlank())) {
+                if (response != null) { missed = false; out += RtOut.Send(RtWire.cancel()); insist = own; cancelled = response; response = null }
+                if (judging != null) { judging = null; unsent = false; lastSaid = t.before.orEmpty(); t.before = null }
+                t.said.setLength(0); t.from = 0; t.responded = false; t.cut = false; answerDone = false
+                return true
+            }
             if (response != null) { missed = false; out += RtOut.Send(RtWire.cancel()); insist = own; cancelled = response; response = null; cutting = t; turn = null }
             else save(out)
             return true
@@ -641,6 +678,8 @@ class RtTalk(private val c: RtConfig) {
             cancelled = null
             cutting?.let { ct -> val now = turn; turn = ct; save(out, keepAudio = true); turn = now }
             cutting = null
+            // A call without an output counts as made for the model, which then asks for the newest words only.
+            if (!own) calls(r).forEach { out += RtOut.Send(RtWire.callOutput(it.callId, RtWire.SPOKE_ON)) }
             return
         }
         response = null
@@ -650,9 +689,8 @@ class RtTalk(private val c: RtConfig) {
         if (nudge) silent = null
         val broke = r?.str("status") == "failed" && !nudge
         if (!broke) missed = false
-        val made = (r?.get("output") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.str("type") == "function_call" }
-            .map { RtCall(it.str("call_id"), it.str("name"), it.str("arguments")) }
-        val calls = if (r?.str("status") == "cancelled") made else made + written(made)
+        val made = calls(r)
+        val calls = if (r?.str("status") == "cancelled") made else together(made + written(made), out)
         if (calls.isNotEmpty() && r?.str("status") != "cancelled") {
             if (runaway(calls, out)) return
             if (!nudge && turn?.let { it.made == calls.size } == true) byItself++
@@ -670,6 +708,9 @@ class RtTalk(private val c: RtConfig) {
         if (broke) r.obj("status_details").let { lose(RtProbe.code(it ?: JsonObject(emptyMap())), it?.obj("error")?.str("message").orEmpty(), out) }
     }
 
+    private fun calls(r: JsonObject?) = (r?.get("output") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.str("type") == "function_call" }
+        .map { RtCall(it.str("call_id"), it.str("name"), it.str("arguments")) }
+
     /** Asks whether the answer owes a look-up, once the person's words are written down where the server does that. */
     private fun judge(out: MutableList<RtOut>) {
         val t = judging
@@ -682,7 +723,7 @@ class RtTalk(private val c: RtConfig) {
         val t = judging ?: return
         judging = null
         if (on) byItself = 0
-        if (!on || t !== turn || response != null || speaking || due) { endTurn(out); return }
+        if (!on || t !== turn || response != null || speaking || hears || due) { endTurn(out); return }
         t.nudged = true; nudging = true; answerDone = false
         if (own) { asked = true; askedTools = true }
         out += RtOut.Send(RtWire.item("user", RtWire.CALL_NOW)); out += RtOut.Send(RtWire.callNow())
@@ -700,6 +741,18 @@ class RtTalk(private val c: RtConfig) {
         val all = made + t.calls
         return TextCalls.lift(t.said.substring(minOf(t.from, t.said.length))).calls.filter { w -> all.none { same(it, w) } }
             .map { w -> RtCall("call_text_${++writtenCalls}", w.name, w.args.toString(), written = true) }
+    }
+
+    /**
+     * The person said several things with pauses between, and the model asks for each by itself. The chat model gets their words with every call,
+     * so it is asked once with all the questions, or it would do each thing twice.
+     */
+    private fun together(calls: List<RtCall>, out: MutableList<RtOut>): List<RtCall> {
+        val t = turn ?: return calls
+        if (calls.size < 2 || t.stopped || t.words.keys.count { it !in working } < 2 || calls.any { RtWire.plain(it.name) != RtWire.ASK }) return calls
+        val questions = calls.map { RtSetup.question(it.arguments) ?: return calls }
+        calls.drop(1).forEach { answer(it, RtWire.TOGETHER, out) }
+        return listOf(calls.first().copy(arguments = RtWire.together(questions)))
     }
 
     /**
@@ -776,7 +829,7 @@ class RtTalk(private val c: RtConfig) {
         // The person heard this already.
         if (t.nudged && results.all { (_, output) -> RtWire.same(output, t.shown) }) { endTurn(out); return }
         // They say something now. The answer comes when they are done, and before one to that.
-        if (speaking) ripe = true else tell(out)
+        if (speaking || hears) ripe = true else tell(out)
     }
 
     /** The session ends: what is left to save. An answer that still plays is saved as far as it was heard, as when the person speaks over it. */

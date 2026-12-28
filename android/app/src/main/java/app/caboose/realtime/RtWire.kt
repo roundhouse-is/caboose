@@ -74,6 +74,10 @@ object RtWire {
         putJsonObject("item") { put("type", "function_call"); put("call_id", callId); put("name", name); put("arguments", arguments) }
     }
 
+    /** The output of a call whose question was asked together with the first one's. */
+    const val TOGETHER = "Asked together with the first call. Its output answers this one too."
+    /** The arguments of one call of [ASK] for all of [questions]. */
+    fun together(questions: List<String>) = buildJsonObject { put("question", questions.joinToString(" ")) }.toString()
     /** The output of a call that the guard against runaway calls did not run. */
     const val NOT_RUN = "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
     /**
@@ -87,6 +91,8 @@ object RtWire {
     fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
     /** The output of a call that the person called off while it ran. */
     const val OFF = "Stopped: the user called this off, so nothing was found. Go by what they say next."
+    /** The output of a call in an answer that was stopped because the person went on speaking. */
+    const val SPOKE_ON = "Not run: the user went on speaking. When they are done, go by all they said, also what came before this."
     /** A result as the user's text, where newer words of theirs are in the conversation already: some servers take no output after them. */
     fun found(output: String) = "[From the app, not the user: this is what ask found. $output]"
     /** Fewer words than this are a fragment: a filler or a sound, never a request to act on, but see [acts]. */

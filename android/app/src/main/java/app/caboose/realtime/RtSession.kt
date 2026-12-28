@@ -90,6 +90,8 @@ class RtSession(
     @Volatile private var opened = false
     /** [RtTalk.holds], for the microphone. */
     @Volatile private var holds = false
+    /** [RtTalk.listens], for the microphone. */
+    @Volatile private var listens = false
     /** Turns saved in this session. */
     @Volatile var turns = 0; private set
     /** When the last answer ended, by [clock]. */
@@ -175,7 +177,8 @@ class RtSession(
                                     // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
                                     go.forEach { socket?.send(RtWire.append(it)) }
                                     sig?.let { inbox.trySend(Box.Guard(it)) }
-                                }
+                                    // Muted in the middle of a sentence: the server finds its end only in quiet, and answers after that.
+                                } else if (listens) socket?.send(RtWire.append(ByteArray(part.size)))
                             }
                         }
                     }
@@ -203,7 +206,7 @@ class RtSession(
                     is RtOut.Reheard -> host.reheard(o.key, o.user)
                     is RtOut.Failed -> { socket?.close(1000, null); return@coroutineScope if (talk.lost.isEmpty()) RtEnd.Refused(o.code, 0) else RtEnd.Stopped(o.code) }
                 }
-                holds = talk.holds
+                holds = talk.holds; listens = talk.listens
                 log.rule(talk)
                 host.changed(talk, sink.playing)
             }
