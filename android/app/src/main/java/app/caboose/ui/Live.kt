@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
@@ -429,8 +430,11 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                 rest = { if (!big && !hidden) {
                     val list = rememberScrollState()
                     // The newest stands on the buttons, and that is where the eye is.
-                    val newest = cards.lastOrNull()?.id; LaunchedEffect(newest) { if (newest != null) snapshotFlow { list.maxValue }.collect { if (it != Int.MAX_VALUE) list.scrollTo(it) } }
-                    Column(Modifier.fillMaxWidth().fades(list).verticalScroll(list), verticalArrangement = Arrangement.spacedBy(8.dp)) { others() }
+                    val newest = cards.lastOrNull()?.id
+                    // A part of a card that a tap opens grows under the finger, so from the first touch on the list stays where it is.
+                    var held by remember(newest) { mutableStateOf(false) }
+                    LaunchedEffect(newest) { if (newest != null) snapshotFlow { list.maxValue }.collect { if (!held && it != Int.MAX_VALUE) list.scrollTo(it) } }
+                    Column(Modifier.fillMaxWidth().pointerInput(newest) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); held = true } } }.fades(list).verticalScroll(list), verticalArrangement = Arrangement.spacedBy(8.dp)) { others() }
                 } },
                 pin = { if (!hidden) asking?.gate?.let { g -> CompositionLocalProvider(LocalC provides DarkC) { key(asking.id) { LiveAsks(asking.id, g) { id, allow, always -> vm.resolve(id, allow, always) } } } } })
         }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -23,6 +25,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -300,7 +303,10 @@ internal fun Write(start: String, label: String, key: Any?, onChange: (String) -
     BasicTextField(t, { n -> val new = n.text != t.text; t = n; if (new) onChange(n.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 4,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PartShape).background(C.surface).border(2.dp, C.edge, PartShape).padding(12.dp).semantics { contentDescription = label })
-    if (saves) OutlineButton("Save", Modifier.fillMaxWidth(), onClick = onDone) else TextAction("Done", C.text, onClick = onDone)
+    // The field comes into sight over the keyboard by itself, its button does not.
+    val save = remember { BringIntoViewRequester() }; val keys = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(keys) { if (saves && keys > 0) save.bringIntoView() }
+    if (saves) OutlineButton("Save", Modifier.fillMaxWidth().bringIntoViewRequester(save), onClick = onDone) else TextAction("Done", C.text, onClick = onDone)
 }
 
 internal fun pickDay(ctx: Context, d: LocalDate, set: (LocalDate) -> Unit) = DatePickerDialog(ctx, { _, y, m, day -> set(LocalDate.of(y, m + 1, day)) }, d.year, d.monthValue - 1, d.dayOfMonth).show()

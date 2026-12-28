@@ -2,6 +2,7 @@ package app.caboose.ui
 
 import android.Manifest
 import android.app.Application
+import android.app.UiAutomation
 import android.content.ContentValues
 import android.content.Intent
 import android.os.ParcelFileDescriptor
@@ -13,6 +14,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.DoorBuild
@@ -41,7 +45,9 @@ import app.caboose.data.Prefs
 import app.caboose.data.Settings
 import app.caboose.net.parseList
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
@@ -101,6 +107,10 @@ class LiveCardsShotsTest {
             has(CardChange.EVENT) -> text("{\"start\":\"16:00\"}")
             has(CardChange.SYSTEM) -> text("{\"due\":\"${tomorrow}T16:00\"}")
             has(SpokenUndo.QUESTION) -> text(if (body.contains("\\\"said\\\":\\\"Undo that")) "yes" else "no")
+            body.contains("Make it 16:15") && body.contains("\"stream\":true") -> if (body.contains("\"id\":\"c9\"")) text("The dentist is at quarter past four now.") else {
+                val id = Regex("\\{id: ([^}]+)\\}").find(body)?.groupValues?.get(1)
+                stream("""{"tool_calls":[{"index":0,"id":"c9","type":"function","function":{"name":"calendar_change","arguments":${JsonPrimitive("{\"changes\":[{\"id\":\"$id\",\"start\":\"${tomorrow}T16:15\"}]}")}}}]}""", "tool_calls")
+            }
             body.contains("\"role\":\"tool\"") -> text(if (body.contains("Put the dentist")) "The dentist is in your calendar." else "The reminder is set.")
             body.contains("Remind me") && body.contains("\"stream\":true") -> stream("""{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"reminder_add","arguments":${JsonPrimitive("{\"title\":\"Call the dentist\",\"due\":\"${tomorrow}T15:00\"}")}}}]}""", "tool_calls")
             body.contains("Put the dentist") && body.contains("\"stream\":true") -> stream("""{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"calendar_add","arguments":${JsonPrimitive("{\"events\":[{\"title\":\"Dentist\",\"start\":\"${tomorrow}T15:00\",\"end\":\"${tomorrow}T16:00\"}]}")}}}]}""", "tool_calls")
@@ -245,6 +255,38 @@ class LiveCardsShotsTest {
     @Test fun undoDarkLargest() = undo("dark", "largest", 2f, 630, false)
     @Test fun undoBesideTheCamera() = undo("light", "normal", 1f, 420, true)
     @Test fun undoBesideTheCameraLargest() = undo("dark", "largest", 2f, 630, true)
+
+    @After fun noDentist() { runCatching { dentistOut() } }
+    private fun dentistOut() = ctx.contentResolver.delete(CalendarContract.Events.CONTENT_URI, "title LIKE 'Dentist%'", null)
+    /** The event is in the calendar, and its card stands in Live. */
+    private fun added(theme: String, font: Float, density: Int) {
+        phoneCalendar(ctx); dentistOut(); system(font, density); open(theme, "Put the dentist into my calendar, tomorrow at three.")
+        waitSaid("Shall I add it?"); says("Yes, please."); waitSaid("The dentist is in your calendar."); waitText("LISTENING"); waitText("Undo")
+    }
+    /** What a tap on the time opens stands under it, and both are in sight. The card may grow into the free room above it. */
+    private fun timeStays(tag: String) {
+        added("dark", 1f, 420); val time = rule.onAllNodesWithContentDescription("Change the time", substring = true).onFirst(); time.performScrollTo(); rule.waitForIdle(); time.performClick()
+        val later = rule.onAllNodesWithContentDescription("15 minutes later").onFirst()
+        waitFor("the buttons of the time") { rule.onAllNodesWithContentDescription("15 minutes later").fetchSemanticsNodes().isNotEmpty() }; rule.waitForIdle(); shot("event-time-$tag")
+        for (n in listOf(time, later)) whole(n)
+    }
+    private fun whole(n: SemanticsNodeInteraction) { val it = n.assertIsDisplayed().fetchSemanticsNode(); assertEquals("a part of it is out of sight", it.size.height.toFloat(), it.boundsInRoot.height, 2f) }
+    @Test fun aTapOnTheTimeStaysInPlace() = timeStays("normal")
+    @Test fun aTapOnTheTimeStaysInPlaceLandscape() { inst.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90); try { timeStays("side") } finally { inst.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE) } }
+
+    /** The event that stands in Live gets another title by hand and another time by voice. */
+    @Test fun anEventIsChangedInLive() {
+        added("dark", 1f, 420)
+        fun inCalendar() = ctx.contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf("title", "dtstart"), "title LIKE 'Dentist%' AND deleted = 0", null, null)!!.use { c -> List(c.count) { c.moveToNext(); c.getString(0) to Instant.ofEpochMilli(c.getLong(1)).atZone(ZoneId.systemDefault()).toLocalDateTime() } }
+        rule.onAllNodesWithContentDescription("Title, Dentist. Change").onFirst().performScrollTo().performClick()
+        val field = rule.onAllNodes(hasSetTextAction()).onFirst(); field.performClick(); field.performTextReplacement("Dentist, Dr. Weiss"); rule.waitForIdle(); shot("event-title-typed")
+        whole(field); rule.onAllNodesWithText("Save").onFirst().also { whole(it) }.performClick()
+        waitFor("the title in the calendar: ${inCalendar()}") { inCalendar().singleOrNull()?.first == "Dentist, Dr. Weiss" }; waitText("Dentist, Dr. Weiss"); shot("event-title-saved")
+        says("Make it 16:15"); waitFor("the question or the answer") { said.last().let { it.contains("Shall I") || it.contains("quarter past four") } }; shot("event-voice-asks")
+        if (said.last().contains("Shall I")) says("Yes, please.")
+        waitSaid("quarter past four now"); assertEquals(listOf("Dentist, Dr. Weiss" to tomorrow.atTime(16, 15)), inCalendar()); shot("event-voice-changed")
+        waitFor("the new time on the card") { rule.onAllNodesWithContentDescription("16:15 to 17:15", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
 
     /** What the television says is no answer, and the buttons work beside the voice. */
     @Test fun aTapAnswersToo() {
