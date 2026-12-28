@@ -170,7 +170,7 @@ import Testing
         let page = try #require(app.store.shopPage(for: folder.id))
         page.missingAt = missingAt
         try app.store.context.save()
-        let laterStore = LaterStore(defaults: UserDefaults(suiteName: "shop-turn-\(UUID().uuidString)")!)
+        let laterStore = LaterStore(defaults: UserDefaults(suiteName: "shop-turn-\(UUID().uuidString)")!, clock: { Moment(today, 600).date(.current) })
 
         func collected(hasMailbox: Bool = true) -> [ActionInput] {
             ActionsDesk.collect(
@@ -183,7 +183,8 @@ import Testing
                 laterStore: laterStore,
                 today: today,
                 zone: utc,
-                hasMailbox: hasMailbox
+                hasMailbox: hasMailbox,
+                moment: Moment(today, 600)
             )
         }
         let inputs = collected()
