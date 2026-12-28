@@ -24,7 +24,7 @@ import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * What a chat can do at a connected computer: look at the shared folders, small jobs, sorting, and the websites that somebody added there. The
+ * What a chat can do at a connected computer: look at the shared folders, small jobs, sorting, and websites. The
  * texts name no computer and no folder, so they are the same bytes everywhere. The iPhone app has the same, held by `computer/jobs.json`.
  */
 object ComputerTools {
@@ -93,7 +93,7 @@ object ComputerTools {
                 "work" to field("string", "put: the work that made the files"), "folder" to field("string", "put: where they go"), WHICH, required = listOf("do")), "remote", "ask", GROUP, run = ::job),
         ToolDef(SORT, "computer.sort", "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. The user sees the list first and can undo it for 7 days.",
             schema("folder" to field("string", "The folder"), "by" to field("string", "What decides the folder", listOf("day", "month", "year", "kind")), WHICH, required = listOf("folder", "by")), "remote", "ask", GROUP, run = ::sort),
-        ToolDef(SITE, "computer.website", "Read a website where the user is signed in on their computer. Works only for websites that they added there. open an address, look again, follow a link by its number, back, close. For any other page use web_fetch.",
+        ToolDef(SITE, "computer.website", "Read a website on the user's computer, for pages that need their sign-in there. open an address, look again, follow a link by its number, back, close. A bank, a payment service or a device at home opens only after they added it there. For a page that needs no sign-in use web_fetch.",
             schema("do" to field("string", "What to do", listOf("open", "look", "follow", "back", "close")), "address" to field("string", "open: such as library.example"), "number" to field("integer", "follow: the number of the link"), WHICH, required = listOf("do")), "read", "auto", GROUP, run = ::website),
         ToolDef(ACT, "computer.act", "One step on the page that computer_website shows: type into a field, choose, tick, or press. secret asks the user to type the password or code of a field, which you never see. The user is asked before each press. Never orders, buys or pays, and never types a password, code or card number as text.",
             schema("do" to field("string", "What to do", listOf("type", "choose", "tick", "press", "secret")), "number" to field("integer", "The number of the thing on the page"), "text" to field("string", "type, choose: the text or the option"),

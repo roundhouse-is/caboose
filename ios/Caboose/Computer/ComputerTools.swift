@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a chat can do at a connected computer: look at the shared folders, small jobs, sorting, and the websites that somebody added there. The
+/// What a chat can do at a connected computer: look at the shared folders, small jobs, sorting, and websites. The
 /// texts name no computer and no folder, so they are the same bytes everywhere. The Android app has the same, held by `computer/jobs.json`.
 enum ComputerTools {
     nonisolated static let files = "computer_files", job = "computer_job", sort = "computer_sort", site = "computer_website", act = "computer_act"
@@ -65,7 +65,7 @@ enum ComputerTools {
             return try await begin(JobArgs.sort(a, desk.view.folders ?? []), desk, c, sort)
         },
         Tool(name: site, label: "Read a website on your computer", icon: "macwindow",
-             description: "Read a website where the user is signed in on their computer. Works only for websites that they added there. open an address, look again, follow a link by its number, back, close. For any other page use web_fetch.", usual: .auto, parameters: [],
+             description: "Read a website on the user's computer, for pages that need their sign-in there. open an address, look again, follow a link by its number, back, close. A bank, a payment service or a device at home opens only after they added it there. For a page that needs no sign-in use web_fetch.", usual: .auto, parameters: [],
              schema: schema(("do", field("string", "What to do", ["open", "look", "follow", "back", "close"])), ("address", field("string", "open: such as library.example")), ("number", field("integer", "follow: the number of the link")), required: ["do"])) { a, c in try await website(a, c) },
         Tool(name: act, label: "Use a website on your computer", icon: "cursorarrow.click",
              description: "One step on the page that computer_website shows: type into a field, choose, tick, or press. secret asks the user to type the password or code of a field, which you never see. The user is asked before each press. Never orders, buys or pays, and never types a password, code or card number as text.", usual: .ask, parameters: [],

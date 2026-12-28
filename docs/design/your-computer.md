@@ -224,7 +224,7 @@ A chat asks a connected computer for something with five tools. They stand in th
 | `computer_files` | The computers, the shared folders and the files in them, by name | No, looking is free |
 | `computer_job` | Photos smaller, turned, as JPEG or PNG. PDFs joined or split. Zip and unzip. `put` moves what came out into a folder | Only `put`. The others make new files in Caboose's own folder |
 | `computer_sort` | The loose files of a folder into folders by day, month, year or kind | Yes, with the list |
-| `computer_website` | Opens and reads a website that somebody added at the computer, and follows its links | No |
+| `computer_website` | Opens and reads a website, and follows its links. A bank, a payment service or a device at home only after somebody added it at the computer | No |
 | `computer_act` | Types, chooses, ticks or presses on that page, and asks the person for a password or a code | Before each press, and for each password |
 
 The tools name a file as `folder/path`, and the phone finds the folder. What comes from the computer reaches the model as text that is not from the person. With several computers the one that can do it is taken, then the only one that shares the folder, then the one that answers the chats, and else the assistant asks which. Two of the same name get a number, as on their page.
