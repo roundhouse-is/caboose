@@ -371,14 +371,15 @@ final class EverydayTests: ScreenTest {
     /// iOS asks when an answer needs to know where the user is, and not before.
     func testThePlaceIsAskedForWhenItIsNeeded() {
         app.resetAuthorizationStatus(for: .location)
-        server.add(.call("location_read", "{}"), .words("You are in town."))
+        // This server has no decision model, so the chat model is asked whether the message names another place.
+        server.add(.call("location_read", "{}"), .words("yes"), .words("You are in town."))
         open()
         say("What is near me?")
         allow("Allow While Using App")
         // Core Location finds the place of the simulator before the turn goes on.
         XCTAssert(app.staticTexts["You are in town."].waitForExistence(timeout: slowPatience))
         XCTAssertFalse(app.staticTexts["Needs your OK"].exists, "the permission of iOS is the consent")
-        let read = server.chats[1].body
+        let read = server.chats[2].body
         XCTAssert(read.contains("Position: ") || read.contains("No position after"), read)
     }
 
