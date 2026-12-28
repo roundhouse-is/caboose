@@ -187,9 +187,9 @@ import SwiftData
             all = ids.count; out = gone.count; stays = call.map { Phone.stays(ids, gone, $0) } ?? []
         }
         let some = out < all
-        e.steps = e.steps.map { var n = $0; if n.id == s.id { n.events = []; n.adds = nil; n.undo = nil; if some { n.result = EventPlan.out(but: stays) } }; return n }
+        e.steps = e.steps.map { var n = $0; if n.id == s.id { n.events = []; n.adds = nil; n.undo = nil; n.result = some ? EventPlan.out(but: stays) : changes.isEmpty ? EventPlan.out : EventPlan.before }; return n }
         let said = some ? EventPlan.out(out, of: all, but: stays) : changes.isEmpty ? "Added, but the user took it out of the calendar again." : "Done, but the user took it back: the calendar is as it was before."
-        AccessibilityNotification.Announcement(some ? EventPlan.out(but: stays) : changes.isEmpty ? EventPlan.out : "Your calendar is as it was before").post()
+        AccessibilityNotification.Announcement(some ? EventPlan.out(but: stays) : changes.isEmpty ? EventPlan.out : EventPlan.before).post()
         for e in entries { if let was = e.kept, let now = was.answering(s.id, said) { e.kept = now } }
         try? store.context.save()
         return true

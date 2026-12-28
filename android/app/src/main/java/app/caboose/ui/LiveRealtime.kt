@@ -71,7 +71,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             val ear = launch { vm.answers() }
             vm.cards.asks.back()
             try { open.forEach { job -> val said = try { job.await() } catch (e: CancellationException) { currentCoroutineContext().ensureActive(); "" }
-                if (said.isNotBlank()) { val words = RtSetup.aloud(said, turnSteps.toList()); dao.insert(Message(conversationId = chat, role = "assistant", content = words, createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(turnSteps.toList()))); vm.savedTurns++; vm.tell(words) } }
+                if (said.isNotBlank()) { val words = RtSetup.aloud(said, turnSteps.toList()); dao.insert(Message(conversationId = chat, role = "assistant", content = words, createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(vm.cards.now(turnSteps.toList())))); vm.savedTurns++; vm.tell(words) } }
                 // One that something else asked, which has no session to go back to either.
                 vm.cards.asks.open.first { !it } }
             finally { ear.cancel() }
@@ -204,7 +204,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
 
     /** Says [words] with the voice of the phone or the server, through the player of the session. True when they were heard to their end. */
     private suspend fun speak(words: String, player: RtPlayer, told: java.util.concurrent.atomic.AtomicReference<CompletableDeferred<Unit>?>, rate: Int): Boolean {
-        vm.said.value = words; vm.saying.value = words
+        vm.said.value = words; vm.saying.value = words; vm.tookBack.value = ""
         val maker = app.caboose.speech.WhoSpeaks.maker(vm.prefs, { app.caboose.audio.IcuNumbers.language(ctx, it, words) })
         val end = CompletableDeferred<Unit>()
         try {
@@ -245,7 +245,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         if (t.key.isNotEmpty()) userRows[t.key] = row
         if (t.assistant.isNotBlank()) {
             val said = AnswerLinks.of(t.assistant) { FoundLinks.inChat(db, id, vm.prefs.value.instructions, turnSteps.toList(), read = answers.toList()) }
-            val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = said, createdAt = now, toolJson = SavedSteps.encode(turnSteps.toList())))
+            val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = said, createdAt = now, toolJson = SavedSteps.encode(vm.cards.now(turnSteps.toList()))))
             if (!temporary) vm.seenAnswer(id, answerId)
         }
         dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = now)) }
@@ -264,7 +264,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         RtProbe.lostLine(talk.lost).let { if (it != lost) { lost = it; vm.wait.value = it } }
         // The last words stay on the screen until the next turn has some, and the question of a card until the card is answered.
         val question = talk.question; val asks = vm.cards.asks.open.value
-        if (!asks && question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }
+        if (!asks && question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; vm.tookBack.value = ""; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }
         if (!asks && talk.said.isNotEmpty()) { vm.said.value = talk.said; vm.saying.value = lastWords(talk.said, CAPTION_CHARS) }
         vm.phase.value = when { asks && talk.ready -> if (playing) LivePhase.Speaking else LivePhase.Listening; talk.asking -> LivePhase.Thinking; playing -> LivePhase.Speaking; talk.answering -> LivePhase.Thinking; !talk.ready -> LivePhase.Starting; else -> LivePhase.Listening }
     }

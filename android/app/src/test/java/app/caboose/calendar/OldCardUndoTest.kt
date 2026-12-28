@@ -105,7 +105,7 @@ class OldCardUndoTest {
         assertTrue(CalendarAdd.undoes(all, mixed))
         assertEquals("1 of 2 is out again. The other was changed before version 0.21.0, and Caboose does not know what it was before. Change it back in the calendar.", tap(all))
         assertEquals(listOf("Car inspection"), dav.events.values.map { Regex("SUMMARY:(.*?)\r?\n").find(it)!!.groupValues[1] })
-        assertEquals("Added, but the user took 1 of 2 out of the calendar again. Still there: Car inspection.", CalendarAdd.takenBack(listOf(one, two), listOf(one)))
+        assertEquals("Added, but the user took 1 of 2 out of the calendar again. Left alone, maybe changed or deleted since: Car inspection.", CalendarAdd.takenBack(listOf(one, two), listOf(one)))
     }
 
     @Test fun withoutAConnectionNothingIsSaidToBeChangedAndTheNextTryGoesOn() = runBlocking {

@@ -28,6 +28,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -185,6 +187,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     val heard by vm.heard.collectAsStateWithLifecycle()
     val said by vm.said.collectAsStateWithLifecycle()
     val saying by vm.saying.collectAsStateWithLifecycle()
+    val tookBack by vm.tookBack.collectAsStateWithLifecycle()
     val steps by vm.steps.collectAsStateWithLifecycle()
     val folder by vm.folder.collectAsStateWithLifecycle()
     val cards by vm.cards.list.collectAsStateWithLifecycle(); val asks = cards.any { it.asks }
@@ -296,7 +299,28 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         if (choice && bigText()) LiveWayChip(way, names, Modifier.padding(top = 8.dp).align(Alignment.Start)) { choosing = true }
         val filming = look && lookUi.filming()
         // In large text the picture of the camera would leave no room for a card and its buttons. That the camera is on stays said.
-        if (look && !short) { lookUi.IndicatorPill(); if (!bigText() || cards.isEmpty()) lookUi.Preview() }
+        val ready = !earless && !denied && needs.isEmpty()
+        // Next to the picture of the camera the words of the talk stay in sight, whatever card comes under them.
+        val beside = filming && ready && !short && !bigText() && !lookUi.big && cards.isNotEmpty()
+        val talked: @Composable () -> Unit = {
+            when {
+                tookBack.isNotBlank() -> Text(tookBack.uppercase(), style = T.display(Adaptive.headingSp(if (tookBack.length > 110) 21 else 26, big)), color = DarkC.text, textAlign = TextAlign.Center, modifier = Told)
+                err.isNotBlank() && said.isBlank() -> Text(err, style = T.body, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told)
+                said.isNotBlank() -> {
+                    val words = liveCaption(said, saying, voice = err.isBlank())
+                    Text(words.uppercase(), style = T.display(Adaptive.headingSp(if (words.length > 110) 21 else 26, big)), color = DarkC.text, textAlign = TextAlign.Center)
+                }
+                heard.isNotBlank() -> Text("“$heard”", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center)
+                else -> if (firstTime.isEmpty() || !bigText()) Text(if (phase == LivePhase.Starting) "One moment" else "Say something", style = T.display(Adaptive.headingSp(40, big)), color = DarkC.text, textAlign = TextAlign.Center)
+            }
+        }
+        if (look && !short) {
+            lookUi.IndicatorPill()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (beside) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { LiveWords(health, asks = asks) { talked() } }
+                if (!bigText() || cards.isEmpty()) lookUi.Preview(modifier = if (beside) Modifier else Modifier.weight(1f))
+            }
+        }
         Row(Modifier.weight(1f).fillMaxWidth()) {
         // A short window has no height for the turntable above the captions, so it goes beside them, scaled to fit. The camera takes its place.
         if (short && filming) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { lookUi.Preview(short = true) }
@@ -309,15 +333,20 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
         // The camera takes height, and the words are what people are here for, so the turntable gives way to them.
         val dial = Adaptive.dialDp(maxHeight.value - if (still) LEVEL_DP.toFloat() else 0f, big).dp.let { if (cards.isEmpty()) it else it * CARD_DIAL }
-        val scroll = rememberScrollState()
+        val scroll = rememberScrollState(); val large = bigText()
         // The newest words are at the end: as an answer grows past the room above the controls, the view follows it. The first line stays at the top.
         val follow = said.isNotBlank() || heard.isNotBlank() || steps.isNotEmpty() || cards.isNotEmpty() || folder != null || err.isNotBlank() || wait.isNotBlank()
-        LaunchedEffect(scroll, follow) { snapshotFlow { scroll.maxValue }.collect { if (it > 0 && follow) scroll.animateScrollTo(it) } }
+        // Where the words of the talk stand in it. They are never cut through, unless a card asks: its buttons come first. Once something is taken back they come first.
+        var words by remember { mutableStateOf(IntRange.EMPTY) }; val back = !asks && cards.lastOrNull()?.back?.isNotEmpty() == true
+        LaunchedEffect(scroll, follow, asks, back, beside) { snapshotFlow { scroll.maxValue to words }.collect { (end, w) ->
+            val to = if (cards.isNotEmpty() && !beside && !asks && !w.isEmpty() && (back || end < w.last)) (if (back && large) 0 else minOf(end, w.first)) else end
+            if (end > 0 && follow) scroll.animateScrollTo(to)
+        } }
         Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             // In large text it would push the way out of a missing microphone below the screen.
             // In large text the words of an answer need the room more than the turntable does, and the card of events does at any size.
-            if (!short && dial > 0.dp && folder == null && cards.none { it.gate?.card != null } && !(denied && bigText()) && !(bigText() && (cards.isNotEmpty() || said.isNotBlank() || firstTime.isNotEmpty())) && !earless) {
+            if (!short && dial > 0.dp && folder == null && !beside && cards.none { it.gate?.card != null } && !(denied && bigText()) && !(bigText() && (cards.isNotEmpty() || said.isNotBlank() || firstTime.isNotEmpty())) && !earless) {
                 Turntable(vm::loud, phase, muted, still, dial, tapOver, wave = wave)
                 Spacer(Modifier.height(20.dp))
             }
@@ -337,19 +366,10 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     CompositionLocalProvider(LocalC provides DarkC) { OutlineButton("Allow") { asked = true; perm.launch(Manifest.permission.RECORD_AUDIO) } } }
                 needs.isNotEmpty() -> Text(needs, style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Told)
             }
-            val ready = !earless && !denied && needs.isEmpty()
             if (hidden && ready && err.isNotBlank()) Text(err, style = T.body, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told)
             if (failed && (hidden || !ready)) CompositionLocalProvider(LocalC provides DarkC) { TextAction("Try again") { begin() } }
             LiveWords(health, asks = asks) {
-            if (ready) when {
-                err.isNotBlank() && said.isBlank() -> Text(err, style = T.body, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told)
-                said.isNotBlank() -> {
-                    val words = liveCaption(said, saying, voice = err.isBlank())
-                    Text(words.uppercase(), style = T.display(Adaptive.headingSp(if (words.length > 110) 21 else 26, big)), color = DarkC.text, textAlign = TextAlign.Center)
-                }
-                heard.isNotBlank() -> Text("“$heard”", style = T.body, color = DarkC.text2, textAlign = TextAlign.Center)
-                else -> if (firstTime.isEmpty() || !bigText()) Text(if (phase == LivePhase.Starting) "One moment" else "Say something", style = T.display(Adaptive.headingSp(40, big)), color = DarkC.text, textAlign = TextAlign.Center)
-            }
+            if (ready && !beside) Column(Modifier.onPlaced { val y = it.positionInParent().y.toInt(); words = y..y + it.size.height }, horizontalAlignment = Alignment.CenterHorizontally) { talked() }
             if (firstTime.isNotEmpty() && !denied && !earless && needs.isEmpty() && heard.isBlank() && said.isBlank()) Text(firstTime, style = T.body, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             // Beside the words, which are then the only answer there is.
             if (err.isNotBlank() && said.isNotBlank()) Text(err, style = T.small, color = DarkC.accentText, textAlign = TextAlign.Center, modifier = Told.padding(top = 10.dp))

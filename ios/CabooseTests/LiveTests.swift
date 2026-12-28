@@ -1,5 +1,6 @@
 import AVFoundation
 import CryptoKit
+import EventKit
 import Foundation
 import Testing
 @testable import Caboose
@@ -56,6 +57,45 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         l.interrupted(); l.heard("and then we")
         #expect(l.said == "and then we" && l.note == LiveModel.called, "the microphone stays closed until the person goes on")
         l.mute(false); l.heard("go on"); #expect(l.note == nil)
+    }
+    /// After Undo by a tap nothing in Live says any more that the event was added. Needs the calendar of the simulator.
+    @Test(.enabled(if: CalendarRead.allowed), arguments: [1, 2, 3]) func undoLeavesNoOldWords(_ n: Int) async throws {
+        let (_, c) = try saved(try StandIn()), (l, _, _) = live(c), store = EKEventStore(), names = (1...3).map { "Tea \($0) \(UUID().uuidString.prefix(6))" }
+        // The third time one of two was renamed since.
+        let titles = Array(names.prefix(min(n, 2))), call = #"{"events":["# + titles.map { #"{"title":"\#($0)","start":"2027-01-06T12:30","end":"2027-01-06T13:30"}"# }.joined(separator: ",") + "]}"
+        var ids: [String] = []
+        _ = try await Phone.addEvents(try #require(Arguments(call))) { ids = $0 }
+        defer { store.reset(); for id in ids { if let e = store.event(withIdentifier: id) { try? store.remove(e, span: .thisEvent) } } }
+        if n == 3 { let e = try #require(store.event(withIdentifier: ids[1])); e.title = names[2]; try store.save(e, span: .thisEvent) }
+        let step = Step(id: "call", tool: EventPlan.name, arguments: call, state: .done, result: "Added to the calendar.", decision: .once, events: ids)
+        c.kept(asked: "Tea", said: "Tea is in your calendar.", steps: [step]); l.cards.stepped([step])
+        #expect(l.cards.list.first?.head == "In your calendar")
+        await l.undo("call")
+        let card = try #require(l.cards.list.first), said = ["It is out again.", "They are out again.", EventPlan.out(but: [names[1]])][n - 1]
+        #expect(l.tookBack == said && card.head == (n == 3 ? "Not all taken back" : "Taken out again") && !card.lines.contains { $0.hasPrefix("Add ") } && !l.cards.undoes(card))
+        #expect(c.entries.last?.steps.first?.result == (n == 3 ? said : EventPlan.out), "the step under the answer says it too")
+        l.heard("And now?"); #expect(l.tookBack == nil)
+    }
+    /// Red while the card said that an event was in the calendar which somebody had deleted there, and while an undo spoke for a call after it with the same id.
+    @Test(.enabled(if: CalendarRead.allowed)) func whatWasDeletedInCalendarIsNotToldAsThere() async throws {
+        let (_, c) = try saved(try StandIn()), (l, _, _) = live(c), store = EKEventStore(), call = #"{"events":[{"title":"Tea \#(UUID().uuidString.prefix(6))","start":"2027-01-06T12:30","end":"2027-01-06T13:30"}]}"#
+        var ids: [String] = []
+        _ = try await Phone.addEvents(try #require(Arguments(call))) { ids = $0 }
+        try store.remove(try #require(store.event(withIdentifier: ids[0])), span: .thisEvent)
+        var step = Step(id: "call", tool: EventPlan.name, arguments: call, state: .done, result: "Added to the calendar.", decision: .once, events: ids)
+        c.kept(asked: "Tea", said: "Tea is in your calendar.", steps: [step]); l.cards.stepped([step])
+        await l.undo("call")
+        #expect(l.tookBack == "It is no longer in your calendar." && l.cards.list.first?.head == "Not taken back" && !l.cards.undoes(l.cards.list[0]))
+        step.state = .running; l.cards.stepped([step]); step.state = .done; l.cards.stepped([step])
+        #expect(l.cards.list.first?.head == "In your calendar")
+    }
+    /// The calendar does not know the event, so nothing is told as gone and the card stays as it was.
+    @Test func undoThatFailsSaysSo() async throws {
+        let (_, c) = try saved(try StandIn()), (l, _, _) = live(c)
+        let step = Step(id: "call", tool: EventPlan.name, arguments: "{}", state: .done, result: "Added.", decision: .once, adds: [EventBack(how: .added, title: "Tea", account: 99, calendar: "x", href: "/x.ics", uid: "x")])
+        c.kept(asked: "Tea", said: "Tea is in your calendar.", steps: [step]); l.cards.stepped([step])
+        await l.undo("call")
+        #expect(l.tookBack == "That cannot be taken back now." && l.cards.list.first?.head == "In your calendar" && l.cards.undoes(l.cards.list[0]) && c.entries.last?.steps.first?.result == "Added.")
     }
     @Test func whatIsHeardDuringAnAnswerIsDropped() async {
         let g = Gate(); g.give(Data([1]))

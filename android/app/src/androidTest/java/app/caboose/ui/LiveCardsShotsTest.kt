@@ -12,12 +12,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.DoorBuild
@@ -98,7 +101,7 @@ class LiveCardsShotsTest {
             has(CardChange.EVENT) -> text("{\"start\":\"16:00\"}")
             has(CardChange.SYSTEM) -> text("{\"due\":\"${tomorrow}T16:00\"}")
             has(SpokenUndo.QUESTION) -> text(if (body.contains("\\\"said\\\":\\\"Undo that")) "yes" else "no")
-            body.contains("\"role\":\"tool\"") -> text("The reminder is set.")
+            body.contains("\"role\":\"tool\"") -> text(if (body.contains("Put the dentist")) "The dentist is in your calendar." else "The reminder is set.")
             body.contains("Remind me") && body.contains("\"stream\":true") -> stream("""{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"reminder_add","arguments":${JsonPrimitive("{\"title\":\"Call the dentist\",\"due\":\"${tomorrow}T15:00\"}")}}}]}""", "tool_calls")
             body.contains("Put the dentist") && body.contains("\"stream\":true") -> stream("""{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"calendar_add","arguments":${JsonPrimitive("{\"events\":[{\"title\":\"Dentist\",\"start\":\"${tomorrow}T15:00\",\"end\":\"${tomorrow}T16:00\"}]}")}}}]}""", "tool_calls")
             else -> text("Fine.")
@@ -229,6 +232,28 @@ class LiveCardsShotsTest {
     }
     @Test fun anEventLight() = event("light", "normal", 1f, 420)
     @Test fun anEventDarkLargest() = event("dark", "largest", 2f, 630)
+
+    /** All of it is on the screen, and nothing cuts through it. */
+    private fun whole(text: String) = waitFor("all of $text on the screen") { rule.onAllNodesWithText(text, ignoreCase = true).fetchSemanticsNodes().any { it.size.height > 0 && it.boundsInRoot.height >= it.size.height - 1 } }
+    /** Undo by a tap: from then on neither Live nor the chat says that the event was added. */
+    private fun undo(theme: String, size: String, font: Float, density: Int, films: Boolean) {
+        val name = if (films) "camera-event" else "event"; val wish = "Put the dentist into my calendar, tomorrow at three."
+        calendar(); system(font, density); open(theme, if (films) "Hello there." else wish)
+        if (films) { waitText("LISTENING"); rule.onAllNodesWithContentDescription("Camera").onFirst().performClick(); waitFor("the picture of the camera") { rule.onAllNodesWithContentDescription("Look. Send", substring = true).fetchSemanticsNodes().isNotEmpty() }; says(wish) }
+        waitSaid("Shall I add it?"); if (films && font == 1f) whole(said.last()); shot("$name-asks-by-hand-$theme-$size")
+        says("Yes, please."); waitSaid("The dentist is in your calendar."); waitText("LISTENING"); if (font == 1f) whole("The dentist is in your calendar."); shot("$name-added-$theme-$size")
+        rule.onAllNodesWithText("Undo").onFirst().performScrollTo().performClick(); waitText("Taken out again"); whole("It is out again.")
+        assertTrue("the old words", !seen("in your calendar") && !seen("Added 1 event")); shot("$name-undone-$theme-$size")
+        rule.onAllNodesWithContentDescription("End live session").onFirst().performClick()
+        // At the largest text the row of the chat is further down in the list.
+        val note = "The event is out of your calendar again."; val row = hasText("Put the dentist into my calend", substring = true)
+        waitText("Search"); rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(row); rule.onAllNodes(row).onFirst().performClick()
+        waitText(note); assertTrue("the chat", !seen("Added 1 event")); shot("$name-chat-$theme-$size")
+    }
+    @Test fun undoLight() = undo("light", "normal", 1f, 420, false)
+    @Test fun undoDarkLargest() = undo("dark", "largest", 2f, 630, false)
+    @Test fun undoBesideTheCamera() = undo("light", "normal", 1f, 420, true)
+    @Test fun undoBesideTheCameraLargest() = undo("dark", "largest", 2f, 630, true)
 
     /** What the television says is no answer, and the buttons work beside the voice. */
     @Test fun aTapAnswersToo() {

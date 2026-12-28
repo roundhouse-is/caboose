@@ -57,6 +57,9 @@ data class LiveCard(val step: ToolStep, val gate: GateReq? = null, val events: M
         else -> receiptText(step.name, step.decision, step.result)
     }
 
+    /** What stands under [head]. Once events are taken back it no longer says that they were added. */
+    val lines: List<String> get() = facts.lines().filter { it.isNotBlank() }.map { it.removeSuffix("?") }.filter { it != head && (back.isEmpty() || events == null || app.caboose.calendar.CalendarAdd.added("$it.") == null) }
+
     companion object {
         private const val NOT = "Not "
         const val OUT = "Taken out again"
@@ -78,7 +81,11 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
     val asks = LiveAsk(scope, { mouth(it) }, ::judge, { aside(it) }, { loop() || session?.invoke() == true })
     private val gates = HashMap<String, GateReq>()
 
-    fun clear() { _list.value = emptyList() }
+    /** What the steps of events that were taken back say now, by their id. An answer that is saved later gets it from here. */
+    private val anew = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val undoing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun now(steps: List<ToolStep>) = steps.map { s -> anew[s.id]?.let { s.copy(result = it) } ?: s }
+    fun clear() { _list.value = emptyList(); anew.clear() }
     /** The next request begins: what was done stays as lines, what was only looked up was never here. */
     private fun put(id: String, make: (LiveCard?) -> LiveCard?) = _list.update { l ->
         val i = l.indexOfFirst { it.id == id }; val now = make(l.getOrNull(i))
@@ -165,28 +172,38 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
     /** The lock opened or shut, so another part of the card may be said. */
     fun unlocked() { _list.value.filter { it.asks }.forEach { asks.changed(it.id) } }
 
-    fun stepped(steps: List<ToolStep>) = steps.filter { LiveCard.shows(it) || _list.value.any { c -> c.id == it.id } }.forEach { s ->
-        if (_list.value.none { it.id == s.id }) scope.launch {
-            // Nothing asked about it, so the card gets the words that a question would have had.
-            val words = runCatching { Agent(ctx, db()).summary(s) }.getOrNull().orEmpty()
-            put(s.id) { c -> c?.copy(facts = c.facts.ifBlank { words }) }
+    fun stepped(steps: List<ToolStep>) {
+        // Some servers give every round the same ids: a call that begins is a new one, and an undo before it says nothing of it.
+        steps.filter { it.status == "running" || it.status == "waiting" }.forEach { s -> anew -= s.id; _list.update { l -> l.filterNot { it.id == s.id && it.back.isNotEmpty() } } }
+        steps.filter { LiveCard.shows(it) || _list.value.any { c -> c.id == it.id } }.forEach { s ->
+            if (_list.value.none { it.id == s.id }) scope.launch {
+                // Nothing asked about it, so the card gets the words that a question would have had.
+                val words = runCatching { Agent(ctx, db()).summary(s) }.getOrNull().orEmpty()
+                put(s.id) { c -> c?.copy(facts = c.facts.ifBlank { words }) }
+            }
+            put(s.id) { c -> if (c == null) LiveCard(s) else if (c.step == s) null else c.copy(step = s, at = if (c.step.status == s.status) c.at else LocalTime.now()) }
         }
-        put(s.id) { c -> if (c == null) LiveCard(s) else if (c.step == s) null else c.copy(step = s, at = if (c.step.status == s.status) c.at else LocalTime.now()) }
     }
     /** The row of events that the running call wrote. */
     fun wrote(m: Message, steps: List<ToolStep>) { steps.lastOrNull { it.name.startsWith("calendar.") }?.let { s -> put(s.id) { (it ?: LiveCard(s)).copy(events = m, facts = m.content) } } }
 
     /** Takes back what the card [id] did. Returns what is said about it, null when there was nothing to take back. */
-    suspend fun undo(id: String): String? {
+    suspend fun undo(id: String): String? = if (!undoing.add(id)) null else try { takeBack(id) } finally { undoing -= id }
+    private suspend fun takeBack(id: String): String? {
         val c = _list.value.firstOrNull { it.id == id }?.takeIf { it.undoes() } ?: return null; val db = db()
-        val said: String; val out: Boolean
+        var said: String; val out: Boolean; var head = LiveCard.OUT
         when {
-            c.events != null -> { val u = undoEvents(ctx, db.dao(), c.events) ?: return null; said = u.said; out = u.out; if (u.call != null) answerAnew(db, c.events, u.call, u.told) }
-            c.step.undo.isNotEmpty() -> { said = SelfHelp.readUndo(c.step.undo)?.let { SelfHelpApp.undo(ctx, it) } ?: "That change cannot be taken back now."; out = !said.startsWith("That change") }
-            else -> { val now = ReminderTaps.undo(ctx, c.step.card!!, System.currentTimeMillis()); out = now != null; said = if (out) "" else FactCards.GONE; if (now != null) put(id) { it?.copy(step = it.step.copy(card = now)) } }
+            c.events != null -> {
+                val u = undoEvents(ctx, db.dao(), c.events) ?: return null
+                out = u.out; said = if (u.gone == 1) BACK else if (u.gone > 1) ALL_BACK else u.said
+                if (out && u.gone == 0) head = u.step.removeSuffix(".")
+                if (u.call != null) { anew[u.call] = u.step; answerAnew(db, c.events, u.call, u.told); stepAnew(db.dao(), c.events, u.call, u.step) }
+            }
+            c.step.undo.isNotEmpty() -> { said = SelfHelp.readUndo(c.step.undo)?.let { SelfHelpApp.undo(ctx, it) } ?: "That change cannot be taken back now."; out = !said.startsWith("That change"); if (out) said = BACK }
+            else -> { val now = ReminderTaps.undo(ctx, c.step.card!!, System.currentTimeMillis()); out = now != null; said = if (out) BACK else FactCards.GONE; if (now != null) put(id) { it?.copy(step = it.step.copy(card = now)) } }
         }
-        if (out) put(id) { it?.copy(back = LiveCard.OUT) }
-        return if (out) BACK else said
+        if (out) put(id) { it?.copy(back = head) }
+        return said
     }
     /** What a spoken "undo that" is about: the last thing done in this talk. */
     private fun last() = _list.value.lastOrNull { !it.asks && it.step.status == "done" && it.back.isEmpty() }?.takeIf { it.undoes() }
@@ -210,6 +227,7 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
 
     companion object {
         const val BACK = "It is out again."
+        const val ALL_BACK = "They are out again."
         const val ENDED = "Live ended before you answered, so this was not done."
         private fun ToolArgsOf(s: ToolStep) = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(s.args) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: kotlinx.serialization.json.JsonObject(emptyMap())
     }
@@ -230,7 +248,7 @@ internal fun LiveCardList(cards: List<LiveCard>, modifier: Modifier = Modifier, 
 @Composable
 private fun DoneCard(c: LiveCard, open: Boolean, onOpen: () -> Unit, onUndo: () -> Unit) {
     val done = c.step.status == "done" && c.back.isEmpty()
-    val lines = c.facts.lines().filter { it.isNotBlank() }.map { it.removeSuffix("?") }.filter { it != c.head }
+    val lines = c.lines
     Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, if (done) C.green else C.edge, CardShape).padding(horizontal = 14.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = lines.isNotEmpty(), role = Role.Button, onClickLabel = if (open) "Show less" else "Show the card", onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(if (done) C.green else if (c.step.status == "failed") C.accent else C.text3)

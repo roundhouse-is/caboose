@@ -89,6 +89,11 @@ enum Phone {
         guard CalendarRead.allowed else { return false }
         return (try? await Patience.on(CalendarRead.queue) { ids.contains { events.event(withIdentifier: $0) != nil } }) ?? false
     }
+    /// Whether none of them is in the calendar any more. False when nobody can say.
+    static func deleted(_ ids: [String]) async -> Bool {
+        guard CalendarRead.allowed else { return false }
+        return (try? await CalendarRead.bounded { ids.allSatisfy { events.event(withIdentifier: $0)?.refresh() != true } }) ?? false
+    }
     /// Takes them out of the calendar again and gives those that are out. Nil when none is, also when the calendar did not answer in time: then
     /// the person looks in Calendar. iOS is asked for full access only when it does not let go of them without. One that the person moved,
     /// renamed or made more of since the `call` that added them stays, and the others go.

@@ -29,6 +29,15 @@ struct LiveCard: Identifiable, Equatable {
         if step.tool == EventPlan.name, step.events?.isEmpty == false || step.adds?.isEmpty == false { return "In your calendar" + auto }
         return (Tools.named(step.tool)?.receipt).flatMap { $0.isEmpty ? nil : $0 + auto } ?? "\(step.label): done\(auto)"
     }
+    /// What stands under `head`. The question of a card of events is over, and after an undo it would ask for what was just taken out.
+    var lines: [String] {
+        var all = facts.split(separator: "\n").map(String.init).filter { !$0.isBlank }
+        if !asks, let first = all.first, [EventPlan.name, CalendarChange.name].contains(step.tool) {
+            // Without a look at the calendar one event is told as `Add "Tea" on Wednesday`, see `EventPlan.about`.
+            if first.hasPrefix("Add \"") { all[0] = String(first.dropFirst(4)) } else if all.count > 1, first.hasSuffix("?") || first.hasPrefix("Add ") { all.removeFirst() }
+        }
+        return all.map { $0.hasSuffix("?") ? String($0.dropLast()) : $0 }.filter { $0 != head }
+    }
     /// What a talk shows of `s`: what a card asked, and what was changed without one.
     static func shows(_ s: Step) -> Bool {
         s.state != .waiting && s.state != .running && (s.decision != nil || s.undo?.isEmpty == false || s.card?.kind == FactCard.reminder || s.events?.isEmpty == false || s.adds?.isEmpty == false)
@@ -43,7 +52,8 @@ struct LiveCard: Identifiable, Equatable {
     /// The answer to something else that was said meanwhile, whose cards are here too.
     @ObservationIgnored private var beside: [ObjectIdentifier: ChatModel] = [:]
     @ObservationIgnored private var voices: [String: Voice] = [:]
-    static let back = "It is out again.", ended = "Live ended before you answered, so this was not done."
+    @ObservationIgnored private var undoing: Set<String> = []
+    static let back = "It is out again.", allBack = "They are out again.", notAll = "Not all taken back", notBack = "Not taken back", ended = "Live ended before you answered, so this was not done."
 
     init(_ chat: ChatModel) {
         self.chat = chat
@@ -154,6 +164,8 @@ struct LiveCard: Identifiable, Equatable {
     func unlocked() { for c in list where c.asks { asks.changed(c.id) } }
 
     func stepped(_ steps: [Step]) {
+        // Some servers give every round the same ids: a call that begins is a new one, and an undo before it says nothing of it.
+        for s in steps where s.state == .running || s.state == .waiting { list.removeAll { $0.id == s.id && !$0.back.isEmpty } }
         for s in steps where LiveCard.shows(s) || list.contains(where: { $0.id == s.id }) {
             put(s.id) { c in
                 guard var c else { return LiveCard(step: s, facts: Self.facts(s)) }
@@ -175,16 +187,28 @@ struct LiveCard: Identifiable, Equatable {
     }
     /// Takes back what a card did. Returns what is said about it, nil when there was nothing to take back.
     func undo(_ id: String) async -> String? {
-        guard let c = list.first(where: { $0.id == id }), undoes(c) else { return nil }
+        // A second tap would find nothing left and say that it cannot be taken back.
+        guard let c = list.first(where: { $0.id == id }), undoes(c), undoing.insert(id).inserted else { return nil }
+        defer { undoing.remove(id) }
         let e = entry(c), ok: Bool
+        var said = Self.back, head = LiveCard.out
         if let card = c.step.card, card.kind == FactCard.reminder {
             let now = try? await ReminderTaps.undo(app.reminders, card)
             ok = now != nil
             if let now, let e, let at = e.steps.firstIndex(where: { $0.id == id }) { chat.change(card: now, at: at, of: e) }
-        } else if SelfHelp.readUndo(c.step.undo ?? "") != nil { ok = await chat.takeBackChange(c.step, e) } else if let e { ok = await chat.takeBack(c.step, e) } else { ok = false }
-        guard ok else { return "That cannot be taken back now." }
-        put(id) { $0.map { var c = $0; c.back = LiveCard.out; return c } }
-        return Self.back
+        } else if SelfHelp.readUndo(c.step.undo ?? "") != nil { ok = await chat.takeBackChange(c.step, e) } else if let e {
+            ok = await chat.takeBack(c.step, e)
+            let now = e.steps.first { $0.id == id }?.result ?? ""
+            if now == EventPlan.before { said = now + "."; head = now } else if now.hasPrefix(EventPlan.out + ",") { said = now; head = Self.notAll } else if max(c.step.events?.count ?? 0, c.step.adds?.count ?? 0) > 1 { said = Self.allBack }
+        } else { ok = false }
+        guard ok else {
+            guard let ids = c.step.events, !ids.isEmpty, c.step.adds?.isEmpty != false, await Phone.deleted(ids) else { return "That cannot be taken back now." }
+            // Somebody took it out in Calendar, so the card does not say that it is there.
+            put(id) { $0.map { var c = $0; c.back = Self.notBack; return c } }
+            return ids.count == 1 ? "It is no longer in your calendar." : "They are no longer in your calendar."
+        }
+        put(id) { $0.map { var c = $0; c.back = head; return c } }
+        return said
     }
     /// When `words` take back the last thing that was done in this talk, it is taken back and the answer is returned.
     func undoes(_ words: String) async -> String? {

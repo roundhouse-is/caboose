@@ -28,7 +28,7 @@ final class LiveCardsShotsUITests: ScreenTest {
         if body.contains("A card shows a call") { return .words(#"{"due":"\#(tomorrow)T16:00"}"#, chunk: 200) }
         if body.contains("A card asks whether events") { return .words(#"{"start":"16:00"}"#, chunk: 200) }
         if body.contains("has just done") { return .words(body.contains(#"said\":\"Undo that"#) ? "yes" : "no") }
-        if body.contains(#""role":"tool""#) { return .words(body.contains("The user said no") ? "OK, not done." : "The reminder is set.") }
+        if body.contains(#""role":"tool""#) { return .words(body.contains("The user said no") ? "OK, not done." : body.contains("Put the dentist") ? "The dentist is in your calendar." : "The reminder is set.") }
         if body.contains("Put the dentist"), body.contains("calendar_add") { return .call("calendar_add", #"{"title":"Dentist","start":"\#(tomorrow)T15:00","end":"\#(tomorrow)T16:00"}"#) }
         return body.contains("Remind me") && body.contains("reminder_add") ? .call("reminder_add", #"{"title":"Call the dentist","due":"\#(tomorrow)T15:00"}"#) : .words("no")
     }
@@ -114,6 +114,49 @@ final class LiveCardsShotsUITests: ScreenTest {
     }
     func testAnEventNormal() throws { try event("normal") }
     func testAnEventLargest() throws { try event("largest") }
+
+    /// Undo by a tap: from then on neither Live nor the chat says that the event was added, and the words of Live are whole.
+    private func undo(_ size: String, films: Bool = false) throws {
+        let wav = URL.temporaryDirectory.appending(path: "live-cards.wav"), picture = URL.temporaryDirectory.appending(path: "live-cards.jpg"), name = films ? "camera-event" : "event"
+        let mouth = Mouth(["Put the dentist into my calendar, tomorrow at three.", "Yes, please."])
+        try Data(count: 100).write(to: wav)
+        try UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).jpegData(withCompressionQuality: 0.8) { c in
+            UIColor.systemTeal.setFill(); c.fill(CGRect(x: 0, y: 0, width: 600, height: 800))
+        }.write(to: picture)
+        server.on(Self.ears) { _ in .json(200, #"{"text":"\#(mouth.next())"}"#) }
+        server.on("/v1/chat/completions") { Self.chat($0.body) }
+        app.launchArguments += textSize(size)
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = Array(repeating: wav.path(), count: 60).joined(separator: ":")
+        if films { app.launchEnvironment["CABOOSE_CAMERA"] = picture.path() }
+        open()
+        startLive()
+        if films { app.switches["Camera"].tap(); tap("Turn on camera"); seen("Camera on") }
+        mouth.goOn(); says("Shall I add it?")
+        // At the largest text the buttons of the card come first.
+        if size == "normal" { whole("Shall I add it?") }
+        shot("ios-live-\(name)-asks-\(size)")
+        mouth.goOn()
+        if question("Allow Full Access").waitForExistence(timeout: 3) { allow("Allow Full Access") }
+        says("The dentist is in your calendar."); whole("The dentist is in your calendar."); shot("ios-live-\(name)-added-\(size)")
+        tap("Undo, take back this change"); seen("Taken out again"); whole("It is out again.")
+        lightAndDark { shot("ios-live-\(name)-undone-\($0)-\(size)") }
+        // The chat lies under Live with the old answer, where nobody can tap or see it.
+        for old in ["The dentist is in your calendar.", "In your calendar", "Add this to your calendar"] { XCTAssertFalse(app.staticTexts.matching(identifier: old).allElementsBoundByIndex.contains { $0.isHittable }, old) }
+        app.buttons["End Live"].tap()
+        seen("Taken out of your calendar again")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "added to your calendar")).firstMatch.exists)
+        lightAndDark { shot("ios-live-\(name)-chat-\($0)-\(size)") }
+    }
+    /// All of `text` stands under the first line and over the buttons.
+    private func whole(_ text: String) {
+        let t = app.staticTexts[text].firstMatch, look = app.buttons["Look"].firstMatch, clock = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "On air")).firstMatch
+        XCTAssert(t.waitForExistence(timeout: patience), text)
+        XCTAssert(t.isHittable && t.frame.minY >= clock.frame.maxY - 1 && t.frame.maxY <= (look.exists ? look : app.buttons["End Live"]).frame.minY, "\(text): \(t.frame), \(clock.frame)")
+    }
+    func testUndoNormal() throws { try undo("normal") }
+    func testUndoLargest() throws { try undo("largest") }
+    func testUndoBesideTheCamera() throws { try undo("normal", films: true) }
+    func testUndoBesideTheCameraLargest() throws { try undo("largest", films: true) }
 
     /// In one session the app asks too: the words after the question go to the card, and the voice model never hears of them.
     func testACardIsAskedInOneSession() throws {

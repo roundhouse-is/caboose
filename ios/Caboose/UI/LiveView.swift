@@ -186,6 +186,7 @@ struct LiveView: View {
                 }
                 if choice, type.isAccessibilitySize { chip }
                 LookLamp(look: live.look)
+                if beside { LiveAnswer(live.caption, cap: .accessibility2, align: .leading) }
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             if filming, !inMiddle { LookPreview(look: live.look, height: short ? 96 : 128, large: $large) }
@@ -203,7 +204,8 @@ struct LiveView: View {
     }
     private var chip: some View { LiveWayChip(way: way, model: names.of(way)) { choosing = true } }
     private var stage: some View {
-        GeometryReader { g in
+        let done = !live.cards.list.isEmpty && !live.cards.list.contains(where: \.asks)
+        return GeometryReader { g in
             // The words come first. The turntable gets smaller for them and then goes, and only what is still too long scrolls.
             let dial = min(g.size.width * 0.78, g.size.height * 0.52)
             ViewThatFits(in: .vertical) {
@@ -212,7 +214,9 @@ struct LiveView: View {
                 if !inMiddle { content(dial: nil) }
                 // The newest words are at the end, so it starts there and follows the answer as it grows, and never runs under the buttons.
                 // Behind the lock there is one line, which is first.
-                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(hidden || (live.waits ?? live.note) != nil && live.said.isEmpty && live.caption.isEmpty ? .top : .bottom).defaultScrollAnchor(hidden ? .top : .bottom, for: .sizeChanges)
+                // Nothing waits for an answer once a card is done, so the words come first again and are not cut. The small picture makes room for them.
+                ScrollView { content(dial: inMiddle && (large || live.cards.list.isEmpty) ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(hidden || done || (live.waits ?? live.note) != nil && live.said.isEmpty && live.caption.isEmpty ? .top : .bottom).defaultScrollAnchor(hidden || done ? .top : .bottom, for: .sizeChanges)
+                    .id(done ? live.cards.list.last?.head : nil)
                     .scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -232,6 +236,8 @@ struct LiveView: View {
     /// The preview stands where the turntable is.
     private var inMiddle: Bool { filming && (large || type.isAccessibilitySize && !short) }
     private var short: Bool { height == .compact }
+    /// A card that asks fills the place under the picture, so its question stands beside the picture and stays in sight.
+    private var beside: Bool { filming && !inMiddle && !short && !hidden && !live.denied && live.tookBack == nil && !live.caption.isEmpty && live.cards.list.contains(where: \.asks) }
 
     private var buttons: some View {
         HStack(spacing: type.isAccessibilitySize ? 16 : 24) {
@@ -297,7 +303,7 @@ struct LiveView: View {
         words.multilineTextAlignment(.center)
         // The forecast stands in for the steps once they are done.
         if let w = weather { WeatherCardView(card: w) } else if !track.isEmpty { TrackView(steps: Array(track.suffix(3)), live: true) }
-        if !live.cards.list.isEmpty { LiveCardList(cards: live.cards) { live.cards.resolve($0, $1) } undo: { c in Task { if let words = await live.cards.undo(c.id) { AccessibilityNotification.Announcement(words).post() } } } }
+        if !live.cards.list.isEmpty { LiveCardList(cards: live.cards) { live.cards.resolve($0, $1) } undo: { c in Task { await live.undo(c.id) } } }
         if !live.chat.busy { LiveFolder(chat: live.chat) { id in
             if router.live === live { router.endLive(toFolder: id, openChat: id == nil) }
             else { end(); if let id { router.path.append(.folder(id)) } }
@@ -336,6 +342,9 @@ struct LiveView: View {
     @ViewBuilder private var words: some View {
         if live.denied {
             micOff
+        } else if let t = live.tookBack {
+            LiveAnswer(t, cap: t.count > 40 ? .accessibility2 : .accessibility5)
+        } else if beside {
         } else if !live.caption.isEmpty {
             // The whole sentence is on the screen while it is heard, so a long one stops growing before the largest size.
             LiveAnswer(live.caption, cap: live.caption.count > 40 ? .accessibility2 : .accessibility5)
@@ -356,9 +365,10 @@ private struct LiveAnswer: View {
     let text: String
     let cap: DynamicTypeSize
     @ScaledMetric(relativeTo: .title3) private var points: CGFloat = 28
-    init(_ text: String, cap: DynamicTypeSize) { self.text = text; self.cap = cap }
+    let align: TextAlignment
+    init(_ text: String, cap: DynamicTypeSize, align: TextAlignment = .center) { self.text = text; self.cap = cap; self.align = align }
     var body: some View {
-        Text(text).font(Face.text(points, 700)).foregroundStyle(Ink.text).multilineTextAlignment(.center)
+        Text(text).font(Face.text(points, 700)).foregroundStyle(Ink.text).multilineTextAlignment(align)
             .fixedSize(horizontal: false, vertical: true).dynamicTypeSize(...cap).accessibilityLabel(text)
     }
 }

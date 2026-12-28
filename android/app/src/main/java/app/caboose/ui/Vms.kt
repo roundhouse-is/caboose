@@ -1728,7 +1728,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         viewModelScope.launch {
             val u = undoEvents(ctx, s.dao, tapped) ?: return@launch
             notice.tryEmit(u.said)
-            if (u.call != null) answerAnew(s, tapped, u.call, u.told)
+            if (u.call != null) { answerAnew(s, tapped, u.call, u.told); stepAnew(s.dao, tapped, u.call, u.step) }
         }.invokeOnCompletion { undoing -= tapped.id }
     }
 
@@ -1830,7 +1830,7 @@ private const val CARD_SAID = "I put it in the chat."
 
 /** In a chat whose answer is stored, see [ChatVm]: the turn that the card [m] came with reads [text] as what its [call] said. */
 /** What became of taking events out. [call]: of the turn that wrote them, whose result is [told] now, or null when nothing was taken out. */
-internal class EventsOut(val said: String, val out: Boolean, val call: String? = null, val told: String = "")
+internal class EventsOut(val said: String, val out: Boolean, val call: String? = null, val told: String = "", /** For the step of the call, see [CalendarAdd.back]. */ val step: String = "", /** How many new events went, when all of them did and nothing else had changed. */ val gone: Int = 0)
 
 /** Takes the events of [tapped] out of the calendar again. Null when its card is a note by now. */
 internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.data.ChatDao, tapped: Message): EventsOut? {
@@ -1849,7 +1849,17 @@ internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.d
     if (out.isEmpty() && !CalendarAdd.undoes(rows, m)) return EventsOut(said, false)
     // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
     dao.deleteMessage(m.id); dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = null))
-    return EventsOut(said, true, made.firstOrNull { it.call.isNotEmpty() }?.call, CalendarAdd.takenBack(made, out))
+    return EventsOut(said, true, made.firstOrNull { it.call.isNotEmpty() }?.call, CalendarAdd.takenBack(made, out), CalendarAdd.back(made, out), if (out.size == made.size && CalendarAdd.onlyAdded(m.made)) out.size else 0)
+}
+
+/** The step of [call] in the answer that the card [m] came with says [words] from now on, also after a restart. */
+internal suspend fun stepAnew(dao: app.caboose.data.ChatDao, m: Message, call: String, words: String) {
+    for (r in dao.messagesOnce(m.conversationId)) {
+        if (r.id < m.id) continue
+        val steps = r.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() } ?: continue
+        if (steps.none { it.id == call }) continue
+        return dao.update(r.copy(toolJson = SavedSteps.encode(steps.map { if (it.id == call) it.copy(result = words) else it })))
+    }
 }
 
 internal suspend fun answerAnew(db: AppDb, m: Message, call: String, text: String) {
@@ -1890,6 +1900,8 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     val said = MutableStateFlow("")
     /** The sentence the voice is at, or was at last in this turn. Empty before the first one and when the voice fails. */
     val saying = MutableStateFlow("")
+    /** What became of an Undo by a tap. It stands in the place of the answer, which says what was true before, until somebody says something new. */
+    val tookBack = MutableStateFlow("")
     val steps = MutableStateFlow<List<ToolStep>>(emptyList())
     /** What asks in this talk and what was done, see [LiveCards]. */
     internal val cards = LiveCards(ctx, prefs, viewModelScope, { into.value?.db ?: saved }, { convId ?: into.value?.turn?.chat }) { speaker.playing }
@@ -1924,7 +1936,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     fun start() {
         if (on) return
         look.reset(); clock?.cancel()
-        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; steps.value = emptyList(); cards.clear(); folder.value = null; seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
+        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; tookBack.value = ""; steps.value = emptyList(); cards.clear(); folder.value = null; seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
         clock = viewModelScope.launch { while (true) { delay(SECOND_MS); seconds.value += 1 } }
         loop = viewModelScope.launch(Dispatchers.Default) { runLive() }
         into.value?.turn?.talk = loop
@@ -1943,7 +1955,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     fun toggleMute() { muted.value = !muted.value }
     fun resolve(id: String, allow: Boolean, always: Boolean = false) = cards.resolve(id, allow, always)
     /** Undo on a card. */
-    fun undo(id: String) { viewModelScope.launch { cards.undo(id)?.let { said.value = it } } }
+    fun undo(id: String) { viewModelScope.launch { cards.undo(id)?.let { tookBack.value = it } } }
     /** Turns written to the thread, so the screen can confirm a saved transcript once on end. */
     @Volatile var savedTurns = 0
     /** The model wrote its thinking as an answer once, so the voice waits for the whole answer from then on. */
@@ -1984,7 +1996,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     private suspend fun runRealtime(r: RtRoute): RtSwitch {
         val here = into.value
         try { return LiveRealtime(this, ctx, r, here?.db ?: saved, here?.agent ?: own, here?.turn?.temporary == true, here != null, { rtLoud = it }).run() }
-        finally { realtimeModel.value = ""; heard.value = ""; said.value = ""; saying.value = "" }
+        finally { realtimeModel.value = ""; heard.value = ""; said.value = ""; saying.value = ""; tookBack.value = "" }
     }
 
     /** The loop until End, or until the person picks the other way: a question that waits then gets a no. */
@@ -2001,7 +2013,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     /** Says [words] of the app itself, and returns true when they were heard to their end. */
     internal suspend fun tell(words: String): Boolean = coroutineScope {
         var fault: Exception? = null; val was = phase.value
-        said.value = words
+        said.value = words; tookBack.value = ""
         val maker = WhoSpeaks.streamMaker(prefs, { IcuNumbers.language(ctx, it, words) }) { e -> if (e is Unreachable) GatewayLink.down(e); if (!stepped) { stepped = true; wait.value = WhoSpeaks.STEPPED_IN } }
         val voice = LiveVoice(this, { Speakable.Stream(words) { IcuNumbers.of(ctx, it) } }, maker,
             play = { s, sound -> aloud(s, sound) },
@@ -2083,7 +2095,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
                 if (muted.value) { look.finishSend(false); continue }
                 if (liveSystem) phase.value = LivePhase.Thinking
                 if (text.isBlank()) { look.finishSend(false); continue }
-                heard.value = text; said.value = ""; saying.value = ""; error.value = ""; steps.value = emptyList(); folder.value = null
+                heard.value = text; said.value = ""; saying.value = ""; tookBack.value = ""; error.value = ""; steps.value = emptyList(); folder.value = null
                 ready?.join()
                 val back = cards.undoes(text)
                 if (back != null) { undone(text, back); continue }
@@ -2173,7 +2185,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
             withContext(NonCancellable) {
                 if (full.isNotBlank()) {
                     val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = full.toString().trim(), createdAt = System.currentTimeMillis(),
-                        toolJson = SavedSteps.encode(steps.value), model = served))
+                        toolJson = SavedSteps.encode(this@LiveVm.cards.now(steps.value)), model = served))
                     if (here?.turn?.temporary != true) seenAnswer(id, answerId)
                 }
                 cards.forEach { dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }

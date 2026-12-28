@@ -492,7 +492,7 @@ private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /*
                     // The card names its source and opens the step, so the weather alone needs no step line.
                     if (!WeatherTool.alone(steps)) StepsView(steps, chat = rowChat, temporary = rowTemp)
                     val quiet = remember(steps) { JobTold.quiet(steps.map { it.name to it.status }, live = false) }
-                    steps.filterIndexed { i, st -> i !in quiet && (st.decision.isNotBlank() || st.status == CutStep.UNSURE) && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) }.forEach { st -> if (st.status == CutStep.UNSURE) UnsureStep(st, if (KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null) else Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
+                    steps.filterIndexed { i, st -> i !in quiet && (st.decision.isNotBlank() || st.status == CutStep.UNSURE) && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) && !CalendarAdd.isBack(st) }.forEach { st -> if (st.status == CutStep.UNSURE) UnsureStep(st, if (KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null) else Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
                     SetUpCard(steps, onSkills) { vm.setUpFromLink(m, it) }
                     val names = rememberIdNames(m.content, steps)

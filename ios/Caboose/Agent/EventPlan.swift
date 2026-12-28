@@ -269,10 +269,12 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     var idle: Bool { !events.isEmpty && events.allSatisfy { $0.again && $0.change == nil } }
     static let already = "Already in the calendar"
     static let out = "Taken out of your calendar again"
+    /// The same where events that were there had changed.
+    static let before = "Your calendar is as it was before"
     /// The same for the receipt when only some of them are, with the names of those that stay where the call tells them.
     static func out(but names: [String]) -> String { "\(out), but not \(names.isEmpty ? "all of them" : names.formatted(.list(type: .or).locale(Locale(identifier: "en_GB")))). What was changed or deleted since is left alone." }
     /// What the model reads then.
-    static func out(_ n: Int, of all: Int, but names: [String]) -> String { "Added, but the user took \(n) of \(all) out of the calendar again." + (names.isEmpty ? "" : " Still there: \(names.joined(separator: ", ")).") }
+    static func out(_ n: Int, of all: Int, but names: [String]) -> String { "Added, but the user took \(n) of \(all) out of the calendar again." + (names.isEmpty ? "" : " Left alone, maybe changed or deleted since: \(names.joined(separator: ", ")).") }
     var nothing: String { "\(Self.already), so nothing was added: \(events.map(\.title).joined(separator: ", "))." }
     var title: String {
         if !steps.isEmpty { return CalendarChange.ask(steps) }

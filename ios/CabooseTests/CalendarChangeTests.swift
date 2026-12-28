@@ -440,7 +440,7 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         #expect(Phone.stays(["a", "b", "c"], ["b"], call) == ["Lunch", "Müller"] && Phone.stays(["a", "b"], ["b"], call).isEmpty)
         #expect(EventPlan.out(but: ["Lunch", "Müller"]) == "Taken out of your calendar again, but not Lunch or Müller. What was changed or deleted since is left alone.")
         #expect(EventPlan.out(but: []) == "Taken out of your calendar again, but not all of them. What was changed or deleted since is left alone.")
-        #expect(EventPlan.out(1, of: 3, but: ["Lunch", "Müller"]) == "Added, but the user took 1 of 3 out of the calendar again. Still there: Lunch, Müller.")
+        #expect(EventPlan.out(1, of: 3, but: ["Lunch", "Müller"]) == "Added, but the user took 1 of 3 out of the calendar again. Left alone, maybe changed or deleted since: Lunch, Müller.")
     }
 
     /// The reminder that the person chose is written, and one that nobody chose is not made up. Needs the calendar of the simulator.

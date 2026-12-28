@@ -558,7 +558,7 @@ object CalendarAdd {
     fun takenBack(all: List<Written>, out: List<Written>): String =
         if (all.any { it.how.isNotEmpty() }) (if (out.size >= all.size) "Done, but the user took it back: the calendar is as it was before." else "Done, but the user took ${out.size} of ${all.size} back. Not taken back, because it was changed since: ${(all - out.toSet()).joinToString(", ") { flat(it.title, 80) }}.")
         else if (out.size >= all.size) "Added, but the user took it out of the calendar again."
-        else "Added, but the user took ${out.size} of ${all.size} out of the calendar again. Still there: ${(all - out.toSet()).joinToString(", ") { flat(it.title, 80) }}."
+        else "Added, but the user took ${out.size} of ${all.size} out of the calendar again. Left alone, maybe changed or deleted since: ${(all - out.toSet()).joinToString(", ") { flat(it.title, 80) }}."
 
     /** A note that the events are out again, shown below the answer that added them. */
     const val OUT = "events_out"
@@ -584,10 +584,16 @@ object CalendarAdd {
             else -> "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} out again. $stays"
         }
     }
+    /** The same in short, for the step of the answer, which said "Added" until then. */
+    fun back(all: List<Written>, out: List<Written>): String { val added = all.all { it.how.isEmpty() }
+        return if (out.isEmpty()) "Not taken back." else if (out.size < all.size) "Not all taken back." else if (added) "Taken out of your calendar again." else "Your calendar is as it was before." }
+    /** Whether [s] says what [back] made of it. */
+    fun isBack(s: ToolStep) = (s.name == LABEL || s.name == CalendarChange.LABEL) && backs.matches(s.result)
+    private val backs = Regex("Not taken back\\.|Not all taken back\\.|Taken out of your calendar again\\.|Your calendar is as it was before\\.")
     private const val BEFORE = " changed before version 0.21.0, and Caboose does not know what "
 
     /** "Added 3 events to Family", for the step and the receipt. Null when the calendar app was opened instead. */
-    fun title(s: ToolStep): String? = if ((s.name == LABEL || s.name == CalendarChange.LABEL) && s.status == "done") added(s.result) else null
+    fun title(s: ToolStep): String? = if ((s.name == LABEL || s.name == CalendarChange.LABEL) && s.status == "done") (if (isBack(s)) s.result.removeSuffix(".") else added(s.result)) else null
     fun added(result: String): String? = result.lineSequence().first().takeIf { first.matches(it) }?.removeSuffix(".")
     private val first = Regex("(?:Added \\d+ events? to .+|Changed \\d+ events?.*|Took \\d+ events? out of the calendar)\\.")
 

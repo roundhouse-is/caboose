@@ -23,9 +23,7 @@ private struct LiveDoneCard: View {
     let card: LiveCard, open: Bool, undoes: Bool
     let tap: () -> Void, undo: () -> Void
     private var done: Bool { card.step.state == .done && card.back.isEmpty }
-    private var lines: [String] {
-        card.facts.split(separator: "\n").map { $0.hasSuffix("?") ? String($0.dropLast()) : String($0) }.filter { !$0.isBlank && $0 != card.head }
-    }
+    private var lines: [String] { card.lines }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button(action: tap) {

@@ -130,7 +130,7 @@ class CalendarAddTest {
         assertNull(kept.answering("c9", "x"))
         val twice = kept.copy(rounds = kept.rounds + kept.rounds).answering("c1", "x")!!.rounds.flatMap { it.calls }.filter { it.id == "c1" }.map { it.result }
         assertEquals("a server that gives every round the same ids", listOf(kept.rounds.flatMap { it.calls }.first { it.id == "c1" }.result, "x"), twice)
-        assertEquals("Added, but the user took 1 of 2 out of the calendar again. Still there: Dentist.", CalendarAdd.takenBack(listOf(a, b), listOf(a)))
+        assertEquals("Added, but the user took 1 of 2 out of the calendar again. Left alone, maybe changed or deleted since: Dentist.", CalendarAdd.takenBack(listOf(a, b), listOf(a)))
     }
 
     @Test fun theNoteStandsUnderTheAnswerThatAddedTheEvents() {

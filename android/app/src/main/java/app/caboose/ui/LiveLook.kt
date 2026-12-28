@@ -142,13 +142,13 @@ fun LookUi.filming(): Boolean = collect(this).camera
 
 /** In a [short] window it is as high as the room it is given. */
 @Composable
-fun LookUi.Preview(short: Boolean = false) {
+fun LookUi.Preview(short: Boolean = false, modifier: Modifier = Modifier.fillMaxWidth()) {
     val s = collect(this)
     if (!s.camera) return
     val small = LocalDensity.current.fontScale > 1.3f
     val flash = remember { Animatable(0f) }
     LaunchedEffect(s.lastLookAt) { if (s.frameAt != null) { flash.snapTo(0.8f); flash.animateTo(0f, tween(120)) } }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = if (short) Arrangement.Center else Arrangement.End) {
+    Row(modifier.padding(top = 8.dp), horizontalArrangement = if (short) Arrangement.Center else Arrangement.End) {
         val size = when { short -> Modifier.fillMaxHeight().aspectRatio(3f / 4f, matchHeightConstraintsFirst = true); big -> Modifier.fillMaxWidth(0.6f).aspectRatio(3f / 4f); small -> Modifier.size(72.dp, 96.dp); else -> Modifier.size(96.dp, 128.dp) }
         Box(size.clip(RoundedCornerShape(12.dp)).border(2.dp, DarkC.line, RoundedCornerShape(12.dp))
             .clickable(enabled = !short, role = Role.Button, onClickLabel = if (big) "Shrink preview" else "Enlarge preview") { big = !big }

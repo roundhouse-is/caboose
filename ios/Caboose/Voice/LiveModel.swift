@@ -49,6 +49,8 @@ nonisolated enum LiveBack {
     private(set) var said = ""
     /// The sentence the voice is at.
     private(set) var caption = ""
+    /// What became of an Undo by a tap. It stands in the place of the answer, which says what was true before, until somebody says something new.
+    private(set) var tookBack: String?
     private(set) var problem: String?
     /// Who speaks, where that is not the server.
     private(set) var note: String?
@@ -168,8 +170,11 @@ nonisolated enum LiveBack {
     /// Words that the server heard. They can come after a call took the microphone.
     func heard(_ words: String) {
         guard !words.isEmpty else { return }
+        if words != said { tookBack = nil }
         said = words; quiet.word = now(); tell(realtime?.lost)
     }
+    /// Undo on a card.
+    func undo(_ id: String) async { if let words = await cards.undo(id) { tookBack = words; AccessibilityNotification.Announcement(words).post() } }
     /// Another line under the circle, or none. What stopped for a call stands until the person goes on.
     private func tell(_ line: String?) { if !muted || note != Self.called { note = line } }
     /// A call took the microphone. iOS gives no word about its end that can be relied on, so a person goes on.
@@ -270,7 +275,7 @@ nonisolated enum LiveBack {
                     if chat.app.hearers.first == .phone || chat.app.hearers.first == .system { chat.app.settings.phoneHearsTold = true }
                     first = nil
                 }
-                said = text; caption = ""; problem = nil; tell(nil)
+                said = text; caption = ""; tookBack = nil; problem = nil; tell(nil)
                 if instead, !heardInstead { heardInstead = true; tell(Who.heardInstead) }
                 if let back = await cards.undoes(text) { look.sent(false); chat.kept(asked: text, said: back, steps: []); turns += 1; _ = await say(back); continue }
                 await turn(text, look: look.state.camera ? seen : nil)
@@ -291,7 +296,7 @@ nonisolated enum LiveBack {
         let voice = LiveVoice(maker, words: { Speakable.Stream(before: words) { LocalNumbers.of(PhoneVoices.tell($0, own: own), own: own) } }, play: { [unowned self] shown, sound in
             try await alone { try await self.speaker.play(sound, speed: self.chat.app.settings.speed) { self.phase = .speaking; self.caption = shown } }
         }, failed: { [unowned self] in fault = true; problem = Speech.why($0, voice: name) }, close: { $0.cancel() })
-        caption = words
+        caption = words; tookBack = nil
         voice.add(words)
         await withTaskCancellationHandler { await voice.end() } onCancel: { Task { @MainActor in voice.stop() } }
         if phase == .speaking { phase = cards.asks.open ? .listening : .thinking }
@@ -336,7 +341,7 @@ nonisolated enum LiveBack {
                 await before?.value
                 var words = ""
                 do { words = try await chat.app.hear(wav) {} } catch { problem = error.told("Something went wrong. Try again.") }
-                if !words.isBlank { problem = nil; said = words }
+                if !words.isBlank { problem = nil; said = words; tookBack = nil }
                 asks.heard(words, since: start)
             }
         }
