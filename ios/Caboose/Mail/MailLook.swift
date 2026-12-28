@@ -18,6 +18,10 @@ nonisolated enum MailLook {
     }
 
     private static let lookBytes = 20_000, lookBlocks = 200, lookLines = 200, maxNodes = 50_000
+    /// So deep, the tree is walked by functions that call themselves, and a mail is read on a thread with 512 KB of stack. What lies deeper
+    /// goes to the last element above that can hold words: they stay, its shape does not.
+    private static let deepestNode = 200
+    private static let wordless: Set = ["table", "thead", "tbody", "tfoot", "colgroup", "tr", "ul", "ol"]
 
     private final class TextNode {
         private var parts: [String] = []
@@ -150,7 +154,11 @@ nonisolated enum MailLook {
             let hides = MailText.dropped.contains(name) || MailText.hiddenStyle.hit(attrs) || MailText.hiddenMark.hit(attrs)
             let parent = stack.last?.node ?? root
             var node: Node?
-            if hiding == 0 && !hides {
+            if hiding == 0 && !hides, stack.count >= deepestNode {
+                let holds = stack.last { f in f.node.map { !wordless.contains($0.tag) } ?? false }?.node ?? root
+                holds.addText(MailText.blocks.contains(name) ? "\n" : MailText.cells.contains(name) ? " " : "")
+                node = holds
+            } else if hiding == 0 && !hides {
                 nodes += 1
                 let style = a["style"] ?? ""
                 let href = name == "a" ? (a["href"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : ""

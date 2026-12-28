@@ -59,6 +59,16 @@ import Testing
         #expect(MailLook.encode(MailLook.of("<p>" + String(repeating: "&", count: 100_000) + "</p>")).utf8.count <= 60_000)
     }
 
+    /// A mail is read beside the main thread, where iOS gives 512 KB of stack. Too deep a mail would end the app, and again at the next look.
+    @Test(arguments: ["<div>", "<table><tr><td>", "<span>", "<a href=x>", "<ul><li>"]) func aDeepMailFitsTheStackOfItsThread(open: String) async {
+        let words = await withCheckedContinuation { done in
+            let t = Thread { done.resume(returning: MailLook.encode(MailLook.of("<p>Before</p>" + String(repeating: open, count: 1_000) + "Still here"))) }
+            t.stackSize = 512 * 1_024
+            t.start()
+        }
+        #expect(words.contains("Before") && words.contains("Still here"))
+    }
+
     /// Text that scans slowly costs no more than its length, and the clock is asked between tags. Neither is measured in seconds, since a busy
     /// machine takes any number of them.
     @Test func hostileRunsStayWithinTheTimeCap() {
