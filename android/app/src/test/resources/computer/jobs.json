@@ -82,6 +82,11 @@
     ["move", "Move them"],
     ["put", "Put them there"]
   ],
+  "closed": [
+    ["notAllowed", "This website is not added for this phone. Add it at Work PC, under Websites."],
+    ["money", "This is a bank or a payment service. Add it at Work PC, under Websites, and open it by its address. Caboose only reads there."],
+    ["homeNetwork", "This is in the network at home. Add it at Work PC, under Websites, and open it by its address."]
+  ],
   "before": [
     {"name": "nothing was started yet", "notes": [], "works": [], "what": {"type": "sort", "content": {"folder": "f-1", "by": "month"}}, "got": false, "then": null},
     {"name": "another job", "notes": [{"computer": "c-1", "name": "Work PC", "work": "w-1", "what": {"type": "sort", "content": {"folder": "f-1", "by": "month"}}, "folder": "Holiday"}], "works": [], "what": {"type": "job", "content": {"job": {"type": "unzip"}, "from": [{"folder": "f-1", "path": "a.zip"}]}}, "got": false, "then": null},

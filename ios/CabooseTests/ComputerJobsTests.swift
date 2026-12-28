@@ -51,6 +51,10 @@ private final class Here {}
         for w in try cases("yes", 3) { #expect(try JobWords.yes(card(#require(ComputerDeed(rawValue: w.items?[0].text ?? "")))) == w.items?[1].text) }
     }
 
+    @Test func aWebsiteThatIsNotOpenYetSaysWhereItIsAdded() throws {
+        for c in try cases("closed", 3) { #expect(try JobWords.why(#require(ComputerWhy(rawValue: c.items?[0].text ?? "")), "Work PC", website: true) == c.items?[1].text) }
+    }
+
     @Test func aChatKeepsTheToolsOfItsFirstMessage() throws {
         for c in try cases("offers", 6) {
             let computers = (c["can"]?.items ?? []).enumerated().map { i, can in KnownComputer(id: "c-\(i)", pairing: "p-\(i + 1)", can: words(can)) }

@@ -66,6 +66,10 @@ class ComputerJobsTest {
         for (w in cases("yes", 3).map { it.jsonArray }) assertEquals(w[1].jsonPrimitive.content, ComputerTools.yes(card(ComputerDeed.entries.first { it.string == w[0].jsonPrimitive.content })))
     }
 
+    @Test fun aWebsiteThatIsNotOpenYetSaysWhereItIsAdded() {
+        for (c in cases("closed", 3).map { it.jsonArray.map { w -> w.jsonPrimitive.content } }) assertEquals(c[1], JobWords.why(ComputerWhy.entries.first { it.string == c[0] }, "Work PC", website = true))
+    }
+
     @Test fun aChatKeepsTheToolsOfItsFirstMessage() {
         for (c in cases("offers", 6).map { it.jsonObject }) {
             val computers = c["can"]!!.jsonArray.mapIndexed { i, can -> KnownComputer("c-$i", "p-${i + 1}", can = words(can)) }
