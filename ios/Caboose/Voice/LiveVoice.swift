@@ -53,6 +53,9 @@ final class LiveVoice<T: Sendable> {
         }
     }
 
+    /// Returns when the sentences so far are said. What is held back stays held back.
+    func drain() async { if !patient { cut(done: true) }; let was = line; queue?.finish(); begin(after: was); await was?.value }
+
     /// Stops at once and forgets what was not said yet.
     func unsay() { rest = ""; stop(); begin(after: line) }
     func stop() { line?.cancel(); queue?.finish() }

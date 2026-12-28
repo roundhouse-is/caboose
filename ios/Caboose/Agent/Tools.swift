@@ -262,6 +262,9 @@ struct Tool: Identifiable {
     let run: @MainActor (Arguments, ToolContext) async throws -> String
     var id: String { name }
 
+    /// The parameters alone, by name.
+    var parametersJSON: JSON { spec(.full)["function"]?["parameters"]?["properties"] ?? .obj() }
+
     /// Small models get fewer words, in the same order: the app's own tools a text written for them, a server's tool its own cut at a sentence.
     func spec(_ tier: Budget.Tier) -> JSON {
         let words = switch tier {

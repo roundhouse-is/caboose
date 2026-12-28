@@ -446,6 +446,10 @@ nonisolated struct RealtimeTalk {
     private var ripe = false, telling = false, between = false, late = false
     /// The person's sound stays on the iPhone and comes in as `spoke`, `sound` and `ended`: a server takes no results after newer words.
     var holds: Bool { asking || !kept.isEmpty }
+    /// The person says something now that stays on the iPhone.
+    var speaks: Bool { speaking && !kept.isEmpty }
+    /// How many times that was no speech after all, so that no `weigh` came of it.
+    private(set) var noises = 0
     /// The sound since the last end of words, and that of the ends the server has not taken yet.
     /// `first` of those that go in together, for which one answer is asked.
     private var spoken = Data(), ends: [(pcm: Data, first: Bool)] = []
@@ -596,7 +600,7 @@ nonisolated struct RealtimeTalk {
     private mutating func ended(_ real: Bool) -> [Effect] {
         speaking = false
         if let k = kept.last {
-            if !real { kept.removeLast() }
+            if !real { kept.removeLast(); noises += 1 }
             return (real ? [.weigh(of: k.of, calls: sought, k.parts.reduce(Data(), +))] : []) + (ripe ? [tell()] : [])
         }
         if real { owed = false; return [commit()] }

@@ -148,6 +148,8 @@ import Testing
     @Test func whatIsTheAnswerAlreadyIsNotSaidTwice() {
         let step = Step(id: "1", tool: "reminder_add", arguments: "{}", state: .done, result: "Reminder set for Sunday, 10:00: Call the dentist")
         #expect(ChatModel.withDone(step.result, [step]) == step.result && ChatModel.withDone("It is set.", [step]) == "It is set.\n" + step.result, "said once")
+        #expect(ChatModel.aloud(ChatModel.withDone("It is set.", [step]), [step]) == "It is set." && ChatModel.aloud(step.result, [step]) == step.result, "the app says it without the line for the voice model")
+        #expect(ChatModel.aloud("Error: It did not work.", []) == "It did not work.")
     }
 
     private static let judged = models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)

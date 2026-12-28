@@ -66,6 +66,13 @@ extension ChatModel {
         return done.split(separator: "\n").allSatisfy(lines.contains) ? answer : answer + "\n" + done
     }
 
+    /// The answer as the app says it itself, without a session: what the tools did is on the card, and only the voice model needs it in words.
+    static func aloud(_ answer: String, _ steps: [Step]) -> String {
+        let done = Set(DoneCheck.earlier(steps).split(separator: "\n")), said = answer.hasPrefix("Error: ") ? String(answer.dropFirst(7)) : answer
+        let left = said.split(separator: "\n", omittingEmptySubsequences: false).filter { $0.isEmpty || !done.contains($0) }.joined(separator: "\n")
+        return left.isBlank ? said : left
+    }
+
     /// Writes one turn of the session into the chat. The first one makes the chat, with the prompt the session was sent. Returns the
     /// person's words, for words that are written down only after it. One turn at a time, see `RealtimeVoice.save`.
     @discardableResult func realtimeKeep(_ t: RealtimeTalk.Turn, steps: [Step], _ setup: RealtimeSetup) async -> Entry? {

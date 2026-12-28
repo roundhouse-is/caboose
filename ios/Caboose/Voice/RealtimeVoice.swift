@@ -32,6 +32,13 @@ import os
     }
 
     let chat: ChatModel, model: ServerModel, server: ModelServer?
+    weak var live: LiveModel?
+    private var asks: LiveAsk? { live?.cards.asks }
+    /// Resumed once what the app said by itself through the sound of the session is out.
+    private var told: CheckedContinuation<Bool, Never>?
+    private var spoke = false, noises = 0, counted = false
+    /// The calls of a session that is gone, whose card still waits. What comes of them is said and kept.
+    private var last: Task<[(id: String, output: String)], Never>?
     var show = Show()
     /// Nothing is sent while it is true.
     var muted: () -> Bool = { false }
@@ -112,13 +119,18 @@ import os
         setup = first; sees = first.sees
         do { try await audio.open() } catch { return .fallback(Self.didNotStart) }
         let stream = audio.gate.open()
-        audio.drained = { [weak self] in if let self { answered = clock.now }; self?.apply(self?.talk?.take(.playedAll) ?? []) ; self?.tell() }
+        audio.drained = { [weak self] in if let self { answered = clock.now }; self?.out(); self?.apply(self?.talk?.take(.playedAll) ?? []) ; self?.tell() }
         let sending = Task { [weak self] in for await p in stream { self?.heard(p) } }
         defer { sending.cancel(); audio.gate.close(); audio.close() }
         var reopened = false
+        speakHere()
         while true {
             let end = await session()
             await saving?.value
+            if asks?.open == true, !Task.isCancelled { audio.close(); await settle()
+                guard !Task.isCancelled, (try? await audio.open()) != nil else { return Task.isCancelled ? .ended : .fallback(Self.switched) }
+                speakHere()
+            }
             switch end {
             case .ended: return .ended
             case .left(let line): return .fallback(line)
@@ -137,13 +149,52 @@ import os
     }
     private var app: AppModel { chat.app }
 
+    /// The questions of the cards go through the sound of the session, so that the guard knows them.
+    private func speakHere() {
+        guard let live, let asks else { return }
+        asks.plays = { [weak self] in self?.audio.playing == true }
+        asks.say = { [weak self] in await self?.say($0) ?? false }
+        asks.aside = { [weak self, unowned live] in let words = await live.cards.answer($0, live: live); _ = await self?.say(words) }
+    }
+    private func out() { asks?.sounded(); told?.resume(returning: true); told = nil }
+    /// Says `words` with the voice of the iPhone or the server. True when they were heard to their end.
+    private func say(_ words: String) async -> Bool {
+        show.caption(words)
+        let own = app.phone.own, maker = app.voiceMaker({ PhoneVoices.language(of: $0, question: words, own: own) }, steppedIn: {})
+        guard let sounds = try? await maker.make(Speakable.of(words)), maker.whole, !Task.isCancelled else { return false }
+        var pcm = Data()
+        for s in sounds { pcm += Pcm.resample(s.pcm, from: s.rate, to: Double(Realtime.rate)) }
+        guard !pcm.isEmpty else { return false }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { c in told?.resume(returning: false); told = c; audio.play(pcm); tell() }
+        } onCancel: { Task { @MainActor in self.told?.resume(returning: false); self.told = nil; self.audio.stop() } }
+    }
+    /// A card outlives its session: until it is answered the iPhone asks and listens by itself, and what came of it is said and kept.
+    private func settle() async {
+        guard let live, let asks else { return }
+        asks.lost()
+        asks.plays = { false }
+        asks.say = { [unowned live] in await live.say($0) }
+        asks.aside = { [unowned live] in let words = await live.cards.answer($0, live: live); _ = await live.say(words) }
+        let ear = Task { await live.answers() }
+        defer { ear.cancel() }
+        asks.back()
+        if let results = await last?.value, let said = results.last?.output, !Task.isCancelled {
+            let words = ChatModel.aloud(said, steps)
+            chat.kept(asked: nil, said: words, steps: steps); steps = []
+            _ = await live.say(words)
+        }
+        last = nil
+        await asks.wait { !asks.open }
+    }
+
     private func session() async -> Outcome {
         guard let setup else { return .ended }
         guard ServerKey.fits(setup.key) else { return .refused(RealtimeFault(status: 401, code: "bad_key")) }
         let socket = RealtimeSocket(setup.url, key: setup.key)
         var config = setup.config
         config.interrupt = audio.headset
-        self.socket = socket; talk = RealtimeTalk(config); ear = TurnEar(); hold = HoldEar(); steps = []; silent = false
+        self.socket = socket; talk = RealtimeTalk(config); ear = TurnEar(); hold = HoldEar(); steps = []; silent = false; spoke = false; noises = 0; counted = false
         show.phase(.starting)
         let events = socket.open()
         let (out, box) = AsyncStream<JSON>.makeStream()
@@ -212,7 +263,7 @@ import os
                 audio.play(pcm)
             case .stop: audio.stop(); event("stop")
             case .duck(let on): audio.duck(on); event(on ? "duck" : "restore")
-            case .calls(let calls): Task { await run(calls) }
+            case .calls(let calls): last = Task { await run(calls) }
             case .turn(let t):
                 answered = clock.now
                 endLog()
@@ -226,7 +277,7 @@ import os
             case .write(let id, let pcm): write(id, pcm)
             case .judge(let of, let person, let answer): judge(of, person, answer)
             case .weigh(let of, let calls, let pcm): weigh(of, calls, pcm)
-            case .halt: halted += 1; chat.stop()
+            case .halt: halted += 1; last = nil; chat.stop()
             }
         }
     }
@@ -248,8 +299,19 @@ import os
     private func weigh(_ of: Int, _ calls: [RealtimeTalk.Call], _ pcm: Data) {
         guard let socket else { return }
         let wav = wav(pcm), asked = calls.compactMap { Realtime.question($0.arguments) }.joined(separator: " ")
+        // The sound begins a little before the words.
+        let since = clock.now - .milliseconds(pcm.count * 500 / Realtime.rate - TurnEar.leadParts * 40), waits = asks?.open == true
         Task {
-            guard let said = try? await app.hear(wav, steppedIn: {}) else { return }
+            let heard = try? await app.hear(wav, steppedIn: {})
+            // While a card waits its words are for the card, and the voice model never gets them.
+            if waits || asks?.open == true {
+                if let heard, !heard.isBlank { show.heard(heard) }
+                asks?.heard(heard ?? "", since: since)
+                guard self.socket === socket else { return }
+                apply(talk?.take(.weighed(of: of, .nothing)) ?? [])
+                return tell()
+            }
+            guard let said = heard else { return }
             let meant = await RealtimeMeant.ask(asked, said) { await app.decide($0, $1, seconds: $2) } word: { await word($0, $1, $2) }
             guard self.socket === socket else { return }
             _ = talk?.take(.played(ms: audio.playedMs))
@@ -273,18 +335,25 @@ import os
     }
 
     /// One after the other, as a turn of the loop runs them.
-    private func run(_ calls: [RealtimeTalk.Call]) async {
-        guard let setup else { return }
+    @discardableResult private func run(_ calls: [RealtimeTalk.Call]) async -> [(id: String, output: String)] {
+        guard let setup else { return [] }
+        let socket = socket
         await saving?.value
         var results: [(id: String, output: String)] = []
         var done = steps
         let before = halted
-        for c in calls where halted == before { results.append((c.id, await chat.realtimeRun(c, setup, &done, heard: talk?.heard ?? ""))) }
-        guard halted == before else { return }
+        for c in calls where halted == before {
+            let words = talk?.heard ?? "", asked = words.isBlank ? Realtime.question(c.arguments) ?? "" : words
+            if let back = await live?.cards.undoes(asked) { results.append((c.id, back)) } else { results.append((c.id, await chat.realtimeRun(c, setup, &done, heard: words))) }
+        }
+        guard halted == before else { return [] }
         steps = done
-        guard !Task.isCancelled else { return }
+        // Its session is gone: a new one knows nothing of these calls.
+        guard !Task.isCancelled, self.socket === socket else { return results }
+        last = nil
         apply(talk?.take(.results(results)) ?? [])
         tell()
+        return []
     }
 
     /// The microphone's parts go out in order, as `EchoGuard` lets them, and none while muted.
@@ -357,10 +426,15 @@ import os
     private(set) var lost: String?
     private func tell() {
         guard let talk else { return }
+        if talk.speaks != spoke {
+            spoke = talk.speaks
+            if spoke { counted = asks?.open == true; if counted { asks?.began() } } else if counted, talk.noises > noises { asks?.nothing() }
+        }
+        noises = talk.noises
         let line = RealtimeProbeRules.lostLine(talk.lost)
         if line != lost { lost = line; show.lost(line) }
-        show.heard(talk.question)
-        show.caption(spoken(talk.said))
-        show.phase(audio.playing ? .speaking : talk.answering || talk.asking ? .thinking : talk.ready ? .listening : .starting)
+        // The question of a card and the answer to it stay to be read until the card is answered.
+        if asks?.open != true { show.heard(talk.question); show.caption(spoken(talk.said)) }
+        show.phase(audio.playing ? .speaking : asks?.open == true && talk.ready ? .listening : talk.answering || talk.asking ? .thinking : talk.ready ? .listening : .starting)
     }
 }

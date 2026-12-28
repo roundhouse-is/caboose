@@ -115,10 +115,9 @@ import Testing
     }
 
     @Test func liveBackRuleClosesSheetsFirstAndNeverAnswersApproval() async throws {
-        #expect(LiveBack.decide(.init(waySheetOpen: true, voiceSheetOpen: true, lookSheetOpen: true, approvalSheetOpen: true)) == .closeWaySheet)
-        #expect(LiveBack.decide(.init(voiceSheetOpen: true, lookSheetOpen: true, approvalSheetOpen: true)) == .closeVoiceSheet)
-        #expect(LiveBack.decide(.init(lookSheetOpen: true, approvalSheetOpen: true)) == .closeLookSheet)
-        #expect(LiveBack.decide(.init(approvalSheetOpen: true)) == .closeApprovalSheet)
+        #expect(LiveBack.decide(.init(waySheetOpen: true, voiceSheetOpen: true, lookSheetOpen: true)) == .closeWaySheet)
+        #expect(LiveBack.decide(.init(voiceSheetOpen: true, lookSheetOpen: true)) == .closeVoiceSheet)
+        #expect(LiveBack.decide(.init(lookSheetOpen: true)) == .closeLookSheet)
         #expect(LiveBack.decide(.init()) == .endTalk)
 
         #expect(LiveBack.isBackSwipe(startX: 10, dx: 90, dy: 5))

@@ -149,9 +149,9 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     }
 
     /// One thing somebody said, as WAV. Nil when nothing was said for a while.
-    func hear() async throws -> Data? {
+    func hear(began: () -> Void = {}) async throws -> Data? {
         #if DEBUG
-        if Debug.speaksForMicrophone { return try await Debug.hear() }
+        if Debug.speaksForMicrophone { let words = try await Debug.hear(); began(); return words }
         #endif
         let pieces = gate.open()
         defer { gate.close(); level = 0 }
@@ -163,7 +163,9 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
                 let l = Wave.loudness(pcm.subdata(in: read..<(read + step)))
                 read += step
                 level = min(1, l * 14)
+                let before = ear.spoke
                 ear.hear(l)
+                if ear.spoke, !before { began() }
             }
             if ear.spoke, ear.quiet >= 1.1 { break }
             let seconds = Double(pcm.count) / (Wave.rate * 2)
@@ -293,6 +295,8 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     }
 
     private(set) var level = 0.0
+    /// A sound was begun and has not ended, also while it runs dry and waits for its next part.
+    var playing: Bool { active != nil }
     /// Paused from the Lock Screen, a headset or a call.
     private(set) var held = false
     @ObservationIgnored private let makeSink: @MainActor () -> SpeechSink

@@ -66,13 +66,20 @@ nonisolated extension Server {
     }
     /// The same for a few words of the text itself.
     func copyWords(_ model: String, question: String, data: String, seconds: Double) async -> String? { await said(model, Self.copySystem, question, data, seconds) }
+    /// One of the few words that `system` names, for `data`.
+    func sortWords(_ model: String, system: String, data: String, seconds: Double) async -> String? { await send(model, system, data, seconds) }
+    /// An answer as long as `data` needs it, such as the same arguments with one of them changed.
+    func rewrite(_ model: String, system: String, data: String, seconds: Double) async -> String? { await send(model, system, data, seconds, most: 200 + data.count) }
     private func said(_ model: String, _ system: String, _ question: String, _ data: String, _ seconds: Double) async -> String? {
+        await send(model, system, "Question: \(question)\n\nText:\n\(data)", seconds)
+    }
+    private func send(_ model: String, _ system: String, _ text: String, _ seconds: Double, most: Int = 8) async -> String? {
         let req = ChatRequest(
             model: model,
-            messages: [Prompt.message(.system, system), Prompt.message(.user, "Question: \(question)\n\nText:\n\(data)")],
+            messages: [Prompt.message(.system, system), Prompt.message(.user, text)],
             tools: [],
             session: "decide",
-            maxOut: 8,
+            maxOut: most,
             intent: "interactive",
             aside: true
         )

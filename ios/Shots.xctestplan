@@ -55,6 +55,7 @@
         "Health2eShotsUITests",
         "HealthLockShotsUITests",
         "LineLicencesShotsUITests",
+        "LiveCardsShotsUITests",
         "LiveVoicePickShotsUITests",
         "LookupShotsUITests",
         "MailPageShotsUITests",

@@ -54,7 +54,7 @@ import SwiftData
     private(set) var streaming = ""
     /// What was on screen of the answer when its last step came.
     private(set) var atStep: String?
-    var steps: [Step] = []
+    var steps: [Step] = [] { didSet { talking?.cards.stepped(steps) } }
     /// What the app looked up in files before the model began.
     private(set) var looked: [Step] = []
     /// The cards of the answer that is being written, as they are kept.
@@ -1850,9 +1850,10 @@ import SwiftData
     // MARK: Approvals
 
     func ask(_ a: Approval) async -> Approval.Answer {
-        await withTaskCancellationHandler {
+        defer { talking?.cards.answered(a) }
+        return await withTaskCancellationHandler {
             await withCheckedContinuation { c in
-                if Task.isCancelled { c.resume(returning: .stopped) } else { waiting = c; approval = a; approvalAt = Date() }
+                if Task.isCancelled { c.resume(returning: .stopped) } else { waiting = c; approval = a; approvalAt = Date(); talking?.cards.ask(a, in: self) }
             }
         } onCancel: { Task { @MainActor in self.resolve(.stopped) } }
     }
@@ -1860,6 +1861,8 @@ import SwiftData
     func resolve(_ answer: Approval.Answer) {
         guard let waiting, let approval, !((answer == .once || answer == .always) && approval.secret?.ready == false) else { return }
         if answer == .always { for tool in approval.saves.isEmpty ? [approval.step.tool] : approval.saves { app.settings.levels[tool] = .auto } }
+        // From here on nothing changes the call.
+        approval.call?.close()
         self.waiting = nil; self.approval = nil; self.approvalAt = nil
         waiting.resume(returning: answer)
     }
@@ -1912,9 +1915,23 @@ import SwiftData
         remove(e)
     }
 
-    /// A temporary chat is gone with this.
-    func close() {
-        talking?.finish(); resolve(.stopped); stop(); store.discard()
+    /// The last words of another chat, for one question beside it.
+    func follow(_ all: some Sequence<Entry>) {
+        for e in all where (e.role == .user || e.role == .assistant) && e.kind == .text && !e.text.isBlank { begin(e.text); add(Entry(order: 0, role: e.role, text: e.text)) }
+    }
+    /// Words of Live that no turn of this chat made, so that they are in it too.
+    func kept(asked: String?, said: String, steps: [Step]) {
+        if let asked { begin(asked); add(Entry(order: 0, role: .user, text: asked)) }
+        guard chat != nil else { return }
+        let e = Entry(order: 0, role: .assistant, text: said)
+        e.steps = steps
+        add(e)
+    }
+
+    /// A temporary chat is gone with this. `keepsTalk`: Live goes on in another one.
+    func close(keepsTalk: Bool = false) {
+        if keepsTalk { talking = nil } else { talking?.finish() }
+        resolve(.stopped); stop(); store.discard()
         browserTask?.finish()
         if let t = browserTask, Browser.shared.shown !== t { Browser.shared.drop(t) }
     }

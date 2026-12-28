@@ -17,10 +17,17 @@ struct Approval: Identifiable, Equatable {
     var work: ComputerId?
     /// What the person types on the card before this can be allowed.
     var secret: TypedSecret?
+    /// The call as the card shows it, where a spoken change can alter it.
+    var call: GateCall?
+    /// What the card says now.
+    var words: String { call?.now.summary ?? events?.summary ?? summary }
+    var shown: EventPlan? { call?.now.plan ?? plan }
+    /// New events, whose card takes every change itself.
+    var events: EventPlan? { plan.flatMap { $0.steps.isEmpty ? $0 : nil } }
     /// Something on the card is still missing.
-    var open: Bool { plan?.ready == false || secret?.ready == false }
+    var open: Bool { shown?.ready == false || secret?.ready == false }
     /// Only the card itself can say yes.
-    var onCard: Bool { plan?.ready == false || secret != nil }
+    var onCard: Bool { shown?.ready == false || secret != nil }
     /// "Always for this tool" when it saves only its own step's tool, else the plain names of the tools it allows.
     var alwaysLabel: String {
         var saved: [String] = []
@@ -707,6 +714,7 @@ struct Agent {
             if let r = g.refused { end(.failed, r); return "Error: \(r)" }
             selfGate = g
         }
+        let given = args
         var question = tool.ask(args), always = false, plan: EventPlan?, changed = ""
         if let why = await EventPlan.first(tool.name, args, ran, context) { end(.done, why); return why }
         if let settle = tool.settle {
@@ -743,11 +751,25 @@ struct Agent {
                 if level(tool) == .ask { saves.append(tool.name) }
                 if guardAsk, let guardTool = c.guardTool { saves.append(guardTool) }
                 if saves.isEmpty { saves = [tool.name] }
-                switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves, once: careful || doubt != nil)) {
+                // A spoken change is checked like a call of its own, and the card says what comes of it.
+                let setting = context
+                let call = tool.name == SelfHelp.changeName || plan?.steps.isEmpty == true ? nil : GateCall(tool, given: given, now: .init(arguments: args, summary: question, plan: plan)) { a in
+                    try tool.check?(a)
+                    let a = Arguments(json: await LinkFields.plain(tool.name, a.json, known)) ?? a
+                    guard let settle = tool.settle else { return .init(arguments: a, summary: tool.ask(a), plan: nil) }
+                    let s = try await settle(a, setting)
+                    return .init(arguments: s.arguments, summary: s.question, plan: s.plan)
+                }
+                switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves, once: careful || doubt != nil, call: call)) {
                 case .once: step.decision = .once
                 case .always: step.decision = .always
                 case .no: step.decision = .skipped; end(.skipped, DoneCheck.no); return "The user said no. Do not try it again unless they ask."
                 case .stopped: step.decision = .skipped; end(.skipped, "Stopped."); throw CancellationError()
+                }
+                // What runs is what the card showed when the yes came.
+                if let call, call.revision > 0 {
+                    changed = CardChange.told(args.json, call.now.arguments.json)
+                    args = call.now.arguments; plan = call.now.plan; step.arguments = args.json.encoded
                 }
             }
         }
@@ -767,7 +789,7 @@ struct Agent {
         do {
             var result = try await tool.run(args, context)
             if plain, !result.lowercased().hasPrefix("error:") { result += LinkFields.note }
-            if !changed.isEmpty { result += "\n" + changed }
+            if !changed.isEmpty, !result.lowercased().hasPrefix("error:") { result += "\n" + changed }
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.adds = adds; step.undo = undo
             step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather; step.setUp = setUp; step.finds = finds

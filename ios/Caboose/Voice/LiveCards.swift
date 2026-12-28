@@ -1,0 +1,224 @@
+import Foundation
+
+/// A card of a talk: one that asks, or what was done.
+struct LiveCard: Identifiable, Equatable {
+    var step: Step
+    /// Set while it asks.
+    var approval: Approval?
+    var facts = ""
+    var at = Date.now
+    /// What became of an undo.
+    var back = ""
+    var id: String { step.id }
+    var asks: Bool { approval != nil }
+    static let out = "Taken out again"
+
+    /// The line that stands over what was done.
+    var head: String {
+        if !back.isEmpty { return back }
+        switch step.state {
+        case .skipped: return "Not " + (step.tool == EventPlan.name ? "added" : step.tool == "email_send" ? "sent" : "done")
+        case .failed: return "\(step.label): failed"
+        // Nobody can tell, so it is not told as done.
+        case .unsure: return CutStep.line
+        case .running, .waiting: return "One moment"
+        case .done: break
+        }
+        if step.tool == "email_send" { return "Sent, \(at.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()))" }
+        let auto = step.decision == .auto ? ", auto mode" : ""
+        if step.tool == EventPlan.name, step.events?.isEmpty == false || step.adds?.isEmpty == false { return "In your calendar" + auto }
+        return (Tools.named(step.tool)?.receipt).flatMap { $0.isEmpty ? nil : $0 + auto } ?? "\(step.label): done\(auto)"
+    }
+    /// What a talk shows of `s`: what a card asked, and what was changed without one.
+    static func shows(_ s: Step) -> Bool {
+        s.state != .waiting && s.state != .running && (s.decision != nil || s.undo?.isEmpty == false || s.card?.kind == FactCard.reminder || s.events?.isEmpty == false || s.adds?.isEmpty == false)
+    }
+}
+
+/// The cards of one talk, for both ways of Live: what asks is asked aloud and answered by voice or by a tap, and what was done stays with its Undo.
+@MainActor @Observable final class LiveCards {
+    private(set) var list: [LiveCard] = []
+    @ObservationIgnored let asks = LiveAsk()
+    @ObservationIgnored private unowned let chat: ChatModel
+    /// The answer to something else that was said meanwhile, whose cards are here too.
+    @ObservationIgnored private var beside: [ObjectIdentifier: ChatModel] = [:]
+    @ObservationIgnored private var voices: [String: Voice] = [:]
+    static let back = "It is out again.", ended = "Live ended before you answered, so this was not done."
+
+    init(_ chat: ChatModel) {
+        self.chat = chat
+        asks.judge = { [unowned self] in await judge($0, $1, light: $2) }
+    }
+    private var app: AppModel { chat.app }
+    private func put(_ id: String, _ make: (LiveCard?) -> LiveCard?) {
+        let i = list.firstIndex { $0.id == id }
+        guard let now = make(i.map { list[$0] }) else { return }
+        if let i { if list[i] != now { list[i] = now } } else { list.append(now) }
+    }
+
+    private var helper: (server: Server, model: String) {
+        let chats = app.settings.of(.chat)
+        // The model that the person chose, as for every other decision of the chat. The small one for side jobs missed more of the yes answers.
+        return (app.client(chats), app.model(.chat))
+    }
+    private func judge(_ asked: String, _ words: String, light: Bool) async -> SpokenReply {
+        let h = helper, app = app
+        return await SpokenJudge.ask(asked, words, light: light, by: .init(
+            decide: { await app.decide($0, $1, seconds: $2) },
+            word: { await h.server.decideWord(h.model, question: $0, data: $1, seconds: $2) },
+            sort: { await h.server.sortWords(h.model, system: $0, data: $1, seconds: $2) }
+        ))
+    }
+
+    private final class Voice: AskingCard {
+        let a: Approval, id: String
+        unowned let cards: LiveCards
+        weak var chat: ChatModel?
+        /// The card is under the lock now.
+        let locked: () -> Bool
+        /// What the card showed before the last change.
+        private var was: (args: JSON, revision: Int)?
+        /// What the last spoken change did to an event, and the revision that it made.
+        private var moved: (revision: Int, said: String)?
+        /// The revision that a spoken change made, which the voice tells itself.
+        private(set) var told = -1
+        init(_ a: Approval, _ cards: LiveCards, _ chat: ChatModel, locked: @escaping () -> Bool) { self.a = a; id = a.step.id; self.cards = cards; self.chat = chat; self.locked = locked }
+        private var waits: Bool { chat?.approval?.id == a.id }
+        func asked() -> AskedCard? {
+            guard waits else { return nil }
+            let call = a.call, revision = call?.revision ?? 0, label = a.step.label
+            func mute(_ words: String) -> AskedCard { AskedCard(id: id, version: revision, say: words, short: "", name: label, voice: false) }
+            // Under the lock only that a question waits, and what a person types is never spoken.
+            if locked() { return mute(SpokenCard.locked) }
+            if a.secret != nil { return mute(SpokenCard.password) }
+            if let plan = a.events { return SpokenCard.event(id, plan, moved: moved.flatMap { $0.revision == plan.revision ? $0.said : nil } ?? "") }
+            let args = call?.now.arguments.json ?? JSON.parse(a.step.arguments) ?? .obj()
+            let card = SpokenCard.of(id, revision, tool: a.step.tool, label: label, args: args, summary: call?.now.summary ?? a.summary)
+            guard let was, revision > was.revision else { return card }
+            return SpokenCard.changed(card, tool: a.step.tool, was: was.args, now: args)
+        }
+        /// As a change of the card, so a tap and a voice change it in one place.
+        private func change(_ plan: EventPlan, _ words: String) async -> AskedCard? {
+            let h = cards.helper, was = plan.revision
+            let state = CardChange.state(card: plan.summary, question: plan.askedAloud, titles: plan.events.map(\.title), words)
+            let said = await h.server.rewrite(h.model, system: CardChange.event, data: state.encoded, seconds: CardChange.seconds)
+            // It may have been changed or answered by hand meanwhile.
+            guard plan.revision == was, let made = CardChange.parse(said), let change = try? EventChange(made), case .taken(let got) = plan.change(change), !got.isEmpty else { return nil }
+            told = plan.revision; moved = (told, got)
+            return asked()
+        }
+        func change(_ words: String) async -> AskedCard? {
+            if let plan = a.events { return await change(plan, words) }
+            guard let call = a.call else { return nil }
+            let h = cards.helper, was = (call.now.arguments.json, call.revision), given = call.given.json, spec = call.tool.parametersJSON
+            let said = await h.server.rewrite(h.model, system: CardChange.system, data: CardChange.state(call.tool.name, spec, given, words).encoded, seconds: CardChange.seconds)
+            guard let made = CardChange.read(said, names: Set((spec.fields ?? []).map(\.key)), was: given), let args = Arguments(json: made) else { return nil }
+            self.was = was
+            return await call.change(args) == nil ? asked() : nil
+        }
+        func allow(_ version: Int) -> Bool {
+            guard waits, (a.call?.revision ?? 0) == version || a.events != nil else { return false }
+            if let plan = a.events, plan.add(revision: version) == nil { return false }
+            chat?.resolve(.once)
+            return true
+        }
+        func deny() { if waits { a.events?.close(); chat?.resolve(.no) } }
+    }
+
+    /// A tool asks: its card stands in Live, and its question is spoken.
+    func ask(_ a: Approval, in from: ChatModel) {
+        put(a.step.id) { _ in LiveCard(step: a.step, approval: a, facts: a.summary) }
+        let voice = Voice(a, self, from) { [unowned self] in hidden }
+        voices[a.step.id] = voice
+        asks.ask(voice)
+    }
+    /// An event was changed on the card. A change by hand is said too, and one by voice is told by the voice itself.
+    func touched(_ a: Approval) {
+        guard let plan = a.events, !plan.closed, let v = voices[a.step.id], v.told != plan.revision else { return }
+        asks.changed(a.step.id)
+    }
+    /// It was answered, by voice or by hand.
+    func answered(_ a: Approval) {
+        put(a.step.id) { $0.map { var c = $0; c.approval = nil; c.facts = a.words; return c } }
+        voices[a.step.id] = nil
+        asks.done(a.step.id)
+    }
+    func resolve(_ c: LiveCard, _ answer: Approval.Answer) {
+        guard let a = c.approval else { return }
+        ([chat] + Array(beside.values)).first { $0.approval?.id == a.id }?.resolve(answer)
+    }
+    private var hidden: Bool {
+        app.lock.healthFolder(for: chat.chat?.id, about: chat.about, person: chat.secret, store: app.store, links: app.links) != nil && app.lock.isShut
+    }
+    /// The lock opened or shut, so another part of the card may be said.
+    func unlocked() { for c in list where c.asks { asks.changed(c.id) } }
+
+    func stepped(_ steps: [Step]) {
+        for s in steps where LiveCard.shows(s) || list.contains(where: { $0.id == s.id }) {
+            put(s.id) { c in
+                guard var c else { return LiveCard(step: s, facts: Self.facts(s)) }
+                if c.step.state != s.state { c.at = .now }
+                c.step = s
+                return c
+            }
+        }
+    }
+    /// What a step did that no card asked about: the words that its card would have had.
+    private static func facts(_ s: Step) -> String { Tools.named(s.tool).flatMap { t in Arguments(s.arguments).map(t.ask) } ?? "" }
+
+    private func entry(_ c: LiveCard) -> Entry? { chat.entries.last { $0.steps.contains { $0.id == c.id } } }
+    /// Undo needs the answer in the chat, where the next turn reads what became of it.
+    func undoes(_ c: LiveCard) -> Bool {
+        guard !c.asks, c.back.isEmpty, c.step.state == .done else { return false }
+        if let card = c.step.card, card.kind == FactCard.reminder { return FactCards.undoes(card, now: Date.now.ms) }
+        return entry(c) != nil && (c.step.events?.isEmpty == false || c.step.adds?.isEmpty == false || c.step.undo?.isEmpty == false)
+    }
+    /// Takes back what a card did. Returns what is said about it, nil when there was nothing to take back.
+    func undo(_ id: String) async -> String? {
+        guard let c = list.first(where: { $0.id == id }), undoes(c) else { return nil }
+        let e = entry(c), ok: Bool
+        if let card = c.step.card, card.kind == FactCard.reminder {
+            let now = try? await ReminderTaps.undo(app.reminders, card)
+            ok = now != nil
+            if let now, let e, let at = e.steps.firstIndex(where: { $0.id == id }) { chat.change(card: now, at: at, of: e) }
+        } else if SelfHelp.readUndo(c.step.undo ?? "") != nil { ok = await chat.takeBackChange(c.step, e) } else if let e { ok = await chat.takeBack(c.step, e) } else { ok = false }
+        guard ok else { return "That cannot be taken back now." }
+        put(id) { $0.map { var c = $0; c.back = LiveCard.out; return c } }
+        return Self.back
+    }
+    /// When `words` take back the last thing that was done in this talk, it is taken back and the answer is returned.
+    func undoes(_ words: String) async -> String? {
+        guard let c = list.last(where: { !$0.asks && $0.step.state == .done && $0.back.isEmpty }), undoes(c) else { return nil }
+        let h = helper, app = app
+        let asked = await SpokenUndo.ask(c.step.label, words) { await app.decide($0, $1, seconds: $2) } word: { await h.server.decideWord(h.model, question: $0, data: $1, seconds: $2) }
+        return asked ? await undo(c.id) : nil
+    }
+
+    /// Something else that was said while a card waits. The chat is busy with that card, so a model of its own answers, with the last words of
+    /// the talk, and both go into the chat. Returns what to say.
+    func answer(_ words: String, live: LiveModel) async -> String {
+        guard let store = try? Store.temporary() else { return "I could not answer that now." }
+        let side = ChatModel(app, store: store)
+        side.talking = live
+        beside[ObjectIdentifier(side)] = side
+        defer { beside[ObjectIdentifier(side)] = nil; side.close(keepsTalk: true) }
+        side.follow(chat.entries.suffix(8))
+        let got = await side.realtimeAsk(words, title: words, system: "")
+        let said = got.map { $0.words.isBlank ? "I have no answer to that." : $0.words } ?? "I could not answer that now."
+        chat.kept(asked: words, said: said, steps: got?.steps ?? [])
+        return said
+    }
+
+    /// Live ends. What still asks gets a no from the end of the turn, and the chat says that nothing was done.
+    func end() {
+        let open = list.filter(\.asks)
+        asks.stop(); voices = [:]
+        for c in open {
+            var s = c.step
+            s.state = .skipped; s.decision = .skipped; s.result = Self.ended
+            chat.kept(asked: nil, said: Self.ended + "\n" + (c.facts.split(separator: "\n").first ?? ""), steps: [s])
+        }
+        beside.values.forEach { $0.resolve(.stopped); $0.stop() }
+        list = []
+    }
+}

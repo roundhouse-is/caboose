@@ -44,6 +44,7 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     /// It closes right after it said that the session is open, as one that fails then.
     private let leaves: Bool
     private var started = false, turnOpen = false, hasAudio = false, results = false, asked = 0, taken = 0, responding: String?
+    private var line: NWConnection?
     private var no: [String] = [], cancels: [String] = [], parts = 0
 
     init(_ turns: Turn..., refuse: String? = nil, waits: Bool = false, serves: Set<String>? = nil, hearsTurns: Bool = true, commits: Bool = true, crowded: Bool = false, leaves: Bool = false) {
@@ -53,6 +54,9 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     var errors: [String] { lock.withLock { no } }
     var cancelled: [String] { lock.withLock { cancels } }
     var sound: Int { lock.withLock { parts } }
+
+    /// The network goes away in the middle of the talk.
+    func drop() { if let c = lock.withLock({ line }) { c.send(content: Data([0x88, 2, 0x03, 0xf3]), completion: .contentProcessed { _ in }) } }
 
     /// The types of the events the app sent, in order, with each append once in a row.
     var events: [String] { lock.withLock { seen } }
@@ -70,6 +74,7 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
             read(c, Data())
             return
         }
+        lock.withLock { line = c }
         started = false; turnOpen = false; hasAudio = false; results = false; asked = 0; responding = nil
         send(c, #"{"type":"session.created","event_id":"e0","session":{"id":"s1","type":"realtime"}}"#)
         read(c, Data())

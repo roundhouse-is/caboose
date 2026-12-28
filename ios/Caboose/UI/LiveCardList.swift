@@ -1,0 +1,51 @@
+import SwiftUI
+
+/// The cards of a talk, oldest first: the newest is open, and what was done before it is one line that a tap opens.
+struct LiveCardList: View {
+    let cards: LiveCards
+    let answer: (LiveCard, Approval.Answer) -> Void
+    let undo: (LiveCard) -> Void
+    @State private var opened: String?
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(cards.list) { c in
+                // The question is spoken by Live, so VoiceOver does not say it a second time by itself.
+                if let a = c.approval { ApprovalCard(approval: a, focusOnAppear: false, folds: false) { answer(c, $0) }.onChange(of: a.events?.revision) { cards.touched(a) } } else {
+                    LiveDoneCard(card: c, open: opened == c.id || c.id == cards.list.last?.id, undoes: cards.undoes(c), tap: { opened = opened == c.id ? nil : c.id }) { undo(c) }
+                }
+            }
+        }
+        .multilineTextAlignment(.leading)
+    }
+}
+
+private struct LiveDoneCard: View {
+    let card: LiveCard, open: Bool, undoes: Bool
+    let tap: () -> Void, undo: () -> Void
+    private var done: Bool { card.step.state == .done && card.back.isEmpty }
+    private var lines: [String] {
+        card.facts.split(separator: "\n").map { $0.hasSuffix("?") ? String($0.dropLast()) : String($0) }.filter { !$0.isBlank && $0 != card.head }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(action: tap) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Lamp(color: done ? Ink.green : card.step.state == .failed ? Ink.red : Ink.faint)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.head).voice(.strong)
+                        if !open, let first = lines.first { Text(first).voice(.small, Ink.soft).lineLimit(1) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain).disabled(lines.isEmpty).accessibilityHint(lines.isEmpty ? "" : open ? "Shows less" : "Shows the card")
+            if open {
+                ForEach(Array(lines.prefix(6).enumerated()), id: \.offset) { Text($0.element).voice(.small).fixedSize(horizontal: false, vertical: true) }
+                if undoes { Button("Undo", action: undo).buttonStyle(WordButton()).accessibilityLabel("Undo, take back this change") }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 6)
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(done ? Ink.green : Ink.line, lineWidth: 2) }
+    }
+}

@@ -97,6 +97,44 @@ import Testing
         reading.cancel(); speaker.reset(); _ = try? await reading.value
     }
 
+    /// What a spoken yes may count for: never while the app's own sound is not over, also in a gap where nothing comes out of it.
+    @Test func aYesCountsOnlyOnceTheAppsOwnSoundIsOver() async throws {
+        final class Card: AskingCard {
+            let id = "a"
+            var did = 0
+            func asked() -> AskedCard? { AskedCard(id: "a", version: 0, say: "Dentist. Shall I add it?", short: "Shall I add it?", name: "the dentist") }
+            func change(_ words: String) async -> AskedCard? { nil }
+            func allow(_ version: Int) -> Bool { did += 1; return true }
+            func deny() {}
+        }
+        let sink = FakeSink(), speaker = Speaker(makeSink: { sink }), asks = LiveAsk(), card = Card(), begin = ContinuousClock.now
+        var time = begin, judged = 0, spoken = 0
+        asks.clock = { time }; asks.plays = { speaker.playing }
+        asks.say = { _ in spoken += 1; return true }; asks.judge = { _, _, _ in judged += 1; return .yes }
+        asks.ask(card); try #require(await waitFor { spoken == 1 && !asks.sounding })
+        func yes(_ at: Double) async throws {
+            let n = judged
+            time = begin + .seconds(at); asks.began(); asks.heard("Yes.", since: time)
+            try #require(await waitFor { judged == n + 1 && (card.did > 0 || spoken == judged + 1 && !asks.sounding) })
+        }
+        let source = Parts(), stream = SpeechStream(rate: 24_000, next: { await source.next() }, cancel: {})
+        let play = Task { defer { asks.sounded() }; try await speaker.play(stream, speed: 1) }
+        await source.give(pcm(2_400)); try #require(await waitFor { sink.scheduled.count == 1 })
+        try await yes(1); #expect(card.did == 0, "while it sounds")
+        // A silent part, and then nothing more for a while: the sound is not over.
+        await source.give(Data(count: 2_400)); try #require(await waitFor { sink.scheduled.count == 2 })
+        try await yes(2); #expect(card.did == 0, "in a gap of it")
+        time = begin + .seconds(5); await source.give(nil); try await play.value
+        try await yes(4.9); #expect(card.did == 0, "begun before its end")
+        try await yes(5.3); #expect(card.did == 1, "after it")
+    }
+    /// A sound that arrives part by part, as the test gives them, and ends with nil.
+    private actor Parts {
+        private var ready: [Data?] = [], waiting: CheckedContinuation<Data?, Never>?
+        func give(_ d: Data?) { if let w = waiting { waiting = nil; w.resume(returning: d) } else { ready.append(d) } }
+        func next() async -> Data? { ready.isEmpty ? await withCheckedContinuation { waiting = $0 } : ready.removeFirst() }
+    }
+
     private func pcm(_ size: Int, seed: UInt8 = 1) -> Data {
         Data((0..<size).map { seed &+ UInt8($0 & 0xff) })
     }

@@ -168,6 +168,8 @@ struct ChatLinks: View {
 struct ApprovalCard: View {
     let approval: Approval
     var focusOnAppear = true
+    /// Whether long words in large text are cut, with a tap for the rest.
+    var folds = true
     let answer: (Approval.Answer) -> Void
     @AccessibilityFocusState private var focus: Bool
     @Environment(\.dynamicTypeSize) private var type
@@ -177,26 +179,26 @@ struct ApprovalCard: View {
     /// A day has to be picked first.
     private var open: Bool { approval.open }
     var body: some View {
-        let lines = approval.summary.split(separator: "\n", maxSplits: 1).map(String.init)
+        let lines = approval.words.split(separator: "\n", maxSplits: 1).map(String.init)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label); if let plan = approval.plan { Text(plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
+            HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label); if let plan = approval.shown { Text(plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
                 .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 10).background(Ink.amberFill)
-            if let plan = approval.plan {
+            if let plan = approval.shown {
                 EventPlanView(plan: plan, always: open || approval.once ? nil : approval.alwaysLabel) { answer(.always) }.id(ObjectIdentifier(plan))
             } else {
-                let many = MailTools.folded(approval.step.tool, approval.summary)
+                let many = MailTools.folded(approval.step.tool, approval.words)
                 // Text that is large folds as a whole, so one tap shows the addresses too.
                 let to = many.map { "To \($0.to.count) addresses" + (type.isAccessibilitySize && expanded ? ":\n" + $0.to.joined(separator: "\n") : "") } ?? ""
                 let head = many.map { $0.top.split(separator: "\n", maxSplits: 1).map(String.init) } ?? lines
                 let first = head.first ?? approval.step.label, body = (Array(head.dropFirst()) + (to.isEmpty ? [] : [to]) + (many.map { type.isAccessibilitySize ? [$0.rest] : [] } ?? [])).joined(separator: "\n")
                 let full = body.isEmpty ? first : first + "\n" + body
-                // Where a password goes is read whole before it is typed.
-                let fold = type.isAccessibilitySize && full.count > 30 && approval.secret == nil
+                // Where a password goes is read whole before it is typed, and in Live a yes can be spoken without a look at what is folded.
+                let fold = type.isAccessibilitySize && full.count > 30 && approval.secret == nil && folds
                 VStack(alignment: .leading, spacing: type.isAccessibilitySize ? 2 : 6) {
                     (Text(first).font(Face.text(strongSize, 700)) + Text(body.isEmpty ? "" : "\n" + body).font(Face.text(smallSize)).foregroundColor(Ink.soft))
                         .multilineTextAlignment(.leading)
                         .lineLimit(fold && !expanded ? 3 : nil).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityElement(children: .ignore).accessibilityLabel("Permission request. \(many == nil ? approval.summary : full)").accessibilityFocused($focus)
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Permission request. \(many == nil ? approval.words : full)").accessibilityFocused($focus)
                     if fold {
                         Button(expanded ? "Show less" : "Show more") { expanded.toggle() }.buttonStyle(WordButton(color: Ink.text))
                     } else if let many {
@@ -212,9 +214,9 @@ struct ApprovalCard: View {
                 ActionPair {
                     Button("Not now") { answer(.no) }.buttonStyle(OutlineButton())
                 } main: {
-                    Button(approval.plan.flatMap { $0.steps.isEmpty ? $0.yes : nil } ?? approval.yes) { answer(.once) }.buttonStyle(MainButton()).disabled(open)
+                    Button(approval.shown.flatMap { $0.steps.isEmpty ? $0.yes : nil } ?? approval.yes) { answer(.once) }.buttonStyle(MainButton()).disabled(open)
                 }
-                if !open, !approval.once, approval.plan?.steps.isEmpty != true { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
+                if !open, !approval.once, approval.shown?.steps.isEmpty != true { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
             }
             .padding([.horizontal, .bottom], type.isAccessibilitySize ? 10 : 14).padding(.bottom, -8)
         }

@@ -51,7 +51,6 @@ struct LiveView: View {
     @State private var voice: PowerSheet?
     @State private var choosing = false
     @State private var pickingModel = false
-    @State private var hiddenApproval: UUID?
 
     // In several parts with a function for each action, because the compiler of Xcode 26 gives up on one long expression.
     var body: some View {
@@ -70,9 +69,7 @@ struct LiveView: View {
             .onChange(of: filming, smaller)
             .onChange(of: live.look.state.lamp, tellLamp)
             .onChange(of: live.look.line, tellLine)
-            .onChange(of: live.chat.approval?.id) { _, now in
-                if now == nil || now != hiddenApproval { hiddenApproval = nil }
-            }
+            .onChange(of: hidden) { live.cards.unlocked() }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 30)
                     .onEnded { v in
@@ -86,7 +83,6 @@ struct LiveView: View {
     }
     private var asking: some View {
         page
-            .sheetUnderLock(item: approval, covered: { _ in health }, when: .closes, content: card)
             .sheet(isPresented: introduces) { LookSheet(look: live.look) }
             .sheet(item: $voice) { $0 }
             .sheet(isPresented: $choosing) {
@@ -115,27 +111,11 @@ struct LiveView: View {
         _ = live.chat.app.lock.revision
         return live.chat.app.lock.isShut
     }
-    /// Closing the sheet hides the question without answering yes or no; the question still waits. The lock closes it too, and it is there
-    /// again after the unlock.
-    private var approval: Binding<Approval?> {
-        Binding {
-            guard !hidden, let a = live.chat.approval, a.id != hiddenApproval else { return nil }
-            return a
-        } set: {
-            if $0 == nil, !hidden, let a = live.chat.approval {
-                hiddenApproval = a.id
-            }
-        }
-    }
-    private var waitingApprovalHidden: Bool {
-        live.chat.approval != nil && hiddenApproval == live.chat.approval?.id
-    }
     private var backState: LiveBack.State {
         LiveBack.State(
             waySheetOpen: choosing,
             voiceSheetOpen: voice != nil,
-            lookSheetOpen: live.look.asks,
-            approvalSheetOpen: approval.wrappedValue != nil
+            lookSheetOpen: live.look.asks
         )
     }
     private func handleBack() {
@@ -143,15 +123,10 @@ struct LiveView: View {
         case .closeWaySheet: choosing = false
         case .closeVoiceSheet: voice = nil
         case .closeLookSheet: live.look.decline()
-        case .closeApprovalSheet: hiddenApproval = live.chat.approval?.id
         case .endTalk: end()
         }
     }
     private var introduces: Binding<Bool> { Binding { live.look.asks } set: { if !$0, live.look.asks { live.look.decline() } } }
-    private func card(_ a: Approval) -> some View {
-        ScrollView { ApprovalCard(approval: a) { live.chat.resolve($0) }.padding(16) }
-            .scrollBounceBehavior(.basedOnSize).background(Ink.ground).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
-    }
     private func begin() { live.start(); UIApplication.shared.isIdleTimerDisabled = true }
     private func leave() { live.end(); UIApplication.shared.isIdleTimerDisabled = false }
     private func moved(_ was: ScenePhase, _ now: ScenePhase) { if now == .background { live.left() } else if now == .active { live.back() } }
@@ -297,24 +272,18 @@ struct LiveView: View {
     @ViewBuilder private var spokenPart: some View {
         words.multilineTextAlignment(.center)
         // The forecast stands in for the steps once they are done.
-        if let w = weather { WeatherCardView(card: w) } else if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
-        if waitingApprovalHidden {
-            Button { hiddenApproval = nil } label: {
-                HStack(spacing: 8) {
-                    Lamp(color: Ink.amber)
-                    Text("Needs your OK").voice(.strong, Ink.text)
-                }
-            }
-            .buttonStyle(OutlineButton())
-        }
+        if let w = weather { WeatherCardView(card: w) } else if !track.isEmpty { TrackView(steps: Array(track.suffix(3)), live: true) }
+        if !live.cards.list.isEmpty { LiveCardList(cards: live.cards) { live.cards.resolve($0, $1) } undo: { c in Task { if let words = await live.cards.undo(c.id) { AccessibilityNotification.Announcement(words).post() } } } }
         if !live.chat.busy { LiveFolder(chat: live.chat) { id in
             if router.live === live { router.endLive(toFolder: id, openChat: id == nil) }
             else { end(); if let id { router.path.append(.folder(id)) } }
         } }
     }
+    /// What asks or was done has a card of its own.
+    private var track: [Step] { let own = Set(live.cards.list.map(\.id)); return live.chat.steps.filter { !own.contains($0.id) } }
     /// What stands in its place while the lock is shut. Why the microphone stopped is not a word of the talk.
     @ViewBuilder private var lockedWords: some View {
-        Text(live.chat.approval == nil ? HealthWords.liveHidden : HealthWords.liveHiddenAsks).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        Text(!live.cards.list.contains(where: \.asks) ? HealthWords.liveHidden : HealthWords.liveHiddenAsks).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
         Button(HealthWords.unlock) { Task { _ = await live.chat.app.lock.unlock() } }.buttonStyle(OutlineButton())
         if let p = live.problem { Text(p).voice(.body, Ink.redText) }
         if live.phase == .fault { Button("Try again") { live.start() }.buttonStyle(WordButton()) }

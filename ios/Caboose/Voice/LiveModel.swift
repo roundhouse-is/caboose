@@ -23,20 +23,17 @@ nonisolated enum LiveBack {
         case closeWaySheet
         case closeVoiceSheet
         case closeLookSheet
-        case closeApprovalSheet
         case endTalk
     }
     struct State: Equatable {
         var waySheetOpen: Bool = false
         var voiceSheetOpen: Bool = false
         var lookSheetOpen: Bool = false
-        var approvalSheetOpen: Bool = false
     }
     static func decide(_ state: State) -> Action {
         if state.waySheetOpen { return .closeWaySheet }
         if state.voiceSheetOpen { return .closeVoiceSheet }
         if state.lookSheetOpen { return .closeLookSheet }
-        if state.approvalSheetOpen { return .closeApprovalSheet }
         return .endTalk
     }
     /// Leading-edge horizontal swipe right on the full-screen Live cover.
@@ -74,6 +71,8 @@ nonisolated enum LiveBack {
 
     let chat: ChatModel
     let origin: LiveOrigin
+    /// What asks in this talk and what was done.
+    let cards: LiveCards
     let look: LookSession
     /// The first line: which chat the words go to. It stays as it was when Live began.
     let into: String
@@ -83,7 +82,7 @@ nonisolated enum LiveBack {
     /// What Live waits for, until the answer begins. Nil when that is nothing worth telling.
     var waits: String? {
         if loads { return LiveText.loadsVoice }
-        guard phase == .thinking, chat.busy, chat.streaming.isEmpty, chat.approval == nil else { return nil }
+        guard phase == .thinking, chat.busy, chat.streaming.isEmpty, chat.approval == nil, !cards.asks.open else { return nil }
         return chat.waitsFor ?? (chat.quiet ? Silence.line : nil)
     }
     @ObservationIgnored private let now: () -> Date
@@ -112,7 +111,7 @@ nonisolated enum LiveBack {
     var level: Double { max(microphone.level, speaker.level, realtime?.level ?? 0) }
 
     init(_ chat: ChatModel, origin: LiveOrigin = .chat, look: LookSession = LookSession(), speaker: Speaker = Speaker(), now: @escaping () -> Date = { .now }) {
-        self.speaker = speaker; self.chat = chat; self.origin = origin; self.look = look; self.now = now
+        self.speaker = speaker; self.chat = chat; cards = LiveCards(chat); self.origin = origin; self.look = look; self.now = now
         drive = LiveDrive(chosen: { [unowned chat] in chat.app.settings.liveWay }, keep: { [unowned chat] in chat.app.settings.choose($0) })
         quiet = Quiet(word: now()); into = Self.into(chat)
     }
@@ -155,7 +154,8 @@ nonisolated enum LiveBack {
     func mute(_ on: Bool) {
         guard on != muted else { return }
         muted = on
-        if on { ear?.cancel() } else { if note == Self.called { note = nil }; wake() }
+        if on { ear?.cancel() } else { if note == Self.called { note = nil; cards.asks.back() }; wake() }
+        cards.asks.wake()
         show()
     }
     private func turnedOn() async {
@@ -174,6 +174,8 @@ nonisolated enum LiveBack {
     /// A call took the microphone. iOS gives no word about its end that can be relied on, so a person goes on.
     func interrupted() {
         guard !over, phase != .fault else { return }
+        // What is said now is for somebody else. A card that waits stays, and is asked again.
+        cards.asks.lost()
         hush?(); realtime?.interrupt(); microphone.close(); mute(true)
         note = Self.called
     }
@@ -206,7 +208,7 @@ nonisolated enum LiveBack {
     func end() {
         beside.forEach { $0.cancel() }; beside = []
         opened = false; look.off(); sign.end(); chat.reached = nil; chat.talking = nil
-        realtime?.keepNow()
+        realtime?.keepNow(); cards.end()
         loop?.cancel(); ear?.cancel(); microphone.close()
         chat.heard = nil; chat.unheard = nil; chat.waits = nil
         chat.resolve(.stopped); chat.stop()
@@ -269,6 +271,7 @@ nonisolated enum LiveBack {
                 }
                 said = text; caption = ""; problem = nil; tell(nil)
                 if instead, !heardInstead { heardInstead = true; tell(Who.heardInstead) }
+                if let back = await cards.undoes(text) { look.sent(false); chat.kept(asked: text, said: back, steps: []); turns += 1; _ = await say(back); continue }
                 await turn(text, look: look.state.camera ? seen : nil)
             } catch {
                 look.sent(false)
@@ -279,9 +282,69 @@ nonisolated enum LiveBack {
         }
     }
 
+    /// Says `words` of the app itself, and returns true when they were heard to their end.
+    func say(_ words: String) async -> Bool {
+        let name = chat.app.voice, own = chat.app.phone.own
+        var fault = false
+        let maker = chat.app.voiceStreamMaker({ PhoneVoices.language(of: $0, question: words, own: own) }) { [unowned self] in if !stepped { stepped = true; tell(Who.steppedIn) } }
+        let voice = LiveVoice(maker, words: { Speakable.Stream(before: words) { LocalNumbers.of(PhoneVoices.tell($0, own: own), own: own) } }, play: { [unowned self] shown, sound in
+            try await alone { try await self.speaker.play(sound, speed: self.chat.app.settings.speed) { self.phase = .speaking; self.caption = shown } }
+        }, failed: { [unowned self] in fault = true; problem = Speech.why($0, voice: name) }, close: { $0.cancel() })
+        caption = words
+        voice.add(words)
+        await withTaskCancellationHandler { await voice.end() } onCancel: { Task { @MainActor in voice.stop() } }
+        if phase == .speaking { phase = cards.asks.open ? .listening : .thinking }
+        return !fault && maker.whole && !Task.isCancelled
+    }
+    /// One voice at a time: an answer to something else can still be spoken when a tap lets the first one go on.
+    @ObservationIgnored private var speaking: Task<Void, Error>?
+    private func alone(_ play: @escaping @MainActor () async throws -> Void) async throws {
+        let before = speaking, mine = Task {
+            _ = await before?.result
+            try Task.checkCancellation()
+            // The cards hear when it ended, whoever spoke: words that began before that may be the app's own.
+            defer { cards.asks.sounded() }
+            try await play()
+        }
+        speaking = mine
+        try await withTaskCancellationHandler { try await mine.value } onCancel: { mine.cancel() }
+    }
+
+    /// Listens while a card waits, and gives what it hears to the card first. There is no echo cancelling here, so it never listens while the
+    /// app itself speaks. Runs until it is cancelled.
+    func answers() async {
+        let asks = cards.asks
+        // In the order in which they were said, while the next words are already recorded.
+        var order: Task<Void, Never>?
+        while !Task.isCancelled {
+            await asks.wait { asks.open && !asks.sounding && !muted }
+            guard !Task.isCancelled else { return }
+            do { try await microphone.open() } catch { problem = error.told("The microphone is not available."); return }
+            phase = .listening
+            var since: ContinuousClock.Instant?
+            let hearing = Task { try await microphone.hear { since = .now; asks.began() } }
+            ear = hearing
+            // The microphone shuts as soon as the app speaks, the card is answered or somebody mutes it.
+            let shut = Task { await asks.wait { !asks.open || asks.sounding || self.muted }; if !Task.isCancelled { hearing.cancel() } }
+            let wav = try? await withTaskCancellationHandler { try await hearing.value } onCancel: { hearing.cancel() }
+            shut.cancel()
+            guard let wav, let start = since, !muted else { if let since { asks.heard("", since: since) }; continue }
+            quiet.word = now()
+            let before = order
+            order = Task {
+                await before?.value
+                var words = ""
+                do { words = try await chat.app.hear(wav) {} } catch { problem = error.told("Something went wrong. Try again.") }
+                if !words.isBlank { problem = nil; said = words }
+                asks.heard(words, since: start)
+            }
+        }
+    }
+
     /// One realtime session, until it ends or hands Live over to the loop.
     private func talk(_ m: ServerModel, on server: ModelServer?) async -> RealtimeVoice.End {
         let v = RealtimeVoice(chat: chat, model: m, server: server)
+        v.live = self
         v.muted = { [unowned self] in muted }
         v.show = .init(phase: { [unowned self] p in phase = p; if p == .speaking { quiet.word = now() } },
                        caption: { [unowned self] in caption = $0 },
@@ -308,9 +371,7 @@ nonisolated enum LiveBack {
         let voice = LiveVoice(chat.app.voiceStreamMaker(language.of) { [unowned self] in if !stepped { stepped = true; tell(Who.steppedIn) } }, words: {
             Speakable.Stream(before: text) { LocalNumbers.of(PhoneVoices.tell($0, own: own), own: own) }
         }, play: { [unowned self] words, sound in
-            try await speaker.play(sound, speed: chat.app.settings.speed) {
-                self.phase = .speaking; self.caption = words
-            }
+            try await alone { try await self.speaker.play(sound, speed: self.chat.app.settings.speed) { self.phase = .speaking; self.caption = words } }
         }, failed: { [unowned self] in caption = ""; problem = Speech.why($0, voice: name) }, close: { $0.cancel() })
         voice.patient = thinksAloud
         chat.heard = { voice.add($0) }
@@ -323,6 +384,13 @@ nonisolated enum LiveBack {
         chat.waits = { [unowned self] in held = $0; voice.patient = $0 || thinksAloud; voice.add("") }
         chat.reached = { [look] in look.sent(seen != nil) }
         hush = { voice.stop() }
+        let asks = cards.asks
+        asks.plays = { [unowned self] in speaker.playing }
+        // The question comes after what is said already, not in the middle of it.
+        asks.say = { [unowned self] in await voice.drain(); return await say($0) }
+        asks.aside = { [unowned self] in let words = await cards.answer($0, live: self); _ = await say(words) }
+        let listening = Task { await answers() }
+        defer { listening.cancel() }
         chat.submit(text, waits: false, look: seen, spoken: true)
         turns += 1
         await withTaskCancellationHandler {
