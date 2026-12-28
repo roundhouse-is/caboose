@@ -95,6 +95,33 @@ private nonisolated final class Tally: @unchecked Sendable {
         #expect(result.main && result.n == 9)
     }
 
+    /// The player's clock runs on while nothing plays. An answer that came after some seconds of listening was silence for the wave of Live
+    /// and for the guard against its echo, and was heard to its end at once.
+    @Test func anAnswerAfterAPauseIsHeardAsItIs() throws {
+        let (engine, audio) = try manualAudio()
+        try engine.start()
+        audio.stop()
+        let out = try #require(AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 512))
+        func hear(ms: Int) throws { for _ in 0..<(ms * Realtime.rate / 1000 / 512) { _ = try engine.renderOffline(512, to: out) } }
+        let second = Data((0..<Realtime.rate).flatMap { [UInt8(0), $0.isMultiple(of: 2) ? 0x40 : 0xC0] })
+        for pause in [0, 3000] {
+            try hear(ms: pause)
+            audio.begin()
+            audio.play(second)
+            try hear(ms: 300)
+            #expect(abs(audio.loud - 0.5) < 0.01, "after \(pause) ms: \(audio.loud)")
+            #expect(abs(audio.outDb + 6) < 0.1, "after \(pause) ms: \(audio.outDb)")
+            #expect(abs(audio.playedMs - 300) < 50, "after \(pause) ms: \(audio.playedMs)")
+            try hear(ms: 1000)
+            #expect(audio.outDb == -100 && audio.playedMs == 1000, "after \(pause) ms: \(audio.outDb), \(audio.playedMs)")
+        }
+        // The rest of an answer that comes late is counted without the wait.
+        audio.play(second)
+        try hear(ms: 300)
+        #expect(abs(audio.playedMs - 1300) < 50, "\(audio.playedMs)")
+        audio.close()
+    }
+
     @Test func audioOperationsOnAnEngineThatDoesNotRunDoNotRaise() async throws {
         let pcm = Data([0, 0, 0, 1])
         for order in permutations([0, 1, 2, 3]) {

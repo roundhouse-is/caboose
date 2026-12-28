@@ -178,14 +178,32 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     }
 }
 
+extension AVAudioPlayerNode {
+    /// The frame that plays now. Before the first sound went out there is no valid time, and the player would raise an exception for it.
+    var head: Int64? {
+        guard let t = lastRenderTime, t.isSampleTimeValid || t.isHostTimeValid else { return nil }
+        return playerTime(forNodeTime: t)?.sampleTime
+    }
+}
+
 /// The loudness of the sound given to a player, by the frame each part of 40 ms starts at: sound may be given long before it is heard.
 nonisolated struct Played {
-    private var parts: [(at: Int64, loud: Double)] = []
+    /// `from` counts only sound, `at` also the pauses between.
+    private var parts: [(at: Int64, from: Int64, loud: Double)] = []
     private var end: Int64 = 0
-    mutating func give(_ pcm: Data, rate: Double) {
+    /// The frames given so far.
+    private(set) var given: Int64 = 0
+    /// The player is at the frame `head`. Its clock runs on while nothing plays, so what comes after a pause starts there.
+    mutating func give(_ pcm: Data, rate: Double, at head: Int64?) {
         let part = max(2, Int(rate / 25) * 2)
-        for at in stride(from: 0, to: pcm.count, by: part) { parts.append((end + Int64(at / 2), Wave.loudness(pcm.subdata(in: at..<min(pcm.count, at + part))))) }
-        end += Int64(pcm.count / 2)
+        end = max(end, head ?? 0)
+        for at in stride(from: 0, to: pcm.count, by: part) { parts.append((end + Int64(at / 2), given + Int64(at / 2), Wave.loudness(pcm.subdata(in: at..<min(pcm.count, at + part))))) }
+        end += Int64(pcm.count / 2); given += Int64(pcm.count / 2)
+    }
+    /// The frames that were heard when the player is at `head`, without the pauses.
+    func heard(at head: Int64) -> Int64 {
+        guard let i = parts.lastIndex(where: { $0.at <= head }) else { return parts.first?.from ?? given }
+        return min(parts[i].from + head - parts[i].at, i + 1 < parts.count ? parts[i + 1].from : given)
     }
     /// What sounds at the frame `head`, nil when nothing does. What is before it is forgotten.
     mutating func loud(at head: Int64) -> Double? {
@@ -221,8 +239,7 @@ nonisolated struct Played {
     }
 
     var head: Int64? {
-        guard running, let t = player.lastRenderTime, let p = player.playerTime(forNodeTime: t) else { return nil }
-        return p.sampleTime
+        running ? player.head : nil
     }
 
     func start(rate: Double, speed: Double) throws {
@@ -439,7 +456,7 @@ nonisolated struct Played {
                 }
                 if playback.stopped { return }
                 try Task.checkCancellation()
-                playback.played.give(chunk, rate: stream.rate)
+                playback.played.give(chunk, rate: stream.rate, at: playback.sink.head)
                 let size = chunk.count
                 playback.inFlightBytes += size
                 playback.inFlightCount += 1

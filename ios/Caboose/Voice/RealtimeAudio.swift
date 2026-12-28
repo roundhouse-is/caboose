@@ -72,7 +72,8 @@ protocol RealtimeSound: AnyObject {
     /// The loudness of the microphone.
     @ObservationIgnored private var level = 0.0
     /// By what plays now, not by what was given to the player: sound may be given long before it is heard.
-    var loud: Double { playing ? pow(10, outDb / 20) : level }
+    var loud: Double { playing ? (player.head.flatMap { played.loud(at: $0) } ?? 0) * Double(player.volume) : level }
+    @ObservationIgnored private var played = Played()
     /// The iPhone's voice processing is on. Where it is not, `EchoGuard` still keeps the answer's sound from the server.
     private(set) var processed = false
     @ObservationIgnored let engine: AVAudioEngine
@@ -82,8 +83,7 @@ protocol RealtimeSound: AnyObject {
     @ObservationIgnored let gate = Gate()
     /// Told on the main actor each time all that was given has been played.
     @ObservationIgnored var drained: () -> Void = {}
-    /// Samples given to the player since it last started, and those of the answer that plays now began there.
-    @ObservationIgnored private var scheduled: Int64 = 0
+    /// The answer that plays now began after so many samples given to the player since it last started.
     @ObservationIgnored private var itemStart: Int64 = 0
     @ObservationIgnored private var pending = 0
     @ObservationIgnored private var generation = 0
@@ -91,8 +91,6 @@ protocol RealtimeSound: AnyObject {
     @ObservationIgnored private var feeding: Task<Void, Never>?
 
     var playing: Bool { pending > 0 }
-    /// The level of each part of 40 ms given to the player, by the sample it starts at.
-    @ObservationIgnored private var levels: [(at: Int64, db: Double)] = []
 
     init(engine: AVAudioEngine = AVAudioEngine(), player: AVAudioPlayerNode = AVAudioPlayerNode(), format: AVAudioFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Realtime.rate), channels: 1, interleaved: false)!) {
         self.engine = engine; self.player = player; self.format = format
@@ -114,11 +112,8 @@ protocol RealtimeSound: AnyObject {
 
     /// dBFS of what leaves the loudspeaker now, with the volume of `duck`, -100 when nothing does. What `EchoGuard` compares the microphone with.
     var outDb: Double {
-        guard pending > 0, let t = player.lastRenderTime, let p = player.playerTime(forNodeTime: t) else { return -100 }
-        let now = p.sampleTime
-        while levels.count > 1, levels[1].at <= now { levels.removeFirst() }
-        guard let first = levels.first, first.at <= now, now < scheduled else { return -100 }
-        return first.db + gainDb
+        guard pending > 0, let loud = player.head.flatMap({ played.loud(at: $0) }) else { return -100 }
+        return max(-100, 20 * log10(loud)) + gainDb
     }
 
     func open() async throws {
@@ -183,7 +178,7 @@ protocol RealtimeSound: AnyObject {
     }
 
     /// A new answer begins after all that was given before it.
-    func begin() { itemStart = scheduled }
+    func begin() { itemStart = played.given }
 
     /// Plays a part of 16-bit PCM at the session's rate after what was given before.
     func play(_ pcm: Data) {
@@ -196,9 +191,8 @@ protocol RealtimeSound: AnyObject {
             Task { [weak self] in self?.drained() }
             return
         }
-        let part = Realtime.part
-        for at in stride(from: 0, to: pcm.count, by: part) { levels.append((scheduled + Int64(at / 2), EchoGuard.db(pcm.subdata(in: at..<min(pcm.count, at + part))))) }
-        scheduled += Int64(n); pending += 1
+        played.give(pcm, rate: Double(Realtime.rate), at: player.head)
+        pending += 1
         let g = generation
         let completion = afterBufferPlayed { [weak self] in
             guard let self, self.generation == g else { return }
@@ -211,14 +205,13 @@ protocol RealtimeSound: AnyObject {
 
     /// How much of the answer that plays now has been heard, in ms.
     var playedMs: Int {
-        guard let t = player.lastRenderTime, let p = player.playerTime(forNodeTime: t) else { return 0 }
-        let heard = min(max(0, p.sampleTime - itemStart), max(0, scheduled - itemStart))
-        return Int(heard * 1000 / Int64(Realtime.rate))
+        guard let head = player.head else { return 0 }
+        return Int(max(0, played.heard(at: head) - itemStart) * 1000 / Int64(Realtime.rate))
     }
 
     /// Drops what waits to be played, at once.
     func stop() {
-        generation += 1; pending = 0; scheduled = 0; itemStart = 0; levels = []
+        generation += 1; pending = 0; itemStart = 0; played = Played()
         player.stop()
         duck(false)
         if engine.isRunning { player.play() }
