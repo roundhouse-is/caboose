@@ -32,11 +32,12 @@ nonisolated enum JobWords {
         return x == y || x.hasSuffix(".\(y)") || y.hasSuffix(".\(x)")
     }
 
-    /// The card that takes a password or a code: the website, the field, the computer.
-    static func secret(code: Bool, website: String, field: String, at: String) -> String {
+    /// The card that takes a password or a code: the website, the field, the computer. `since`: the day when the person signed in there before, or at the website `above` it.
+    static func secret(code: Bool, website: String, field: String, at: String, since: String? = nil, above: String? = nil) -> String {
         ["Type the \(code ? "code" : "password") for \(website)",
+         code ? nil : since.map { "You signed in \(above.map { "to \($0)" } ?? "there") \($0). Now the page asks for a password." },
          "It goes into \(field.isBlank ? "one field" : "the field \(label(field))") of that page at \(at), and nowhere else.",
-         "Caboose does not keep it, and the AI does not see it."].joined(separator: "\n")
+         "Caboose does not keep it, and the AI does not see it."].compactMap(\.self).joined(separator: "\n")
     }
 
     /// What it is about, the same from the start to the end.

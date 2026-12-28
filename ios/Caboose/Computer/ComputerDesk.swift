@@ -130,6 +130,8 @@ nonisolated protocol ComputerChanges: Sendable {
         var allFiles: Bool? { if can.contains(.fetch), case .ownThings(let mine)? = computer?.state?.you.may { mine.fetch } else { nil } }
         /// The services that this phone said no to.
         var refused: [ComputerService] { WhoAnswers.refused(computer?.state) }
+        /// Where the person signed in there, nil when this computer cannot say it or has not yet.
+        var sites: [ComputerSignIn]? { can.contains(.signIns) ? computer?.sites : nil }
         var reached: Bool { reach != .notHere && reach != .notChecked && reach != .later }
         /// Nothing new begins during it.
         func pause(_ now: Int) -> ComputerDesk.Said? { if case .paused(let until)? = standing(network: true, now: now) { .paused(until: until) } else { nil } }
@@ -235,14 +237,14 @@ nonisolated protocol ComputerChanges: Sendable {
                 guard let state = try await self.bounded({ try await line.state(contract) }) else { return Greeting(reach: .failed) }
                 try self.write(known.pairing) { _ = $0.hears(self.id, .state(state), now: self.now()) }
                 early = []
-                use = contract
+                use = contract; sitesOld = true
                 return hello
             }
             guard let heard else { return }
             reach = heard.reach
         }
         show(reach, known.pairing, byHand: byHand)
-        if let line, let use { introduces(line, known.pairing, use); settles(line, known.pairing, use) }
+        if let line, let use { introduces(line, known.pairing, use); settles(line, known.pairing, use); lists(line, known.pairing, use) }
     }
 
     /// Somebody is on the live line. One line is enough for all who watch.
@@ -290,7 +292,7 @@ nonisolated protocol ComputerChanges: Sendable {
             return hello
         }
         guard let contract = hello?.contract else { return }
-        greeted += 1
+        greeted += 1; sitesOld = true
         introduces(line, known.pairing, contract)
         let after = (try? store.book[id])??.seen ?? 0, once = Once()
         let end = await hear(known.pairing) {
@@ -298,7 +300,7 @@ nonisolated protocol ComputerChanges: Sendable {
                 try await news.live(contract, after: after) { message in
                     once.came = true
                     try await self.inRow { self.took(message, known.pairing) }.get()
-                    if case .turn = message {} else { self.settles(line, known.pairing, contract) }
+                    if case .turn = message {} else { self.settles(line, known.pairing, contract); self.lists(line, known.pairing, contract) }
                 }
             }
             let late = Task { try await Task.sleep(for: self.bound); if !once.came { work.cancel() } }
@@ -317,6 +319,7 @@ nonisolated protocol ComputerChanges: Sendable {
         case .news(let n):
             newest = max(newest, Int(n.n))
             if case .workEnded(let end) = n.news { early.remove(end.work) }
+            if case .websitesChanged = n.news { sitesOld = true }
         default: break
         }
         show(.here, pairing)
@@ -365,6 +368,32 @@ nonisolated protocol ComputerChanges: Sendable {
         let at = now()
         _ = try await ComputerCatchUp.settle(store, id, pairing, contract, line, { at })
         await changes(pairing) { _ in }
+    }
+
+    /// The websites there may be others than the ones that are kept.
+    @ObservationIgnored private var sitesOld = true
+    @ObservationIgnored private var listing: Task<Void, Never>?
+    /// The list of the websites comes by asking alone. The news of a change names none of them.
+    private func lists(_ line: any ComputerLine, _ pairing: String, _ contract: Int) {
+        let before = listing
+        listing = Task {
+            await before?.value
+            guard sitesOld, let c = try? store.book[id], c.pairing == pairing, c.state?.can.contains(ComputerCan.signIns.rawValue) == true else { return }
+            sitesOld = false
+            do { _ = await has(try await bounded { try await line.call(contract, .showWebsites) }, pairing) } catch { sitesOld = true }
+        }
+    }
+    private func has(_ result: ComputerCallResult?, _ pairing: String) async -> Bool {
+        guard case .websites(let list)? = result else { return false }
+        await changes(pairing) { $0.signedIn(self.id, list.sites) }
+        return true
+    }
+
+    /// The websites as they are there now. Anything but `.done` says why the ones of before are still there.
+    func askSites() async -> Said {
+        guard let pairing = try? store.book[id]?.pairing else { return .removed }
+        let heard = await hear(.showWebsites)
+        return await has(heard.result, pairing) ? .done : heard.said
     }
 
     /// What the computer has kept of a work, also when it has let go of it.

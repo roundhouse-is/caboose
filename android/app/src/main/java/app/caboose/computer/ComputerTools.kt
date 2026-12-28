@@ -278,7 +278,7 @@ object ComputerTools {
     // Websites
 
     /** The page that is open, for each chat and computer: a number means something only on the page that the model has read. */
-    private class Open(val stamp: String, val things: List<ComputerWebThing>, val website: String, val address: String)
+    private class Open(val stamp: String, val things: List<ComputerWebThing>, val website: String, val address: String, /** The person typed its password on the phone, and it was not sent since. */ val typed: Boolean = false)
     private val pages = ConcurrentHashMap<String, Open>()
     private fun at(env: ToolEnv, desk: ComputerDesk) = "${env.chat} ${desk.id}"
 
@@ -290,7 +290,7 @@ object ComputerTools {
                 val (site, address) = JobArgs.website(a.text("address")).also { if (it.first.isEmpty()) throw Not(UNCLEAR, "\"open\" needs \"address\".") }
                 page(desk.hear(ComputerCall.OpenWebsite(ComputerCallOpenWebsiteInner(site, address)), PAGE), desk, env, site)
             }
-            "look" -> page(desk.hear(ComputerCall.LookAtPage, PAGE), desk, env, here?.website.orEmpty())
+            "look" -> page(desk.hear(ComputerCall.LookAtPage, PAGE), desk, env, here?.website.orEmpty(), here?.typed == true)
             "follow" -> {
                 here ?: throw Not(JobWords.why(ComputerWhy.NothingOpen, name(desk)))
                 page(desk.hear(ComputerCall.FollowLink(ComputerCallFollowLinkInner(here.stamp, a.number("number") ?: throw Not(UNCLEAR, "\"follow\" needs \"number\"."))), PAGE), desk, env, here.website)
@@ -315,7 +315,7 @@ object ComputerTools {
         val heard = desk.hear(ComputerCall.ActOnPage(ComputerCallActOnPageInner(here.stamp, step.number, step.step)), PAGE)
         if (step.step is ComputerStep.Type && (heard.result as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.Secret)
             throw Not("Caboose types nothing into this field by itself.", "For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at ${name(desk)}.")
-        val work = (heard.result as? ComputerCallResult.Work)?.content ?: return@told page(heard, desk, env, here.website)
+        val work = (heard.result as? ComputerCallResult.Work)?.content ?: return@told page(heard, desk, env, here.website, here.typed)
         val end = run(desk, env, ACT).press(work, press)
         val told = tell(end, env)
         if (!done(end)) return@told told
@@ -328,29 +328,49 @@ object ComputerTools {
         val thing = here.things.firstOrNull { it.number == number } ?: throw Not("There is no $number on the page.")
         // In any other field the page would show it afterwards, and the model reads the page.
         val code = when (thing.kind) { ComputerThingKind.Password -> false; ComputerThingKind.Code -> true; else -> throw Not("This is no field for a password or a code.") }
+        val site = ComputerWebsites.at(here.address, desk.view.value.sites)
+        if (site?.onlyLooking == true) throw Not("Caboose only looks there, so nothing was filled in.", "Do not ask for the ${if (code) "code" else "password"}. The user signs in again at ${name(desk)}.")
         val typed = TypedSecret(code)
         val website = JobWords.website(here.address).ifEmpty { here.website }
         val step = ToolStep(env.call, all.first { it.name == ACT }.label, "", "waiting", risk = "remote")
-        val gate = AgentEvent.Gate(step, JobWords.secret(code, website, ComputerText.clean(thing.label, ComputerText.NAME), name(desk)), CompletableDeferred(), "", JobWords.FILL, own = ACT, secret = typed)
+        val gate = AgentEvent.Gate(step, JobWords.secret(code, website, ComputerText.clean(thing.label, ComputerText.NAME), name(desk), site?.let { ComputerWebsites.day(it.signedIn, now()) }, site?.host?.takeUnless { ComputerWebsites.isAt("https://$it/", website) }), CompletableDeferred(), "", JobWords.FILL, own = ACT, secret = typed)
         val title = AppDb.get(env.ctx).dao().conversation(env.chat)?.title.orEmpty()
         try {
             if (!Gates.ask(gate, chatId = env.chat, chatTitle = title, isRun = env.alone, temporary = env.temporary) { env.show(gate) } || !typed.ready)
-                return JobTold.both("The ${if (code) "code" else "password"} was not typed${if (gate.answer == Answer.CannotAsk) ", because nobody was there" else ""}, so nothing was filled in.", "Do not ask for it in the chat.")
+                return JobTold.both("The ${if (code) "code" else "password"} was not typed${if (gate.answer == Answer.CannotAsk) ", because nobody was there" else ""}, so nothing was filled in.",
+                    "Do not ask for it in the chat." + if (site != null && gate.answer != Answer.CannotAsk) " Say in one short sentence that the user can also sign in at ${name(desk)}." else "")
             val heard = desk.hear(ComputerCall.ActOnPage(ComputerCallActOnPageInner(here.stamp, number, ComputerStep.Secret(ComputerStepSecretInner(typed.take())), ComputerSaidYes.Person)), PAGE)
             if ((heard.result as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.CallNotKnown)
                 throw Not("Caboose on ${name(desk)} is too old to take a password from the phone. The user can sign in there, under Websites, or update it.")
-            return page(heard, desk, env, here.website)
+            return page(heard, desk, env, here.website, typed = !code || here.typed)
         } finally { typed.take() }
     }
 
-    private fun page(heard: ComputerDesk.Heard, desk: ComputerDesk, env: ToolEnv, site: String): String {
+    private suspend fun page(heard: ComputerDesk.Heard, desk: ComputerDesk, env: ToolEnv, site: String, typed: Boolean = false): String {
         val p = when (val r = heard.result) {
             is ComputerCallResult.WebPage -> r.content
             is ComputerCallResult.Fault -> throw Not(JobWords.why(r.content.why, name(desk), website = true))
             else -> throw Not(why(heard.said, desk))
         }
-        pages[at(env, desk)] = Open(p.stamp, p.things, site, p.address)
-        return outside(ComputerPageText.of(p))
+        pages[at(env, desk)] = Open(p.stamp, p.things, site, p.address, typed)
+        return outside(ComputerPageText.of(p)) + if (typed) "\n${ComputerWebsites.FILLED}" else again(p, desk, env)
+    }
+
+    /** What the model hears when the page asks for a password on a website where the person signed in before. Where the phone types nothing, the chat gets a card for it. */
+    private suspend fun again(p: ComputerWebPage, desk: ComputerDesk, env: ToolEnv): String {
+        val can = desk.view.value.can
+        if (ComputerCan.SignIns !in can) return ""
+        if (p.things.none { it.kind == ComputerThingKind.Password }) { env.show(AgentEvent.SignIn(p.address)); return "" }
+        // The news of a sign-in may still be on its way, and what is kept will do when no answer comes.
+        desk.askSites()
+        val site = ComputerWebsites.at(p.address, desk.view.value.sites) ?: return ""
+        val may = when {
+            site.onlyLooking != true && ComputerCan.ActOnWebsites in can && !env.alone -> ComputerWebsites.May.Type
+            env.alone || env.part || env.voice -> ComputerWebsites.May.Words
+            else -> ComputerWebsites.May.Card
+        }
+        if (may == ComputerWebsites.May.Card) env.show(AgentEvent.SignIn(p.address, SignInNote(desk.id, name(desk), site.host, site.signedIn)))
+        return StepText.forModel(ComputerWebsites.told(may, site.signedIn, name(desk), now()))
     }
 
     /** A browser may need a while for a page, and the computer ends it by itself after that. */

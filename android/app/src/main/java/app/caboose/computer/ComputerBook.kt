@@ -59,6 +59,8 @@ data class KnownComputer(
     val told: Set<ComputerId> = emptySet(),
     /** What it said last that it can. Kept over a restart, because the tools of a chat depend on it before the computer has answered. */
     val can: List<String> = emptyList(),
+    /** Where the person signed in there, null until it has said that since the app started. */
+    val sites: List<ComputerSignIn>? = null,
 ) {
     /**
      * The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
@@ -159,6 +161,8 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
 
     /** A work that began over a call. The live line changes only those that are there. */
     fun has(id: String, work: ComputerWork) = change(id) { c -> c.copy(state = c.state?.let { s -> s.copy(works = if (s.works.any { it.work == work.work }) s.works.map { if (it.work == work.work) work else it } else listOf(work) + s.works) }) }
+
+    fun signedIn(id: String, sites: List<ComputerSignIn>) = change(id) { it.copy(sites = sites) }
 
     /** News up to this number were shown or written down. It never goes back, also when two come in the wrong order. */
     fun shown(id: String, news: Long) = change(id) { it.copy(shown = maxOf(it.shown, news)).tidy() }

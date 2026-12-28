@@ -89,6 +89,8 @@ enum ComputerTools {
         var change: (ComputerId, (inout JobNote) -> Void) -> Void = { _, _ in }
         /// True and false are the answer of the person, nil is none.
         var ask: (Approval) async -> Bool? = { _ in nil }
+        /// What a page at this address showed last: with a note it asked for a password that the phone cannot take there, without one it did not ask.
+        var signIn: (String, SignInNote?) -> Void = { _, _ in }
         /// The jobs that this chat has started.
         var notes: () -> [JobNote] = { [] }
         /// The chat still has the call that told the model how this one ended.
@@ -267,7 +269,7 @@ enum ComputerTools {
     // MARK: Websites
 
     /// The page that is open, for each chat and computer: a number means something only on the page that the model has read.
-    private struct Open { let stamp: String, things: [ComputerWebThing], website: String, address: String }
+    private struct Open { let stamp: String, things: [ComputerWebThing], website: String, address: String; var typed = false }
     private static var pages: [String: Open] = [:]
     private static func at(_ c: ToolContext, _ desk: ComputerDesk) -> String { "\(c.chat.uuidString) \(desk.id)" }
     /// A browser may need a while for a page, and the computer ends it by itself after that.
@@ -279,13 +281,13 @@ enum ComputerTools {
         case "open":
             let (site, address) = JobArgs.website(a.text("address"))
             if site.isEmpty { throw not(unclear, "\"open\" needs \"address\".") }
-            return try page(await desk.hear(.openWebsite(.init(website: site, address: address)), within: wait), desk, c, site)
-        case "look": return try page(await desk.hear(.lookAtPage, within: wait), desk, c, here?.website ?? "")
+            return try await page(await desk.hear(.openWebsite(.init(website: site, address: address)), within: wait), desk, c, site)
+        case "look": return try await page(await desk.hear(.lookAtPage, within: wait), desk, c, here?.website ?? "", typed: here?.typed == true)
         case "follow":
             guard let here else { throw ToolFault(JobWords.why(.nothingOpen, name(desk))) }
             guard let n = JobArgs.number(a, "number") else { throw not(unclear, "\"follow\" needs \"number\".") }
-            return try page(await desk.hear(.followLink(.init(stamp: here.stamp, number: n)), within: wait), desk, c, here.website)
-        case "back": return try page(await desk.hear(.goBack, within: wait), desk, c, here?.website ?? "")
+            return try await page(await desk.hear(.followLink(.init(stamp: here.stamp, number: n)), within: wait), desk, c, here.website)
+        case "back": return try await page(await desk.hear(.goBack, within: wait), desk, c, here?.website ?? "")
         case "close": pages[at(c, desk)] = nil; _ = await desk.hear(.closeWebsite); return "The page is closed."
         default: throw not(unclear, "\"do\" is one of open, look, follow, back, close.")
         }
@@ -300,7 +302,7 @@ enum ComputerTools {
         if case .type = step, case .fault(let f)? = heard.result, f.why == .secret {
             throw not("Caboose types nothing into this field by itself.", "For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at \(name(desk)).")
         }
-        guard case .work(let work)? = heard.result else { return try page(heard, desk, c, here.website) }
+        guard case .work(let work)? = heard.result else { return try await page(heard, desk, c, here.website, typed: here.typed) }
         let label = here.things.first { $0.number == number }?.label ?? ""
         let end = try await run(desk, c, act).press(work, PressNote(label: ComputerText.clean(label, ComputerText.name), website: here.website, means: a.text("means")))
         let told = try tell(end, desk, c)
@@ -308,7 +310,7 @@ enum ComputerTools {
         c.acted()
         // The press has happened, so a page that cannot be read now is no fault of it.
         let after: String
-        do { after = try page(await desk.hear(.lookAtPage, within: wait), desk, c, here.website) } catch { after = "Error: \(error.told(""))" }
+        do { after = try await page(await desk.hear(.lookAtPage, within: wait), desk, c, here.website) } catch { after = "Error: \(error.told(""))" }
         return told + "\nThe page after it:\n" + after
     }
 
@@ -317,28 +319,45 @@ enum ComputerTools {
         guard let thing = here.things.first(where: { $0.number == number }) else { throw ToolFault("There is no \(number) on the page.") }
         // In any other field the page would show it afterwards, and the model reads the page.
         guard thing.kind == .password || thing.kind == .code else { throw ToolFault("This is no field for a password or a code.") }
+        let site = ComputerWebsites.at(here.address, desk.view.sites)
+        if site?.onlyLooking == true { throw not("Caboose only looks there, so nothing was filled in.", "Do not ask for the \(thing.kind == .code ? "code" : "password"). The user signs in again at \(name(desk)).") }
         let shown = JobWords.website(here.address), host = shown.isEmpty ? here.website : shown, typed = TypedSecret(code: thing.kind == .code, website: host)
         defer { _ = typed.take() }
-        let words = JobWords.secret(code: typed.code, website: host, field: ComputerText.clean(thing.label, ComputerText.name), at: name(desk))
+        let words = JobWords.secret(code: typed.code, website: host, field: ComputerText.clean(thing.label, ComputerText.name), at: name(desk), since: site.map { ComputerWebsites.day(Int($0.signedIn), now: now) }, above: site.flatMap { ComputerWebsites.isAt("https://\($0.host)/", host) ? nil : $0.host })
         let asked = Approval(step: Step(id: c.call, tool: act, arguments: "{}", state: .waiting), summary: words, yes: JobWords.fill, once: true, secret: typed)
         guard await c.computer.ask(asked) == true, typed.ready else {
-            return JobTold.both("The \(typed.code ? "code" : "password") was not typed\(c.computer.alone ? ", because nobody was there" : ""), so nothing was filled in.", "Do not ask for it in the chat.")
+            return JobTold.both("The \(typed.code ? "code" : "password") was not typed\(c.computer.alone ? ", because nobody was there" : ""), so nothing was filled in.",
+                                "Do not ask for it in the chat." + (site != nil && !c.computer.alone ? " Say in one short sentence that the user can also sign in at \(name(desk))." : ""))
         }
         let heard = await desk.hear(.actOnPage(.init(stamp: here.stamp, number: number, step: .secret(.init(text: typed.take())), yes: .person)), within: wait)
         if case .fault(let f)? = heard.result, f.why == .callNotKnown {
             throw ToolFault("Caboose on \(name(desk)) is too old to take a password from the phone. The user can sign in there, under Websites, or update it.")
         }
-        return try page(heard, desk, c, here.website)
+        return try await page(heard, desk, c, here.website, typed: !typed.code || here.typed)
     }
 
-    private static func page(_ heard: ComputerDesk.Heard, _ desk: ComputerDesk, _ c: ToolContext, _ site: String) throws -> String {
+    private static func page(_ heard: ComputerDesk.Heard, _ desk: ComputerDesk, _ c: ToolContext, _ site: String, typed: Bool = false) async throws -> String {
         switch heard.result {
         case .webPage(let p)?:
-            pages[at(c, desk)] = Open(stamp: p.stamp, things: p.things, website: site, address: p.address)
-            return outside(ComputerPageText.of(p))
+            pages[at(c, desk)] = Open(stamp: p.stamp, things: p.things, website: site, address: p.address, typed: typed)
+            return outside(ComputerPageText.of(p)) + (typed ? "\n" + ComputerWebsites.filled : await again(p, desk, c))
         case .fault(let f)?: throw ToolFault(JobWords.why(f.why, name(desk), website: true))
         default: throw ToolFault(why(heard.said, desk))
         }
+    }
+
+    /// What the model hears when the page asks for a password on a website where the person signed in before. Where the phone types nothing, the chat gets
+    /// a card for it.
+    private static func again(_ p: ComputerWebPage, _ desk: ComputerDesk, _ c: ToolContext) async -> String {
+        let can = desk.view.can
+        guard can.contains(.signIns) else { return "" }
+        guard p.things.contains(where: { $0.kind == .password }) else { c.computer.signIn(p.address, nil); return "" }
+        // The news of a sign-in may still be on its way, and what is kept will do when no answer comes.
+        _ = await desk.askSites()
+        guard let site = ComputerWebsites.at(p.address, desk.view.sites) else { return "" }
+        let may: ComputerWebsites.May = site.onlyLooking != true && can.contains(.actOnWebsites) && !c.computer.alone ? .type : c.computer.alone || !c.attended || c.voice ? .words : .card
+        if may == .card { c.computer.signIn(p.address, SignInNote(computer: desk.id, name: name(desk), website: site.host, signedIn: Int(site.signedIn))) }
+        return StepText.forModel(ComputerWebsites.told(may, signedIn: Int(site.signedIn), at: name(desk), now: now))
     }
 }
 

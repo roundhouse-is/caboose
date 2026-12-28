@@ -19,9 +19,10 @@ object JobWords {
 
     private fun same(a: String, b: String) = a.removePrefix("www.").lowercase().let { x -> b.removePrefix("www.").lowercase().let { y -> x == y || x.endsWith(".$y") || y.endsWith(".$x") } }
 
-    /** The card that takes a password or a code: the website, the field, the computer. */
-    fun secret(code: Boolean, website: String, field: String, at: String) = listOf(
+    /** The card that takes a password or a code: the website, the field, the computer. [since]: the day when the person signed in there before, or at the website [above] it. */
+    fun secret(code: Boolean, website: String, field: String, at: String, since: String? = null, above: String? = null) = listOfNotNull(
         "Type the ${if (code) "code" else "password"} for $website",
+        since?.takeUnless { code }?.let { "You signed in ${above?.let { a -> "to $a" } ?: "there"} $it. Now the page asks for a password." },
         "It goes into ${if (field.isBlank()) "one field" else "the field ${label(field)}"} of that page at $at, and nowhere else.",
         "Caboose does not keep it, and the AI does not see it.").joinToString("\n")
     const val FILL = "Fill it in"

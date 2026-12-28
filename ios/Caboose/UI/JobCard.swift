@@ -106,6 +106,35 @@ struct JobCard: View {
     private func going(_ t: JobTap) -> String { switch t { case .stop: "Stopping"; case .undo: "Taking it back"; default: "Starting" } }
 }
 
+/// A website that asked for a password, where the phone types nothing. It follows the list of the computer while it is on the screen, and starts nothing by itself.
+struct SignInCardRow: View {
+    let note: SignInNote, onAgain: () -> Void
+    var body: some View {
+        let desk = ComputerShelf.shared.desk(note.computer), view = desk.view, known = view.computer != nil
+        SignInCard(face: ComputerWebsites.face(note, view.sites, connected: view.computer?.access == .in, now: Int(Date().timeIntervalSince1970)), onAgain: onAgain)
+            .task(id: known) { if known { await desk.watch() } }
+    }
+}
+
+struct SignInCard: View {
+    let face: ComputerWebsites.Face
+    var onAgain: () -> Void = {}
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(ComputerWebsites.whole(face.title)).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel(face.title).accessibilityAddTraits(.isHeader)
+                ForEach(face.lines, id: \.self) { Text($0).voice(.small).fixedSize(horizontal: false, vertical: true) }
+            }
+            if face.again {
+                let again = Button(ComputerPageWords.tryAgain, action: onAgain)
+                if face.ready { again.buttonStyle(MainButton()) } else { again.buttonStyle(OutlineButton(inline: true)) }
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.line)
+        .onChange(of: face.title) { AccessibilityNotification.Announcement("\(face.title) \(face.lines.joined(separator: " "))").post() }
+    }
+}
+
 /// The field of a card that asks for a password or a code of a website, see `TypedSecret`.
 struct SecretEntry: View {
     @Bindable var secret: TypedSecret
@@ -115,7 +144,7 @@ struct SecretEntry: View {
     var body: some View {
         // With large text the keyboard leaves no room for the whole card. The chat then shows this part of it, so it says itself where the words go.
         VStack(alignment: .leading, spacing: 4) {
-            if type.isAccessibilitySize, secret.typing, !secret.website.isEmpty { Text(secret.website).voice(.smallStrong).lineLimit(2).minimumScaleFactor(0.8) }
+            if type.isAccessibilitySize, secret.typing, !secret.website.isEmpty { Text(secret.website).voice(.smallStrong).lineLimit(2).truncationMode(.head).minimumScaleFactor(0.8) }
             field
         }
         .onChange(of: typing) { secret.typing = typing }

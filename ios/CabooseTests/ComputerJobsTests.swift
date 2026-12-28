@@ -402,6 +402,18 @@ private final class Here {}
         #expect(c.entries.filter { $0.kind == .computerJob }.map(\.text) == [card]); #expect(c.entries.last?.text == "Sorted once more." && s.chats.count == 2); #expect(!JobRun.handed.contains("w-1"))
     }
 
+    /// The card of a website goes with the answer that is made anew. Once the chat went on, nothing of it is dropped and the question is asked at the end.
+    @Test func tryAgainOnTheCardOfAWebsite() async throws {
+        let s = try StandIn(.words("I could not see it."), .words("It went out."), .words("Yes."), .words("It went out on Monday.")), (_, c) = try saved(s)
+        let note = SignInNote(computer: "c-1", name: "Studio", website: "bank.example", signedIn: 1).encode()
+        func card() -> Entry { let e = Entry(order: 0, role: .system, kind: .computerSignIn, text: note); c.add(e); return e }
+        c.submit("Did the rent go out?"); await c.wait()
+        c.lookAgain(card()); await c.wait()
+        #expect(c.entries.map(\.text) == ["Did the rent go out?", "It went out."])
+        let old = card(); c.submit("Are you sure?"); await c.wait(); c.lookAgain(old); await c.wait()
+        #expect(c.entries.map(\.text) == ["Did the rent go out?", "It went out.", "Are you sure?", "Yes.", "Did the rent go out?", "It went out on Monday."]); #expect(s.chats.count == 4)
+    }
+
     /// The computer takes no new work before the phone has seen 20 ends.
     @Test func twentyEndsDoNotHoldUpTheNextJob() async throws {
         let pc = try computer()

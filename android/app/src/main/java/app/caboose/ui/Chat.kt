@@ -11,6 +11,7 @@ import app.caboose.shop.ShopLinks
 import app.caboose.shop.ShopDraftCardRow
 import app.caboose.computer.JobNote
 import app.caboose.computer.JobTold
+import app.caboose.computer.SignInNote
 import app.caboose.shop.ShopDraftNote
 import app.caboose.shop.ShopListingNote
 import app.caboose.shop.ShopListingCardRow
@@ -1178,6 +1179,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> CompositionLocalProvider(LocalPrivacy provides privacy) { LetterCardRow(m, vm.letters, vm.bills, temporary) }
                         m.kind == JobNote.KIND -> JobCardRow(m)
+                        m.kind == SignInNote.KIND -> SignInCardRow(m, ready = !busy) { vm.lookAgain(m) }
                         m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)
                         m.kind == ShopListingNote.KIND -> ShopListingCardRow(m)
                         m.kind == DoctorTool.KIND -> DoctorChatCardRow(m)

@@ -569,8 +569,14 @@ struct ChatScreen: View {
     }
 
     /// Holds the end of the card of approval `id` in view. With large text and the keyboard it does not fit, so then the field that is typed into.
+    /// A card that takes a password opens at its top, so that the website it names is in sight. While the person types, the end of the card stays in
+    /// view, so that the field and its button are above the message field; only at the sizes for accessibility, where the card does not fit, the field.
     private func pin(_ id: UUID, _ reader: ScrollViewProxy) {
-        if type.isAccessibilitySize, let s = chat.approval?.secret, s.typing { reader.scrollTo(ObjectIdentifier(s), anchor: .bottom) } else { reader.scrollTo(id, anchor: .bottom) }
+        if let s = chat.approval?.secret {
+            if !s.typing { reader.scrollTo(id, anchor: .top) }
+            else if type.isAccessibilitySize { reader.scrollTo(ObjectIdentifier(s), anchor: .bottom) }
+            else { reader.scrollTo(id, anchor: .bottom) }
+        } else { reader.scrollTo(id, anchor: .bottom) }
     }
 
     private var running: some View {

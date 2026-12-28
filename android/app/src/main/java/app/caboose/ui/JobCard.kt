@@ -3,6 +3,7 @@ package app.caboose.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -39,11 +41,13 @@ import app.caboose.computer.ComputerTools
 import app.caboose.computer.ComputerWhy
 import app.caboose.computer.ComputerWords
 import app.caboose.computer.ComputerWorkState
+import app.caboose.computer.ComputerWebsites
 import app.caboose.computer.JobFace
 import app.caboose.computer.JobNote
 import app.caboose.computer.JobNotes
 import app.caboose.computer.JobRun
 import app.caboose.computer.JobTap
+import app.caboose.computer.SignInNote
 import app.caboose.data.Message
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -115,6 +119,29 @@ fun JobCard(face: JobFace, yes: String? = null, always: String? = null, /** The 
 
 private fun word(t: JobTap) = when (t) { JobTap.Stop -> "Stop it"; JobTap.Undo -> "Undo"; JobTap.GoOn -> "Go on"; JobTap.TryAgain -> "Try again"; JobTap.Without -> "Start without them"; JobTap.Yes -> "Go on"; JobTap.No -> "Not now"; JobTap.ShowList -> "Show the whole list" }
 private fun going(t: JobTap) = when (t) { JobTap.Stop -> "Stopping"; JobTap.Undo -> "Taking it back"; else -> "Starting" }
+
+/** A website that asked for a password, where the phone types nothing. It follows the list of the computer while it is on the screen, and starts nothing by itself. */
+@Composable
+fun SignInCardRow(m: Message, ready: Boolean, onAgain: () -> Unit) {
+    val note = remember(m.content) { SignInNote.of(m.content) } ?: return
+    val ctx = LocalContext.current
+    val desk = remember(note.computer) { ComputerDesk.of(ctx, note.computer) }
+    val view by desk.view.collectAsState()
+    if (view.computer != null) LaunchedEffect(desk) { desk.watch() }
+    SignInCard(ComputerWebsites.face(note, view.sites, view.computer?.access == ComputerStanding.In, System.currentTimeMillis() / 1000), ready, onAgain)
+}
+
+@Composable
+fun SignInCard(face: ComputerWebsites.Face, ready: Boolean = true, onAgain: () -> Unit = {}) =
+    Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(1.dp, C.edge, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(ComputerWebsites.whole(face.title), style = T.bold, color = C.text, modifier = Modifier.semantics { heading(); contentDescription = face.title })
+            face.lines.forEach { Text(it, style = T.small, color = C.text) }
+        }
+        if (face.again) Box(Modifier.padding(top = 8.dp)) {
+            if (face.ready) PrimaryButton(ComputerPageWords.TRY_AGAIN, enabled = ready, onClick = onAgain) else OutlineButton(ComputerPageWords.TRY_AGAIN, enabled = ready, onClick = onAgain)
+        }
+    }
 
 /** The field of a card that asks for a password or a code of a website, see [app.caboose.computer.TypedSecret]. */
 @Composable

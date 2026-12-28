@@ -1,0 +1,58 @@
+{
+  "about": "The websites that the person signed in to at the computer, on the phone: the row, the list, the card that takes a password and the one that offers to try again. All times are seconds since 1970, read in UTC. 'now' is Wednesday 30 December 2026, 12:00.",
+  "now": 1798632000,
+  "days": [
+    [1798617600, "today"],
+    [1798704000, "today"],
+    [1798588800, "today"],
+    [1798588740, "yesterday"],
+    [1798502400, "yesterday"],
+    [1798502340, "on Monday"],
+    [1798070400, "on Thursday"],
+    [1798070340, "on 23 December"],
+    [1769594400, "on 28 January"],
+    [1767175200, "on 31 December 2025"]
+  ],
+  "rows": [
+    {"sites": [], "shown": "None yet"},
+    {"sites": [{"host": "192.168.1.20:8123", "signedIn": 1798279200}], "shown": "1"},
+    {"sites": [{"host": "library.example", "signedIn": 1798448400, "asksAgain": 1798567200}], "shown": "1, it asked for a password"},
+    {"sites": [{"host": "library.example", "signedIn": 1798448400, "asksAgain": 1798567200}, {"host": "bank.example", "signedIn": 1798538400, "onlyLooking": true}, {"host": "192.168.1.20:8123", "signedIn": 1798279200}, {"host": "trains.example", "signedIn": 1769594400}], "shown": "4, one asked for a password"},
+    {"sites": [{"host": "library.example", "signedIn": 1798448400, "asksAgain": 1798567200}, {"host": "bank.example", "signedIn": 1798452000, "asksAgain": 1798621200, "onlyLooking": true}, {"host": "192.168.1.20:8123", "signedIn": 1798279200}], "shown": "3, 2 asked for a password"}
+  ],
+  "lists": [
+    {"name": "the one that asked is first, then the newest", "sites": [{"host": "trains.example", "signedIn": 1769594400}, {"host": "192.168.1.20:8123", "signedIn": 1798279200}, {"host": "library.example", "signedIn": 1798448400, "asksAgain": 1798567200}, {"host": "bank.example", "signedIn": 1798538400, "onlyLooking": true}], "shown": [["library.example", "You signed in there on Monday.", "It asked for a password yesterday. If Caboose does not get in there, sign in again at the computer."], ["bank.example", "You signed in there yesterday. Caboose only looks there.", ""], ["192.168.1.20:8123", "You signed in there on Saturday.", ""], ["trains.example", "You signed in there on 28 January.", ""]]},
+    {"name": "of two that asked, the one that asked last", "sites": [{"host": "library.example", "signedIn": 1798448400, "asksAgain": 1798567200}, {"host": "bank.example", "signedIn": 1798452000, "asksAgain": 1798621200, "onlyLooking": true}], "shown": [["bank.example", "You signed in there on Monday. Caboose only looks there.", "It asked for a password today. If Caboose does not get in there, sign in again at the computer."], ["library.example", "You signed in there on Monday.", "It asked for a password yesterday. If Caboose does not get in there, sign in again at the computer."]]}
+  ],
+  "at": [
+    {"address": "https://library.example/loans", "site": "library.example"},
+    {"address": "https://www.library.example/", "site": "library.example"},
+    {"address": "https://login.library.example/?next=/loans", "site": "library.example"},
+    {"address": "https://Library.example?x=1", "site": "library.example"},
+    {"address": "https://notlibrary.example/", "site": null},
+    {"address": "https://example/", "site": null},
+    {"address": "https://other.example/library.example", "site": null},
+    {"address": "http://192.168.1.20:8123/lovelace", "site": "192.168.1.20:8123"},
+    {"address": "http://192.168.1.20/", "site": null},
+    {"address": "", "site": null}
+  ],
+  "secrets": [
+    {"name": "the page asks again", "code": false, "since": 1798448400, "says": ["Type the password for library.example", "You signed in there on Monday. Now the page asks for a password.", "It goes into the field “Password” of that page at Studio, and nowhere else.", "Caboose does not keep it, and the AI does not see it."]},
+    {"name": "a code belongs to signing in", "code": true, "since": 1798448400, "says": ["Type the code for library.example", "It goes into the field “Password” of that page at Studio, and nowhere else.", "Caboose does not keep it, and the AI does not see it."]},
+    {"name": "nobody signed in there", "code": false, "says": ["Type the password for library.example", "It goes into the field “Password” of that page at Studio, and nowhere else.", "Caboose does not keep it, and the AI does not see it."]}
+  ],
+  "cards": [
+    {"name": "it asks", "note": {"computer": "c-1", "name": "Studio", "website": "bank.example", "signedIn": 1798538400}, "sites": [{"host": "bank.example", "signedIn": 1798538400, "asksAgain": 1798621200, "onlyLooking": true}], "connected": true, "title": "bank.example asks for a password.", "lines": ["You signed in there yesterday. Sign in again at Studio: open Caboose there, then this phone, then Add a website."], "again": true, "ready": false},
+    {"name": "the list is not known yet", "note": {"computer": "c-1", "name": "Studio", "website": "bank.example", "signedIn": 1798538400}, "connected": true, "title": "bank.example asks for a password.", "lines": ["You signed in there yesterday. Sign in again at Studio: open Caboose there, then this phone, then Add a website."], "again": true, "ready": false},
+    {"name": "it is not in the list any more", "note": {"computer": "c-1", "name": "Studio", "website": "bank.example", "signedIn": 1798538400}, "sites": [], "connected": true, "title": "bank.example asks for a password.", "lines": ["You signed in there yesterday. Sign in again at Studio: open Caboose there, then this phone, then Add a website."], "again": true, "ready": false},
+    {"name": "another website was signed in to", "note": {"computer": "c-1", "name": "Studio", "website": "bank.example", "signedIn": 1798538400}, "sites": [{"host": "library.example", "signedIn": 1798628400}], "connected": true, "title": "bank.example asks for a password.", "lines": ["You signed in there yesterday. Sign in again at Studio: open Caboose there, then this phone, then Add a website."], "again": true, "ready": false},
+    {"name": "signed in again", "note": {"computer": "c-1", "name": "Studio", "website": "bank.example", "signedIn": 1798538400}, "sites": [{"host": "bank.example", "signedIn": 1798628400, "onlyLooking": true}], "connected": true, "title": "You signed in to bank.example again.", "lines": ["Caboose has not looked again yet."], "again": true, "ready": true},
+    {"name": "the computer is not connected any more", "note": {"computer": "c-1", "name": "Studio", "website": "bank.example", "signedIn": 1798538400}, "sites": [{"host": "bank.example", "signedIn": 1798628400, "onlyLooking": true}], "connected": false, "title": "bank.example asks for a password.", "lines": ["Studio is not connected any more."], "again": false, "ready": false}
+  ],
+  "tells": [
+    {"name": "the phone can take it", "may": "type", "says": "The user signed in there yesterday, and now the page asks for a password. Ask for it with computer_act and do=secret, and for a user name in the chat."},
+    {"name": "a card is under the answer", "may": "card", "says": "The user signed in there yesterday, and now the page asks for a password. Caboose cannot type it there. A card under your answer says how to sign in again and has a button to try again. Say in one short sentence that you could not see it. Do not ask for the password."},
+    {"name": "nobody sees a card", "may": "words", "says": "The user signed in there yesterday, and now the page asks for a password. Caboose cannot type it there. Say in one short sentence that the user has to sign in again at Studio: open Caboose there, then this phone, then Add a website. Do not ask for the password."}
+  ],
+  "filled": "The password is filled in and not sent yet. If the page has another empty field, such as a user name, a code or a second password, fill that in first. Then press the button that signs in, with computer_act, and look at the page after it. Do not ask for the same password again."
+}

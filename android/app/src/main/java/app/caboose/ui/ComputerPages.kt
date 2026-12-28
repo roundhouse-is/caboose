@@ -64,6 +64,7 @@ import app.caboose.computer.ComputerPairing
 import app.caboose.computer.ComputerAsServer
 import app.caboose.computer.ComputerStore
 import app.caboose.computer.ComputerSwitch
+import app.caboose.computer.ComputerWebsites
 import app.caboose.computer.ComputerWords
 import app.caboose.computer.KnownComputer
 import app.caboose.computer.NotConnected
@@ -158,6 +159,7 @@ fun ComputerPages(onBack: () -> Unit) {
             "folders" -> FoldersPage(id, name, ::pop, onAny = { push("any:$id") }) { push("folder:$id:$it") }
             "any" -> AnyFilePage(id, name, ::pop)
             "folder" -> FolderPage(id, folder, name, ::pop)
+            "sites" -> WebsitesPage(id, name, ::pop)
             "leave" -> LeavePage(id, name, leaving != null, fault, ::pop) { leave(id, told = true) }
         }
     }
@@ -348,6 +350,7 @@ private fun OnePage(id: String, name: String, note: String, leaving: Boolean, fa
         if (standing == Standing.ConnectAgain) PrimaryButton(ComputerPageWords.CONNECT_AGAIN, Modifier.fillMaxWidth(), onClick = onAgain)
         val folders = view.folders
         if (folders != null && ComputerCan.Folders in view.can) Panel { RowInto(ComputerPageWords.FOLDERS, ComputerPageWords.foldersRow(view.computer?.state?.ownFolder != null, folders.size)) { onOpen("folders:$id") } }
+        if (ComputerCan.SignIns in view.can) Panel { RowInto(ComputerWebsites.TITLE, view.sites?.let(ComputerWebsites::row).orEmpty()) { onOpen("sites:$id") } }
         ComputerChats(desk, view, name)
         ComputerPageWords.also(view.computer?.state?.others.orEmpty().map { it.name }).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
         Refused(desk, view, name)
@@ -442,6 +445,49 @@ private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onAny: () 
             if (view.allFiles == false) Text(ComputerPageWords.ALL_FILES_THERE, style = T.small, color = C.text2)
         }
         Text(ComputerPageWords.ASKS, style = T.small, color = C.text2)
+    }
+}
+
+// ---------- Its websites ----------
+
+/** Where the person signed in there. Only the computer adds one or signs in again, so nothing here is a button. */
+@Composable
+private fun WebsitesPage(id: String, name: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val desk = remember(id) { ComputerDesk.of(ctx, id) }
+    val view = desk(desk)
+    val network by GatewayLink.network.collectAsStateWithLifecycle()
+    val standing = view.standing(network, seconds())?.worker
+    val here = view.reach == ComputerDesk.Reach.Here
+    val sites = view.sites
+    val scope = rememberCoroutineScope()
+    var fault by remember { mutableStateOf<ComputerDesk.Said?>(null) }
+    suspend fun ask() { fault = null; fault = desk.askSites().takeIf { it != ComputerDesk.Said.Done } }
+    LaunchedEffect(here) { if (here) ask() }
+    ComputerPage(ComputerWebsites.TITLE, onBack) {
+        Top(desk, view, standing, name)
+        val gone = standing?.let { ComputerPageWords.gone(it, name, seconds()) }
+        if (gone != null) { Said(ComputerPageWords.Line(gone.title, gone.rest)); return@ComputerPage }
+        Asks(view, name)
+        if (here) fault?.let { ComputerPageWords.said(it, name, seconds()) }?.let { Said(it, button = ComputerPageWords.TRY_AGAIN) { scope.launch { ask() } } }
+        if (sites == null) return@ComputerPage
+        if (sites.isEmpty()) Panel {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(ComputerWebsites.NONE, style = T.bold, color = C.text); Text(ComputerWebsites.NONE_HOW, style = T.small, color = C.text2)
+            }
+        } else Panel {
+            ComputerWebsites.lines(sites, seconds()).forEachIndexed { i, s -> key(s.host) {
+                if (i > 0) Rule()
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(ComputerWebsites.whole(s.host), style = T.bold, color = if (here) C.text else C.text2, modifier = Modifier.semantics { contentDescription = s.host })
+                    Text(s.signedIn, style = T.small, color = C.text2)
+                    if (s.asks.isNotEmpty()) Text(s.asks, style = T.small, color = if (here) C.text else C.text2)
+                }
+            } }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(ComputerWebsites.ADD, style = T.bold, color = C.text); Text(if (sites.isEmpty()) ComputerWebsites.ADD_HOW else ComputerWebsites.AGAIN_HOW, style = T.small, color = C.text2)
+        }
     }
 }
 

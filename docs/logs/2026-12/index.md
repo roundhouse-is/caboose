@@ -243,3 +243,4 @@ Entries from December 2026.
 - [A job that got no Mac starts again by itself](28-a-job-without-a-mac-starts-again.md)
 - [The iPhone tests of a release can run on a rented Mac](28-iphone-tests-on-rented-macs.md)
 - [New files at the computer are found](28-new-files-at-the-computer-are-found.md)
+- [Your websites at the computer, on the phone](28-websites-of-the-computer.md)

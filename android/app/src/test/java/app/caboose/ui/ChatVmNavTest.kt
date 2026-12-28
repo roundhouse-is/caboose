@@ -26,6 +26,7 @@ import app.caboose.calendar.IcalWrite
 import app.caboose.calendar.RemoteCalendar
 import app.caboose.calendar.Written
 import app.caboose.computer.JobNote
+import app.caboose.computer.SignInNote
 import app.caboose.data.AppDb
 import app.caboose.data.ChatFiles
 import app.caboose.data.Conversation
@@ -343,6 +344,26 @@ class ChatVmNavTest {
             // The message waits for the server, and the card waits with it.
             chat.regenerateFrom(runBlocking { db.dao().messagesOnce("jobs").last() }); until { !chat.busy && runBlocking { db.dao().messagesOnce("jobs").none { it.kind == "error" && it.content == "Cut off." } } }
             assertEquals(listOf(note), runBlocking { db.dao().messagesOnce("jobs").filter { it.kind == JobNote.KIND }.map { it.content } })
+        } finally { Prefs.get(app).update { saved }; GatewayLink.forget(ModelServer.FIRST) }
+    }
+
+    /** The card of a website goes with the answer that is made anew. Once the chat went on, nothing else of it is dropped. The server is away, so the question waits. */
+    @Test fun tryAgainOnTheCardOfAWebsite() {
+        val db = AppDb.get(app); val saved = Prefs.get(app).value
+        val url = MockWebServer().use { it.url("/").toString().trimEnd('/') }
+        Prefs.get(app).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, key = "stand-in")), jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a")), onboarded = true) }
+        fun texts(id: String) = runBlocking { db.dao().messagesOnce(id).filter { it.role != "system" || it.kind == SignInNote.KIND }.map { if (it.kind == SignInNote.KIND) "card" else it.content } }
+        try {
+            for ((id, later, stays) in listOf(Triple("rent", emptyList(), emptyList()), Triple("rent-later", listOf("user" to "Are you sure?", "assistant" to "Yes."), listOf("Did the rent go out?", "I could not see it.", "Are you sure?", "Yes.")))) {
+                runBlocking {
+                    db.dao().upsert(Conversation(id, "Rent", 1, 1))
+                    fun row(role: String, text: String, kind: String = "text") = Message(conversationId = id, role = role, content = text, createdAt = 1, kind = kind)
+                    (listOf(row("user", "Did the rent go out?"), row("assistant", "I could not see it."), row("system", SignInNote("c-1", "Studio", "bank.example", 1).encode(), SignInNote.KIND)) + later.map { (who, said) -> row(who, said) }).forEach { db.dao().insert(it) }
+                }
+                val chat = vm(); chat.open(id); until { chat.convId.value == id }
+                chat.lookAgain(runBlocking { db.dao().messagesOnce(id).first { it.kind == SignInNote.KIND } }); until { !chat.busy && "card" !in texts(id) && (texts(id).size > stays.size || chat.queue.value.isNotEmpty()) }
+                assertEquals(stays, texts(id).take(stays.size)); assertEquals("Did the rent go out?", texts(id).drop(stays.size).singleOrNull() ?: chat.queue.value.single().content)
+            }
         } finally { Prefs.get(app).update { saved }; GatewayLink.forget(ModelServer.FIRST) }
     }
 

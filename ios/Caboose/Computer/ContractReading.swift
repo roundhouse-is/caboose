@@ -66,7 +66,7 @@ nonisolated enum ContractReading {
     }
 
     /// What is only shown. `from` and `to` are texts where a file is moved.
-    private static let texts: Set = ["name", "thing", "place", "inside", "title", "note", "by", "from", "to", "words", "app", "language"]
+    private static let texts: Set = ["name", "thing", "place", "inside", "title", "note", "by", "from", "to", "words", "app", "language", "host"]
     /// A file has a longer name than a person or a computer.
     private static func most(_ key: String, _ of: JSON) -> Int {
         ["thing", "by"].contains(key) || key == "name" && of["path"] == nil && of["sha256"] == nil && of["file"] == nil ? ComputerText.name : ComputerText.file
@@ -82,7 +82,7 @@ nonisolated enum ContractReading {
     private static func number(_ key: String, _ j: JSON) -> Int? {
         let most = switch key {
         // The last second of the year 9999, seven days, and a place in a queue that nobody waits for.
-        case "until", "undoUntil", "at", "started", "changed", "leaves", "from", "to": 253_402_300_799
+        case "until", "undoUntil", "at", "started", "changed", "leaves", "from", "to", "signedIn", "asksAgain": 253_402_300_799
         case "seconds": 7 * 24 * 60 * 60
         case "place": 99
         case "bytes", "bytesBefore", "news", "n", "next": (1 << 53) - 1
@@ -140,6 +140,8 @@ nonisolated enum ComputerCan: String, CaseIterable, Sendable {
     case websites
     /// Typing and pressing on them.
     case actOnWebsites
+    /// Saying on which of them somebody signed in, and which asked for a password since.
+    case signIns
 
     /// What this app can use, said to each computer. A new word stands here only once the app does it.
     static let uses = allCases.map(\.rawValue)

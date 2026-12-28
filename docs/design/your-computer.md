@@ -126,6 +126,33 @@ The two phones differ in these points:
 | A name that is taken | It gets a number | iOS asks | The place belongs to iOS |
 | **Ask about it** | There for every kind that a chat takes | Not there without a server | Without a server nobody can answer |
 
+## Its websites
+
+Somebody signs in to a website at the computer, and Caboose looks there as that person. The row **Websites** on the page of the computer says how many there are, and its page says where. The row is there only for a computer that can say it. The pictures are in `design/computer-websites/`.
+
+| On the page | What it says |
+|---|---|
+| A website | Its name and the day of the sign-in. A bank also says that Caboose only looks there |
+| One that asked for a password since | It stands first, with the day, and with what to do: if Caboose does not get in there, sign in again at the computer |
+| No website yet | That a sign-in at the computer brings one, and how |
+| The computer cannot be reached | The list as it was, and when |
+
+The computer knows when somebody signed in and when a page asked for a password since. It does not know whether a website still knows them. So nothing on the phone says that somebody is signed in, or that a sign-in is over.
+
+The list is asked for after each greeting and after each news of a change. It stays in memory only. Nothing on the page is a button, because a website is added and signed in to at the computer alone.
+
+When a page asks for a password in the middle of a question, one card comes, and never two:
+
+| Where | What comes |
+|---|---|
+| The phone may type there | The card that takes the password. It says when the person signed in there and that the page asks now |
+| The phone only looks there, such as at a bank | A card under the answer: where to sign in again, and **Try again**. After a new sign-in it says so by itself. Nothing starts before the tap |
+| A run of the timetable, a part of a job, or Live | The answer says it in words, with where to sign in. A run that asks for the password anyway is told at once that nobody was there, and it waits for nobody |
+
+**Try again** makes that answer anew. When the chat went on since, it asks the same question at the end, and nothing of the chat is dropped.
+
+Both apps test the words with `computer/websites.json`.
+
 ## Any other file
 
 The phone finds any file of the computer only while **All my files** is on for it. That is off until somebody switches it on at the computer.
@@ -207,7 +234,7 @@ The computer also says under which addresses it can be found from outside. The p
 | Chats | All of them | None on disk. A question and its answer are in memory while they are worked on, and at most 30 minutes after |
 | Memory and instructions | All | Only what the phone put into a request or a task |
 | Keys and sign-ins of AI services | Its own | Those that were added there. A copy of the phone's own only after the person says **Copy it** |
-| Website sign-ins | A list, and whether each still works | The sign-in itself, kept apart for each phone |
+| Website sign-ins | The list of the computer, not written down: which websites, the day of each sign-in, and the last day a page asked for a password | The sign-in itself, kept apart for each phone |
 | Mail and calendar | Its accounts, as today | A sign-in of its own, only for tasks |
 | Files | What was fetched | Everything else |
 | Tasks | The timetable and all results | The next 14 times of a task it holds. A result waits there until the phone has it, at most 7 days |
@@ -258,7 +285,7 @@ A page that has changed between the card and the press is not pressed, also afte
 
 | A password or a code on a page | What holds |
 |---|---|
-| Who types it | The person, on the phone, on a card that names the website, the field and the computer. A yes of auto mode or of a notice does nothing |
+| Who types it | The person, on the phone, on a card that names the website, the field and the computer, and the day of the last sign-in there. A yes of auto mode or of a notice does nothing |
 | Where it goes | To that one field. It is not kept, not logged, and not in the chat. The assistant hears only that it was typed |
 | Which fields | Fields for a password or a code. The page would show another field to the assistant afterwards |
 | A card number | Only at the computer |

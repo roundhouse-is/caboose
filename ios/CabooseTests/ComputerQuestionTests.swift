@@ -55,7 +55,9 @@ private final class Here {}
         let letGo = Watched("")
         @MainActor func lets(_ contract: Int, _ question: ComputerId) async throws { letGo.change { $0 = question } }
         @MainActor func changed() async throws { backs -= 1; if backs >= 0 { return }; for await _ in gate { return }; try Task.checkCancellation() }
-        @MainActor func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws {}
+        /// What comes over the live line. Without it that ends at once.
+        var news: AsyncStream<ComputerLive>?
+        @MainActor func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { if let news { for await n in news { try await heard(n) } } }
         /// It says that this phone is out. The line is over then, and waits for nothing.
         var out = false, refused = 0
         var onCut: () async -> Void = {}
@@ -264,7 +266,7 @@ private final class Here {}
         let desk = try desk(line, hasKey: { looked.change { $0 += 1 }; return kept })
         await desk.refresh(); _ = try await looked.first { $0 == 1 }
         kept = .init(key: "mine")
-        let all = ["chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites"]
+        let all = ["chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns"]
         await desk.refresh(); #expect(try await told.first { $0.count == 1 }.first?.pickKey == "mine", "a key that cannot be read now is not replaced by none")
         await desk.refresh(); let said = try await told.first { $0.count == 2 }
         #expect(said.last?.pickKey == "mine"); #expect(said.last?.uses.map(Set.init) == Set(all))
@@ -319,5 +321,36 @@ private final class Here {}
         // The chip of the phone, without the hand, which no test has.
         if SecureEnclave.isAvailable { let key = try SecureEnclave.P256.Signing.PrivateKey(); for _ in 0..<20 { all.append(try key.signature(for: Data("the same".utf8)).derRepresentation.base64EncodedString()) } }
         #expect(!all.contains(nil) && Set(all).count == all.count)
+    }
+
+    private func can(_ words: String...) throws -> ComputerState { try state(.obj(("can", .array(words.map { .string($0) })))) }
+    private func asked(_ line: Scripted) -> Int { line.asked.count { $0 == .showWebsites } }
+
+    /// The list of the websites comes by asking alone, once after each greeting and once after each news of a change.
+    @Test(.timeLimit(.minutes(1))) func theWebsitesAreAskedForWhenTheyChange() async throws {
+        let on = try can("websites", "signIns"), there = Watched([ComputerSignIn(host: "library.example", signedIn: Int64(Self.now - 5))]), (news, tell) = AsyncStream.makeStream(of: ComputerLive.self)
+        let line = try line([on]) { $0 == .showWebsites ? .websites(.init(sites: there.value)) : .done }, desk = try desk(line)
+        line.news = news
+        #expect(desk.view.sites == nil, "not known is not the same as none")
+        let page = Task { await desk.watch() }
+        tell.yield(.state(on)); #expect(await desk.until { desk.view.sites == there.value })
+        tell.yield(.state(on)); there.change { $0 = [ComputerSignIn(host: "library.example", signedIn: Int64(Self.now - 5), asksAgain: Int64(Self.now))] }
+        tell.yield(.news(.init(n: 9, at: Int64(Self.now), news: .websitesChanged)))
+        #expect(await desk.until { desk.view.sites?.first?.asksAgain == Int64(Self.now) })
+        there.change { $0 = [] }; #expect(await desk.askSites() == .done); #expect(desk.view.sites == [], "none is said too")
+        #expect(asked(line) == 3, "a state brings no new question"); page.cancel(); tell.finish()
+    }
+
+    @Test func aComputerThatCannotSayItIsNotAsked() async throws {
+        let line = try line([can("websites")]), desk = try desk(line)
+        await desk.refresh(); await desk.refresh(); for _ in 0..<50 { await Task.yield() }
+        #expect(desk.view.sites == nil && asked(line) == 0)
+    }
+
+    /// What is known stays when no answer comes, and the page hears why.
+    @Test func withoutAnAnswerTheListOfBeforeStays() async throws {
+        let there = [ComputerSignIn(host: "library.example", signedIn: Int64(Self.now))], line = try line([can("signIns")]) { $0 == .showWebsites ? .websites(.init(sites: there)) : .done }, desk = try desk(line)
+        await desk.refresh(); #expect(await desk.askSites() == .done)
+        line.out = true; #expect(await desk.askSites() == .removed); #expect(desk.view.sites == there)
     }
 }

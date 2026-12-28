@@ -36,6 +36,7 @@ import app.caboose.audio.Recorder
 import app.caboose.audio.Speaker
 import app.caboose.documents.*
 import app.caboose.computer.PictureServer
+import app.caboose.computer.ComputerWebsites
 import app.caboose.computer.JobNote
 import app.caboose.computer.JobNotes
 import app.caboose.computer.JobRun
@@ -738,6 +739,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         private val docs = mutableListOf<DocCard>()
         /** Cards of bills and letters. */
         private val sheets = mutableListOf<AgentEvent>()
+        /** The website that still asks for a password at the end of the answer. One card is enough for one question. */
+        private var signIn: AgentEvent.SignIn? = null
         private val folders = LinkedHashSet<AgentEvent.Offer>()
         private val selfCards = LinkedHashMap<String, String>()
         /** The folders that have a card in this turn already. */
@@ -769,6 +772,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Writing -> { s.live.update { (it ?: LiveTurn()).wrote(ev.doc) }; papers.wrote(id, ev.doc) }
                 is AgentEvent.Doc -> docs += ev.card
                 is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> sheets += ev
+                is AgentEvent.SignIn -> if (ev.note != null || signIn?.note?.let { ComputerWebsites.isAt(ev.address, it.website) } == true) signIn = ev
                 is AgentEvent.SelfHelp -> SelfHelp.readState(ev.card)?.let { c -> selfCards[c.title] = ev.card }
                 is AgentEvent.Finished -> done = ev
                 is AgentEvent.MissingConnection -> if (ev.kind == app.caboose.connections.OfferKind.Mail) missingMail = true
@@ -800,6 +804,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             docs.forEach { s.dao.insert(it.row(id, System.currentTimeMillis())) }
             folders.filter { FolderTool.folder(it.card) !in shown }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { s.dao.insert(it) } }
             sheets.forEach { b -> MadeRows.row(b, id, System.currentTimeMillis())?.let { s.dao.insert(it) }?.let { if (s.turn.onScreen) place.value = Place(id, it) } }
+            signIn?.let { MadeRows.row(it, id, System.currentTimeMillis()) }?.let { s.dao.insert(it) }
             selfCards.values.forEach { c -> s.dao.insert(Message(conversationId = id, role = "system", content = c, createdAt = System.currentTimeMillis(), kind = SelfHelp.KIND)) }
             s.turn.told(some = !failed, whole = done != null, cut = fault != null || cut != null)
             remembered.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
@@ -1274,22 +1279,44 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             if (needsGateway(if (drawn != null) ModelJob.Images else ModelJob.Chat)) return@launch
             // A drawing that failed is asked for again in place of its card. Pictures above it stay.
             ImageChange.asked(msgs, u)?.let { if (alone) it.copy(with = emptyList()) else it }?.let { a -> redraw(id, m.takeIf { it.kind == "error" }) { s, c -> picture(s, c, a) }; return@launch }
-            var first = u
-            while (first > 0 && msgs[first - 1].let { it.role == "user" && it.kind == "image" && it.content.isEmpty() }) first--
-            val atts = msgs.subList(first, u + 1).mapNotNull { x -> x.mediaPath?.takeIf { x.kind == "image" && it != ChatFiles.DELETED }?.let { Attachment.Image(Uri.fromFile(File(it)), "image") } }
-            // The old answer is dropped below, so a message that cannot be sent again must be left as it is.
-            if (atts.any { it.uri.path?.let(::File)?.exists() != true }) { notice.tryEmit("A photo of that message is no longer on this phone, so it cannot be asked again."); return@launch }
-            val text = msgs[u].content
-            if (text.isBlank() && atts.isEmpty()) { notice.tryEmit("The picture of that message was deleted, so it cannot be asked again."); return@launch }
-            val mode = when (Modes.of(msgs[u].mediaPath)) { Modes.SEARCH -> "Search"; Modes.PHONE -> "Phone"; else -> "Text" }
+            val asked = onceMore(msgs, u) ?: return@launch
             DocAgain.put(id, msgs.drop(u + 1).takeWhile { it.role != "user" }.mapNotNull { DocCard.of(it)?.doc })
             // A job at a computer goes on whatever the answer says, and its card is the only place for its Undo.
             // What was noted about somebody of Your people stays noted, so its card and Undo stay too. A card of this very message stays as it is, so nothing is noted twice or against an Undo.
-            val (jobs, old) = msgs.drop(first).partition { x -> x.kind == JobNote.KIND || PeopleCard.of(x.content)?.let { it.state == PeopleCard.KEPT || it.message == msgs[u].id } == true }
+            val (jobs, old) = msgs.drop(asked.first).partition { x -> x.kind == JobNote.KIND || PeopleCard.of(x.content)?.let { it.state == PeopleCard.KEPT || it.message == msgs[u].id } == true }
             jobs.forEach { j -> PeopleCard.of(j.content)?.takeIf { it.message == msgs[u].id }?.let { dao.update(j.copy(content = it.copy(message = PeopleCard.NEWEST).text())) } }
             jobs.forEach { j -> JobNote.of(j.content)?.let { JobRun.handed -= it.work } }
             old.forEach { if (it.kind == ResearchJob.KIND) ResearchWorker.cancel(ctx, it.id); dao.deleteMessage(it.id) }
-            send(text, atts, mode, ref = msgs[u].mediaPath?.takeIf { it.startsWith("ui:") }, jobs = jobs.map { it.id })
+            send(asked.text, asked.photos, asked.mode, ref = msgs[u].mediaPath?.takeIf { it.startsWith("ui:") }, jobs = jobs.map { it.id })
+        }
+    }
+
+    /** What is sent when the question at [first] is asked once more. */
+    private class Asked(val first: Int, val text: String, val photos: List<Attachment.Image>, val mode: String)
+    /** The question whose words are in [msgs] at [u], or null when it says why that cannot be asked again. */
+    private fun onceMore(msgs: List<Message>, u: Int): Asked? {
+        var first = u
+        while (first > 0 && msgs[first - 1].let { it.role == "user" && it.kind == "image" && it.content.isEmpty() }) first--
+        val atts = msgs.subList(first, u + 1).mapNotNull { x -> x.mediaPath?.takeIf { x.kind == "image" && it != ChatFiles.DELETED }?.let { Attachment.Image(Uri.fromFile(File(it)), "image") } }
+        // The old answer is dropped below, so a message that cannot be sent again must be left as it is.
+        if (atts.any { it.uri.path?.let(::File)?.exists() != true }) { notice.tryEmit("A photo of that message is no longer on this phone, so it cannot be asked again."); return null }
+        val text = msgs[u].content
+        if (text.isBlank() && atts.isEmpty()) { notice.tryEmit("The picture of that message was deleted, so it cannot be asked again."); return null }
+        val mode = when (Modes.of(msgs[u].mediaPath)) { Modes.SEARCH -> "Search"; Modes.PHONE -> "Phone"; else -> "Text" }
+        return Asked(first, text, atts, mode)
+    }
+
+    /** **Try again** on the card of a website. Its answer is made anew, and once the chat went on, the same question is asked at the end and nothing is dropped. */
+    fun lookAgain(m: Message) {
+        val id = convId.value ?: return
+        if (busy) return
+        val dao = dao
+        viewModelScope.launch {
+            val msgs = dao.messagesOnce(id); val at = msgs.indexOfFirst { it.id == m.id }
+            if (at < 0) return@launch
+            if (msgs.drop(at).none { it.role == "user" }) { regenerateFrom(m); return@launch }
+            val asked = onceMore(msgs, msgs.subList(0, at).indexOfLast { it.role == "user" }.also { if (it < 0) return@launch }) ?: return@launch
+            if (send(asked.text, asked.photos, asked.mode)) dao.deleteMessage(m.id)
         }
     }
 
@@ -2218,7 +2245,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
                     is AgentEvent.Steps -> { steps.value = ev.steps; this@LiveVm.cards.stepped(ev.steps) }
                     // The question comes after what is said already, not in the middle of it.
                     is AgentEvent.Gate -> { voice.drain(); this@LiveVm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r -> val row = r.copy(id = dao.insert(r)); if (ev is AgentEvent.Events) this@LiveVm.cards.wrote(row, steps.value) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas, is AgentEvent.SignIn -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r -> val row = r.copy(id = dao.insert(r)); if (ev is AgentEvent.Events) this@LiveVm.cards.wrote(row, steps.value) }
                     is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }
                     is AgentEvent.Card -> cards.put(ev)

@@ -3600,6 +3600,13 @@ enum Debug {
                 let e = Entry(order: i + 1, role: .system, kind: .computerJob, text: note.encode())
                 ctx.insert(e); e.chat = chat
             }
+            // A website that asks for a password where the phone types nothing.
+            if only == "w-bank" {
+                let answer = Entry(order: 100, role: .assistant, text: "I could not see it. Your bank asks for a password again.")
+                let card = Entry(order: 101, role: .system, kind: .computerSignIn, text: SignInNote(computer: PretendComputers.first, name: "", website: "bank.example", signedIn: Int(Date().timeIntervalSince1970) - 24 * 3600).encode())
+                asked.text = "Did the rent go out?"; chat.title = "Rent of January"
+                for e in [answer, card] { ctx.insert(e); e.chat = chat }
+            }
             // A try that the assistant put right by itself.
             if only == "w-done" {
                 let e = Entry(order: 100, role: .assistant, text: "The three photos are smaller now.")
@@ -3618,7 +3625,7 @@ enum Debug {
                 let model = router.model(chat)
                 router.open(model)
                 if only == "w-other" { model.seedApproval("", tool: ComputerTools.sort, work: "w-asks", other: OtherFolder("Sort Smaller photos instead")) }
-                if only == "w-secret" { model.seedApproval(JobWords.secret(code: false, website: "library.example", field: "Password", at: "Home computer"), tool: ComputerTools.act, secret: TypedSecret(code: false, website: "library.example")) }
+                if only == "w-secret" || only == "w-again" { model.seedApproval(JobWords.secret(code: false, website: "library.example", field: "Password", at: "Home computer", since: only == "w-again" ? "on Monday" : nil), tool: ComputerTools.act, secret: TypedSecret(code: false, website: "library.example")) }
             }
         case "weather", "weatherfail":
             let chat = Chat(title: "Weather today", system: "")

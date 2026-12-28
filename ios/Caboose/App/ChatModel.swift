@@ -472,6 +472,28 @@ import SwiftData
         start(drew ? .image : entries[at].search ? .search : .text, wishes: !spoken || run != nil, again: written, spoken: spoken)
     }
 
+    /// **Try again** on the card of a website. Its answer is made anew, and once the chat went on, the same question is asked at the end and nothing is dropped.
+    func lookAgain(_ card: Entry) {
+        guard !busy, let i = entries.firstIndex(where: { $0.id == card.id }) else { return }
+        if !entries[i...].contains(where: { $0.role == .user }), entries.last?.another == nil { return regenerate() }
+        guard let q = entries[..<i].lastIndex(where: { $0.role == .user }) else { return }
+        let asked = entries[q], had = photos(at: q), protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
+        // Each message has its own photos and files, and they go with it.
+        func copy(_ file: String) -> String? { store.data(file).flatMap { try? store.keep($0, as: (file as NSString).pathExtension, complete: protected) } }
+        let photos = had.compactMap(copy)
+        guard photos.count == had.count else { hint = "A photo of that message is no longer on this iPhone, so it cannot be asked again."; return }
+        let files = asked.files.compactMap { f -> Attached? in
+            guard let text = f.text else { return nil }
+            let a = Attached(order: f.order, name: f.name, text: text)
+            a.codes = f.codes; a.shots = f.shots.compactMap(copy); a.original = copy(f.original) ?? ""
+            return a
+        }
+        guard !asked.text.isBlank || !photos.isEmpty || !files.isEmpty else { hint = "The picture of that message was deleted, so it cannot be asked again."; return }
+        entries.remove(at: i); store.delete([card])
+        put(asked.text, part: asked.part, photos: photos, search: asked.search, files: files)
+        start(asked.search ? .search : .text)
+    }
+
     /// An answer that is made anew has not heard how these ended.
     private func forget(_ jobs: [Entry]) { jobs.forEach { e in JobNote.of(e.text).map { _ = JobRun.handed.remove($0.work) } } }
 
@@ -685,7 +707,7 @@ import SwiftData
         spokenTurn = spoken
         asks = false; cardWaits = false
         if run == nil, !temporary, let chat { AutomationRun.answered(chat.id, store.context) }
-        streaming = ""; atStep = nil; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; roundAt = 0; passes = false; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; readShopCards = []; slips = []
+        streaming = ""; atStep = nil; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; roundAt = 0; passes = false; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; signIn = nil; readShopCards = []; slips = []
         let meter = CostMeter()
         self.meter = meter
         began = .now
@@ -998,6 +1020,7 @@ import SwiftData
                         post: { [weak self] in self?.add(Entry(order: 0, role: .system, kind: .computerJob, text: $0.encode())) },
                         change: { [store] in JobNotes.change(store.context, $0, $1) },
                         ask: { [weak self] a in switch await self?.ask(a) { case .once?, .always?: true; case .no?: false; case .stopped?, nil: nil } },
+                        signIn: { [weak self] address, note in guard let self else { return }; if note != nil || self.signIn.map({ ComputerWebsites.isAt(address, $0.website) }) == true { self.signIn = note } },
                         notes: { [weak self] in self?.entries.compactMap { $0.kind == .computerJob ? JobNote.of($0.text) : nil } ?? [] },
                         heard: { [weak self] n in
                             guard let self, let call = n.told, !call.isEmpty else { return false }
@@ -1238,6 +1261,8 @@ import SwiftData
         bills.forEach { _ = put($0) }
         let letters = readLetters; readLetters = []
         letters.forEach(put)
+        if let n = signIn { add(Entry(order: 0, role: .system, kind: .computerSignIn, text: n.encode())) }
+        signIn = nil
         let shopCards = readShopCards; readShopCards = []
         for (kind, text) in shopCards { add(Entry(order: 0, role: .system, kind: kind, text: text)) }
         slips.forEach(put)
@@ -1356,6 +1381,8 @@ import SwiftData
     @ObservationIgnored var readBills: [Bill] = []
     @ObservationIgnored var readLetters: [LetterNote] = []
     @ObservationIgnored var readShopCards: [(Entry.Kind, String)] = []
+    /// The website that still asks for a password at the end of the answer. One card is enough for one question.
+    @ObservationIgnored private var signIn: SignInNote?
     @ObservationIgnored private var remembered: [String] = []
     @ObservationIgnored private var offers: [MemoryOffer] = []
 

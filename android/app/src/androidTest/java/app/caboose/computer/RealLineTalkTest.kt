@@ -7,6 +7,7 @@ import app.caboose.net.ChatEvent
 import app.caboose.net.Http
 import app.caboose.net.Rh
 import app.caboose.net.Unreachable
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -24,6 +25,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -205,6 +207,72 @@ class RealLineTalkTest {
             }
             has(tool(ComputerTools.JOB, """{"do":"put","work":"$work","folder":"Holiday"}"""), "3 files")
             has(tool(ComputerTools.SORT, """{"folder":"Holiday","by":"month"}"""), "went into")
+        } finally { shelf.book.computers.forEach { shelf.disconnect(it.id) }; ComputerBuild.given(ctx, ""); real.away() }
+    }
+
+    /**
+     * Where somebody signed in at the computer. A program where the phone finds no sign-in ends the test after the greeting and its empty list. One
+     * without a page that asks for a password, at /login, ends it after the list.
+     */
+    @Test fun theWebsitesOfTheComputer() = runBlocking {
+        ComputerBuild.given(ctx, "line"); val shelf = ComputerStore.get(ctx); val real = ComputerBuild.real!!; real.front()
+        try {
+            val p = ComputerPairing(shelf, real, real::line, ::now) { Thread { runBlocking { it() } }.start() }
+            assertTrue(ends(p, one.square()) { one.words(); one.intends("yes") } is ComputerPairing.Step.Connected)
+            val desk = ComputerDesk.of(ctx, shelf.book.computers.single().id); val page = launch(Dispatchers.IO) { desk.watch() }
+            val first = withTimeout(20_000) { desk.view.first { it.sites != null }.sites!! }; says("sites: $first; ${ComputerWebsites.row(first)}")
+            fun lacks() = one.view.getValue("phones").jsonArray.first().jsonObject["cannotUse"]?.jsonArray?.map { it.jsonPrimitive.content }
+            withTimeout(20_000) { while (lacks()?.contains("signIns") != false) delay(200) }; says("cannot use: ${lacks()}")
+            assumeTrue("nobody signed in there, and this program has no page for it", first.isNotEmpty())
+            val heard = mutableListOf<app.caboose.agent.AgentEvent>()
+            val env = app.caboose.agent.ToolEnv(ctx, app.caboose.data.AppDb.get(ctx), app.caboose.data.Prefs.get(ctx), { heard += it; if (it is app.caboose.agent.AgentEvent.Gate) { says("asks: ${it.summary}"); it.decide.complete(false) } }, chat = "line-sites", call = "call-1", model = "m")
+            suspend fun tool(name: String, args: String, at: app.caboose.agent.ToolEnv = env) = ComputerTools.all.first { it.name == name }.run(Json.parseToJsonElement(args).jsonObject, at).also { says("$name $args: ${it.replace('\n', ' ')}") }
+            fun gates() = heard.filterIsInstance<app.caboose.agent.AgentEvent.Gate>()
+            // The library and the club come first: the program has a login page for them at least.
+            val library = tool(ComputerTools.SITE, """{"do":"open","address":"https://library.example/login"}""")
+            assertTrue(library, "do=secret" in library && "card under" !in library)
+            assertTrue("no card for a password that the phone cannot take", tool(ComputerTools.ACT, """{"do":"secret","number":1}""").let { "can also sign in at" in it }); assertEquals(1, gates().size)
+            assertTrue(gates().single().summary, "Now the page asks for a password." in gates().single().summary)
+            // A run that nobody sits at is told where to sign in, and not to ask.
+            val run = app.caboose.agent.ToolEnv(ctx, app.caboose.data.AppDb.get(ctx), app.caboose.data.Prefs.get(ctx), { heard += it }, chat = "line-sites-run", call = "call-2", model = "m", alone = true)
+            val alone = tool(ComputerTools.SITE, """{"do":"open","address":"https://library.example/login"}""", run)
+            assertTrue(alone, "sign in again at" in alone && "Do not ask for the password" in alone && "Ask for it with" !in alone)
+            val club = tool(ComputerTools.SITE, """{"do":"open","address":"https://club.example/login"}""")
+            assertTrue(club, "do=secret" in club)
+            // The bank. Only when this program has its login page.
+            val bank = first.singleOrNull { it.host == "fernwood-bank.example" }; assumeTrue("this program has no bank", bank != null && bank.onlyLooking == true)
+            assertNull(bank!!.asksAgain); assertTrue("seconds: ${bank.signedIn}", bank.signedIn in 1_600_000_000..2_000_000_000)
+            tool(ComputerTools.SITE, """{"do":"open","address":"https://fernwood-bank.example/"}"""); assertTrue(heard.filterIsInstance<app.caboose.agent.AgentEvent.SignIn>().none { it.note != null })
+            val login = tool(ComputerTools.SITE, """{"do":"open","address":"https://fernwood-bank.example/login"}""")
+            assumeTrue("this program has no bank page with a password", "password" in login)
+            assertTrue(login, "A card under your answer" in login); assertEquals("fernwood-bank.example" to bank.signedIn, heard.filterIsInstance<app.caboose.agent.AgentEvent.SignIn>().last().note!!.let { it.website to it.signedIn })
+            // The news of it moves the list on the page, without a look there.
+            withTimeout(20_000) { desk.view.first { v -> v.sites!!.any { it.host == bank.host && it.asksAgain != null } } }; says("row: ${ComputerWebsites.row(desk.view.value.sites!!)}")
+            val before = gates().size
+            assertTrue("no card for a password that the phone cannot take", "only looks there" in tool(ComputerTools.ACT, """{"do":"secret","number":1}""")); assertEquals(before, gates().size)
+            // Past the refusal of the phone, sent by the test alone: the computer has to refuse it itself.
+            val look = (desk.hear(ComputerCall.LookAtPage, 30.seconds).result as ComputerCallResult.WebPage).content
+            val field = look.things.first { it.kind == ComputerThingKind.Password }
+            val sent = desk.hear(ComputerCall.ActOnPage(ComputerCallActOnPageInner(look.stamp, field.number, ComputerStep.Secret(ComputerStepSecretInner("Fern-4711")), ComputerSaidYes.Person)), 30.seconds)
+            says("BANK past the phone: ${sent.result}"); assertTrue("the computer took a password at a bank: ${sent.result}", sent.result is ComputerCallResult.Fault)
+            page.cancel()
+        } finally { shelf.book.computers.forEach { shelf.disconnect(it.id) }; ComputerBuild.given(ctx, ""); real.away() }
+    }
+
+    /** What the model hears right after the person typed the password: that it is filled in, and never to ask for it again. */
+    @Test fun theAnswerAfterThePassword() = runBlocking {
+        ComputerBuild.given(ctx, "line"); val shelf = ComputerStore.get(ctx); val real = ComputerBuild.real!!; real.front()
+        try {
+            val p = ComputerPairing(shelf, real, real::line, ::now) { Thread { runBlocking { it() } }.start() }
+            assertTrue(ends(p, one.square()) { one.words(); one.intends("yes") } is ComputerPairing.Step.Connected)
+            val desk = ComputerDesk.of(ctx, shelf.book.computers.single().id); val page = launch(Dispatchers.IO) { desk.watch() }
+            withTimeout(20_000) { desk.view.first { it.sites != null } }
+            var gates = 0
+            val env = app.caboose.agent.ToolEnv(ctx, app.caboose.data.AppDb.get(ctx), app.caboose.data.Prefs.get(ctx), { if (it is app.caboose.agent.AgentEvent.Gate) { gates++; it.secret!!.type("Fern-4711"); it.decide.complete(true) } }, chat = "line-review", call = "call-1", model = "m")
+            suspend fun tool(name: String, args: String) = ComputerTools.all.first { it.name == name }.run(Json.parseToJsonElement(args).jsonObject, env).also { says("TYPED $name $args: ${it.replace('\n', ' ')}") }
+            tool(ComputerTools.SITE, """{"do":"open","address":"https://club.example/login"}""")
+            val after = tool(ComputerTools.ACT, """{"do":"secret","number":1}"""); page.cancel()
+            assertEquals(1, gates); assertTrue("asks again right after it was typed: $after", "Ask for it" !in after); assertTrue("does not say that it is filled in: $after", ComputerWebsites.FILLED in after)
         } finally { shelf.book.computers.forEach { shelf.disconnect(it.id) }; ComputerBuild.given(ctx, ""); real.away() }
     }
 

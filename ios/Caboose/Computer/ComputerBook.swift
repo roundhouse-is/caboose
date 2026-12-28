@@ -36,6 +36,8 @@ nonisolated struct KnownComputer: Sendable {
     var told: Set<ComputerId> = []
     /// What it said last that it can. Kept over a restart, because the tools of a chat depend on it before the computer has answered.
     var can: [String] = []
+    /// Where the person signed in there, nil until it has said that since the app started.
+    var sites: [ComputerSignIn]?
 
     /// The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
     /// did not work, so it stays before each end that is not whole here, until that is given up. It is sent at each connection until it is
@@ -174,6 +176,8 @@ nonisolated struct ComputerBook: Sendable {
             c.state = s.with(works: s.works.contains { $0.work == work.work } ? s.works.map { $0.work == work.work ? work : $0 } : [work] + s.works)
         }
     }
+
+    mutating func signedIn(_ id: String, _ sites: [ComputerSignIn]) { change(id) { $0.sites = sites } }
 
     /// News up to this number were shown or written down. It never goes back, also when two come in the wrong order.
     mutating func shown(_ id: String, news: Int) { change(id) { $0.shown = max($0.shown, news); $0.tidy() } }

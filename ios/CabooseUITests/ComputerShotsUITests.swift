@@ -189,6 +189,8 @@ final class ComputerShotsUITests: ScreenTest {
             if work == "w-other" { tap("Sort Smaller photos instead"); XCTAssert(button("Sort Smaller photos instead").waitForNonExistence(timeout: patience)) }
             if work == "w-done" { tap("2 steps"); seen("tried"); shot("139-tried") }
             if work == "w-secret" {
+                // The card opens at its top, also with the largest text: the website it names is in sight before anything is typed.
+                XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Type the password for library.example")).firstMatch.isHittable, "the website of the password card is out of sight")
                 XCTAssertFalse(button("Fill it in").isEnabled)
                 let field = app.secureTextFields["Password"].firstMatch; field.tap(); field.typeText("Fern-4711")
                 XCTAssert(button("Fill it in").wait(for: \.isEnabled, toEqual: true, timeout: patience)); shot("140-password")
@@ -196,7 +198,23 @@ final class ComputerShotsUITests: ScreenTest {
         }
     }
 
+    /// Where somebody signed in there, and what the chat shows when a page asks for a password.
+    private func websites() {
+        connected("sites"); seen("4, one asked for a password"); shots("150-row"); tap("Websites"); seen("library.example"); shots("151-list")
+        connected("sites+away"); tap("Websites"); seen("cannot be reached"); seen("library.example"); shots("152-off")
+        connected("nosites"); seen("None yet"); shots("154-row-none"); tap("Websites"); seen("No websites yet"); shots("153-none")
+        connected("ai"); seen("Ready"); XCTAssertFalse(button("Websites").exists)
+        app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "jobs"
+        for (name, seed, door, says) in [("155-bank", "w-bank", "sites", "Sign in again at Home computer"), ("156-again", "w-bank", "sites+signedagain", "You signed in to bank.example again."), ("157-password", "w-again", "jobs+sites", "You signed in there on Monday.")] {
+            app.terminate()
+            app.launchEnvironment["CABOOSE_SEED_JOB"] = seed; app.launchEnvironment["CABOOSE_COMPUTER_DOOR"] = "pretend:\(door)"
+            app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url; app.launch(); seen(says); shots(name)
+        }
+    }
+
     private func dark() { theme = "dark"; large = true }
+    func testWebsitesLight() { websites() }
+    func testWebsitesDarkLargest() { dark(); websites() }
     func testConnectLight() { connect() }
     func testConnectDarkLargest() { dark(); connect() }
     func testBrokenLight() { broken() }

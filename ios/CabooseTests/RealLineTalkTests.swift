@@ -151,6 +151,74 @@ import Testing
         #expect(Set(line.asked).count == line.asked.count, "each question went out once"); says("\(line.asked.count) questions, each with an id of its own that went out once")
     }
 
+    /// Where somebody signed in at the computer. With a program where the phone finds no sign-in the test ends after the empty list. The library and the club come
+    /// first, and the bank, which only looks, after them: a program without its login page ends the test there.
+    @Test(.enabled(if: PretendTalk.at("line") != nil && ComputerBuild.door == "line", "No pretend computer for line, or no CABOOSE_COMPUTER_DOOR=line")) func theWebsitesOfTheComputer() async throws {
+        let one = Window(at: try #require(PretendTalk.at("line")).window), shelf = ComputerShelf.shared, real = try #require(ComputerBuild.real)
+        real.front()
+        for c in try shelf.store.book.computers { try shelf.store.disconnect(c.id) }
+        let p = ComputerPairing(shelf.store, real, line: { real.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) })
+        guard case .connected(let met) = try await ends(p, one.square(), { _ = try await one.words(); try await one.intends("yes") }) else { Issue.record("not connected"); return }
+        let id = met.0, desk = shelf.desk(id), page = Task { await desk.watch() }
+        defer { page.cancel(); try? shelf.store.disconnect(id) }
+        let first = try await Self.soon { desk.view.sites }; says("sites: \(first.map(\.host)); \(ComputerWebsites.row(first))")
+        if first.isEmpty { return }
+        var env = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }), asked: [String] = [], cards: [SignInNote?] = []
+        env.computer.ask = { asked.append($0.summary); self.says("asks: \($0.summary)"); return false }
+        env.computer.signIn = { cards.append($1) }
+        func tool(_ name: String, _ args: String, _ at: ToolContext? = nil) async throws -> String {
+            let said: String
+            do { said = try await #require(ComputerTools.named(name)).run(#require(JSON.parse(args).flatMap { Arguments(json: $0) }), at ?? env) } catch let f as ToolFault { said = "Error: \(f.errorDescription ?? "")" }
+            says("\(name) \(args): \(said.replacing("\n", with: " "))"); return said
+        }
+        // The library and the club come first: the program has a login page for them at least.
+        let library = try await tool(ComputerTools.site, #"{"do":"open","address":"https://library.example/login"}"#); #expect(library.contains("do=secret") && !library.contains("card under") && cards.isEmpty)
+        #expect(try await tool(ComputerTools.act, #"{"do":"secret","number":1}"#).contains("can also sign in at")); #expect(asked.count == 1 && asked[0].contains("Now the page asks for a password."))
+        // A run that nobody sits at is told where to sign in, and not to ask.
+        var run = env; run.computer.alone = true
+        let alone = try await tool(ComputerTools.site, #"{"do":"open","address":"https://library.example/login"}"#, run)
+        #expect(alone.contains("sign in again at") && alone.contains("Do not ask for the password") && !alone.contains("Ask for it with"), Comment(rawValue: alone))
+        let club = try await tool(ComputerTools.site, #"{"do":"open","address":"https://club.example/login"}"#); #expect(club.contains("do=secret"))
+        // The bank. Only when this program has its login page.
+        guard let bank = first.first(where: { $0.host == "fernwood-bank.example" }), bank.onlyLooking == true else { return }
+        #expect(bank.asksAgain == nil && (1_600_000_000..<2_000_000_000).contains(bank.signedIn))
+        _ = try await tool(ComputerTools.site, #"{"do":"open","address":"https://fernwood-bank.example/"}"#); #expect(cards.compactMap { $0 }.isEmpty)
+        let login = try await tool(ComputerTools.site, #"{"do":"open","address":"https://fernwood-bank.example/login"}"#)
+        guard login.contains("password") else { return }
+        #expect(login.contains("A card under your answer")); #expect(cards.last??.website == "fernwood-bank.example"); #expect(cards.last??.signedIn == Int(bank.signedIn))
+        // The news of it moves the list on the page, without a look there.
+        _ = try await Self.soon { desk.view.sites?.first { $0.host == bank.host }?.asksAgain }; says("row: \(ComputerWebsites.row(desk.view.sites ?? []))")
+        let before = asked.count
+        #expect(try await tool(ComputerTools.act, #"{"do":"secret","number":1}"#).contains("only looks there")); #expect(asked.count == before, "no card for a password that the phone cannot take")
+        // Past the refusal of the phone, sent by the test alone: the computer has to refuse it itself.
+        guard case .webPage(let look)? = await desk.hear(.lookAtPage, within: .seconds(30)).result, let field = look.things.first(where: { $0.kind == .password }) else { Issue.record("no password field at the bank"); return }
+        let sent = await desk.hear(.actOnPage(.init(stamp: look.stamp, number: field.number, step: .secret(.init(text: "Fern-4711")), yes: .person)), within: .seconds(30))
+        says("BANK past the phone: \(String(describing: sent.result))")
+        if case .fault? = sent.result {} else { Issue.record("the computer took a password at a bank: \(String(describing: sent.result))") }
+    }
+
+    /// What the model hears right after the person typed the password: that it is filled in, and never to ask for it again.
+    @Test(.enabled(if: PretendTalk.at("line") != nil && ComputerBuild.door == "line", "No pretend computer for line, or no CABOOSE_COMPUTER_DOOR=line")) func theAnswerAfterThePassword() async throws {
+        let one = Window(at: try #require(PretendTalk.at("line")).window), shelf = ComputerShelf.shared, real = try #require(ComputerBuild.real)
+        real.front()
+        for c in try shelf.store.book.computers { try shelf.store.disconnect(c.id) }
+        let p = ComputerPairing(shelf.store, real, line: { real.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) })
+        guard case .connected(let met) = try await ends(p, one.square(), { _ = try await one.words(); try await one.intends("yes") }) else { Issue.record("not connected"); return }
+        let id = met.0, desk = shelf.desk(id), page = Task { await desk.watch() }
+        defer { page.cancel(); try? shelf.store.disconnect(id) }
+        _ = try await Self.soon { desk.view.sites }
+        var env = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }), gates = 0
+        env.computer.ask = { gates += 1; $0.secret?.text = "Fern-4711"; return true }
+        func tool(_ name: String, _ args: String) async throws -> String {
+            let said: String
+            do { said = try await #require(ComputerTools.named(name)).run(#require(JSON.parse(args).flatMap { Arguments(json: $0) }), env) } catch let f as ToolFault { said = "Error: \(f.errorDescription ?? "")" }
+            says("TYPED \(name) \(args): \(said.replacing("\n", with: " "))"); return said
+        }
+        _ = try await tool(ComputerTools.site, #"{"do":"open","address":"https://club.example/login"}"#)
+        let after = try await tool(ComputerTools.act, #"{"do":"secret","number":1}"#)
+        #expect(gates == 1); #expect(!after.contains("Ask for it"), "asks again right after it was typed"); #expect(after.contains(ComputerWebsites.filled), "does not say that it is filled in")
+    }
+
     /// New files of a job: seen, put back, and never sorted in the place of another folder. The tools of a chat do it, as a model would ask for it. The
     /// app itself has to look for real computers, so the simulator gets `CABOOSE_COMPUTER_DOOR=line` before.
     @Test(.enabled(if: PretendTalk.at("line") != nil && ComputerBuild.door == "line", "No pretend computer for line, or no CABOOSE_COMPUTER_DOOR=line")) func theNewFilesOfAJob() async throws {

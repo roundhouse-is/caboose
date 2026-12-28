@@ -56,7 +56,7 @@ import SwiftData
     /// an answer is missing or cut, `memory` that something was remembered, `card` is what `ui_show` drew, and `document` the way to a document
     /// that an answer wrote, `research` how research in this chat stands, `bill` a bill to pay, `folder` the card of a folder, by its id, `letter` what a letter wants, and `memoryOffer` a fact that waits for the person, and `audio` a sound that was made, see
     /// `AudioNote`. None of these goes to the model.
-    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill, folder, letter, audio, selfHelp, messageDraft, shopDraft, shopListing, doctors, shopIdeas, computerJob, memoryOffer }
+    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill, folder, letter, audio, selfHelp, messageDraft, shopDraft, shopListing, doctors, shopIdeas, computerJob, computerSignIn, memoryOffer }
     var id = UUID()
     var order = 0
     var created = Date.now
@@ -123,7 +123,7 @@ import SwiftData
     }
     /// It stands beside an answer and is not one, so the answer above it is still the newest. Words of the system are the receipt of what a
     /// person did on a card.
-    var beside: Bool { [.memory, .card, .document, .research, .bill, .folder, .letter, .audio, .selfHelp, .messageDraft, .shopDraft, .shopListing, .doctors, .shopIdeas, .computerJob, .memoryOffer].contains(kind) || kind == .text && role == .system }
+    var beside: Bool { [.memory, .card, .document, .research, .bill, .folder, .letter, .audio, .selfHelp, .messageDraft, .shopDraft, .shopListing, .doctors, .shopIdeas, .computerJob, .computerSignIn, .memoryOffer].contains(kind) || kind == .text && role == .system }
     var picks: [Int]? {
         get { picked?.split(separator: ",").compactMap { Int($0) } }
         set { picked = newValue?.map(String.init).joined(separator: ",") }
@@ -142,7 +142,7 @@ import SwiftData
         if kind == .research { return research.map { ([$0.question] + $0.subs).joined(separator: "\n") } ?? "" }
         if kind == .bill { return [bill?.payee.value, bill?.reference.value].compactMap(\.self).joined(separator: "\n") }
         if kind == .letter { return letter.map { n in ([n.letter.sender, n.letter.says] + n.letter.items.flatMap { [$0.words, $0.quote] }).filter { !$0.isEmpty }.joined(separator: "\n") } ?? "" }
-        if kind == .folder || kind == .computerJob || kind == .memoryOffer { return "" }
+        if kind == .folder || kind == .computerJob || kind == .computerSignIn || kind == .memoryOffer { return "" }
         if kind == .audio { return audio?.shown ?? "" }
         if kind == .selfHelp || kind == .messageDraft { return "" }
         if kind == .shopIdeas { return ShopIdeasNote.decode(text)?.ideas.map(\.idea).joined(separator: "\n") ?? "" }

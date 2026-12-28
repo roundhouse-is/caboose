@@ -10,7 +10,7 @@ nonisolated enum ComputerAt: Hashable, Sendable {
     case home
     /// `again` is the one that the person connects again.
     case connect(again: ComputerId? = nil)
-    case one(ComputerId), folders(ComputerId), leave(ComputerId)
+    case one(ComputerId), folders(ComputerId), sites(ComputerId), leave(ComputerId)
     case folder(ComputerId, ComputerId, [ComputerWayStep])
     case file(ComputerId, ComputerId, ComputerItem)
     case any(ComputerId)
@@ -22,7 +22,7 @@ nonisolated enum ComputerAt: Hashable, Sendable {
         switch self {
         case .home: nil
         case .connect(let again): again
-        case .one(let id), .folders(let id), .leave(let id), .folder(let id, _, _), .file(let id, _, _), .any(let id), .found(let id, _, _, _): id
+        case .one(let id), .folders(let id), .sites(let id), .leave(let id), .folder(let id, _, _), .file(let id, _, _), .any(let id), .found(let id, _, _, _): id
         }
     }
 }
@@ -47,6 +47,7 @@ struct ComputerPages: View {
                 case .connect(let again): ConnectPage(shelf: shelf, again: again, onLater: back, onRemove: { leave($0, told: false) }, onDone: start)
                 case .one(let id): OnePage(shelf: shelf, id: id, open: open) { leave(id, told: false) }
                 case .folders(let id): FoldersOfComputer(shelf: shelf, id: id, open: open)
+                case .sites(let id): WebsitesOfComputer(shelf: shelf, id: id)
                 case .leave(let id): LeavePage(shelf: shelf, id: id, onStay: back) { leave(id, told: true) }
                 case .folder(let id, let folder, let steps): ComputerFolderPage(shelf: shelf, id: id, folder: folder, steps: steps, open: open, onGone: back)
                 case .file(let id, let folder, let item): ComputerFilePage(ComputerFetch(shelf.desk(id), folder, item), desk: shelf.desk(id), computer: shelf.name(id), onBack: back, onAsked: onAsked)
@@ -330,6 +331,7 @@ private struct OnePage: View {
                     if let folders = view.folders, view.can.contains(.folders) {
                         RowInto(title: ComputerPageWords.folders, detail: ComputerPageWords.foldersRow(own: view.computer?.state?.ownFolder != nil, folders: folders.count)) { open(.folders(id)) }.card()
                     }
+                    if view.can.contains(.signIns) { RowInto(title: ComputerWebsites.title, detail: view.sites.map(ComputerWebsites.row) ?? "") { open(.sites(id)) }.card() }
                     ComputerChatsPanel(desk: desk, name: name)
                     if let others = view.computer?.state?.others, !others.isEmpty { Text(ComputerPageWords.also(others.map { ComputerText.clean($0.name, ComputerText.name) })).voice(.small, Ink.soft) }
                     Refused(desk: desk, name: name)
@@ -429,6 +431,47 @@ private struct FoldersOfComputer: View {
             }
         }
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
+    }
+}
+
+/// Where the person signed in there. Only the computer adds one or signs in again, so nothing here is a button.
+private struct WebsitesOfComputer: View {
+    let shelf: ComputerShelf, id: ComputerId
+    @State private var network = true
+    @State private var fault: ComputerDesk.Said?
+    private func ask() async { fault = nil; let said = await shelf.desk(id).askSites(); if said != .done { fault = said } }
+    var body: some View {
+        let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), stands = view.standing(network: network, now: seconds)?.worker, here = view.reach == .here
+        ComputerFrame(title: ComputerWebsites.title) {
+            TopLine(desk: desk, stands: stands, name: name)
+            if let stands, let gone = ComputerPageWords.gone(stands, name) { SaidPanel(gone) }
+            else {
+                AskLine(view: view, name: name)
+                if here, let fault, let line = ComputerPageWords.said(fault, name, now: seconds) { SaidPanel(line: line) { Button(ComputerPageWords.tryAgain) { Task { await ask() } }.buttonStyle(OutlineButton(inline: true)) } }
+                if let sites = view.sites {
+                    if sites.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) { Text(ComputerWebsites.none).voice(.strong); Text(ComputerWebsites.noneHow).voice(.small, Ink.soft) }
+                            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card().accessibilityElement(children: .combine)
+                    } else {
+                        let lines = ComputerWebsites.lines(sites, now: seconds)
+                        VStack(spacing: 0) {
+                            ForEach(lines, id: \.host) { s in
+                                if s.host != lines[0].host { Rule() }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(ComputerWebsites.whole(s.host)).voice(.strong, here ? Ink.text : Ink.soft).accessibilityLabel(s.host); Text(s.signedIn).voice(.small, Ink.soft)
+                                    if !s.asks.isEmpty { Text(s.asks).voice(.small, here ? Ink.text : Ink.soft) }
+                                }
+                                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+                            }
+                        }
+                        .card()
+                    }
+                    VStack(alignment: .leading, spacing: 4) { Text(ComputerWebsites.add).voice(.strong); Text(sites.isEmpty ? ComputerWebsites.addHow : ComputerWebsites.againHow).voice(.small, Ink.soft) }
+                        .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .task(id: id) { await desk.watch() }.task(id: here) { if here { await ask() } }.modifier(Online(on: $network))
     }
 }
 

@@ -315,6 +315,7 @@ struct BackupRestore {
             return [Entry(order: 0, role: .system, kind: .letter, text: n.text)]
         case "folder": return [Entry(order: 0, role: .system, kind: .folder, text: m.content)]
         case "computer_job": return [Entry(order: 0, role: .system, kind: .computerJob, text: m.content)]
+        case "computer_sign_in": return [Entry(order: 0, role: .system, kind: .computerSignIn, text: m.content)]
         case "doctors": return [Entry(order: 0, role: .system, kind: .doctors, text: m.content)]
         case "research": return ResearchRun(m.content).map { [Entry(order: 0, role: .system, kind: .research, text: $0.halted.text)] } ?? []
         case "document":

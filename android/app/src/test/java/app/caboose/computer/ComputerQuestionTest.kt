@@ -65,7 +65,9 @@ class ComputerQuestionTest {
         override suspend fun changed() { if (backs-- <= 0) back.await() }
         val let = CompletableDeferred<String>()
         override suspend fun lets(contract: Int, question: ComputerId) { let.complete(question) }
-        override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) = Unit
+        /** What comes over the live line. Without it that ends at once. */
+        var news: Channel<ComputerLive>? = null
+        override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) { news?.let { for (n in it) heard(n) } }
         val sent = mutableListOf<String>(); val ids = mutableSetOf<String>(); val uses = mutableSetOf<AskFor>(); val asked = mutableListOf<ComputerCall>()
         private var looks = 0
         /** It says that this phone is out. The line is over then, and waits for nothing. */
@@ -237,7 +239,7 @@ class ComputerQuestionTest {
         } }
         var kept: PickKey.Kept? = null; val looked = Channel<Unit>(Channel.UNLIMITED); val desk = desk(line) { kept.also { looked.trySend(Unit) } }
         desk.refresh(); looked.receive()
-        kept = PickKey.Kept("mine"); val all = listOf("chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites")
+        kept = PickKey.Kept("mine"); val all = listOf("chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns")
         desk.refresh(); assertEquals("a key that cannot be read now is not replaced by none", "mine", told.receive().pickKey); desk.refresh(); val said = told.receive(); assertEquals("mine" to all, said.pickKey to said.uses)
         desk.find("plan", "new"); assertEquals("new" to all, told.receive().let { it.pickKey to it.uses })
         repeat(2) { desk.refresh() }; desk.find("plan", "new"); assertEquals("new", known); assertEquals("once, and with each search", 4, line.asked.count { it is ComputerCall.Introduce })
@@ -269,4 +271,34 @@ class ComputerQuestionTest {
     }
 
     private companion object { const val NOW = 1_798_051_320L }
+
+    /** The list of the websites comes by asking alone, once after each greeting and once after each news of a change. */
+    @Test fun theWebsitesAreAskedForWhenTheyChange() = soon {
+        val on = state(Json.parseToJsonElement("""{"can":["websites","signIns"]}"""))
+        var there = listOf(ComputerSignIn("library.example", signedIn = NOW - 5)); val asked = Channel<Unit>(Channel.UNLIMITED)
+        val line = Scripted(listOf(on)) { call -> if (call == ComputerCall.ShowWebsites) ComputerCallResult.Websites(ComputerSignIns(there)).also { asked.trySend(Unit) } else ComputerCallResult.Done }
+        val news = Channel<ComputerLive>(Channel.UNLIMITED).also { line.news = it }; val desk = desk(line)
+        assertNull("not known is not the same as none", desk.view.value.sites)
+        val page = async(Dispatchers.Default) { desk.watch() }
+        news.send(ComputerLive.State(on)); assertEquals(there, desk.view.first { it.sites != null }.sites); asked.receive()
+        news.send(ComputerLive.State(on)); there = there.map { it.copy(asksAgain = NOW) }
+        news.send(ComputerLive.News(ComputerNumbered(9, NOW, ComputerNews.WebsitesChanged)))
+        asked.receive(); assertEquals(NOW, desk.view.first { it.sites?.single()?.asksAgain != null }.sites!!.single().asksAgain)
+        there = emptyList(); assertEquals(ComputerDesk.Said.Done, desk.askSites()); assertEquals("none is said too", emptyList<ComputerSignIn>(), desk.view.value.sites)
+        assertEquals("a state brings no new question", 3, line.asked.count { it == ComputerCall.ShowWebsites }); page.cancel()
+    }
+
+    @Test fun aComputerThatCannotSayItIsNotAsked() = soon {
+        val line = Scripted(listOf(state(Json.parseToJsonElement("""{"can":["websites"]}""")))); val desk = desk(line)
+        desk.refresh(); desk.refresh(); repeat(50) { kotlinx.coroutines.yield() }
+        assertNull(desk.view.value.sites); assertTrue(line.asked.none { it == ComputerCall.ShowWebsites })
+    }
+
+    /** What is known stays when no answer comes, and the page hears why. */
+    @Test fun withoutAnAnswerTheListOfBeforeStays() = soon {
+        var fails = false; val there = listOf(ComputerSignIn("library.example", signedIn = NOW))
+        val line = Scripted(listOf(state(Json.parseToJsonElement("""{"can":["signIns"]}""")))) { if (it != ComputerCall.ShowWebsites) ComputerCallResult.Done else if (fails) throw IOException("It is away.") else ComputerCallResult.Websites(ComputerSignIns(there)) }
+        val desk = desk(line); desk.refresh(); assertEquals(ComputerDesk.Said.Done, desk.askSites())
+        fails = true; assertEquals(ComputerDesk.Said.NotReached, desk.askSites()); assertEquals(there, desk.view.value.sites)
+    }
 }

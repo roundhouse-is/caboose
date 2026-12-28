@@ -78,6 +78,8 @@ class ComputerDesk(
         val allFiles get() = (computer?.state?.you?.may as? ComputerMay.OwnThings)?.content?.fetch?.takeIf { ComputerCan.Fetch in can }
         /** The services that this phone said no to. */
         val refused get() = WhoAnswers.refused(computer?.state)
+        /** Where the person signed in there, null when this computer cannot say it or has not yet. */
+        val sites get() = computer?.sites?.takeIf { ComputerCan.SignIns in can }
         /** Only connecting it again helps, and trying again does not. */
         val out get() = key == KeyIs.Gone || computer == null || computer.access != ComputerStanding.In && computer.access != ComputerStanding.Waiting
         val reached get() = reach != Reach.NotHere && reach != Reach.NotChecked && reach != Reach.Later
@@ -192,6 +194,7 @@ class ComputerDesk(
             use.also { if (it == null) show(reach, known.pairing) }
         } ?: return
         greetings.update { it + 1 }
+        sitesOld = true
         after.launch { introduce(line, known.pairing, contract) }
         val end = reach(known.pairing) {
             coroutineScope {
@@ -210,7 +213,8 @@ class ComputerDesk(
                         show(Reach.Here, known.pairing)
                     }
                     if (message is ComputerLive.News) newest = maxOf(newest, message.content.n)
-                    if (message !is ComputerLive.Turn) after.launch { settle(line, known.pairing, contract) }
+                    if ((message as? ComputerLive.News)?.content?.news == ComputerNews.WebsitesChanged) sitesOld = true
+                    if (message !is ComputerLive.Turn) { after.launch { settle(line, known.pairing, contract) }; after.launch { sites(line, known.pairing, contract) } }
                 }
                 late.cancel()
             }
@@ -232,10 +236,11 @@ class ComputerDesk(
             write(known.pairing) { it.hears(id, ComputerLive.State(state), now()).book }
             early.clear()
             use = contract
+            sitesOld = true
             Reach.Here
         }
         show(reach, known?.pairing, byHand)
-        use?.let { if (known != null && line != null) { after.launch { introduce(line, known.pairing, it) }; after.launch { settle(line, known.pairing, it) } } }
+        use?.let { if (known != null && line != null) { after.launch { introduce(line, known.pairing, it) }; after.launch { settle(line, known.pairing, it) }; after.launch { sites(line, known.pairing, it) } } }
     }
 
     /** The newest news of the live line, which the state of before does not know. */
@@ -261,6 +266,25 @@ class ComputerDesk(
             if (all) store.change(id, pairing) { it.shown(id, maxOf(state.news, newest)) }
             ComputerCatchUp.settle(store, id, pairing, contract, line, now)
         } catch (_: IOException) { /* With the next look. */ }
+    }
+
+    /** The websites there may be others than the ones that are kept. */
+    @Volatile private var sitesOld = true
+    private val listing = Mutex()
+    /** The list of the websites comes by asking alone. The news of a change names none of them. */
+    private suspend fun sites(line: ComputerLine, pairing: String, contract: Int): Unit = listing.withLock {
+        if (!sitesOld || ComputerCan.SignIns.word !in store.book[id]?.takeIf { it.pairing == pairing }?.state?.can.orEmpty()) return
+        sitesOld = false
+        try { has(bounded { line.call(contract, ComputerCall.ShowWebsites) }, pairing) } catch (_: IOException) { sitesOld = true }
+    }
+    private suspend fun has(result: ComputerCallResult?, pairing: String): List<ComputerSignIn>? =
+        (result as? ComputerCallResult.Websites)?.content?.sites?.also { s -> changes(pairing) { it.signedIn(id, s) } }
+
+    /** The websites as they are there now. Anything but [Said.Done] says why the ones of before are still there. */
+    suspend fun askSites(): Said {
+        val pairing = store.book[id]?.pairing ?: return Said.Removed
+        val heard = hear(ComputerCall.ShowWebsites)
+        return if (has(heard.result, pairing) != null) Said.Done else heard.said
     }
 
     /** What the computer has kept of a work, also when it has let go of it. */

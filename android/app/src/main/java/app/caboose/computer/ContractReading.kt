@@ -74,12 +74,12 @@ object ContractReading {
     /** The one name of a field that this app looks for by itself. */
     private val SWITCHED_OFF = ComputerAi::computerSwitchedOff.name
     /** What is only shown. `from` and `to` are texts where a file is moved. */
-    private val TEXTS = setOf("name", "thing", "place", "inside", "title", "note", "by", "from", "to", "words", "app", "language")
+    private val TEXTS = setOf("name", "thing", "place", "inside", "title", "note", "by", "from", "to", "words", "app", "language", "host")
     /** A file has a longer name than a person or a computer. */
     private fun most(key: String, of: JsonObject) =
         if (key in setOf("thing", "by") || key == "name" && listOf("path", "sha256", "file").none { it in of }) ComputerText.NAME else ComputerText.FILE
 
-    private val times = setOf("until", "undoUntil", "at", "started", "changed", "leaves", "from", "to")
+    private val times = setOf("until", "undoUntil", "at", "started", "changed", "leaves", "from", "to", "signedIn", "asksAgain")
     private val large = setOf("bytes", "bytesBefore", "news", "n", "next")
     private fun number(key: String, value: JsonPrimitive): JsonPrimitive {
         val most = when (key) {
@@ -133,7 +133,9 @@ enum class ComputerCan(val word: String) {
     /** Reading the websites that somebody added there. */
     Websites("websites"),
     /** Typing and pressing on them. */
-    ActOnWebsites("actOnWebsites");
+    ActOnWebsites("actOnWebsites"),
+    /** Saying on which of them somebody signed in, and which asked for a password since. */
+    SignIns("signIns");
 
     companion object {
         /** What this app can use, said to each computer. A new word stands here only once the app does it. */

@@ -95,6 +95,8 @@ sealed interface AgentEvent {
     data class ShopDraft(val note: app.caboose.shop.ShopDraftNote) : AgentEvent
     /** Something that goes on at the person's computer. Its card follows it, see [app.caboose.computer.JobNote]. */
     data class AtComputer(val note: app.caboose.computer.JobNote) : AgentEvent
+    /** What a page at the computer at [address] showed last: with a [note] it asked for a password that the phone cannot take there, without one it did not ask. */
+    data class SignIn(val address: String, val note: app.caboose.computer.SignInNote? = null) : AgentEvent
     /** A listing check card the shop tool made. */
     data class ShopListing(val note: app.caboose.shop.ShopListingNote) : AgentEvent
     /** A gift ideas card the shop tool made. */

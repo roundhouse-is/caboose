@@ -1,0 +1,96 @@
+import Foundation
+
+/// The websites that the person signed in to at the computer. It knows when that was and when a page asked for a password, and not whether a website
+/// still knows them, so no word says that. The Android app says the same, held by `computer/websites.json`.
+nonisolated enum ComputerWebsites {
+    static let title = "Websites"
+    static let none = "No websites yet"
+    static let noneHow = "Sign in to a website at the computer, and Caboose can look there as you."
+    static let add = "Add websites at the computer."
+    /// The label of the app there, word for word.
+    private static let way = "open Caboose there, then this phone, then Add a website."
+    static let addHow = "Open Caboose there, then this phone, then Add a website."
+    static let againHow = "\(addHow) Signing in again works the same way."
+
+    struct Line: Equatable, Sendable { let host: String, signedIn: String, asks: String }
+
+    /// The row on the page of the computer.
+    static func row(_ sites: [ComputerSignIn]) -> String {
+        let asked = sites.count { $0.asksAgain != nil }
+        if sites.isEmpty { return "None yet" }
+        if asked == 0 { return "\(sites.count)" }
+        return sites.count == 1 ? "1, it asked for a password" : "\(sites.count), \(asked == 1 ? "one" : "\(asked)") asked for a password"
+    }
+
+    /// Those that asked for a password are first.
+    static func lines(_ sites: [ComputerSignIn], now: Int, zone: TimeZone = .current) -> [Line] {
+        sites.sorted { ($0.asksAgain ?? 0, $0.signedIn) > ($1.asksAgain ?? 0, $1.signedIn) }.map { s in
+            Line(host: s.host, signedIn: "You signed in there \(day(Int(s.signedIn), now: now, zone: zone))." + (s.onlyLooking == true ? " Caboose only looks there." : ""),
+                 asks: s.asksAgain.map { "It asked for a password \(day(Int($0), now: now, zone: zone)). If Caboose does not get in there, sign in again at the computer." } ?? "")
+        }
+    }
+
+    /// For the model, after the person typed the password on the phone: it is in the field, and only a press sends it.
+    static let filled = "The password is filled in and not sent yet. If the page has another empty field, such as a user name, a code or a second password, fill that in first. Then press the button that signs in, with computer_act, and look at the page after it. Do not ask for the same password again."
+
+    /// For the eye: a name stays whole on its line, and goes on to the next one whole. Only a name longer than a line breaks. A hyphen is no place for a break.
+    static func whole(_ text: String) -> String { text.replacingOccurrences(of: "-", with: "-\u{2060}") }
+
+    /// As in "You signed in there on Monday".
+    static func day(_ at: Int, now: Int, zone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let then = Date(timeIntervalSince1970: Double(at)), today = Date(timeIntervalSince1970: Double(now)), f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: then), to: calendar.startOfDay(for: today)).day ?? 0
+        if days <= 0 { return "today" }
+        if days == 1 { return "yesterday" }
+        f.dateFormat = days < 7 ? "EEEE" : calendar.component(.year, from: then) == calendar.component(.year, from: today) ? "d MMMM" : "d MMMM yyyy"
+        return "on \(f.string(from: then))"
+    }
+
+    /// The sign-in that a page belongs to: its own website, or the one above it.
+    static func at(_ address: String, _ sites: [ComputerSignIn]?) -> ComputerSignIn? { sites?.filter { isAt(address, $0.host) }.max { $0.host.count < $1.host.count } }
+    static func isAt(_ address: String, _ website: String) -> Bool {
+        let host = JobWords.website(address).lowercased(), site = (website.hasPrefix("www.") ? String(website.dropFirst(4)) : website).lowercased()
+        return host == site || host.hasSuffix(".\(site)")
+    }
+
+    /// What the person can do about a password on a page.
+    enum May: String, Sendable {
+        case type
+        /// The card with Try again is under the answer.
+        case card
+        /// Nobody sees a card: only the words.
+        case words
+    }
+    /// For the model, with the page that asks.
+    static func told(_ may: May, signedIn: Int, at name: String, now: Int, zone: TimeZone = .current) -> String {
+        let then = switch may {
+        case .type: "Ask for it with computer_act and do=secret, and for a user name in the chat."
+        case .card: "Caboose cannot type it there. A card under your answer says how to sign in again and has a button to try again. Say in one short sentence that you could not see it. Do not ask for the password."
+        case .words: "Caboose cannot type it there. Say in one short sentence that the user has to sign in again at \(name): \(way) Do not ask for the password."
+        }
+        return "The user signed in there \(day(signedIn, now: now, zone: zone)), and now the page asks for a password. \(then)"
+    }
+
+    /// What the card with Try again shows. `ready`: the person signed in again since.
+    struct Face: Equatable, Sendable { let title: String, lines: [String], again: Bool; var ready = false }
+    static func face(_ note: SignInNote, _ sites: [ComputerSignIn]?, connected: Bool, now: Int, zone: TimeZone = .current) -> Face {
+        let asks = "\(note.website) asks for a password."
+        if !connected { return Face(title: asks, lines: [ComputerWords.notConnected(note.name)], again: false) }
+        if sites?.contains(where: { $0.host == note.website && $0.signedIn > note.signedIn }) == true {
+            return Face(title: "You signed in to \(note.website) again.", lines: ["Caboose has not looked again yet."], again: true, ready: true)
+        }
+        return Face(title: asks, lines: ["You signed in there \(day(note.signedIn, now: now, zone: zone)). Sign in again at \(ComputerWords.name(note.name)): \(way)"], again: true)
+    }
+}
+
+/// A website that asked for a password where the phone types nothing. Its card stands under the answer.
+nonisolated struct SignInNote: Codable, Equatable, Sendable {
+    let computer: ComputerId, name: String, website: String
+    /// When the person had signed in there, by the list of that moment.
+    let signedIn: Int
+    func encode() -> String { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+    static func of(_ text: String) -> SignInNote? { try? JSONDecoder().decode(Self.self, from: Data(text.utf8)) }
+}

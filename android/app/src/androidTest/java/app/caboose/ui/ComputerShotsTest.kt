@@ -62,12 +62,14 @@ import app.caboose.computer.ComputerAsServer
 import app.caboose.computer.ComputerService
 import app.caboose.computer.ComputerStore
 import app.caboose.computer.ComputerWhose
+import app.caboose.computer.ComputerWebsites
 import app.caboose.computer.ComputerWords
 import app.caboose.computer.JobNote
 import app.caboose.computer.JobWords
 import app.caboose.computer.OtherFolder
 import app.caboose.computer.PretendComputers
 import app.caboose.computer.PretendJobs
+import app.caboose.computer.SignInNote
 import app.caboose.computer.TypedSecret
 import app.caboose.computer.WhoAnswers
 import app.caboose.data.AppDb
@@ -371,6 +373,28 @@ class ComputerShotsTest {
         val asks = GateReq(ToolStep("s-1", "computer.act", "", "waiting", risk = "remote"), JobWords.secret(false, "library.example", "Password", "Home computer"), kotlinx.coroutines.CompletableDeferred(), yes = JobWords.FILL, secret = TypedSecret(false))
         page.runOnIdle { only.value = { Column(Modifier.fillMaxSize().background(C.bg).padding(horizontal = 16.dp, vertical = 60.dp).verticalScroll(rememberScrollState())) { GateCard(asks, {}, {}, stealFocus = false) } } }
         wait("Type the password for library.example"); shot("139-password-empty"); page.runOnIdle { asks.secret!!.type("Fern-4711") }; page.waitForIdle(); shot("140-password")
+    }
+    /** Where somebody signed in there, and what the chat shows when a page asks for a password. */
+    @Test fun a11_websites() {
+        door("sites"); start(); connect("", "sites"); wait("4, one asked for a password"); page.onNodeWithText(ComputerWebsites.TITLE).performScrollTo(); shot("150-row")
+        fun set(words: String) = page.runOnIdle { ComputerBuild.pretend!!.set(words) }
+        fun row() = page.onAllNodesWithContentDescription("trains.example").fetchSemanticsNodes().isNotEmpty()
+        tap(ComputerWebsites.TITLE); page.waitUntil(10_000) { row() }; shot("151-list"); set("sites+off"); wait("cannot be reached"); assertTrue(row()); shot("152-off")
+        set("nosites"); wait(ComputerWebsites.NONE); shot("153-none"); page.onNodeWithContentDescription("Back").performClick(); wait("None yet"); shot("154-row-none"); set("ai"); page.waitUntil(10_000) { !has(ComputerWebsites.TITLE) }
+        set("sites")
+        lateinit var chats: ChatVm; page.runOnIdle { chats = ChatVm(app, SavedStateHandle()) }
+        full.value = true
+        val dao = AppDb.get(ctx).dao(); val at = System.currentTimeMillis(); val id = "shots-sites-$at"
+        val note = SignInNote(PretendComputers.FIRST, "", "bank.example", at / 1000 - 24 * 3600)
+        runBlocking {
+            dao.upsert(Conversation(id, "Rent of January", at, at)); dao.insert(Message(conversationId = id, role = "user", content = "Did the rent go out?", createdAt = at))
+            dao.insert(Message(conversationId = id, role = "assistant", content = "I could not see it. Your bank asks for a password again.", createdAt = at + 1)); dao.insert(Message(conversationId = id, role = "system", content = note.encode(), createdAt = at + 2, kind = SignInNote.KIND))
+        }
+        page.runOnIdle { chats.open(id); only.value = { ChatScreen(chats, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } }
+        wait("You signed in there yesterday. Sign in again at Home computer"); shot("155-bank"); set("sites+signedagain"); wait("Caboose has not looked again yet."); shot("156-again")
+        val asks = GateReq(ToolStep("s-1", "computer.act", "", "waiting", risk = "remote"), JobWords.secret(false, "library.example", "Password", "Home computer", "on Monday"), kotlinx.coroutines.CompletableDeferred(), yes = JobWords.FILL, secret = TypedSecret(false))
+        page.runOnIdle { only.value = { Column(Modifier.fillMaxSize().background(C.bg).padding(horizontal = 16.dp, vertical = 60.dp).verticalScroll(rememberScrollState())) { GateCard(asks, {}, {}, stealFocus = false) } } }
+        wait("You signed in there on Monday."); shot("157-password")
     }
     @Test fun a4_withoutTheSwitchThereIsNoWayIn() {
         door("off"); settings.value = true; start()
