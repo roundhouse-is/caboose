@@ -65,10 +65,12 @@ class EventTurnUiTest {
         phoneCalendar(ctx); clear(); saved = Prefs.get(ctx).value
         val at = day.minusDays(1).atTime(15, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val home = ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf("_id"), null, null, null)!!.use { it.moveToFirst(); it.getLong(0) }
+        // A new calendar store never puts an event into its days that came before the days were first asked for, so they are asked for here.
+        val listed = CalendarContract.Instances.CONTENT_URI.buildUpon().appendPath("${at - 1}").appendPath("${at + 1}").build(); val end = System.currentTimeMillis() + 10_000
+        ctx.contentResolver.query(listed, arrayOf("title"), null, null, null)!!.close()
         ctx.contentResolver.insert(CalendarContract.Events.CONTENT_URI, android.content.ContentValues().apply {
             put("calendar_id", home); put("title", "Cello lesson"); put("dtstart", at); put("dtend", at + 2_700_000); put("eventTimezone", java.time.ZoneId.systemDefault().id); put("eventLocation", "Room 2, Elm School") })
-        // The calendar of the phone puts a new event into its days a moment later.
-        val listed = CalendarContract.Instances.CONTENT_URI.buildUpon().appendPath("${at - 1}").appendPath("${at + 1}").build(); val end = System.currentTimeMillis() + 10_000
+        // It puts the event into its day a moment later.
         while (ctx.contentResolver.query(listed, arrayOf("title"), null, null, null)!!.use { it.count } == 0) { check(System.currentTimeMillis() < end) { "the lesson is not in its day" }; Thread.sleep(50) }
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.path.orEmpty().substringBefore('?')) {
