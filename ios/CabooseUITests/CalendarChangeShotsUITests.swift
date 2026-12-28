@@ -95,7 +95,9 @@ final class CalendarChangeShotsUITests: ScreenTest {
         for _ in 0..<(size == "largest" ? 5 : 1) { app.swipeDown() }
         tap("3 steps"); shot("turn-steps")
         let show = app.buttons["Show what was looked up"].firstMatch
-        for _ in 0..<6 where !(show.exists && show.isHittable) { app.swipeUp(velocity: .slow) }
+        // iOS calls a button hittable that is still under the message field.
+        let floor = app.textFields["Message"].frame.minY
+        for _ in 0..<6 where !(show.exists && show.isHittable && show.frame.maxY <= floor) { app.swipeUp(velocity: .slow) }
         show.tap(); XCTAssert(app.buttons["Hide what was looked up"].waitForExistence(timeout: patience))
         settled(app.buttons["Hide what was looked up"]); XCTAssert(app.buttons["Hide what was looked up"].isHittable, "the list opens where the finger is"); shot("turn-list")
         app.swipeUp(velocity: .slow); shot("turn-list-2")
