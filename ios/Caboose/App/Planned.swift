@@ -5,6 +5,8 @@ struct Planned {
     let id: String, at: Date, content: UNMutableNotificationContent
     /// Set for one that comes at its moment, also in another time zone.
     var zone: TimeZone?
+    /// What it is about, each thing in words for the gathered notice of the morning.
+    var lines: [MorningBell.Line] = []
     #if DEBUG
     /// After how many times `CABOOSE_NOTICE_SECONDS` it comes in a test. 0 for one that keeps its time.
     var turn = 0

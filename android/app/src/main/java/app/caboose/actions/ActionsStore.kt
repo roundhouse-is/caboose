@@ -635,17 +635,20 @@ object ActionsStore {
         return ActionRules.paged(out, pages).map { i -> if (i.health.isNotEmpty()) i else keptFolders[i.folderId.toLongOrNull()]?.takeIf { it.kind == Folder.HEALTH }?.let { i.copy(health = it.shown) } ?: i }
     }
 
-    /** Morning candidates for [today], used to fold morning notices into one. */
+    /** Morning candidates for [today], used to fold morning notices into one. [looked]: the folders whose mailbox was asked just now. */
     suspend fun morningCandidates(
         ctx: Context,
         db: AppDb = AppDb.get(ctx),
         now: ZonedDateTime = ZonedDateTime.now(),
         mailAccounts: List<MailCore> = MailHub.accounts(ctx).all,
+        looked: Set<Long> = emptySet(),
     ): List<MorningCandidate> {
         val today = now.toLocalDate()
         val zone = now.zone
         val out = ArrayList<MorningCandidate>()
         val locks = app.caboose.data.AppLock.applies(ctx)
+        /** The name of the health folder that the chat of a card is on, or that it is kept in, while the lock is on. */
+        suspend fun health(chat: String?, kept: Folder? = null): String = if (!locks) "" else (app.caboose.folders.HealthChats.healthFolder(ctx, chat) ?: kept?.takeIf { it.kind == Folder.HEALTH })?.shown.orEmpty()
         val convIds = db.dao().allConversations().map { it.id }.toSet()
         val keptFolders = db.folders().keptOnce().associateBy { it.id }
         val mailsByFolder = db.folders().allMails().groupBy { it.folderId }
@@ -664,20 +667,24 @@ object ActionsStore {
             for (n in r.due) {
                 if (n.kind == Nudge.Kind.Turn || n.kind == Nudge.Kind.Silence || n.kind == Nudge.Kind.Medicine) {
                     val snoozed = told.moved[n.about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    // The words of a step say themselves that its day is over.
                     val by = when (n.kind) {
                         Nudge.Kind.Medicine -> n.entry?.let { HealthOrders.order(it.value, HealthOrders.parseInfo(it), java.util.Locale.getDefault().country, HealthOrders.closed(state.health), trips = trips).orderBy }
-                        else -> n.entry?.let { FolderCheck.date(it.due) }
+                        else -> null
                     }
                     n.entry?.let { drawn += it.id }
                     out += MorningCandidate(
                         id = "folder:$fid:${n.key}",
                         health = hides,
-                        label = r.words(n).trimEnd('.'),
+                        label = r.alone(n, f.shown, fid in looked),
                         at = n.at.toLocalDateTime(),
-                        overdue = by != null && by < today && !n.question,
+                        overdue = by != null && by < today,
                         ownTime = false,
                         done = false,
                         snoozedUntil = snoozed,
+                        rank = r.rank(n),
+                        // Two promised days that passed are one wait for one person.
+                        thing = if (n.kind == Nudge.Kind.Silence) "folder:$fid:silence" else "",
                     )
                 }
             }
@@ -746,27 +753,28 @@ object ActionsStore {
             val late = app.caboose.shop.OrderLate.of(shop, expected?.value, expected?.due, stages, receivedAt, lateAt, today.toString())
             if (mailAccounts.isNotEmpty() && late.row) {
                 val id = "shop:late:${folder.id}"
-                val due = LocalDate.parse(late.dueDay)
                 out += MorningCandidate(
                     id = id,
-                    label = "Ask $seller about your order",
+                    label = MorningWords.order("Ask $seller about your order", folder.shown),
                     at = Instant.ofEpochMilli(expected?.at ?: folder.createdAt).atZone(zone).toLocalDateTime(),
-                    overdue = due < today,
+                    overdue = false,
                     ownTime = false,
                     done = false,
                     snoozedUntil = LaterStore.get(ctx, id, today),
+                    rank = MorningRank.ASK,
                 )
             }
             if (page.missingAt > 0L && page.receivedAt == 0L && page.lateAt == 0L && stageEntries.none { it.value in setOf("cancelled", "return_sent", "refunded") } && mails.none { !it.own && !it.isPaper && it.at > page.missingAt }) {
                 val id = "shop:missing:${folder.id}"
                 out += MorningCandidate(
                     id = id,
-                    label = "Tell $seller it did not come",
+                    label = MorningWords.order("Tell $seller it did not come", folder.shown),
                     at = Instant.ofEpochMilli(page.missingAt).atZone(zone).toLocalDateTime(),
                     overdue = false,
                     ownTime = false,
                     done = false,
                     snoozedUntil = LaterStore.get(ctx, id, today),
+                    rank = MorningRank.ASK,
                 )
             }
             val tracking = app.caboose.shop.OrderParcel.numbers(entries).lastOrNull()
@@ -791,7 +799,7 @@ object ActionsStore {
                 val due = dueDate ?: today
                 out += MorningCandidate(
                     id = id,
-                    label = title,
+                    label = MorningWords.order(title, folder.shown),
                     at = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDateTime(),
                     overdue = due < today,
                     ownTime = false,
@@ -811,6 +819,7 @@ object ActionsStore {
                 ownTime = false,
                 done = false,
                 snoozedUntil = if (d.laterUntil > today.toEpochDay()) LocalDate.ofEpochDay(d.laterUntil) else null,
+                rank = MorningRank.OFFER,
             )
         }
 
@@ -827,6 +836,7 @@ object ActionsStore {
                     again = day.minusDays(3),
                     alone = "Open Your turn to see what to do.",
                     aloneLocked = ActionRules.lockedWords(ActionKind.GIFT),
+                    rank = MorningRank.OFFER,
                 )
             }
         }
@@ -846,7 +856,8 @@ object ActionsStore {
                 val key = "letter:${m.id}:$idx"
                 out += MorningCandidate(
                     id = key,
-                    label = item.words.ifBlank { note.letter.sender.ifBlank { "Letter" } },
+                    label = MorningWords.letter(item.words, note.letter.sender),
+                    health = health(m.conversationId, if (inKept) keptFolders[note.folder] else null),
                     at = day.atTime(time ?: java.time.LocalTime.of(9, 0)),
                     overdue = day < today,
                     ownTime = time != null,
@@ -867,7 +878,8 @@ object ActionsStore {
             val key = "bill:${m.id}"
             out += MorningCandidate(
                 id = key,
-                label = note.bill.payee?.ifBlank { null } ?: "Bill",
+                label = MorningWords.bill(note.bill.payee),
+                health = health(m.conversationId),
                 at = due.atTime(9, 0),
                 overdue = due < today,
                 ownTime = false,
@@ -896,11 +908,12 @@ object ActionsStore {
                 if (zdt.toLocalDate() > today) continue
                 out += MorningCandidate(
                     id = "mail:${core.id}:${r.id}",
-                    label = r.label.ifBlank { "Reply to ${r.person.substringBefore('@')}" },
+                    label = r.label.ifBlank { "No reply from ${r.person.substringBefore('@')} yet" },
                     at = zdt.toLocalDateTime(),
-                    overdue = zdt.toLocalDate() < today,
+                    overdue = false,
                     ownTime = false,
                     done = false,
+                    rank = MorningRank.ASK,
                 )
             }
         }

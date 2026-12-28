@@ -47,7 +47,7 @@ object MorningAlarm {
         val said = said(ctx)
         if (FolderRemind.asleep(now) || said.day == now.toLocalDate().toString()) return emptySet()
         val db = AppDb.get(ctx)
-        val candidates = ActionsStore.morningCandidates(ctx, db, now)
+        val candidates = ActionsStore.morningCandidates(ctx, db, now, looked = looked)
         val plan = MorningNotice.plan(candidates, now.toLocalDate())
         val g = plan.gathered ?: plan.separate.singleOrNull { it.alone != null }?.let(MorningNotice::solo) ?: return emptySet()
         if (!MorningNotice.speaks(g, said, now.toLocalDate())) return emptySet()

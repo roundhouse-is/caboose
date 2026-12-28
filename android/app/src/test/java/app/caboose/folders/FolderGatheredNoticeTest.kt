@@ -129,7 +129,7 @@ class FolderGatheredNoticeTest {
 
         val text = shownText()
         assertEquals("the fee reminder reaches the person once: $text", 1, text.count { "A reminder came with a fee of 2.50 EUR" in it })
-        assertTrue("the gathered notice names both turn rows: $text", text.any { "2 things for you" in it && "A bill is due today" in it && "Today is the last day: Send the form" in it })
+        assertTrue("the gathered notice names both turn rows: $text", text.any { "2 things for you" in it && "A bill is due today" in it && "Send the form, last day today" in it })
         val told = FolderTold.of(dao.one(bills)!!)
         assertEquals("the fee reminder is marked said after it was shown", 1, told.said.keys.count { it.startsWith("change:") })
         assertTrue("the folder's turn was said in the gathered notice", told.said.keys.any { it.startsWith("turn:") })
@@ -147,11 +147,32 @@ class FolderGatheredNoticeTest {
                 FolderWatch.say(ctx, dao.keptOnce(), all)
                 val text = shownText().joinToString("\n")
                 assertEquals("lock $locked, more $more: $text", !locked, "heart clinic" in text)
-                if (locked) assertTrue("more $more: $text", (if (more) "Your health: 1 thing today." else "1 thing today. Unlock to see more.") in text && "Your health" in text)
+                if (locked) assertTrue("more $more: $text", (if (more) "Your health: 1 thing today" else "1 thing today. Unlock to see more.") in text && "Your health" in text)
                 val buttons = nm.activeNotifications.flatMap { it.notification.actions.orEmpty().map { a -> "${a.title}" } }
                 if (locked) assertTrue("$buttons", "Done" !in buttons || more)
             }
         } finally { keys.setIsDeviceSecure(false); Prefs.get(ctx).update { it.copy(lockOn = had) } }
+    }
+
+    /** The card of a letter in Your health, and that of a bill in a chat about it, say no more than the folder does. */
+    @Test fun aPaperOfYourHealthNamesNothingWhileTheLockIsOn() = runBlocking {
+        val now = ZonedDateTime.now(); val today = now.toLocalDate(); val ms = now.toInstant().toEpochMilli()
+        val keys = shadowOf(ctx.getSystemService(android.app.KeyguardManager::class.java)); val had = Prefs.get(ctx).value.lockOn
+        try {
+            val health = dao.insert(Folder(name = "Your health", state = Folder.KEPT, kind = Folder.HEALTH, createdAt = ms, checkedAt = ms, seenAt = ms))
+            turnFolder("Garden", "Send the form", now)
+            db.dao().upsert(app.caboose.data.Conversation("knee", "A question", ms, ms))
+            FolderChats.mark(ctx, "knee", "$health")
+            val item = app.caboose.letters.LetterItem(app.caboose.letters.LetterItem.DO, "Bring the X-ray", value = "$today", quote = "Bring it.")
+            db.dao().insert(app.caboose.letters.LetterNote(app.caboose.letters.Letter("Heart clinic", items = listOf(item)), folder = health, kept = true).row("gone", ms, null))
+            db.dao().insert(app.caboose.bills.BillNote(app.caboose.bills.Bill(payee = "Knee clinic", amount = "84.00", currency = "EUR", due = "$today")).row("knee", ms, null))
+            for (locked in listOf(false, true)) {
+                keys.setIsDeviceSecure(locked); Prefs.get(ctx).update { it.copy(lockOn = locked) }
+                val g = app.caboose.actions.MorningNotice.plan(app.caboose.actions.ActionsStore.morningCandidates(ctx, db, now, emptyList()), today).gathered!!
+                val lines = if (locked) setOf("- Your health: 1 thing today") else setOf("- Bring the X-ray · Heart clinic", "- Pay Knee clinic")
+                assertEquals("lock $locked", lines + "- Send the form, last day today · Garden", g.body.lines().toSet())
+            }
+        } finally { keys.setIsDeviceSecure(false); Prefs.get(ctx).update { it.copy(lockOn = had) }; FolderChats.forget(ctx, "knee"); db.dao().clearMessages(); db.dao().clearConversations() }
     }
 
     @Test fun aPlainNewStepBesideASecondTurnRowIsShownOnce() = runBlocking {
@@ -170,10 +191,31 @@ class FolderGatheredNoticeTest {
         val text = shownText()
         assertEquals("one gathered notice, no second notice for the same step: $text", 1, text.size)
         assertTrue("the gathered notice names both steps: $text", text.any {
-            "2 things for you" in it && "Today is the last day: Send the form" in it && "Today is the last day: Book the repair" in it
+            "2 things for you" in it && "Send the form, last day today" in it && "Book the repair, last day today" in it
         })
         val told = FolderTold.of(dao.one(garden)!!)
         assertTrue("the plain change is marked with its turn: ${told.said.keys}", told.said.keys.any { it.startsWith("turn:") } && told.said.keys.any { it.startsWith("change:") })
+    }
+
+    /** A folder that waited for two promised days said "No news since 21 December" twice, and nobody knew from whom. */
+    @Test fun aWaitSaysWhoIsAskedAndOnlyOnce() = runBlocking {
+        val now = ZonedDateTime.now()
+        val today = now.toLocalDate()
+        val then = now.minusDays(9).toInstant().toEpochMilli()
+        val laptop = dao.insert(Folder(name = "Laptop repair", state = Folder.KEPT, createdAt = then, checkedAt = now.toInstant().toEpochMilli(), seenAt = then))
+        val mail = dao.insertMail(FolderMail(folderId = laptop, account = "1", box = "all", uid = 3, sender = "help@kestrel.example", senderName = "Kestrel Laptops",
+            subject = "Your repair", at = then, text = "We send the quote.", place = FolderMail.IN, readAt = then, foundAt = then, filesAt = then))
+        dao.insertEntries(listOf(5L, 3L).map { ago -> FolderEntry(folderId = laptop, kind = "deadline", words = "Quote $ago", value = today.minusDays(ago).toString(),
+            quote = "We send the quote.", source = FolderEntry.MAIL, sourceId = mail, at = then) })
+        val garden = turnFolder("Garden", "Send the form", now)
+
+        FolderWatch.say(ctx, dao.keptOnce(), setOf(laptop, garden))
+
+        val since = now.minusDays(9).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH))
+        assertEquals(listOf("2 things for you\nSend the form, last day today · Garden\n" +
+            "• Send the form, last day today · Garden\n• Ask Kestrel Laptops for news (nothing since $since)"), shownText())
+        val told = FolderTold.of(dao.one(laptop)!!).said.keys
+        assertEquals("both days are marked: $told", 2, told.count { it.startsWith("silence:") })
     }
 
     @Test fun aFailedPostMarksNothingInTheWholePass() = runBlocking {

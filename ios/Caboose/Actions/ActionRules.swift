@@ -151,6 +151,9 @@ nonisolated struct TurnCounts: Equatable, Sendable {
     let timetableCount: Int
 }
 
+/// How soon a thing of the morning is lost, the soonest first.
+nonisolated enum MorningRank: String, CaseIterable, Sendable { case late, day, ask, offer }
+
 nonisolated struct MorningCandidate: Identifiable, Sendable {
     let id: String
     let label: String
@@ -161,6 +164,9 @@ nonisolated struct MorningCandidate: Identifiable, Sendable {
     var snoozedUntil: Day? = nil
     /// The name of its health folder while the lock is on, or blank. The notice then says no more than that something is there.
     var health = ""
+    var rank = MorningRank.day
+    /// What it is about when several candidates are one thing for the person, or blank when it is one by itself.
+    var thing = ""
 }
 
 nonisolated struct MorningGathered: Sendable {
@@ -469,6 +475,26 @@ nonisolated enum ActionRules {
     }
 }
 
+/// What the morning notice says of a thing. There it stands without its row, so it says who, what and where.
+nonisolated enum MorningWords {
+    /// `words` on one line, and `place` where they belong.
+    static func placed(_ words: String, _ place: String) -> String {
+        var line = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if place.isBlank { return line }
+        while line.hasSuffix(".") { line.removeLast() }
+        return "\(line) · \(place.trimmingCharacters(in: .whitespacesAndNewlines))"
+    }
+    /// The wait of a `folder` for `who`, who last wrote on the day `since`. Without a look into the mailbox nobody can say that nothing came.
+    static func news(_ who: String?, since: String?, folder: String, ready: Bool, looked: Bool) -> String {
+        let wait = (since.map { "nothing \(looked ? "" : "seen ")since \($0)" } ?? "no answer yet") + (ready ? ", a mail is ready" : "")
+        return placed("\(FolderRemind.askTitle(who)) (\(wait))", who?.isBlank == false ? "" : folder)
+    }
+    /// What to do about an order, with what was ordered. A `folder` of one is named "Shop: thing".
+    static func order(_ title: String, _ folder: String) -> String { placed(title, folder.range(of: ": ").map { String(folder[$0.upperBound...]) } ?? folder) }
+    static func letter(_ words: String, _ sender: String) -> String { placed(words.isBlank ? "A letter to look at" : words, sender) }
+    static func bill(_ payee: String?) -> String { payee.map { $0.isBlank ? "" : placed("Pay \($0)", "") }.flatMap { $0.isEmpty ? nil : $0 } ?? "Pay a bill" }
+}
+
 nonisolated enum MorningNotice {
     static let lockedTitle = "Reminder"
     static let lockedBody = "Unlock to read it"
@@ -479,11 +505,13 @@ nonisolated enum MorningNotice {
         let morning = active.filter { !$0.ownTime }
         // All of one health folder is one line, which does not say what it is.
         var seen = Set<String>()
-        let said = morning.filter { seen.insert($0.health.isEmpty ? "id:\($0.id)" : "health:\($0.health)").inserted }
+        let said = MorningRank.allCases.flatMap { rank in morning.filter { ($0.overdue ? .late : $0.rank) == rank } }
+            .filter { seen.insert(!$0.health.isEmpty ? "health:\($0.health)" : !$0.thing.isEmpty ? "thing:\($0.thing)" : "id:\($0.id)").inserted }
         guard said.count >= 2, let earliest = morning.map(\.at).min() else {
             return MorningPlan(gathered: nil, separate: active)
         }
-        let body = said.map { !$0.health.isEmpty ? "\($0.health): \(FolderShelfRules.oneToday)" : $0.overdue ? "\($0.label), overdue" : $0.label }.joined(separator: ". ") + "."
+        let body = said.map { !$0.health.isEmpty ? "\($0.health): \(FolderShelfRules.oneToday)" : $0.overdue ? "\($0.label), overdue" : $0.label }
+            .grouped { $0 }.map { $0.all.count > 1 ? "- \($0.all.count) × \($0.key)" : "- \($0.key)" }.joined(separator: "\n")
         let gathered = MorningGathered(
             title: "\(said.count) things for you",
             body: body,

@@ -156,7 +156,7 @@ No new kind of notice for the list. The ones there are stay, with their limits: 
 
 | Before | Now |
 |---|---|
-| Three reminders on the same morning, from a folder, a letter and the Timetable, three notices | One notice at the earliest of their times: "3 things for you", with their names. A tap opens the list |
+| Three reminders on the same morning, from a folder, a letter and the Timetable, three notices | One notice at the earliest of their times: "3 things for you", with a line for each that is clear without its row, the soonest lost first. A tap opens the list |
 | A notice of a step already marked **Done** in the list | Not sent, as one done on its page |
 | On a locked phone | "Reminder", as today. An OK keeps its rule |
 

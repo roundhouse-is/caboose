@@ -154,6 +154,19 @@ extension FolderTests {
         _ = try await f.work.look(folder.id)
         #expect(f.work.looked(folder, n) && lines(f, folder) == ["No news since 30 December."])
     }
+    /// The gathered notice of the morning is planned ahead, so it says who is asked and only what Caboose has seen.
+    @Test func aWaitInTheMorningNoticeSaysWho() async throws {
+        let (f, folder) = try await silent(good), who = try #require(state(folder).other)
+        try day(f, "2027-01-11T20:00")
+        let next = try #require(f.work.remind(folder).ahead(5, folder: "Laptop repair").first { $0.nudges.contains { $0.kind == .silence } })
+        #expect(next.alone.map(\.label) == ["Ask \(who) for news (nothing seen since 30 December)"])
+        #expect(next.alone.map(\.rank) == [.ask])
+    }
+    @Test func aStepInTheMorningNoticeSaysFirstWhatToDo() async throws {
+        let (f, folder) = try await following()
+        let l = f.work.remind(folder).ahead(5, folder: "Laptop repair").flatMap(\.alone).map(\.label)
+        #expect(l.prefix(2) == ["Say yes or no to the repair of the hinge, by tomorrow · Laptop repair", "Say yes or no to the repair of the hinge, last day today · Laptop repair"])
+    }
     @Test func nothingIsSaidWhenTheAnswerCame() async throws {
         let (f, folder) = try await silent("Fine."), n = try #require(f.work.remind(folder).open(.silence))
         try f.add("moved"); _ = try await f.work.look(folder.id)

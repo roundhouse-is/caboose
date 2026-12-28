@@ -505,11 +505,7 @@
           "count": 3,
           "lockedTitle": "Reminder",
           "lockedBody": "Unlock to read it",
-          "includes": [
-            "Water bill, overdue",
-            "Proof of income for Harbour Insurance",
-            "Hand the laptop to Swiftbox"
-          ],
+          "body": "- Water bill, overdue\n- Proof of income for Harbour Insurance\n- Hand the laptop to Swiftbox",
           "excludes": [
             "Already paid bill",
             "Call the dentist"
@@ -578,9 +574,7 @@
           "count": 2,
           "lockedTitle": "Reminder",
           "lockedBody": "Unlock to read it",
-          "includes": [
-            "Your health: 1 thing today. Water bill."
-          ],
+          "body": "- Your health: 1 thing today\n- Water bill",
           "excludes": [
             "Ramipril",
             "clinic",
@@ -620,8 +614,211 @@
           "n-doctor"
         ]
       }
+    },
+    {
+      "id": "the-most-useful-comes-first",
+      "why": "What is late, then what has its day, then what can wait, then an offer. In one group the order stays. A folder that waits twice for the same person is one line.",
+      "candidates": [
+        {
+          "id": "n-mia",
+          "label": "A gift: Mia's birthday, Tue 5 Jan",
+          "at": "2027-01-05T09:00:00",
+          "rank": "offer"
+        },
+        {
+          "id": "n-wait",
+          "label": "Ask Kestrel Laptops for news (nothing since 10 December)",
+          "at": "2026-12-17T09:00:00",
+          "rank": "ask",
+          "thing": "folder:1:silence"
+        },
+        {
+          "id": "n-wait-2",
+          "label": "Ask Kestrel Laptops for news (nothing since 10 December)",
+          "at": "2026-12-17T09:00:00",
+          "rank": "ask",
+          "thing": "folder:1:silence"
+        },
+        {
+          "id": "n-form",
+          "label": "Send the form, last day today · Garden",
+          "at": "2026-12-17T09:00:00",
+          "rank": "day"
+        },
+        {
+          "id": "n-water",
+          "label": "Pay Elm Water",
+          "at": "2026-12-15T09:00:00",
+          "overdue": true,
+          "rank": "day"
+        },
+        {
+          "id": "n-late",
+          "label": "A bill is late · Your bills",
+          "at": "2026-12-17T09:00:00",
+          "rank": "late"
+        }
+      ],
+      "expect": {
+        "gathered": {
+          "title": "5 things for you",
+          "at": "2026-12-15T09:00:00",
+          "count": 5,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it",
+          "body": "- Pay Elm Water, overdue\n- A bill is late · Your bills\n- Send the form, last day today · Garden\n- Ask Kestrel Laptops for news (nothing since 10 December)\n- A gift: Mia's birthday, Tue 5 Jan"
+        },
+        "separateIds": []
+      }
+    },
+    {
+      "id": "two-things-with-the-same-words-are-one-line",
+      "why": "No bill is named, so two of one folder have the same words. They stay two things, on one line that says so.",
+      "candidates": [
+        {
+          "id": "n-1",
+          "label": "A bill is due today · Your bills",
+          "at": "2026-12-17T09:00:00",
+          "rank": "day"
+        },
+        {
+          "id": "n-2",
+          "label": "A bill is due today · Your bills",
+          "at": "2026-12-17T09:00:00",
+          "rank": "day"
+        }
+      ],
+      "expect": {
+        "gathered": {
+          "title": "2 things for you",
+          "at": "2026-12-17T09:00:00",
+          "count": 2,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it",
+          "body": "- 2 × A bill is due today · Your bills"
+        },
+        "separateIds": []
+      }
+    },
+    {
+      "id": "one-wait-told-twice-is-not-gathered",
+      "why": "Two promised days of one folder are one wait, and one thing is no gathered notice: the folder has its own.",
+      "candidates": [
+        {
+          "id": "n-wait",
+          "label": "Ask Kestrel Laptops for news (nothing since 10 December)",
+          "at": "2026-12-17T09:00:00",
+          "rank": "ask",
+          "thing": "folder:1:silence"
+        },
+        {
+          "id": "n-wait-2",
+          "label": "Ask Kestrel Laptops for news (nothing since 10 December)",
+          "at": "2026-12-17T09:00:00",
+          "rank": "ask",
+          "thing": "folder:1:silence"
+        }
+      ],
+      "expect": {
+        "gathered": null,
+        "separateIds": [
+          "n-wait",
+          "n-wait-2"
+        ]
+      }
     }
   ],
+  "morningWords": {
+    "why": "What the morning notice says of a thing, which stands there without its row: who, what and where.",
+    "news": [
+      {
+        "who": "Kestrel Laptops",
+        "since": "21 December",
+        "folder": "Laptop repair",
+        "line": "Ask Kestrel Laptops for news (nothing since 21 December)"
+      },
+      {
+        "who": "Kestrel Laptops",
+        "since": "21 December",
+        "folder": "Laptop repair",
+        "ready": true,
+        "line": "Ask Kestrel Laptops for news (nothing since 21 December, a mail is ready)"
+      },
+      {
+        "who": "Kestrel Laptops",
+        "since": "21 December",
+        "folder": "Laptop repair",
+        "unlooked": true,
+        "line": "Ask Kestrel Laptops for news (nothing seen since 21 December)"
+      },
+      {
+        "who": "Kestrel Laptops",
+        "folder": "Laptop repair",
+        "line": "Ask Kestrel Laptops for news (no answer yet)"
+      },
+      {
+        "since": "21 December",
+        "folder": "Laptop repair",
+        "line": "Ask for news (nothing since 21 December) · Laptop repair"
+      }
+    ],
+    "placed": [
+      {
+        "words": "Send the form, last day today",
+        "where": "Garden",
+        "line": "Send the form, last day today · Garden"
+      },
+      {
+        "words": "Pay 17 euros.",
+        "where": "Garden",
+        "line": "Pay 17 euros · Garden"
+      },
+      {
+        "words": "Send the form\n  by post",
+        "where": "",
+        "line": "Send the form by post"
+      }
+    ],
+    "orders": [
+      {
+        "title": "Tell Lindenshop it did not come",
+        "folder": "Lindenshop: Glass teapot",
+        "line": "Tell Lindenshop it did not come · Glass teapot"
+      },
+      {
+        "title": "Sign for it",
+        "folder": "Glass teapot",
+        "line": "Sign for it · Glass teapot"
+      }
+    ],
+    "letters": [
+      {
+        "words": "Send the proof of income",
+        "sender": "Harbour Insurance",
+        "line": "Send the proof of income · Harbour Insurance"
+      },
+      {
+        "words": "",
+        "sender": "Harbour Insurance",
+        "line": "A letter to look at · Harbour Insurance"
+      },
+      {
+        "words": "",
+        "sender": "",
+        "line": "A letter to look at"
+      }
+    ],
+    "bills": [
+      {
+        "payee": "Elm Water",
+        "line": "Pay Elm Water"
+      },
+      {
+        "payee": "",
+        "line": "Pay a bill"
+      }
+    ]
+  },
   "widgetCases": [
     {
       "count": 0,

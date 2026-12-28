@@ -1,5 +1,7 @@
 package app.caboose.folders
 
+import app.caboose.actions.MorningRank
+import app.caboose.actions.MorningWords
 import app.caboose.mail.MailText
 import app.caboose.messages.Gate
 import app.caboose.messages.Quiet
@@ -327,6 +329,21 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         return out
     }
 
+    /** [words] for a notice that stands for several folders, so it says of which one it is. */
+    fun alone(n: Nudge, folder: String, looked: Boolean): String = when {
+        n.kind == Nudge.Kind.Silence -> MorningWords.news(s.other, since, folder, ready(n), looked)
+        n.kind == Nudge.Kind.Medicine -> words(n)
+        n.question && n.kind == Nudge.Kind.Turn -> MorningWords.placed(paid(FolderCheck.date(n.entry!!.due), "a bill"), folder)
+        // A closed notice shows only the first words, so they say what to do.
+        n.kind == Nudge.Kind.Turn && FolderBill.of(n.entry!!) == null && FolderCheck.date(n.entry.due) == today -> MorningWords.placed("${MailText.header(n.entry.words)}, last day today", folder)
+        else -> MorningWords.placed(words(n), folder)
+    }
+    fun rank(n: Nudge): MorningRank = when {
+        n.kind == Nudge.Kind.Silence -> MorningRank.ASK
+        n.kind == Nudge.Kind.Turn && !n.question && FolderCheck.date(n.entry!!.due)!! < today -> MorningRank.LATE
+        else -> MorningRank.DAY
+    }
+
     fun words(n: Nudge): String {
         if (n.kind == Nudge.Kind.Medicine) {
             val e = n.entry ?: return ""
@@ -353,7 +370,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     }
 
     /** The question about a bill of which nobody knows whether it is the one that was paid. It never says that it is owed, and names no bill, as every notice of a bill. */
-    private fun paid(by: LocalDate?) = "Is this bill paid?" + when { by == null -> ""; by == today -> " It is due today"; else -> " It ${if (by < today) "was" else "is"} due on ${by.format(DateTimeFormatter.ofPattern(if (by.year == today.year) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH))}" }
+    private fun paid(by: LocalDate?, bill: String = "this bill") = "Is $bill paid?" + when { by == null -> ""; by == today -> " It is due today"; else -> " It ${if (by < today) "was" else "is"} due on ${by.format(DateTimeFormatter.ofPattern(if (by.year == today.year) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH))}" }
 
     /** "A reminder came with a fee of 2.50 EUR": what a paper of a bill that asks again says, or null for an invoice. */
     internal fun paperCame(i: FolderBill.Info): String? {
@@ -363,7 +380,8 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     }
 
     /** How long nothing has come, or only that when no mail of theirs is in the folder. */
-    fun quiet(): String = theirs?.let { "No news since ${it.format(if (it.year == today.year || it > today.minusMonths(6)) short else long)}." } ?: "No answer yet."
+    fun quiet(): String = since?.let { "No news since $it." } ?: "No answer yet."
+    private val since: String? get() = theirs?.let { it.format(if (it.year == today.year || it > today.minusMonths(6)) short else long) }
 
     private fun day(d: LocalDate) = when (d) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> "on ${FolderState.on(d)}" }
 

@@ -155,6 +155,8 @@ class ActionRulesTest {
                     ownTime = o.flag("ownTime"),
                     done = o.flag("done"),
                     health = o.str("health").orEmpty(),
+                    rank = o.str("rank")?.let { MorningRank.valueOf(it.uppercase()) } ?: MorningRank.DAY,
+                    thing = o.str("thing").orEmpty(),
                 )
             }
             val plan = MorningNotice.plan(candidates, today)
@@ -170,10 +172,19 @@ class ActionRulesTest {
                 assertEquals("$id count", eg.getValue("count").jsonPrimitive.int, g.count)
                 assertEquals("$id lockedTitle", eg.str("lockedTitle"), g.lockedTitle)
                 assertEquals("$id lockedBody", eg.str("lockedBody"), g.lockedBody)
-                for (inc in eg.words("includes")) assertTrue("$id includes $inc in ${g.body}", inc in g.body)
+                assertEquals("$id body", eg.str("body"), g.body)
                 for (exc in eg.words("excludes")) assertFalse("$id excludes $exc in ${g.body}", exc in g.body)
             }
         }
+    }
+
+    @Test fun `a thing of the morning says who, what and where`() {
+        val w = doc.getValue("morningWords").jsonObject
+        for (c in w.list("news")) assertEquals(c.str("line"), MorningWords.news(c.str("who"), c.str("since"), c.str("folder")!!, c.flag("ready"), !c.flag("unlooked")))
+        for (c in w.list("placed")) assertEquals(c.str("line"), MorningWords.placed(c.str("words")!!, c.str("where")!!))
+        for (c in w.list("orders")) assertEquals(c.str("line"), MorningWords.order(c.str("title")!!, c.str("folder")!!))
+        for (c in w.list("letters")) assertEquals(c.str("line"), MorningWords.letter(c.str("words")!!, c.str("sender")!!))
+        for (c in w.list("bills")) assertEquals(c.str("line"), MorningWords.bill(c.str("payee")))
     }
 
     @Test fun `widget shows count only`() {

@@ -17,19 +17,30 @@ enum MorningBell {
         )
     }
 
+    /// One thing of a notice, in words that stand alone.
+    nonisolated struct Line: Equatable, Sendable {
+        let label: String
+        var rank = MorningRank.day, overdue = false
+        /// See `MorningCandidate.thing`. It counts within one notice.
+        var thing = ""
+    }
+
     nonisolated struct SourceItem: Sendable {
         let planned: Planned
-        let label: String
-        let overdue: Bool
+        /// A notice of a folder or a letter can be about several things.
+        let lines: [Line]
         let ownTime: Bool
         /// See `MorningCandidate.health`.
         var health = ""
     }
 
-    static func wrap(_ p: Planned, label: String, overdue: Bool = false, health: String = "", zone: TimeZone = .current) -> SourceItem {
+    static func wrap(_ p: Planned, label: String, rank: MorningRank = .day, overdue: Bool = false, health: String = "", zone: TimeZone = .current) -> SourceItem {
+        wrap(p, lines: [Line(label: label, rank: rank, overdue: overdue)], health: health, zone: zone)
+    }
+    static func wrap(_ p: Planned, lines: [Line], health: String = "", zone: TimeZone = .current) -> SourceItem {
         let comp = Calendar.current.dateComponents(in: zone, from: p.at)
         let isMorning = comp.hour == 9 && comp.minute == 0
-        return SourceItem(planned: p, label: label, overdue: overdue, ownTime: !isMorning, health: health)
+        return SourceItem(planned: p, lines: lines, ownTime: !isMorning, health: health)
     }
 
     static func gather(_ items: [SourceItem], named: Bool, zone: TimeZone = .current) -> [Planned] {
@@ -44,15 +55,21 @@ enum MorningBell {
         var out: [Planned] = []
         for day in order {
             guard let group = byDay[day] else { continue }
-            let candidates = group.map { item in
-                MorningCandidate(
-                    id: item.planned.id,
-                    label: item.label,
-                    at: Moment(item.planned.at, zone),
-                    overdue: item.overdue,
-                    ownTime: item.ownTime,
-                    health: item.health
-                )
+            // One notice alone keeps its own title and buttons, whatever it is about.
+            guard group.count(where: { !$0.ownTime }) > 1 else { out.append(contentsOf: group.map(\.planned)); continue }
+            let candidates = group.flatMap { item in
+                item.lines.enumerated().map { n, line in
+                    MorningCandidate(
+                        id: n == 0 ? item.planned.id : "\(item.planned.id)#\(n)",
+                        label: line.label,
+                        at: Moment(item.planned.at, zone),
+                        overdue: line.overdue,
+                        ownTime: item.ownTime,
+                        health: item.health,
+                        rank: line.rank,
+                        thing: line.thing.isEmpty ? "" : "\(item.planned.id):\(line.thing)"
+                    )
+                }
             }
             let plan = MorningNotice.plan(candidates, today: day)
             if let gathered = plan.gathered {

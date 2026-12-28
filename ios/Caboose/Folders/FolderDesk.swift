@@ -865,8 +865,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         return app.store.folders.flatMap { f -> [Planned] in
             work.caughtUp(f)
             guard leave.may else { return [] }
-            return work.remind(f).ahead(Self.ahead).filter { $0.at > now }.enumerated().map { n, p in
-                var out = Planned(id: FolderBell.name(f.id, p.at.day), at: p.at.date(), content: FolderBell.content(f.shown, p.nudges, p.lines, plain: p.plain, named: leave.named, moves: p.moves, shut: f.isHealth && app.lock.isEnabled))
+            return work.remind(f).ahead(Self.ahead, folder: f.shown).filter { $0.at > now }.enumerated().map { n, p in
+                var out = Planned(id: FolderBell.name(f.id, p.at.day), at: p.at.date(), content: FolderBell.content(f.shown, p.nudges, p.lines, plain: p.plain, named: leave.named, moves: p.moves, shut: f.isHealth && app.lock.isEnabled), lines: p.alone)
                 #if DEBUG
                 out.turn = n + 1
                 #endif

@@ -95,7 +95,9 @@ import UserNotifications
                     ownTime: c["ownTime"]?.flag ?? false,
                     done: c["done"]?.flag ?? false,
                     snoozedUntil: day(c["snoozedUntil"]?.text),
-                    health: c["health"]?.text ?? ""
+                    health: c["health"]?.text ?? "",
+                    rank: c["rank"]?.text.flatMap(MorningRank.init) ?? .day,
+                    thing: c["thing"]?.text ?? ""
                 )
             }
             let plan = MorningNotice.plan(candidates, today: today)
@@ -108,9 +110,7 @@ import UserNotifications
                 #expect(g.count == eg["count"]?.count)
                 #expect(g.lockedTitle == eg["lockedTitle"]?.text)
                 #expect(g.lockedBody == eg["lockedBody"]?.text)
-                for inc in eg["includes"]?.items?.compactMap(\.text) ?? [] {
-                    #expect(g.body.contains(inc))
-                }
+                #expect(g.body == eg["body"]?.text, Comment(rawValue: mc["id"]?.text ?? ""))
                 for exc in eg["excludes"]?.items?.compactMap(\.text) ?? [] {
                     #expect(!g.body.contains(exc))
                 }
@@ -130,6 +130,32 @@ import UserNotifications
         let forbidden = approvalButtons?["forbidden"]?.items?.compactMap(\.text) ?? []
         #expect(forbidden.contains("Allow all"))
         #expect(!ActionRules.menuFor(.approval).contains("Allow all"))
+    }
+
+    @Test func aThingOfTheMorningSaysWhoWhatAndWhere() throws {
+        let w = try #require(try vectors("actions")["morningWords"])
+        func all(_ key: String) throws -> [JSON] { try #require(w[key]?.items) }
+        for c in try all("news") {
+            #expect(MorningWords.news(c["who"]?.text, since: c["since"]?.text, folder: c["folder"]?.text ?? "", ready: c["ready"]?.flag ?? false, looked: c["unlooked"]?.flag != true) == c["line"]?.text)
+        }
+        for c in try all("placed") { #expect(MorningWords.placed(c["words"]?.text ?? "", c["where"]?.text ?? "") == c["line"]?.text) }
+        for c in try all("orders") { #expect(MorningWords.order(c["title"]?.text ?? "", c["folder"]?.text ?? "") == c["line"]?.text) }
+        for c in try all("letters") { #expect(MorningWords.letter(c["words"]?.text ?? "", c["sender"]?.text ?? "") == c["line"]?.text) }
+        for c in try all("bills") { #expect(MorningWords.bill(c["payee"]?.text) == c["line"]?.text) }
+    }
+
+    /// One notice about two things stays the folder's own. Beside another notice, each of its things has a line.
+    @Test func aNoticeAboutSeveralThingsHasALineForEach() {
+        let day = Day("2026-12-18")!, at = Moment(day, 9 * 60).date(zone)
+        func item(_ id: String, _ lines: [MorningBell.Line]) -> MorningBell.SourceItem {
+            MorningBell.wrap(Planned(id: id, at: at, content: UNMutableNotificationContent()), lines: lines, zone: zone)
+        }
+        let garden = item("folder:1", [.init(label: "Send the form · Garden"), .init(label: "Ask Kestrel Laptops for news", rank: .ask, thing: "silence"), .init(label: "Ask Kestrel Laptops for news", rank: .ask, thing: "silence")])
+        #expect(MorningBell.gather([garden], named: true, zone: zone).map(\.id) == ["folder:1"])
+        let both = MorningBell.gather([garden, item("shoprow:1", [.init(label: "A gift", rank: .offer)])], named: true, zone: zone)
+        #expect(both.map(\.id) == [MorningBell.name(day)])
+        #expect(both.first?.content.title == "3 things for you")
+        #expect(both.first?.content.body == "• Send the form · Garden\n• Ask Kestrel Laptops for news\n• A gift")
     }
 
     @Test func followupRowsNameTheAskWaitAndButton() throws {
@@ -780,7 +806,7 @@ import UserNotifications
 
         await planAhead(kept, to: first, hour: 0, zone: zone, delivered: &delivered)
         let waiting = await kept.pending() ?? []
-        #expect(waiting.contains { $0.identifier == MorningBell.name(first) })
+        #expect(waiting.first { $0.identifier == MorningBell.name(first) }?.content.body == "• Send the form, by Sat 9 Jan · Office\n• A gift: Mia's birthday, Sat 16 Jan")
         #expect(!waiting.contains { $0.identifier.hasPrefix("shoprow:") && $0.identifier.hasSuffix(first.iso) })
         #expect(waiting.count == 2)
     }

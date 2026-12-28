@@ -140,6 +140,9 @@ data class ActionBoard(
     val empty: Boolean get() = sections.isEmpty()
 }
 
+/** How soon a thing of the morning is lost, the soonest first. */
+enum class MorningRank { LATE, DAY, ASK, OFFER }
+
 data class MorningCandidate(
     val id: String,
     val label: String,
@@ -155,6 +158,9 @@ data class MorningCandidate(
     val aloneLocked: String = "",
     /** The name of its health folder while the lock is on, or blank. The notice then says no more than that something is there. */
     val health: String = "",
+    val rank: MorningRank = MorningRank.DAY,
+    /** What it is about when several candidates are one thing for the person, or blank when it is one by itself. */
+    val thing: String = "",
 )
 
 /** What the gathered notice said last: its day, and for each thing the day on which it was said. Days as they are written, see [LocalDate.toString]. */
@@ -442,6 +448,26 @@ object ActionRules {
     }
 }
 
+/** What the morning notice says of a thing. There it stands without its row, so it says who, what and where. */
+object MorningWords {
+    /** [words] on one line, and [where] they belong. */
+    fun placed(words: String, where: String): String {
+        val line = words.replace(Regex("\\s+"), " ").trim()
+        return if (where.isBlank()) line else "${line.trimEnd('.')} · ${where.trim()}"
+    }
+
+    /** The wait of a [folder] for [who], who last wrote on the day [since]. Without a look into the mailbox, [looked], nobody can say that nothing came. */
+    fun news(who: String?, since: String?, folder: String, ready: Boolean, looked: Boolean): String {
+        val wait = (if (since == null) "no answer yet" else if (looked) "nothing since $since" else "nothing seen since $since") + if (ready) ", a mail is ready" else ""
+        return placed("${FolderRemind.askTitle(who)} ($wait)", if (who.isNullOrBlank()) folder else "")
+    }
+
+    /** What to do about an order, with what was ordered. A [folder] of one is named "Shop: thing". */
+    fun order(title: String, folder: String): String = placed(title, folder.substringAfter(": "))
+    fun letter(words: String, sender: String): String = placed(words.ifBlank { "A letter to look at" }, sender)
+    fun bill(payee: String?): String = if (payee.isNullOrBlank()) "Pay a bill" else placed("Pay $payee", "")
+}
+
 object MorningNotice {
     const val LOCKED_TITLE = "Reminder"
     const val LOCKED_BODY = "Unlock to read it"
@@ -473,14 +499,16 @@ object MorningNotice {
         val active = candidates.filter { !it.done && (it.snoozedUntil == null || it.snoozedUntil <= today) }
         val (timed, morning) = active.partition { it.ownTime }
         // All of one health folder is one line, which does not say what it is.
-        val said = morning.distinctBy { c -> if (c.health.isEmpty()) "id:${c.id}" else "health:${c.health}" }
+        val said = morning.sortedBy { if (it.overdue) MorningRank.LATE else it.rank }
+            .distinctBy { c -> if (c.health.isNotEmpty()) "health:${c.health}" else if (c.thing.isNotEmpty()) "thing:${c.thing}" else "id:${c.id}" }
         if (said.size < 2) return MorningPlan(gathered = null, separate = active)
         val earliest = morning.minOf { it.at }
-        val lines = said.joinToString(". ") { c -> if (c.health.isNotEmpty()) "${c.health}: ${FolderShelfRules.ONE_TODAY}" else if (c.overdue) "${c.label}, overdue" else c.label } + "."
+        val lines = said.map { c -> if (c.health.isNotEmpty()) "${c.health}: ${FolderShelfRules.ONE_TODAY}" else if (c.overdue) "${c.label}, overdue" else c.label }
+            .groupingBy { it }.eachCount().map { (line, n) -> if (n > 1) "$n × $line" else line }
         return MorningPlan(
             gathered = MorningGathered(
                 title = "${said.size} things for you",
-                body = lines,
+                body = lines.joinToString("\n") { "- $it" },
                 at = earliest,
                 count = said.size,
                 lockedTitle = LOCKED_TITLE,
