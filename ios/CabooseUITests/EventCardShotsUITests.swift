@@ -21,7 +21,7 @@ final class EventCardShotsUITests: ScreenTest {
             n += 1
             if n > 1 { app.buttons["New chat"].tap(); XCTAssert(app.staticTexts["Not added, number \(n - 1)."].waitForNonExistence(timeout: patience)) }
             server.add(.call("calendar_add", #"{"events":[\#(events)]}"#), .words("Not added, number \(n)."))
-            say("Add these, number \(n)"); body(); tap("Not now"); seen("Not added, number \(n).")
+            say("Add these, number \(n)" + (events.contains("weekday") ? ", on Thursday" : "")); body(); tap("Not now"); seen("Not added, number \(n).")
         }
         XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"

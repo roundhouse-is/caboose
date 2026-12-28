@@ -48,7 +48,9 @@ final class RealtimeUITests: ScreenTest {
         // The whole answer is heard before End, so the chat keeps all of it.
         said("Listening")
         XCTAssert(talks.sessions.first?.contains(#""silence_duration_ms":500"#) == true, "\(talks.sessions)")
-        XCTAssert(talks.created.contains { $0.contains(#""type":"function_call""#) }, "the written call did not go back as a call")
+        // The call was only written, so the server gets no call item for it: what it came to goes back as text, and the model goes on.
+        XCTAssert(talks.created.contains { $0.contains("this is what ask found") }, "the result of the written call did not go back as text: \(talks.created)")
+        XCTAssertFalse(talks.created.contains { $0.contains(#""type":"function_call""#) }, "a call that was only written went back as a call item")
         app.buttons["End Live"].tap()
         // Written down after the answer was saved, and kept in its place.
         seen("Do you know my sister Ilsvarg?"); noMarkup(); shot(mark + "realtime-written-chat")
