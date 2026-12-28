@@ -66,7 +66,7 @@ Settings ─ reached from Tools header or the profile in Library (account, model
 4. A receipt stays in the thread, with deep links into Timetable or Library where relevant.
 
 **Go Live**
-- Tap Live. The turntable spins up and the red ring breathes. An ON AIR lamp and a timer sit at the top.
+- Tap Live. The turntable spins up, and the [wave](live-wave.md) in it shows who is heard. An ON AIR lamp and a timer sit at the top.
 - Captions are always on, large and in display type. The full transcript is saved to the thread afterwards.
 - Controls: mute, end (large, red, centre), camera or screen share. Tool calls made during Live appear as a slim track under the caption, and approvals appear as a bottom sheet.
 

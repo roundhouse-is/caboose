@@ -371,6 +371,8 @@ The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a mic
 
 Back in Live follows one rule for both ways. An open sheet, such as the voice choice or camera question, closes first and the talk goes on. Otherwise back ends the talk like **End**, turns the camera off and keeps the words said so far. A question that still waits for your OK is not done then, and the chat says so. A talk opened in a chat returns to that chat; a talk opened from the **Live** tab, the icon menu or the widget lands on **Chats** with the saved talk's row marked on top, in place of a "Transcript saved" notice. With a vision model the camera button shows a preview and a Look button: see [Look in Live](live-vision.md).
 
+The bars in the turntable show who is heard. One row that comes in from the right is your voice. Two rows that run the other way are Caboose. Dots on a slow swell mean that it thinks, and one flat line that the microphone is off. A quiet row of low bars means that it listens and hears nobody.
+
 | Action | Effect |
 |---|---|
 | Mute while you speak | The recording ends at once. What was heard of that sentence is dropped and not sent. |
@@ -452,7 +454,7 @@ Without Live Activities for Caboose in the Settings app, Live does the same and 
 | Jumping | Your messages, the headings in an answer and the parts of a page are headings, so you can go from one to the next. A row of a table is one stop, each value with the name of its column. |
 | Undo | With a screen reader on, the offer stays for a minute and not ten seconds. |
 | Focus | Keyboard and switch focus shows a 3dp amber outline. |
-| Reduced motion | When the system animation scale is 0, lamps, track stops and the turntable stop moving, and Live shows a static ring with a level bar. |
+| Reduced motion | When the system animation scale is 0, lamps, track stops and the turntable stop moving, and Live shows a static ring with a level bar. The bars in it stand still too, with one picture for each state. |
 | Large fonts | Heights are minimums, and Live scrolls, so 200% text does not clip. |
 
 ## Caboose helps itself
