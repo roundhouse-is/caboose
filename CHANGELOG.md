@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.23.0](https://github.com/roundhouse-is/caboose/compare/v0.22.0...v0.23.0) (2026-12-28)
+
+
+### Features
+
+* **android:** ask cards aloud in Live ([5bf8b07](https://github.com/roundhouse-is/caboose/commit/5bf8b0759cd4a8f79077177cc1d9f12bd13eb9c8))
+* **android:** put an event right before adding ([90babd8](https://github.com/roundhouse-is/caboose/commit/90babd8310a691d42b56f680200052cfd760e504))
+* **bills:** take out what is no bill, name a bill ([5d3b2b8](https://github.com/roundhouse-is/caboose/commit/5d3b2b8b599b3e93d380558680bee78f375dbe12))
+* **folders:** add a missing time, and say Edit ([112c0fb](https://github.com/roundhouse-is/caboose/commit/112c0fb6e6ab7e35a9d4caa358fe4ea85055560c))
+* **ios:** ask cards aloud in Live ([a8eb455](https://github.com/roundhouse-is/caboose/commit/a8eb455a8291d8fef9cffb511d9b0c59940d47a2))
+* **ios:** put an event right before adding ([14c59ad](https://github.com/roundhouse-is/caboose/commit/14c59ad68db3d647efb2dc3bd864ae4a8e911f44))
+* **live:** let the bars follow the voice ([cf73e02](https://github.com/roundhouse-is/caboose/commit/cf73e0246607bc10d2838ad09a9cf8f183b1e94c))
+* **live:** let the iPhone's bars follow the voice ([6e93781](https://github.com/roundhouse-is/caboose/commit/6e9378172ae71eafe46629ec1476c1c8594d9529))
+
+
+### Bug Fixes
+
+* **actions:** say who and what in the morning ([f2f7843](https://github.com/roundhouse-is/caboose/commit/f2f78439bd3d9800500120a12f39b4a83641aa44))
+* **android:** pay a bill in every place at once ([863f95a](https://github.com/roundhouse-is/caboose/commit/863f95a4651f58bf75def57da1ac23452db5ed5e))
+* **bills:** name the bills a question is about ([3cca13b](https://github.com/roundhouse-is/caboose/commit/3cca13b850330232470f3914a421b5b43b0ec737))
+* **bills:** say not a bill on the card too ([e874d8a](https://github.com/roundhouse-is/caboose/commit/e874d8a2acc489fd9256a8cb48abf2c5b6cd09cf))
+* **chat:** judge an answer once it is whole ([e644d93](https://github.com/roundhouse-is/caboose/commit/e644d9327191c62269142af5d9e0b06abcf648b3))
+* **chat:** keep buttons still when a line comes ([c73f9b4](https://github.com/roundhouse-is/caboose/commit/c73f9b4de901c54d09ccbabc9073abc0bb1bd6da))
+* **chat:** let Go on finish the broken sentence ([fb23f87](https://github.com/roundhouse-is/caboose/commit/fb23f876fe48a71cb0d4d887aabe33f3be2e9b1a))
+* **chat:** say what was not done or looked up ([0a672b5](https://github.com/roundhouse-is/caboose/commit/0a672b5c7310f5936911605893ffd66d22b99965))
+* **folders:** do not strike out the same day ([d78fa20](https://github.com/roundhouse-is/caboose/commit/d78fa2043c031e73c8fdef80fbcf1808568f9f6d))
+* **folders:** find the code outside a trip ([4ba46c9](https://github.com/roundhouse-is/caboose/commit/4ba46c9c6a0324fcf5516b311971f2f238eb767b))
+* **folders:** read a pass by its columns ([e488752](https://github.com/roundhouse-is/caboose/commit/e4887521a226d339294e11b6526a71c707075a41))
+* **folders:** say why folders need you, and once ([5ffcf1e](https://github.com/roundhouse-is/caboose/commit/5ffcf1ee1700fae3a96a28c9f82a8f70b0fa20b4))
+* **folders:** search an address as it is written ([1fd1b90](https://github.com/roundhouse-is/caboose/commit/1fd1b904ee344882a225c7cdf829f6778901e033))
+* **ios:** keep the folder page within the stack ([bf992ef](https://github.com/roundhouse-is/caboose/commit/bf992efc588f0f0f8980d2d8a0e207a2f6f6ea6c))
+* **ios:** keep the names of the tools that are off ([11c1685](https://github.com/roundhouse-is/caboose/commit/11c1685bd6ef1fb62caaaebdfa160140ddce9071))
+* **ios:** leave the page of a deleted folder ([d50b73e](https://github.com/roundhouse-is/caboose/commit/d50b73e0018441d060e18ac0fe71a74977e44d9e))
+* **ios:** pay a bill in every place at once ([c980638](https://github.com/roundhouse-is/caboose/commit/c9806383a8a43fe81f2296590fd776b1f512693a))
+* **ios:** take a silent iOS for no refusal ([74bf506](https://github.com/roundhouse-is/caboose/commit/74bf506335a00739b9e2685053c06f0e70cfc40f))
+* **live:** an answer comes in a room with a TV ([d7b78c9](https://github.com/roundhouse-is/caboose/commit/d7b78c9799bc9217efebcf33a7566a7dc7b7db7c))
+* **live:** ask once for words after a pause ([5d1a14e](https://github.com/roundhouse-is/caboose/commit/5d1a14e633615eea1c50559ba48d49eab957c217))
+* **live:** begin the answer sooner ([c65a974](https://github.com/roundhouse-is/caboose/commit/c65a9748ea3b166f2c5f0a03cef6e2f2c70347c3))
+* **live:** hear an iPhone answer after a pause ([cc40d19](https://github.com/roundhouse-is/caboose/commit/cc40d19e3dcd071d0b057964e2d8c0c0ae47be73))
+* **live:** hear the words after a pause in turns ([351456e](https://github.com/roundhouse-is/caboose/commit/351456e6a28cdb6efc392d3c1991503eec13a655))
+* **live:** let Live close before it has begun ([01b41a6](https://github.com/roundhouse-is/caboose/commit/01b41a61c6c724a0fdf4807af8963f137316b3fd))
+* **live:** say what is true after an undo ([15a2207](https://github.com/roundhouse-is/caboose/commit/15a22074b7a03b42dbebf0df5d70fae2aa966c29))
+* **place:** ask for no place that is named ([1c4acd3](https://github.com/roundhouse-is/caboose/commit/1c4acd38a45b61539cf8b3a7e09b85f487812447))
+* **research:** replace a waiting start only once ([6f071aa](https://github.com/roundhouse-is/caboose/commit/6f071aac5c7f5197b1754af727379e3844b76579)), closes [#398](https://github.com/roundhouse-is/caboose/issues/398)
+* **shop:** give received orders a way back ([81cbc23](https://github.com/roundhouse-is/caboose/commit/81cbc23c9dacc4ddc1c9ba0bd213181d1f467be3))
+
+
+### Performance Improvements
+
+* **chat:** ask what is wanted while words come ([7c1df09](https://github.com/roundhouse-is/caboose/commit/7c1df09d374c6932ae3887194483eef65b113edd))
+
 ## [0.22.0](https://github.com/roundhouse-is/caboose/compare/v0.21.1...v0.22.0) (2026-12-28)
 
 
