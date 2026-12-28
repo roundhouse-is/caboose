@@ -1008,7 +1008,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     LaunchedEffect(s.memSpaceGone) { if (s.memSpaceGone.isNotBlank()) { snack.showSnackbar(MemSpaces.goneLine(s.memSpaceGone), duration = androidx.compose.material3.SnackbarDuration.Long); app.prefs.update { it.copy(memSpaceGone = "") } } }
     // A receipt has no row of its own once its answer is there: the card stands in the answer.
     val results = remember(messages) { EventResults.of(messages) }; val written = remember(messages) { EventResults.last(messages) }
-    val thread = remember(messages, results) { val inside = results.flatMap { g -> g.rows.map { it.id }.drop(if (g.at == null) 1 else 0) }.toSet(); if (inside.isEmpty()) messages else messages.filter { it.id !in inside } }
+    // While the turn runs the card stands under its steps, where it stays with the answer.
+    val running by remember(results, messages) { derivedStateOf { live?.takeUnless { it.onlyWorking && messages.any { m -> m.id in drawing } }?.steps?.map { it.id }.orEmpty().let { ids -> results.filter { g -> g.at == null && g.events.isNotEmpty() && calls(listOf(g)).any { it in ids } } } } }
+    val thread = remember(messages, results, running) { val inside = results.flatMap { g -> g.rows.map { it.id }.drop(if (g.at == null && g !in running) 1 else 0) }.toSet(); if (inside.isEmpty()) messages else messages.filter { it.id !in inside } }
     val newestAnswerAt = if (thread.lastOrNull()?.role == "assistant") thread.lastIndex else -1
     val follow = rememberFollow(list, live != null, sent = waiting.lastOrNull()?.id ?: messages.lastOrNull { it.role == "user" }?.id, ask = live?.gate != null, chat = convId, newestAnswer = newestAnswerAt, keep = { vm.talked.also { vm.talked = false } })
 
@@ -1191,7 +1193,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
                         m.kind == MemoryOffer.KIND -> MemoryOfferCard(m) { vm.answerOffer(m, it) }
                         m.kind == CalendarAdd.OUT -> if (m.id !in under) DeletedLine(m.content)
-                        m.kind == CalendarAdd.KIND -> results.firstOrNull { it.id == m.id }?.let { g -> if (g.events.isNotEmpty()) result(g, live?.steps.orEmpty(), Modifier.padding(start = gutter())) }
+                        m.kind == CalendarAdd.KIND -> results.firstOrNull { it.id == m.id }?.let { g -> if (g.events.isNotEmpty()) result(g, emptyList(), Modifier.padding(start = gutter())) }
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, onPerson = { vm.choosePerson(m, it) }, here = sheet != null, page = if (sheet != null) vm.exchangeFolder else 0, onPlan = { vm.planTap(m, it) }) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> CompositionLocalProvider(LocalPrivacy provides privacy) { LetterCardRow(m, vm.letters, vm.bills, temporary) }
@@ -1284,6 +1286,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val liveWeather = remember(lt.steps) { weatherOf(lt.steps) }
                                 if (liveWeather == null || !WeatherTool.alone(lt.steps)) StepsView(lt.steps, startOpen = true, live = true, chat = convId, temporary = temporary, behind = remember(lt.steps) { CardsAside.behind(lt.steps).map { lt.steps[it] } })
+                                running.forEach { g -> key(g.id) { result(g, lt.steps, Modifier) } }
                                 // No list comes and goes while the work is on.
                                 val liveCards = remember(lt.steps, lt.text.isBlank()) { CardsAside.placed(lt.steps, "").filter { c -> lt.text.isNotBlank() || lt.steps.getOrNull(c.id.toInt())?.card?.lookup != true } }
                                 val liveTold = remember(results) { calls(results.filter { it.at == null }) }

@@ -214,18 +214,9 @@ class LiveCardsShotsTest {
     @Test fun lightLargest() = talk("light", "largest", 2f, 630)
     @Test fun darkLargest() = talk("dark", "largest", 2f, 630)
 
-    /** A calendar that is only on this emulator. */
-    private fun calendar() {
-        val r = ctx.contentResolver; val name = "cards-test"
-        val sync = { u: android.net.Uri -> u.buildUpon().appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true").appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, name).appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build() }
-        if (r.query(CalendarContract.Calendars.CONTENT_URI, arrayOf("_id"), "${CalendarContract.Calendars.ACCOUNT_NAME} = ?", arrayOf(name), null)!!.use { it.count } == 0) (r.insert(sync(CalendarContract.Calendars.CONTENT_URI), ContentValues().apply {
-                put(CalendarContract.Calendars.ACCOUNT_NAME, name); put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL); put(CalendarContract.Calendars.NAME, name)
-                put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, name); put(CalendarContract.Calendars.OWNER_ACCOUNT, name); put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER); put(CalendarContract.Calendars.VISIBLE, 1)
-            }))
-    }
     /** The card of events has its own words, and the change goes to the card that is on the screen. */
     private fun event(theme: String, size: String, font: Float, density: Int) {
-        calendar(); system(font, density); open(theme, "Put the dentist into my calendar, tomorrow at three.")
+        phoneCalendar(ctx); system(font, density); open(theme, "Put the dentist into my calendar, tomorrow at three.")
         waitSaid("Shall I add it?"); assertTrue("$said", said.joinToString(" ").contains("three o'clock, for 1 hour")); shot("event-asks-$theme-$size")
         says("Make it four"); waitSaid("Moved to four o'clock. Shall I add it?"); shot("event-changed-$theme-$size")
         rule.onAllNodesWithText("Not now").onFirst().performScrollTo().performClick(); waitText("Not added")
@@ -238,7 +229,7 @@ class LiveCardsShotsTest {
     /** Undo by a tap: from then on neither Live nor the chat says that the event was added. */
     private fun undo(theme: String, size: String, font: Float, density: Int, films: Boolean) {
         val name = if (films) "camera-event" else "event"; val wish = "Put the dentist into my calendar, tomorrow at three."
-        calendar(); system(font, density); open(theme, if (films) "Hello there." else wish)
+        phoneCalendar(ctx); system(font, density); open(theme, if (films) "Hello there." else wish)
         if (films) { waitText("LISTENING"); rule.onAllNodesWithContentDescription("Camera").onFirst().performClick(); waitFor("the picture of the camera") { rule.onAllNodesWithContentDescription("Look. Send", substring = true).fetchSemanticsNodes().isNotEmpty() }; says(wish) }
         waitSaid("Shall I add it?"); if (films && font == 1f) whole(said.last()); shot("$name-asks-by-hand-$theme-$size")
         says("Yes, please."); waitSaid("The dentist is in your calendar."); waitText("LISTENING"); if (font == 1f) whole("The dentist is in your calendar."); shot("$name-added-$theme-$size")
@@ -301,4 +292,14 @@ class LiveCardsShotsTest {
         auto = true; open("dark"); waitSaid("The reminder is set."); waitText("auto mode")
         assertTrue("$said", said.none { it.contains("Shall I") }); shot("auto-dark-normal")
     }
+}
+
+/** A calendar that is only on this emulator. */
+internal fun phoneCalendar(ctx: android.content.Context) {
+    val r = ctx.contentResolver; val name = "cards-test"
+    val sync = { u: android.net.Uri -> u.buildUpon().appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true").appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, name).appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build() }
+    if (r.query(CalendarContract.Calendars.CONTENT_URI, arrayOf("_id"), "${CalendarContract.Calendars.ACCOUNT_NAME} = ?", arrayOf(name), null)!!.use { it.count } == 0) (r.insert(sync(CalendarContract.Calendars.CONTENT_URI), ContentValues().apply {
+            put(CalendarContract.Calendars.ACCOUNT_NAME, name); put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL); put(CalendarContract.Calendars.NAME, name)
+            put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, name); put(CalendarContract.Calendars.OWNER_ACCOUNT, name); put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER); put(CalendarContract.Calendars.VISIBLE, 1)
+        }))
 }
