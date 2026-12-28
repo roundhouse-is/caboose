@@ -6,10 +6,16 @@ import Foundation
 nonisolated enum BillPaid {
     /// What Your bills says of the bill of a card: nothing, that it is open, that it is paid, or that the person said it is no bill of theirs.
     enum Say: String, Sendable { case unknown, open, paid, nothing }
+    /// Why there is nothing to pay on a card: the person called it no bill, sent it, said that there is nothing to pay, or took its paper out.
+    enum Why: String, Sendable { case noBill, sent, nothing, out }
+    /// The word that takes a bill out of the bills, for its Undo: that on the step `entry`, or without one that on the paper `mail` itself.
+    struct Gone: Hashable, Sendable { var why: Why, entry: Int? = nil, mail: Int? = nil }
     /// `step` is the paper of `bill` that the card is of. `kept`: its folder is open, so that something can be told to it. `denied`: the person
     /// took back a word that it is paid.
     struct Answer: Equatable, Sendable {
         var say = Say.unknown, bill: BillCase?, step = 0, folder: UUID?, kept = false, denied = false
+        /// Set for `nothing` alone.
+        var gone: Gone?
         /// Nobody told Your bills anything of its payment yet, so a card that is paid is news.
         var untold: Bool {
             guard say == .open, !denied, let c = bill else { return false }
@@ -26,16 +32,26 @@ nonisolated enum BillPaid {
         private struct Sum: Hashable { let cents: Int, due: String }
         let id: UUID, cases: [BillCase]
         var open: Bool
-        private let out: Set<Int>, none: [FolderBill.Info], denied: Set<Int>
+        private let out: [Int: Gone], none: [(info: FolderBill.Info, gone: Gone)], denied: Set<Int>, inside: Set<Int>
         private var papers: [Int: (at: Int, step: Int)] = [:], sums: [Sum: [(at: Int, paper: CasePaper)]] = [:]
 
         init(_ id: UUID, open: Bool, mails: [FolderMail], entries: [FolderEntry], cases: [BillCase]) {
             self.id = id; self.open = open; self.cases = cases
-            let away = Set(mails.filter { $0.place == .out && $0.byPerson }.map(\.id))
-            let nothing = entries.filter { e in e.gone && FolderBill.of(e).map { $0.told == BillVendor.nothing || $0.follows == BillVendor.nothing || BillVendor.called($0) } == true }
-            let sent = entries.filter { BillSide.of($0)?.side == BillSide.sent }, part = Dictionary(mails.map { ($0.id, $0.part) }) { a, _ in a }
-            out = away.union((nothing + sent).map(\.mail)).union(nothing.compactMap { part[$0.mail] ?? nil })
-            none = (nothing + sent + entries.filter { away.contains($0.mail) }).compactMap { FolderBill.of($0) ?? BillSide.of($0) }
+            let part = Dictionary(mails.map { ($0.id, $0.part) }) { a, _ in a }, away = Set(mails.filter { $0.place == .out && $0.byPerson }.map(\.id))
+            inside = Set(mails.filter { $0.place == .inside }.map(\.id))
+            var gone: [Int: Gone] = [:], left: [(info: FolderBill.Info, gone: Gone)] = []
+            for e in entries {
+                let bill = FolderBill.of(e), sent = BillSide.of(e)
+                let why: Why? = sent != nil ? .sent : !e.gone ? nil : bill.flatMap { BillVendor.called($0) ? .noBill : $0.told == BillVendor.nothing || $0.follows == BillVendor.nothing ? .nothing : nil }
+                if let why {
+                    let g = Gone(why: why, entry: e.id)
+                    if gone[e.mail]?.why != .sent { gone[e.mail] = g }
+                    if why != .sent, let p = part[e.mail] ?? nil, gone[p] == nil { gone[p] = g }
+                    if let i = sent ?? bill { left.append((i, g)) }
+                } else if away.contains(e.mail), let bill { left.append((bill, Gone(why: .out, mail: e.mail))) }
+            }
+            for id in away { gone[id] = Gone(why: .out, mail: id) }
+            out = gone; none = left
             denied = Set(entries.filter(\.gone).compactMap { BillMail.paidOf($0)?.step })
             for (n, c) in cases.enumerated() { for p in c.papers {
                 if papers[p.mail] == nil { papers[p.mail] = (n, p.step) }
@@ -48,37 +64,55 @@ nonisolated enum BillPaid {
                 let c = cases[n]
                 return Answer(say: c.open ? .open : .paid, bill: c, step: step, folder: id, kept: open, denied: c.papers.contains { denied.contains($0.step) })
             }
-            let none = Answer(say: .nothing, folder: id, kept: open)
-            if let paper = card.paper, card.folder == id { if let p = papers[paper] { return said(p.at, p.step) }; if out.contains(paper) { return none } }
-            guard let sum = BillTotals.cents(card.info.amount) else { return Answer() }
+            func nothing(_ g: Gone) -> Answer { Answer(say: .nothing, folder: id, kept: open, gone: g) }
+            var own: Gone?
+            if let paper = card.paper, card.folder == id { if let p = papers[paper] { return said(p.at, p.step) }; own = out[paper] }
+            // A word about the paper alone does not close its bill, which another paper may have brought.
+            if let own, own.why != .out { return nothing(own) }
+            guard let sum = BillTotals.cents(card.info.amount) else { return own.map(nothing) ?? Answer() }
             let found = (sums[Sum(cents: sum, due: card.info.due)] ?? []).filter { BillPaid.same(card.info, $0.paper.info) }
             if let first = found.first { return found.allSatisfy { $0.at == first.at } ? said(first.at, first.paper.step) : Answer() }
+            if let own { return nothing(own) }
             // A card that was taken out of Your bills by itself is still one to pay.
-            return (card.folder != nil || !card.from) && self.none.contains { BillPaid.same(card.info, $0) } ? none : Answer()
+            return card.folder != nil || !card.from ? none.first { BillPaid.same(card.info, $0.info) }.map { nothing($0.gone) } ?? Answer() : Answer()
         }
+        /// Whether the paper that `card` notes is in this folder, read or not.
+        func holds(_ card: BillLink.Card) -> Bool { card.folder == id && card.paper.map(inside.contains) == true }
+        /// The bill on the paper `mail` as that says it, or nil when it gave none.
+        func on(_ mail: Int) -> FolderBill.Info? { papers[mail].flatMap { p in cases[p.at].papers.first { $0.step == p.step }?.info } }
     }
 
     /// Several Your bills, of which the open one counts first.
     struct Shelf: Sendable {
-        private let books: [Book]
+        let books: [Book]
         init(_ books: [Book]) { self.books = books.filter(\.open) + books.filter { !$0.open } }
         func of(_ card: BillLink.Card) -> Answer {
             let a = books.lazy.map { $0.of(card) }.first { $0.say != .unknown } ?? Answer()
             // The person said on the card that it is not paid, and nothing in Your bills could be taken back for it.
-            return card.owed && a.say == .paid ? Answer() : a
+            var out = card.owed && a.say == .paid ? Answer() : a
+            // What was said on the card counts while Your bills has no bill of it: one that is there again has the say.
+            if card.none, out.gone?.why == .out || out.say == .unknown && !holds(card) { out.say = .nothing; out.gone = Gone(why: .noBill, mail: out.gone?.mail) }
+            return out
         }
-        func of(_ b: Bill) -> Answer { b.kind != .pay || books.isEmpty ? Answer() : of(BillLink.card(b)) }
+        func holds(_ card: BillLink.Card) -> Bool { books.contains { $0.holds(card) } }
+        func of(_ b: Bill) -> Answer { b.kind != .pay || books.isEmpty && b.none != true ? Answer() : of(BillLink.card(b)) }
     }
 
     /// Whether a card and a paper are surely one bill: from one sender, with the same number, sum and day to pay by, and no other account or currency.
-    /// The rent has the same number each month, and two phones of one family the same sum on the same day, so each of these has to be there. Without a
-    /// number it only may be the same bill, as for `BillJoin.copy`. `BillLink` is less strict, as it only locks.
+    /// The rent has the same number each month, and two phones of one family the same sum on the same day, so each of these has to be there. The
+    /// number has to be that of the bill: what a transfer names can be the number of the customer, which two contracts share, so it counts only with
+    /// the number of the bill in it. Without one it only may be the same bill, as for `BillJoin.copy`. `BillLink` is less strict, as it only locks.
     static func same(_ card: FolderBill.Info, _ paper: FolderBill.Info) -> Bool {
         func key(_ s: String) -> String { BillJoin.key(s).uppercased() }
         func fits(_ a: String, _ b: String) -> Bool { a.isEmpty || b.isEmpty || a == b }
-        let number = key(card.reference), named = !number.isEmpty && (number == key(paper.reference) || number == key(paper.number))
+        let number = key(card.reference), own = key(paper.number), named = !own.isEmpty && (number == own || number == key(paper.reference) && names(card.reference, own))
         guard named, !card.due.isEmpty, card.due == paper.due, let sum = BillTotals.cents(card.amount), sum == BillTotals.cents(paper.amount) else { return false }
         return fits(key(card.account), key(paper.account)) && fits(card.currency.uppercased(), paper.currency.uppercased()) && BillJoin.sender(card, paper)
+    }
+    /// Whether `own`, the number of a bill, stands in the words of a transfer. The 12 of a small shop is not in its customer number 4125.
+    private static func names(_ reference: String, _ own: String) -> Bool {
+        let signs = own.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "\\s*")
+        return reference.uppercased().range(of: "(?<![0-9])\(signs)(?![0-9])", options: .regularExpression) != nil
     }
 }
 
@@ -114,6 +148,61 @@ extension FolderWork {
         guard a.kept, let c = a.bill, let f = a.folder.flatMap({ store.folder($0) }) else { return }
         if c.open { if b.paid != nil, c.rest != nil, let amount = b.amount.value { partBack(f, step: c.id, amount: amount) }; return }
         if let word = BillCases.word(c, FolderState(f.mails, f.entries, zone: zone)) { _ = await unpaid(f, c, word) }
+    }
+
+    /// **Not a bill** on the card `b`: said of its bill in Your bills, or kept on the card while its paper gave none yet. Gives the card.
+    func noBill(_ b: Bill) -> Bill {
+        let a = billShelf().of(b)
+        // A second tap: another word about it would need another Undo.
+        if a.say == .nothing { return b }
+        if a.kept, a.bill != nil, let f = a.folder.flatMap({ store.folder($0) }), !notBill(f, step: a.step).isEmpty { return b }
+        if let id = b.keptIn, let paper = b.keptPaper, let f = store.folder(id) { decide(f, paper, belongs: false) }
+        var b = b; b.none = true; return b
+    }
+
+    /// Undo on a card with nothing to pay, whatever took it out and wherever that was said. Gives the card, without its paper when that is gone for good.
+    func billBack(_ b: Bill) async -> Bill {
+        var a = billShelf().of(b), now = billShelf(), next = b
+        guard a.gone != nil else { return b }
+        next.none = nil
+        // Its paper can be out and the bill on it called none too: one Undo takes both back.
+        for _ in 0..<3 {
+            guard let g = a.gone else { break }
+            if a.kept, let f = a.folder.flatMap({ store.folder($0) }) {
+                if let step = g.entry { if g.why == .sent { await sentBill(f, step, sent: false) } else { takeBack(f, step) } }
+                else if let mail = g.mail { decide(f, mail, belongs: true) }
+            }
+            now = billShelf(); let new = now.of(next)
+            if !new.kept || new.gone == g { break }
+            a = new
+        }
+        // A closed Your bills takes nothing back, so the card alone is one to pay again.
+        if now.of(next).say == .nothing { return BillsKeep.out(next) }
+        if b.none == true, !now.holds(BillLink.card(next)) { next.keptIn = nil; next.keptPaper = nil }
+        return next
+    }
+
+    /// Notes on each card that notes none the paper of Your bills that is the same file, with the same sum: a mail can bring the bill that the person
+    /// shares too. Without this that bill would show twice. One that they took out stays out.
+    func joinCards() {
+        func size(_ u: URL) -> Int? { (try? FileManager.default.attributesOfItem(atPath: u.path))?[.size] as? Int }
+        let left = BillBook(store: store).all.compactMap { e, b -> (entry: Entry, bill: Bill, file: URL, size: Int)? in
+            guard b.kind == .pay, b.keptPaper == nil, b.keepDone != true, b.none != true, let u = b.original.map({ store.media.appending(path: $0) }), let n = size(u), n > 0 else { return nil }
+            return (e, b, u, n)
+        }
+        guard !left.isEmpty else { return }
+        var changed = false
+        for book in billShelf().books where book.open {
+            let papers = Dictionary(grouping: (store.folder(book.id)?.mails ?? []).filter { $0.isPaper && $0.place == .inside && $0.file != nil }) { $0.file!.size }
+            for (e, b, u, n) in left {
+                guard let sum = b.amount.value.flatMap(BillTotals.cents) else { continue }
+                let like = (papers[n] ?? []).filter { p in book.on(p.id).flatMap { BillTotals.cents($0.amount) } == sum }
+                guard !like.isEmpty, let hash = PrivatePapers.read(u)?.hash, let p = like.first(where: { PrivatePapers.read(FolderFiles.url(store, $0.file!))?.hash == hash }) else { continue }
+                var b = b; b.keptIn = book.id; b.keptPaper = p.id; b.keepDone = true
+                e.bill = b; changed = true
+            }
+        }
+        if changed { try? store.context.save() }
     }
 
     /// Tells Your bills of the cards that were paid before their bill came there.
@@ -165,5 +254,5 @@ extension FolderDesk {
         }
     }
     /// Your bills or a card changed: what one says of a payment holds for the other, and the notice of a bill that is paid goes.
-    func settleCards() { let w = work; w.carryPaid(); w.quietBills().forEach(BillBell.drop) }
+    func settleCards() { let w = work; w.joinCards(); w.carryPaid(); w.quietBills().forEach(BillBell.drop) }
 }

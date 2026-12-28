@@ -47,7 +47,7 @@ class PaidEverywhereTest {
     @After fun tidy() = runBlocking { folders.clear(); db.reminders().allOnce().forEach { Reminders.done(ctx, it.id) }; db.dao().let { it.clearMessages(); it.clearConversations() } }
 
     private suspend fun bill(amount: String = "84.00", section: String = "one_off", paper: String = "", number: String = "QB 77") {
-        val i = FolderBill.Info("Quill Books", amount, "EUR", "$today", reference = number, section = section, how = "model", paper = paper); val at = System.currentTimeMillis() - 86_400_000
+        val i = FolderBill.Info("Quill Books", amount, "EUR", "$today", reference = number, number = number, section = section, how = "model", paper = paper); val at = System.currentTimeMillis() - 86_400_000
         f = folders.insert(Folder(name = "Your bills", state = Folder.KEPT, kind = Folder.BILLS, createdAt = at, checkedAt = at, seenAt = at))
         this.paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = "Quill Books", at = at, text = "Bill of Quill Books", place = FolderMail.IN, readAt = at, paper = FolderMail.CAMERA))
         step = folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", sourceId = this@PaidEverywhereTest.paper, at = at, plan = FolderBill.write(i)))).single()
@@ -97,6 +97,39 @@ class PaidEverywhereTest {
             val done = FolderCare(w).done(f, step)!!; assertEquals(true, closed()); val paid = w.notBill(f, step); assertEquals(true, closed()); w.undo(f, entries = paid); assertEquals(false, case().open)
             w.untell(f, listOf(done)); assertEquals(false, closed()); assertEquals(1, rows().size); tidy()
         }
+    }
+    /** The words on the card itself: whichever place says it, the card has the way back. */
+    @Test fun theCardSaysNotABillAndTakesItBack() = runBlocking {
+        suspend fun put(n: BillNote) { db.dao().update(n.on(db.dao().message(card)!!)); FolderWatch.refresh(ctx) }
+        val w = FolderDesk.work(ctx)
+        for (noted in listOf(true, false)) {
+            bill(); card(noted = noted); put(BillPaid.none(ctx, note())); assertEquals("in Your bills", emptyList<FolderEntry>(), folders.entriesOnce(f).filter { !it.gone }); assertEquals(true, closed()); assertEquals(0, rows().size)
+            put(BillPaid.back(ctx, note())); assertEquals(true, case().open); assertEquals(false, closed()); assertEquals(1, rows().size)
+            w.sentBill(f, step, sent = true); assertEquals(BillPaid.Why.sent, BillPaid.shelf(ctx).of(note()).gone?.why); assertEquals(0, rows().size)
+            put(BillPaid.back(ctx, note())); assertEquals(true, case().open); assertEquals(false, closed()); assertEquals(1, rows().size)
+            w.decide(f, paper, false); assertEquals(true, closed()); put(BillPaid.back(ctx, note())); assertEquals(false, closed()); assertEquals(1, rows().size)
+            repeat(2) { put(BillPaid.none(ctx, note())) }; assertEquals("a second tap says nothing more", FolderMail.IN, folders.mailsOnce(f).single().place); if (noted) w.decide(f, paper, false)
+            put(BillPaid.back(ctx, note())); assertEquals("one Undo is enough", true, case().open); assertEquals(false, closed()); assertEquals(1, rows().size); tidy()
+        }
+    }
+    /** Its paper is not read yet, or its folder is closed: the card alone can say it. */
+    @Test fun notABillBeforeItsPaperIsReadAndInAClosedFolder() = runBlocking {
+        bill(); card(noted = true); folders.dropEntries(listOf(step)); folders.updateMails(folders.mailsOnce(f).map { it.copy(readAt = 0) }); assertEquals("one row, that of the card", listOf(ActionKind.BILL), kinds())
+        var n = BillPaid.none(ctx, note()); db.dao().update(n.on(db.dao().message(card)!!)); assertEquals(FolderMail.OUT, folders.mailsOnce(f).single().place); assertEquals(true, closed()); assertEquals(0, rows().size); assertEquals(0, morning().size)
+        n = BillPaid.back(ctx, n); db.dao().update(n.on(db.dao().message(card)!!)); assertEquals(FolderMail.IN, folders.mailsOnce(f).single().place); assertEquals(false, closed()); assertEquals(paper, n.keptPaper)
+        n = BillPaid.none(ctx, n); folders.dropMails(listOf(paper)); db.dao().update(n.on(db.dao().message(card)!!)); assertEquals("the page was left", true, closed()); assertEquals(0L, BillPaid.back(ctx, n).keptPaper)
+        tidy(); bill(); card(noted = true); FolderDesk.work(ctx).notBill(f, step); folders.setState(f, Folder.CLOSED); assertEquals(true, closed())
+        db.dao().update(BillPaid.back(ctx, note()).on(db.dao().message(card)!!)); assertEquals("a closed folder takes nothing back", false, closed()); assertEquals(listOf(ActionKind.BILL), kinds())
+    }
+    /** A mail brought the file that the person shares too. */
+    @Test fun oneFileIsOneBill() = runBlocking {
+        val file = java.io.File.createTempFile("bill", ".pdf").apply { writeText("%PDF Quill Books 84.00") }
+        suspend fun shared(amount: String) { bill(number = ""); card(amount = amount, number = null); db.dao().update(db.dao().message(card)!!.copy(mediaPath = file.path))
+            val row = app.caboose.folders.FolderFile(folderId = f, mailId = paper, name = "Quill", mime = app.caboose.folders.FolderFile.PDF, size = file.length()); val id = folders.insertFile(row); folders.setPaper(paper, id)
+            app.caboose.folders.FolderFiles.file(ctx, row.copy(id = id)).also { it.parentFile!!.mkdirs(); file.copyTo(it, true) } }
+        shared("84.00"); assertEquals(2, rows().size); FolderWatch.refresh(ctx); assertEquals(paper, note().keptPaper); assertEquals(listOf(ActionKind.FOLDER_STEP), kinds())
+        FolderCare(FolderDesk.work(ctx)).done(f, step); assertEquals(true, closed()); tidy()
+        shared("35.00"); FolderWatch.refresh(ctx); assertEquals("another payment on the same page", 0L, note().keptPaper); assertEquals(2, rows().size)
     }
     @Test fun aPartIsNotPaid() = runBlocking {
         bill(amount = "134.00"); card(amount = "84.00", noted = true); app.caboose.bills.BillTold.paid(ctx, db, db.dao().message(card)!!, note(), today)

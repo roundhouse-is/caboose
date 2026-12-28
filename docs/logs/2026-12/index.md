@@ -228,3 +228,4 @@ Entries from December 2026.
 - [Live asks aloud and takes your answer](27-your-ok-by-voice.md)
 - [An event is put right on the card before it is added](27-put-an-event-right-before-adding.md)
 - [The bars of Live follow the voice](28-the-bars-of-live-follow-the-voice.md)
+- [Not a bill, on the card too](28-not-a-bill-on-the-card.md)

@@ -140,6 +140,8 @@ data class BillNote(
     val medical: Boolean? = null,
     /** The person said that it is not paid while Your bills could not take that back: a receipt settles it there, or that folder is closed. */
     val owed: Boolean = false,
+    /** The person said on the card that it is no bill while Your bills had none of it to say that of. */
+    val none: Boolean = false,
 ) {
     /** The card as it is made from the paper [from]. */
     fun madeFrom(from: app.caboose.scan.PaperSource) = copy(medical = from.medical)
@@ -241,6 +243,13 @@ object BillSay {
     fun titled(title: String, mark: String): String = if (mark.isEmpty()) title else "$title (${mark.replaceFirstChar(Char::lowercase)})"
     /** The [state] of the bill in Your bills on a card that did not hear of it itself. */
     fun paidThere(state: String) = "$state. Noted in Your bills."
+    /** What a card says that has nothing to pay, by [why]. */
+    fun nothing(why: app.caboose.folders.BillPaid.Why?) = when (why) {
+        app.caboose.folders.BillPaid.Why.sent -> "You sent this invoice, so there is nothing to pay."
+        app.caboose.folders.BillPaid.Why.nothing -> "Nothing to pay, as you said."
+        app.caboose.folders.BillPaid.Why.out -> "You took it out of Your bills, so nothing is to pay here."
+        else -> "Not a bill, as you said."
+    }
     /** The one question once the person is back from the bank app. */
     const val ASK_PAID = "Did you pay it?"
     /** The small action under it, for a bank app that opened without the details or did not read the code. */

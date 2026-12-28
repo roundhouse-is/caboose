@@ -163,7 +163,26 @@ extension ChatModel {
             change(e) { $0.keptIn = f.id; $0.keptPaper = paper }
         } catch { hint = app.told(error, "The bill could not be kept in Your bills.") }
     }
-    /// Undo and Not a bill: the paper leaves Your bills again, and the card stays out of it.
+    /// **Not a bill** on the card: it has nothing to pay, and neither has its bill in Your bills.
+    func notBill(_ e: Entry) {
+        guard let b = e.bill else { return }
+        let next = app.folders.work.noBill(b)
+        change(e) { $0 = next }
+        settled(next)
+    }
+    /// Undo of that, and of what was said on the page of the bill. A paper that is gone from Your bills meanwhile goes in again.
+    func billAgain(_ e: Entry) async {
+        guard let b = e.bill else { return }
+        let next = await app.folders.work.billBack(b)
+        change(e) { $0 = next }
+        if b.none == true { keepInYours(e, next.original.flatMap(store.data), []) }
+        settled(next)
+    }
+    private func settled(_ b: Bill) {
+        app.folders.settleCards(); PlannedNotices.soon()
+        if let f = b.keptIn.flatMap(app.store.folder) { app.folders.word(f) { _ in } }
+    }
+    /// Undo: the paper leaves Your bills again, and the card stays out of it. It is still a bill to pay.
     func keptOut(_ e: Entry) {
         guard let b = e.bill else { return }
         let there = app.folders.work.billShelf().of(b)

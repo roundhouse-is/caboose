@@ -46,7 +46,7 @@ struct BillCard: View {
         switch bill.kind {
         case .several: "Pick one"
         case .collected, .credit, .nothing: "Nothing to do"
-        case .pay: live.closed ? "Noted as paid" : bill.left != nil ? "Did you pay it?" : !bill.differs.isEmpty ? "Does not match" : bill.ready ? "Ready" : bill.amber && (bill.whole || bill.keepsOnly) ? "Compare" : bill.keepsOnly ? "To pay" : "Not complete"
+        case .pay: none ? BillWords.nothingWord(live.there.gone?.why) : live.closed ? "Noted as paid" : bill.left != nil ? "Did you pay it?" : !bill.differs.isEmpty ? "Does not match" : bill.ready ? "Ready" : bill.amber && (bill.whole || bill.keepsOnly) ? "Compare" : bill.keepsOnly ? "To pay" : "Not complete"
         }
     }
 
@@ -55,6 +55,7 @@ struct BillCard: View {
         case .several: several
         case .collected: noNeed("This bill says the money is collected by itself. You may not need to pay.")
         case .credit: noNeed("This bill says that you get money back. You may not need to pay.")
+        case .pay where none: nothing
         case .pay, .nothing:
             let medical = app.medical(bill, in: chat.store)
             BillFields(bill: bill, store: chat.store, covered: app.asks(bill, in: chat.store, medical: medical), known: medical != nil, closed: live.closed)
@@ -64,6 +65,16 @@ struct BillCard: View {
             yours
         }
     }
+    /// The person said that there is nothing to pay on it.
+    private var none: Bool { bill.kind == .pay && live.there.say == .nothing }
+    /// Nothing of a payment stands on it, and the way back is that of the page of the bill.
+    @ViewBuilder private var nothing: some View {
+        if let n = bill.payee.value { Text(n).voice(.title) }
+        if let m = bill.money { Text(m).voice(.display(40)) }
+        Text(BillWords.nothing(live.there.gone?.why)).voice(.body).fixedSize(horizontal: false, vertical: true)
+        Button("Undo") { Task { await chat.billAgain(entry) } }.buttonStyle(OutlineButton()).accessibilityLabel("Undo, it is a bill to pay")
+        shows
+    }
     /// Where the bill went by itself, with the way back, or the offer to start Your bills.
     @ViewBuilder private var yours: some View {
         switch BillsKeep.line(bill, temporary: chat.temporary, yours: app.folders.bills != nil) {
@@ -72,7 +83,7 @@ struct BillCard: View {
             Text("Kept in your bills.").voice(.body).fixedSize(horizontal: false, vertical: true)
             Pair {
                 Button("Undo") { chat.keptOut(entry) }.buttonStyle(OutlineButton()).accessibilityLabel("Undo, take it out of Your bills")
-                Button("Not a bill") { chat.keptOut(entry) }.buttonStyle(OutlineButton()).accessibilityLabel("Not a bill, take it out of Your bills")
+                Button("Not a bill") { chat.notBill(entry) }.buttonStyle(OutlineButton()).accessibilityLabel("Not a bill, nothing to pay")
             }
         case .start:
             Text("Your bills keeps this bill and the next ones in one place.").voice(.body).fixedSize(horizontal: false, vertical: true)
@@ -382,6 +393,16 @@ enum BillWords {
     static let noServer = "Some details were not found, and your server does not answer. Try again later, or type them from the bill."
     /// The `state` of the bill in Your bills on a card that did not hear of it itself.
     static func paidThere(_ state: String) -> String { "\(state). Noted in Your bills." }
+    /// What a card says that has nothing to pay, by `why`.
+    static func nothing(_ why: BillPaid.Why?) -> String {
+        switch why {
+        case .sent: "You sent this invoice, so there is nothing to pay."
+        case .nothing: "Nothing to pay, as you said."
+        case .out: "You took it out of Your bills, so nothing is to pay here."
+        default: "Not a bill, as you said."
+        }
+    }
+    static func nothingWord(_ why: BillPaid.Why?) -> String { switch why { case .sent: "You sent it"; case .nothing, .out: "Nothing to pay"; default: "Not a bill" } }
     /// There is no server that could answer later.
     static let notSetUp = "Some details were not found. Type them from the bill."
     /// The bill names no account that Caboose knows, so nothing is handed over.

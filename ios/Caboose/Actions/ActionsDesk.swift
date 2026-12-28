@@ -370,7 +370,7 @@ final class ActionsDesk {
             guard dueDay != nil || bill.reminder != nil else { continue }
             let amount = bill.money
             let payee = bill.payee.value ?? "Bill"
-            let title = amount.map { "Pay \(payee) (\($0))" } ?? "Pay \(payee)"
+            let title = amount.map { "Pay \(payee), \($0)" } ?? "Pay \(payee)"
             let rowId = "bill:\(entry.id.uuidString)"
             out.append(
                 ActionInput(

@@ -129,7 +129,7 @@ object FolderWatch {
         FolderDesk.work(ctx).recheckBills()
         FolderDesk.work(ctx).trips(FolderDesk.dao(ctx).keptOnce())
         care(ctx).closeAfterTrips(FolderDesk.dao(ctx).keptOnce())
-        BillPaid.carry(ctx); app.caboose.remind.Reminders.hush(ctx)
+        BillPaid.join(ctx); BillPaid.carry(ctx); app.caboose.remind.Reminders.hush(ctx)
         val open = FolderDesk.dao(ctx).keptOnce()
         if (wanted(ctx) != open.isNotEmpty()) kv(ctx).edit().putBoolean("open", open.isNotEmpty()).commit()
         MailHub.job(ctx)

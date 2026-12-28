@@ -227,13 +227,16 @@ A bill can be in Your bills and on a card in a chat. It is paid in both or in ne
 | The card, or its row | Paid. A smaller sum is a part, and the rest stays open | "Noted as paid on 14 December." | No row, or the rest | Quiet |
 | The card, before the bill came to Your bills | Paid on the day of the card, once the bill is there | As before | No row | Quiet |
 | **Undo** or **Not paid after all**, in either place | Open | Open | One row | Back, when its time is still to come |
-| **Not a bill** in Your bills | Gone | As it is | No row | Quiet |
+| **Not a bill** or **I sent this invoice** in Your bills, or **Not a bill** on the card | Gone | "Not a bill, as you said." or "You sent this invoice, so there is nothing to pay.", with **Undo** and no payment | No row | Quiet |
 
 - One bill has one row. While Your bills shows it, the card has none.
-- A card is of a bill when it notes the paper in Your bills, or when sender, number, sum and day to pay by are all there and the same, with no other account or currency. When two bills fit, or one of these is missing, both stay open: two phones of one family can cost the same on the same day, and a bill that is hidden by mistake is worse than one that is shown twice.
+- A card is of a bill when it notes the paper in Your bills, when both come from the very same file, or when sender, sum, day to pay by and the number of the bill itself are all there and the same, with no other account or currency. A customer or contract number alone is no number of a bill: two contracts can share it. When two bills fit, or one of these is missing, both stay open: two phones of one family can cost the same on the same day, and a bill that is hidden by mistake is worse than one that is shown twice.
 - A reminder of the sender that comes after the payment opens the bill again, also on the card.
 - **Not paid after all** is on every paid card. A receipt can be matched to the wrong bill, and a closed Your bills takes nothing back: then the card alone is open again, with its row and its reminder.
 - The notice of a bill says **I paid it** on Android, not **Done**, which can mean "seen". The notice on iPhone has no button.
+- **Undo** on such a card brings the bill back in both places. A bill whose paper was taken out of Your bills comes back there too, unless Your bills is closed: then the card alone is open again.
+- What was said on the card counts as long as Your bills has no bill of it. A paper that was only taken out closes no card while another paper of the same bill is in Your bills: the bill there decides.
+- One **Undo** takes back all that closed the card.
 - A paid card has the name of the payee as its title, without "Pay".
 - A card with a sum in another currency than its bill pays only itself. A temporary chat tells Your bills nothing.
 

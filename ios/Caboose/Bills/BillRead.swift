@@ -68,6 +68,8 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     var rest: Bool?
     /// The person said that it is not paid while Your bills could not take that back: a receipt settles it there, or that folder is closed.
     var owed: Bool?
+    /// The person said on the card that it is no bill while Your bills had none of it to say that of.
+    var none: Bool?
 
     /// Old bills that went to the bank app stay kept. A new bill counts only after Keep.
     var isKept: Bool { !forgotten && (keep == .kept || (keep == nil && used)) }

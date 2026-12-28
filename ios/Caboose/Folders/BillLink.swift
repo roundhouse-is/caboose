@@ -9,6 +9,8 @@ nonisolated enum BillLink {
         var info: FolderBill.Info, paper: Int?, from = false, folder: UUID? = nil
         /// The person said on it that it is not paid, whatever a receipt says.
         var owed = false
+        /// The person said on it that it is no bill, see `Bill.none`.
+        var none = false
         func hash(into h: inout Hasher) { h.combine(info.payee); h.combine(info.amount); h.combine(info.reference); h.combine(paper) }
     }
     /// `medical`: the paper of the card asks for the lock while the person said nothing about it. `bill` is the one bill that it surely is, and
@@ -57,7 +59,7 @@ nonisolated enum BillLink {
 
     static func card(_ b: Bill) -> Card {
         Card(info: FolderBill.Info(payee: b.payee.value ?? "", amount: b.amount.value ?? "", currency: b.currency, due: b.due.value ?? "", account: b.account.value ?? "", reference: b.reference.value ?? ""),
-             paper: b.keptPaper, from: b.keepDone == true || b.keptIn != nil, folder: b.keptIn, owed: b.owed == true)
+             paper: b.keptPaper, from: b.keepDone == true || b.keptIn != nil, folder: b.keptIn, owed: b.owed == true, none: b.none == true)
     }
     static func card(_ n: LetterNote) -> Card {
         let day = n.letter.todo.first { $0.label == "pay" && $0.sure }?.value ?? "", account = n.letter.contacts.first { $0.label == LetterItem.account }?.value ?? ""
@@ -141,10 +143,10 @@ extension AppModel {
         CardBills.Ask(card: BillLink.card(b), file: b.original.map { media.media.appending(path: $0) }, looks: b.medical == nil || BillLink.page(b))
     }
     /// The bill of a card as Your bills has it now, and the page that asks about its account. `known` is false until that was looked up once.
-    /// `closed`: it is paid, by what Your bills says in `there` and by the card.
+    /// `closed`: nothing is to pay, by what Your bills says in `there` and by the card.
     func live(_ b: Bill, in media: Store) -> (bill: BillCase?, held: BillLink.Held?, known: Bool, there: BillPaid.Answer, closed: Bool) {
         guard b.kind == .pay else { return (nil, nil, true, .init(), b.paid != nil) }
-        let f = cardBills.found(ask(b, media)).found, there = f?.there ?? .init(), closed = there.paid(b.paid != nil)
+        let f = cardBills.found(ask(b, media)).found, there = f?.there ?? .init(), closed = there.closed(b.paid != nil)
         guard !closed, b.medical == nil || BillLink.page(b) else { return (nil, nil, true, there, closed) }
         return (f?.bill, f?.held, f != nil, there, closed)
     }

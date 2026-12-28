@@ -24,7 +24,7 @@ import java.time.ZoneId
  */
 object BillLink {
     /** What a card says of its bill in [info]. [paper] is the paper that it notes in [folder], 0 for none. [from]: it was made on the page of a bill, or taken out of Your bills. */
-    data class Card(val info: FolderBill.Info, val paper: Long = 0, val from: Boolean = false, val folder: Long = 0, /** The person said on it that it is not paid, whatever a receipt says. */ val owed: Boolean = false)
+    data class Card(val info: FolderBill.Info, val paper: Long = 0, val from: Boolean = false, val folder: Long = 0, /** The person said on it that it is not paid, whatever a receipt says. */ val owed: Boolean = false, /** The person said on it that it is no bill, see [BillNote.none]. */ val none: Boolean = false)
     /** [medical]: the paper of the card asks for the lock while the person said nothing about it. [bill] is the one bill that it surely is, or null. [sure]: 2 for its bill, 1 for one that it may be, 0 for nothing. */
     data class Found(val medical: Boolean, val bill: BillCase?, val sure: Int = 0, /** The folder of [bill]. */ val folder: Long = 0, /** Whether that folder is open. */ val open: Boolean = true,
         /** The paper of the card is there: the one that it notes, or one with the bytes of its file. */ val here: Boolean = false,
@@ -66,7 +66,7 @@ object BillLink {
             sum != null && sum == BillTotals.cents(b.amount) && a.due.isNotEmpty() && a.due == b.due)
     }
 
-    fun card(n: BillNote): Card = with(n.bill) { Card(FolderBill.Info(payee.orEmpty(), amount.orEmpty(), currency.orEmpty(), due.orEmpty(), account = account.orEmpty(), reference = reference.orEmpty()), n.keptPaper, n.keepDone || n.keptIn != 0L, n.keptIn, n.owed) }
+    fun card(n: BillNote): Card = with(n.bill) { Card(FolderBill.Info(payee.orEmpty(), amount.orEmpty(), currency.orEmpty(), due.orEmpty(), account = account.orEmpty(), reference = reference.orEmpty()), n.keptPaper, n.keepDone || n.keptIn != 0L, n.keptIn, n.owed, n.none) }
     fun card(n: LetterNote): Card {
         val day = n.letter.todo.firstOrNull { it.label == "pay" && it.sure }?.value.orEmpty().take(10); val account = n.letter.contacts.firstOrNull { it.label == "account" }?.value.orEmpty()
         return Card(FolderBill.Info(n.letter.sender, n.letter.confirmed.orEmpty().substringBefore(' '), due = day, account = account))

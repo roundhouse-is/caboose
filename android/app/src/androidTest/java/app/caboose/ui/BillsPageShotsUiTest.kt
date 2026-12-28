@@ -195,6 +195,22 @@ class BillsPageShotsUiTest {
         tap("More"); waits("Remind me"); assertTrue("a part closes the card of the whole bill", !there("I paid it")); assertTrue("the old sum can still be paid", !there("Open in my bank app"))
         scope.cancel()
     }
+    /** What is no bill in Your bills offers no payment on its card in the chat, and Undo brings the payment back. */
+    private fun none(size: Float, name: String) {
+        tag = name; scale(size); val prefs = Prefs.get(ctx); val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val desk = BillDesk(ctx, scope, prefs, {}, { _, _ -> }) { BillDesk.Place(AppDb.get(ctx), File(ctx.cacheDir, "chat"), false, null, { null }) { it } }
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }; var card by mutableStateOf<Message?>(null)
+        page.setContent { CabooseTheme(theme) { card?.let { c -> Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) { BillCardRow(c, desk, prefs, false) } } } }
+        open(BillsPageSeed.Mode.CHECKS)
+        val paper = runBlocking { val s = seed.step("Fennel Dental"); dao.entriesOnce(at.first).first { it.id == s }.sourceId }
+        val note = BillNote(Bill(payee = "Fennel Dental", account = "DE89370400440532013000", amount = "48.50", currency = "EUR", due = "2026-12-30", marks = Marks(Mark.sum, Mark.sum, Mark.sum, Mark.sum, Mark.printed)), keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper)
+        fun put(n: BillNote) = page.runOnIdle { card = n.row("chat", 0, null).copy(id = 1) }
+        put(note); waits("Open in my bank app")
+        val said = runBlocking { BillPaid.none(ctx, note) }; put(said); waits("Not a bill, as you said."); waits("Undo"); shot("70-none")
+        assertEquals(emptyList<String>(), listOf("Open in my bank app", "Show the code", "Copy details", "I paid it").filter(::there))
+        put(runBlocking { BillPaid.back(ctx, said) }); waits("Open in my bank app"); assertTrue(!there("Not a bill, as you said."))
+        scope.cancel()
+    }
     /** A card in a chat waits for this answer, so a closed folder takes it too. */
     private fun closed(size: Float, name: String) {
         tag = name; scale(size)
@@ -282,6 +298,8 @@ class BillsPageShotsUiTest {
     @Test fun sentLargest() = sent(2f, "large")
     @Test fun medicalNormal() = medical(1f, "normal")
     @Test fun medicalLargest() = medical(2f, "large")
+    @Test fun cardNoneNormal() = none(1f, "normal")
+    @Test fun cardNoneLargest() = none(2f, "large")
     @Test fun partsNormal() = parts(1f, "normal")
     @Test fun partsLargest() = parts(2f, "large")
     @Test fun closedNormal() = closed(1f, "normal")

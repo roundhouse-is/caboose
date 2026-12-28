@@ -14,6 +14,7 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderFiles
 import app.caboose.folders.FolderMail
+import app.caboose.folders.FolderWatch
 import app.caboose.folders.PaperFault
 import app.caboose.letters.LetterNote
 import app.caboose.letters.LetterRun
@@ -117,14 +118,33 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
 
     /** Puts the bill of the card [m] into Your bills [f] and notes its paper on the card, for Undo. Gives what went wrong. */
     private suspend fun keepIn(m: Message, f: Folder): String? {
-        val dao = FolderDesk.dao(ctx); val before = withContext(Dispatchers.IO) { dao.mailsOnce(f.id).map { it.id }.toSet() }
-        file(m, f)?.let { return it }
-        val paper = withContext(Dispatchers.IO) { dao.mailsOnce(f.id).filter { it.id !in before }.maxOfOrNull { it.id } } ?: 0L
-        change(m) { n, _ -> n.copy(keptIn = f.id, keptPaper = paper) }
+        var why: String? = null
+        val (id, paper) = put(m, f) { why = it } ?: run {
+            // A mail may have brought the same file: then the card is of that bill.
+            BillPaid.join(ctx); return why.takeIf { here().db.dao().message(m.id)?.let(BillNote::of)?.keptPaper == 0L }
+        }
+        change(m) { n, _ -> n.copy(keptIn = id, keptPaper = paper, keepDone = false) }
         return null
     }
+    /** The folder and the number of the paper of [m] once it is in [f], or null when it could not be kept. */
+    private suspend fun put(m: Message, f: Folder, why: (String) -> Unit = say): Pair<Long, Long>? {
+        val dao = FolderDesk.dao(ctx); val before = withContext(Dispatchers.IO) { dao.mailsOnce(f.id).map { it.id }.toSet() }
+        file(m, f)?.let { why(it); return null }
+        return f.id to (withContext(Dispatchers.IO) { dao.mailsOnce(f.id).filter { it.id !in before }.maxOfOrNull { it.id } } ?: 0L)
+    }
+    /** **Keep in Your bills** from the menu of the card, which then notes its paper as one that went there by itself does. */
+    fun keepHere(m: Message, f: Folder) { scope.launch { say(keepIn(m, f) ?: "Kept in ${f.shown}") } }
 
-    /** Undo and Not a bill: the paper leaves Your bills again, and the card stays out of it. */
+    /** **Not a bill** on the card: it has nothing to pay, and neither has its bill in Your bills. */
+    fun notBill(m: Message) = change(m, ::settled) { n, _ -> withContext(Dispatchers.IO) { BillPaid.none(ctx, n) }}
+    /** Undo of that, and of what was said on the page of the bill. A paper that is gone from Your bills meanwhile goes in again. */
+    fun billAgain(m: Message) = change(m, ::settled) { n, p ->
+        val next = withContext(Dispatchers.IO) { BillPaid.back(ctx, n) }
+        yours()?.takeIf { n.none && BillsKeep.keeps(next, p.temp, true) }?.let { f -> p.db.dao().message(m.id)?.let { put(next.on(it), f) } }?.let { (id, paper) -> next.copy(keptIn = id, keptPaper = paper) } ?: next
+    }
+    private suspend fun settled(n: BillNote) { FolderWatch.refresh(ctx); if (n.keptIn != 0L) FolderDesk.rest(ctx, n.keptIn) }
+
+    /** Undo: the paper leaves Your bills again, and the card stays out of it. It is still a bill to pay. */
     fun keptOut(m: Message) = change(m) { n, _ ->
         // Once its bill is gone from there, the card alone knows that it is paid.
         val paid = n.paidOn ?: BillPaid.shelf(ctx).of(n).takeIf { it.say == BillPaid.Say.paid }?.let { "${it.bill?.paid ?: LocalDate.now()}" }
@@ -175,9 +195,9 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     private fun copy(uri: Uri): File? = runCatching { File(ctx.cacheDir, "${app.caboose.agent.TempChat.SHARED}bill-${System.nanoTime()}").also { f -> (ctx.contentResolver.openInputStream(uri) ?: error("closed")).use { i -> f.outputStream().use { i.copyTo(it) } } } }.getOrNull()
 
     /** Changes the card as it is now, also when two taps come close together. */
-    fun change(m: Message, f: suspend (BillNote, Place) -> BillNote) { val p = here(); scope.launch { lock.withLock { withContext(NonCancellable) {
+    fun change(m: Message, then: suspend (BillNote) -> Unit = {}, f: suspend (BillNote, Place) -> BillNote) { val p = here(); scope.launch { lock.withLock { withContext(NonCancellable) {
         val now = p.db.dao().message(m.id) ?: return@withContext; val old = BillNote.of(now) ?: return@withContext
-        val next = f(old, p); if (next != old) p.db.dao().update(next.on(now))
+        val next = f(old, p); if (next != old) p.db.dao().update(next.on(now)); then(next)
     } } } }
 
     /** A typed or picked account may be another one than last time. */
