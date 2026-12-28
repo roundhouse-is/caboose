@@ -14,7 +14,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -34,6 +36,9 @@ import app.caboose.agent.AgentEvent
 import app.caboose.agent.ToolStep
 import app.caboose.audio.MicBuild
 import app.caboose.audio.pcmToWav
+import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.EventCard
+import app.caboose.calendar.UsualReminder
 import app.caboose.data.JobPick
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
@@ -44,6 +49,8 @@ import app.caboose.weather.WeatherTool
 import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
@@ -54,6 +61,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * The room of Live: the buttons, the head and the first line of an answer stay where they are while words and cards come and go, and a card
@@ -120,15 +129,23 @@ class LiveRoomShotsTest {
     private fun box(name: String): Rect = page.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot
     /** All of it is on the screen, and nothing cuts through it. */
     private fun whole(text: String) = page.onAllNodesWithText(text).fetchSemanticsNodes().last().let { n -> assertTrue("$text is cut: ${n.boundsInRoot}, ${n.size}", n.size.height > 0 && n.boundsInRoot.height >= n.size.height - 1) }
-    /** What the yes is for stands over the buttons. In the largest text an arrow says that more is below, and goes there. */
-    private fun toldWhole(time: String, big: Boolean) {
-        if (!big) return whole(time)
-        if (page.onAllNodesWithContentDescription("More below").fetchSemanticsNodes().isEmpty()) { whole(time); return whole("Always for this tool") }
-        val more = page.onNodeWithContentDescription("More below").assertIsDisplayed()
-        assertTrue("the arrow is over the buttons", box("More below").bottom <= page.onNodeWithText("Allow once").fetchSemanticsNode().boundsInRoot.top + 1)
-        more.performClick(); page.waitForIdle(); page.onNodeWithText("Always for this tool").assertIsDisplayed(); whole("Allow once")
-        page.onNodeWithText(time).performScrollTo(); whole(time)
+    private fun inSight(what: SemanticsMatcher) = page.onAllNodes(what).fetchSemanticsNodes().any { it.size.height > 0 && it.boundsInRoot.height >= it.size.height - 1 }
+    private fun there(name: String) = page.onAllNodesWithContentDescription(name).fetchSemanticsNodes().isNotEmpty()
+    /** [what] the yes is for stands over the buttons. Where it has no room an arrow says that more is below, and one tap on it, or [within] taps, show
+     *  the rest of [what]. More taps go on page by page to [last], then the arrow leads back. */
+    private fun toldWhole(tag: String, what: List<SemanticsMatcher>, last: String, yes: String = "Allow once", within: Int = 1) {
+        val hidden = what.filterNot(::inSight)
+        if (!there("More below")) { assertTrue("no arrow, and not in sight: ${hidden.map { it.description }}", hidden.isEmpty()); return whole(last) }
+        assertTrue("the arrow is over the buttons", box("More below").bottom <= page.onNodeWithText(yes).fetchSemanticsNode().boundsInRoot.top + 1)
+        val seen = HashSet<SemanticsMatcher>(); var taps = 0
+        while (there("More below") && taps++ < 20) {
+            page.onNodeWithContentDescription("More below").performClick(); page.waitForIdle(); if (taps <= within) shot("$tag-more$taps"); whole(yes); seen += hidden.filter(::inSight)
+            if (taps == within) assertEquals("in sight after $within taps", hidden.map { it.description }, hidden.filter { it in seen }.map { it.description })
+        }
+        page.onNodeWithText(last).assertIsDisplayed(); whole(yes)
+        page.onNodeWithContentDescription("Back to the top").performClick(); page.waitForIdle(); page.onNodeWithContentDescription("More below").assertIsDisplayed()
     }
+    private fun toldWhole(tag: String, time: String) = toldWhole(tag, listOf(hasText(time)), "Always for this tool")
     private val controls = listOf("Mute microphone", "End live session", "Camera")
     private lateinit var rest: List<Rect>
     private var answer = 0f
@@ -177,7 +194,7 @@ class LiveRoomShotsTest {
 
         say(LivePhase.Listening, "Then remind me at six to water the plants.", question)
         val yes = asks("r1", "Remind you: Water the plants\nToday, 18:00\nCaboose shows a notice then."); shot("$tag-6-asks"); still("it asks", words = tag != "small")
-        whole("Not now"); whole("Allow once"); toldWhole("Today, 18:00", big)
+        whole("Not now"); whole("Allow once"); toldWhole("$tag-6-asks", "Today, 18:00")
         yes.complete(true); show { cards.stepped(listOf(reminder("r1", "done"))) }; say(LivePhase.Speaking, "Yes, please.", "It is set."); shot("$tag-7-done"); still("it is done"); whole("It is set.")
         val two = asks("r2", "Remind you: Take out the bins\nTomorrow, 07:00\nCaboose shows a notice then."); whole("Allow once"); still("the second asks", words = tag != "small")
         two.complete(true); show { cards.stepped(listOf(reminder("r2", "done"))) }; say(LivePhase.Listening, "And the bins, tomorrow at seven.", "Done. I will remind you tomorrow at seven."); shot("$tag-8-two"); still("two cards")
@@ -185,7 +202,7 @@ class LiveRoomShotsTest {
         page.onNodeWithContentDescription("Camera").performClick(); waitFor("the camera") { page.onAllNodesWithContentDescription("Camera preview").fetchSemanticsNodes().isNotEmpty() || big }
         page.waitForIdle(); still("the camera is on", words = !big && tag != "small")
         asks("r3", "Remind you: Call the dentist\nTomorrow, 15:00\nCaboose shows a notice then."); say(LivePhase.Listening, "And the dentist, tomorrow at three.", "Shall I remind you to call the dentist, tomorrow at three?")
-        shot("$tag-9-camera"); whole("Not now"); whole("Allow once"); toldWhole("Tomorrow, 15:00", big); still("it asks beside the camera", words = false)
+        shot("$tag-9-camera"); whole("Not now"); whole("Allow once"); toldWhole("$tag-9-camera", "Tomorrow, 15:00"); still("it asks beside the camera", words = false)
     }
 
     @Test fun normal() { window(1f, null, null, UiAutomation.ROTATION_FREEZE_0); talk("normal") }
@@ -194,6 +211,47 @@ class LiveRoomShotsTest {
     @Test fun landscapeLargest() { window(2f, "1080x2340", 480, UiAutomation.ROTATION_FREEZE_90); talk("sidebig", big = true, short = true) }
     @Test fun largest() { window(2f, "1080x2340", 480, UiAutomation.ROTATION_FREEZE_0); talk("largest", big = true) }
     @Test fun largestSmall() { window(2f, null, 630, UiAutomation.ROTATION_FREEZE_0); talk("largest-small", big = true) }
+
+    /** An event with a title, a day, a time and a place, and then a reminder with a long title: the yes never stands alone. */
+    private fun cards(tag: String) {
+        open(); rest = controls.map(::box); say(LivePhase.Listening, "Put the viewing into my calendar.", "Shall I add it?")
+        val args = Json.parseToJsonElement("""{"events":[{"title":"Viewing the flat","start":"2027-03-02T14:30","end":"2027-03-02T15:30","location":"Hafenstrasse 3, Kornmark"}],"calendar_id":1}""").jsonObject
+        val berlin = ZoneId.of("Europe/Berlin"); val event = EventCard(args, "Home", berlin, LocalDateTime.parse("2027-03-01T09:00").atZone(berlin).toInstant().toEpochMilli(), UsualReminder()) { emptyList() }
+        val yes = CompletableDeferred<Boolean>()
+        runBlocking { event.look(); vm.cards.ask(AgentEvent.Gate(ToolStep("e1", CalendarAdd.LABEL, "{}", "waiting", risk = "change"), event.summary(), yes, tool = CalendarAdd.NAME, card = event)) }; page.waitForIdle()
+        shot("$tag-event"); whole("Not now"); whole("Add"); still("the event asks", words = false)
+        toldWhole("$tag-event", listOf(hasText("Add Tue 2 Mar, 14:30?")), "Home, reminder up to the calendar", yes = "Add")
+        yes.complete(false); show { cards.stepped(listOf(ToolStep("e1", CalendarAdd.LABEL, "{}", "denied", risk = "change"))) }
+        asks("r4", "Remind you: Call the dentist about the crown and ask for the cheaper one\nToday, 18:00\nCaboose shows a notice then."); shot("$tag-long"); whole("Not now"); whole("Allow once")
+        // The title alone has more lines than the room, so it is read page by page.
+        toldWhole("$tag-long", listOf(hasText("Today, 18:00")), "Always for this tool", within = 4)
+    }
+    @Test fun cardsLargest() { window(2f, "1080x2340", 480, UiAutomation.ROTATION_FREEZE_0); cards("cards-largest") }
+    @Test fun cardsLargestSmall() { window(2f, null, 630, UiAutomation.ROTATION_FREEZE_0); cards("cards-largest-small") }
+    @Test fun cardsLandscapeLargest() { window(2f, "1080x2340", 480, UiAutomation.ROTATION_FREEZE_90); cards("cards-sidebig") }
+
+    /** Half of the screen in normal text: the words of the card have the room of its lasting yes. */
+    @Test fun halfWindow() {
+        window(1f, "1080x1200", 420, UiAutomation.ROTATION_FREEZE_0); open(); rest = controls.map(::box)
+        say(LivePhase.Listening, "Then remind me at six to water the plants.", question); asks("r1", "Remind you: Water the plants\nToday, 18:00\nCaboose shows a notice then."); shot("half-asks")
+        whole("Not now"); whole("Allow once"); still("it asks", words = false); whole("Remind you: Water the plants"); toldWhole("half-asks", "Today, 18:00")
+    }
+
+    /** On its side Live has no turntable to tap, so the words are the way to speak over an answer, also beside the camera. */
+    @Test fun speakOverInLandscape() = speakOver("side", 1f)
+    @Test fun speakOverInLandscapeLargest() = speakOver("sidebig", 2f)
+    private fun speakOver(tag: String, font: Float) {
+        window(font, "1080x2340", 480, UiAutomation.ROTATION_FREEZE_90); open(); var taps = 0
+        for (films in listOf(false, true)) {
+            if (films) { page.onNodeWithContentDescription("Camera").performClick(); waitFor("the camera") { there("Camera preview") } }
+            show { speakOver.value = { taps++ } }; say(LivePhase.Speaking, asked, told); shot("$tag-over${if (films) "-camera" else ""}")
+            page.onNodeWithText("Speak over the answer").assertIsDisplayed().performClick(); page.waitForIdle()
+        }
+        // A long answer is followed to its end, and the button with it.
+        for (n in listOf(60, 200, 420, long.length)) say(LivePhase.Speaking, "How do I get to Ostrelde on Friday?", long.take(n))
+        shot("$tag-over-long"); whole("Speak over the answer")
+        assertEquals(2, taps)
+    }
 
     /** A screen reader goes from the head over the words and the card to the buttons, and hears nothing of the turntable. */
     @Test fun readInTheOrderOfTheScreen() {

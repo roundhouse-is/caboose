@@ -29,7 +29,7 @@ final class LiveCardsShotsUITests: ScreenTest {
         if body.contains("A card asks whether events") { return .words(#"{"start":"16:00"}"#, chunk: 200) }
         if body.contains("has just done") { return .words(body.contains(#"said\":\"Undo that"#) ? "yes" : "no") }
         if body.contains(#""role":"tool""#) { return .words(body.contains("The user said no") ? "OK, not done." : body.contains("Put the dentist") ? "The dentist is in your calendar." : "The reminder is set.") }
-        if body.contains("Put the dentist"), body.contains("calendar_add") { return .call("calendar_add", #"{"title":"Dentist","start":"\#(tomorrow)T15:00","end":"\#(tomorrow)T16:00"}"#) }
+        if body.contains("Put the dentist"), body.contains("calendar_add") { return .call("calendar_add", #"{"title":"Dentist","start":"\#(tomorrow)T15:00","end":"\#(tomorrow)T16:00","location":"Hafenstrasse 3, Kornmark"}"#) }
         return body.contains("Remind me") && body.contains("reminder_add") ? .call("reminder_add", #"{"title":"Call the dentist","due":"\#(tomorrow)T15:00"}"#) : .words("no")
     }
     /// The app says why it needs the microphone, and then iOS asks, where the simulator has not been asked before.
@@ -96,17 +96,21 @@ final class LiveCardsShotsUITests: ScreenTest {
     func testBesideTheCameraLargest() throws { try camera("largest") }
 
     /// The card of events has its own words, and the change goes to the card that is on the screen.
-    private func event(_ size: String) throws {
+    private func event(_ size: String, side: Bool = false) throws {
         let wav = URL.temporaryDirectory.appending(path: "live-cards.wav"), mouth = Mouth(["Put the dentist into my calendar, tomorrow at three.", "Make it four."])
         try Data(count: 100).write(to: wav)
         server.on(Self.ears) { _ in .json(200, #"{"text":"\#(mouth.next())"}"#) }
         server.on("/v1/chat/completions") { Self.chat($0.body) }
         app.launchArguments += textSize(size)
         app.launchEnvironment["CABOOSE_MIC_WAV"] = Array(repeating: wav.path(), count: 60).joined(separator: ":")
+        if side { XCUIDevice.shared.orientation = .landscapeLeft }
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
         open()
         startLive(); mouth.goOn()
         says("three o'clock, for 1 hour. Shall I add it?")
-        lightAndDark { shot("ios-live-event-asks-\($0)-\(size)") }
+        lightAndDark { shot("ios-live-event-asks-\($0)-\(size)\(side ? "-side" : "")") }
+        if size == "largest" { toldWhole("ios-live-event-more-\(size)\(side ? "-side" : "")") }
+        if side { tap("Not now"); seen("Not added"); return app.buttons["End Live"].tap() }
         mouth.goOn(); says("Moved to four o'clock. Shall I add it?")
         lightAndDark { shot("ios-live-event-changed-\($0)-\(size)") }
         tap("Not now"); seen("Not added")
@@ -114,6 +118,23 @@ final class LiveCardsShotsUITests: ScreenTest {
     }
     func testAnEventNormal() throws { try event("normal") }
     func testAnEventLargest() throws { try event("largest") }
+    func testAnEventLandscapeLargest() throws { try event("largest", side: true) }
+    /// The day and the time stand over the buttons, or one tap on the arrow shows them, and more taps go on to the end.
+    private func toldWhole(_ name: String) {
+        let more = app.buttons["More below"].firstMatch, back = app.buttons["Back to the top"].firstMatch, last = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Private'")).firstMatch
+        // The question names the day and the start, as "Add Tue 2 Mar, 15:00?".
+        let question = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Permission request. Add ' AND label CONTAINS ', 15:00?'")).firstMatch
+        let day = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Day, '")).firstMatch
+        XCTAssert(more.waitForExistence(timeout: patience), "nothing says that there is more")
+        let page = app.scrollViews.containing(NSPredicate(format: "label BEGINSWITH 'Permission request.'")).allElementsBoundByIndex.map(\.frame).min { $0.height < $1.height } ?? .null
+        func inSight(_ e: XCUIElement) -> Bool { e.exists && e.frame.minY >= page.minY - 1 && e.frame.maxY <= more.frame.minY + 1 }
+        XCTAssert(question.exists, "the question does not name the day and the time"); let before = inSight(question)
+        more.tap(); settled(day); shot("\(name)-1")
+        XCTAssert(before || inSight(question), "not in sight after one tap: \(question.frame) in \(page)")
+        for _ in 0..<20 where !back.exists { more.tap(); settled(day) }
+        XCTAssert(back.exists && last.exists, "the end of the card cannot be reached"); shot("\(name)-end")
+        XCTAssert(app.buttons["Add"].firstMatch.isHittable); back.tap(); XCTAssert(more.waitForExistence(timeout: patience))
+    }
 
     /// Undo by a tap: from then on neither Live nor the chat says that the event was added, and the words of Live are whole.
     private func undo(_ size: String, films: Bool = false) throws {
