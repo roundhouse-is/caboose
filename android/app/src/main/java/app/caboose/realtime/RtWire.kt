@@ -17,6 +17,13 @@ object RtWire {
      * real run; 500 ms is OpenAI's default for server VAD. Sent, so that the turn does not depend on the server's default.
      */
     const val SILENCE_MS = 500
+    /** How long an answer that is ready waits for the end of what somebody says. Long enough for one more sentence. */
+    const val WAIT_MS = 15_000L
+    /** How much quiet a server gets that heard words begin, until it is taken for gone, see [RtGone]. It needs [SILENCE_MS] of it. */
+    const val GONE_MS = 10_000
+    /** How much of the sound that was kept on the phone goes to the server at once, and how many times faster than it was said the rest goes, see [RtPace]. */
+    const val AT_ONCE_MS = 10_000L
+    const val FASTER = 4
 
     /**
      * The one tool of every session: it hands the question to the chat model, which has the chat's tools and approvals. The voice model

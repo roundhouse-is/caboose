@@ -59,7 +59,10 @@ import os
     /// When the last answer ended.
     private var answered = ContinuousClock.now
     /// What goes to the server, in the order it was written.
-    private var outbox: AsyncStream<JSON>.Continuation?
+    /// What goes to the server, in order: the event, and how many seconds of kept sound it has, see `KeptPace`. `behind`: kept sound waits there,
+    /// so the server did not get the quiet after it yet.
+    private var outbox: AsyncStream<(JSON, Double)>.Continuation?
+    @ObservationIgnored private var behind = false
 
     init(chat: ChatModel, model: ServerModel, server: ModelServer? = nil, audio: (any RealtimeSound)? = nil) {
         self.chat = chat; self.model = model; self.server = server; self.audio = audio ?? RealtimeAudio()
@@ -194,12 +197,24 @@ import os
         let socket = RealtimeSocket(setup.url, key: setup.key)
         var config = setup.config
         config.interrupt = audio.headset
-        self.socket = socket; talk = RealtimeTalk(config); ear = TurnEar(); hold = HoldEar(); steps = []; silent = false; spoke = false; noises = 0; counted = false
+        self.socket = socket; talk = RealtimeTalk(config); ear = TurnEar(); hold = HoldEar(); gone = GoneEar(); events = 0; steps = []; silent = false; spoke = false; noises = 0; counted = false
         show.phase(.starting)
-        let events = socket.open()
-        let (out, box) = AsyncStream<JSON>.makeStream()
+        let arriving = socket.open()
+        let (out, box) = AsyncStream<(JSON, Double)>.makeStream()
         outbox = box
-        let writing = Task { for await j in out { try? await socket.send(j) } }
+        behind = false
+        let writing = Task { [weak self, clock] in
+            var pace = KeptPace()
+            let begun = clock.now
+            for await (j, kept) in out {
+                if kept > 0 {
+                    let s = pace.wait(kept, at: (clock.now - begun) / .seconds(1))
+                    if s > 0 { self?.behind = true; try? await Task.sleep(for: .seconds(s)); self?.behind = false }
+                }
+                if Task.isCancelled { return }
+                try? await socket.send(j)
+            }
+        }
         let bound = Task { [weak self] in
             // While the server says that it still loads the model, and for one bound after that, it goes on, up to `loadings` bounds: a model that finds no room says so for ever.
             guard let wait = self?.opening, var loading = await self?.loads() else { return }
@@ -218,7 +233,8 @@ import os
             bound.cancel(); box.finish(); writing.cancel(); socket.close(); audio.stop(); self.socket = nil; outbox = nil
         }
         do {
-            for try await e in events {
+            for try await e in arriving {
+                events += 1
                 let type = e["type"]?.text
                 if type == "input_audio_buffer.speech_started" { _ = talk?.take(.played(ms: audio.playedMs)); _ = talk?.take(.since(clock.now - answered)); _ = talk?.take(.sounding(guardian.sounding)) }
                 if type == "response.output_item.added", e["item"]?["type"]?.text == "message" { endLog(); audio.begin(); beginLog() }
@@ -242,13 +258,13 @@ import os
     private func outcome(_ f: RealtimeFault) -> Outcome {
         if Task.isCancelled { return .ended }
         if let leaving { return .left(leaving) }
-        return talk?.ready == true ? .dropped : .refused(silent ? RealtimeFault(status: nil, code: RealtimeProbeRules.silent) : f)
+        return talk?.ready == true ? (silent ? .stopped : .dropped) : .refused(silent ? RealtimeFault(status: nil, code: RealtimeProbeRules.silent) : f)
     }
 
     private func apply(_ effects: [RealtimeTalk.Effect]) {
         for e in effects {
             switch e {
-            case .send(let j): outbox?.yield(j)
+            case .send(let j): outbox?.yield((j, 0))
             case .ready:
                 ear = TurnEar(soft: talk?.own != true)
                 if let setup { Refusals.shared.opened(setup.serverURL, model.id, key: setup.key) }
@@ -273,7 +289,7 @@ import os
                 save { [self] in if let e = asked[key] { chat.realtimeReheard(e, user) } }
                 if talk?.heard.isEmpty != false { show.heard(user) }
             case .failed: break
-            case .sound(let pcm): outbox?.yield(Realtime.append(pcm))
+            case .sound(let pcm): outbox?.yield((Realtime.append(pcm), Double(pcm.count) / Double(Realtime.rate * 2)))
             case .write(let id, let pcm): write(id, pcm)
             case .judge(let of, let person, let answer): judge(of, person, answer)
             case .weigh(let of, let calls, let pcm): weigh(of, calls, pcm)
@@ -356,13 +372,25 @@ import os
         return []
     }
 
+    /// How many seconds an answer that is ready waits for the end of what is said.
+    @ObservationIgnored private var waited = 0.0
+    @ObservationIgnored private var gone = GoneEar()
+    /// How many events the server of this session sent.
+    @ObservationIgnored private var events = 0
     /// The microphone's parts go out in order, as `EchoGuard` lets them, and none while muted.
     private func heard(_ pcm: Data) {
         guard talk?.ready == true else { return }
         let db = EchoGuard.db(pcm), go = guardian.hear(pcm, mic: db, out: audio.outDb, headset: audio.headset)
         let sig = guardian.signal()
         let quiet = muted(), heard = quiet ? ear.mute() : ear.hear(go, db: db, whose: guardian.whose, sig: sig)
-        if talk?.own == true || hold.keeps(heard, holds: talk?.holds == true, stirs: ear.stirs) {
+        waited = talk?.ripe == true ? waited + 0.04 : 0
+        if waited > Realtime.patience { waited = 0; apply(talk?.take(.enough) ?? []); tell() }
+        let kept = talk?.own == true || hold.keeps(heard, holds: talk?.holds == true, stirs: ear.stirs)
+        // The server heard words begin, and gets no sound now that these stay here or the person muted: it finds the end only in quiet, and
+        // until then the answer waits.
+        if talk?.listens == true, kept || quiet { outbox?.yield((Realtime.append(Data(count: pcm.count)), 0)) }
+        if gone.hear(listens: talk?.listens == true, events: events, quiet: !behind && (kept || quiet || !go.isEmpty && heard.isEmpty && !ear.stirs)) { silent = true; socket?.close() }
+        if kept {
             // The guard's word goes first: it stops the answer that the person speaks over.
             if !quiet, let sig { signal(sig) }
             for h in heard {
@@ -375,13 +403,9 @@ import os
             if !heard.isEmpty { tell() }
             return
         }
-        guard !quiet else {
-            // Muted in the middle of a sentence: the server finds its end only in quiet, and answers after that.
-            if talk?.listens == true { outbox?.yield(Realtime.append(Data(count: pcm.count))) }
-            return
-        }
+        guard !quiet else { return }
         // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
-        for p in go { outbox?.yield(Realtime.append(p)) }
+        for p in go { outbox?.yield((Realtime.append(p), 0)) }
         if let sig { signal(sig) }
     }
     private func signal(_ sig: EchoGuard.Sig) {

@@ -34,6 +34,7 @@ struct RealtimeTests {
         if let ms = e["since_ms"]?.count { return .since(.milliseconds(ms)) }
         if let on = e["sounding"]?.flag { return .sounding(on) }
         if e["spoke"] != nil { return .spoke }
+        if e["enough"] != nil { return .enough }
         if let n = e["sound"]?.count { return .sound(Data(count: n)) }
         if let real = e["ended"]?.flag { return .ended(real: real) }
         if let g = e["guard"]?.text { return g == "open" ? .loud : g == "confirm" ? .confirmed : .quiet }
@@ -60,13 +61,13 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 81)
+        #expect(each("talks").count == 82)
         for c in each("talks") { try holds(c) }
     }
-    /// Red while a session that states no turn detection was refused.
     @Test func severalQuestionsAreAskedInOneCall() {
         #expect(Realtime.together(["Time in Tokyo?", "And \"Lima\"?"]) == #"{"question":"Time in Tokyo? And \"Lima\"?"}"#)
     }
+    /// Red while a session that states no turn detection was refused.
     @Test func aTalkWithAServerThatHearsNoTurnsSendsAndSavesAsWritten() throws {
         try turnless("own", 28)
     }
@@ -442,5 +443,22 @@ struct RealtimeTests {
             let line = RealtimePicker.refusedLine(parse(c["models"]?.items ?? []), picked: c["picked"]?.text ?? "", refused: Set((c["refused"]?.items ?? []).compactMap(\.text)), turns: c["turns"] != nil)
             #expect(line == c["line"]?.text, "\(c["name"]?.text ?? "")")
         }
+    }
+
+    /// A server that hangs keeps its socket open: only quiet that it got, without a word from it, says that it is gone.
+    @Test func onlyQuietWithoutAWordFromTheServerCounts() {
+        let n = Realtime.goneMs / 40
+        func gone(_ parts: Int, _ part: (Int) -> (Bool, Int, Bool)) -> Bool { var g = GoneEar(); return (0...parts).contains { let p = part($0); return g.hear(listens: p.0, events: p.1, quiet: p.2) } }
+        #expect(!gone(3 * n) { _ in (true, 1, false) }, "somebody speaks on")
+        #expect(!gone(3 * n) { _ in (false, 1, true) }, "the server heard nobody")
+        #expect(!gone(3 * n) { (true, $0 / (n / 2), true) }, "the server still talks")
+        #expect(gone(n + 1) { _ in (true, 1, true) }, "gone")
+    }
+
+    @Test func aSentenceOrTwoOfKeptSoundWaitsForNothing() {
+        var p = KeptPace()
+        #expect((1...250).reduce(0.0) { sum, _ in sum + p.wait(0.04, at: 5) } < 0.001)
+        #expect(abs(p.wait(1, at: 5) - 0.25) < 0.001, "the next second at four times its pace")
+        #expect(p.wait(5, at: 8) == 0, "room again after a while")
     }
 }

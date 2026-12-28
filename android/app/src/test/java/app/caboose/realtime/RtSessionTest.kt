@@ -85,13 +85,13 @@ class RtSessionTest {
         val ducks = CopyOnWriteArrayList<Boolean>()
         override fun duck(on: Boolean) { ducks += on }
     }
-    private class Host(val results: (RtCall) -> String = { "" }, val tail: () -> String = { "Now: 10:00." }) : RtHost {
+    private class Host(val results: (RtCall) -> String = { "" }, val tail: () -> String = { "Now: 10:00." }, val seen: (RtTalk) -> Unit = {}) : RtHost {
         val saved = LinkedBlockingQueue<RtTurn>(); val asked = CopyOnWriteArrayList<RtCall>(); val reheard = LinkedBlockingQueue<Pair<String, String>>()
         override suspend fun tail() = tail.invoke()
         override suspend fun run(calls: List<RtCall>) = calls.map { asked += it; it.callId to results(it) }
         override suspend fun saved(turn: RtTurn) { saved += turn }
         override suspend fun reheard(key: String, user: String) { reheard += key to user }
-        override fun changed(talk: RtTalk, playing: Boolean) {}
+        override fun changed(talk: RtTalk, playing: Boolean) { seen(talk) }
         override fun muted() = false
     }
     private val config = RtConfig("You are Caboose.", JsonArray(emptyList()), listOf("user" to "Hi", "assistant" to "Hello."), maxRounds = 3, transcribe = "whisper-1")
@@ -188,6 +188,129 @@ class RtSessionTest {
         val out = s.got.first { it["item"]?.jsonObject?.get("type")?.jsonPrimitive?.content == "function_call_output" }["item"]!!.jsonObject
         assertEquals("c1" to "10:00", out["call_id"]!!.jsonPrimitive.content to out["output"]!!.jsonPrimitive.content)
         assertEquals(listOf(RtCall("c1", "clock", "{\"zone\":\"Asia/Tokyo\"}", "10:00")), turn!!.calls)
+    }
+
+    /** The server hears a word begin just as the look-up does, and what the person says then stays on the phone: only silence ends that word for the server. */
+    @Test fun aWordThatBeginsWithTheLookUpDoesNotKeepItsAnswerBack() = runBlocking {
+        val run = CompletableDeferred<Unit>(); var quiet = 0; var asked = 0; var begun = false; val word = CompletableDeferred<Unit>()
+        val s = stand { type, e, ws ->
+            fun said(id: String, words: String) {
+                ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_stopped") { put("item_id", id) })
+                ws.send(RealtimeStandIn.ev("input_audio_buffer.committed") { put("item_id", id) })
+                ws.send(RealtimeStandIn.ev("conversation.item.input_audio_transcription.completed") { put("item_id", id); put("transcript", words) })
+            }
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated") { putJsonObject("session") { putJsonObject("audio") { putJsonObject("input") { putJsonObject("turn_detection") { put("create_response", false) } } } } })
+                "input_audio_buffer.append" -> if (parts == 1) { ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started") { put("item_id", "u1") }); said("u1", "Time in Tokyo?") }
+                    else if (begun && Base64.getDecoder().decode(e["audio"]!!.jsonPrimitive.content).all { it == 0.toByte() } && ++quiet == 13) said("u2", "Hm")
+                "response.create" -> if (++asked == 1) {
+                    ws.send(RealtimeStandIn.ev("response.created") { putJsonObject("response") { put("id", "r1") } })
+                    ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "completed"); putJsonArray("output") { addJsonObject { put("type", "function_call"); put("call_id", "c1"); put("name", "clock"); put("arguments", "{\"zone\":\"Asia/Tokyo\"}") } } } })
+                    begun = true; ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started") { put("item_id", "u2") })
+                } else RealtimeStandIn.answer(ws, null, "It is ten in Tokyo.", "r2", "i2")
+            }
+        }
+        val host = Host(results = { runBlocking { run.await() }; "10:00" }, seen = { if (it.asking && it.listens) word.complete(Unit); if (it.speaks) run.complete(Unit) })
+        val room = object : RtSource { override val headset = false; override suspend fun run(part: (ByteArray) -> Unit) {
+            var loud = 0
+            while (true) { val on = word.isCompleted && ++loud in 10..30; part(ByteArray(1_920) { if (it % 2 == 1) (if (on) 20 else 0).toByte() else 1 }); delay(2) }
+        } }
+        val job = async(Dispatchers.IO) { session(s, host, source = room).run() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
+        job.cancel()
+        assertEquals("It is ten in Tokyo.", turn?.assistant)
+    }
+
+    /** The server hangs while somebody speaks, its socket stays open. The session ends by itself, with a proper close, so its place is free. */
+    @Test fun aServerThatStopsWithoutAWordIsLeft() = runBlocking {
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated"))
+                "input_audio_buffer.append" -> if (parts == 1) ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started") { put("item_id", "u1") })
+            }
+        }
+        val room = object : RtSource { override val headset = true; override suspend fun run(part: (ByteArray) -> Unit) { while (true) { part(ByteArray(1_920)); delay(2) } } }
+        val end = withTimeoutOrNull(BOUND * 1_000) { withContext(Dispatchers.IO) { session(s, Host(), source = room).run() } }
+        assertEquals(RtEnd.Stopped(RtProbe.SILENT), end)
+        withTimeout(BOUND * 1_000) { s.closed.await() }
+    }
+
+    /** Half a minute of a television in the room during a look-up. All of it goes to the server, and most of it not at once. */
+    @Test fun keptSpeechGoesToTheServerWholeAndNotInOneBurst() = runBlocking {
+        var asked = 0; val at = CopyOnWriteArrayList<Long>(); var ms = 0L; val all = CompletableDeferred<Unit>(); val spoken = CompletableDeferred<Unit>()
+        val s = stand { type, e, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated") { putJsonObject("session") { putJsonObject("audio") { putJsonObject("input") { putJsonObject("turn_detection") { put("create_response", false) } } } } })
+                "input_audio_buffer.append" -> if (parts == 1) {
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started") { put("item_id", "u1") }); ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_stopped") { put("item_id", "u1") })
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.committed") { put("item_id", "u1") })
+                    ws.send(RealtimeStandIn.ev("conversation.item.input_audio_transcription.completed") { put("item_id", "u1"); put("transcript", "Time in Tokyo?") })
+                } else {
+                    val pcm = Base64.getDecoder().decode(e["audio"]!!.jsonPrimitive.content)
+                    if (pcm.size > 1 && pcm[1] == 20.toByte()) { at += System.nanoTime() / 1_000_000; ms += pcm.size / 48; if (ms >= 29_000) all.complete(Unit) }
+                }
+                "response.create" -> if (++asked == 1) {
+                    ws.send(RealtimeStandIn.ev("response.created") { putJsonObject("response") { put("id", "r1") } })
+                    ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "completed"); putJsonArray("output") { addJsonObject { put("type", "function_call"); put("call_id", "c1"); put("name", "clock"); put("arguments", "{\"zone\":\"Asia/Tokyo\"}") } } } })
+                } else RealtimeStandIn.answer(ws, null, "It is ten in Tokyo.", "r2", "i2")
+            }
+        }
+        val runs = CompletableDeferred<Unit>()
+        val host = Host(results = { runs.complete(Unit); runBlocking { spoken.await() }; "10:00" })
+        val room = object : RtSource { override val headset = false; override suspend fun run(part: (ByteArray) -> Unit) {
+            var n = 0
+            while (true) { val on = runs.isCompleted && ++n in 26..1_000 && n % 5 != 0; if (n > 1_030) spoken.complete(Unit); part(ByteArray(1_920) { if (it % 2 == 1) (if (on) 20 else 0).toByte() else 1 }); delay(1) }
+        } }
+        val job = async(Dispatchers.IO) { session(s, host, source = room).run() }
+        withTimeoutOrNull(BOUND * 1_000) { all.await() }
+        job.cancel()
+        assertTrue("only $ms ms came", ms >= 29_000)
+        assertTrue("in ${at.last() - at.first()} ms", at.last() - at.first() >= 4_000)
+    }
+
+    @Test fun aSentenceOrTwoOfKeptSoundWaitsForNothing() {
+        val p = RtPace(); var now = 5_000L
+        assertEquals(0, (1..250).sumOf { p.wait(40, now) })
+        assertEquals("the next second at four times its pace", 250L, p.wait(1_000, now))
+        now += 3_000; assertEquals("room again after a while", 0, p.wait(5_000, now))
+    }
+
+    @Test fun onlyQuietWithoutAWordFromTheServerCounts() {
+        val n = RtWire.GONE_MS / RtWire.PART_MS
+        assertEquals("somebody speaks on", false, RtGone().let { g -> (0..3 * n).any { g.hear(true, 1, false) } })
+        assertEquals("the server heard nobody", false, RtGone().let { g -> (0..3 * n).any { g.hear(false, 1, true) } })
+        assertEquals("the server still talks", false, RtGone().let { g -> (0..3 * n).any { g.hear(true, it / (n / 2), true) } })
+        assertEquals("gone", true, RtGone().let { g -> (0..n + 1).any { g.hear(true, 1, true) } })
+    }
+
+    /** A television that goes on: the answer to the look-up comes after [RtWire.WAIT_MS], and not after the 60 s that words may take. */
+    @Test fun aTelevisionDoesNotKeepTheAnswerBackForLong() = runBlocking {
+        val n = java.util.concurrent.atomic.AtomicInteger(); val from = java.util.concurrent.atomic.AtomicInteger(); var asked = 0; var told = 0
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated") { putJsonObject("session") { putJsonObject("audio") { putJsonObject("input") { putJsonObject("turn_detection") { put("create_response", false) } } } } })
+                "input_audio_buffer.append" -> if (parts == 1) {
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_started") { put("item_id", "u1") }); ws.send(RealtimeStandIn.ev("input_audio_buffer.speech_stopped") { put("item_id", "u1") })
+                    ws.send(RealtimeStandIn.ev("input_audio_buffer.committed") { put("item_id", "u1") })
+                    ws.send(RealtimeStandIn.ev("conversation.item.input_audio_transcription.completed") { put("item_id", "u1"); put("transcript", "Time in Tokyo?") })
+                }
+                "response.create" -> if (++asked == 1) {
+                    ws.send(RealtimeStandIn.ev("response.created") { putJsonObject("response") { put("id", "r1") } })
+                    ws.send(RealtimeStandIn.ev("response.done") { putJsonObject("response") { put("id", "r1"); put("status", "completed"); putJsonArray("output") { addJsonObject { put("type", "function_call"); put("call_id", "c1"); put("name", "clock"); put("arguments", "{\"zone\":\"Asia/Tokyo\"}") } } } })
+                } else { told = n.get() - from.get(); RealtimeStandIn.answer(ws, null, "It is ten in Tokyo.", "r2", "i2") }
+            }
+        }
+        val runs = CompletableDeferred<Unit>(); val speaks = CompletableDeferred<Unit>()
+        val host = Host(results = { runs.complete(Unit); runBlocking { speaks.await() }; from.set(n.get()); "10:00" })
+        val room = object : RtSource { override val headset = false; override suspend fun run(part: (ByteArray) -> Unit) {
+            var loud = 0
+            while (true) { val on = runs.isCompleted && n.incrementAndGet() > 25 && n.get() % 5 != 0; if (on && ++loud == 20) speaks.complete(Unit); part(ByteArray(1_920) { if (it % 2 == 1) (if (on) 20 else 0).toByte() else 1 }); delay(2) }
+        } }
+        val job = async(Dispatchers.IO) { session(s, host, source = room).run() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
+        job.cancel()
+        assertEquals("It is ten in Tokyo.", turn?.assistant)
+        assertTrue("told after $told parts", told in 300..500)
     }
 
     @Test fun speakingOverAnAnswerTruncatesAndCancelsIt() = runBlocking {

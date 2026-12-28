@@ -123,3 +123,32 @@ internal class RtHold {
         return keep
     }
 }
+
+/**
+ * Notices a server that stopped without a word: it heard speech begin, got [RtWire.GONE_MS] of quiet since, and said nothing at all. Its
+ * socket stays open, so without this Live would listen for ever, and the session would keep its place on the server.
+ */
+internal class RtGone {
+    private var ms = 0
+    private var seen = 0
+    /** One part of the microphone. [listens]: the server has not found the end of the words. [events]: how many it sent so far. [quiet]: nobody speaks in this part, and it went to the server. */
+    fun hear(listens: Boolean, events: Int, quiet: Boolean): Boolean {
+        if (!listens || events != seen) { seen = events; ms = 0 }
+        if (listens && quiet) ms += RtWire.PART_MS
+        return ms > RtWire.GONE_MS
+    }
+}
+
+/**
+ * Sends sound that was kept during a look-up no faster than a server can take it. A minute of a television came at once, and the voice model
+ * of the server stopped for everybody. A sentence or two goes at once, so an answer to them does not wait.
+ */
+internal class RtPace {
+    private var ahead = 0L
+    private var last = 0L
+    /** How long [ms] of kept sound waits when its turn comes at [now]. */
+    fun wait(ms: Long, now: Long): Long {
+        ahead = maxOf(0, ahead - (now - last) * RtWire.FASTER) + ms; last = now
+        return maxOf(0, ahead - RtWire.AT_ONCE_MS) / RtWire.FASTER
+    }
+}

@@ -116,3 +116,29 @@ nonisolated struct HoldEar {
         return keep
     }
 }
+
+/// Notices a server that stopped without a word: it heard speech begin, got `Realtime.goneMs` of quiet since, and said nothing at all. Its
+/// socket stays open, so without this Live would listen for ever, and the session would keep its place on the server.
+nonisolated struct GoneEar {
+    private var ms = 0, seen = 0
+
+    /// One part of the microphone. `listens`: the server has not found the end of the words. `events`: how many it sent so far. `quiet`:
+    /// nobody speaks in this part, and it went to the server.
+    mutating func hear(listens: Bool, events: Int, quiet: Bool) -> Bool {
+        if !listens || events != seen { seen = events; ms = 0 }
+        if listens, quiet { ms += 40 }
+        return ms > Realtime.goneMs
+    }
+}
+
+/// Sends sound that was kept during a look-up no faster than a server can take it. A minute of a television came at once, and the voice model
+/// of the server stopped for everybody. A sentence or two goes at once, so an answer to them does not wait.
+nonisolated struct KeptPace {
+    private var ahead = 0.0, last = 0.0
+
+    /// How many seconds a kept part of `seconds` waits when its turn comes at `now`.
+    mutating func wait(_ seconds: Double, at now: Double) -> Double {
+        ahead = max(0, ahead - (now - last) * Realtime.faster) + seconds; last = now
+        return max(0, ahead - Realtime.atOnce) / Realtime.faster
+    }
+}

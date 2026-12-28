@@ -31,6 +31,7 @@ class RtTalkTest {
         "sounding" in e -> RtIn.Sounding(e["sounding"]!!.jsonPrimitive.boolean)
         "guard" in e -> when (e.s("guard")) { "open" -> RtIn.Loud; "confirm" -> RtIn.Confirmed; else -> RtIn.Quiet }
         "spoke" in e -> RtIn.Spoke
+        "enough" in e -> RtIn.Enough
         "sound" in e -> RtIn.Sound(ByteArray(e["sound"]!!.jsonPrimitive.int))
         "ended" in e -> RtIn.Ended(e["ended"]!!.jsonPrimitive.boolean)
         "owes" in e -> RtIn.Owes(e["of"]!!.jsonPrimitive.int, e["owes"]!!.jsonPrimitive.boolean)
@@ -48,13 +49,13 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(81, each("talks").size)
+        assertEquals(82, each("talks").size)
         each("talks").forEach(::holds)
     }
 
-    /** Red while a session that states no turn detection was refused. */
     @Test fun severalQuestionsAreAskedInOneCall() = assertEquals("""{"question":"Time in Tokyo? And \"Lima\"?"}""", RtWire.together(listOf("Time in Tokyo?", "And \"Lima\"?")))
 
+    /** Red while a session that states no turn detection was refused. */
     @Test fun aTalkWithAServerThatHearsNoTurnsSendsAndSavesWhatItsCaseSays() {
         turnless("own", 28)
     }

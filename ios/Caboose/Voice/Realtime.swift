@@ -13,6 +13,12 @@ nonisolated enum Realtime {
     /// How long a pause ends the person's turn. Roundhouse's server VAD defaults to 200 ms, which split one spoken sentence in the first real
     /// run; 500 ms is OpenAI's default for server VAD. Sent, so that the turn does not depend on the server's default.
     static let silenceMs = 500
+    /// How long an answer that is ready waits for the end of what somebody says. Long enough for one more sentence.
+    static let patience = 15.0
+    /// How much quiet a server gets that heard words begin, until it is taken for gone, see `GoneEar`. It needs `silenceMs` of it.
+    static let goneMs = 10_000
+    /// How much of the sound that was kept on the iPhone goes to the server at once, and how many times faster than it was said the rest goes, see `KeptPace`.
+    static let atOnce = 10.0, faster = 4.0
 
     /// A model's name for the screen: without the details in brackets at its end, such as the card or the engine it runs on.
     static func shownName(_ name: String) -> String {
@@ -338,7 +344,7 @@ nonisolated struct RealtimeTalk {
     /// `owes`: whether the answer of `Effect.judge` number `of` still owes the person a look-up.
     /// `weighed`: what the words of `Effect.weigh` number `of` are for the look-up they were said in.
     /// Where the iPhone hears the turns (`own`) or keeps the words (`holds`), see `TurnEar`: `spoke`, the person began to speak; `sound`, what they say; `ended`, its end.
-    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt, sounding(Bool), since(Duration), loud, confirmed, quiet, spoke, sound(Data), ended(real: Bool), owes(of: Int, Bool), weighed(of: Int, Meant) }
+    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt, sounding(Bool), since(Duration), loud, confirmed, quiet, spoke, sound(Data), ended(real: Bool), enough, owes(of: Int, Bool), weighed(of: Int, Meant) }
     enum Effect: Equatable {
         /// `reheard`: what the person said in the saved turn `key` was written down only after it was saved, and is `user` now. `duck`: turn
         /// the answer down to `EchoGuard.duck`, or back up.
@@ -453,7 +459,7 @@ nonisolated struct RealtimeTalk {
     /// and has not begun, where the server hears the turns. `between`: the server heard words while calls waited, and takes no results after
     /// them, see `Realtime.found`. `late`: the kept words went to the server just now. They are older than the answer before them, so they
     /// neither echo nor answer it.
-    private var ripe = false, telling = false, between = false, late = false
+    private(set) var ripe = false, telling = false, between = false, late = false
     /// The person's sound stays on the iPhone and comes in as `spoke`, `sound` and `ended`: a server takes no results after newer words.
     var holds: Bool { asking || !kept.isEmpty }
     /// The person says something now that stays on the iPhone.
@@ -548,6 +554,8 @@ nonisolated struct RealtimeTalk {
             if due { due = false; out.append(create(tools: true)) }
             return out
         case .spoke: return spoke()
+        // Somebody has spoken into an answer that is ready for `Realtime.patience`. A television would keep it back for ever, so it is told now.
+        case .enough: return ripe && !listens ? [tell()] : []
         case .sound(let pcm):
             guard speaking else { return [] }
             if !kept.isEmpty { kept[kept.count - 1].parts.append(pcm); return [] }

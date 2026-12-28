@@ -62,7 +62,7 @@ sealed interface RtEnd {
     data object Closed : RtEnd
     /** It never opened. [status] is the HTTP status of a refused upgrade, 0 when there was none. */
     data class Refused(val code: String, val status: Int) : RtEnd
-    /** It opened, and then the server answered no more, each time with an error: the last one's code. It is no refusal to keep. */
+    /** It opened, and then the server answered no more, each time with an error: the last one's code. Or it said nothing at all, see [RtGone]. It is no refusal to keep. */
     data class Stopped(val code: String) : RtEnd
     /** It opened and then the socket went. */
     data object Dropped : RtEnd
@@ -83,15 +83,25 @@ class RtSession(
         data class Text(val text: String) : Box
         data class Gone(val status: Int, val reason: String) : Box
         data object Tap : Box
+        data object Silent : Box
         data class Guard(val sig: EchoGuard.Sig) : Box
     }
     private val inbox = Channel<Box>(Channel.UNLIMITED)
     @Volatile private var socket: WebSocket? = null
+    /** What goes to the server, in order: the event, and how many ms of kept sound it has, see [RtPace]. */
+    private val outbox = Channel<Pair<String, Long>>(Channel.UNLIMITED)
+    /** Kept sound waits there, so the server did not get the quiet after it yet. */
+    @Volatile private var behind = false
+    private fun send(text: String, kept: Long = 0) { outbox.trySend(text to kept) }
     @Volatile private var opened = false
     /** [RtTalk.holds], for the microphone. */
     @Volatile private var holds = false
     /** [RtTalk.listens], for the microphone. */
     @Volatile private var listens = false
+    /** [RtTalk.waits], for the microphone. */
+    @Volatile private var waits = false
+    /** How many events the server sent. */
+    @Volatile private var events = 0
     /** Turns saved in this session. */
     @Volatile var turns = 0; private set
     /** When the last answer ended, by [clock]. */
@@ -117,7 +127,7 @@ class RtSession(
         socket = client.newWebSocket(rq, object : WebSocketListener() {
             @Volatile private var taken = false
             override fun onOpen(webSocket: WebSocket, response: Response) { taken = true }
-            override fun onMessage(webSocket: WebSocket, text: String) { inbox.trySend(Box.Text(text)) }
+            override fun onMessage(webSocket: WebSocket, text: String) { events++; inbox.trySend(Box.Text(text)) }
             // The server's own words for closing are no code of ours: they are not read.
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); inbox.trySend(Box.Gone(0, RtProbe.CLOSED)) }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { inbox.trySend(Box.Gone(0, RtProbe.CLOSED)) }
@@ -125,6 +135,8 @@ class RtSession(
                 inbox.trySend(Box.Gone(response?.code ?: 0, if (t is java.net.SocketTimeoutException) RtProbe.SILENT else if (taken) RtProbe.CLOSED else "lost"))
             }
         })
+        val pace = RtPace()
+        val writing = launch(Dispatchers.IO) { for ((text, kept) in outbox) { if (kept > 0) { val ms = pace.wait(kept, clock()); behind = ms > 0; delay(ms); behind = false }; socket?.send(text) } }
         var mic: Job? = null
         var running: Job? = null
         // Only a bound for a server that never answers: the first event that opens or refuses ends the wait. While the server says that it
@@ -140,6 +152,7 @@ class RtSession(
                 val outs = when (box) {
                     // Whether it opened is known only here: the word of it may have waited in front of this one.
                     is Box.Gone -> return@coroutineScope if (opened) RtEnd.Dropped else RtEnd.Refused(if (box.status > 0) "http_${box.status}" else box.reason, box.status)
+                    Box.Silent -> return@coroutineScope RtEnd.Stopped(RtProbe.SILENT)
                     is Box.In -> { if (box.input == RtIn.PlayedAll) answered = clock(); if (box.input == RtIn.Spoke || box.input is RtIn.Weighed) talk.step(RtIn.Played(sink.playedMs())); talk.step(box.input) }
                     Box.Tap -> { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Interrupt).also { log.event("tap") } }
                     is Box.Guard -> when (box.sig) {
@@ -159,32 +172,38 @@ class RtSession(
                 // Set before the calls run, so words that begin with them stay here. Cleared after the kept words went out, or newer ones overtake them.
                 if (talk.holds) holds = true
                 for (o in outs) when (o) {
-                    is RtOut.Send -> socket?.send(o.event.toString())
+                    is RtOut.Send -> send(o.event.toString())
                     RtOut.Ready -> {
                         opened = true; bound.cancel()
-                        val ear = TurnEar(soft = !talk.own); val hold = RtHold()
+                        val ear = TurnEar(soft = !talk.own); val hold = RtHold(); val gone = RtGone(); var waited = 0
                         mic = launch(Dispatchers.IO) {
                             source.run { part ->
                                 val db = EchoGuard.db(part)
                                 val go = guard.hear(part, db, sink.outDb, source.headset)
                                 val sig = guard.signal()
+                                waited = if (waits) waited + RtWire.PART_MS else 0
+                                if (waited > RtWire.WAIT_MS) { waited = 0; inbox.trySend(Box.In(RtIn.Enough)) }
                                 val heard = if (host.muted()) ear.mute() else ear.hear(go, db, guard.whose, sig)
-                                if (talk.own || hold.keeps(heard, holds, ear.stirs)) {
+                                val kept = talk.own || hold.keeps(heard, holds, ear.stirs)
+                                // The server heard words begin, and gets no sound now that these stay here or the person muted: it finds the end
+                                // only in quiet, and until then the answer waits.
+                                if (listens && (kept || host.muted())) send(RtWire.append(ByteArray(part.size)))
+                                if (gone.hear(listens, events, !behind && (kept || host.muted() || go.isNotEmpty() && heard.isEmpty() && !ear.stirs))) inbox.trySend(Box.Silent)
+                                if (kept) {
                                     // The guard's word goes first: it stops the answer that the person speaks over.
                                     if (!host.muted()) sig?.let { inbox.trySend(Box.Guard(it)) }
                                     for (h in heard) inbox.trySend(Box.In(when (h) { TurnEar.Out.Start -> RtIn.Spoke; is TurnEar.Out.Sound -> RtIn.Sound(h.pcm); is TurnEar.Out.End -> RtIn.Ended(h.real) }))
                                 } else if (!host.muted()) {
                                     // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
-                                    go.forEach { socket?.send(RtWire.append(it)) }
+                                    go.forEach { send(RtWire.append(it)) }
                                     sig?.let { inbox.trySend(Box.Guard(it)) }
-                                    // Muted in the middle of a sentence: the server finds its end only in quiet, and answers after that.
-                                } else if (listens) socket?.send(RtWire.append(ByteArray(part.size)))
+                                }
                             }
                         }
                     }
                     // An answer may wait for it, so a tail that fails is an empty one.
                     RtOut.NeedTail -> launch { val t = try { host.tail() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }; inbox.send(Box.In(RtIn.Tail(t))) }
-                    is RtOut.Sound -> socket?.send(RtWire.append(o.pcm))
+                    is RtOut.Sound -> send(RtWire.append(o.pcm), o.pcm.size * 1000L / (config.rate * 2))
                     is RtOut.Write -> launch {
                         val words = try { host.write(o.pcm).trim() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }
                         if (words.isNotEmpty()) inbox.send(Box.In(RtIn.Server(RtWire.written(o.id, words))))
@@ -206,7 +225,7 @@ class RtSession(
                     is RtOut.Reheard -> host.reheard(o.key, o.user)
                     is RtOut.Failed -> { socket?.close(1000, null); return@coroutineScope if (talk.lost.isEmpty()) RtEnd.Refused(o.code, 0) else RtEnd.Stopped(o.code) }
                 }
-                holds = talk.holds; listens = talk.listens
+                holds = talk.holds; listens = talk.listens; waits = talk.waits
                 log.rule(talk)
                 host.changed(talk, sink.playing)
             }
@@ -218,7 +237,7 @@ class RtSession(
                 talk.step(RtIn.Played(sink.playedMs()))
                 for (o in talk.close()) if (o is RtOut.Saved) { turns++; host.saved(o.turn) }
             }
-            mic?.cancel(); bound.cancel(); sink.stop()
+            mic?.cancel(); bound.cancel(); writing.cancel(); sink.stop()
             socket?.close(1000, null)
             coroutineContext.cancelChildren()
         }

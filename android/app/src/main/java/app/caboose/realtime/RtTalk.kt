@@ -59,6 +59,8 @@ sealed interface RtIn {
     data object Confirmed : RtIn
     /** The guard closed again without hearing the person: what it let through was echo. */
     data object Quiet : RtIn
+    /** Somebody has spoken into an answer that is ready for [RtWire.WAIT_MS]. A television would keep it back for ever, so it is told now. */
+    data object Enough : RtIn
     /** Where the phone hears the turns ([RtTalk.own]) or keeps the words ([RtTalk.holds]), see [TurnEar]: the person began to speak, their sound, and its end. */
     data object Spoke : RtIn
     data class Sound(val pcm: ByteArray) : RtIn
@@ -275,6 +277,8 @@ class RtTalk(private val c: RtConfig) {
     var noises = 0; private set
     /** The server waits for the end of what the person says. */
     val listens get() = hears
+    /** The results are here, and only what somebody says now keeps their answer back. */
+    val waits get() = ripe
     /** The person's sound stays on the phone and comes in as [RtIn.Spoke], [RtIn.Sound] and [RtIn.Ended]: a server takes no results after newer words. */
     val holds get() = waiting.isNotEmpty() || kept.isNotEmpty()
 
@@ -300,6 +304,7 @@ class RtTalk(private val c: RtConfig) {
             RtIn.Loud -> { heardOver = true; guardOpen = true; if (audioItem != null && !ducked) { ducked = true; out += RtOut.Duck(true) } }
             RtIn.Confirmed -> { guardOpen = false; personOver = true; suspects.replaceAll { _, v -> v.copy(over = false) }; if (waiting.isEmpty()) cut(out); relax(out) }
             RtIn.Quiet -> { guardOpen = false; relax(out) }
+            RtIn.Enough -> if (ripe && !hears) tell(out)
             RtIn.Spoke -> spoke(out)
             is RtIn.Sound -> if (speaking) { kept.lastOrNull()?.let { it.parts += input.pcm } ?: sound(input.pcm, out) }
             is RtIn.Ended -> if (speaking) ended(input.real, out)
