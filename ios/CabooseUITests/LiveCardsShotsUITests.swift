@@ -59,7 +59,7 @@ final class LiveCardsShotsUITests: ScreenTest {
         lightAndDark { shot("ios-live-asks-\($0)-\(size)") }
         mouth.goOn(); says("Four o'clock. Shall I set it?")
         lightAndDark { shot("ios-live-changed-\($0)-\(size)") }
-        mouth.goOn(); says("The reminder is set.")
+        mouth.goOn(); allowAccess { [unowned self] in spoken.contains("The reminder is set.") }; says("The reminder is set.")
         XCTAssert(app.buttons["Undo, take back this change"].waitForExistence(timeout: patience))
         lightAndDark { shot("ios-live-done-\($0)-\(size)") }
         mouth.goOn(); says("It is out again.")
@@ -87,7 +87,7 @@ final class LiveCardsShotsUITests: ScreenTest {
         app.switches["Camera"].tap(); tap("Turn on camera"); seen("Camera on")
         mouth.goOn(); says("Shall I set it?")
         XCTAssert(button("Allow once").waitForExistence(timeout: slowPatience)); shot("ios-live-camera-asks-dark-\(size)")
-        mouth.goOn(); says("The reminder is set.")
+        mouth.goOn(); allowAccess { [unowned self] in spoken.contains("The reminder is set.") }; says("The reminder is set.")
         XCTAssert(app.buttons["Undo, take back this change"].waitForExistence(timeout: patience))
         shot("ios-live-camera-done-dark-\(size)")
         app.buttons["End Live"].tap()
@@ -157,7 +157,7 @@ final class LiveCardsShotsUITests: ScreenTest {
         if size == "normal" { whole("Shall I add it?") }
         shot("ios-live-\(name)-asks-\(size)")
         mouth.goOn()
-        if question("Allow Full Access").waitForExistence(timeout: 3) { allow("Allow Full Access") }
+        allowAccess { [unowned self] in spoken.contains("The dentist is in your calendar.") }
         says("The dentist is in your calendar."); whole("The dentist is in your calendar."); shot("ios-live-\(name)-added-\(size)")
         tap("Undo, take back what was done to your calendar"); seen("Taken out again"); whole("It is out again.")
         lightAndDark { shot("ios-live-\(name)-undone-\($0)-\(size)") }

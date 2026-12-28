@@ -122,7 +122,7 @@ final class LiveRoomShotsUITests: ScreenTest {
         // The pages take their time, and the app asks back when a yes comes late, so there the answer is a tap.
         if size == "largest" { app.buttons["Allow once"].firstMatch.tap() } else { mouth.goOn() }
         // The first reminder on a new simulator.
-        if question("Allow Full Access").waitForExistence(timeout: 3) { allow("Allow Full Access") }
+        allowAccess { [unowned self] in spoken.contains("It is set.") }
         says("It is set."); XCTAssert(app.buttons["Undo, take back this change"].waitForExistence(timeout: patience)); shot("\(tag)-7-done"); still("it is done")
         mouth.goOn(); says("Take out the bins, "); whole("Allow once"); still("the second asks")
         mouth.goOn(); says("on your list too."); XCTAssert(app.buttons["Undo, take back this change"].firstMatch.waitForExistence(timeout: patience)); shot("\(tag)-8-two"); still("two cards")

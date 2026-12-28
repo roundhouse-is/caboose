@@ -92,6 +92,14 @@ import XCTest
         if our.waitForExistence(timeout: 3) { our.tap() }
         if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
     }
+    /// Answers the question of iOS for the calendar or the reminders, which comes only on a simulator that was not asked before. It says "Allow"
+    /// for reminders and for adding to the calendar, and "Allow Full Access" for reading it. `done` tells that the app went on without one.
+    func allowAccess(until done: @escaping () -> Bool, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let names = ["Allow", "Allow Full Access"]
+        let there = XCTNSPredicateExpectation(predicate: NSPredicate { [unowned self] _, _ in MainActor.assumeIsolated { done() || names.contains { self.question($0).exists } } }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [there], timeout: slowPatience), .completed, "iOS does not ask and the app does not go on", file: file, line: line)
+        if let name = names.first(where: { question($0).exists }) { allow(name, file, line) }
+    }
     func question(_ name: String) -> XCUIElement { XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons[name].firstMatch }
     private func twice(_ b: XCUIElement, _ file: StaticString, _ line: UInt, worked: (TimeInterval) -> Bool) {
         XCTAssert(b.waitForExistence(timeout: patience), "\(b) is not on the screen", file: file, line: line)
