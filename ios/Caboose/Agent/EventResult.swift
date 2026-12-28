@@ -39,6 +39,8 @@ nonisolated struct KeptEvent: Equatable, Sendable, Identifiable {
     var gone: Bool { last.how == .out || last.how == .hidden }
     /// What the source says and the model did not take. A later act settles it.
     var says: String? { last.says.flatMap { $0.isEmpty ? nil : $0 } }
+    /// `says` on a card whose event a later answer wrote again: `later` is the last that the chat has of it, and the card before it says nothing.
+    func says(later: EventBack?) -> String? { (later ?? last) == last ? says : nil }
 }
 
 /// What the calendar acts of one answer came to, for its one card, see docs/architecture/calendar-events.md. `at` is the answer that shows it, nil

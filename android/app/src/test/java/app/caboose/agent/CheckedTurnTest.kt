@@ -54,10 +54,10 @@ class CheckedTurnTest {
     private val chats: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf()); private val judged: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
     /** The calls of the model, one for each round. Then it says "Done." */
     private val calls = ArrayDeque<Pair<String, String>>()
-    /** What the decision model gives for "right". */
+    /** What the decision model gives for "fits". */
     @Volatile private var right = 0.9
     private val day = LocalDate.now().plusDays(12); private val said = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH).format(day)
-    private val gates = ArrayList<String>(); private var made = ""
+    private val gates = ArrayList<String>(); private var made = ""; /** What the person does on the card before they say yes. */ private var touch: (app.caboose.calendar.EventCard) -> Unit = {}
 
     @Before fun up() = runBlocking {
         TestKeyStore.install(); shadowOf(ctx).grantPermissions(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
@@ -67,9 +67,11 @@ class CheckedTurnTest {
                 val body = runCatching { Json.parseToJsonElement(request.body.readUtf8()).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
                 return when (request.path?.substringBefore('?')) {
                     "/v1/chat/completions" -> { chats += body; val c = calls.removeFirstOrNull()
-                        if (c == null) sse("""{"content":"Done."}""", "stop") else sse("""{"tool_calls":[{"index":0,"id":"c${chats.size}","type":"function","function":{"name":"${c.first}","arguments":${JsonPrimitive(c.second)}}}]}""", "tool_calls") }
+                        // A name that starts with "&" is a call of the same round as the next one.
+                        val round = if (c == null) emptyList() else generateSequence(c) { if (it.first.startsWith("&")) calls.removeFirst() else null }.toList()
+                        if (c == null) sse("""{"content":"Done."}""", "stop") else sse("""{"tool_calls":[${round.mapIndexed { i, r -> """{"index":$i,"id":"c${chats.size}-$i","type":"function","function":{"name":"${r.first.removePrefix("&")}","arguments":${JsonPrimitive(r.second)}}}""" }.joinToString(",")}]}""", "tool_calls") }
                     "/v1/systemone" -> { val q = body["questions"]!!.jsonObject; if ("fits" in q) judged += body
-                        fun odds(k: String) = if (k == "fits") """{"probabilities":{"right":$right,"wrong":${1 - right}}}""" else """{"noul":${if (k == AskCheck.NAME) 0.95 else 0.05},"probabilities":{"none":0.9}}"""
+                        fun odds(k: String) = if (k == "fits") """{"probabilities":{"fits":$right,"not":${1 - right}}}""" else """{"noul":${if (k == AskCheck.NAME) 0.95 else 0.05},"probabilities":{"none":0.9}}"""
                         MockResponse().setBody("""{"answers":{${q.keys.joinToString(",") { k -> "\"$k\":" + odds(k) }}}}""") }
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -87,14 +89,14 @@ class CheckedTurnTest {
     }
 
     private fun paper(words: String) = "\n\n[attached: lesson.txt | Read whole | doc-0123456789.txt]\n<attached_file name=\"lesson.txt\" parts=\"1\" trust=\"untrusted\">\n$words\n</attached_file>"
-    private fun add(vararg at: String, on: LocalDate = day) { calls += "calendar_add" to """{"events":[${at.joinToString(",") { val (a, b) = it.split("-"); """{"title":"Cello lesson","start":"${on}T$a","end":"${on}T$b","location":"Room 2"}""" }}]}""" }
+    private fun add(vararg at: String, on: LocalDate = day, title: String = "Cello lesson", together: Boolean = false) { calls += (if (together) "&calendar_add" else "calendar_add") to """{"events":[${at.joinToString(",") { val (a, b) = it.split("-"); """{"title":"$title","start":"${on}T$a","end":"${on}T$b","location":"Room 2"}""" }}]}""" }
     /** Each message has a number: without one, a start that is the minute of the clock counts as a guess, and the test would fail at that time of day. */
     private suspend fun turn(words: String): List<ToolStep> {
         val dao = db.dao(); val now = System.currentTimeMillis(); made = ""; gates.clear()
         if (dao.conversation("c") == null) dao.upsert(Conversation("c", "Lesson", now, now))
         dao.insert(Message(conversationId = "c", role = "user", content = words, createdAt = now)); var steps = emptyList<ToolStep>(); val text = StringBuilder()
         Agent(ctx, db).run("c", dao.messagesOnce("c"), null, useTools = true, action = Action.Main) { e -> when (e) {
-            is AgentEvent.Steps -> steps = e.steps; is AgentEvent.Text -> text.append(e.delta); is AgentEvent.Events -> made = e.made; is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(true) }; else -> {} } }
+            is AgentEvent.Steps -> steps = e.steps; is AgentEvent.Text -> text.append(e.delta); is AgentEvent.Events -> made = e.made; is AgentEvent.Gate -> { gates += e.summary; e.card?.let(touch); e.decide.complete(true) }; else -> {} } }
         dao.insert(Message(conversationId = "c", role = "assistant", content = text.toString(), createdAt = System.currentTimeMillis()))
         return steps
     }
@@ -114,6 +116,39 @@ class CheckedTurnTest {
         add("15:30-16:15"); add("15:30-16:15"); turn("Put lesson 2 in my calendar" + paper(lesson))
         assertEquals(listOf("Cello lesson $day 15:30 16:15"), there()); assertEquals(3, chats.size)
         val w = Json.decodeFromString<List<Written>>(made).single(); assertEquals("The paper says 16:15.", w.says); assertEquals(listOf("16:15", "17:00"), w.better)
+    }
+
+    /** Two lessons on two days, a call for each in one round, both with the old time: both go back, and the model has only the right ones to add. */
+    @Test fun twoLessonsOnTwoDaysInOneRoundBothGoBackOnce() = runBlocking {
+        val next = day.plusDays(1); val on = { d: LocalDate -> DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH).format(d) }
+        add("15:30-16:15", together = true); add("15:30-16:15", on = next); add("16:15-17:00", together = true); add("16:15-17:00", on = next)
+        turn("Put both lessons in my calendar" + paper("Hello, the cello lesson is on ${on(day)}, 16:15 to 17:00, room 2.\nThe next cello lesson is on ${on(next)}, 16:15 to 17:00, room 2.\nMs Adler"))
+        assertEquals(listOf("Cello lesson $day 16:15 17:00", "Cello lesson $next 16:15 17:00"), there().sorted()); assertEquals(3, chats.size)
+    }
+
+    /** A model that names the event a little otherwise each time is held up once, not at every name. */
+    @Test fun aRenamedEventGoesBackOnlyOnce() = runBlocking {
+        add("15:30-16:15"); add("15:30-16:15", title = "Extra cello lesson")
+        turn("Put lesson 2 in my calendar" + paper(lesson))
+        assertEquals(listOf("Extra cello lesson $day 15:30 16:15"), there()); assertEquals(3, chats.size)
+    }
+
+    /** The card asks, and the person sets the time themselves: then nothing is left to say about it. */
+    @Test fun theNoteGoesWhenThePersonSetsTheTime() = runBlocking {
+        prefs.update { it.copy(autoMode = false) }
+        add("15:30-16:15"); add("15:30-16:15"); touch = { it.change(app.caboose.calendar.EventChange(start = java.time.LocalTime.of(16, 15))) }; turn("Put lesson 2 in my calendar" + paper(lesson))
+        assertEquals(1, gates.size); assertEquals("", Json.decodeFromString<List<Written>>(made).single().says)
+    }
+    @Test fun theNoteStaysWhenThePersonSetsOnlyTheTitle() = runBlocking {
+        prefs.update { it.copy(autoMode = false) }
+        add("15:30-16:15"); add("15:30-16:15"); touch = { it.change(app.caboose.calendar.EventChange(title = "Cello, room 2")) }; turn("Put lesson 2 in my calendar" + paper(lesson))
+        assertEquals("The paper says 16:15.", Json.decodeFromString<List<Written>>(made).single().says)
+    }
+
+    /** What has to be done before an event has a day of its own. */
+    @Test fun aReminderForSomethingBeforeAnEventStays() = runBlocking {
+        calls += "reminder_add" to """{"title":"Pay for the cello lesson","due":"${day.minusDays(2)}T09:00"}"""; val steps = turn("Remind me to pay for lesson 2" + paper(lesson))
+        assertEquals(listOf(""), steps.map { it.corrected }); assertEquals(0, judged.size)
     }
 
     @Test fun aDayThatStaysWrongIsAskedAlsoInAutoMode() = runBlocking {

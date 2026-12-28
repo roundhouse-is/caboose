@@ -180,9 +180,9 @@ struct Agent {
     var answerBefore = ""
     /// The message came with a photo, whose times nobody read but the model.
     var photo = false
-    /// The acts that went back because a day or a time did not fit, each once.
+    /// The acts that went back because a day or a time did not fit, each once, with the round that sent them.
     let sentBack = SentBack()
-    final class SentBack { var keys: Set<String> = [] }
+    final class SentBack { var keys: [String: Int] = [:], round = 0 }
     /// The addresses that real sources gave in this chat, with these steps and calls of the turn that runs.
     var found: @MainActor @Sendable ([Step], [KeptCall]) async -> FoundLinks.Known = { FoundLinks.Known(FoundLinks.of($0, $1, person: [], papers: [])) }
     let context: (@escaping @MainActor (UUID) -> Void) -> ToolContext
@@ -386,6 +386,7 @@ struct Agent {
         var unseen = ""
         while round < rounds {
             round += 1
+            sentBack.round = round
             var text = "", held = "", calls: [ToolCall] = [], thought = ""
             // What the model wrote when its calls came in words.
             var penned: String?
@@ -795,15 +796,15 @@ struct Agent {
         // The person said yes to a time that the answer before had.
         if !names, ActCheck.agreed(acts, answerBefore) { return nil }
         if photo, ActCheck.twice(acts).isEmpty { return nil }
-        let from = await sources(names, calls), key = ActCheck.key(acts), again = sentBack.keys.contains(key) || sentBack.keys.count >= ActCheck.most
-        switch await ActCheck.judged(acts, words, from, today()) {
+        let from = await sources(names, calls), key = ActCheck.key(acts), again = sentBack.keys.contains { $0.value < sentBack.round && ActCheck.same($0.key, key) } || sentBack.keys.count >= ActCheck.most
+        switch await ActCheck.judged(acts, words, from, today(), tool) {
         case .fits: return nil
-        case .wrong(let w): sentBack.keys.insert(key); return Misfit(wrong: w, acts: acts, back: again ? nil : ActCheck.told(w, acts, tool))
+        case .wrong(let w): if sentBack.keys[key] == nil { sentBack.keys[key] = sentBack.round }; return Misfit(wrong: w, acts: acts, back: again ? nil : ActCheck.told(w, acts, tool))
         case .unsure:
             if again { return nil }
             checking()
             guard ActCheck.wrong(await decide([ActCheck.question], ActCheck.state(acts, words, from, today(), tool), ActCheck.seconds)) else { return nil }
-            sentBack.keys.insert(key)
+            if sentBack.keys[key] == nil { sentBack.keys[key] = sentBack.round }
             return Misfit(wrong: nil, acts: acts, back: ActCheck.told(tool))
         }
     }
@@ -936,6 +937,8 @@ struct Agent {
                 args = a; step.arguments = a.json.encoded; changed = plan.told
             }
         }
+        // Another day or time was the word of the person, so there is nothing left to say.
+        if let amiss, !changed.isEmpty, !ActCheck.sameTimes(amiss.acts, ActCheck.acts(tool.name, args)) { context.misfit = nil }
         if tool.name == "memory_save", step.decision != .once, step.decision != .always { context.outside = outside(ran) }
         context.heard = heard; context.mayRemember = { emit(.mayRemember($0)) }
         step.repeats = CutStep.repeats(tool.name, step.arguments, marked: tool.reads == true, presses: tools.contains { $0.name == "browser_click" && level($0) != .off })

@@ -256,7 +256,7 @@ struct EventResultView: View {
             } else {
                 if let host = t.facts?.host, !host.isEmpty { EventNote("\(CalendarRead.flat(host, 60)) invited you. Only they can change it.") }
                 if !over(e) {
-                    if let moved = shift(e, t) { EventNote(moved) } else if let says = e.says {
+                    if let moved = shift(e, t) { EventNote(moved) } else if let says = e.says(later: written[e.last.key]) {
                         // The model stayed with its own time, and the person decides with one tap.
                         EventNote(says)
                         if let from = e.last.better?.first, tappable(e) { Button("Make it \(EventWords.clock(from))") { change(e, EventChange(start: from, end: e.last.better?.dropFirst().first)) }.buttonStyle(WordButton()) }

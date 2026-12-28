@@ -20,6 +20,8 @@ class KeptEvent(val acts: List<Act>) {
     val gone: Boolean get() = last.how == Written.OUT || last.how == Written.HIDDEN
     /** What the source says and the model did not take. A later act settles it. */
     val says: Written? get() = last.takeIf { it.says.isNotEmpty() }
+    /** [says] on a card whose event a later answer wrote again: [later] is the last that the chat has of it, and the card before it says nothing. */
+    fun says(later: Written?): Written? = says?.takeIf { (later ?: last) == last }
 }
 
 /**

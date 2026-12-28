@@ -208,7 +208,7 @@ private class EventScope(val g: EventGroup, val n: EventCardNow, val does: Event
         if (over(e)) return
         val moved = EventResultWords.changed(does.written[e.last.key] ?: e.last, l, now, here)
         if (moved != null) Look(moved)
-        else e.says?.let { w ->
+        else e.says(does.written[e.last.key])?.let { w ->
             // The model stayed with its own time, and the person decides with one tap.
             Look(w.says)
             val to = w.better.mapNotNull { runCatching { LocalTime.parse(it) }.getOrNull() }

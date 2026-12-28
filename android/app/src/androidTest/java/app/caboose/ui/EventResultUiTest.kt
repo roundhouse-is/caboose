@@ -95,6 +95,14 @@ class EventResultUiTest {
         page.waitUntil(10_000) { page.onAllNodesWithText("In your calendar").fetchSemanticsNodes().isEmpty() }
     }
 
+    /** A later answer made it the time that the source has: the older card no longer says that the source has another one, and offers no tap for it. */
+    @Test fun anOlderCardKeepsNoNoteOfATimeThatALaterAnswerSet() {
+        val w = written(1, seen()).copy(says = "The mail says 16:15.", better = listOf("16:15")); show(); put(listOf(w)) { there(seen("Cello lesson", from = "16:15")) }
+        page.onNodeWithText("The mail says 16:15.").assertExists(); page.onNodeWithText("Make it 16:15").assertHasClickAction(); val s = shown!!; val d = s.does
+        page.runOnIdle { shown = Shown(s.g, EventCardDoes(d.desk, d.auto, d.undoes, mapOf(w.key to w.copy(says = "", better = emptyList(), call = "later"))), s.n, s.theme, s.scale) }; page.waitForIdle()
+        page.onNodeWithText("The mail says 16:15.").assertDoesNotExist(); page.onNodeWithText("Make it 16:15").assertDoesNotExist()
+    }
+
     /** While the turn runs the model can still change it, so the card is only read. */
     @Test fun aRunningCardIsOnlyRead() {
         show(); put(listOf(written(1, seen()).copy(says = "The mail says 16:30.", better = listOf("16:30")))) { there(seen()) }

@@ -15,12 +15,12 @@ private final class ActCheckBundle {}
 
     @Test func eachActIsHeldAgainstItsWords() throws {
         let cases = try #require(all["cases"]?.items)
-        #expect(cases.count == 157)
+        #expect(cases.count == 351)
         for c in cases {
             func s(_ k: String) -> String { c[k]?.text ?? "" }
             let tool = s("tool"), call = try #require(c["call"]), acts = ActCheck.acts(tool, try #require(Arguments(json: call))) ?? [], name = "\(s("message")) \(call.encoded)"
             let from = (c["texts"]?.items ?? []).map { ActCheck.Source(name: "The mail", text: $0.text ?? "") }
-            let v = acts.isEmpty ? .fits : ActCheck.of(acts, s("message"), from, today)
+            let v = acts.isEmpty ? .fits : ActCheck.of(acts, s("message"), from, today, tool)
             guard case .wrong(let w) = v else {
                 #expect(s("is") == (v == .fits ? "fits" : "unsure"), "\(name)")
                 if let state = c["state"] { #expect(state.encoded == ActCheck.state(acts, s("message"), from, today, tool).encoded, "\(name)") }
@@ -55,14 +55,16 @@ private final class ActCheckBundle {}
 
 /// Gives each request the next of its calls, then answers.
 private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
-    private let lock = NSLock(), calls: [String]
+    private let lock = NSLock(), calls: [[String]]
     private var sent: [ChatRequest] = []
-    init(_ calls: [String]) { self.calls = calls }
+    /// One list for each round: the calls that the model makes together.
+    init(_ calls: [[String]]) { self.calls = calls }
+    convenience init(_ calls: [String]) { self.init(calls.map { [$0] }) }
     var requests: [ChatRequest] { lock.withLock { sent } }
     func chat(_ r: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
         let n = lock.withLock { sent.append(r); return sent.count - 1 }
         return AsyncThrowingStream { c in
-            if n < calls.count { c.yield(.calls([ToolCall(id: "c\(n)", name: EventPlan.name, arguments: calls[n])])) } else { c.yield(.text("Done.")) }
+            if n < calls.count { c.yield(.calls(calls[n].enumerated().map { ToolCall(id: "c\(n)-\($0.offset)", name: EventPlan.name, arguments: $0.element) })) } else { c.yield(.text("Done.")) }
             c.yield(.done(finish: "stop", model: nil)); c.finish()
         }
     }
@@ -80,16 +82,17 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
     private var lesson: String { "Hello, there is an extra cello lesson on \(said), 16:15 to 17:00, room 2.\nMs Adler" }
 
     /// Each message has a number: without one, a start that is the minute of the clock counts as a guess, and the test would fail at that time of day.
-    private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "", minute: Int? = nil) async throws -> Seen {
-        let seen = Seen(), b = Calls(calls)
+    private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "", minute: Int? = nil, touch: EventChange? = nil, together: [[String]]? = nil) async throws -> Seen {
+        let seen = Seen(), b = Calls(together ?? calls.map { [$0] })
         // Stands in for the calendar: it keeps what would be written.
-        let tool = Tool(name: EventPlan.name, label: "Add", icon: "calendar", description: "d", usual: .ask, parameters: []) { _, c in seen.misfit.append(c.misfit); return "Added." }
+        var tool = Tool(name: EventPlan.name, label: "Add", icon: "calendar", description: "d", usual: .ask, parameters: []) { _, c in seen.misfit.append(c.misfit); return "Added." }
+        if touch != nil { tool.settle = { a, _ in Settled(arguments: a, question: "Add?", plan: try EventPlan(a)) } }
         var a = Agent(backend: b, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
-                      level: { _ in .ask }, autoMode: { true }, ask: { seen.asked.append($0.summary); return .once })
+                      level: { _ in .ask }, autoMode: { touch == nil }, ask: { if let touch { _ = $0.plan?.change(touch) }; seen.asked.append($0.summary); return .once })
         a.question = words; a.answerBefore = before
         if let minute { a.minute = { minute } }
         a.sources = { _, _ in [ActCheck.Source(name: "The paper", text: paper)] }
-        a.decide = { _, _, _ in seen.judged += 1; return .of(.obj(("fits", .obj(("probabilities", .obj(("right", .of(right)), ("wrong", .of(1 - right)))))))) }
+        a.decide = { _, _, _ in seen.judged += 1; return .of(.obj(("fits", .obj(("probabilities", .obj(("fits", .of(right)), ("not", .of(1 - right)))))))) }
         try await a.run([.object([.init("role", .string("user")), .init("content", .string(words))])]) { if case .steps(let s) = $0 { seen.steps = s } }
         seen.rounds = b.requests.count; seen.told = b.requests.dropFirst().first?.messages.last?["content"]?.text ?? ""
         return seen
@@ -106,6 +109,14 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
         #expect(s.rounds == 3 && s.misfit.count == 1 && s.asked.isEmpty)
         #expect(s.misfit.first??.start == 975 && s.misfit.first??.end == 1_020)
     }
+    /// The card asks, and the person sets the time themselves: then nothing is left to say about it. A new title alone settles no time.
+    @Test func theNoteGoesWhenThePersonSetsTheTime() async throws {
+        let calls = [add("15:30-16:15"), add("15:30-16:15")]
+        let time = try await turn("Put lesson 2 in my calendar", lesson, calls, touch: EventChange(start: 975))
+        #expect(time.asked.count == 1 && time.misfit == [nil], "\(time.misfit)")
+        let title = try await turn("Put lesson 2 in my calendar", lesson, calls, touch: EventChange(title: "Cello, room 2"))
+        #expect(title.asked.count == 1 && title.misfit.first??.start == 975)
+    }
     @Test func aDayThatStaysWrongIsAskedAlsoInAutoMode() async throws {
         let s = try await turn("Put lesson 2 in my calendar", lesson, [add("16:15-17:00", on: day.plus(days: 1)), add("16:15-17:00", on: day.plus(days: 1))])
         #expect(s.asked.count == 1 && s.asked[0].contains("The paper says") && s.misfit.count == 1, "\(s.asked)")
@@ -119,6 +130,19 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
         // It doubts: once more, and then the person has it.
         let three = try await turn("Add the practice for 1 singer", other, Array(repeating: add("17:40", title: "Choir practice"), count: 2), right: 0.1)
         #expect(three.judged == 1 && three.misfit.count == 1 && three.steps.map { $0.corrected != nil } == [true, false])
+    }
+    /// Two lessons on two days, a call for each in one round, both with the old time: both go back, and the model has only the right ones to add.
+    @Test func twoLessonsOnTwoDaysInOneRoundBothGoBackOnce() async throws {
+        let next = day.plus(days: 1), months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        func on(_ d: Day) -> String { "\(d.day) \(months[d.month - 1]) \(d.year)" }
+        let paper = "Hello, the cello lesson is on \(on(day)), 16:15 to 17:00, room 2.\nThe next cello lesson is on \(on(next)), 16:15 to 17:00, room 2.\nMs Adler"
+        let s = try await turn("Put both lessons in my calendar", paper, [], together: [[add("15:30-16:15"), add("15:30-16:15", on: next)], [add("16:15-17:00"), add("16:15-17:00", on: next)]])
+        #expect(s.rounds == 3 && s.misfit == [nil, nil] && s.asked.isEmpty && s.judged == 0, "\(s.rounds) \(s.misfit) \(s.told)")
+    }
+    /// A model that names the event a little otherwise each time is held up once, not at every name.
+    @Test func aRenamedEventGoesBackOnlyOnce() async throws {
+        let s = try await turn("Put lesson 2 in my calendar", lesson, [add("15:30-16:15"), add("15:30-16:15", title: "Extra cello lesson")])
+        #expect(s.rounds == 3 && s.misfit.count == 1 && s.asked.isEmpty && s.judged == 0, "\(s.rounds) \(s.misfit)")
     }
     /// The minute of the clock is a guess only where neither the paper nor the answer that the person said yes to has it.
     @Test func aStartNearNowThatThePaperOrTheAnswerNamesIsNoGuess() async throws {

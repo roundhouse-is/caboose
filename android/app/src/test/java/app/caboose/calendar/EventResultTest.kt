@@ -33,6 +33,13 @@ class EventResultTest {
         }
     }
 
+    /** A later answer made it the time that the source has: the card before it no longer says that the source has another one, and offers no tap for it. */
+    @Test fun anOlderCardKeepsNoNoteOfATimeThatALaterAnswerSet() {
+        val one = Written(1, "Cello lesson", ms("2027-01-07T16:15"), "call", seen = seen(null), says = "The mail says 16:15.", better = listOf("16:15"))
+        val e = KeptEvent(listOf(KeptEvent.Act(Message(id = 1, conversationId = "c", role = "system", content = "Added", createdAt = 1), one)))
+        assertEquals(one, e.says(one)); assertEquals(one, e.says(null)); assertNull(e.says(one.copy(says = "", better = emptyList(), call = "later")))
+    }
+
     @Test fun theWordsOfAChange() {
         for (c in all["changes"]!!.jsonArray.map { it.jsonObject }) { val a = seen(c["from"]!!.jsonObject); val b = seen(c["to"]!!.jsonObject)
             assertEquals(c.s("was"), EventResults.was(a, b, now, zone)); assertEquals(c.s("saved"), EventResults.saved(a, b, now, zone)); assertEquals(c.s("wanted"), EventResults.wanted(a, b, now, zone)) }

@@ -21,15 +21,26 @@ A model that has read the older events of a series takes their time for a new on
 | The two messages before, and what was read for them | Only when the message names no day and no time, such as "put it in" |
 | The person's own calendar, reminders and saved chats | Never. They are where a wrong time comes from |
 
-| Found | By |
-|---|---|
-| One thing several times on one day, at times that meet | Code |
-| A start or an end that is not in the words, when the words give the day one time | Code |
-| An event with no end, when the words have one for its start, such as "3 to 5 pm". It would get an hour | Code |
-| A day that is not in the words, when they name one | Code |
-| A day or a time in words that code cannot read for sure, such as "well before it" | The decision model, once, for at most 2 s |
+The check must never make a right event wrong: a fault that it misses costs one Undo, a correction of something right costs trust. So code says that something is wrong only where that is certain. Everything else that looks odd is a doubt.
 
-What code finds is certain enough to send the call back. In every other case it says nothing: two times for a day, a time zone, "an hour before", a day that moved. Without a decision model only the code looks.
+| Certain, found by code | When |
+|---|---|
+| One thing several times on one day | The same title at the same start, or the same title at times of which the words have only one |
+| Another start or end | The words give this very event one time, and the call has a time that they do not have at all |
+| Another day | The words name one single day, and it stands with this event |
+| An event with no end, when the words give a span for this very event, such as "the party is from 3 to 5 pm". It would get an hour | The start of the span stands with this event, as a time does |
+
+A day or a time belongs to an event only when nothing but small words stands between it and a word of the title: "the cello lesson is on Thursday 7 January, 16:15". In "Add gym tomorrow, school ends at 13:00" the time belongs to the school.
+
+A span that stands elsewhere gives this event no end: "pick up the parcel at 9, the shop is open 9 to 1" has none. Words that count from a time, such as "in two weeks", "20 minutes for the way" or "2 hours ahead", make no day and no time certain either: the person counts from the time that the words have. Both are doubts.
+
+A doubt goes to the decision model as one question, for at most 2 s: is there a clear mistake, none, or can it not be told. Only a clear mistake goes back. Without a decision model a doubt passes.
+
+These are never doubted:
+
+- A reminder. To pay, pack, learn or answer comes before the event, on a day of its own
+- An act whose title says that it is for, before or after something
+- Words with a time zone. No model that was tried works one out well
 
 ## What happens then
 
@@ -39,10 +50,11 @@ What code finds is certain enough to send the call back. In every other case it 
 | The model is asked | The steps say "Checking the day and the time" |
 | It does not fit | The call goes back with what is wrong. Nothing is written. The step says "corrected" with the reason |
 | The model makes the same call again | It is done. The check can be wrong, and the model has now been told |
-| It was a wrong start or end | The card of the event says what the source has, and **Make it 16:15** changes it with one tap |
-| It was a wrong day | The card asks first, also in auto mode, see [where auto mode asks](../adr/0003-approvals-are-the-users-to-set.md#where-auto-mode-asks) |
+| The model stays with a start or an end that is certainly wrong | It is written as called. The card says what the source has, and **Make it 16:15** changes it with one tap. The note goes when the person sets the time themselves |
+| The model stays with a day that is certainly wrong | The card asks first, also in auto mode, see [where auto mode asks](../adr/0003-approvals-are-the-users-to-set.md#where-auto-mode-asks) |
+| The model stays after a doubt only | It is written as called, and nothing is said or asked |
 
-A turn sends at most 3 calls back, and each only once. A call that went back counts as nothing done, so [an answer that claims it](realtime-voice.md#a-promise-without-a-call) is still found out.
+A turn sends at most 3 calls back, and each only once. An event that the model names a little otherwise, when one name has all the words of the other, such as "Extra cello lesson" after "Cello lesson", is the same one once a round has gone by. The calls of one round all go back together. A call that went back counts as nothing done, so [an answer that claims it](realtime-voice.md#a-promise-without-a-call) is still found out.
 
 These are never held up:
 
@@ -54,12 +66,14 @@ These are never held up:
 
 ## How good it is
 
-On 53 calls that were written after the code was done and that nobody had tried before, 28 of them wrong:
+`act-check.json` holds 188 invented calls that were made for this, in German and English, 124 of them right. One half was used to write the rules. The other half was written by somebody who had not seen the rules, and was tried only when they were done:
 
-| | Wrong ones found | Right ones sent back |
-|---|---|---|
-| Code alone | 16 of 28 | 0 of 25 |
-| With a small decision model, asked only where code cannot tell | 19 of 28 | 0 of 25 |
-| With a second one | 18 of 28 | 0 of 25 |
+| The half kept aside | Right ones sent back | Wrong ones found by code | Wrong ones found by the decision model |
+|---|---|---|---|
+| Without a decision model | 0 of 64 | 5 of 34 | |
+| With a small one, `clef-flash` | 0 of 64 | 5 of 34 | 9 of 34 |
+| With a second one, `d1-omni-2b` | 0 of 64 | 5 of 34 | 1 of 34 |
 
-A right call that goes back costs a round, so what is not certain passes. The decision model took 0.4 s in the middle and 1.9 s at most.
+In the half that the rules were written with, no right one of 60 went back, and code found 13 of 30 wrong ones. Rules that find more were taken out again, since they also stopped right calls: code alone stopped 34 of the 124 before.
+
+A right call that goes back costs a round, so what is not certain passes. The decision model took 0.7 s in the middle and under 1 s at most.

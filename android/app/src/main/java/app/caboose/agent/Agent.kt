@@ -310,7 +310,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var dayed = false
         private var timeless = false
         /** The acts that went back because a day or a time did not fit, each once, see [ActCheck]. */
-        private val sentBack = mutableSetOf<String>()
+        private val sentBack = mutableMapOf<String, Int>()
         /** Only the first look at the calendar is held to the day in the words: a later one may be for another day. */
         private var looked = false
         /** What the look at the calendar could not see, see [ToolEnv.unseen]. */
@@ -668,14 +668,14 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (!ActCheck.names(message) && ActCheck.agreed(acts, history.lastOrNull { it.role == "assistant" && it.kind == "text" }?.content.orEmpty())) return null
             // Nobody read the times of a picture but the model.
             if (history.lastOrNull { it.role == "user" }?.mediaPath != null && ActCheck.twice(acts).isEmpty()) return null
-            val from = sources(message); val key = ActCheck.key(acts); val again = key in sentBack || sentBack.size >= ActCheck.MOST
-            return when (val v = ActCheck.of(acts, message, from, today)) {
+            val from = sources(message); val key = ActCheck.key(acts); val again = sentBack.any { (k, r) -> r < round && ActCheck.same(k, key) } || sentBack.size >= ActCheck.MOST
+            return when (val v = ActCheck.of(acts, message, from, today, reminder)) {
                 ActCheck.Verdict.Fits -> null
-                is ActCheck.Verdict.Wrong -> { sentBack += key; Misfit(v, acts, if (again) null else ActCheck.told(v, acts, reminder)) }
+                is ActCheck.Verdict.Wrong -> { sentBack.putIfAbsent(key, round); Misfit(v, acts, if (again) null else ActCheck.told(v, acts, reminder)) }
                 ActCheck.Verdict.Unsure -> if (again) null else {
                     emit(AgentEvent.Steps(steps.dropLast(1) + steps.last().copy(result = ActCheck.CHECKING)))
                     if (!ActCheck.wrong(Decide.of(usual).scores(ActCheck.question(), ActCheck.state(acts, message, from, today, reminder), ActCheck.WAIT_MS, "interactive"))) null
-                    else { sentBack += key; Misfit(null, acts, ActCheck.told(reminder)) }
+                    else { sentBack.putIfAbsent(key, round); Misfit(null, acts, ActCheck.told(reminder)) }
                 }
             }
         }
@@ -831,7 +831,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
                         val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, noted = sensed.noted, userText = if (def.name == "memory_save") ownWords() else userTexts.lastOrNull().orEmpty(), outside = if (def.name == "memory_save" && decision != "once" && decision != "always") outside() else null, before = steps.dropLast(1), resumed = resumed, beforeCalls = log.now) { emit(it) }
-                        env.misfit = misfit?.wrong
+                        // Another day or time was the word of the person, so there is nothing left to say.
+                        env.misfit = misfit?.wrong?.takeIf { changed.isEmpty() || ActCheck.sameTimes(misfit.acts, ActCheck.acts(def.name, args)) }
                         val r = (Research.waits(steps, def.name) ?: def.run(args, env)).let { if (args0 === settled?.getOrNull() || it.startsWith("Error:")) it else it + LinkFields.NOTE }.let { if (changed.isEmpty() || it.startsWith("Error:")) it else "$it\n$changed" }
                         gotPictures = env.gotPictures.toList()
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo); answers = env.answer; if (env.unseen.isNotEmpty()) unseen = env.unseen

@@ -40,6 +40,16 @@ private final class EventResultBundle {}
         }
     }
 
+    /// A later answer made it the time that the source has: the card before it no longer says that the source has another one, and offers no tap for it.
+    @Test func anOlderCardKeepsNoNoteOfATimeThatALaterAnswerSet() {
+        var one = EventBack(how: .added, id: "1", title: "Cello lesson", begin: ms("2027-01-07T16:15"), seen: seen(nil))
+        one.says = "The mail says 16:15."; one.better = [975]
+        let e = EventGroup([EventRow(id: "older", made: [one], words: "Added", at: .now)], at: "a").events[0]
+        var later = one; later.says = nil; later.better = nil
+        #expect(e.says(later: one) == "The mail says 16:15." && e.says(later: nil) == "The mail says 16:15.")
+        #expect(e.says(later: later) == nil)
+    }
+
     @Test func theWordsOfAChange() throws {
         for c in try #require(all["changes"]?.items) {
             let a = seen(c["from"]), b = seen(c["to"])
