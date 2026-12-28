@@ -8,7 +8,9 @@ nonisolated enum ActCheck {
     /// Something that is to be set, its times in minutes of the day. `end` is nil when the call has none.
     struct Act: Equatable, Sendable {
         var title: String, day: Day, start: Int?, end: Int?, last: Day
-        init(_ title: String, _ day: Day, _ start: Int?, _ end: Int? = nil, last: Day? = nil) { self.title = title; self.day = day; self.start = start; self.end = end; self.last = last ?? day }
+        /// The call has no end and could have one: an event then gets an hour.
+        var open = false
+        init(_ title: String, _ day: Day, _ start: Int?, _ end: Int? = nil, last: Day? = nil, open: Bool = false) { self.title = title; self.day = day; self.start = start; self.end = end; self.last = last ?? day; self.open = open }
     }
     /// Words that the act can come from. `name`: what the person calls them, such as "The mail".
     struct Source: Equatable, Sendable { var name: String, text: String }
@@ -138,11 +140,16 @@ nonisolated enum ActCheck {
             clocks.append(Clock(min: (n % 24 * 60 + by + 1_440) % 1_440, half: n <= 12, sure: !how.isEmpty, at: NSRange(location: from, length: m.upperBound - from), said: true))
         }
         clocks.sort { $0.at.location < $1.at.location }
-        // "4 to 5 pm": what stands behind the second is for both.
-        let spans = zip(clocks, clocks.dropFirst()).filter { a, b in
+        func joined(_ a: Clock, _ b: Clock) -> Bool {
             let mid = cut(a.at.upperBound, b.at.location)
             return between.hit(mid) || pair.hit(mid) && pairs.hit(front(a.at.location))
         }
+        // "4 to 5 pm": what stands behind the second is for both, where the first is still before it then.
+        for k in clocks.indices.dropLast() {
+            let a = clocks[k], b = clocks[k + 1]
+            if a.half, !b.half, a.min + 720 < b.min, joined(a, b) { clocks[k] = Clock(min: a.min + 720, half: true, sure: a.sure, at: a.at, said: a.said) }
+        }
+        let spans = zip(clocks, clocks.dropFirst()).filter { joined($0, $1) }
         let rest = NSMutableString(string: t)
         for c in clocks { rest.replaceCharacters(in: c.at, with: blank(c.at.length)) }
         return Read(name: s.name, text: t, days: days, clocks: clocks, of: owners(t, days, clocks), spans: spans, rest: rest as String)
@@ -265,8 +272,14 @@ nonisolated enum ActCheck {
         // A text in which something was moved has the old time as well.
         if was, Set(all.indices.flatMap { r in all[r].clocks.filter { $0.sure && !ends(r, $0) }.map(\.min) }).count > Set(hit.map(\.c.min)).count { return .unsure }
 
-        guard let e = a.end else { return .fits }
         let sp = hit.flatMap { x in all[x.r].spans.filter { $0.0 == x.c }.map { (all[x.r].name, $0.1) } }
+        func late(_ c: Clock) -> Int { c.half && c.min < s ? c.min + 720 : c.min }
+        guard let e = a.end else {
+            // "3 to 5 pm" is no hour, so the end that the words have for this start is asked for. A word of a move or of "before" takes nothing from it.
+            let ends = Set(sp.map { late($0.1) })
+            guard a.open, ends.count == 1, let till = ends.first, till != s + 60, !words, !zone.hit(text) else { return .fits }
+            return .wrong(Wrong(at: i, kind: .end, who: sp[0].0, found: Self.words((s, till)), start: s, end: till))
+        }
         // "9 to 11 pm" and "4 to 5:30": the second says which half of the day.
         if sp.contains(where: { $0.1.fits(e) }) || long.contains(where: { (s + $0) % 1_440 == e }) { return .fits }
         let open = words || other || was || zone.hit(text)
@@ -275,8 +288,7 @@ nonisolated enum ActCheck {
             return words || lasts.hit(text) ? .unsure : .fits
         }
         if open || lasts.hit(text) { return .unsure }
-        let late = p.1.half && p.1.min < s ? p.1.min + 720 : p.1.min
-        return .wrong(Wrong(at: i, kind: .end, who: p.0, found: Self.words((s, late)), start: s, end: late))
+        return .wrong(Wrong(at: i, kind: .end, who: p.0, found: Self.words((s, late(p.1))), start: s, end: late(p.1)))
     }
 
     /// Nil when nothing speaks against the day, and then the time is looked at.
@@ -331,7 +343,7 @@ nonisolated enum ActCheck {
         guard tool == EventPlan.name, !offset.hit(a.json.encoded), let plan = try? EventPlan(a, calendar: calendar) else { return nil }
         return plan.events.map { e in
             let from = Moment(e.span.start, calendar.timeZone), to = Moment(e.span.end, calendar.timeZone)
-            return e.span.allDay ? Act(e.title, from.day, nil, last: to.day) : Act(e.title, from.day, from.minute, e.assumed ? nil : to.minute, last: to.day)
+            return e.span.allDay ? Act(e.title, from.day, nil, last: to.day) : Act(e.title, from.day, from.minute, e.assumed ? nil : to.minute, last: to.day, open: e.assumed)
         }
     }
     static let reminder = "reminder_add"
@@ -343,7 +355,7 @@ nonisolated enum ActCheck {
         let what = switch v.kind {
         case .twice: "\(name) is one event, and this call has it at \(twice(acts).count) times of \(day). Add it once" + (v.found.isEmpty ? ", with the time that the source has for that day." : ": \(has) \(v.found).")
         case .time: "For \(day) \(has) \(v.found), and this call has \(name) at \(shown(a.start ?? 0))."
-        case .end: "For \(day) \(has) \(v.found), and this call ends \(name) at \(shown(a.end ?? 0))."
+        case .end: "For \(day) \(has) \(v.found), and this call " + (a.end.map { "ends \(name) at \(shown($0))." } ?? "gives \(name) no end.")
         case .day: "\(name): \(has) \(v.found), and this call says \(day)."
         }
         return "\(notYet(tool)) \(what) The times of other events in the calendar are not for this one. Call the tool again now with what is right. Keep it as it is only when the user asked for exactly that."
@@ -361,7 +373,7 @@ nonisolated enum ActCheck {
         return switch v.kind {
         case .twice: "\(twice(acts).count) times for one event, \"\(a.title.prefix(80))\"." + (says.isEmpty ? "" : " \(says).")
         case .time: "\(says), not \(shown(a.start ?? 0))."
-        case .end: "\(says), not until \(shown(a.end ?? 0))."
+        case .end: a.end.map { "\(says), not until \(shown($0))." } ?? "\(says), and the end was missing."
         case .day: "\(says), not \(stamp(a.day))."
         }
     }

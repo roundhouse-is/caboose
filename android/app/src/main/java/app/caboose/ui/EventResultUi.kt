@@ -124,7 +124,7 @@ private class EventScope(val g: EventGroup, val n: EventCardNow, val does: Event
         if (alike != null) { Text(seen[0]!!.title, style = T.bold.copy(fontSize = 18.sp, lineHeight = 23.sp), color = C.text); Text(alike, style = T.small, color = C.text2) }
         val rows = if (all || g.events.size < 7 && alike == null) g.events else g.events.filterIndexed { i, e -> i < (if (alike != null) 2 else 4) || there(e)?.clash != null || n.fault?.key == e.key || n.held?.key == e.key || looked(e) == Looked.Gone || part.startsWith(e.key) }
         rows.forEach { e -> key(e.key) {
-            Rule()
+            if (alike != null || e !== rows.first()) Rule()
             val s = shown(e); val mine = part.startsWith(e.key); val gone = looked(e) == Looked.Gone; val first = s?.let { EventResults.first(it, here) }
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(PartShape).clickable(onClickLabel = if (mine) "Close" else "Open", role = Role.Button) { open(if (mine) part else e.key + "|") }.semantics { stateDescription = if (mine) "Open" else "Closed" }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 4.dp)) {

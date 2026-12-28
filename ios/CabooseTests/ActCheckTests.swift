@@ -15,7 +15,7 @@ private final class ActCheckBundle {}
 
     @Test func eachActIsHeldAgainstItsWords() throws {
         let cases = try #require(all["cases"]?.items)
-        #expect(cases.count == 152)
+        #expect(cases.count == 157)
         for c in cases {
             func s(_ k: String) -> String { c[k]?.text ?? "" }
             let tool = s("tool"), call = try #require(c["call"]), acts = ActCheck.acts(tool, try #require(Arguments(json: call))) ?? [], name = "\(s("message")) \(call.encoded)"
@@ -79,6 +79,7 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
     private var said: String { "\(day.day) \(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][day.month - 1]) \(day.year)" }
     private var lesson: String { "Hello, there is an extra cello lesson on \(said), 16:15 to 17:00, room 2.\nMs Adler" }
 
+    /// Each message has a number: without one, a start that is the minute of the clock counts as a guess, and the test would fail at that time of day.
     private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "") async throws -> Seen {
         let seen = Seen(), b = Calls(calls)
         // Stands in for the calendar: it keeps what would be written.
@@ -94,28 +95,28 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
     }
 
     @Test func threeTimesForOneLessonGoBackAndOneIsAdded() async throws {
-        let s = try await turn("Put the lesson in my calendar", lesson, [add("15:30-17:00", "15:30-16:15", "16:15-17:00"), add("16:15-17:00")])
+        let s = try await turn("Put lesson 2 in my calendar", lesson, [add("15:30-17:00", "15:30-16:15", "16:15-17:00"), add("16:15-17:00")])
         #expect(s.misfit == [nil] && s.asked.isEmpty && s.judged == 0 && s.told.contains("Add it once"), "\(s.told)")
         #expect(s.steps.map(\.corrected) == ["3 times for one event, \"Cello lesson\". The paper says 16:15 to 17:00.", nil])
         #expect(!DoneCheck.changed(Array(s.steps.prefix(1))) && DoneCheck.changed(s.steps), "a step that went back is no act")
     }
     @Test func aModelThatStaysWithItIsNotHeldUpAndTheCardSaysWhatTheSourceHas() async throws {
-        let s = try await turn("Put the lesson in my calendar", lesson, [add("15:30-16:15"), add("15:30-16:15")])
+        let s = try await turn("Put lesson 2 in my calendar", lesson, [add("15:30-16:15"), add("15:30-16:15")])
         #expect(s.rounds == 3 && s.misfit.count == 1 && s.asked.isEmpty)
         #expect(s.misfit.first??.start == 975 && s.misfit.first??.end == 1_020)
     }
     @Test func aDayThatStaysWrongIsAskedAlsoInAutoMode() async throws {
-        let s = try await turn("Put the lesson in my calendar", lesson, [add("16:15-17:00", on: day.plus(days: 1)), add("16:15-17:00", on: day.plus(days: 1))])
+        let s = try await turn("Put lesson 2 in my calendar", lesson, [add("16:15-17:00", on: day.plus(days: 1)), add("16:15-17:00", on: day.plus(days: 1))])
         #expect(s.asked.count == 1 && s.asked[0].contains("The paper says") && s.misfit.count == 1, "\(s.asked)")
     }
     @Test func onlyWhatCodeCannotReadIsAskedAndARightOneIsAddedAtOnce() async throws {
-        let one = try await turn("Put the lesson in my calendar", lesson, [add("16:15-17:00")])
+        let one = try await turn("Put lesson 2 in my calendar", lesson, [add("16:15-17:00")])
         #expect(one.judged == 0 && one.rounds == 2 && one.misfit == [nil])
         let other = "Hello, choir sings on \(said) at 19:30. Singers come well before it.\nMs Adler"
-        let two = try await turn("Add the choir evening for a singer", other, [add("18:40", title: "Choir evening")])
-        #expect(two.judged == 1 && two.rounds == 2 && two.misfit == [nil])
+        let two = try await turn("Add the choir evening for 1 singer", other, [add("18:40", title: "Choir evening")])
+        #expect(two.judged == 1 && two.rounds == 2 && two.misfit == [nil], "\(two.judged) \(two.rounds) \(two.misfit) \(two.told)")
         // It doubts: once more, and then the person has it.
-        let three = try await turn("Add the practice for a singer", other, Array(repeating: add("17:40", title: "Choir practice"), count: 2), right: 0.1)
+        let three = try await turn("Add the practice for 1 singer", other, Array(repeating: add("17:40", title: "Choir practice"), count: 2), right: 0.1)
         #expect(three.judged == 1 && three.misfit.count == 1 && three.steps.map { $0.corrected != nil } == [true, false])
     }
     /// Whoever says yes to a time in the answer before has settled it, whatever the paper says.

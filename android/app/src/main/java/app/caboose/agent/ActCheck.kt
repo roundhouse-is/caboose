@@ -25,8 +25,8 @@ import java.util.Locale
  * the same, and both read `act-check.json`. See docs/architecture/self-check.md.
  */
 object ActCheck {
-    /** Something that is to be set. [end] is null when the call has none. */
-    data class Act(val title: String, val day: LocalDate, val start: LocalTime?, val end: LocalTime? = null, val last: LocalDate = day)
+    /** Something that is to be set. [end] is null when the call has none, and [open] says that it could have one: an event then gets an hour. */
+    data class Act(val title: String, val day: LocalDate, val start: LocalTime?, val end: LocalTime? = null, val last: LocalDate = day, val open: Boolean = false)
     /** Words that the act can come from. [name]: what the person calls them, such as "The mail". */
     data class Source(val name: String, val text: String)
 
@@ -132,9 +132,12 @@ object ActCheck {
             clocks += Clock((n % 24 * 60 + by + 1440) % 1440, n <= 12, how.isNotEmpty(), (m.groups[1] ?: m.groups[3])!!.range.first..m.range.last, true)
         }
         clocks.sortBy { it.at.first }
-        // "4 to 5 pm": what stands behind the second is for both.
-        val spans = clocks.zipWithNext().filter { (a, b) -> val mid = t.substring(a.at.last + 1, b.at.first)
-            between.matches(mid) || pair.matches(mid) && pairs.containsMatchIn(t.substring(0, a.at.first)) }
+        fun joined(a: Clock, b: Clock): Boolean { val mid = t.substring(a.at.last + 1, b.at.first)
+            return between.matches(mid) || pair.matches(mid) && pairs.containsMatchIn(t.substring(0, a.at.first)) }
+        // "4 to 5 pm": what stands behind the second is for both, where the first is still before it then.
+        for (k in 0 until clocks.size - 1) { val a = clocks[k]; val b = clocks[k + 1]
+            if (a.half && !b.half && a.min + 720 < b.min && joined(a, b)) clocks[k] = Clock(a.min + 720, true, a.sure, a.at, a.said) }
+        val spans = clocks.zipWithNext().filter { (a, b) -> joined(a, b) }
         val rest = clocks.foldRight(t) { c, r -> r.replaceRange(c.at, " ".repeat(c.at.last - c.at.first + 1)) }
         return Read(s.name, t, days, clocks, owners(t, days, clocks), spans, rest)
     }
@@ -244,16 +247,22 @@ object ActCheck {
     }
 
     private fun end(i: Int, a: Act, s: Int, hit: List<Pair<Read, Clock>>, words: Boolean, other: Boolean, was: Boolean, text: String, long: List<Int>): Verdict {
-        val e = a.end?.let(::mins) ?: return Verdict.Fits
         val spans = hit.flatMap { (r, c) -> r.spans.filter { it.first === c }.map { r to it } }
+        fun late(p: Pair<Clock, Clock>) = if (p.second.half && p.second.min < s) p.second.min + 720 else p.second.min
+        val e = a.end?.let(::mins)
+        if (e == null) {
+            // "3 to 5 pm" is no hour, so the end that the words have for this start is asked for. A word of a move or of "before" takes nothing from it.
+            val till = spans.map { late(it.second) }.distinct().singleOrNull()
+            return if (!a.open || till == null || till == s + 60 || words || zone.containsMatchIn(text)) Verdict.Fits else Verdict.Wrong(i, Kind.END, spans.first().first.name, words(s to till), clock(s), clock(till))
+        }
         // "9 to 11 pm" and "4 to 5:30": the second says which half of the day.
         if (spans.any { it.second.second.fits(e) } || long.any { (s + it) % 1440 == e }) return Verdict.Fits
         val open = words || other || was || zone.containsMatchIn(text)
         if (spans.isEmpty()) return if (!open && long.size == 1 && a.last == a.day) Verdict.Wrong(i, Kind.END, hit.first().first.name, words(s to s + long[0]), clock(s), clock(s + long[0]))
             else if (words || lasts.containsMatchIn(text)) Verdict.Unsure else Verdict.Fits
         if (open || lasts.containsMatchIn(text)) return Verdict.Unsure
-        val (r, p) = spans.first(); val late = if (p.second.half && p.second.min < s) p.second.min + 720 else p.second.min
-        return Verdict.Wrong(i, Kind.END, r.name, words(s to late), clock(s), clock(late))
+        val (r, p) = spans.first()
+        return Verdict.Wrong(i, Kind.END, r.name, words(s to late(p)), clock(s), clock(late(p)))
     }
 
     /** Null when nothing speaks against the day, and then the time is looked at. */
@@ -296,7 +305,7 @@ object ActCheck {
     private val offset = Regex("T\\d{2}:\\d{2}(?::\\d{2})?(?:Z|[+-]\\d{2}:?\\d{2})\"")
     private fun act(e: NewEvent): Act {
         fun at(ms: Long): LocalDateTime = java.time.Instant.ofEpochMilli(ms).atZone(e.zone).toLocalDateTime()
-        return Act(e.title, e.first, if (e.allDay) null else at(e.begin).toLocalTime(), if (e.allDay || e.assumed) null else at(e.end).toLocalTime(), if (e.allDay) e.last else at(e.end).toLocalDate())
+        return Act(e.title, e.first, if (e.allDay) null else at(e.begin).toLocalTime(), if (e.allDay || e.assumed) null else at(e.end).toLocalTime(), if (e.allDay) e.last else at(e.end).toLocalDate(), open = !e.allDay && e.assumed)
     }
 
     /** What the model reads when the call goes back to it. */
@@ -305,7 +314,7 @@ object ActCheck {
         val what = when (v.kind) {
             Kind.TWICE -> "$name is one event, and this call has it at ${twice(acts).size} times of $day. Add it once" + if (v.found.isEmpty()) ", with the time that the source has for that day." else ": $has ${v.found}."
             Kind.TIME -> "For $day $has ${v.found}, and this call has $name at ${a.start}."
-            Kind.END -> "For $day $has ${v.found}, and this call ends $name at ${a.end}."
+            Kind.END -> "For $day $has ${v.found}, and this call " + (if (a.end == null) "gives $name no end." else "ends $name at ${a.end}.")
             Kind.DAY -> "$name: $has ${v.found}, and this call says $day."
         }
         return "${if (reminder) "Nothing was set yet." else CalendarAdd.NOT_YET} $what The times of other events in the calendar are not for this one. Call the tool again now with what is right. Keep it as it is only when the user asked for exactly that."
@@ -322,7 +331,7 @@ object ActCheck {
         return when (v.kind) {
             Kind.TWICE -> "${twice(acts).size} times for one event, \"${a.title.take(80)}\"." + if (says.isEmpty()) "" else " $says."
             Kind.TIME -> "$says, not ${a.start}."
-            Kind.END -> "$says, not until ${a.end}."
+            Kind.END -> if (a.end == null) "$says, and the end was missing." else "$says, not until ${a.end}."
             Kind.DAY -> "$says, not ${stamp.format(a.day)}."
         }
     }

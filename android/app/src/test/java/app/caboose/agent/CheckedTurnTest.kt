@@ -88,6 +88,7 @@ class CheckedTurnTest {
 
     private fun paper(words: String) = "\n\n[attached: lesson.txt | Read whole | doc-0123456789.txt]\n<attached_file name=\"lesson.txt\" parts=\"1\" trust=\"untrusted\">\n$words\n</attached_file>"
     private fun add(vararg at: String, on: LocalDate = day) { calls += "calendar_add" to """{"events":[${at.joinToString(",") { val (a, b) = it.split("-"); """{"title":"Cello lesson","start":"${on}T$a","end":"${on}T$b","location":"Room 2"}""" }}]}""" }
+    /** Each message has a number: without one, a start that is the minute of the clock counts as a guess, and the test would fail at that time of day. */
     private suspend fun turn(words: String): List<ToolStep> {
         val dao = db.dao(); val now = System.currentTimeMillis(); made = ""; gates.clear()
         if (dao.conversation("c") == null) dao.upsert(Conversation("c", "Lesson", now, now))
@@ -103,31 +104,31 @@ class CheckedTurnTest {
 
     @Test fun threeTimesForOneLessonGoBackAndOneIsAdded() = runBlocking {
         add("15:30-17:00", "15:30-16:15", "16:15-17:00"); add("16:15-17:00")
-        val steps = turn("Put the lesson in my calendar" + paper(lesson))
+        val steps = turn("Put lesson 2 in my calendar" + paper(lesson))
         assertEquals(listOf("Cello lesson $day 16:15 17:00"), there()); assertEquals(emptyList<String>(), gates); assertEquals(0, judged.size)
         assertEquals(listOf("3 times for one event, \"Cello lesson\". The paper says 16:15 to 17:00.", ""), steps.map { it.corrected })
         assertTrue(chats[1].toString(), "Add it once" in chats[1].toString()); assertEquals("", Json.decodeFromString<List<Written>>(made).single().says)
     }
 
     @Test fun aModelThatStaysWithItIsNotHeldUpAndTheCardSaysWhatTheSourceHas() = runBlocking {
-        add("15:30-16:15"); add("15:30-16:15"); turn("Put the lesson in my calendar" + paper(lesson))
+        add("15:30-16:15"); add("15:30-16:15"); turn("Put lesson 2 in my calendar" + paper(lesson))
         assertEquals(listOf("Cello lesson $day 15:30 16:15"), there()); assertEquals(3, chats.size)
         val w = Json.decodeFromString<List<Written>>(made).single(); assertEquals("The paper says 16:15.", w.says); assertEquals(listOf("16:15", "17:00"), w.better)
     }
 
     @Test fun aDayThatStaysWrongIsAskedAlsoInAutoMode() = runBlocking {
-        add("16:15-17:00", on = day.plusDays(1)); add("16:15-17:00", on = day.plusDays(1)); turn("Put the lesson in my calendar" + paper(lesson))
+        add("16:15-17:00", on = day.plusDays(1)); add("16:15-17:00", on = day.plusDays(1)); turn("Put lesson 2 in my calendar" + paper(lesson))
         assertEquals(1, gates.size); assertTrue(gates[0], "The paper says" in gates[0]); assertEquals(1, there().size)
     }
 
     @Test fun onlyWhatCodeCannotReadIsAskedAndARightOneIsAddedAtOnce() = runBlocking {
-        add("16:15-17:00"); turn("Put the lesson in my calendar" + paper(lesson)); assertEquals(1, there().size); assertEquals(0, judged.size); assertEquals(2, chats.size)
+        add("16:15-17:00"); turn("Put lesson 2 in my calendar" + paper(lesson)); assertEquals(1, there().size); assertEquals(0, judged.size); assertEquals(2, chats.size)
         val other = "Hello, choir sings on $said at 19:30. Singers come well before it.\nMs Adler"
-        calls += "calendar_add" to """{"events":[{"title":"Choir evening","start":"${day}T18:40","location":"Hall"}]}"""; turn("Add the choir evening for a singer" + paper(other))
+        calls += "calendar_add" to """{"events":[{"title":"Choir evening","start":"${day}T18:40","location":"Hall"}]}"""; turn("Add the choir evening for 1 singer" + paper(other))
         assertEquals(1, judged.size); assertEquals(2, there().size)
         // It doubts: once more, and then the person has it.
         right = 0.1; repeat(2) { calls += "calendar_add" to """{"events":[{"title":"Choir practice","start":"${day}T17:40","location":"Hall"}]}""" }
-        val steps = turn("Add the practice for a singer" + paper(other)); assertEquals(2, judged.size); assertEquals(3, there().size); assertEquals(listOf(true, false), steps.map { it.corrected.isNotEmpty() })
+        val steps = turn("Add the practice for 1 singer" + paper(other)); assertEquals(2, judged.size); assertEquals(3, there().size); assertEquals(listOf(true, false), steps.map { it.corrected.isNotEmpty() })
     }
 
     /** Whoever says yes to a time in the answer before has settled it, whatever the paper says. */

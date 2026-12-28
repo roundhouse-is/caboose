@@ -25,6 +25,7 @@ A model that has read the older events of a series takes their time for a new on
 |---|---|
 | One thing several times on one day, at times that meet | Code |
 | A start or an end that is not in the words, when the words give the day one time | Code |
+| An event with no end, when the words have one for its start, such as "3 to 5 pm". It would get an hour | Code |
 | A day that is not in the words, when they name one | Code |
 | A day or a time in words that code cannot read for sure, such as "well before it" | The decision model, once, for at most 2 s |
 

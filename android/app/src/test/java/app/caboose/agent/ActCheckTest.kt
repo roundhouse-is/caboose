@@ -20,7 +20,7 @@ class ActCheckTest {
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
 
     @Test fun eachActIsHeldAgainstItsWords() {
-        val wrong = ArrayList<String>(); val cases = all["cases"]!!.jsonArray.map { it.jsonObject }; assertEquals(152, cases.size)
+        val wrong = ArrayList<String>(); val cases = all["cases"]!!.jsonArray.map { it.jsonObject }; assertEquals(157, cases.size)
         for (c in cases) {
             val acts = ActCheck.acts(c.s("tool"), c["call"]!!.jsonObject).orEmpty(); val reminder = c.s("tool") == "reminder_add"
             val from = c["texts"]!!.jsonArray.map { ActCheck.Source("The mail", it.jsonPrimitive.content) }
