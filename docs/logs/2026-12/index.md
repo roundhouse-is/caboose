@@ -237,6 +237,7 @@ Entries from December 2026.
 - [The morning notice says what is due](28-the-morning-notice-says-what-is-due.md)
 - [Changes go to the model for changes](28-changes-go-to-the-model-for-changes.md)
 - [A picture is changed with a second one](28-a-picture-with-a-second-one.md)
+- [The event is the result](28-the-event-is-the-result.md)
 - [Undo in any order](28-undo-in-any-order.md)
 - [Live never ends without a word](28-live-never-ends-without-a-word.md)
 - [An event order gets its card at once](28-an-event-order-gets-its-card.md)

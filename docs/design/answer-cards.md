@@ -86,6 +86,8 @@ Many entries have no end: an appointment from a mail or a letter never has one, 
 
 | Case | Rule |
 |---|---|
+| A list of a day, mails or contacts, and the answer changed something | Not under the answer. It is in the steps, behind **Show them** |
+| The same kind of list was looked up twice | Only the last one is shown. The others are in the steps |
 | One kind of lookup in the answer | Its card is open |
 | Several kinds | Each is one line that opens. Weather and reminders stay open |
 | The answer names every row with its own time | Code compares the words and times and folds the card to one line. With a time that is missing, wrong or not understood it stays open, and so does a card of several days where a date is missing |

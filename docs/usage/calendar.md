@@ -71,7 +71,22 @@ You can also say it at once: "Dentist on Thursday at 3, remind me an hour before
 
 If the question comes as a notification, or anywhere else that cannot show the days, it only leads into the chat. A date that is in doubt is never written without a day picked there.
 
-**Undo** stands in the chat under what was added. It takes out those events, except for one that was changed since. An event that a version before 0.21.0 changed has no **Undo**: change it back in your calendar. A short note below the answer then says that they are out, and the next answer knows that they are not in the calendar, and which are, if some could not be taken out. Caboose does not invite guests or set repeats. Asking to add something to a folder or a trip puts it in the [folder](folders.md#ask-and-tell) instead, unless you also name the calendar; when an event is added to your calendar inside a folder chat, its receipt offers **Also add to ...**.
+### The event in the chat
+
+The answer shows the event as it stands in your calendar now. Tap a part of it to change it: the day, the time, the title, the place or the reminder. It is saved at once.
+
+| On the card | What it does |
+|---|---|
+| **Undo** | Takes back your last tap. When there is none left, it takes out what was added |
+| **Take it out** | Behind the line with the reminder, from the next day on |
+| **Directions** | Opens your maps |
+| **Add it again** | When you deleted the event in your calendar |
+| **Make it 16:15** | When the mail or your message has another time than Caboose took |
+| **Save and tell 2** | When other people are invited, since your calendar may write to them |
+
+Caboose looks at the day and the time before it writes them. When they do not fit your words or the mail, it corrects itself, and the steps above the answer say so. When it stays with another day than your source has, it asks you, also in auto mode.
+
+**Undo** leaves an event alone that was changed since. An event that a version before 0.21.0 changed has no **Undo**: change it back in your calendar. A short note below the answer then says that they are out, and the next answer knows that they are not in the calendar, and which are, if some could not be taken out. Caboose does not invite guests or set repeats. Asking to add something to a folder or a trip puts it in the [folder](folders.md#ask-and-tell) instead, unless you also name the calendar; when an event is added to your calendar inside a folder chat, its receipt offers **Also add to ...**.
 
 Say **Not now** to the question about adding, and it goes as before: your calendar app opens with each event filled in, one after the other, and you save it there. **Allow adding** on the Calendar row in Tools changes that later.
 

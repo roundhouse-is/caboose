@@ -19,7 +19,7 @@ Code: `calendar/CalendarAdd.kt` and `calendar/CalendarChange.kt`, with the rules
 | `pin`, before the card | Asks for `WRITE_CALENDAR` with its reason, when it is missing and somebody is there. Settles the calendar and puts it in the arguments, so the card and the write use the same one |
 | The card | Title, time, place, note, what is at the same time, what is doubtful, and the reminder. Each can be put right there, see [the card](#the-card) |
 | `run` | One batch: all events or none. An event that is there with the same name and start takes the new place, end or notes, see [change](#change-move-and-take-out). With nothing new it is left out. One event with the name and the day of one that Caboose made in this turn or the one before, which was for all day or at an overlapping time, becomes a change of that one, see `EventEdits.corrects` |
-| Row in the chat | A message of the kind `events` holds the ids. It carries **Undo**, **Also add to ...** when added inside a folder chat that it fits, and is not sent to the model |
+| The result | What was written is kept with the answer, and its [card](#the-result-is-the-event) reads the calendar again. It is not sent to the model |
 
 A "Not now" to the app's own question holds until the app starts again. Without the permission the calendar app opens for each event, one at a time, and the result says that nothing is saved yet.
 
@@ -194,6 +194,30 @@ A calendar that the person switched off for Caboose is their choice. It does not
 The source that finds something names itself, a folder match gives its result, and when all three are read and empty the result is one line that says so. A calendar that failed or timed out, or every calendar in use that was missed, is not read, mail that was not searched is not searched, and neither is called empty. When one of several mailboxes was searched and another failed, the result names which was searched. A past asked day says the 60 days before it rather than the last 60 days, and a switched-off calendar is named once. Words that matched nothing keep the hint to try other words or leave them out. The tool text and schema stay fixed, with nothing per turn in the system prompt or the tool block. On Android `calendar_read` stays in a chat that carried it and is not gained mid-chat when a folder gains a dated entry. A health folder is read as any folder, as the lock is for the eye. The card in the chat keeps to the lock: with it on, a row from a health folder is saved as `An appointment`. The rules and the words are the same on both phones, with the shared cases in `lookup.json`.
 
 The same day is also read through `Moments.between(from, to)`, a pure function over rows from folders, calendar, letters and orders on both phones, and the app's own reminders on Android, described in [One lookup for any day](../design/time.md). iPhone has no reminders source; the person's own reminders stay on Android while notices the app made for a letter stay out. The lookup keeps local dates, optional times and zones, merges the same train from the calendar and a ticket when the facts agree and the sources differ, marks doubtful entries not checked, keeps entries marked New and days that stand nowhere in their source in main's text as not confirmed yet but out of the new block, and names an unreadable source rather than calling it empty. A letter that is only in a chat on a locked health folder gives `An appointment` at its time, with no name, place or sender, and keeps its not checked mark. One that was kept in the folder is told as the folder is. In `calendar_read` the block is built first; when it has something, the text is built with that knowledge, not cut or searched afterwards. The block lists the moments that text does not already show, once by folder and entry id, up to 60, ending with the data line; it is headed `Also on these days, from folders, letters and orders:` on iPhone and `Also on these days, from folders, letters, orders and reminders:` on Android. Folders are built once per call and shared by folder, letter and order rows; on iPhone the stores are read and decoded off the main actor. Temporary chats give the old text and nothing more. Next stays on its own trip card until the Timetable part. The tool descriptions stay unchanged, and the shared cases of groups F and G are in `time.json`.
+
+## The result is the event
+
+The answer shows the event itself and no line that says "Added 1 event". `EventResult` holds the rules, with the cases of `event-result.json` for both phones. `EventDesk` on Android and `EventCardDesk` on iPhone read, save and take back.
+
+| Case | What stands in the chat |
+|---|---|
+| Several calls in one answer | One card. What was added and taken out again by the same answer is not on it |
+| The next answer changes the event that was just added | The same card, under the newer answer |
+| Several events | One card with a row for each. What is the same for all stands once on top |
+| A look in the calendar, the mails or the contacts for something that the answer then did | In the steps, behind **Show them**. The list stands under the answer only when it is the answer |
+
+The card reads the calendar each time it comes to the screen, so it says how the event stands and not how it was written:
+
+| The calendar says | The card |
+|---|---|
+| It is there | "In your calendar", and each part can be changed |
+| It is another one now | As it is now, with "Changed in your calendar since. It was 16:15." |
+| It is gone | "Not in your calendar any more", with **Add it again** |
+| It cannot be read, or not without permission | "This is how it was added. It may be different by now.", with **Allow calendar** where that helps |
+| Somebody else invites to it | Nothing can be changed, and it says who invited |
+| Other people are invited | A change waits for **Save and tell 2**, since the calendar may write to them |
+
+A tap saves at once. The last line then says what it was before, and **Undo** takes back the last tap, then the one before, and in the end all that the answer did. It stands there on the day of the change. Later **Take it out** is behind the line with the reminder. Before each save the event is read once more: when somebody changed it meanwhile, nothing is saved and the card shows it. What a tap changed goes to the model at the end of the next message, once, with the name that `calendar_change` takes.
 
 ## Undo
 

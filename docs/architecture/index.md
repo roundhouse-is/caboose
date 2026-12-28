@@ -9,6 +9,7 @@
 - [Programs on one's own computer](own-computer.md) - How Lemonade, Ollama and LM Studio are found and recognized, when a model is loaded, and where the size of its window comes from.
 - [Capability-aware model selection](model-routing.md) - How the app derives model capabilities from the gateway and picks a model per action.
 - [Tool calling for any model](tool-calling.md) - Strict schemas where the server states it holds to them, and a fixed text protocol for a model that takes no tools.
+- [Acts are checked before they are written](self-check.md) - How a wrong day, a wrong time or a thing that came twice is found before an event or reminder is set, what goes back to the model, and what the person sees.
 - [Queue, second answers and image takes](queue-and-ladder.md) - How messages wait for the gateway, how a second answer leaves the chat's prefix alone, and how several images are stored.
 - [Answers without a screen](background-answers.md) - How an answer goes on after the user left, which Android service keeps it alive, what is posted, and how Live joins an open chat.
 - [Generative UI wire format](generative-ui.md) - The ui.show tool, its component schemas, validation, fallback, return path and limits.
