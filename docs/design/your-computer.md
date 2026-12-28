@@ -221,13 +221,23 @@ A chat asks a connected computer for something with five tools. They stand in th
 
 | Tool | What it does | It asks |
 |---|---|---|
-| `computer_files` | The computers, the shared folders and the files in them, by name | No, looking is free |
+| `computer_files` | The computers, the shared folders, Caboose's folder with the names of its newest things, and the files and folders in all of them, by name | No, looking is free |
 | `computer_job` | Photos smaller, turned, as JPEG or PNG. PDFs joined or split. Zip and unzip. `put` moves what came out into a folder | Only `put`. The others make new files in Caboose's own folder |
-| `computer_sort` | The loose files of a folder into folders by day, month, year or kind | Yes, with the list |
+| `computer_sort` | The loose files of a folder into folders by day, month, year or kind. Of a folder inside another one, or in Caboose's folder, only where the computer says `sortInside` | Yes, with the list |
 | `computer_website` | Opens and reads a website, and follows its links. A bank, a payment service or a device at home only after somebody added it at the computer | No |
 | `computer_act` | Types, chooses, ticks or presses on that page, and asks the person for a password or a code | Before each press, and for each password |
 
 The tools name a file as `folder/path`, and the phone finds the folder. What comes from the computer reaches the model as text that is not from the person. With several computers the one that can do it is taken, then the only one that shares the folder, then the one that answers the chats, and else the assistant asks which. Two of the same name get a number, as on their page.
+
+The own folder is called "Caboose's folder" everywhere, in the answers of the tools as on the page. Its word in the contract, `own`, is understood from older chats and never shown. Nothing syncs, and the tools say so: a folder that is not in the list is not there. After a job, "that folder" is the one that the person spoke of, then the one with the new files. When both fit, the assistant asks.
+
+| What shall be sorted | A computer with `sortInside` | One without it |
+|---|---|---|
+| A whole shared folder | It sorts it | The same |
+| A folder inside a shared one | It sorts only that one, and the card names both: "in Best, inside Holiday" | Nothing goes out. The assistant says that this computer sorts only a whole folder that was added to it |
+| Caboose's folder, or one in it | It sorts it | Nothing goes out. The assistant offers to put the new files into a folder of the person |
+
+A folder inside is never replaced by the one around it. An older computer leaves out a word that it does not know and would sort the whole shared folder, so the phone sends `inside` only where the computer can do it. New files are never put into Caboose's folder, because they are there already.
 
 One card in the chat stands for each job, from its start to its end. It takes its state from the computer and its words from the phone. Both apps test them with `computer/jobs.json`.
 

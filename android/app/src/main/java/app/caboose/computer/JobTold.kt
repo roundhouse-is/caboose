@@ -27,6 +27,21 @@ object JobTold {
         both(JobFace.of(note, work, here = true, paired = true, now).lines.joinToString(" ") + files,
             "It is work ${note.work} at ${at(note)}.$put" + if (before) " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again." else "")
 
+    /** What a computer has for this phone. [own] is what lies in Caboose's own folder, null when that could not be read. */
+    fun look(name: String, here: Boolean, folders: List<SharedFolder>, own: ComputerOwnFolder?, inOwn: List<ComputerItem>?): String {
+        val shared = folders.map { "- ${it.name}, ${JobWords.files(it.files)}" + if (it.away != null) ", not there now" else "" }.ifEmpty { listOf("No folder is shared. The user adds one at the computer.") }
+        val named = inOwn.orEmpty().sortedByDescending { it.changed }.take(NAMED).map { it.name + (it.files?.let { n -> "/ (${JobWords.files(n)})" } ?: "") }
+        val ours = own?.let { o ->
+            "- ${JobArgs.OURS}, the new files that Caboose made: " + if (o.things == 0) "nothing yet" else if (named.isEmpty()) "${o.things} things" else named.joinToString(", ") + if (o.things > named.size) " and ${o.things - named.size} more" else ""
+        }
+        return ("$name: ${if (here) "can be reached" else "cannot be reached now"}.\n" + (shared + listOfNotNull(ours)).joinToString("\n"))
+    }
+    private const val NAMED = 10
+
+    /** After new files were made, for the model. [source] is the one folder that the old files are in. */
+    fun made(work: ComputerId, source: String?) = " computer_job with do=put and work=$work puts them into a folder, when the user wants that. " +
+        "By \"that folder\" the user means the one they spoke of${source?.let { ", $it" }.orEmpty()}, and only then ${JobArgs.OURS}. When both fit, ask in one short sentence which."
+
     /** For the end of the newest message: what the person took back by a tap after [since]. The start of the prompt stays as it is. */
     fun tail(notes: List<JobNote>, since: Long): String {
         val l = notes.filter { (it.undoneAt ?: 0) > since }

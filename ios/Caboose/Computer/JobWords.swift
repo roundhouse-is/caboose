@@ -62,9 +62,11 @@ nonisolated enum JobWords {
     }
 
     static func question(_ card: ComputerOkCard) -> Question {
-        var folder = "", site = "", page = ""
+        var folder = "", around = "", site = "", page = ""
         switch card.place {
-        case .folder(let p): folder = p.inside.flatMap { $0.isEmpty ? nil : $0 } ?? p.name
+        case .folder(let p):
+            let root = p.folder == JobArgs.own ? JobArgs.ours : p.name, inside = p.inside ?? ""
+            folder = inside.isEmpty ? root : inside; around = inside.isEmpty ? "" : ", inside \(root)"
         case .website(let p): site = p.website; page = website(p.address)
         }
         let rows = card.items.map(\.title).filter { !$0.isBlank }
@@ -78,7 +80,7 @@ nonisolated enum JobWords {
                 means.isBlank ? "Caboose does not know what it does." : "What it should do: \(means)",
                 sum.map { "This page shows \($0). \(noPaying)" } ?? "",
                 "A press cannot be taken back."].filter { !$0.isEmpty }, rows: [])
-        case .move: return Question(title: "Move \(files(card.count)) into \(count(card.folders ?? 1, "folder")) in \(folder)?", lines: ["Nothing is deleted. \(undo)"], rows: some(rows, card.count))
+        case .move: return Question(title: "Move \(files(card.count)) into \(count(card.folders ?? 1, "folder")) in \(folder)\(around)?", lines: ["Nothing is deleted. \(undo)"], rows: some(rows, card.count))
         case .put: return Question(title: "Put \(files(card.count)) into \(folder)?", lines: ["The files that are there stay as they are. \(undo)"], rows: some(rows, card.count))
         case .delete: return Question(title: "Delete \(files(card.count)) in \(folder)?", lines: [undo], rows: some(rows, card.count))
         case .copy, .undo: return Question(title: "Go on with \(files(card.count)) in \(folder)?", lines: [undo], rows: some(rows, card.count))

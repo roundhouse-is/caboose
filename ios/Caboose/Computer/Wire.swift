@@ -2309,10 +2309,14 @@ nonisolated public struct ComputerWhatPutInner: Codable, Sendable, Equatable, Ha
 /// Generated type representing the anonymous struct variant `Sort` of the `What` Rust enum
 nonisolated public struct ComputerWhatSortInner: Codable, Sendable, Equatable, Hashable {
 	public let folder: ComputerId
+	/// A folder inside it. Missing for the folder itself. Only for a computer that can `sortInside`: an
+	/// older one does not know it and would sort the whole folder.
+	public let inside: String?
 	public let by: ComputerSortBy
 
-	public init(folder: ComputerId, by: ComputerSortBy) {
+	public init(folder: ComputerId, inside: String? = nil, by: ComputerSortBy) {
 		self.folder = folder
+		self.inside = inside
 		self.by = by
 	}
 }

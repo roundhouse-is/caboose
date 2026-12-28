@@ -46,10 +46,10 @@ enum ComputerTools {
 
     static let all: [Tool] = [
         Tool(name: files, label: "Look at your computer", icon: "desktopcomputer",
-             description: "Look at the folders of the user's computer that this phone sees. Without folder: the computers, their folders and what each can do. A file is named as folder/path.", usual: .auto, parameters: [],
-             schema: schema(("folder", field("string", "A folder, or one inside it, such as Holiday/2024")), ("find", field("string", "Words in the name of a file")), ("after", field("string", "The mark of the next page")))) { a, c in try await look(a, c) },
+             description: "Look at the folders of the user's computer that this phone sees, as they are now: nothing syncs, and what is not listed is not there. \(JobArgs.ours) has the new files of jobs. Without folder: the computers, their folders and what each can do. A file is named as folder/path.", usual: .auto, parameters: [],
+             schema: schema(("folder", field("string", "A folder, or one inside it, such as Holiday/2024")), ("find", field("string", "Words in the name of a file or a folder. Without folder it looks in all of them")), ("after", field("string", "The mark of the next page")))) { a, c in try await look(a, c) },
         Tool(name: job, label: "Do a job on your computer", icon: "photo.on.rectangle.angled",
-             description: "A small job on the user's computer. smaller, turn, jpeg and png make new photos; join and split make new PDFs; zip and unzip. The old files are never changed, and the new ones are kept apart until put moves them into a folder. Look with computer_files first. A card shows the job, so do not repeat it.", usual: .ask, parameters: [],
+             description: "A small job on the user's computer. smaller, turn, jpeg and png make new photos; join and split make new PDFs; zip and unzip. The old files are never changed, and the new ones are kept apart in \(JobArgs.ours) until put moves them into a folder. Look with computer_files first. A card shows the job, so do not repeat it.", usual: .ask, parameters: [],
              schema: schema(("do", field("string", "What to do", ["smaller", "turn", "jpeg", "png", "join", "split", "zip", "unzip", "put"])),
                             ("files", field("array", "Files as folder/path, in their order. A folder stands for all files in it that fit")),
                             ("side", field("integer", "smaller: longest side in pixels, 1600 when left out")), ("degrees", field("integer", "turn: 90, 180 or 270 to the right")),
@@ -59,10 +59,10 @@ enum ComputerTools {
             return try await begin(await JobArgs.job(a, desk.view.folders ?? []) { await list(desk, $0) }, desk, c, job)
         },
         Tool(name: sort, label: "Sort a folder on your computer", icon: "folder.badge.gearshape",
-             description: "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. The user sees the list first and can undo it for 7 days.", usual: .ask, parameters: [],
-             schema: schema(("folder", field("string", "The folder")), ("by", field("string", "What decides the folder", ["day", "month", "year", "kind"])), required: ["folder", "by"])) { a, c in
+             description: "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. Name exactly the folder that is meant, also when it is inside another, and never the one around it. The user sees the list first and can undo it for 7 days.", usual: .ask, parameters: [],
+             schema: schema(("folder", field("string", "The folder, or one inside it, such as Holiday/2024")), ("by", field("string", "What decides the folder", ["day", "month", "year", "kind"])), required: ["folder", "by"])) { a, c in
             let desk = try await desk(a, c, .sort)
-            return try await begin(JobArgs.sort(a, desk.view.folders ?? []), desk, c, sort)
+            return try await begin(JobArgs.sort(a.with("folder", await known(desk, a.text("folder"))), desk.view.folders ?? [], inside: ComputerCan.read(desk.view.computer?.can ?? []).contains(.sortInside), at: name(desk)), desk, c, sort)
         },
         Tool(name: site, label: "Read a website on your computer", icon: "macwindow",
              description: "Read a website on the user's computer, for pages that need their sign-in there. open an address, look again, follow a link by its number, back, close. A bank, a payment service or a device at home opens only after they added it there. For a page that needs no sign-in use web_fetch.", usual: .auto, parameters: [],
@@ -127,24 +127,51 @@ enum ComputerTools {
     }
 
     private static func look(_ a: Arguments, _ c: ToolContext) async throws -> String {
-        if a.text("folder").isEmpty {
+        if a.text("folder").isEmpty, a.text("find").isEmpty {
             let all = desks()
             if all.isEmpty { throw ToolFault("No computer is connected.") }
             for d in all { await d.refresh() }
             let tools = all.map { d in "\(name(d)) can do \(d.view.computer.map { fit($0.can) }.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") } ?? "nothing of this")." }.joined(separator: " ")
-            return JobTold.both(outside(all.map { d in
-                let folders = (d.view.folders ?? []).map { "- \($0.name), \(JobWords.files($0.files))" + ($0.away != nil ? ", not there now" : "") }
-                return "\(name(d)): \(d.view.reach == .here ? "can be reached" : "cannot be reached now").\n"
-                    + (folders.isEmpty ? "No folder is shared. The user adds one at the computer." : folders.joined(separator: "\n"))
-            }.joined(separator: "\n")), tools)
+            var texts: [String] = []
+            for d in all {
+                let here = d.view.reach == .here, own = d.view.computer?.state?.ownFolder
+                var inOwn: [ComputerItem]?
+                if here, let own, own.things > 0, case .page(let items, _) = await d.list(JobArgs.own, "", after: nil) { inOwn = items }
+                texts.append(JobTold.look(name(d), here: here, d.view.folders ?? [], own, inOwn))
+            }
+            return JobTold.both(outside(texts.joined(separator: "\n")), tools)
         }
-        let desk = try await desk(a, c, .folders), folders = desk.view.folders ?? []
-        guard let pick = JobArgs.pick(a.text("folder"), folders) else { throw ToolFault("There is no folder \"\(a.text("folder"))\". The folders: \(folders.map(\.name).joined(separator: ", ")).") }
-        let shown = folders.first { $0.id == pick.folder }?.name ?? JobArgs.own, after = a.text("after")
-        let said = await desk.list(pick.folder, JobArgs.bare(pick.path), find: a.text("find"), after: after.isEmpty ? nil : after)
-        guard case .page(let items, let more) = said else { throw ToolFault(why(said, desk)) }
-        let lines = items.map { i in JobArgs.ref(shown, i.path) + (i.files.map { "/ (folder, \(JobWords.files(Int($0))))" } ?? " (\(ComputerPageWords.size(i.bytes)), \(Day(Date(timeIntervalSince1970: Double(i.changed)), .current).iso))") }
-        return outside((lines.isEmpty ? "There is nothing in it." : lines.joined(separator: "\n"))) + (more.map { StepText.forModel("There is more: the same again with after=\"\($0)\".") } ?? "")
+        let desk = try await desk(a, c, .folders), folders = desk.view.folders ?? [], find = a.text("find"), named = await known(desk, a.text("folder")), after = a.text("after")
+        // Words without a folder are looked for in all of them.
+        var at = places(desk), lines: [String] = [], more: String?
+        if !named.isEmpty {
+            guard let pick = JobArgs.pick(named, folders) else { throw ToolFault("There is no folder \"\(named)\". The folders: \((folders.map(\.name) + [JobArgs.ours]).joined(separator: ", ")).") }
+            at = [pick]
+        }
+        for pick in at {
+            let shown = shown(pick, folders), path = JobArgs.bare(pick.path), said = await desk.list(pick.folder, path, find: find, after: after.isEmpty ? nil : after)
+            guard case .page(let items, let next) = said else {
+                if at.count == 1 { throw ToolFault(why(said, desk)) }
+                lines.append("\(shown): \(why(said, desk))")
+                continue
+            }
+            if at.count == 1 { more = next }
+            // The computer looks at the names of files alone.
+            let inName = find.isEmpty ? [] : (await list(desk, ComputerPick(folder: pick.folder, path: path)) ?? []).filter { $0.files != nil && $0.name.range(of: find, options: .caseInsensitive) != nil }
+            lines += (inName + items).map { i in JobArgs.ref(shown, i.path) + (i.files.map { "/ (folder, \(JobWords.files(Int($0))))" } ?? " (\(ComputerPageWords.size(i.bytes)), \(Day(Date(timeIntervalSince1970: Double(i.changed)), .current).iso))") }
+        }
+        if lines.isEmpty, !find.isEmpty { return JobTold.both("Nothing there has \"\(find)\" in its name.", "Say so to the user. Take no other folder in its place.") }
+        return outside(lines.isEmpty ? "There is nothing in it." : lines.joined(separator: "\n")) + (more.map { StepText.forModel("There is more: the same again with after=\"\($0)\".") } ?? "")
+    }
+    private static func places(_ desk: ComputerDesk) -> [ComputerPick] { (desk.view.folders ?? []).filter { $0.away == nil }.map { ComputerPick(folder: $0.id, path: "") } + [ComputerPick(folder: JobArgs.own, path: "")] }
+    private static func shown(_ pick: ComputerPick, _ folders: [SharedFolder]) -> String { folders.first { $0.id == pick.folder }?.name ?? JobArgs.ours }
+    /// The folder with the one around it, when somebody gave only the name of one inside.
+    private static func known(_ desk: ComputerDesk, _ folder: String) async -> String {
+        let folders = desk.view.folders ?? []
+        if folder.isEmpty || JobArgs.pick(folder, folders) != nil { return folder }
+        var all: [(String, [ComputerItem])] = []
+        for place in places(desk) { all.append((shown(place, folders), await list(desk, place) ?? [])) }
+        return JobArgs.within(folder, all) ?? folder
     }
 
     private static func list(_ desk: ComputerDesk, _ at: ComputerPick) async -> [ComputerItem]? {
@@ -160,7 +187,7 @@ enum ComputerTools {
 
     private static func begin(_ read: JobArgs.Read, _ desk: ComputerDesk, _ c: ToolContext, _ tool: String) async throws -> String {
         switch read {
-        case .not(let why): throw not(unclear, why)
+        case .not(let why, let said): throw not(said.isEmpty ? unclear : said, why)
         case .step, .secret: throw not(unclear)
         case .what(let what, let folder):
             let run = run(desk, c, tool)
@@ -201,10 +228,10 @@ enum ComputerTools {
         case .over(_, let work):
             c.computer.change(note.work) { $0.told = c.call }
             var files = "", put = ""
-            if case .ended(let out) = work.state, case .job? = note.what, !out.files.isEmpty {
+            if case .ended(let out) = work.state, case .job(let job)? = note.what, !out.files.isEmpty {
                 let more = Int(out.count) - out.files.count
-                files = "\nThe new files, kept apart from the old ones:\n" + outside(out.files.map { JobArgs.ref(JobArgs.own, $0.path) }.joined(separator: "\n") + (more > 0 ? "\nand \(more) more" : ""))
-                put = " computer_job with do=put and work=\(note.work) puts them into a folder, when the user wants that."
+                files = "\nThe new files, kept apart from the old ones:\n" + outside(out.files.map { JobArgs.ref(JobArgs.ours, $0.path) }.joined(separator: "\n") + (more > 0 ? "\nand \(more) more" : ""))
+                put = JobTold.made(note.work, JobArgs.source(job.from, desk.view.folders ?? []))
             }
             let not = JobWords.notDone(work.tried)
             if !not.isEmpty { files += "\n" + outside(not.joined(separator: "\n")) }
@@ -245,7 +272,7 @@ enum ComputerTools {
         let desk = try await desk(a, c, .actOnWebsites)
         guard let here = pages[at(c, desk)] else { throw not("No page is open.", "Open it with computer_website first.") }
         let number: Int, step: ComputerStep
-        switch JobArgs.step(a) { case .step(let n, let s): number = n; step = s; case .secret(let n): return try await secret(n, here, desk, c); case .not(let why): throw not(unclear, why); case .what: throw not(unclear) }
+        switch JobArgs.step(a) { case .step(let n, let s): number = n; step = s; case .secret(let n): return try await secret(n, here, desk, c); case .not(let why, _): throw not(unclear, why); case .what: throw not(unclear) }
         let heard = await desk.hear(.actOnPage(.init(stamp: here.stamp, number: number, step: step)), within: wait)
         if case .type = step, case .fault(let f)? = heard.result, f.why == .secret {
             throw not("Caboose types nothing into this field by itself.", "For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at \(name(desk)).")

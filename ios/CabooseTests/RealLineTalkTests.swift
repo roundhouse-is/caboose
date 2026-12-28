@@ -149,6 +149,56 @@ import Testing
         #expect(Set(line.asked).count == line.asked.count, "each question went out once"); says("\(line.asked.count) questions, each with an id of its own that went out once")
     }
 
+    /// New files of a job: seen, put back, and never sorted in the place of another folder. The tools of a chat do it, as a model would ask for it. The
+    /// app itself has to look for real computers, so the simulator gets `CABOOSE_COMPUTER_DOOR=line` before.
+    @Test(.enabled(if: PretendTalk.at("line") != nil && ComputerBuild.door == "line", "No pretend computer for line, or no CABOOSE_COMPUTER_DOOR=line")) func theNewFilesOfAJob() async throws {
+        let one = Window(at: try #require(PretendTalk.at("line")).window), shelf = ComputerShelf.shared, real = try #require(ComputerBuild.real)
+        real.front()
+        for c in try shelf.store.book.computers { try shelf.store.disconnect(c.id) }
+        // Its clock stands on a day of its own, and a card of that day would be over here.
+        try await one.happens("timePasses", #","seconds":\#(now() - 1_798_047_720)"#)
+        let p = ComputerPairing(shelf.store, real, line: { real.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) })
+        guard case .connected(let met) = try await ends(p, one.square(), { _ = try await one.words(); try await one.intends("yes") }) else { Issue.record("not connected"); return }
+        let id = met.0
+        defer { try? shelf.store.disconnect(id) }
+        let phone = try await one.phone()
+        try await one.files("folderIsAdded", #","phone":\#(phone),"name":"Holiday","photos":3"#)
+        try await one.files("fileIsAdded", #","phone":\#(phone),"folder":"f-1","path":"Best/Lake.jpg""#)
+        var env = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        env.computer.ask = { self.says("asks: \($0.summary.split(separator: "\n").first ?? "")"); return true }
+        func tool(_ name: String, _ args: String) async throws -> String {
+            let said: String
+            do { said = try await #require(ComputerTools.named(name)).run(#require(JSON.parse(args).flatMap { Arguments(json: $0) }), env) } catch let f as ToolFault { said = "Error: \(f.errorDescription ?? "")" }
+            says("\(name) \(args): \(said.replacing("\n", with: " "))"); #expect(!said.contains("own/") && !said.contains("\"own\""))
+            return said
+        }
+        func has(_ said: String, _ words: String...) { for w in words { #expect(said.contains(w), "\(w) is not in: \(said)") } }
+
+        _ = try await Self.soon { try await tool(ComputerTools.files, "{}").contains("Holiday, 4 files") ? true : nil }
+        has(try await tool(ComputerTools.files, "{}"), "Caboose's folder, the new files that Caboose made: nothing yet")
+        let made = try await tool(ComputerTools.job, #"{"do":"smaller","files":["Holiday"]}"#); has(made, "3 new files", "Caboose's folder/", "the one they spoke of, Holiday")
+        let work = try String(#require(made.firstMatch(of: /work=([a-z0-9-]+)/)).1), new = try String(#require(made.firstMatch(of: /Caboose's folder\/([^\/\n]+)\//)).1)
+        has(try await tool(ComputerTools.files, "{}"), "that Caboose made: \(new)/ (3 files)")
+        has(try await tool(ComputerTools.files, #"{"folder":"Caboose's folder/\#(new)"}"#), "Caboose's folder/\(new)/")
+
+        // A folder is found by its name wherever it is, and nothing else is taken for one that is not there.
+        has(try await tool(ComputerTools.files, #"{"find":"best"}"#), "Holiday/Best/ (folder, 1 file)")
+        has(try await tool(ComputerTools.files, #"{"find":"Summer house"}"#), "Nothing there has \"Summer house\" in its name.")
+
+        // This computer sorts only whole folders that were added, and says no by itself as well.
+        if shelf.desk(id).view.computer?.state?.can.contains("sortInside") != true {
+            let before = try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#)
+            has(try await tool(ComputerTools.sort, #"{"folder":"Caboose's folder/\#(new)","by":"month"}"#), "can't be sorted here. I can put them into one of your folders.")
+            has(try await tool(ComputerTools.sort, #"{"folder":"Holiday/Best","by":"month"}"#), "sorts only a whole folder that was added to it. Best is inside Holiday, so nothing was sorted.")
+            has(try await tool(ComputerTools.sort, #"{"folder":"Best","by":"month"}"#), "Best is inside Holiday, so nothing was sorted.")
+            #expect(try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#) == before)
+            let said = await shelf.desk(id).hear(.start(.init(work: RequestId.new(), what: .sort(.init(folder: "own", by: .month)))))
+            if case .fault(let f)? = said.result { #expect(f.why == .notFound) } else { Issue.record("the computer sorts its own folder: \(String(describing: said.result))") }
+        }
+        has(try await tool(ComputerTools.job, #"{"do":"put","work":"\#(work)","folder":"Holiday"}"#), "3 files")
+        has(try await tool(ComputerTools.sort, #"{"folder":"Holiday","by":"month"}"#), "went into")
+    }
+
     @Test(.enabled(if: PretendTalk.at("line2") != nil, "No pretend computers for line and line2 in .scratch/pretend-computer.json")) func aPhoneAndTwoComputers() async throws {
         let one = Window(at: try #require(PretendTalk.at("line")).window), two = Window(at: try #require(PretendTalk.at("line2")).window)
         lines.front()

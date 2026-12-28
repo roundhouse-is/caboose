@@ -134,6 +134,8 @@ nonisolated extension ComputerItem { var shown: String { ComputerText.clean(path
 /// What a phone may ask this computer for. A word that this app does not know is left out.
 nonisolated enum ComputerCan: String, CaseIterable, Sendable {
     case chat, services, folders, fetch, jobs, sort, lookInto
+    /// Sorting a folder inside a shared one, or in Caboose's own.
+    case sortInside
     /// Reading the websites that somebody added there.
     case websites
     /// Typing and pressing on them.

@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.computer.JobArgs
 import app.caboose.shop.ShopTool
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -135,6 +136,7 @@ object StepWords {
         if (!known(tool)) return verb(if ('/' in tool || "__" in tool) SERVER else OTHER, done) + "."
         if (name in silent) return ""
         val a = runCatching { Json.parseToJsonElement(args).jsonObject }.getOrDefault(JsonObject(emptyMap()))
+            .let { a -> (a["folder"] as? JsonPrimitive)?.takeIf { name.startsWith("computer_") && it.isString }?.let { JsonObject(a + ("folder" to JsonPrimitive(JobArgs.shown(it.content)))) } ?: a }
         val key = "$name:${kind(name, a)}".takeIf { it in table } ?: name
         if (done && acted == null && key in changes) return IdWords.plain(ToolNames.args(args), names, values = true)
         val line = table[key].orEmpty().firstNotNullOfOrNull { fill(it, name, a, names) } ?: return ""

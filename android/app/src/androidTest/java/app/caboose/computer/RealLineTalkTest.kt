@@ -128,6 +128,47 @@ class RealLineTalkTest {
         } finally { page.cancel(); ComputerServer.desk = { null } }
     }
 
+    /** New files of a job: seen, put back, and never sorted in the place of another folder. The tools of a chat do it, as a model would ask for it. */
+    @Test fun theNewFilesOfAJob() = runBlocking {
+        ComputerBuild.given(ctx, "line"); val shelf = ComputerStore.get(ctx); val real = ComputerBuild.real!!; real.front()
+        // Its clock stands on a day of its own, and a card of that day would be over here.
+        one.happens("timePasses", ""","seconds":${now() - 1_798_047_720}""")
+        try {
+            val p = ComputerPairing(shelf, real, real::line, ::now) { Thread { runBlocking { it() } }.start() }
+            assertTrue(ends(p, one.square()) { one.words(); one.intends("yes") } is ComputerPairing.Step.Connected)
+            val phone = one.phones.first()
+            one.files("folderIsAdded", ""","phone":$phone,"name":"Holiday","photos":3""")
+            one.files("fileIsAdded", ""","phone":$phone,"folder":"f-1","path":"Best/Lake.jpg"""")
+            val env = app.caboose.agent.ToolEnv(ctx, app.caboose.data.AppDb.get(ctx), app.caboose.data.Prefs.get(ctx), { if (it is app.caboose.agent.AgentEvent.Gate) { says("asks: ${it.summary.lines().first()}"); it.decide.complete(true) } }, chat = "line-new-files", call = "call-1")
+            suspend fun tool(name: String, args: String) = ComputerTools.all.first { it.name == name }.run(Json.parseToJsonElement(args).jsonObject, env).also { says("$name $args: ${it.replace('\n', ' ')}"); assertTrue(it, "own/" !in it && "\"own\"" !in it) }
+            fun has(said: String, vararg words: String) = words.forEach { assertTrue("$it is not in: $said", it in said) }
+
+            withTimeout(60_000) { while ("Holiday, 4 files" !in tool(ComputerTools.FILES, "{}")) delay(200) }
+            has(tool(ComputerTools.FILES, "{}"), "Caboose's folder, the new files that Caboose made: nothing yet")
+            val made = tool(ComputerTools.JOB, """{"do":"smaller","files":["Holiday"]}"""); has(made, "3 new files", "Caboose's folder/", "the one they spoke of, Holiday")
+            val work = Regex("work=([a-z0-9-]+)").find(made)!!.groupValues[1]; val new = Regex("Caboose's folder/([^/\n]+)/").find(made)!!.groupValues[1]
+            has(tool(ComputerTools.FILES, "{}"), "that Caboose made: $new/ (3 files)")
+            has(tool(ComputerTools.FILES, """{"folder":"Caboose's folder/$new"}"""), "Caboose's folder/$new/")
+
+            // A folder is found by its name wherever it is, and nothing else is taken for one that is not there.
+            has(tool(ComputerTools.FILES, """{"find":"best"}"""), "Holiday/Best/ (folder, 1 file)")
+            has(tool(ComputerTools.FILES, """{"find":"Summer house"}"""), "Nothing there has \"Summer house\" in its name.")
+
+            // This computer sorts only whole folders that were added, and says no by itself as well.
+            if ("sortInside" !in ComputerDesk.of(ctx, shelf.book.computers.single().id).view.value.computer!!.state!!.can) {
+                val before = tool(ComputerTools.FILES, """{"folder":"Holiday"}""")
+                has(tool(ComputerTools.SORT, """{"folder":"Caboose's folder/$new","by":"month"}"""), "can't be sorted here. I can put them into one of your folders.")
+                has(tool(ComputerTools.SORT, """{"folder":"Holiday/Best","by":"month"}"""), "sorts only a whole folder that was added to it. Best is inside Holiday, so nothing was sorted.")
+                has(tool(ComputerTools.SORT, """{"folder":"Best","by":"month"}"""), "Best is inside Holiday, so nothing was sorted.")
+                assertEquals(before, tool(ComputerTools.FILES, """{"folder":"Holiday"}"""))
+                val said = ComputerDesk.of(ctx, shelf.book.computers.single().id).hear(ComputerCall.Start(ComputerStart(RequestId.new(), ComputerWhat.Sort(ComputerWhatSortInner("own", by = ComputerSortBy.Month)))))
+                says("the computer itself, asked to sort the own folder: ${said.result}"); assertEquals(ComputerWhy.NotFound, (said.result as ComputerCallResult.Fault).content.why)
+            }
+            has(tool(ComputerTools.JOB, """{"do":"put","work":"$work","folder":"Holiday"}"""), "3 files")
+            has(tool(ComputerTools.SORT, """{"folder":"Holiday","by":"month"}"""), "went into")
+        } finally { shelf.book.computers.forEach { shelf.disconnect(it.id) }; ComputerBuild.given(ctx, ""); real.away() }
+    }
+
     @Test fun aPhoneAndTwoComputers() = runBlocking {
         // No. The line says that the key is over, mostly before the answer of the computer arrives. The words are true for both.
         not(one.square()) { one.words(); one.intends("no") }.let { says("a no: $it"); assertTrue("$it", it == NotConnected.SaidNo || it == NotConnected.NotLetIn) }

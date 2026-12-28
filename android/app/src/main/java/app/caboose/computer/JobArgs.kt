@@ -11,6 +11,8 @@ import kotlinx.serialization.json.doubleOrNull
 object JobArgs {
     /** The new files of this phone, as the contract calls their folder. */
     const val OWN = "own"
+    /** The same folder for the person and the model, as the page of the computer calls it. */
+    const val OURS = ComputerPageWords.OWN
     const val MOST = 500
     private const val SIDE = 1600
 
@@ -20,8 +22,8 @@ object JobArgs {
         data class Step(val number: Int, val step: ComputerStep) : Read
         /** The person types it on the phone. What the model gives as text is not even looked at. */
         data class Secret(val number: Int) : Read
-        /** For the model, which can ask again. */
-        data class Not(val why: String) : Read
+        /** [why] is for the model, which can ask again. [said] is for the person too, blank when only the call was unclear. */
+        data class Not(val why: String, val said: String = "") : Read
     }
 
     private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
@@ -33,14 +35,28 @@ object JobArgs {
 
     /** "Holiday/2024/a.jpg" as the folder and the path in it. A name may have a slash, so the longest one that fits counts. */
     fun pick(ref: String, folders: List<SharedFolder>): ComputerPick? {
-        val r = ref.trim().trimStart('/')
-        val all = folders.map { it.name to it.id } + (OWN to OWN)
+        val r = ref.trim().trimStart('/').let { if (it.startsWith("Caboose’s")) it.replaceFirst('’', '\'') else it }
+        // An older chat still has the word of the contract.
+        val all = folders.map { it.name to it.id } + (OURS to OWN) + (OWN to OWN)
         val (name, id) = all.filter { (n, _) -> r.equals(n, ignoreCase = true) || r.startsWith("$n/", ignoreCase = true) }.maxByOrNull { it.first.length } ?: return null
         return ComputerPick(id, r.drop(name.length).removePrefix("/"))
     }
 
+    /** "Best" as "Holiday/Best", for a name alone, which is what people say. Null when no folder in [places] has it, or more than one. */
+    fun within(ref: String, places: List<Pair<String, List<ComputerItem>>>): String? =
+        places.flatMap { (at, items) -> items.filter { it.files != null && it.name.equals(ref.trim().trim('/'), ignoreCase = true) }.map { ref(at, it.path) } }.singleOrNull()
+
     /** The other way round, so that the model can send back what it read. */
     fun ref(folder: String, path: String) = if (path.isEmpty()) folder else "$folder/$path"
+
+    /** A name that a model gave, with the word of the contract put into that of the person. */
+    fun shown(ref: String) = if (ref == OWN || ref.startsWith("$OWN/")) OURS + ref.removePrefix(OWN) else ref
+
+    private fun name(id: ComputerId, folders: List<SharedFolder>) = if (id == OWN) OURS else folders.firstOrNull { it.id == id }?.name.orEmpty()
+    private fun names(folders: List<SharedFolder>) = (folders.map { it.name } + OURS).joinToString(", ")
+
+    /** The one folder that the files of a job came from, null when there are several. */
+    fun source(from: List<ComputerPick>, folders: List<SharedFolder>): String? = from.map { it.folder to it.path.substringBeforeLast('/', "") }.distinct().singleOrNull()?.let { (id, path) -> name(id, folders).ifEmpty { null }?.let { ref(it, path) } }
 
     private val photos = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "tif", "tiff", "bmp", "gif", "avif")
     private fun fits(job: ComputerJob, name: String): Boolean = name.substringAfterLast('.', "").lowercase().let { when (job) {
@@ -62,14 +78,15 @@ object JobArgs {
         else -> null
     }
 
-    private fun noFolder(ref: String, folders: List<SharedFolder>) = Read.Not("\"$ref\" is in no folder that this phone sees. The folders: ${folders.joinToString(", ") { it.name }}. The user adds a folder at the computer.")
+    private fun noFolder(ref: String, folders: List<SharedFolder>) = Read.Not("\"$ref\" is in no folder that this phone sees. The folders: ${names(folders)}. Look with computer_files where it is, and take no other folder in its place. The user adds a folder at the computer.")
 
     /** [list] gives the files right in a folder, null when it cannot be read. */
     suspend fun job(a: JsonObject, folders: List<SharedFolder>, list: suspend (ComputerPick) -> List<ComputerItem>?): Read {
         if (a.text("do") == "put") {
-            val to = pick(a.text("folder"), folders)?.takeIf { it.folder != OWN } ?: return noFolder(a.text("folder"), folders)
+            val to = pick(a.text("folder"), folders) ?: return noFolder(a.text("folder"), folders)
+            if (to.folder == OWN) return Read.Not("The folders of the user: ${folders.joinToString(", ") { it.name }}. Ask which one, when it is not clear.", "New files are in $OURS already. I can put them into one of your folders.")
             if (a.text("work").isEmpty()) return Read.Not("To put files into a folder, name the \"work\" that made them.")
-            return Read.What(ComputerWhat.Put(ComputerWhatPutInner(a.text("work"), to.folder, to.path.trimEnd('/'))), to.path.trimEnd('/').ifEmpty { folders.first { it.id == to.folder }.name })
+            return Read.What(ComputerWhat.Put(ComputerWhatPutInner(a.text("work"), to.folder, to.path.trimEnd('/'))), to.path.trimEnd('/').ifEmpty { name(to.folder, folders) })
         }
         val job = job(a) ?: return Read.Not(when (a.text("do")) { "turn" -> "\"turn\" needs \"degrees\": 90, 180 or 270 to the right."; "split" -> "\"split\" needs \"pages\", such as [\"1-3\", \"7\"]."; else -> "\"do\" is one of smaller, turn, jpeg, png, join, split, zip, unzip, put." })
         val from = mutableListOf<ComputerPick>()
@@ -87,11 +104,16 @@ object JobArgs {
         }
     }
 
-    fun sort(a: JsonObject, folders: List<SharedFolder>): Read {
-        val to = pick(a.text("folder"), folders)?.takeIf { it.folder != OWN } ?: return noFolder(a.text("folder"), folders)
-        if (to.path.isNotEmpty()) return Read.Not("Only a whole folder can be sorted, and not one inside it.")
+    /** [inside]: this computer, called [at], sorts more than whole folders that were added. An older one leaves out what it does not know, and would sort all of the folder. */
+    fun sort(a: JsonObject, folders: List<SharedFolder>, inside: Boolean, at: String): Read {
+        val to = pick(a.text("folder"), folders) ?: return noFolder(a.text("folder"), folders)
+        val path = to.path.trimEnd('/'); val root = name(to.folder, folders)
+        if (!inside && to.folder == OWN) return Read.Not("Sort no other folder in its place. computer_job with do=put and the work that made the files puts them into a folder, when the user wants that.",
+            "These are new files from a job, in $OURS. $at sorts only a whole folder that was added to it, so they can't be sorted here. I can put them into one of your folders.")
+        if (!inside && path.isNotEmpty()) return Read.Not("Do not sort $root in its place, that would move other files. The user can add $path as a folder of its own at the computer.",
+            "$at sorts only a whole folder that was added to it. $path is inside $root, so nothing was sorted.")
         val by = ComputerSortBy.entries.firstOrNull { it.string == a.text("by") } ?: return Read.Not("\"by\" is day, month, year or kind.")
-        return Read.What(ComputerWhat.Sort(ComputerWhatSortInner(to.folder, by)), folders.first { it.id == to.folder }.name)
+        return Read.What(ComputerWhat.Sort(ComputerWhatSortInner(to.folder, path.ifEmpty { null }, by)), if (path.isEmpty()) root else "$path in $root")
     }
 
     fun step(a: JsonObject): Read {

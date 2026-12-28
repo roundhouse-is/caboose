@@ -53,10 +53,10 @@ class ComputerJobsTest {
     @Test fun theWordsOfAModelBecomeAJobOrSayWhatIsMissing() = runBlocking {
         val folders = doc["folders"]!!.jsonObject.map { (id, f) -> SharedFolder(id, f.jsonObject.text("name")!!, 1) }
         fun list(at: ComputerPick) = doc["folders"]!!.jsonObject[at.folder]!!.jsonObject["files"]!!.jsonArray.map { it.jsonArray }.map { ComputerItem(it[0].jsonPrimitive.content, it[0].jsonPrimitive.content, it[1].jsonPrimitive.intOrNull, 1, 1) }
-        for (c in cases("args", 18).map { it.jsonObject }) {
+        for (c in cases("args", 28).map { it.jsonObject }) {
             val a = c["args"]!!.jsonObject
-            val read = when (c.text("tool")) { "job" -> JobArgs.job(a, folders) { list(it) }; "sort" -> JobArgs.sort(a, folders); else -> JobArgs.step(a) }
-            val want = c.text("not")?.let { JobArgs.Read.Not(it) }
+            val read = when (c.text("tool")) { "job" -> JobArgs.job(a, folders) { list(it) }; "sort" -> JobArgs.sort(a, folders, c["inside"]?.jsonPrimitive?.boolean ?: false, "Work PC"); else -> JobArgs.step(a) }
+            val want = c.text("not")?.let { JobArgs.Read.Not(it, c.text("said").orEmpty()) }
                 ?: c["secret"]?.jsonPrimitive?.int?.let { JobArgs.Read.Secret(it) }
                 ?: c["step"]?.jsonObject?.let { JobArgs.Read.Step(it["number"]!!.jsonPrimitive.int, Json.decodeFromJsonElement(it["step"]!!)) }
                 ?: JobArgs.Read.What(Json.decodeFromJsonElement(c["what"]!!), c.text("folder")!!)
@@ -64,6 +64,35 @@ class ComputerJobsTest {
         }
         for (w in cases("websites", 4).map { it.jsonArray }) assertEquals(w[1].jsonPrimitive.content to w[2].jsonPrimitive.contentOrNull, JobArgs.website(w[0].jsonPrimitive.content))
         for (w in cases("yes", 3).map { it.jsonArray }) assertEquals(w[1].jsonPrimitive.content, ComputerTools.yes(card(ComputerDeed.entries.first { it.string == w[0].jsonPrimitive.content })))
+    }
+
+    /** The own folder has the name that a person knows, with what is in it, and no word of the contract gets out. */
+    @Test fun theLookNamesTheNewFilesAndWhereTheyLie() {
+        for (c in cases("looks", 5).map { it.jsonObject }) {
+            val folders = c["folders"]!!.jsonArray.map { it.jsonArray }.map { f -> SharedFolder(f[0].jsonPrimitive.content, f[0].jsonPrimitive.content, f[1].jsonPrimitive.int, SharedFolder.Gone(null).takeIf { f[2].jsonPrimitive.boolean }) }
+            assertEquals(c.text("name"), c.text("says"), JobTold.look("Work PC", yes(c, "here"), folders, Json.decodeFromJsonElement(c["own"]!!), c["inOwn"]?.let { Json.decodeFromJsonElement<List<ComputerItem>>(it) }))
+        }
+        val folders = doc["folders"]!!.jsonObject.map { (id, f) -> SharedFolder(id, f.jsonObject.text("name")!!, 1) }
+        for (c in cases("sources", 4).map { it.jsonArray }) {
+            val source = JobArgs.source(c[1].jsonArray.map { p -> ComputerPick(p.jsonArray[0].jsonPrimitive.content, p.jsonArray[1].jsonPrimitive.content) }, folders)
+            assertEquals(c[0].jsonPrimitive.contentOrNull, source)
+            assertTrue(JobTold.made("w-1", source), JobTold.made("w-1", source).contains(source?.let { "the one they spoke of, $it, and only then Caboose's folder" } ?: "the one they spoke of, and only then Caboose's folder"))
+        }
+        for (c in cases("within", 6).map { it.jsonArray }) {
+            val places = c[1].jsonArray.map { p -> p.jsonArray[0].jsonPrimitive.content to p.jsonArray[1].jsonArray.map { ComputerItem(it.jsonPrimitive.content, it.jsonPrimitive.content, 1, 1, 1) } + ComputerItem("a.jpg", "a.jpg", null, 1, 1) }
+            assertEquals("$c", c[2].jsonPrimitive.contentOrNull, JobArgs.within(c[0].jsonPrimitive.content, places))
+        }
+        assertEquals("Looked into Caboose's folder/Smaller photos on your computer", StepWords.say("computer_files", """{"folder":"own/Smaller photos"}""", done = true))
+    }
+
+    /** An older computer leaves out what it does not know, so nothing new goes out for a whole folder. */
+    @Test fun aSortOfAWholeFolderGoesOutAsBefore() {
+        fun out(inside: String?) = Json.encodeToString<ComputerWhat>(ComputerWhat.Sort(ComputerWhatSortInner("f-1", inside, ComputerSortBy.Month)))
+        assertEquals("""{"type":"sort","content":{"folder":"f-1","by":"month"}}""", out(null)); assertEquals("""{"type":"sort","content":{"folder":"f-1","inside":"Best","by":"month"}}""", out("Best"))
+        val card = card(ComputerDeed.Move)
+        fun asks(id: String, name: String, inside: String?) = JobWords.question(card.copy(place = ComputerPlace.Folder(ComputerPlaceFolderInner(id, name, inside)))).title
+        assertEquals("Move 3 files into 2 folders in Holiday?", asks("f-1", "Holiday", null)); assertEquals("Move 3 files into 2 folders in Best, inside Holiday?", asks("f-1", "Holiday", "Best"))
+        assertEquals("Move 3 files into 2 folders in Smaller photos, inside Caboose's folder?", asks("own", "own", "Smaller photos"))
     }
 
     @Test fun aWebsiteThatIsNotOpenYetSaysWhereItIsAdded() {
@@ -96,7 +125,7 @@ class ComputerJobsTest {
     private val hello = ContractReading.read<ComputerHello>(standing["hello"]!!.toString())!!.copy(computer = "c-1", contract = ComputerVersions(1, 3))
     private val base = ContractReading.read<ComputerState>(standing["state"]!!.toString())!!.copy(can = listOf("folders", "jobs", "sort"))
     private val job = ComputerWhat.Job(ComputerWhatJobInner(ComputerJob.Unzip, listOf(ComputerPick("f-1", "a.zip"))))
-    private val sort = ComputerWhat.Sort(ComputerWhatSortInner("f-1", ComputerSortBy.Month))
+    private val sort = ComputerWhat.Sort(ComputerWhatSortInner("f-1", by = ComputerSortBy.Month))
     private val ended = ComputerWorkState.Ended(ComputerOutcome(emptyList(), 1, emptyList()))
 
     /** A computer that does what a real one does with one work at a time. */

@@ -190,6 +190,7 @@ nonisolated enum StepWords {
             let l = list(v) ?? [words(a["title"], names)].compactMap { $0 }
             return l.isEmpty ? nil : l.map { "\"\($0)\"" }.joined(separator: ", ")
         case "rule": return words(v?["label"], names)
+        case "folder" where tool.hasPrefix("computer_"): return words(v, names).map(JobArgs.shown)
         case "id", "mail":
             let l = plain(a, key).split(separator: ",").compactMap { names[$0.trimmingCharacters(in: .whitespaces).lowercased()] }
             return l.isEmpty ? nil : (l.count == 1 ? "the mail " : "the mails ") + l.map { "\"\($0)\"" }.joined(separator: ", ")

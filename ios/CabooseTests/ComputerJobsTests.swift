@@ -40,15 +40,50 @@ private final class Here {}
         func list(_ at: ComputerPick) -> [ComputerItem]? {
             given.first { $0.key == at.folder }?.value["files"]?.items?.map { .init(name: $0.items?[0].text ?? "", path: $0.items?[0].text ?? "", files: $0.items?[1].count.map { .init($0) }, bytes: 1, changed: 1) }
         }
-        for c in try cases("args", 18) {
+        for c in try cases("args", 28) {
             let a = try #require(c["args"].flatMap { Arguments(json: $0) })
-            let read: JobArgs.Read = switch c["tool"]?.text { case "job": await JobArgs.job(a, folders) { list($0) }; case "sort": JobArgs.sort(a, folders); default: JobArgs.step(a) }
-            let want: JobArgs.Read = if let not = c["not"]?.text { .not(not) } else if let n = c["secret"]?.count { .secret(n) } else if let s = c["step"] { try .step(s["number"]?.count ?? -1, #require(ContractReading.read(ComputerStep.self, s["step"]?.encoded ?? ""))) }
+            let read: JobArgs.Read = switch c["tool"]?.text { case "job": await JobArgs.job(a, folders) { list($0) }; case "sort": JobArgs.sort(a, folders, inside: c["inside"]?.flag ?? false, at: "Work PC"); default: JobArgs.step(a) }
+            let want: JobArgs.Read = if let not = c["not"]?.text { .not(not, said: c["said"]?.text ?? "") } else if let n = c["secret"]?.count { .secret(n) } else if let s = c["step"] { try .step(s["number"]?.count ?? -1, #require(ContractReading.read(ComputerStep.self, s["step"]?.encoded ?? ""))) }
                 else { try .what(#require(ContractReading.read(ComputerWhat.self, c["what"]?.encoded ?? "")), folder: c["folder"]?.text ?? "") }
             #expect(read == want, name(c))
         }
         for w in try cases("websites", 4) { let r = JobArgs.website(w.items?[0].text ?? ""); #expect(r.website == w.items?[1].text && r.page == w.items?[2].text) }
         for w in try cases("yes", 3) { #expect(try JobWords.yes(card(#require(ComputerDeed(rawValue: w.items?[0].text ?? "")))) == w.items?[1].text) }
+    }
+
+    /// The own folder has the name that a person knows, with what is in it, and no word of the contract gets out.
+    @Test func theLookNamesTheNewFilesAndWhereTheyLie() throws {
+        for c in try cases("looks", 5) {
+            let folders = (c["folders"]?.items ?? []).map { f in SharedFolder(id: f.items?[0].text ?? "", name: f.items?[0].text ?? "", files: f.items?[1].count ?? 0, away: f.items?[2].flag == true ? .init(since: nil) : nil) }
+            let own = try #require(ContractReading.read(ComputerOwnFolder.self, c["own"]?.encoded ?? ""), name(c))
+            let inOwn = try c["inOwn"].map { try #require(ContractReading.read([ComputerItem].self, $0.encoded), name(c)) }
+            #expect(JobTold.look("Work PC", here: c["here"]?.flag ?? true, folders, own, inOwn) == c["says"]?.text, name(c))
+        }
+        let folders = try #require(vector("jobs")["folders"]?.fields).map { SharedFolder(id: $0.key, name: $0.value["name"]?.text ?? "", files: 1) }
+        for c in try cases("sources", 4) {
+            let from = (c.items?[1].items ?? []).map { ComputerPick(folder: $0.items?[0].text ?? "", path: $0.items?[1].text ?? "") }, source = JobArgs.source(from, folders)
+            #expect(source == c.items?[0].text)
+            #expect(JobTold.made("w-1", source).contains(source.map { "the one they spoke of, \($0), and only then Caboose's folder" } ?? "the one they spoke of, and only then Caboose's folder"))
+        }
+        for c in try cases("within", 6) {
+            let places = (c.items?[1].items ?? []).map { p in
+                (p.items?[0].text ?? "", (p.items?[1].items ?? []).map { ComputerItem(name: $0.text ?? "", path: $0.text ?? "", files: 1, bytes: 1, changed: 1) } + [ComputerItem(name: "a.jpg", path: "a.jpg", files: nil, bytes: 1, changed: 1)])
+            }
+            #expect(JobArgs.within(c.items?[0].text ?? "", places) == c.items?[2].text, name(c))
+        }
+        #expect(StepWords.say("computer_files", #"{"folder":"own/Smaller photos"}"#, done: true) == "Looked into Caboose's folder/Smaller photos on your computer")
+    }
+
+    /// An older computer leaves out what it does not know, so nothing new goes out for a whole folder.
+    @Test func aSortOfAWholeFolderGoesOutAsBefore() throws {
+        func out(_ inside: String?) throws -> JSON? { try JSON.parse(String(decoding: JSONEncoder().encode(ComputerWhat.sort(.init(folder: "f-1", inside: inside, by: .month))), as: UTF8.self)) }
+        #expect(try out(nil)?["content"]?["folder"]?.text == "f-1" && out(nil)?["content"]?.fields?.count == 2)
+        #expect(try out("Best")?["content"]?["inside"]?.text == "Best")
+        func asks(_ id: String, _ name: String, _ inside: String?) -> String {
+            JobWords.question(.init(ok: "o-1", deed: .move, thing: "photos", place: .folder(.init(folder: id, name: name, inside: inside)), count: 3, folders: 2, items: [], until: 1)).title
+        }
+        #expect(asks("f-1", "Holiday", nil) == "Move 3 files into 2 folders in Holiday?"); #expect(asks("f-1", "Holiday", "Best") == "Move 3 files into 2 folders in Best, inside Holiday?")
+        #expect(asks("own", "own", "Smaller photos") == "Move 3 files into 2 folders in Smaller photos, inside Caboose's folder?")
     }
 
     @Test func aWebsiteThatIsNotOpenYetSaysWhereItIsAdded() throws {

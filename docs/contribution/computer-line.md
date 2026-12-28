@@ -51,6 +51,8 @@ caboose-pretend --port 0 --line 0 --say 10.0.2.2
 | Android | `RealLineTalkTest` | `-e pretend_lines <window>,<window>` and `adb reverse` for both windows |
 | iPhone | `RealLineTalkTests` | `.scratch/pretend-computer.json` with `line` and `line2`, each with `window` and `door` |
 
+`theNewFilesOfAJob` goes through the tools of a chat, so the app itself has to look for real computers. The Android test sets that. The simulator needs it before the start: `xcrun simctl spawn <id> launchctl setenv CABOOSE_COMPUTER_DOOR line`, and `unsetenv` afterwards.
+
 A release takes out what nothing calls. To see that the line survives that, build a debug build the same way:
 
 ```sh

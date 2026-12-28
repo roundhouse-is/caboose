@@ -11,7 +11,7 @@ class PretendJobs {
 
     val notes = listOf(
         JobNote("pretend-1", work = "w-going", what = job(ComputerJob.SmallerPhotos(ComputerJobSmallerPhotosInner(1600)), photos), loses = listOf("otherPictures", "motion")),
-        JobNote("pretend-1", work = "w-asks", what = ComputerWhat.Sort(ComputerWhatSortInner("f-1", ComputerSortBy.Month)), folder = "Photos 2026"),
+        JobNote("pretend-1", work = "w-asks", what = ComputerWhat.Sort(ComputerWhatSortInner("f-1", by = ComputerSortBy.Month)), folder = "Photos 2026"),
         JobNote("pretend-1", work = "w-press", press = PressNote("Renew all", "library.example", "Renews the three books that you have borrowed.")),
         JobNote("pretend-1", work = "w-done", what = job(ComputerJob.SmallerPhotos(ComputerJobSmallerPhotosInner(1600)), photos.take(3)), byRule = true),
         JobNote("pretend-1", work = "w-put", what = ComputerWhat.Put(ComputerWhatPutInner("w-done", "f-1", "")), folder = "Photos 2026"),

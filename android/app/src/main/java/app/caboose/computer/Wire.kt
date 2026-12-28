@@ -1347,6 +1347,9 @@ data class ComputerWhatPutInner (
 @Serializable
 data class ComputerWhatSortInner (
 	val folder: ComputerId,
+	/// A folder inside it. Missing for the folder itself. Only for a computer that can `sortInside`: an
+	/// older one does not know it and would sort the whole folder.
+	val inside: String? = null,
 	val by: ComputerSortBy
 )
 

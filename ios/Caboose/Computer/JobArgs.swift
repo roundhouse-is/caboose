@@ -4,6 +4,8 @@ import Foundation
 nonisolated enum JobArgs {
     /// The new files of this phone, as the contract calls their folder.
     static let own = "own"
+    /// The same folder for the person and the model, as the page of the computer calls it.
+    static let ours = ComputerPageWords.own
     static let most = 500
     private static let side = 1600
 
@@ -13,8 +15,8 @@ nonisolated enum JobArgs {
         case step(Int, ComputerStep)
         /// The person types it on the phone. What the model gives as text is not even looked at.
         case secret(Int)
-        /// For the model, which can ask again.
-        case not(String)
+        /// The first is for the model, which can ask again. `said` is for the person too, empty when only the call was unclear.
+        case not(String, said: String = "")
     }
 
     static func number(_ a: Arguments, _ k: String) -> Int? {
@@ -34,15 +36,36 @@ nonisolated enum JobArgs {
 
     /// "Holiday/2024/a.jpg" as the folder and the path in it. A name may have a slash, so the longest one that fits counts.
     static func pick(_ ref: String, _ folders: [SharedFolder]) -> ComputerPick? {
-        let r = String(ref.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == "/" }), low = r.lowercased()
-        let fits = (folders.map { ($0.name, $0.id) } + [(own, own)]).filter { n, _ in low == n.lowercased() || low.hasPrefix(n.lowercased() + "/") }
+        var r = String(ref.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == "/" })
+        if r.hasPrefix("Caboose’s") { r = "Caboose's" + r.dropFirst(9) }
+        let low = r.lowercased()
+        // An older chat still has the word of the contract.
+        let fits = (folders.map { ($0.name, $0.id) } + [(ours, own), (own, own)]).filter { n, _ in low == n.lowercased() || low.hasPrefix(n.lowercased() + "/") }
         guard let (name, id) = fits.max(by: { $0.0.count < $1.0.count }) else { return nil }
         let rest = r.dropFirst(name.count)
         return ComputerPick(folder: id, path: String(rest.hasPrefix("/") ? rest.dropFirst() : rest))
     }
 
+    /// "Best" as "Holiday/Best", for a name alone, which is what people say. Nil when no folder in `places` has it, or more than one.
+    static func within(_ name: String, _ places: [(String, [ComputerItem])]) -> String? {
+        let bare = name.trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: "/")))
+        let all = places.flatMap { at, items in items.filter { $0.files != nil && $0.name.caseInsensitiveCompare(bare) == .orderedSame }.map { ref(at, $0.path) } }
+        return all.count == 1 ? all[0] : nil
+    }
+
     /// The other way round, so that the model can send back what it read.
     static func ref(_ folder: String, _ path: String) -> String { path.isEmpty ? folder : "\(folder)/\(path)" }
+
+    /// A name that a model gave, with the word of the contract put into that of the person.
+    static func shown(_ ref: String) -> String { ref == own || ref.hasPrefix("\(own)/") ? ours + ref.dropFirst(own.count) : ref }
+
+    /// The one folder that the files of a job came from, nil when there are several.
+    static func source(_ from: [ComputerPick], _ folders: [SharedFolder]) -> String? {
+        let all = Set(from.map { f in ComputerPick(folder: f.folder, path: f.path.lastIndex(of: "/").map { String(f.path[..<$0]) } ?? "") })
+        guard all.count == 1, let one = all.first else { return nil }
+        let root = name(one.folder, folders)
+        return root.isEmpty ? nil : ref(root, one.path)
+    }
 
     private static let photos: Set = ["jpg", "jpeg", "png", "webp", "heic", "heif", "tif", "tiff", "bmp", "gif", "avif"]
     private static func ending(_ name: String) -> String { name.lastIndex(of: ".").map { name[name.index(after: $0)...].lowercased() } ?? "" }
@@ -71,14 +94,15 @@ nonisolated enum JobArgs {
     }
 
     private static func noFolder(_ ref: String, _ folders: [SharedFolder]) -> Read {
-        .not("\"\(ref)\" is in no folder that this phone sees. The folders: \(folders.map(\.name).joined(separator: ", ")). The user adds a folder at the computer.")
+        .not("\"\(ref)\" is in no folder that this phone sees. The folders: \((folders.map(\.name) + [ours]).joined(separator: ", ")). Look with computer_files where it is, and take no other folder in its place. The user adds a folder at the computer.")
     }
-    private static func name(_ id: ComputerId, _ folders: [SharedFolder]) -> String { folders.first { $0.id == id }?.name ?? "" }
+    private static func name(_ id: ComputerId, _ folders: [SharedFolder]) -> String { id == own ? ours : folders.first { $0.id == id }?.name ?? "" }
 
     /// `list` gives the files right in a folder, nil when it cannot be read.
     @MainActor static func job(_ a: Arguments, _ folders: [SharedFolder], list: (ComputerPick) async -> [ComputerItem]?) async -> Read {
         if a.text("do") == "put" {
-            guard let to = pick(a.text("folder"), folders), to.folder != own else { return noFolder(a.text("folder"), folders) }
+            guard let to = pick(a.text("folder"), folders) else { return noFolder(a.text("folder"), folders) }
+            if to.folder == own { return .not("The folders of the user: \(folders.map(\.name).joined(separator: ", ")). Ask which one, when it is not clear.", said: "New files are in \(ours) already. I can put them into one of your folders.") }
             if a.text("work").isEmpty { return .not("To put files into a folder, name the \"work\" that made them.") }
             let inside = bare(to.path)
             return .what(.put(.init(work: a.text("work"), folder: to.folder, inside: inside)), folder: inside.isEmpty ? name(to.folder, folders) : inside)
@@ -104,11 +128,21 @@ nonisolated enum JobArgs {
         return .what(.job(.init(job: job, from: from)), folder: "")
     }
 
-    static func sort(_ a: Arguments, _ folders: [SharedFolder]) -> Read {
-        guard let to = pick(a.text("folder"), folders), to.folder != own else { return noFolder(a.text("folder"), folders) }
-        if !to.path.isEmpty { return .not("Only a whole folder can be sorted, and not one inside it.") }
+    /// `inside`: this computer, called `at`, sorts more than whole folders that were added. An older one leaves out what it does not know, and would
+    /// sort all of the folder.
+    static func sort(_ a: Arguments, _ folders: [SharedFolder], inside: Bool, at: String) -> Read {
+        guard let to = pick(a.text("folder"), folders) else { return noFolder(a.text("folder"), folders) }
+        let path = bare(to.path), root = name(to.folder, folders)
+        if !inside, to.folder == own {
+            return .not("Sort no other folder in its place. computer_job with do=put and the work that made the files puts them into a folder, when the user wants that.",
+                        said: "These are new files from a job, in \(ours). \(at) sorts only a whole folder that was added to it, so they can't be sorted here. I can put them into one of your folders.")
+        }
+        if !inside, !path.isEmpty {
+            return .not("Do not sort \(root) in its place, that would move other files. The user can add \(path) as a folder of its own at the computer.",
+                        said: "\(at) sorts only a whole folder that was added to it. \(path) is inside \(root), so nothing was sorted.")
+        }
         guard let by = ComputerSortBy(rawValue: a.text("by")) else { return .not("\"by\" is day, month, year or kind.") }
-        return .what(.sort(.init(folder: to.folder, by: by)), folder: name(to.folder, folders))
+        return .what(.sort(.init(folder: to.folder, inside: path.isEmpty ? nil : path, by: by)), folder: path.isEmpty ? root : "\(path) in \(root)")
     }
 
     static func step(_ a: Arguments) -> Read {

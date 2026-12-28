@@ -52,7 +52,8 @@ object JobWords {
 
     fun question(card: ComputerOkCard): Question {
         val place = (card.place as? ComputerPlace.Folder)?.content
-        val folder = place?.let { p -> p.inside.orEmpty().ifEmpty { p.name } }.orEmpty()
+        val root = place?.let { if (it.folder == JobArgs.OWN) JobArgs.OURS else it.name }.orEmpty(); val inside = place?.inside.orEmpty()
+        val folder = inside.ifEmpty { root }
         val rows = card.items.map { it.title }.filter { it.isNotBlank() }
         return when (card.deed) {
             ComputerDeed.Press -> {
@@ -67,7 +68,7 @@ object JobWords {
                     sum?.let { "This page shows $it. $NO_PAYING" }.orEmpty(),
                     "A press cannot be taken back.").filter { it.isNotEmpty() }, emptyList())
             }
-            ComputerDeed.Move -> Question("Move ${files(card.count)} into ${count(card.folders ?: 1, "folder")} in $folder?", listOf("Nothing is deleted. $UNDO"), some(rows, card.count))
+            ComputerDeed.Move -> Question("Move ${files(card.count)} into ${count(card.folders ?: 1, "folder")} in $folder${if (inside.isEmpty()) "" else ", inside $root"}?", listOf("Nothing is deleted. $UNDO"), some(rows, card.count))
             ComputerDeed.Put -> Question("Put ${files(card.count)} into $folder?", listOf("The files that are there stay as they are. $UNDO"), some(rows, card.count))
             ComputerDeed.Delete -> Question("Delete ${files(card.count)} in $folder?", listOf(UNDO), some(rows, card.count))
             ComputerDeed.Copy, ComputerDeed.Undo -> Question("Go on with ${files(card.count)} in $folder?", listOf(UNDO), some(rows, card.count))

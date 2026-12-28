@@ -33,6 +33,23 @@ nonisolated enum JobTold {
              "It is work \(note.work) at \(at(note)).\(put)" + (before ? " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again." : ""))
     }
 
+    /// What a computer has for this phone. `inOwn` is what lies in Caboose's own folder, nil when that could not be read.
+    static func look(_ name: String, here: Bool, _ folders: [SharedFolder], _ own: ComputerOwnFolder?, _ inOwn: [ComputerItem]?) -> String {
+        var lines = folders.map { "- \($0.name), \(JobWords.files($0.files))" + ($0.away != nil ? ", not there now" : "") }
+        if lines.isEmpty { lines = ["No folder is shared. The user adds one at the computer."] }
+        if let own {
+            let named = (inOwn ?? []).sorted { $0.changed > $1.changed }.prefix(10).map { $0.name + ($0.files.map { "/ (\(JobWords.files(Int($0))))" } ?? "") }, things = Int(own.things)
+            lines.append("- \(JobArgs.ours), the new files that Caboose made: " + (things == 0 ? "nothing yet" : named.isEmpty ? "\(things) things" : named.joined(separator: ", ") + (things > named.count ? " and \(things - named.count) more" : "")))
+        }
+        return "\(name): \(here ? "can be reached" : "cannot be reached now").\n" + lines.joined(separator: "\n")
+    }
+
+    /// After new files were made, for the model. `source` is the one folder that the old files are in.
+    static func made(_ work: ComputerId, _ source: String?) -> String {
+        " computer_job with do=put and work=\(work) puts them into a folder, when the user wants that. "
+            + "By \"that folder\" the user means the one they spoke of\(source.map { ", \($0)" } ?? ""), and only then \(JobArgs.ours). When both fit, ask in one short sentence which."
+    }
+
     /// For the end of the newest message: what the person took back by a tap after `since`. The start of the prompt stays as it is.
     static func tail(_ notes: [JobNote], since: Int64) -> String {
         let l = notes.filter { ($0.undoneAt ?? 0) > since }

@@ -257,7 +257,7 @@ class PretendComputerTest {
         } finally { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.run { deleteEntry("talk-pick"); deleteEntry("talk-other") } }
     }
 
-    private val sort = ComputerWhat.Sort(ComputerWhatSortInner("f-1", ComputerSortBy.Day))
+    private val sort = ComputerWhat.Sort(ComputerWhatSortInner("f-1", by = ComputerSortBy.Day))
     private fun PretendTalk.hasPhotos(count: Int) { connects(); pace(holds = false); folders("folderIsAdded", "name" to "Holiday", "photos" to count) }
     private fun keep(name: String) = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "talk-$name.json").also { it.delete() }
 

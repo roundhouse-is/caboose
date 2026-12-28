@@ -126,7 +126,10 @@ val ComputerItem.shown get() = ComputerText.clean(path, ComputerText.FILE)
 
 /** What a phone may ask this computer for. A word that this app does not know is left out. */
 enum class ComputerCan(val word: String) {
-    Chat("chat"), Services("services"), Folders("folders"), Fetch("fetch"), Jobs("jobs"), Sort("sort"), LookInto("lookInto"),
+    Chat("chat"), Services("services"), Folders("folders"), Fetch("fetch"), Jobs("jobs"), Sort("sort"),
+    /** Sorting a folder inside a shared one, or in Caboose's own. */
+    SortInside("sortInside"),
+    LookInto("lookInto"),
     /** Reading the websites that somebody added there. */
     Websites("websites"),
     /** Typing and pressing on them. */

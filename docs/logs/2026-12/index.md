@@ -242,3 +242,4 @@ Entries from December 2026.
 - [An event order gets its card at once](28-an-event-order-gets-its-card.md)
 - [A job that got no Mac starts again by itself](28-a-job-without-a-mac-starts-again.md)
 - [The iPhone tests of a release can run on a rented Mac](28-iphone-tests-on-rented-macs.md)
+- [New files at the computer are found](28-new-files-at-the-computer-are-found.md)

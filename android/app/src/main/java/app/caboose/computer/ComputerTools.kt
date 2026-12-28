@@ -83,16 +83,16 @@ object ComputerTools {
     private val WHICH = "computer" to field("string", "Its name, only when the user has several")
 
     val all: List<ToolDef> by lazy { listOf(
-        ToolDef(FILES, "computer.files", "Look at the folders of the user's computer that this phone sees. Without folder: the computers, their folders and what each can do. A file is named as folder/path.",
-            schema("folder" to field("string", "A folder, or one inside it, such as Holiday/2024"), "find" to field("string", "Words in the name of a file"), "after" to field("string", "The mark of the next page"), WHICH), "read", "auto", GROUP, run = ::files),
-        ToolDef(JOB, "computer.job", "A small job on the user's computer. smaller, turn, jpeg and png make new photos; join and split make new PDFs; zip and unzip. The old files are never changed, and the new ones are kept apart until put moves them into a folder. Look with computer_files first. A card shows the job, so do not repeat it.",
+        ToolDef(FILES, "computer.files", "Look at the folders of the user's computer that this phone sees, as they are now: nothing syncs, and what is not listed is not there. ${JobArgs.OURS} has the new files of jobs. Without folder: the computers, their folders and what each can do. A file is named as folder/path.",
+            schema("folder" to field("string", "A folder, or one inside it, such as Holiday/2024"), "find" to field("string", "Words in the name of a file or a folder. Without folder it looks in all of them"), "after" to field("string", "The mark of the next page"), WHICH), "read", "auto", GROUP, run = ::files),
+        ToolDef(JOB, "computer.job", "A small job on the user's computer. smaller, turn, jpeg and png make new photos; join and split make new PDFs; zip and unzip. The old files are never changed, and the new ones are kept apart in ${JobArgs.OURS} until put moves them into a folder. Look with computer_files first. A card shows the job, so do not repeat it.",
             schema("do" to field("string", "What to do", listOf("smaller", "turn", "jpeg", "png", "join", "split", "zip", "unzip", "put")),
                 "files" to field("array", "Files as folder/path, in their order. A folder stands for all files in it that fit"),
                 "side" to field("integer", "smaller: longest side in pixels, 1600 when left out"), "degrees" to field("integer", "turn: 90, 180 or 270 to the right"),
                 "name" to field("string", "join, zip: name of the new file"), "pages" to field("array", "split: one new PDF for each, such as 1-3 and 7"),
                 "work" to field("string", "put: the work that made the files"), "folder" to field("string", "put: where they go"), WHICH, required = listOf("do")), "remote", "ask", GROUP, run = ::job),
-        ToolDef(SORT, "computer.sort", "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. The user sees the list first and can undo it for 7 days.",
-            schema("folder" to field("string", "The folder"), "by" to field("string", "What decides the folder", listOf("day", "month", "year", "kind")), WHICH, required = listOf("folder", "by")), "remote", "ask", GROUP, run = ::sort),
+        ToolDef(SORT, "computer.sort", "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. Name exactly the folder that is meant, also when it is inside another, and never the one around it. The user sees the list first and can undo it for 7 days.",
+            schema("folder" to field("string", "The folder, or one inside it, such as Holiday/2024"), "by" to field("string", "What decides the folder", listOf("day", "month", "year", "kind")), WHICH, required = listOf("folder", "by")), "remote", "ask", GROUP, run = ::sort),
         ToolDef(SITE, "computer.website", "Read a website on the user's computer, for pages that need their sign-in there. open an address, look again, follow a link by its number, back, close. A bank, a payment service or a device at home opens only after they added it there. For a page that needs no sign-in use web_fetch.",
             schema("do" to field("string", "What to do", listOf("open", "look", "follow", "back", "close")), "address" to field("string", "open: such as library.example"), "number" to field("integer", "follow: the number of the link"), WHICH, required = listOf("do")), "read", "auto", GROUP, run = ::website),
         ToolDef(ACT, "computer.act", "One step on the page that computer_website shows: type into a field, choose, tick, or press. secret asks the user to type the password or code of a field, which you never see. The user is asked before each press. Never orders, buys or pays, and never types a password, code or card number as text.",
@@ -132,25 +132,43 @@ object ComputerTools {
     private fun why(said: ComputerDesk.Said, desk: ComputerDesk) = ComputerPageWords.said(said, name(desk), System.currentTimeMillis() / 1000)?.let { "${it.title} ${it.rest}".trim() } ?: ComputerPageWords.FAILED
 
     private suspend fun files(a: JsonObject, env: ToolEnv): String = told {
-        if (a.text("folder").isEmpty()) {
+        if (a.text("folder").isEmpty() && a.text("find").isEmpty()) {
             val all = desks(env.ctx).ifEmpty { throw Not("No computer is connected.") }
             for (d in all) d.refresh()
             val tools = all.joinToString(" ") { d -> "${name(d)} can do ${fit(d.view.value.computer?.can.orEmpty()).joinToString(", ").ifEmpty { "nothing of this" }}." }
-            return@told JobTold.both(outside(all.joinToString("\n") { d ->
-                val v = d.view.value
-                "${name(d)}: ${if (v.reach == ComputerDesk.Reach.Here) "can be reached" else "cannot be reached now"}.\n" +
-                    v.folders.orEmpty().joinToString("\n") { "- ${it.name}, ${JobWords.files(it.files)}" + if (it.away != null) ", not there now" else "" }.ifEmpty { "No folder is shared. The user adds one at the computer." }
-            }), tools)
+            return@told JobTold.both(outside(all.map { d ->
+                val v = d.view.value; val here = v.reach == ComputerDesk.Reach.Here; val own = v.computer?.state?.ownFolder
+                val inOwn = if (here && own != null && own.things > 0) (d.list(JobArgs.OWN, "", null, null) as? ComputerDesk.Said.Page)?.items else null
+                JobTold.look(name(d), here, v.folders.orEmpty(), own, inOwn)
+            }.joinToString("\n")), tools)
         }
-        val desk = desk(a, env, ComputerCan.Folders)
+        val desk = desk(a, env, ComputerCan.Folders); val find = a.text("find")
+        val folders = desk.view.value.folders.orEmpty(); val named = known(desk, a.text("folder"))
+        // Words without a folder are looked for in all of them.
+        val at = if (named.isEmpty()) places(desk) else listOf(JobArgs.pick(named, folders) ?: throw Not("There is no folder \"$named\". The folders: ${(folders.map { it.name } + JobArgs.OURS).joinToString(", ")}."))
+        var more: String? = null
+        val lines = at.flatMap { pick ->
+            val shown = shown(pick, folders); val path = pick.path.trimEnd('/')
+            when (val said = desk.list(pick.folder, path, find, a.text("after").ifEmpty { null })) {
+                is ComputerDesk.Said.Page -> {
+                    if (at.size == 1) more = said.more
+                    // The computer looks at the names of files alone.
+                    val inName = if (find.isEmpty()) emptyList() else list(desk, ComputerPick(pick.folder, path)).orEmpty().filter { it.files != null && it.name.contains(find, ignoreCase = true) }
+                    (inName + said.items).map { i -> JobArgs.ref(shown, i.path) + if (i.files != null) "/ (folder, ${JobWords.files(i.files)})" else " (${ComputerPageWords.size(i.bytes)}, ${day(i.changed)})" }
+                }
+                else -> if (at.size == 1) throw Not(why(said, desk)) else listOf("$shown: ${why(said, desk)}")
+            }
+        }
+        if (lines.isEmpty() && find.isNotEmpty()) JobTold.both("Nothing there has \"$find\" in its name.", "Say so to the user. Take no other folder in its place.")
+        else outside(lines.joinToString("\n").ifEmpty { "There is nothing in it." }) + more?.let { StepText.forModel("There is more: the same again with after=\"$it\".") }.orEmpty()
+    }
+    private fun places(desk: ComputerDesk) = desk.view.value.folders.orEmpty().filter { it.away == null }.map { ComputerPick(it.id, "") } + ComputerPick(JobArgs.OWN, "")
+    private fun shown(pick: ComputerPick, folders: List<SharedFolder>) = folders.firstOrNull { it.id == pick.folder }?.name ?: JobArgs.OURS
+    /** The folder with the one around it, when somebody gave only the name of one inside. */
+    private suspend fun known(desk: ComputerDesk, folder: String): String {
         val folders = desk.view.value.folders.orEmpty()
-        val pick = JobArgs.pick(a.text("folder"), folders) ?: throw Not("There is no folder \"${a.text("folder")}\". The folders: ${folders.joinToString(", ") { it.name }}.")
-        val shown = folders.firstOrNull { it.id == pick.folder }?.name ?: JobArgs.OWN
-        when (val said = desk.list(pick.folder, pick.path.trimEnd('/'), a.text("find"), a.text("after").ifEmpty { null })) {
-            is ComputerDesk.Said.Page -> outside(said.items.joinToString("\n") { i -> JobArgs.ref(shown, i.path) + if (i.files != null) "/ (folder, ${JobWords.files(i.files)})" else " (${ComputerPageWords.size(i.bytes)}, ${day(i.changed)})" }.ifEmpty { "There is nothing in it." } +
-                said.more?.let { StepText.forModel("There is more: the same again with after=\"$it\".") }.orEmpty())
-            else -> throw Not(why(said, desk))
-        }
+        if (folder.isEmpty() || JobArgs.pick(folder, folders) != null) return folder
+        return JobArgs.within(folder, places(desk).map { shown(it, folders) to list(desk, it).orEmpty() }) ?: folder
     }
     private fun day(at: Long) = java.time.Instant.ofEpochSecond(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
 
@@ -169,10 +187,10 @@ object ComputerTools {
     }
     private suspend fun sort(a: JsonObject, env: ToolEnv): String = told {
         val desk = desk(a, env, ComputerCan.Sort)
-        begin(JobArgs.sort(a, desk.view.value.folders.orEmpty()), desk, env, SORT)
+        begin(JobArgs.sort(JsonObject(a + ("folder" to JsonPrimitive(known(desk, a.text("folder"))))), desk.view.value.folders.orEmpty(), ComputerCan.SortInside in ComputerCan.read(desk.view.value.computer?.can.orEmpty()), name(desk)), desk, env, SORT)
     }
     private suspend fun begin(read: JobArgs.Read, desk: ComputerDesk, env: ToolEnv, tool: String): String = when (read) {
-        is JobArgs.Read.Not -> throw Not(UNCLEAR, read.why)
+        is JobArgs.Read.Not -> throw Not(read.said.ifEmpty { UNCLEAR }, read.why)
         is JobArgs.Read.Step, is JobArgs.Read.Secret -> throw Not(UNCLEAR)
         is JobArgs.Read.What -> {
             // An answer that was cut off asks for the same once more. It goes on with the one that is there.
@@ -238,10 +256,10 @@ object ComputerTools {
                 JobNotes.change(env.ctx, note.work) { it.copy(told = env.call) }
                 val made = (end.work.state as? ComputerWorkState.Ended)?.content?.files.orEmpty().takeIf { note.what is ComputerWhat.Job }.orEmpty()
                 val more = (end.work.state as? ComputerWorkState.Ended)?.content?.count?.minus(made.size)?.takeIf { it > 0 && made.isNotEmpty() }
-                val files = (if (made.isEmpty()) "" else "\nThe new files, kept apart from the old ones:\n" + outside(made.joinToString("\n") { JobArgs.ref(JobArgs.OWN, it.path) } + (more?.let { "\nand $it more" }.orEmpty()))) +
+                val files = (if (made.isEmpty()) "" else "\nThe new files, kept apart from the old ones:\n" + outside(made.joinToString("\n") { JobArgs.ref(JobArgs.OURS, it.path) } + (more?.let { "\nand $it more" }.orEmpty()))) +
                     JobWords.notDone(end.work.tried).let { if (it.isEmpty()) "" else "\n" + outside(it.joinToString("\n")) }
                 (if (JobFace.of(note, end.work, here = true, paired = true, now()).tone == JobFace.Tone.Bad) "Error: " else "") +
-                    JobTold.over(note, end.work, before, now(), files, if (made.isEmpty()) "" else " computer_job with do=put and work=${note.work} puts them into a folder, when the user wants that.")
+                    JobTold.over(note, end.work, before, now(), files, if (made.isEmpty()) "" else JobTold.made(note.work, JobArgs.source((note.what as ComputerWhat.Job).content.from, ComputerDesk.of(env.ctx, note.computer).view.value.folders.orEmpty())))
             }
         }
     }

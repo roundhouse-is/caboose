@@ -251,7 +251,7 @@ class ComputerStoreTest {
 
     /** 20 works have ended, and the computer takes another one only after `seen`. */
     @Test fun aStartThatIsRefusedForItsEndsFetchesThemAndGoesOutOnceMore() {
-        val sort = ComputerStart("w-9", ComputerWhat.Sort(ComputerWhatSortInner("f-1", ComputerSortBy.Day)))
+        val sort = ComputerStart("w-9", ComputerWhat.Sort(ComputerWhatSortInner("f-1", by = ComputerSortBy.Day)))
         val full = ComputerCallResult.Fault(ComputerFault(ComputerWhy.EndsNotSeen)); val taken = ComputerCallResult.Work(work("w-9"))
         fun start(works: List<ComputerWork>, frees: Boolean = true): ComputerCallResult? = runBlocking {
             val store = opened(); val ids = mutableSetOf<String>(); var seen = false; asked.clear()
