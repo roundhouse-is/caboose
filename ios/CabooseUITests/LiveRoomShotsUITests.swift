@@ -125,12 +125,7 @@ final class LiveRoomShotsUITests: ScreenTest {
     /// An answer that is longer than the screen is followed to its end, and who scrolls back is left alone. VoiceOver reads from the state over
     /// the words to the buttons.
     func testALongAnswer() throws {
-        let quiet = URL.temporaryDirectory.appending(path: "live-quiet.wav"), loud = URL.temporaryDirectory.appending(path: "live-loud.wav")
-        try Data(count: 100).write(to: quiet); try Self.tone().write(to: loud)
-        let talks = RealtimeStandIn(.init(heard: "How do I get to Ostrelde on Friday?", answer: Self.long, seconds: 6))
-        server.models(RealtimeStandIn.models); server.realtime = talks
-        app.launchEnvironment["CABOOSE_MIC_WAV"] = [quiet, loud].map { $0.path() }.joined(separator: ":")
-        open(); startLive()
+        try hear(6)
         let words = app.staticTexts["live-answer"].firstMatch, whole = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'in detail?'"), object: words)
         XCTAssert(words.waitForExistence(timeout: slowPatience)); XCTAssertEqual(XCTWaiter.wait(for: [whole], timeout: slowPatience), .completed)
         settled(words); shot("ios-normal-4-long")
@@ -140,6 +135,29 @@ final class LiveRoomShotsUITests: ScreenTest {
         XCTAssertGreaterThan(words.frame.maxY, end, "it does not stay where the person scrolled")
         try reads(["New chat", "Listening", "How do I get", "The first train", "Camera", "Mute microphone", "End Live"])
         app.buttons["End Live"].tap()
+    }
+    /// Who scrolls back while the answer still comes is left where they are.
+    func testWhoScrollsBackIsLeftAlone() throws {
+        try hear(20, pause: 0.15)
+        let words = app.staticTexts["live-answer"].firstMatch
+        func has(_ part: String) { XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", part), object: words)], timeout: slowPatience), .completed, "\(part): \(words.label)") }
+        XCTAssert(words.waitForExistence(timeout: slowPatience)); has("Thursday evening")
+        app.swipeDown(velocity: .slow)
+        XCTAssertFalse(words.label.contains("in detail?"), "the answer was over before the person scrolled")
+        let top = words.frame.minY
+        has("in detail?"); settled(words)
+        XCTAssertEqual(words.frame.minY, top, accuracy: 40, "it was pulled back")
+        app.buttons["End Live"].tap()
+    }
+    /// A talk with the long answer, which sounds so many seconds. `pause` is the time between two of its words.
+    private func hear(_ seconds: Double, pause: Double = 0) throws {
+        let quiet = URL.temporaryDirectory.appending(path: "live-quiet.wav"), loud = URL.temporaryDirectory.appending(path: "live-loud.wav")
+        try Data(count: 100).write(to: quiet); try Self.tone().write(to: loud)
+        let talks = RealtimeStandIn(.init(heard: "How do I get to Ostrelde on Friday?", answer: Self.long, seconds: seconds, pause: pause))
+        server.models(RealtimeStandIn.models); server.realtime = talks
+        // A second sound would cut an answer that still comes.
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = (pause > 0 ? [loud] : [quiet, loud]).map { $0.path() }.joined(separator: ":")
+        open(); startLive()
     }
     /// A second of a tone, which is as loud as a voice, and three of silence, so that the words end.
     private static func tone() -> Data {

@@ -13,6 +13,8 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
         var answer: String
         /// How long the answer sounds.
         var seconds = 3.0
+        /// The time between two of its words. By itself all of them come at once.
+        var pause = 0.0
         /// What the person said is written down only after the answer, as it was once on Roundhouse.
         var late = false
         /// The answer after the next `response.create`, as after a call the model wrote into its words.
@@ -201,9 +203,19 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
             let samples = (0..<2_400).map { i in Int16(2_000 * sin(2 * .pi * 220 * Double(p * 2_400 + i) / rate)) }
             send(c, ["type": "response.output_audio.delta", "response_id": r, "item_id": item, "delta": samples.withUnsafeBytes { Data($0) }.base64EncodedString()])
         }
-        for w in t.answer.split(separator: " ", omittingEmptySubsequences: false).enumerated().map({ $0.offset == 0 ? String($0.element) : " " + $0.element }) {
-            send(c, ["type": "response.output_audio_transcript.delta", "response_id": r, "item_id": item, "delta": w])
+        let words = t.answer.split(separator: " ", omittingEmptySubsequences: false).enumerated().map { $0.offset == 0 ? String($0.element) : " " + $0.element }
+        guard t.pause > 0 else {
+            for w in words { send(c, ["type": "response.output_audio_transcript.delta", "response_id": r, "item_id": item, "delta": w]) }
+            return done(c, t, r, item)
         }
+        for (i, w) in words.enumerated() {
+            DispatchQueue.global().asyncAfter(deadline: .now() + Double(i) * t.pause) { [self] in
+                send(c, ["type": "response.output_audio_transcript.delta", "response_id": r, "item_id": item, "delta": w])
+                if i == words.count - 1 { done(c, t, r, item) }
+            }
+        }
+    }
+    private func done(_ c: NWConnection, _ t: Turn, _ r: String, _ item: String) {
         send(c, ["type": "response.done", "response": ["id": r, "status": "completed", "output": [["type": "message", "id": item, "role": "assistant"]]]])
         if t.late { send(c, ["type": "conversation.item.input_audio_transcription.completed", "item_id": t.item, "content_index": 0, "transcript": t.heard]) }
         if let then = t.then { lock.withLock { waiting = Turn(heard: t.heard, answer: then, seconds: 1, item: t.item) }; return }
