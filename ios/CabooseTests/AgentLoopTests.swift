@@ -247,8 +247,8 @@ struct AgentLoopTests {
     }
 
     /// One turn of a written chat: what the person reads in the end, the note the model got, and the states that were judged.
-    private func written(_ words: String, _ answers: [[ChatEvent]], _ picks: @escaping (String) -> [String: String], done: String = "", changed: Bool = false, mayLook: Bool = true) async throws -> (words: String, sent: [ChatRequest], states: [String: String]) {
-        var shown = "", states: [String: String] = [:]
+    private func written(_ words: String, _ answers: [[ChatEvent]], _ picks: @escaping (String) -> [String: String], done: String = "", changed: Bool = false, mayLook: Bool = true) async throws -> (words: String, sent: [ChatRequest], states: [String: String], order: [String]) {
+        var shown = "", states: [String: String] = [:], order: [String] = []
         let tool = Tool(name: "chats_search", label: "Chats", icon: "bubble", description: "Finds chats.", usual: .auto, parameters: []) { _, _ in "The choir is on Friday." }
         let s = Script(answers)
         var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
@@ -257,12 +257,13 @@ struct AgentLoopTests {
         a.decide = { q, state, _ in
             let picked = picks(state.encoded), l = q.compactMap { q in picked[q.name].map { JSON.Field(q.name, .obj(("probabilities", .obj(($0, .number("0.9")))))) } }
             for f in l { states[f.key] = state.encoded }
+            order += q.map(\.name).filter { $0 == "asks" || $0 == "tells" }
             return l.isEmpty ? .missing : .of(.object(l))
         }
         try await a.run([Prompt.message(.system, "Front."), Prompt.message(.user, words)]) { e in
             switch e { case .text(let t): shown += t; case .unsay(let n): shown = String(decoding: shown.utf8.dropLast(n), as: UTF8.self); default: break }
         }
-        return (shown, s.requests, states)
+        return (shown, s.requests, states, order)
     }
     private let tyres = String(repeating: "Pump the tyres up every two weeks. ", count: 25)
 
@@ -308,6 +309,7 @@ struct AgentLoopTests {
         let look: [ChatEvent] = [.calls([ToolCall(id: "c1", name: "chats_search", arguments: #"{"query":"choir"}"#)]), .done(finish: "tool_calls", model: nil)]
         func own(_: String) -> [String: String] { ["tells": "none", "asks": "own"] }
         let r = try await written("When is the choir?", [said("On Thursday."), look, said("On Friday.")], own)
+        #expect(r.order.first == "asks" && r.order.filter { $0 == "asks" }.count == 1, "asked once, while the answer comes: \(r.order)")
         #expect(r.words == "On Friday." && r.sent.count == 3 && r.sent[1].messages.last?["content"]?.text == DoneCheck.look && r.states["asks"]?.contains("Thursday") == false, "\(r)")
         let stays = try await written("When is the choir?", [said("On Thursday."), said("On Thursday.")], own)
         #expect(stays.words == "On Thursday.\n\n" + DoneCheck.unread)

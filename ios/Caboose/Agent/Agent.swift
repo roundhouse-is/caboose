@@ -211,6 +211,9 @@ struct Agent {
         // `did`: a tool ran that may have changed, sent or made something. `claimed`: the answer said that something is done and nothing was. `timed`: a call was given back because of its time.
         // `unread`: the answer went back because nobody had looked, see `DoneCheck.look`. `amiss`: the last line of an answer that said it again.
         var unread = false, amiss = ""
+        // What the person wants is asked while the answer still comes, so that the end of the turn does not wait for it.
+        var soon: Task<Scored, Never>?, came = false
+        defer { soon?.cancel() }
         var did = false, claimed = false, timed = false, dayed = false, looked = false
         // What the calls of this turn that set, changed or sent something were for, see `DueDay`. Nil for one without a day.
         var dues: [DueDay.Due?] = []
@@ -255,6 +258,13 @@ struct Agent {
                 f.task = Task { let no = await !falsely(text); if !Task.isCancelled { f.no = no } }
             }
         }
+        func mayAsk() -> Bool { mayLook && scheduled == nil && !DoneCheck.looked(steps) && tools.contains { DoneCheck.own.contains($0.name) } }
+        func early() {
+            guard !spoken, !came else { return }
+            came = true
+            guard !did, !spec.isEmpty || inWords, mayAsk() else { return }
+            soon = Task { [decide, question, saidBefore] in await decide([DoneCheck.asks], DoneCheck.asked(question, before: saidBefore), DoneCheck.seconds) }
+        }
         /// `claims` for a written answer, which the person sees come. A short one that says too much, or that tells of the person's own things
         /// without a look, goes back once. A long one stays, since they read it already, and so does one that says it again: both get a last line.
         func writes(_ text: String) async throws -> Bool {
@@ -272,10 +282,12 @@ struct Agent {
             if changedBefore, doneBefore.isEmpty { return false }
             let said = try await ask([DoneCheck.who, doneBefore.isEmpty ? DoneCheck.tells : DoneCheck.more], DoneCheck.told(doneBefore, question, text, before: saidBefore))
             if said == .silent { return false }
-            let tells = DoneCheck.tellsDone(said), looks = again && !DoneCheck.tellsSame(said) && mayLook && scheduled == nil && !DoneCheck.looked(steps) && tools.contains { DoneCheck.own.contains($0.name) }
+            let tells = DoneCheck.tellsDone(said), looks = again && !DoneCheck.tellsSame(said) && mayAsk()
             if !tells, unread, !DoneCheck.looked(steps), !DoneCheck.tellsOpen(said) { amiss = DoneCheck.unread }
             guard tells || looks else { return false }
-            let asks = try await ask([DoneCheck.asks], DoneCheck.asked(question, before: saidBefore))
+            let before = await soon?.value, asks: Scored
+            try Task.checkCancellation()
+            if let before, case .of = before { asks = before } else { asks = try await ask([DoneCheck.asks], DoneCheck.asked(question, before: saidBefore)) }
             if tells, DoneCheck.mayClaim(said, asks, looked: DoneCheck.looked(steps)) {
                 if !again { if DoneCheck.sure(said, asks) { amiss = DoneCheck.undone }; return false }
                 claimed = true; return back(DoneCheck.again + (doneBefore.isEmpty ? "" : "\nThis was done earlier in the chat, and must not be done again:\n" + doneBefore))
@@ -352,7 +364,7 @@ struct Agent {
                     if dropped { dropped = false; emit(.tools(false)) }
                     switch e {
                     case .text(let t):
-                        text += t
+                        text += t; early()
                         if await first?.holds(t) == true { held += t } else { say(await links.add(spoken ? unmarked.add(t) : t), &said, emit); free(text) }
                     case .unsaid:
                         unsay()

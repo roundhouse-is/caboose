@@ -959,6 +959,7 @@ class TurnLoopTest {
         chat = { _, n -> when (n) { 0 -> words("On Thursday."); 1, 2 -> stream(call("s1", "chats_search", """{"query":"choir"}"""), finish = "tool_calls"); else -> words("On Friday.") } }
         val t = say("look", "When is the choir?")
         assertEquals("On Friday.", t.text); assertEquals("the tool is added, then it looks", listOf("tools.more", "chats.search"), t.steps.map { it.name }); assertEquals(DoneCheck.LOOK, chats[1].messages().last().str("content"))
+        assertTrue("asked while the answer comes, before it is judged", seen.indexOfFirst { "asks" in it["questions"]!!.jsonObject } < seen.indexOfFirst { "tells" in it["questions"]!!.jsonObject })
         assertTrue("judged without the answer", seen.single { "asks" in it["questions"]!!.jsonObject }["state"]!!.toString().let { "On Thursday." !in it && "choir" in it })
         chats.clear(); chat = written("On Friday, as I said."); assertEquals("a look just before is enough", "On Friday, as I said.", say("look", "And when was that?").text); assertEquals(1, chats.size)
         chats.clear(); chat = written("On Thursday.", "On Thursday."); assertEquals("On Thursday.\n\n${DoneCheck.UNREAD}", say("stays", "When is the choir?").text); assertEquals(2, chats.size)

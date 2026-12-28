@@ -344,11 +344,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (!start()) return
             build()
             coroutineScope {
+                asking = this
                 if (spoken && tooled()) {
-                    asking = this; hold(true)
+                    hold(true)
                     wish = async { wants() }
                 }
-                try { loop() } finally { wish?.cancel(); firstWords?.cancel() }
+                try { loop() } finally { asking = null; wish?.cancel(); firstWords?.cancel(); soon?.cancel() }
             }
             finishTurn()
         }
@@ -588,7 +589,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         /** Words that are there as a whole. */
         private suspend fun say(t: String) = put(AnswerLinks.of(t) { known() })
         /** Words that the model is writing. [settle]: these were the last of the round. */
-        private suspend fun write(t: String) { put(links.add(if (spoken) unmarked.add(t) else t)); if (held) free() }
+        private suspend fun write(t: String) { if (!spoken && !came) { came = true; early() }; put(links.add(if (spoken) unmarked.add(t) else t)); if (held) free() }
         private suspend fun settle() { if (spoken) put(links.add(unmarked.end())); put(links.end()) }
         /** What is spoken has no code to show, so markup of a call is never a part of it. */
         private val unmarked = TextCalls.Unmarked()
@@ -1033,7 +1034,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val tells = DoneCheck.tellsDone(said); val looks = again && !DoneCheck.tellsSame(said) && mayLook()
             if (!tells && unread && !DoneCheck.looked(steps) && !DoneCheck.tellsOpen(said)) amiss = DoneCheck.UNREAD
             if (!tells && !looks) return false
-            val asks = ask(DoneCheck.asks(), DoneCheck.asked(message, saidBefore))
+            val asks = soon?.await() as? Scored.Of ?: asks()
             if (tells && DoneCheck.mayClaim(said, asks, DoneCheck.looked(steps))) {
                 if (!again) { if (DoneCheck.sure(said, asks)) amiss = DoneCheck.UNDONE; return false }
                 claimed = true; return back(DoneCheck.AGAIN + if (done.isEmpty()) "" else "\nThis was done earlier in the chat, and must not be done again:\n$done")
@@ -1041,6 +1042,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (!looks || !DoneCheck.wantsOwn(asks)) return false
             unread = true; return back(DoneCheck.LOOK)
         }
+
+        private var came = false
+        private var soon: Deferred<Scored>? = null
+        private suspend fun asks(): Scored = Decide.of(usual).scores(DoneCheck.asks(), DoneCheck.asked(userTexts.lastOrNull().orEmpty(), saidBefore), DoneCheck.WAIT_MS, "interactive")
+        /** What the person wants is asked while the answer still comes, so that the end of the turn does not wait for it. */
+        private fun early() { if (!did && tooled() && mayLook()) soon = asking?.async { asks() } }
 
         /** Nothing in this answer or the one before looked at the person's own things, no folder and no file came with the message, and a tool could look. */
         private fun mayLook(): Boolean = (action == Action.Main || inChat) && interactive && !DoneCheck.looked(steps) && !folders.meant && !wantsImage && usable.any { it.name in DoneCheck.own } &&
