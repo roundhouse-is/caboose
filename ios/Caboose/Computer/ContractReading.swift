@@ -141,6 +141,8 @@ nonisolated enum ComputerCan: String, CaseIterable, Sendable {
     /// Typing and pressing on them.
     case actOnWebsites
 
+    /// What this app can use, said to each computer. A new word stands here only once the app does it.
+    static let uses = allCases.map(\.rawValue)
     static func read(_ words: [String]) -> Set<ComputerCan> { Set(words.compactMap(Self.init)) }
     /// What the app shows. The phone has an AI of its own, so that of a computer, with the services there, is left out until the person has turned
     /// it on. A computer that gets one later changes nothing here by itself.

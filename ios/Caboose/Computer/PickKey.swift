@@ -10,9 +10,14 @@ import Synchronization
 nonisolated protocol PickKey: Sendable {
     /// The public half as the computer takes it, made at the first time. Nil when this phone has no code.
     func open(_ computer: ComputerId) async -> String?
+    /// What there is of it already, and none is made. Nil when that cannot be told now.
+    func kept(_ computer: ComputerId) async -> KeptPickKey?
     /// Nil when the person did not confirm it. `reads` is what they read, see `ComputerPageWords.confirm`.
     func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String?
 }
+
+/// `key` is nil when there is none.
+nonisolated struct KeptPickKey: Sendable { let key: String? }
 
 /// One unlock holds for some minutes, whichever file or computer it was for. `Open` is what the person has opened.
 nonisolated final class PickUnlock<Open: Sendable>: Sendable {
@@ -38,6 +43,11 @@ nonisolated struct PhonePickKey: PickKey {
     @concurrent func open(_ computer: ComputerId) async -> String? {
         guard LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil), Keychain.look(computer, in: .pick) != .notNow, let key = Self.kept(computer) ?? Self.new(computer) else { return nil }
         return key.publicKey.derRepresentation.base64EncodedString()
+    }
+    @concurrent func kept(_ computer: ComputerId) async -> KeptPickKey? {
+        guard Keychain.look(computer, in: .pick) != .notNow else { return nil }
+        guard LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return .init(key: nil) }
+        return .init(key: Self.kept(computer)?.publicKey.derRepresentation.base64EncodedString())
     }
     private static func kept(_ computer: ComputerId, _ asks: LAContext = LAContext()) -> SecureEnclave.P256.Signing.PrivateKey? {
         guard let data = Keychain.read(computer, in: .pick).flatMap({ Data(base64Encoded: $0) }) else { return nil }

@@ -3,6 +3,7 @@ package app.caboose.computer
 import android.content.Context
 import app.caboose.agent.ContextEngine
 import app.caboose.data.Opened
+import app.caboose.ui.PhonePickKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,8 @@ class ComputerDesk(
     private val kept: Duration = ComputerBound.KEPT,
     /** Hears of each work whose end is whole on this phone. */
     private val ended: suspend (ComputerId, ComputerWork) -> Unit = { _, _ -> },
+    /** The key of this phone at this computer, see [PickKey.kept]. Without it the computer hears what the app can use only with a search. */
+    private val hasKey: (suspend () -> PickKey.Kept?)? = null,
     private val now: () -> Long,
 ) {
     enum class Reach {
@@ -189,6 +192,7 @@ class ComputerDesk(
             use.also { if (it == null) show(reach, known.pairing) }
         } ?: return
         greetings.update { it + 1 }
+        after.launch { introduce(line, known.pairing, contract) }
         val end = reach(known.pairing) {
             coroutineScope {
                 val late = launch { delay(bound); throw SocketTimeoutException() }
@@ -231,7 +235,7 @@ class ComputerDesk(
             Reach.Here
         }
         show(reach, known?.pairing, byHand)
-        use?.let { if (known != null && line != null) after.launch { settle(line, known.pairing, it) } }
+        use?.let { if (known != null && line != null) { after.launch { introduce(line, known.pairing, it) }; after.launch { settle(line, known.pairing, it) } } }
     }
 
     /** The newest news of the live line, which the state of before does not know. */
@@ -306,6 +310,7 @@ class ComputerDesk(
         val hello = bounded { line.hello() } ?: return Greeting(Reach.Failed)
         if (hello.computer != id) return Greeting(Reach.NotChecked)
         write(pairing) { it.hears(id, hello, now()) }
+        there = hello.app
         if (hello.standing != ComputerStanding.In) return Greeting(Reach.Here)
         return when (val c = ContractRules.common(ContractRules.SPEAKS, hello.contract)) {
             is CommonContract.Use -> Greeting(Reach.Here, c.number)
@@ -416,12 +421,28 @@ class ComputerDesk(
     /** The key that the computer has of this phone, as far as this app told it since it started. */
     @Volatile private var told: String? = null
 
+    /** Which computer has heard since this app started what it can use: the pairing, and what runs there. An update of the app starts it anew. */
+    @Volatile private var knows: String? = null
+    /** The version of Caboose there, by its last greeting. */
+    @Volatile private var there = ""
+    /** One at a time, because the last key is the one that counts. */
+    private val introducing = Mutex()
+    private suspend fun introduce(line: ComputerLine, number: Int, key: String?): ComputerCallResult? =
+        line.call(number, ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, key, uses = ComputerCan.USES))).also { if (it == ComputerCallResult.Done) told = key }
+
+    /** Tells the computer once what this app can use, so that its pages offer only that. Each such call replaces the key there too, so it brings the one of now. */
+    private suspend fun introduce(line: ComputerLine, pairing: String, contract: Int): Unit = introducing.withLock {
+        val who = "$pairing $contract $there"
+        if (hasKey == null || contract < USES_SINCE || knows == who) return
+        val key = hasKey.invoke() ?: return
+        try { if (bounded { introduce(line, contract, key.key) } == ComputerCallResult.Done) knows = who } catch (_: IOException) { /* With the next greeting. */ }
+    }
+
     /** Looks for files by their names, anywhere at the computer. [pickKey] is the public key with which the person picks one of them, see [take]. */
     suspend fun find(words: String, pickKey: String): Said = withLine { line, number ->
         bounded {
             // Each time, because the computer keeps the last key alone, and this phone may have got a new one.
-            val known = line.call(number, ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, pickKey)))
-            if (known == ComputerCallResult.Done) told = pickKey
+            val known = introducing.withLock { introduce(line, number, pickKey) }
             anyFile(if (known == ComputerCallResult.Done) line.call(number, ComputerCall.Find(ComputerFind(words.split(' ').filter { it.isNotBlank() }))) else known)
         }
     }
@@ -520,6 +541,8 @@ class ComputerDesk(
 
     companion object {
         private const val TRIES = 3
+        /** An older computer has no ears for what an app can use. */
+        private const val USES_SINCE = 3
 
         /** [inside]: it was asked about something below the folder. [away]: what the computer said last of this folder, for the time since when. */
         fun said(result: ComputerCallResult?, inside: Boolean, away: SharedFolder.Gone?): Said = when (result) {
@@ -561,7 +584,7 @@ class ComputerDesk(
         private val desks = mutableMapOf<ComputerId, ComputerDesk>()
         /** One for each computer, so that every page shows the same. */
         fun of(ctx: Context, id: ComputerId) = synchronized(desks) {
-            desks.getOrPut(id) { ComputerDesk(ComputerStore.get(ctx), id, ComputerBuild::line, ended = { work, end -> JobNotes.ended(ctx, work, end) }) { System.currentTimeMillis() / 1000 } }
+            desks.getOrPut(id) { ComputerDesk(ComputerStore.get(ctx), id, ComputerBuild::line, ended = { work, end -> JobNotes.ended(ctx, work, end) }, hasKey = { (ComputerBuild.pickKey ?: PhonePickKey(ctx.applicationContext)).kept(id) }) { System.currentTimeMillis() / 1000 } }
         }
     }
 }

@@ -81,13 +81,13 @@ private final class Here {}
         }
     }
     private func line(_ states: [ComputerState?], _ replies: [JSON] = [], backs: Int = 0, calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) throws -> Scripted {
-        let hello = laid(try vector("standing")["hello"], .obj(("computer", .string("c-1"))))
+        let hello = laid(try vector("standing")["hello"], .obj(("computer", .string("c-1")), ("contract", .obj(("oldest", .int(1)), ("newest", .int(3))))))
         return Scripted(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), states, replies, backs: backs, calls: calls)
     }
-    private func desk(_ line: Scripted) throws -> ComputerDesk {
+    private func desk(_ line: Scripted, hasKey: (() async -> KeptPickKey?)? = nil) throws -> ComputerDesk {
         let store = ComputerStore(home.appending(path: UUID().uuidString), keys: Drawer().box)
         try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), line.hello, now: Self.now)
-        return ComputerDesk(store, "c-1", line: { _, _ in line }, kept: .milliseconds(100), now: { Self.now })
+        return ComputerDesk(store, "c-1", line: { _, _ in line }, kept: .milliseconds(100), hasKey: hasKey, now: { Self.now })
     }
 
     @Test func aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() async throws {
@@ -198,7 +198,7 @@ private final class Here {}
         #expect(await desk.find("plan", pickKey: "key") == .notSwitchedOn)
         may.change { $0 = true }; await desk.refresh(); #expect(desk.view.allFiles == true)
         #expect(await desk.find(" the  plan ", pickKey: "key") == .found(found))
-        #expect(line.asked.suffix(2) == [.introduce(.init(contract: ContractRules.speaks, pickKey: "key")), .find(.init(words: ["the", "plan"]))])
+        #expect(line.asked.suffix(2) == [.introduce(.init(contract: ContractRules.speaks, pickKey: "key", uses: ComputerCan.uses)), .find(.init(words: ["the", "plan"]))])
         #expect(await desk.take("l-1", "l-1-0", proof: "proof") == .tooOld); #expect(line.asked.last == .take(.init(list: "l-1", file: "l-1-0", proof: "proof")))
     }
 
@@ -243,6 +243,34 @@ private final class Here {}
         let pick = ComputerDesk.Pick(desk, words: "the plan", list: old.list, old.files[0], key: { if dead { dead = false; mine = "new" }; return mine }) { _ in dead || how == "the person said no" ? nil : "by \(mine)" }
         let no = how == "the person said no"
         #expect(await pick.take() == (no ? .notConfirmed : .ready(parcel))); #expect(lists == (no ? 1 : 2))
+    }
+
+    /// The pages of the computer offer only what this app can use. Each such call replaces the key as well, so one without it would end a search.
+    @Test(.timeLimit(.minutes(1))) func theComputerHearsOnceWhatTheAppCanUse() async throws {
+        let told = Watched([ComputerIntroduce]()), looked = Watched(0)
+        var known: String? = "of before", away = 1, kept: KeptPickKey?
+        let line = try line([may()]) { call in
+            switch call {
+            case .introduce(let i):
+                told.change { $0.append(i) }
+                away -= 1
+                if away >= 0 { return .fault(.init(why: .busy, seconds: nil, until: nil)) }
+                known = i.pickKey
+                return .done
+            case .find: return .found(.init(list: "l-1", files: [], notAll: nil))
+            default: return .done
+            }
+        }
+        let desk = try desk(line, hasKey: { looked.change { $0 += 1 }; return kept })
+        await desk.refresh(); _ = try await looked.first { $0 == 1 }
+        kept = .init(key: "mine")
+        let all = ["chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites"]
+        await desk.refresh(); #expect(try await told.first { $0.count == 1 }.first?.pickKey == "mine", "a key that cannot be read now is not replaced by none")
+        await desk.refresh(); let said = try await told.first { $0.count == 2 }
+        #expect(said.last?.pickKey == "mine"); #expect(said.last?.uses.map(Set.init) == Set(all))
+        _ = await desk.find("plan", pickKey: "new")
+        await desk.refresh(); await desk.refresh(); _ = await desk.find("plan", pickKey: "new")
+        #expect(known == "new"); #expect(told.value.count == 4, "once, and with each search"); #expect(told.value.last?.uses.map(Set.init) == Set(all))
     }
 
     /// Two of one name in one place, such as on two disks. Size and time tell them apart, and where they do not, they are the same to the person too.

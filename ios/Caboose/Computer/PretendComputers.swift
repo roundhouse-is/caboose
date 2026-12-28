@@ -249,6 +249,7 @@ import UIKit
         return key.isValidSignature(proof, for: Data(text.utf8))
     }
     @MainActor func open(_ computer: ComputerId) async -> String? { going.contains("nolock") ? nil : hand.publicKey.derRepresentation.base64EncodedString() }
+    @MainActor func kept(_ computer: ComputerId) async -> KeptPickKey? { .init(key: await open(computer)) }
     @MainActor func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String? { going.contains("nohand") ? nil : try? hand.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString() }
 
     // MARK: Calls

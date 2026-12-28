@@ -143,6 +143,8 @@ The phone finds any file of the computer only while **All my files** is on for i
 
 The words name the switch and its place as the app on the computer does. They stand in one place in the code of each phone.
 
+Once after each start of the app, and with each search, the phone also says which words of the contract it can use, so the pages at the computer offer only those (`ComputerCan.uses`). The same call replaces the key of the phone there, so it always brings the key of now. When that cannot be read, the call waits for the next greeting.
+
 ## Chats with a computer
 
 A computer is one more server. The person chooses it with **Use it for my chats** on its page, and only there. Nothing moves to it by itself, and nothing moves away from it by itself. **Stop using it for chats** gives the chats back to the server that had them. The page names that server, because a question that waits goes there too, and **Disconnect** says the same.

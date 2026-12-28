@@ -172,6 +172,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn, PickKe
         update(ContractRules.pickText(FIRST, take.list, take.file)!!.toByteArray()); verify(java.util.Base64.getDecoder().decode(take.proof))
     }
     override suspend fun public(computer: ComputerId) = if ("nolock" in going) null else java.util.Base64.getEncoder().encodeToString(hand.public.encoded)
+    override suspend fun kept(computer: ComputerId) = PickKey.Kept(public(computer))
     override suspend fun sign(text: String, computer: ComputerId, reads: ComputerPageWords.Line) = if ("nohand" in going) null
         else java.security.Signature.getInstance("SHA256withECDSA").run { initSign(hand.private); update(text.toByteArray()); java.util.Base64.getEncoder().encodeToString(sign()) }
 

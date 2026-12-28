@@ -136,6 +136,8 @@ enum class ComputerCan(val word: String) {
     ActOnWebsites("actOnWebsites");
 
     companion object {
+        /** What this app can use, said to each computer. A new word stands here only once the app does it. */
+        val USES = entries.map { it.word }
         fun read(words: List<String>): Set<ComputerCan> = entries.filterTo(mutableSetOf()) { it.word in words }
         /**
          * What the app shows. The phone has an AI of its own, so that of a computer, with the services there, is left out until the person has

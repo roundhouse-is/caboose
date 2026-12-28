@@ -36,8 +36,14 @@ class PhonePickKey(
 ) : PickKey {
     override suspend fun public(computer: ComputerId): String? = withContext(Dispatchers.IO) {
         if (!ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure) return@withContext null
-        try { val name = NAME + computer; if (!works(name)) make(name); Base64.getEncoder().encodeToString(store.getCertificate(name).publicKey.encoded) } catch (_: GeneralSecurityException) { null } catch (_: ProviderException) { null }
+        try { val name = NAME + computer; if (!works(name)) make(name); shown(name) } catch (_: GeneralSecurityException) { null } catch (_: ProviderException) { null }
     }
+
+    override suspend fun kept(computer: ComputerId): PickKey.Kept? = withContext(Dispatchers.IO) {
+        if (!ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure) return@withContext PickKey.Kept(null)
+        try { val name = NAME + computer; PickKey.Kept(if (works(name)) shown(name) else null) } catch (_: GeneralSecurityException) { null } catch (_: ProviderException) { null }
+    }
+    private fun shown(name: String) = Base64.getEncoder().encodeToString(store.getCertificate(name).publicKey.encoded)
 
     /** A key that waits for the person is a good one. One from before a screen lock that is gone never opens again. */
     private fun works(name: String): Boolean = try { signs(name) != null } catch (_: UserNotAuthenticatedException) { true } catch (_: KeyPermanentlyInvalidatedException) { false }

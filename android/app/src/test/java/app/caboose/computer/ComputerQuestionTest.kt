@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -85,10 +86,10 @@ class ComputerQuestionTest {
             return true
         }
     }
-    private fun desk(line: ComputerLine): ComputerDesk {
+    private fun desk(line: ComputerLine, hasKey: (suspend () -> PickKey.Kept?)? = null): ComputerDesk {
         val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
         store.connected("c-1", store.meets("c-1", "key-1", typed = false), hello.copy(computer = "c-1"), NOW)
-        return ComputerDesk(store, "c-1", { _, _ -> line }, kept = 100.milliseconds) { NOW }
+        return ComputerDesk(store, "c-1", { _, _ -> line }, kept = 100.milliseconds, hasKey = hasKey) { NOW }
     }
     private val question = JsonObject(mapOf("ask" to JsonPrimitive("hello")))
     private fun soon(test: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000, test) }
@@ -186,7 +187,7 @@ class ComputerQuestionTest {
         assertEquals(ComputerDesk.Said.NotSwitchedOn, desk.find("plan", "key"))
         may = true; desk.refresh(); assertEquals(true, desk.view.value.allFiles)
         assertEquals(ComputerDesk.Said.Found(found), desk.find(" the  plan ", "key"))
-        assertEquals(ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, "key")) to ComputerCall.Find(ComputerFind(listOf("the", "plan"))), line.asked.takeLast(2).let { it[0] to it[1] })
+        assertEquals(ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, "key", uses = ComputerCan.USES)) to ComputerCall.Find(ComputerFind(listOf("the", "plan"))), line.asked.takeLast(2).let { it[0] to it[1] })
         assertEquals(ComputerDesk.Said.TooOld, desk.take("l-1", "l-1-0", "proof")); assertEquals(ComputerCall.Take(ComputerTake("l-1", "l-1-0", "proof")), line.asked.last())
     }
 
@@ -223,6 +224,23 @@ class ComputerQuestionTest {
             val pick = desk.Pick("the plan", old.list, old.files[0], { if (dead) { dead = false; mine = "new" }; mine }) { if (dead || case == "the person said no") null else "by $mine" }
             assertEquals(case, end, pick.take()); assertEquals(case, if (end is ComputerDesk.Said.Ready) 2 else 1, lists)
         }
+    }
+
+    /** The pages of the computer offer only what this app can use. Each such call replaces the key as well, so one without it would end a search. */
+    @Test fun theComputerHearsOnceWhatTheAppCanUse() = soon {
+        val on = state(Json.parseToJsonElement("""{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}"""))
+        val told = Channel<ComputerIntroduce>(Channel.UNLIMITED); var known: String? = "of before"; var away = 1
+        val line = Scripted(listOf(on)) { call -> when (call) {
+            is ComputerCall.Introduce -> if (away-- > 0) throw IOException("It is away.").also { told.trySend(call.content) } else { known = call.content.pickKey; told.trySend(call.content); ComputerCallResult.Done }
+            is ComputerCall.Find -> ComputerCallResult.Found(ComputerFound("l-1", listOf(ComputerFoundFile("f-1", "Plan.txt", listOf("Documents"), 6, NOW))))
+            else -> ComputerCallResult.Done
+        } }
+        var kept: PickKey.Kept? = null; val looked = Channel<Unit>(Channel.UNLIMITED); val desk = desk(line) { kept.also { looked.trySend(Unit) } }
+        desk.refresh(); looked.receive()
+        kept = PickKey.Kept("mine"); val all = listOf("chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites")
+        desk.refresh(); assertEquals("a key that cannot be read now is not replaced by none", "mine", told.receive().pickKey); desk.refresh(); val said = told.receive(); assertEquals("mine" to all, said.pickKey to said.uses)
+        desk.find("plan", "new"); assertEquals("new" to all, told.receive().let { it.pickKey to it.uses })
+        repeat(2) { desk.refresh() }; desk.find("plan", "new"); assertEquals("new", known); assertEquals("once, and with each search", 4, line.asked.count { it is ComputerCall.Introduce })
     }
 
     /** Two of one name in one place, such as on two disks. Size and time tell them apart, and where they do not, they are the same to the person too. */

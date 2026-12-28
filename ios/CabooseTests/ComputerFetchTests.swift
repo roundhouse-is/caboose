@@ -49,6 +49,7 @@ private final class Here {}
         var hands = 0, under: () -> Void = {}, back: () async -> Void = {}
         init(_ real: PretendComputers) { self.real = real }
         @MainActor func open(_ computer: ComputerId) async -> String? { await real.open(computer) }
+        @MainActor func kept(_ computer: ComputerId) async -> KeptPickKey? { await real.kept(computer) }
         @MainActor func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String? {
             hands += 1
             if hands > 4 { Issue.record("asked again and again"); back = {} }

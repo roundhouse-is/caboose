@@ -42,6 +42,7 @@ import Testing
     private struct Hand: PickKey {
         let key = P256.Signing.PrivateKey()
         func open(_ computer: ComputerId) async -> String? { key.publicKey.derRepresentation.base64EncodedString() }
+        func kept(_ computer: ComputerId) async -> KeptPickKey? { .init(key: await open(computer)) }
         func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String? { try? key.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString() }
     }
     private struct Late: Error {}

@@ -291,6 +291,7 @@ class RealLineTalkTest {
         val pair = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(java.security.spec.ECGenParameterSpec("secp256r1")) }.generateKeyPair(); val code = java.util.Base64.getEncoder()
         val hand = object : PickKey {
             override suspend fun public(computer: ComputerId) = code.encodeToString(pair.public.encoded)
+            override suspend fun kept(computer: ComputerId) = PickKey.Kept(public(computer))
             override suspend fun sign(text: String, computer: ComputerId, reads: ComputerPageWords.Line) = code.encodeToString(java.security.Signature.getInstance("SHA256withECDSA").run { initSign(pair.private); update(text.toByteArray()); sign() })
         }
         assertEquals(false, desk.view.value.allFiles); assertEquals(emptyList<ComputerFoundFile>(), (desk.find("contract", hand.public(id)) as ComputerDesk.Said.Found).found.files)
