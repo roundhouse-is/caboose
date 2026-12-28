@@ -1043,6 +1043,52 @@
     "noticeDue": "2026-12-29T08:30",
     "was": "2026-12-29T11:00"
    }
+  },
+  {
+   "id": "theSeatDiffersWhileBoarding",
+   "why": "the card of the boarding says that the seat is not sure",
+   "text": "NORDVIND AIR\nBOARDING PASS\nBERG/TILDA MRS\nTRONDHEIM TRD TO PORTO OPO\nFLIGHT NV 0731   29DEC\nGATE 32\nBOARDING DEPARTURE\n11:00 11:50\nSEAT 12A",
+   "codes": [
+    "M1BERG/TILDA MRS      EQ4RT7N TRDOPONV 0731 363Y021F0033 147>6181WW6361BNV              2948212345678901NV NV                  1PC "
+   ],
+   "at": "2026-12-28T12:00",
+   "now": "2026-12-29T07:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-29T11:50",
+      "number": "NV 0731",
+      "from": "TRONDHEIM TRD",
+      "to": "PORTO OPO",
+      "gate": "32",
+      "people": [
+       {
+        "name": "BERG/TILDA MRS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT NV 0731   29DEC",
+      "boards": "11:00"
+     }
+    ]
+   },
+   "expect": {
+    "day": "2026-12-29",
+    "title": "Boarding",
+    "clock": "11:00",
+    "both": "Leaves 11:50",
+    "check": "The code of the pass has seat 21F and its words have seat 12A. Check the seat.",
+    "notice": "11:50",
+    "due": "2026-12-29T09:30",
+    "noticeDue": "2026-12-29T09:30",
+    "seats": [
+     "Tilda Berg 21F"
+    ]
+   }
   }
  ],
  "codes": [
@@ -2075,6 +2121,2267 @@
     "boards": "",
     "closes": "",
     "end": "2027-01-02"
+   }
+  }
+ ],
+ "tables": [
+  {
+   "id": "labelsOverTimes",
+   "why": "the pass of the try on a phone: the model gave the line of the flight and left boarding out",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "threeRows",
+   "why": "what kind of time it is stands between the labels and the times",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE ARRIVAL\nLOCAL TIME LOCAL TIME\n14:10 15:25\nBOARDING GATE SEAT\n13:30 B7 7A\nTERMINAL\n1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y007A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B7",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "7A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B7",
+    "seat": "7A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B7",
+    "seat": "7A"
+   }
+  },
+  {
+   "id": "twoLanguages",
+   "why": "each label stands twice",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nABFLUG / DEPARTURE EINSTIEG / BOARDING ANKUNFT / ARRIVAL\n14:10 13:30 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:30",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "twoLanguagesInTwoRows",
+   "why": "the second row of labels says the same",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nABFLUG EINSTIEG ANKUNFT\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "twelveHours",
+   "why": "times with AM and PM",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n2:10 PM 1:30 PM 3:25 PM\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "arrivalFirst",
+   "why": "the model takes the first time for the departure",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nARRIVAL DEPARTURE BOARDING\n15:25 14:10 13:30\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T15:25",
+      "until": "",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "boardingMissing",
+   "why": "three labels and two times: nobody can say which one is missing",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "nightFlight",
+   "why": "it lands on the next day",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Athens ATH\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n23:40 23:00 03:30+1\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERATHNV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T23:40",
+      "until": "2026-12-29T03:30",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Athens ATH",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T23:40",
+    "doubt": "",
+    "boards": "23:00",
+    "end": "2026-12-29T03:30",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T23:40",
+    "doubt": "",
+    "boards": "23:00",
+    "end": "2026-12-29T03:30",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "timesWithoutLabels",
+   "why": "nothing says which time is which, so the one on the card stays and asks",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\n13:30 14:10 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "oneBelowTheOther",
+   "why": "the words were read column by column",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE\nBOARDING\nARRIVAL\n14:10\n13:30\n15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "aSentenceIsNoLabel",
+   "why": "a time below a sentence is not the departure",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nPlease be at the gate before departure\n13:30 14:10 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:30",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T13:30",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T13:30",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "anotherTimeWithoutLabel",
+   "why": "a time that nothing explains keeps the question open",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30 15:25\nLOUNGE 11:15\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T11:15",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T11:15",
+    "doubt": "compare",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T11:15",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "gateNotOnThePass",
+   "why": "a gate that nobody printed is not made sure by the code",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nCheck the screens\n13:30 14:10 15:25\nSEAT TERMINAL\n12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "C44",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "C44",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "C44",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "anotherSeat",
+   "why": "the code has another seat than the words",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y014C0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "14C",
+    "check": "The code of the pass has seat 14C and its words have seat 12A. Check the seat."
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "oneLabelALine",
+   "why": "the second pass of the try: the model left boarding out here too",
+   "text": "NORDVIK AIR BOARDING PASS\nPassenger: Mara Lind\nFrom: Berlin BER\nTo: Vienna VIE\nFlight: NV 210\nDate: 28 December 2026\nBoarding: 13:30\nDeparture: 14:10\nArrival: 15:25\nTerminal 1, gate: B12\nSeat: 12A\nBooking: AB12CD",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "Mara Lind",
+        "seat": "12A"
+       }
+      ],
+      "quote": "Departure: 14:10"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "tableWithBars",
+   "why": "a model that reads the picture writes a table",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\n| DEPARTURE | BOARDING | ARRIVAL |\n|---|---|---|\n| 14:10 | 13:30 | 15:25 |\n| GATE | SEAT | TERMINAL |\n|---|---|---|\n| B7 | 7A | 1 |\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y007A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B7",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "7A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B7",
+    "seat": "7A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B7",
+    "seat": "7A"
+   }
+  },
+  {
+   "id": "allOnOneLine",
+   "why": "boarding stands before the departure on one line",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nBoarding: 13:30 Departure: 14:10 Arrival: 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:30",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "FLIGHT DATE NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "quoteFromSeveralLines",
+   "why": "a home model put its sentence together from two rows and gave no arrival",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "NV 210 28 DEC 2026 14:10 13:30 15:25"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "quoteOfBareTimes",
+   "why": "a home model quoted the row and took the boarding for the departure",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\n13:30 14:10 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:30",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "13:30 14:10 15:25"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T13:30",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T13:30",
+    "doubt": "compare",
+    "boards": "",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "boardingUnderItsOwnName",
+   "why": "a home model called the field boarding, and a time without a label stands beside",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30 15:25\nLOUNGE 11:15\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "terminal": "1",
+      "gate": "B12",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "quote": "14:10 13:30 15:25",
+      "boarding": "13:30"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   },
+   "plain": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "B12",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "nothingReadButTheCode",
+   "why": "the answer of the model could not be used",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30 15:25\nGATE SEAT TERMINAL\nB12 12A 1\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": []
+   },
+   "coded": {
+    "value": "2026-12-28T14:10",
+    "doubt": "",
+    "boards": "13:30",
+    "end": "2026-12-28T15:25",
+    "gate": "",
+    "seat": "12A"
+   }
+  },
+  {
+   "id": "theSecondFlightHasNoTime",
+   "why": "the time of the first flight is not that of the second",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND /MARA MS\nFROM TO\nBerlin BER Vienna VIE\nFLIGHT DATE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30 15:25\nNV 911 Vienna VIE Graz GRZ 28 DEC 2026\nBOOKING CLASS GROUP\nAB12CD ECONOMY 2",
+   "codes": [],
+   "at": "2026-12-27T12:00",
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28",
+      "until": "",
+      "number": "NV 911",
+      "from": "Vienna VIE",
+      "to": "Graz GRZ",
+      "terminal": "",
+      "gate": "",
+      "booking": "AB12CD",
+      "people": [
+       {
+        "name": "LIND /MARA MS",
+        "seat": ""
+       }
+      ],
+      "quote": "NV 911 Vienna VIE Graz GRZ 28 DEC 2026"
+     }
+    ]
+   },
+   "coded": {
+    "value": "2026-12-28",
+    "doubt": "",
+    "boards": "",
+    "end": "",
+    "gate": "",
+    "seat": ""
+   },
+   "plain": {
+    "value": "2026-12-28",
+    "doubt": "",
+    "boards": "",
+    "end": "",
+    "gate": "",
+    "seat": ""
+   }
+  }
+ ],
+ "layouts": [
+  {
+   "id": "arrivalBeforeDeparture",
+   "why": "an airline prints where it lands first",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nARRIVAL DEPARTURE\n15:25 14:10\nGATE SEAT BOARDING\nB7 12A 13:30",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T15:25",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate lands leaves seat",
+    "coded": "sure boards gate lands leaves seat",
+    "later": "sure boards gate lands leaves seat",
+    "alone": "sure boards lands leaves seat"
+   }
+  },
+  {
+   "id": "boardingCloses",
+   "why": "the only time beside the word boarding is its end",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nBoarding closes 13:55\nDeparture 14:10\nGate B7\nSeat 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "Departure 14:10"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure gate leaves seat",
+    "coded": "sure gate leaves seat",
+    "later": "sure gate leaves seat",
+    "alone": "sure seat"
+   }
+  },
+  {
+   "id": "boardingClosesInARow",
+   "why": "a column for the end of boarding",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nBOARDING CLOSES DEPARTURE\n13:55 14:10\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:55",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure closes gate leaves seat",
+    "coded": "sure closes gate leaves seat",
+    "later": "sure closes gate leaves seat",
+    "alone": "sure leaves seat"
+   }
+  },
+  {
+   "id": "gateClosesInARow",
+   "why": "three columns, one of them the end",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nBOARDING GATE CLOSES DEPARTURE\n13:30 13:55 14:10\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:55",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards closes gate leaves seat",
+    "coded": "sure boards closes gate leaves seat",
+    "later": "sure boards closes gate leaves seat",
+    "alone": "sure boards leaves seat"
+   }
+  },
+  {
+   "id": "departureGateCloses",
+   "why": "the departure itself is not printed",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nBoarding 13:30\nDeparture gate closes 13:55\nGate B7\nSeat 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:55",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "Departure gate closes 13:55"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "asks gate leaves seat",
+    "coded": "asks boards gate leaves seat",
+    "later": "asks boards gate leaves seat",
+    "alone": "sure boards seat"
+   }
+  },
+  {
+   "id": "twelveHoursShort",
+   "why": "times with one letter for the half of the day",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n2:10P 1:30P 3:25P\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "asks gate lands leaves seat",
+    "coded": "asks gate lands leaves seat",
+    "later": "asks gate lands leaves seat",
+    "alone": "sure seat"
+   }
+  },
+  {
+   "id": "twelveHoursOnce",
+   "why": "PM stands only behind the last time",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n2:10 1:30 3:25 PM\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "asks gate lands leaves seat",
+    "coded": "asks gate lands leaves seat",
+    "later": "asks gate lands leaves seat",
+    "alone": "sure seat"
+   }
+  },
+  {
+   "id": "noon",
+   "why": "12 PM is noon and 12 AM is midnight",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nBOARDING DEPARTURE ARRIVAL\n12:10 PM 12:50 PM 2:05 PM\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "12:50",
+    "boards": "12:10",
+    "closes": "13:55",
+    "lands": "14:05",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T12:50",
+      "until": "2026-12-28T14:05",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate lands leaves seat",
+    "coded": "sure boards gate lands leaves seat",
+    "later": "sure boards gate lands leaves seat",
+    "alone": "sure boards lands leaves seat"
+   }
+  },
+  {
+   "id": "overMidnight",
+   "why": "boarding is on the evening before",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nBOARDING DEPARTURE ARRIVAL\n23:45 00:25 01:40\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "00:25",
+    "boards": "23:45",
+    "closes": "13:55",
+    "lands": "01:40",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T23:45",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate lands leaves seat",
+    "coded": "sure boards gate lands leaves seat",
+    "later": "sure boards gate lands leaves seat",
+    "alone": "sure boards lands leaves seat"
+   }
+  },
+  {
+   "id": "landsNextDay",
+   "why": "it lands after midnight",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nBOARDING DEPARTURE ARRIVAL\n22:55 23:35 00:50\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "23:35",
+    "boards": "22:55",
+    "closes": "13:55",
+    "lands": "00:50",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T23:35",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate lands leaves seat",
+    "coded": "sure boards gate lands leaves seat",
+    "later": "sure boards gate lands leaves seat",
+    "alone": "sure boards lands leaves seat"
+   }
+  },
+  {
+   "id": "twoFlights",
+   "why": "two flights below one row of labels",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 BER VIE 28 DEC 2026\nNV 911 VIE GRZ 28 DEC 2026\nBOARDING DEPARTURE ARRIVAL\n13:30 14:10 15:25\n16:20 17:00 17:40\nSEAT\n12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "quote": "NV 210 BER VIE 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "asks lands leaves seat",
+    "coded": "sure lands leaves seat",
+    "later": "asks lands leaves seat",
+    "alone": "sure seat"
+   }
+  },
+  {
+   "id": "secondFlightOfTwo",
+   "why": "the model gives the time of the first flight to the second",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nVienna VIE Graz GRZ\nNV 210 BER VIE 28 DEC 2026\nNV 911 VIE GRZ 28 DEC 2026\nBOARDING DEPARTURE ARRIVAL\n13:30 14:10 15:25\n16:20 17:00 17:40\nSEAT\n12A",
+   "codes": [],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "17:00",
+    "boards": "16:20",
+    "closes": "13:55",
+    "lands": "17:40",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:30",
+      "until": "",
+      "number": "NV 911",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Vienna VIE",
+      "to": "Graz GRZ",
+      "quote": "NV 911 VIE GRZ 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "asks leaves seat",
+    "coded": "asks leaves seat",
+    "later": "asks leaves seat"
+   }
+  },
+  {
+   "id": "emptyColumnAndLounge",
+   "why": "boarding is empty and another time stands below",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 15:25\nLOUNGE OPEN FROM 11:15\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "asks gate lands leaves seat",
+    "coded": "asks gate lands leaves seat",
+    "later": "asks gate lands leaves seat",
+    "alone": "sure seat"
+   }
+  },
+  {
+   "id": "emptyColumnAndBareTime",
+   "why": "boarding is empty and a bare time stands below",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 15:25\n12:40\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "asks gate lands leaves seat",
+    "coded": "asks gate lands leaves seat",
+    "later": "asks gate lands leaves seat",
+    "alone": "sure seat"
+   }
+  },
+  {
+   "id": "rowBrokenInTwo",
+   "why": "the text reader broke the row of times",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30\n15:25\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:30",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate lands leaves seat",
+    "coded": "sure boards gate lands leaves seat",
+    "later": "sure boards gate lands leaves seat",
+    "alone": "sure boards lands leaves seat"
+   }
+  },
+  {
+   "id": "labelsBrokenInTwo",
+   "why": "the text reader broke the row of labels",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING\nARRIVAL\n14:10 13:30 15:25\nGATE\nSEAT\nB7\n12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate lands leaves seat",
+    "coded": "sure boards gate lands leaves seat",
+    "later": "sure boards gate lands leaves seat",
+    "alone": "sure boards lands leaves seat"
+   }
+  },
+  {
+   "id": "checkInBetween",
+   "why": "another label that nobody knows stands between",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDEPARTURE\nCheck-in until\n12:45\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T12:45",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "asks gate leaves seat",
+    "coded": "asks gate leaves seat",
+    "later": "asks gate leaves seat",
+    "alone": "sure seat"
+   }
+  },
+  {
+   "id": "german",
+   "why": "labels in German",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nABFLUG EINSTIEG ANKUNFT\n14:10 13:30 15:25\nFLUGSTEIG SITZPLATZ\nB7 12A\nEinstieg endet 13:55",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:30",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate lands leaves seat",
+    "coded": "sure boards gate lands leaves seat",
+    "later": "sure boards gate lands leaves seat",
+    "alone": "sure boards lands leaves seat"
+   }
+  },
+  {
+   "id": "french",
+   "why": "labels in French",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDÉPART EMBARQUEMENT ARRIVÉE\n14:10 13:30 15:25\nPORTE SIÈGE\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T15:25",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate lands leaves seat",
+    "coded": "sure boards gate lands leaves seat",
+    "later": "sure boards gate lands leaves seat",
+    "alone": "sure boards lands leaves seat"
+   }
+  },
+  {
+   "id": "frenchCloses",
+   "why": "the end of boarding in French",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDépart 14:10\nFin d'embarquement 13:55\nPorte B7\nSiège 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "Départ 14:10"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure gate leaves seat",
+    "coded": "sure gate leaves seat",
+    "later": "sure gate leaves seat",
+    "alone": "sure seat"
+   }
+  },
+  {
+   "id": "spanish",
+   "why": "labels in Spanish",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nSALIDA EMBARQUE LLEGADA\n14:10 13:30 15:25\nPUERTA ASIENTO\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T13:30",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate lands leaves seat",
+    "coded": "sure boards gate lands leaves seat",
+    "later": "sure boards gate lands leaves seat",
+    "alone": "sure boards lands leaves seat"
+   }
+  },
+  {
+   "id": "spanishCloses",
+   "why": "the end of boarding in Spanish",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nSalida 14:10\nCierre de embarque 13:55\nPuerta B7\nAsiento 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "Salida 14:10"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure gate leaves seat",
+    "coded": "sure gate leaves seat",
+    "later": "sure gate leaves seat",
+    "alone": "sure seat"
+   }
+  },
+  {
+   "id": "gateGourmet",
+   "why": "a label inside a name",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING ARRIVAL\n14:10 13:30 15:25\nMeals by Gate Gourmet\nC44 11:50\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T15:25",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "C44",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "asks gate lands leaves seat",
+    "coded": "asks boards gate lands leaves seat",
+    "later": "asks boards gate lands leaves seat",
+    "alone": "sure boards seat"
+   }
+  },
+  {
+   "id": "trainTicket",
+   "why": "a train has no boarding",
+   "text": "NORDVIK RAIL\nZug NV 210 28 DEC 2026\nBerlin Hbf Wien Hbf\nABFAHRT ANKUNFT\n14:10 22:25\nWAGEN PLATZ\n12 61",
+   "codes": [],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "",
+    "closes": "",
+    "lands": "22:25",
+    "gate": "",
+    "seat": "61"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "train",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "2026-12-28T22:25",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "61"
+       }
+      ],
+      "from": "Berlin Hbf",
+      "to": "Wien Hbf",
+      "quote": "Zug NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure lands leaves",
+    "coded": "sure lands leaves",
+    "later": "sure lands leaves"
+   }
+  },
+  {
+   "id": "seatLikeATime",
+   "why": "boarding is empty and the seat looks like a time",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nBOARDING GATE SEAT\nB7 12:30\nDeparture 14:10",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y    0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "",
+    "closes": "13:55",
+    "lands": "15:25",
+    "gate": "B7",
+    "seat": "12:30"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12:30"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "Departure 14:10"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure leaves seat",
+    "coded": "sure leaves seat",
+    "later": "sure leaves seat",
+    "alone": "sure"
+   }
+  },
+  {
+   "id": "arriveAtTheGate",
+   "why": "the word arrive speaks of the gate",
+   "text": "NORDVIK AIR\nPASSENGER\nLIND/MARA MS\nBerlin BER Vienna VIE\nNV 210 28 DEC 2026\nDEPARTURE BOARDING\n14:10 13:30\nPlease arrive at the gate by 13:20\nGATE SEAT\nB7 12A",
+   "codes": [
+    "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+   ],
+   "at": "2026-12-27T12:00",
+   "truth": {
+    "leaves": "14:10",
+    "boards": "13:30",
+    "closes": "13:55",
+    "lands": "",
+    "gate": "B7",
+    "seat": "12A"
+   },
+   "answer": {
+    "entries": [
+     {
+      "mail": "1",
+      "kind": "plan",
+      "type": "flight",
+      "state": "confirmed",
+      "start": "2026-12-28T14:10",
+      "until": "",
+      "number": "NV 210",
+      "people": [
+       {
+        "name": "LIND/MARA MS",
+        "seat": "12A"
+       }
+      ],
+      "from": "Berlin BER",
+      "to": "Vienna VIE",
+      "gate": "B7",
+      "quote": "NV 210 28 DEC 2026"
+     }
+    ]
+   },
+   "expect": {
+    "plain": "sure boards gate leaves seat",
+    "coded": "sure boards gate leaves seat",
+    "later": "sure boards gate leaves seat",
+    "alone": "sure boards leaves seat"
    }
   }
  ]

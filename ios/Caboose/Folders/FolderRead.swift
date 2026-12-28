@@ -543,7 +543,7 @@ nonisolated enum FolderRead {
         }.filter { !$0.name.isEmpty || !$0.seat.isEmpty }.prefix(9)
         let note = String(Leg.clean(word(o, "not_covered_quote"), 600)), uncovered = (o["not_covered"]?.flag == true || ["true", "yes"].contains(word(o, "not_covered").lowercased())) && !note.isEmpty && FolderCheck.find(m.text, note) != nil
         let leg = Leg(type: type, number: c("number", 20), name: moves ? "" : c("at"), booking: c("booking", 30), from: from, to: to, end: String(word(o, "until").replacing(" ", with: "T").prefix(16)),
-                      boards: String(word(o, "boards").prefix(5)), closes: String(word(o, "closes").prefix(5)), people: Array(people), cancelled: state.hasPrefix("cancel"),
+                      boards: String((word(o, "boards").isEmpty ? word(o, "boarding") : word(o, "boards")).prefix(5)), closes: String(word(o, "closes").prefix(5)), people: Array(people), cancelled: state.hasPrefix("cancel"),
                       notCovered: uncovered, coverQuote: uncovered ? note : "")
         var e = FolderEntry(kind: .plan, words: c("words"), value: start, quote: quote, mail: message == nil ? m.id : 0, message: message, at: m.at)
         e.plan = leg.text

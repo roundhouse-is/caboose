@@ -223,3 +223,4 @@ Entries from December 2026.
 - [An order comes back from Received](27-an-order-comes-back-from-received.md)
 - [A folder says why it needs you, and new mail rises](27-a-folder-says-why.md)
 - [Live answers sooner](27-live-answers-sooner.md)
+- [A pass with its times in a row](28-a-pass-with-its-times-in-a-row.md)

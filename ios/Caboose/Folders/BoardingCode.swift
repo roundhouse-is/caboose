@@ -58,14 +58,20 @@ nonisolated enum BoardingCode {
         return codes.flatMap { of($0, near: Day(m.at, zone), printed: printed) }.grouped { $0 }.map(\.key)
     }
 
+    /// True when a code of a boarding pass was found on `m`.
+    static func has(_ m: FolderMail) -> Bool { (m.codes ?? []).contains { !of($0, near: Day("1970-01-01")!).isEmpty } }
+
     /// True when a code of `m` has the flight `number` on `day`.
     static func on(_ m: FolderMail, _ number: String, _ day: Day, _ zone: TimeZone) -> Bool { flights(m, zone).contains { plain($0.number) == plain(number) && $0.day == day } }
 
-    /// What to check when the words of the paper `m` have another day than its code for the flight `number` on `day`, else blank.
+    /// What to check when the words of the paper `m` have another day or seat than its code for the flight `number` on `day`, else blank.
     static func differs(_ m: FolderMail, _ number: String, _ day: Day, _ zone: TimeZone) -> String {
         guard m.isPaper, on(m, number, day, zone) else { return "" }
         let seen = FolderDates.find(m.text).filter { !$0.unsure }
-        guard !seen.contains(where: { $0.names(day) }), let other = (1...3).flatMap({ [day.plus(days: -$0), day.plus(days: $0)] }).first(where: { d in seen.contains { $0.names(d) } }) else { return "" }
+        guard !seen.contains(where: { $0.names(day) }), let other = (1...3).flatMap({ [day.plus(days: -$0), day.plus(days: $0)] }).first(where: { d in seen.contains { $0.names(d) } }) else {
+            let has = flights(m, zone).filter { plain($0.number) == plain(number) && $0.day == day && !$0.seat.isEmpty }.map(\.seat), words = PassRows.seats(m.text)
+            return has.count != 1 || words.count != 1 || has == words ? "" : "The code of the pass has seat \(has[0]) and its words have seat \(words[0]). Check the seat."
+        }
         return "The code of the pass has \(TripFrame.short(day)) and its words have \(TripFrame.short(other)). Check the day."
     }
 
@@ -84,9 +90,14 @@ nonisolated enum BoardingCode {
         let out = with(m, read, coded, fresh: true), there = out + beside.filter { $0.mail == m.id || m.part != nil && $0.mail == m.part }
         let had = Set(there.compactMap { Leg.of($0) }.filter { $0.type == Leg.flight }.map { plain($0.number) })
         let flights: [[CodedFlight]] = coded.grouped { plain($0.number) + $0.day.iso }.map(\.all).filter { !had.contains(plain($0[0].number)) }
+        let alone = Set(coded.map { plain($0.number) + $0.day.iso }).count == 1, told = alone ? PassRows.told(m.text) : nil
         let new = flights.map { l -> FolderEntry in
-            let f = l[0], leg = Leg(type: Leg.flight, number: f.number, booking: f.booking, from: spot(f.from), to: spot(f.to), people: Riders.once(l.map { Rider(name: $0.name, seat: $0.seat) }))
-            return FolderEntry(kind: .plan, words: leg.title(), value: f.day.iso, quote: "", mail: m.id, at: m.at, plan: leg.text)
+            let f = l[0]
+            var leg = Leg(type: Leg.flight, number: f.number, booking: f.booking, from: spot(f.from), to: spot(f.to), people: Riders.once(l.map { Rider(name: $0.name, seat: $0.seat) }))
+            // The times that the pass itself explains, when it is of one flight.
+            if alone, let b = PlanCheck.boarding(m.text) { leg.boards = FolderTrip.shown(b) }
+            if let told, let a = told.lands { leg.end = PlanCheck.landing(leg, f.day, Moment(f.day, told.leaves), nil, a, m.text) ?? "" }
+            return FolderEntry(kind: .plan, words: leg.title(), value: f.day.iso + (told.map { "T" + FolderTrip.shown($0.leaves) } ?? ""), quote: "", mail: m.id, at: m.at, plan: leg.text)
         }
         return out + new
     }
@@ -103,14 +114,19 @@ nonisolated enum BoardingCode {
             let day = FolderCheck.date(e.value), found = coded.filter { plain($0.number) == plain(l.number) && (!part || $0.day == day) }
             let mine = found.isEmpty && i == lone && !part ? coded : found
             guard let f = mine.first(where: { $0.day == day }) ?? mine.first else { return e }
-            return one(m, e, l, mine.filter { $0.day == f.day }, fresh)
+            return one(m, e, l, mine.filter { $0.day == f.day }, fresh, alone: Set(coded.map { plain($0.number) + $0.day.iso }).count == 1)
         }
     }
 
-    private static func one(_ m: FolderMail, _ e: FolderEntry, _ l: Leg, _ coded: [CodedFlight], _ fresh: Bool) -> FolderEntry {
+    /// `alone`: the pass has no other flight.
+    private static func one(_ m: FolderMail, _ e: FolderEntry, _ l: Leg, _ coded: [CodedFlight], _ fresh: Bool, alone: Bool) -> FolderEntry {
         let f = coded[0], was = FolderCheck.date(e.value), time = FolderCheck.time(e.value).map { $0.hour * 60 + $0.minute }, open = e.doubt != nil
-        // The code makes the flight and its day sure, and no time. A time of a doubtful reading stays only where the pass says what it is.
-        let leaves = time.flatMap { !open || PlanCheck.departs(m.text, $0) ? $0 : nil }
+        // The code makes the flight and its day sure, and no time. A time of a doubtful reading is sure only where the pass says what it is. Else it stays and asks.
+        let told = alone ? PassRows.told(m.text) : nil
+        let boarding = time.map { PlanCheck.boards(m.text, $0) } == true, landing = time.map { PlanCheck.arrives(m.text, $0) } == true
+        let leaves = time.flatMap { !open || PlanCheck.departs(m.text, $0) ? $0 : nil } ?? (time == nil || time.map { told?.other($0) == true } == true ? told?.leaves : nil)
+        let stays = leaves == nil && !boarding && !landing ? time : nil
+        var asks = stays != nil || leaves == nil && time == nil && PassRows.unexplained(m.text)
         func at(_ s: TripSpot, _ code: String) -> TripSpot {
             if s.code == code { return s }
             var o = s; let zone = Zones.airport(code)
@@ -129,12 +145,18 @@ nonisolated enum BoardingCode {
         if plain(l.number) != plain(f.number) { leg.number = f.number }
         if l.booking.isEmpty { leg.booking = f.booking }
         leg.from = at(l.from, f.from); leg.to = at(l.to, f.to)
-        if open || was != f.day { leg.end = "" }
-        if l.boards.isEmpty, leaves == nil, let time, PlanCheck.boards(m.text, time) { leg.boards = FolderTrip.shown(time) }
+        let had = FolderTrip.clock(l.boards)
+        if let b = had.flatMap({ !open || PlanCheck.boards(m.text, $0) ? $0 : nil }) ?? (boarding && leaves != time ? time : nil) ?? (alone ? PlanCheck.boarding(m.text).flatMap { b in leaves.map { PlanCheck.soon(b, $0) } == false ? nil : b } : nil) { leg.boards = FolderTrip.shown(b) } else if had != nil { asks = true }
+        if FolderTrip.clock(l.closes).map({ FolderCheck.clock(m.text, ($0 / 60, $0 % 60)) }) == false || [l.from.gate, l.from.terminal].contains(where: { !$0.isEmpty && !FolderCheck.has(m.text.uppercased(), $0.uppercased()) }) || PassRows.otherGate(m.text, l.from.gate) || PassRows.otherTerminal(m.text, l.from.terminal) { asks = true }
+        if open || was != f.day || l.end.isEmpty {
+            let lands = FolderCheck.time(l.end).map { $0.hour * 60 + $0.minute } ?? FolderTrip.clock(l.end) ?? (landing && leaves != time ? time : nil) ?? told?.lands
+            if let lands, !open || PlanCheck.arrives(m.text, lands) { leg.end = PlanCheck.landing(l, f.day, (leaves ?? stays).map { Moment(f.day, $0) }, nil, lands, m.text) ?? "" }
+            else if let lands { asks = true; if was != f.day { leg.end = "T" + FolderTrip.shown(lands) } } else { leg.end = "" }
+        }
         leg.people = Riders.once(people)
         var sure = e
-        sure.value = f.day.iso + (leaves.map { "T" + FolderTrip.shown($0) } ?? ""); sure.words = leg.title(); sure.plan = leg.text
-        if fresh || leaves == nil { sure.doubt = nil }
+        sure.value = f.day.iso + ((leaves ?? stays).map { "T" + FolderTrip.shown($0) } ?? ""); sure.words = leg.title(); sure.plan = leg.text
+        if open, asks { sure.doubt = .compare } else if fresh || leaves == nil { sure.doubt = nil }
         return sure
     }
 

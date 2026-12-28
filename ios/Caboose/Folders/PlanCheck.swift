@@ -13,20 +13,40 @@ nonisolated enum PlanCheck {
     static func dayIn(_ value: String, _ text: String) -> Bool { FolderCheck.date(value).map { d in FolderDates.find(text).contains { $0.names(d) } } ?? false }
 
     static func of(_ e: FolderEntry, _ text: String, _ at: NSRange, _ sent: Day, said: Bool = false, fixedDay: Day? = nil) -> FolderEntry {
+        let told = PassRows.told(text)
+        return check(rowed(e, told), told, text, at, sent, said, fixedDay)
+    }
+
+    /// `e` with the times that its pass has, where a model took one for another or left boarding out. A time that it does not have
+    /// stays, and one that nobody read stays out: the text can speak of a second flight.
+    private static func rowed(_ e: FolderEntry, _ told: PassRows.Told?) -> FolderEntry {
+        guard let told, var l = Leg.raw(e), l.moves, let day = FolderCheck.date(e.value), let t = FolderCheck.time(e.value).map({ $0.hour * 60 + $0.minute }), t == told.leaves || told.other(t) else { return e }
+        if let b = told.boards { l.boards = FolderTrip.shown(b) }
+        if let c = told.closes { l.closes = FolderTrip.shown(c) }
+        if let a = told.lands, endClock(l.end) != a { l.end = FolderTrip.shown(a) }
+        var out = e
+        out.value = day.iso + "T" + FolderTrip.shown(told.leaves); out.plan = l.text
+        return out
+    }
+
+    private static func check(_ e: FolderEntry, _ told: PassRows.Told?, _ text: String, _ at: NSRange, _ sent: Day, _ said: Bool, _ fixedDay: Day?) -> FolderEntry {
         var doubtful = e
         doubtful.doubt = .compare
         guard let l = Leg.raw(e), let day = FolderCheck.date(e.value) else { return doubtful }
         let time = FolderCheck.time(e.value), all = small(text)
         // A boarding pass often has only the time of boarding, which a model takes for the departure.
         if l.moves, let t = time.map({ $0.hour * 60 + $0.minute }), !departs(text, t), l.boards == FolderTrip.shown(t) || boards(text, t) {
+            // With two times of boarding it has to stand in the sentence, or it can be that of the other flight.
+            if boardings(text).count > 1, !FolderCheck.clock(e.quote, (t / 60, t % 60)) { return doubtful }
             var day_ = e, leg = l
             leg.boards = FolderTrip.shown(t); day_.value = day.iso; day_.plan = leg.text
-            return of(day_, text, at, sent, said: said, fixedDay: fixedDay)
+            return check(day_, told, text, at, sent, said, fixedDay)
         }
+        if l.moves, let t = time.map({ $0.hour * 60 + $0.minute }), shuts(text, t), !departs(text, t) { return doubtful }
         func stands(_ s: String) -> Bool { !s.isEmpty && all.range(of: small(s), options: .caseInsensitive) != nil }
         // Longer ones are found by themselves. A short one could be anything, so it has to be in the sentence or follow its name, like
         // "Terminal 1" or "T1".
-        let near = FolderCheck.around(text, at, 3)
+        let near = ([FolderCheck.around(text, at, 3)] + (l.moves ? PassRows.lines(text) : [])).joined(separator: "\n")
         func found(_ s: String) -> Bool {
             guard !s.isEmpty else { return false }
             if s.count > 2 { return FolderCheck.has(text, s) }
@@ -38,6 +58,8 @@ nonisolated enum PlanCheck {
         func spot(_ s: TripSpot) -> TripSpot {
             var s = s
             s.terminal = printed(s.terminal); s.gate = printed(s.gate)
+            if l.moves, PassRows.otherTerminal(text, s.terminal) { s.terminal = "" }
+            if l.moves, PassRows.otherGate(text, s.gate) { s.gate = "" }
             if !stands(s.address) { s.address = "" }
             if !FolderCheck.has(text, s.phone) { s.phone = "" }
             if !stands(s.hours) { s.hours = "" }
@@ -45,7 +67,7 @@ nonisolated enum PlanCheck {
         }
         func there(_ s: TripSpot) -> Bool { !s.known || (s.code.isEmpty ? s.name.isEmpty || stands(s.name) : FolderCheck.has(text, s.code) || stands(s.name)) }
         let start = time.map { Moment(day, $0.hour * 60 + $0.minute) }
-        let right = named(day, e.quote, text, at, sent, said: said, fixedDay: fixedDay) && (time.map { FolderCheck.clock(e.quote, $0) } ?? true)
+        let right = named(day, e.quote, text, at, sent, said: said, fixedDay: fixedDay) && (time.map { FolderCheck.clock(e.quote, $0) || l.moves && $0.hour * 60 + $0.minute == told?.leaves } ?? true) && !(l.moves && time.map { PassRows.loose(text, $0.hour * 60 + $0.minute) } == true)
             && (l.number.isEmpty || Leg.plain(all).contains(Leg.plain(l.number))) && there(l.from) && there(l.to) && (l.name.isEmpty || stands(l.name))
             && (start.map { Zones.real($0, l.from.zone) } ?? true)
         guard right, let end = end(l, day, start, text, at, sent) else { return doubtful }
@@ -78,7 +100,8 @@ nonisolated enum PlanCheck {
             if startBad { out.value = day.iso }
             var leg = l
             if endBad { leg.end = FolderCheck.date(l.end)?.iso ?? "" }
-            leg.boards = ""; leg.closes = ""
+            if FolderTrip.clock(l.boards).map({ boards(text, $0) }) != true { leg.boards = "" }
+            leg.closes = ""
             out.plan = leg.text
             return out
         }
@@ -100,10 +123,39 @@ nonisolated enum PlanCheck {
     }
 
     /// True when the text says that something leaves at the minute `t`.
-    static func departs(_ text: String, _ t: Int) -> Bool { rolePrinted(text, t, .depart) }
+    static func departs(_ text: String, _ t: Int) -> Bool { rolePrinted(text, t, .depart) && !boards(text, t) && !shuts(text, t) }
+    /// True when `b` is at most three hours after `a`, also over midnight.
+    static func soon(_ a: Int, _ b: Int) -> Bool { (b - a + 1440) % 1440 <= 180 }
+    /// True when the text says only that something closes at the minute `t`, as "Departure gate closes 13:55".
+    static func shuts(_ text: String, _ t: Int) -> Bool { let l = said(text, t); return !l.isEmpty && l.allSatisfy(ends) }
+    /// What stands before each `t` on its line, from the time before it on.
+    private static func said(_ text: String, _ t: Int) -> [String] {
+        rows(text).flatMap { line in
+            let l = timesIn(line), n = line as NSString
+            return l.indices.filter { l[$0].minute == t }.map { i in let from = i == 0 ? 0 : l[i - 1].at.upperBound; return n.substring(with: NSRange(location: from, length: l[i].at.location - from)) }
+        }
+    }
+    private static let closeWord = Finder(#"(?i)(?<!\p{L})(?:clos(?:es?|ed|ing)|schlie(?:ß|ss)\p{L}*|cierra|cierre|ferme|fermeture|chiude|chiusura|sluit\p{L}*|encerra\p{L}*|lukke\p{L}*)(?!\p{L})"#)
+    /// Beside boarding these are its end too. Elsewhere they can be a place, as in "Berlin bis Wien".
+    private static let endWord = Finder(#"(?i)(?<!\p{L})(?:ends?|until|last|endet|ende|bis|fin|hasta|jusqu|fine|fino|tot|einde|fim|slutter)(?!\p{L})"#)
+    private static func ends(_ s: String) -> Bool { closeWord.hit(s) || endWord.hit(s) && boardWord.hit(s) }
+
+    private static let short = Finder(#"(?i)\d[ap](?![\p{L}.])"#)
+    /// "2:10P", or "2:10 1:30 3:25 PM": which half of the day a time is in is a guess.
+    static func halves(_ text: String) -> Bool {
+        var with = false, without = false
+        for line in text.split(whereSeparator: \.isNewline).map(String.init) {
+            let n = line as NSString
+            for t in timesIn(line) {
+                if short.hit(n.substring(with: NSRange(location: t.at.location, length: min(n.length, t.at.upperBound + 2) - t.at.location))) { return true }
+                if n.substring(with: t.at).contains(where: \.isLetter) { with = true } else if t.minute / 60 <= 12 { without = true }
+            }
+        }
+        return with && without
+    }
     /// True when the text says that boarding is at the minute `t`.
     static func boards(_ text: String, _ t: Int) -> Bool {
-        text.split(whereSeparator: \.isNewline).map(String.init).contains { line in
+        said(text, t).contains { !ends($0) } && rows(text).contains { line in
             let n = line as NSString
             return timesIn(line).contains { seen in
                 guard seen.minute == t, let w = boardWord.places(n.substring(to: seen.at.location)).last, seen.at.location - w.upperBound < 30 else { return false }
@@ -113,13 +165,20 @@ nonisolated enum PlanCheck {
     }
     /// The time of boarding in `text`, when it has one and no other.
     static func boarding(_ text: String) -> Int? {
-        let all = Set(text.split(whereSeparator: \.isNewline).flatMap { timesIn(String($0)).map(\.minute) }).filter { boards(text, $0) }
+        let all = halves(text) ? [] : boardings(text)
         return all.count == 1 ? all.first : nil
     }
+    private static func boardings(_ text: String) -> Set<Int> { Set(rows(text).flatMap { timesIn($0).map(\.minute) }).filter { boards(text, $0) } }
     /// True when the text says that something arrives at the minute `t`.
-    static func arrives(_ text: String, _ t: Int) -> Bool { rolePrinted(text, t, .arrive) }
+    static func arrives(_ text: String, _ t: Int) -> Bool { rolePrinted(text, t, .arrive) && !beThere(text, t) }
+    /// True when `t` is when the person has to be there: "Please arrive at the gate by 13:20".
+    static func beThere(_ text: String, _ t: Int) -> Bool { let l = said(text, t); return !l.isEmpty && l.allSatisfy(there.hit) }
+    private static let there = Finder(#"(?i)\b(?:arrive|be)\b.*\b(?:gate|airport|check-in|security|station|platform)\b"#)
     /// The words for boarding, but not the pass or the group of it.
     private static let boardWord = Finder(#"(?i)\b(?:boarding(?! ?(?:pass|card|group|zone))(?: time| starts| from| at)?|board by|einstieg|einsteigen|embarque|embarquement|imbarco|instappen|ombordstig\w*)\b"#)
+
+    /// The lines of `text`, and those of its columns.
+    private static func rows(_ text: String) -> [String] { text.split(whereSeparator: \.isNewline).map(String.init) + PassRows.lines(text) }
 
     private enum Role { case depart, arrive }
     private enum RowTime { case none, ambiguous, one(Int) }
@@ -131,10 +190,10 @@ nonisolated enum PlanCheck {
     }
 
     private static let markerWord = Finder(#"\p{L}+"#)
-    private static let departWords: Set = ["ab", "dep", "depart", "departs", "departure", "vertrek", "vertrekt", "partenza", "partida", "salida", "avgang", "afgang", "lahtee", "odjazd", "wyjazd", "vyjezd", "odjezd", "出发"]
+    private static let departWords: Set = ["ab", "abflug", "abfahrt", "dep", "depart", "departs", "departure", "vertrek", "vertrekt", "partenza", "partida", "salida", "avgang", "afgang", "lahtee", "odjazd", "wyjazd", "vyjezd", "odjezd", "出发"]
     private static let arriveWords: Set = ["an", "arr", "arrive", "arrives", "arrival", "arriva", "arrivee", "aankomst", "landt", "arrivo", "llegada", "ankomst", "ankunft", "per", "przyjazd", "dojazd", "prijezd", "到达"]
 
-    private static func plainWord(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX")).lowercased() }
+    static func plainWord(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX")).lowercased() }
 
     /// Which end of a stop a time stands by, from the word beside it (ab, an, departs, arrives and their kin), or nil when it cannot say.
     private static func roleNear(_ line: String, _ at: NSRange) -> Role? {
@@ -201,13 +260,13 @@ nonisolated enum PlanCheck {
     /// True when the time stands only beside the opposite end at any place in the text.
     private static func wrongRole(_ text: String, _ minute: Int, _ wanted: Role) -> Bool {
         let opposite: Role = wanted == .depart ? .arrive : .depart
-        let roles = text.components(separatedBy: "\n").flatMap { line in timesIn(line).filter { $0.minute == minute }.map { roleNear(line, $0.at) } }
+        let roles = rows(text).flatMap { line in timesIn(line).filter { $0.minute == minute }.map { roleNear(line, $0.at) } }
         return roles.contains { $0 == opposite } && !roles.contains { $0 == wanted }
     }
 
     /// True when a role word stands beside `minute` somewhere in the text, as "ab 23:17" in a column table.
     private static func rolePrinted(_ text: String, _ minute: Int, _ wanted: Role) -> Bool {
-        text.components(separatedBy: "\n").flatMap { line in timesIn(line).filter { $0.minute == minute }.map { roleNear(line, $0.at) } }.contains { $0 == wanted }
+        rows(text).flatMap { line in timesIn(line).filter { $0.minute == minute }.map { roleNear(line, $0.at) } }.contains { $0 == wanted }
     }
 
     /// True when the sentence names `d`, or when it names no day and `d` is the one that stands nearest above it, as in a table.
@@ -235,12 +294,17 @@ nonisolated enum PlanCheck {
             return start.map { m > $0 } ?? true ? m.iso : ""
         }
         guard let t else { return "" }
+        return landing(l, day, start, d, t, text, near: FolderCheck.around(text, at, 6), named: named)
+    }
+
+    /// When a way that begins on `day` at `start` ends at the minute `t`. `d` is the day that a model read for it, and `named` says that the text has it.
+    static func landing(_ l: Leg, _ day: Day, _ start: Moment?, _ d: Day?, _ t: Int, _ text: String, near: String = "", named: Bool = false) -> String? {
         let alone = "T" + Leg.clock((t / 60, t % 60))
         guard let start else { return alone }
         func fits(_ x: Moment) -> Bool? { Zones.minutes(start, l.from.zone, x, l.to.zone).map { (1...longest).contains($0) } }
         let days = [-1, 0, 1, 2].map { Moment(day.plus(days: $0), t) }
         if fits(days[0]) != nil {
-            if let d, d != day, FolderDates.find(FolderCheck.around(text, at, 6)).contains(where: { $0.names(d) }), fits(Moment(d, t)) == false { return nil }
+            if let d, d != day, FolderDates.find(near).contains(where: { $0.names(d) }), fits(Moment(d, t)) == false { return nil }
             // Both clocks are known, so only one day leaves a journey of less than a day.
             let ok = days.filter { fits($0) == true }
             return ok.count == 1 ? ok[0].iso : alone

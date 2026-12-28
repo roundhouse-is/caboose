@@ -44,6 +44,39 @@ class FlightCardTest {
         assertEquals("", wrong.joinToString("\n"))
     }
 
+    /** A row of labels over a row of times: what the reading leaves without the code of the pass, with it, and when the code is found later. */
+    @Test fun aTableIsReadByItsColumns() {
+        val wrong = doc.l("tables").flatMap { c ->
+            val m = FolderPapers.added(1, FolderMail.SHARED, "pass.pdf", LocalDateTime.parse(c.s("at")).atZone(zone).toInstant().toEpochMilli(), c.s("text")).copy(id = 1, readAt = 1, file = 7)
+            val pass = m.copy(codes = BoardingCode.keep("", c.all("codes")).orEmpty())
+            val read = FolderRead.parsed(c["answer"].toString(), listOf(FolderRead.Piece(m, m.text)), zone)!!
+            mapOf("plain" to read, "coded" to BoardingCode.join(pass, read, emptyList(), zone), "later" to BoardingCode.known(listOf(pass), read, zone)).filter { read.isNotEmpty() || it.key == "coded" }.mapNotNull { (k, l) ->
+                val e = l.single(); val leg = Leg.of(e)!!; val want = (c[k] ?: c["coded"])!!.jsonObject
+                val got = mapOf("value" to e.value, "doubt" to e.doubt, "boards" to leg.boards, "end" to leg.end, "gate" to leg.from.gate, "seat" to leg.people.joinToString { it.seat },
+                    "check" to if (k == "plain") "" else BoardingCode.differs(pass, leg.number, FolderCheck.date(e.value)!!, zone))
+                if (got.all { (x, v) -> want.s(x) == v }) null else "${c.s("id")} $k: ${got.filter { (x, v) -> want.s(x) != v }}"
+            }
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
+    /** What a pass says of itself, whatever a model took it for: without the code, with it, found later, and when nothing but the code was read. */
+    @Test fun nothingWrongIsShownAsSure() {
+        val wrong = doc.l("layouts").flatMap { c ->
+            val m = FolderPapers.added(1, FolderMail.SHARED, "pass.pdf", LocalDateTime.parse(c.s("at")).atZone(zone).toInstant().toEpochMilli(), c.s("text")).copy(id = 1, readAt = 1, file = 7)
+            val pass = m.copy(codes = BoardingCode.keep("", c.all("codes")).orEmpty()); val truth = c["truth"]!!.jsonObject
+            val read = FolderRead.parsed(c["answer"].toString(), listOf(FolderRead.Piece(m, m.text)), zone)!!
+            mapOf("plain" to read, "coded" to BoardingCode.join(pass, read, emptyList(), zone), "later" to BoardingCode.known(listOf(pass), read, zone), "alone" to BoardingCode.join(pass, emptyList(), emptyList(), zone)).mapNotNull { (k, l) ->
+                val e = l.firstOrNull() ?: return@mapNotNull null; val leg = Leg.of(e)!!
+                val got = mapOf("leaves" to e.value.drop(11), "boards" to leg.boards, "closes" to leg.closes, "lands" to leg.end.substringAfter('T'), "gate" to leg.from.gate, "seat" to leg.people.joinToString { it.seat })
+                val bad = got.filter { (x, v) -> v.isNotEmpty() && v != truth.s(x) }
+                val says = (listOf(if (e.doubt.isEmpty()) "sure" else "asks") + got.filterValues { it.isNotEmpty() }.keys.sorted()).joinToString(" ")
+                if (bad.isNotEmpty() && e.doubt.isEmpty() || says != c["expect"]!!.jsonObject.s(k)) "${c.s("id")} $k: $says $bad" else null
+            }
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
+
     @Test fun thePassGivesTheCard() {
         val wrong = doc.l("cases").mapNotNull { c -> runCatching { one(c) }.exceptionOrNull()?.let { "${c.s("id")}: ${it.message}" } }
         assertEquals("", wrong.joinToString("\n"))

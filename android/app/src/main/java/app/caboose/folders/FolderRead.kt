@@ -331,7 +331,7 @@ object FolderRead {
         val note = o.s("not_covered_quote").take(600)
         val uncovered = o.bool("not_covered") && note.isNotEmpty() && FolderCheck.find(m.text, note) != null
         val leg = Leg(type, c("number", 20), if (moves) "" else c("at"), c("booking", 30), from.copy(terminal = c("terminal", 12), gate = c("gate", 12), address = c("address", 200), phone = c("phone", 30), hours = if (moves) "" else c("hours", 120)),
-            Zones.spot(c("to")).copy(terminal = c("arrival_terminal", 12), address = if (moves) "" else c("to_address", 200)), o.s("until").replace(' ', 'T').take(16), o.s("boards").take(5), o.s("closes").take(5), people, o.s("state").lowercase().startsWith("cancel"),
+            Zones.spot(c("to")).copy(terminal = c("arrival_terminal", 12), address = if (moves) "" else c("to_address", 200)), o.s("until").replace(' ', 'T').take(16), o.s("boards").ifEmpty { o.s("boarding") }.take(5), o.s("closes").take(5), people, o.s("state").lowercase().startsWith("cancel"),
             notCovered = uncovered, coverQuote = if (uncovered) note else "")
         val e = FolderEntry(folderId = m.folderId, kind = Leg.KIND, words = c("words"), value = start, quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = leg.text)
         return FolderCheck.of(e, m.text, zone, said)?.let { it.copy(words = (Leg.of(it) ?: leg).title(it.words)) }

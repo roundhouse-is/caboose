@@ -63,14 +63,21 @@ object BoardingCode {
     private fun flights(m: FolderMail, zone: ZoneId): List<CodedFlight> { val at = Instant.ofEpochMilli(m.at).atZone(zone).toLocalDate(); val printed = FolderDates.find(m.text).mapNotNull(::full); return kept(m.codes).flatMap { of(it, at, printed) }.distinct() }
     private fun full(s: SeenDay): LocalDate? = s.year?.takeIf { !s.unsure }?.let { y -> runCatching { LocalDate.of(y, s.month, s.day) }.getOrNull() }
 
+    /** True when a code of a boarding pass was found on [m]. */
+    fun has(m: FolderMail): Boolean = kept(m.codes).any { of(it, LocalDate.ofEpochDay(0)).isNotEmpty() }
+
     /** True when a code of [m] has the flight [number] on [day]. */
     fun on(m: FolderMail, number: String, day: LocalDate, zone: ZoneId): Boolean = m.codes.isNotEmpty() && flights(m, zone).any { plain(it.number) == plain(number) && it.day == day }
 
-    /** What to check when the words of the paper [m] have another day than its code for the flight [number] on [day], else blank. */
+    /** What to check when the words of the paper [m] have another day or seat than its code for the flight [number] on [day], else blank. */
     fun differs(m: FolderMail, number: String, day: LocalDate, zone: ZoneId): String {
         if (!m.isPaper || !on(m, number, day, zone)) return ""
-        val seen = FolderDates.find(m.text).filter { !it.unsure }; if (seen.any { it.names(day) }) return ""
-        val other = (1L..3L).flatMap { listOf(day.minusDays(it), day.plusDays(it)) }.firstOrNull { d -> seen.any { it.names(d) } } ?: return ""
+        val seen = FolderDates.find(m.text).filter { !it.unsure }
+        val other = if (seen.any { it.names(day) }) null else (1L..3L).flatMap { listOf(day.minusDays(it), day.plusDays(it)) }.firstOrNull { d -> seen.any { it.names(d) } }
+        if (other == null) {
+            val has = flights(m, zone).filter { plain(it.number) == plain(number) && it.day == day }.map { it.seat }.filter { it.isNotEmpty() }; val words = PassRows.seats(m.text)
+            return if (has.size != 1 || words.size != 1 || has == words) "" else "The code of the pass has seat ${has[0]} and its words have seat ${words[0]}. Check the seat."
+        }
         return "The code of the pass has ${TripFrame.short(day)} and its words have ${TripFrame.short(other)}. Check the day."
     }
 
@@ -84,9 +91,11 @@ object BoardingCode {
     fun join(m: FolderMail, read: List<FolderEntry>, beside: List<FolderEntry>, zone: ZoneId): List<FolderEntry> {
         val coded = flights(m, zone); if (coded.isEmpty() || !m.isPaper) return read
         val out = with(m, read, coded, true)
+        // The times that the pass itself explains, when it is of one flight.
+        val alone = coded.distinctBy { plain(it.number) to it.day }.size == 1; val told = if (alone) PassRows.told(m.text) else null; val boards = if (alone) PlanCheck.boarding(m.text)?.toString().orEmpty() else ""
         val new = coded.groupBy { plain(it.number) to it.day }.values.filter { l -> (out + beside.filter { m.part != 0L && it.sourceId == m.part || it.sourceId == m.id }).none { e -> Leg.of(e)?.let { it.type == Leg.FLIGHT && plain(it.number) == plain(l[0].number) } == true } }.map { l ->
-            val f = l[0]; val leg = Leg(Leg.FLIGHT, f.number, booking = f.booking, from = spot(f.from), to = spot(f.to), people = Riders.once(l.map { Rider(it.name, it.seat) }))
-            FolderEntry(folderId = m.folderId, kind = Leg.KIND, words = leg.title(), value = "${f.day}", quote = "", source = FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = leg.text)
+            val f = l[0]; val leg = Leg(Leg.FLIGHT, f.number, booking = f.booking, from = spot(f.from), to = spot(f.to), people = Riders.once(l.map { Rider(it.name, it.seat) }), boards = boards).let { x -> x.copy(end = told?.lands?.let { PlanCheck.landing(x, f.day, told.leaves, null, it, m.text) }.orEmpty()) }
+            FolderEntry(folderId = m.folderId, kind = Leg.KIND, words = leg.title(), value = told?.let { f.day.atTime(it.leaves).toString() } ?: "${f.day}", quote = "", source = FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = leg.text)
         }
         return out + new
     }
@@ -103,16 +112,23 @@ object BoardingCode {
             // The mail of the pass may have more flights and other days, so there the number and the day have to agree.
             val mine = coded.filter { plain(it.number) == plain(l.number) && (!part || it.day == FolderCheck.date(e.value)) }.let { n -> if (n.isEmpty() && e.id == lone && !part) coded else n }
             val f = mine.firstOrNull { it.day == FolderCheck.date(e.value) } ?: mine.firstOrNull() ?: return@map e
-            one(m, e, l, mine.filter { it.day == f.day }, fresh)
+            one(m, e, l, mine.filter { it.day == f.day }, fresh, coded.distinctBy { plain(it.number) to it.day }.size == 1)
         }
     }
 
-    private fun one(m: FolderMail, e: FolderEntry, l: Leg, coded: List<CodedFlight>, fresh: Boolean): FolderEntry {
+    private fun one(m: FolderMail, e: FolderEntry, l: Leg, coded: List<CodedFlight>, fresh: Boolean, /** The pass has no other flight. */ alone: Boolean): FolderEntry {
         val f = coded[0]; val was = FolderCheck.date(e.value); val time = FolderCheck.time(e.value); val open = e.doubt.isNotEmpty()
-        // The code makes the flight and its day sure, and no time. A time of a doubtful reading stays only where the pass says what it is.
-        val leaves = time?.takeIf { !open || PlanCheck.departs(m.text, it) }
-        val boards = l.boards.ifEmpty { time?.takeIf { leaves == null && PlanCheck.boards(m.text, it) }?.toString().orEmpty() }
-        val end = if (open || was != f.day) "" else l.end
+        // The code makes the flight and its day sure, and no time. A time of a doubtful reading is sure only where the pass says what it is. Else it stays and asks.
+        val told = if (alone) PassRows.told(m.text) else null; var asks = false
+        val boarding = time != null && PlanCheck.boards(m.text, time); val landing = time != null && PlanCheck.arrives(m.text, time)
+        val leaves = time?.takeIf { !open || PlanCheck.departs(m.text, it) } ?: told?.leaves?.takeIf { time == null || told.other(time) }
+        val stays = time?.takeIf { leaves == null && !boarding && !landing }
+        if (stays != null || leaves == null && time == null && PassRows.unexplained(m.text)) asks = true
+        val had = FolderTrip.clock(l.boards)
+        val boards = had?.takeIf { !open || PlanCheck.boards(m.text, it) } ?: (if (boarding && leaves != time) time else null) ?: (if (alone) PlanCheck.boarding(m.text)?.takeIf { b -> leaves == null || PlanCheck.soon(b, leaves) } else null) ?: had?.also { asks = true }
+        if (FolderTrip.clock(l.closes)?.let { !FolderCheck.clock(m.text, it) } == true || listOf(l.from.gate, l.from.terminal).any { it.isNotEmpty() && !FolderCheck.has(m.text.uppercase(), it.uppercase()) } || PassRows.otherGate(m.text, l.from.gate) || PassRows.otherTerminal(m.text, l.from.terminal)) asks = true
+        val lands = FolderCheck.time(l.end) ?: FolderTrip.clock(l.end) ?: (if (landing && leaves != time) time else null) ?: told?.lands
+        val end = if (!open && was == f.day && (l.end.isNotEmpty() || lands == null)) l.end else if (lands == null) "" else if (!open || PlanCheck.arrives(m.text, lands)) PlanCheck.landing(l, f.day, leaves ?: stays, null, lands, m.text).orEmpty() else { asks = true; if (was == f.day) l.end else "T$lands" }
         fun at(s: Spot, code: String) = if (s.code == code) s else if (s.code.isEmpty() && s.name.isNotEmpty()) s.copy(code = code, zone = Zones.airport(code).ifEmpty { s.zone }) else Spot(code, code, s.terminal, s.gate, zone = Zones.airport(code))
         // A cut name can fit two of one family: then the seat says who it is, and nobody is taken by two names.
         val taken = HashMap<Int, String>()
@@ -122,8 +138,8 @@ object BoardingCode {
             taken[if (i < 0) p.size else i] = c.name
             if (i < 0) p + Rider(c.name, c.seat) else p.mapIndexed { n, r -> if (n == i) Rider(r.name.ifBlank { c.name }, c.seat.ifEmpty { r.seat }) else r }
         }
-        val leg = l.copy(number = if (plain(l.number) == plain(f.number)) l.number else f.number, booking = l.booking.ifEmpty { f.booking }, from = at(l.from, f.from), to = at(l.to, f.to), end = end, boards = boards, people = Riders.once(people))
-        val sure = e.copy(value = leaves?.let { f.day.atTime(it).toString() } ?: "${f.day}", words = leg.title(), plan = leg.text, doubt = if (fresh || leaves == null) "" else e.doubt)
+        val leg = l.copy(number = if (plain(l.number) == plain(f.number)) l.number else f.number, booking = l.booking.ifEmpty { f.booking }, from = at(l.from, f.from), to = at(l.to, f.to), end = end, boards = boards?.toString().orEmpty(), people = Riders.once(people))
+        val sure = e.copy(value = (leaves ?: stays)?.let { f.day.atTime(it).toString() } ?: "${f.day}", words = leg.title(), plan = leg.text, doubt = if (open && asks) FolderEntry.COMPARE else if (fresh || leaves == null) "" else e.doubt)
         return if (sure == e) e else sure
     }
 

@@ -46,6 +46,36 @@ struct FlightCardTests {
         }
     }
 
+    /// What a pass says of itself, whatever a model took it for: without the code, with it, found later, and when nothing but the code was read.
+    @Test func nothingWrongIsShownAsSure() throws {
+        for c in doc["layouts"]?.items ?? [] {
+            var m = FolderMail(id: 1); m.at = try #require(Moment(s(c, "at"))).date(zone); m.text = s(c, "text"); m.place = .inside; m.paper = .shared
+            var pass = m; pass.codes = BoardingCode.keep(nil, all(c, "codes"))
+            let read = try #require(FolderRead.parsed(c["answer"]?.encoded ?? "", [FolderRead.Piece(mail: m, text: m.text)], zone: zone)), truth = c["truth"]
+            for (k, l) in [("plain", read), ("coded", BoardingCode.join(pass, read, beside: [], zone)), ("later", BoardingCode.known([pass], read, zone)), ("alone", BoardingCode.join(pass, [], beside: [], zone))] {
+                guard let e = l.first, let leg = Leg.of(e) else { continue }
+                let got = ["leaves": String(e.value.dropFirst(11)), "boards": leg.boards, "closes": leg.closes, "lands": leg.end.components(separatedBy: "T").last ?? "", "gate": leg.from.gate, "seat": leg.people.map(\.seat).joined(separator: ", ")]
+                #expect((e.doubt == nil ? "sure" : "asks") + got.filter { !$0.value.isEmpty }.keys.sorted().map { " " + $0 }.joined() == s(c["expect"], k), "\(s(c, "id")) \(k)")
+                for (x, v) in got where e.doubt == nil && !v.isEmpty { #expect(v == s(truth, x), "\(s(c, "id")) \(k) \(x)") }
+            }
+        }
+    }
+
+    /// A row of labels over a row of times: what the reading leaves without the code of the pass, with it, and when the code is found later.
+    @Test func aTableIsReadByItsColumns() throws {
+        for c in doc["tables"]?.items ?? [] {
+            var m = FolderMail(id: 1); m.at = try #require(Moment(s(c, "at"))).date(zone); m.text = s(c, "text"); m.place = .inside; m.paper = .shared
+            var pass = m; pass.codes = BoardingCode.keep(nil, all(c, "codes"))
+            let read = try #require(FolderRead.parsed(c["answer"]?.encoded ?? "", [FolderRead.Piece(mail: m, text: m.text)], zone: zone))
+            for (k, l) in [("plain", read), ("coded", BoardingCode.join(pass, read, beside: [], zone)), ("later", BoardingCode.known([pass], read, zone))] where !read.isEmpty || k == "coded" {
+                let e = try #require(l.first), leg = try #require(Leg.of(e)), day = try #require(FolderCheck.date(e.value)), want = c[k] ?? c["coded"]
+                let got = ["value": e.value, "doubt": e.doubt?.rawValue ?? "", "boards": leg.boards, "end": leg.end, "gate": leg.from.gate, "seat": leg.people.map(\.seat).joined(separator: ", "),
+                           "check": k == "plain" ? "" : BoardingCode.differs(pass, leg.number, day, zone)]
+                for (x, v) in got { #expect(s(want, x) == v, "\(s(c, "id")) \(k) \(x)") }
+            }
+        }
+    }
+
     @Test func thePassGivesTheCard() throws {
         for c in doc["cases"]?.items ?? [] {
             let id = s(c, "id"), state = try state(c), at = try #require(Moment(s(c, "now"))), now = at.date(zone), want = try #require(c["expect"]), terms = AgreementTerms.of(state.given, mails: state.mails, zone: zone)

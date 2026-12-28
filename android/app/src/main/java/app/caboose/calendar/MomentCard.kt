@@ -270,7 +270,7 @@ object MomentCard {
                 "departure" -> if (g.boarding) "" else stops.firstNotNullOfOrNull { FolderTrip.clock(it.leg.boards) }?.let { "Boarding $it" }.orEmpty()
                 else -> ""
             },
-            check = if (g.first.role != "departure" || leg.cancelled) "" else (if (g.boarding) stops.map { it.lateLine }.firstOrNull { it.isNotEmpty() } else stops.map { it.clash }.firstOrNull { it.isNotEmpty() })
+            check = if (g.first.role !in setOf("departure", "boarding", "gate") || leg.cancelled) "" else (if (g.first.role != "departure") null else if (g.boarding) stops.map { it.lateLine }.firstOrNull { it.isNotEmpty() } else stops.map { it.clash }.firstOrNull { it.isNotEmpty() })
                 ?: stops.firstNotNullOfOrNull { s -> trip.state.mail(s.entry)?.let { BoardingCode.differs(it, s.leg.number, s.day, trip.home) }?.takeIf { it.isNotEmpty() } }.orEmpty(),
         )
     }

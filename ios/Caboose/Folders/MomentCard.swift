@@ -317,8 +317,10 @@ nonisolated enum MomentCard {
         }
         if g.first.role == "departure" {
             if !g.boarding { card.boards = stops.lazy.compactMap(trip.boarded).first }
-            let late = stops.map(g.boarding ? \.lateLine : \.clash).first { !$0.isEmpty }
-            if !leg.cancelled { card.check = late ?? stops.lazy.compactMap { s in trip.state.mail(s.entry).map { BoardingCode.differs($0, s.leg.number, s.day, trip.home) } }.first { !$0.isEmpty } ?? "" }
+            if !leg.cancelled { card.check = stops.map(g.boarding ? \.lateLine : \.clash).first { !$0.isEmpty } ?? "" }
+        }
+        if ["departure", "boarding", "gate"].contains(g.first.role), !leg.cancelled, card.check.isEmpty {
+            card.check = stops.lazy.compactMap { s in trip.state.mail(s.entry).map { BoardingCode.differs($0, s.leg.number, s.day, trip.home) } }.first { !$0.isEmpty } ?? ""
         }
         card.before = before(g.first); card.people = people(stops)
         if !g.first.ends { card.agreed = BookingTerms.agreed(stops, trip, terms.agreements) }

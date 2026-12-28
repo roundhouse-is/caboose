@@ -69,7 +69,7 @@ object FolderCheck {
 
     /** [e] as it may be kept, with its doubt, or null when it may not be kept at all. [text] is all of its mail. [fixedDay] is a day already settled from the folder's known days. */
     fun of(e: FolderEntry, text: String, zone: ZoneId = ZoneId.systemDefault(), said: Boolean = e.said, fixedDay: LocalDate? = null): FolderEntry? {
-        val at = find(text, e.quote) ?: return e.copy(doubt = FolderEntry.COMPARE)
+        val at = find(text, e.quote) ?: return PassRows.quoted(e, text)?.let { of(it, text, zone, said, fixedDay) } ?: e.copy(doubt = FolderEntry.COMPARE)
         // A line that talks to the assistant says nothing about the matter, also in its other sentences.
         val line = text.substring(text.lastIndexOf('\n', at.first) + 1, text.indexOf('\n', at.last).let { if (it < 0) text.length else it })
         if (MailText.suspicious(line)) return null
