@@ -58,6 +58,10 @@ targets:
         OTHER_LDFLAGS: $(inherited) $(UNSIGNED_LDFLAGS)
       configs:
         Debug:
+          # An iPhone gives the main thread 1 MB of stack and the simulator 8, so a page that needs more would only end the app of a person.
+          # The tests run with the stack of the iPhone. The linker sets it for a program and not for the library that Xcode makes of it.
+          ENABLE_DEBUG_DYLIB: NO
+          "OTHER_LDFLAGS[sdk=iphonesimulator*]": $(inherited) $(UNSIGNED_LDFLAGS) -Wl,-stack_size,0x100000
           LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/build
           "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": libComputerLineFFI-iphonesimulator.a
           "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]": libComputerLineFFI-iphoneos.a
