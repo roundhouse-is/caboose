@@ -281,8 +281,8 @@ internal class EvalSenses(private val app: Application) {
             override suspend fun reheard(key: String, user: String) { late[key] = user }
             override fun changed(talk: RtTalk, playing: Boolean) { answering = talk.answering || talk.asking }
             override fun muted() = false
-            override suspend fun owes(person: String, answer: String): Boolean { val s = prefs.value
-                return RtOwes.ask(person, answer, { q, st, ms -> Decide.of(s).scores(q, st, ms, "interactive") }) { q, data, ms -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, s, "").model, q, data, ms, "$c.owes", "interactive") } }
+            override suspend fun owes(person: String, answer: String, claims: Boolean): Boolean { val s = prefs.value
+                return RtOwes.ask(person, answer, claims, { q, st, ms -> Decide.of(s).scores(q, st, ms, "interactive") }) { q, data, ms -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, s, "").model, q, data, ms, "$c.owes", "interactive") } }
         }
         val session = RtSession(route.server.url, route.server.key, route.model.id, plan.config.copy(interrupt = true), mic, out, host, path = RtProbe.realtimePath(route.server.path(ModelJob.Chat)))
         val ran = async { session.run().toString() }

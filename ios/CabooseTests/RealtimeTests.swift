@@ -55,7 +55,7 @@ struct RealtimeTests {
         case .failed(let why): "failed \(why)"
         case .sound(let d): "sound \(d.count)"
         case .write(let id, let d): "write \(id) \(d.count)"
-        case .judge(let of, _, let answer): "judge \(of): \(answer)"
+        case .judge(let of, _, let answer, let claims): "judge \(of)\(claims ? " claims" : ""): \(answer)"
         case .weigh(let of, let calls, let d): "weigh \(of) \(calls.map(\.name).joined(separator: ",")) \(d.count)"
         case .halt: "halt"
         case .say(let words): "say \(words)"
@@ -64,7 +64,7 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 91)
+        #expect(each("talks").count == 92)
         for c in each("talks") { try holds(c) }
     }
     @Test func whatTheAppSaysForALostAnswerIsTheSameOnBothPhones() {
@@ -79,7 +79,7 @@ struct RealtimeTests {
     }
     /// Red while an answer that only promised to look was the end of the turn.
     @Test func aPromiseWithoutACallGetsTheCall() throws {
-        try turnless("owes", 15)
+        try turnless("owes", 16)
         #expect(cases["owes"]?["question"]?.text == RealtimeOwes.question.words)
         #expect(cases["owes"]?["waits"]?.text == RealtimeOwes.waits.words)
         #expect(cases["owes"]?["claims"]?.text == RealtimeOwes.claims.words)
@@ -98,7 +98,7 @@ struct RealtimeTests {
                   #"{"type":"response.done","response":{"id":"r1","status":"completed","output":[{"type":"message","id":"i1"}]}}"#] { early += try take(s) }
         #expect(!early.contains { if case .judge = $0 { true } else { false } })
         let out = try take(#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"u1","content_index":0,"transcript":"Yes."}"#)
-        guard case .judge(let of, let person, let answer)? = out.last else { Issue.record("not judged"); return }
+        guard case .judge(let of, let person, let answer, _)? = out.last else { Issue.record("not judged"); return }
         #expect(person == "Yes." && answer == "Let me look.")
         _ = talk.take(.owes(of: of, true)); _ = try take(#"{"type":"response.created","response":{"id":"r2"}}"#)
         let calls = try take(#"{"type":"response.done","response":{"id":"r2","status":"completed","output":[{"type":"function_call","call_id":"c1","name":"ask","arguments":"{}"}]}}"#)

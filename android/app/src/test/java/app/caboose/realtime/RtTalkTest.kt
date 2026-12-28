@@ -50,7 +50,7 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(91, each("talks").size)
+        assertEquals(92, each("talks").size)
         each("talks").forEach(::holds)
     }
 
@@ -67,7 +67,7 @@ class RtTalkTest {
 
     /** Red while an answer that only promised to look was the end of the turn. */
     @Test fun aPromiseWithoutACallGetsTheCall() {
-        turnless("owes", 15)
+        turnless("owes", 16)
         assertEquals(cases["owes"]!!.jsonObject.s("question"), RtOwes.QUESTION)
         assertEquals(cases["owes"]!!.jsonObject.s("waits"), RtOwes.WAITS)
         assertEquals(cases["owes"]!!.jsonObject.s("claims"), RtOwes.CLAIMS)
@@ -128,7 +128,7 @@ class RtTalkTest {
             is RtOut.Failed -> effects += "failed ${o.code}"
             is RtOut.Sound -> effects += "sound ${o.pcm.size}"
             is RtOut.Write -> effects += "write ${o.id} ${o.pcm.size}"
-            is RtOut.Judge -> effects += "judge ${o.of}: ${o.answer}"
+            is RtOut.Judge -> effects += "judge ${o.of}${if (o.claims) " claims" else ""}: ${o.answer}"
             is RtOut.Weigh -> effects += "weigh ${o.of} ${o.calls.joinToString(",") { it.name }} ${o.pcm.size}"
             RtOut.Halt -> effects += "halt"
             is RtOut.Say -> effects += "say ${o.words}"

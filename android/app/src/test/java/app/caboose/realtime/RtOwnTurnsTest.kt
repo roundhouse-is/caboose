@@ -158,7 +158,7 @@ class RtOwnTurnsTest {
     }
     private class Chat(val wrote: String = "", val owing: String = "") : RtHost {
         val judging = kotlinx.coroutines.CompletableDeferred<Unit>(); @Volatile var hangs = false
-        override suspend fun owes(person: String, answer: String): Boolean { if (hangs) { judging.complete(Unit); kotlinx.coroutines.awaitCancellation() }; return answer == owing }
+        override suspend fun owes(person: String, answer: String, claims: Boolean): Boolean { if (hangs) { judging.complete(Unit); kotlinx.coroutines.awaitCancellation() }; return answer == owing }
         val saved = LinkedBlockingQueue<RtTurn>(); val words = ConcurrentHashMap<String, String>(); val told = LinkedBlockingQueue<String>()
         val asked = CopyOnWriteArrayList<RtCall>(); val heard = CopyOnWriteArrayList<Int>(); @Volatile var mute = false
         override suspend fun tail() = "Now: 10:00."
@@ -279,9 +279,9 @@ class RtOwnTurnsTest {
 
     @Test fun whoSaysThatAnAnswerOwesALookUp() = runBlocking {
         val states = mutableListOf<String>()
-        suspend fun owes(said: Scored, vararg words: Word?, person: String = ""): Boolean {
+        suspend fun owes(said: Scored, vararg words: Word?, person: String = "", claims: Boolean = false): Boolean {
             val left = words.toMutableList()
-            return RtOwes.ask(person, "Let me check, Müller.", { _, state, _ -> states += state.toString(); said }) { _, _, _ -> left.removeAt(0) }
+            return RtOwes.ask(person, "Let me check, Müller.", claims, { _, state, _ -> states += state.toString(); said }) { _, _, _ -> left.removeAt(0) }
         }
         fun chance(owes: Double, waits: Double?) = Scored.Of(buildJsonObject { putJsonObject(RtOwes.NAME) { put("noul", owes) }; waits?.let { putJsonObject(RtOwes.WAITS_NAME) { put("noul", it) } } })
         assertEquals(listOf(true, false, false), listOf(owes(chance(0.7, 0.1)), owes(chance(0.3, 0.1)), owes(Scored.Silent)))
@@ -292,6 +292,7 @@ class RtOwnTurnsTest {
         fun claimed(owes: Double, waits: Double, claims: Double) = Scored.Of(buildJsonObject { for ((k, v) in listOf(RtOwes.NAME to owes, RtOwes.WAITS_NAME to waits, RtOwes.CLAIMS_NAME to claims)) putJsonObject(k) { put("noul", v) } })
         assertEquals("an answer that says it was done", listOf(true, true, false), listOf(owes(claimed(0.1, 0.3, 0.9)), owes(claimed(0.1, 0.9, 0.6)), owes(claimed(0.1, 0.3, 0.3))))
         assertEquals(listOf(true, false), listOf(owes(Scored.Missing, Word.No, Word.Yes), owes(Scored.Missing, Word.No, Word.No)))
+        assertEquals("a model that calls by itself is asked only for that", listOf(true, false, true, false), listOf(owes(claimed(0.9, 0.1, 0.9), claims = true), owes(Scored.Missing, Word.No, claims = true), owes(Scored.Missing, Word.Yes, claims = true), owes(Scored.Silent, claims = true)))
         assertEquals("""{"assistant":"Let me check, Müller."}""", states.last())
         owes(Scored.Silent, person = "Ist das Café offen?")
         assertEquals("""{"person":"Ist das Café offen?","assistant":"Let me check, Müller."}""", states.last())

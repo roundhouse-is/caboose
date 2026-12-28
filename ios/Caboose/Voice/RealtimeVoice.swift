@@ -293,7 +293,7 @@ import os
             case .failed: break
             case .sound(let pcm): outbox?.yield((Realtime.append(pcm), Double(pcm.count) / Double(Realtime.rate * 2)))
             case .write(let id, let pcm): write(id, pcm)
-            case .judge(let of, let person, let answer): judge(of, person, answer)
+            case .judge(let of, let person, let answer, let claims): judge(of, person, answer, claims)
             case .weigh(let of, let calls, let pcm): weigh(of, calls, pcm)
             case .say(let words): own?.cancel(); own = Task { [words = ChatModel.aloud(words, steps)] in _ = await say(words) }
             case .wait(let of): Task { [socket] in
@@ -348,10 +348,10 @@ import os
     }
     private func word(_ question: String, _ data: String, _ seconds: Double) async -> DecideWord? { await chat.liveWord(question, data, seconds) }
 
-    private func judge(_ of: Int, _ person: String, _ answer: String) {
+    private func judge(_ of: Int, _ person: String, _ answer: String, _ claims: Bool) {
         guard let socket else { return }
         Task {
-            let on = await RealtimeOwes.ask(person, answer) { await app.decide($0, $1, seconds: $2) } word: { await word($0, $1, $2) }
+            let on = await RealtimeOwes.ask(person, answer, claims: claims) { await app.decide($0, $1, seconds: $2) } word: { await word($0, $1, $2) }
             guard self.socket === socket else { return }
             apply(talk?.take(.owes(of: of, on)) ?? [])
             tell()

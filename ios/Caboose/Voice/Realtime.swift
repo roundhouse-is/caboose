@@ -353,7 +353,8 @@ nonisolated struct RealtimeTalk {
         /// person said as input item `id`, for an ear of the iPhone.
         case sound(Data), write(id: String, Data)
         /// The model answered without a call: does the answer only promise what `ask` does? `Input.owes` has to follow, in time, see `RealtimeOwes`.
-        case judge(of: Int, person: String, answer: String)
+        /// `claims`: only whether it says that something was done, since the model calls by itself.
+        case judge(of: Int, person: String, answer: String, claims: Bool)
         /// `weigh`: the person said this while the calls ran or were answered. `Input.weighed` may follow, see `RealtimeMeant`; without it the
         /// words are one more question. `halt`: the calls that run now are not wanted any more.
         case weigh(of: Int, calls: [Call], Data), halt
@@ -501,7 +502,8 @@ nonisolated struct RealtimeTalk {
     /// The answer of the turn is judged, and the number of that question. The turn is saved once it is known what follows.
     /// `unsent`: the question waits until the person's words are written down.
     private var judging = false, judged = 0, unsent = false
-    /// Turns in which the model called by itself, since an answer last owed a look-up. After `trusted` of them its answers are judged no more.
+    /// Turns in which the model called by itself, since an answer last owed a look-up. After `trusted` of them its plain answers are
+    /// taken as they are. One that says something was done is still judged.
     private var byItself = 0
     private static let trusted = 3
     /// `nudging`: the call that was left out is asked for and has not begun. `silent`: the response that makes it, whose words nobody hears.
@@ -551,7 +553,7 @@ nonisolated struct RealtimeTalk {
             for r in all {
                 // Those of a look-up that was called off come too late.
                 guard asking, let i = turn?.calls.lastIndex(where: { $0.id == r.id && $0.output == nil }), let c = turn?.calls[i] else { continue }
-                out += answer(c, r.output)
+                out += answer(c, [r.output, r.output.contains(DoneCheck.onCard) ? nil : MovedTimes.misheard(c.arguments, r.output)].compactMap(\.self).joined(separator: "\n"))
                 turn?.calls[i].output = r.output
             }
             guard !out.isEmpty else { return [] }
@@ -969,7 +971,7 @@ nonisolated struct RealtimeTalk {
         }
         if nudge { return endTurn() }
         answerDone = true
-        if nudges, byItself < Self.trusted, !config.tools.isEmpty, let t = turn, t.made == 0, !t.nudged, !suspectOnly, r?["status"]?.text == "completed" {
+        if nudges, !config.tools.isEmpty, let t = turn, t.made == 0, !t.nudged, !suspectOnly, r?["status"]?.text == "completed" {
             let answer = t.shown.trimmingCharacters(in: .whitespacesAndNewlines)
             if !answer.isEmpty { judging = true; judged += 1; turn?.before = lastSaid; lastSaid = answer; unsent = true; return judge() }
         }
@@ -986,7 +988,7 @@ nonisolated struct RealtimeTalk {
     private mutating func judge() -> [Effect] {
         guard judging, unsent, !unheard, let t = turn else { return [] }
         unsent = false
-        return [.judge(of: judged, person: t.user ?? "", answer: t.shown.trimmingCharacters(in: .whitespacesAndNewlines))]
+        return [.judge(of: judged, person: t.user ?? "", answer: t.shown.trimmingCharacters(in: .whitespacesAndNewlines), claims: byItself >= Self.trusted)]
     }
 
     /// The answer was judged. One that only promises gets the call it left out: the same `ask`, with the same gate, as if the model had made it.

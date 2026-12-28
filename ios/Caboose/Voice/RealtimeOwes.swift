@@ -19,15 +19,15 @@ nonisolated enum RealtimeOwes {
 
     static let claims = Question(name: "claims", words: "Does the assistant say that it has just done something for the person, such as set, added, moved, deleted or sent something?")
 
-    /// `person` is blank where nobody wrote the words down. Without a clear answer in time the talk goes on as it is.
-    static func ask(_ person: String, _ answer: String, decide: ([Question], JSON, Double) async -> Scored, word: (String, String, Double) async -> DecideWord?) async -> Bool {
+    /// `claims`: only the last question, for a model that has shown that it calls by itself. `person` is blank where nobody wrote the words down. Without a clear answer in time the talk goes on as it is.
+    static func ask(_ person: String, _ answer: String, claims only: Bool = false, decide: ([Question], JSON, Double) async -> Scored, word: (String, String, Double) async -> DecideWord?) async -> Bool {
         let state = JSON.object((person.isBlank ? [] : [.init("person", .string(String(person.prefix(1_500))))]) + [.init("assistant", .string(String(answer.prefix(1_500))))])
-        let said = await decide([question, waits, claims], state, seconds)
+        let said = await decide(only ? [claims] : [question, waits, claims], state, seconds)
         switch said {
         case .of: return (said.chance(question.name) ?? 0) >= at && (said.chance(waits.name) ?? 1) < at || (said.chance(claims.name) ?? 0) >= at
         case .silent: return false
         case .missing, .unread:
-            if await word(question.words, state.encoded, wordSeconds) == .yes, await word(waits.words, state.encoded, wordSeconds) == .no { return true }
+            if !only, await word(question.words, state.encoded, wordSeconds) == .yes, await word(waits.words, state.encoded, wordSeconds) == .no { return true }
             return await word(claims.words, state.encoded, wordSeconds) == .yes
         }
     }

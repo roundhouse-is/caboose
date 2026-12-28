@@ -158,7 +158,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             private suspend fun word(name: String, q: String, data: String, ms: Long) = vm.prefs.value.let { s ->
                 Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, s, "").model, q, data, ms, "$chat.$name", "interactive")
             }
-            override suspend fun owes(person: String, answer: String) = RtOwes.ask(person, answer, ::scores) { q, data, ms -> word("owes", q, data, ms) }
+            override suspend fun owes(person: String, answer: String, claims: Boolean) = RtOwes.ask(person, answer, claims, ::scores) { q, data, ms -> word("owes", q, data, ms) }
             // Whoever writes down the person's words in Live one at a time does it here too.
             override suspend fun meant(calls: List<RtCall>, pcm: ByteArray): Meant {
                 val asks = vm.cards.asks; val waits = asks.open.value

@@ -1,6 +1,7 @@
 package app.caboose.realtime
 
 import app.caboose.agent.LiveText
+import app.caboose.agent.MovedTimes
 import app.caboose.agent.RtSetup
 import app.caboose.agent.TextCalls
 import app.caboose.agent.WrittenCall
@@ -94,7 +95,7 @@ sealed interface RtOut {
     /** The server writes nothing down: [pcm] is what the person said as input item [id], for an ear of the phone. */
     data class Write(val id: String, val pcm: ByteArray) : RtOut
     /** The model answered [person], blank when nobody wrote that down, without a call: does [answer] only promise what `ask` does? [RtIn.Owes] has to follow, in time, see [RtOwes]. */
-    data class Judge(val of: Int, val person: String, val answer: String) : RtOut
+    data class Judge(val of: Int, val person: String, val answer: String, /** Only whether it says that something was done: the model calls by itself. */ val claims: Boolean = false) : RtOut
     /** The person said [pcm] while [calls] ran or were answered. [RtIn.Weighed] may follow, see [RtMeant]; without it they are one more question. */
     data class Weigh(val of: Int, val calls: List<RtCall>, val pcm: ByteArray) : RtOut
     /** The model ended its turn without a word: the app says [words] with a voice of its own, or the person would wait for good. */
@@ -739,7 +740,7 @@ class RtTalk(private val c: RtConfig) {
         }
         if (nudge) { endTurn(out); return }
         answerDone = true
-        turn?.takeIf { nudges && byItself < TRUSTED && c.tools.isNotEmpty() && it.made == 0 && !it.nudged && !suspectOnly() && r?.str("status") == "completed" }?.let { t ->
+        turn?.takeIf { nudges && c.tools.isNotEmpty() && it.made == 0 && !it.nudged && !suspectOnly() && r?.str("status") == "completed" }?.let { t ->
             t.shown.trim().takeIf(String::isNotEmpty)?.let { judging = t; judged++; t.before = lastSaid; lastSaid = it; unsent = true; judge(out) }
         }
         if (judging == null && (audioItem == null || broke && missed)) save(out)
@@ -753,7 +754,7 @@ class RtTalk(private val c: RtConfig) {
     private fun judge(out: MutableList<RtOut>) {
         val t = judging
         if (t == null || !unsent || unheard()) return
-        unsent = false; out += RtOut.Judge(judged, t.heard, t.shown.trim())
+        unsent = false; out += RtOut.Judge(judged, t.heard, t.shown.trim(), claims = byItself >= TRUSTED)
     }
 
     /** The answer was judged. One that only promises gets the call it left out: the same `ask`, with the same gate, as if the model had made it. */
@@ -862,7 +863,7 @@ class RtTalk(private val c: RtConfig) {
         // Those of a look-up that was called off come too late.
         val came = results.mapNotNull { (id, output) -> waiting.firstOrNull { it.callId == id }?.to(output) }
         if (came.isEmpty()) return
-        for ((call, output) in came) { answer(call, output, out); t.calls += call.copy(output = output) }
+        for ((call, output) in came) { answer(call, listOfNotNull(output, MovedTimes.misheard(call.arguments, output).takeIf { app.caboose.agent.DoneCheck.ON_CARD !in output }).joinToString("\n"), out); t.calls += call.copy(output = output) }
         waiting = emptyList()
         // The person heard this already.
         if (t.nudged && results.all { (_, output) -> RtWire.same(output, t.shown) }) { endTurn(out); return }
@@ -918,7 +919,7 @@ class RtTalk(private val c: RtConfig) {
     companion object {
         /** The person's words when the server wrote none down. */
         const val SPOKEN = LiveText.NO_TRANSCRIPT
-        /** So many turns in which the model called by itself, with no look-up owed between, and its answers are judged no more. */
+        /** So many turns in which the model called by itself, with no look-up owed between, and its plain answers are taken as they are. One that says something was done is still judged. */
         const val TRUSTED = 3
         /** Stands for the answer the guard asked for, until the server names it. */
         private const val GUARD = "guard"

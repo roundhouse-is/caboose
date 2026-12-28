@@ -139,9 +139,9 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
     }
     @Test func whoSaysThatAnAnswerOwesALookUp() async {
         var states: [String] = []
-        func owes(_ said: Scored, _ words: DecideWord?..., person: String = "") async -> Bool {
+        func owes(_ said: Scored, _ words: DecideWord?..., person: String = "", claims: Bool = false) async -> Bool {
             var left = words
-            return await RealtimeOwes.ask(person, "Let me check, Müller.") { _, state, _ in states.append(state.encoded); return said } word: { _, _, _ in left.removeFirst() }
+            return await RealtimeOwes.ask(person, "Let me check, Müller.", claims: claims) { _, state, _ in states.append(state.encoded); return said } word: { _, _, _ in left.removeFirst() }
         }
         func chance(_ p: Double, _ waits: Double?) -> Scored { .of(JSON.parse(#"{"owes":{"noul":\#(p)}\#(waits.map { #","waits":{"noul":\#($0)}"# } ?? "")}"#) ?? .null) }
         #expect(await owes(chance(0.7, 0.1))); #expect(await !owes(chance(0.3, 0.1))); #expect(await !owes(.silent))
@@ -153,6 +153,8 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         func claimed(_ owes: Double, _ waits: Double, _ claims: Double) -> Scored { .of(JSON.parse(#"{"owes":{"noul":\#(owes)},"waits":{"noul":\#(waits)},"claims":{"noul":\#(claims)}}"#) ?? .null) }
         #expect(await owes(claimed(0.1, 0.3, 0.9))); #expect(await owes(claimed(0.1, 0.9, 0.6))); #expect(await !owes(claimed(0.1, 0.3, 0.3)))
         #expect(await owes(.missing, .no, .yes)); #expect(await !owes(.missing, .no, .no))
+        // A model that calls by itself is asked only for that.
+        #expect(await owes(claimed(0.9, 0.1, 0.9), claims: true)); #expect(await !owes(.missing, .no, claims: true)); #expect(await owes(.missing, .yes, claims: true)); #expect(await !owes(.silent, claims: true))
         #expect(states.last == #"{"assistant":"Let me check, Müller."}"#)
         _ = await owes(.silent, person: "Ist das Café offen?")
         #expect(states.last == #"{"person":"Ist das Café offen?","assistant":"Let me check, Müller."}"#)

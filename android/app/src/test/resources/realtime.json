@@ -1342,6 +1342,183 @@
    ]
   },
   {
+   "name": "a time that the call did not get from the person is named below the result",
+   "config": {
+    "instructions": "You are Caboose.",
+    "tools": [
+     {
+      "type": "function",
+      "name": "clock",
+      "description": "The time in a place.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "zone": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "zone"
+       ]
+      }
+     }
+    ],
+    "history": [],
+    "rate": 1000,
+    "max_rounds": 1
+   },
+   "events": [
+    {
+     "server": {
+      "type": "session.created",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "session.updated",
+      "session": {
+       "id": "s1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_started",
+      "item_id": "u1",
+      "audio_start_ms": 0
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.speech_stopped",
+      "item_id": "u1",
+      "audio_end_ms": 900
+     }
+    },
+    {
+     "server": {
+      "type": "input_audio_buffer.committed",
+      "item_id": "u1"
+     }
+    },
+    {
+     "server": {
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "u1",
+      "content_index": 0,
+      "transcript": "Add a parents' evening at a quarter past seven."
+     }
+    },
+    {
+     "server": {
+      "type": "response.created",
+      "response": {
+       "id": "r1"
+      }
+     }
+    },
+    {
+     "server": {
+      "type": "response.done",
+      "response": {
+       "id": "r1",
+       "status": "completed",
+       "output": [
+        {
+         "type": "function_call",
+         "id": "fc1",
+         "call_id": "c1",
+         "name": "clock",
+         "arguments": "{\"zone\":\"a parents' evening at 7:30\"}"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "results": [
+      {
+       "call_id": "c1",
+       "output": "It is in the calendar, 19:15 to 20:15."
+      }
+     ]
+    }
+   ],
+   "sent": [
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      },
+      "tools": [
+       {
+        "type": "function",
+        "name": "clock",
+        "description": "The time in a place.",
+        "parameters": {
+         "type": "object",
+         "properties": {
+          "zone": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "zone"
+         ]
+        }
+       }
+      ],
+      "tool_choice": "auto"
+     }
+    },
+    {
+     "type": "conversation.item.create",
+     "item": {
+      "type": "function_call_output",
+      "call_id": "c1",
+      "output": "It is in the calendar, 19:15 to 20:15.\n[Say the days and times as they stand here, not the 7:30 of the call.]"
+     }
+    },
+    {
+     "type": "response.create",
+     "response": {
+      "tool_choice": "none"
+     }
+    }
+   ],
+   "effects": [
+    "ready",
+    "tail",
+    "calls clock"
+   ],
+   "turns": []
+  },
+  {
    "name": "after the last round the model may call no more",
    "config": {
     "instructions": "You are Caboose.",
@@ -14922,7 +15099,7 @@
     "turns": [{"user": "[Spoken]", "assistant": "A spider has eight legs.", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}", "output": "A spider has eight legs"}], "cut": false, "key": "u1"}]
    },
    {
-    "name": "a model that called by itself in three turns is judged no more",
+    "name": "a model that called by itself in three turns is judged only for what it says it did",
     "events": [
      {"spoke": true},
      {"sound": 40},
@@ -14976,6 +15153,7 @@
      {"server": {"type": "response.output_audio.delta", "response_id": "r4", "item_id": "i4", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
      {"server": {"type": "response.output_text.delta", "response_id": "r4", "item_id": "i4", "delta": "Let me check, Müller."}},
      {"server": {"type": "response.done", "response": {"id": "r4", "status": "completed", "output": [{"type": "message", "id": "i4"}]}}},
+     {"owes": false, "of": 1},
      {"played_all": true}
     ],
     "sent": [
@@ -14994,8 +15172,98 @@
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"}
     ],
-    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "play 20", "turn", "sound 40", "write u2 40", "tail", "calls ask", "play 20", "turn", "sound 40", "write u3 40", "tail", "calls ask", "play 20", "turn", "sound 40", "write u4 40", "tail", "play 20", "turn"],
+    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "play 20", "turn", "sound 40", "write u2 40", "tail", "calls ask", "play 20", "turn", "sound 40", "write u3 40", "tail", "calls ask", "play 20", "turn", "sound 40", "write u4 40", "tail", "play 20", "judge 1 claims: Let me check, Müller.", "turn"],
     "turns": [{"user": "[Spoken]", "assistant": "The choir at six.", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}", "output": "Choir at 18:00."}], "cut": false, "key": "u1"}, {"user": "[Spoken]", "assistant": "The choir at six.", "calls": [{"call_id": "c2", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}", "output": "Choir at 18:00."}], "cut": false, "key": "u2"}, {"user": "[Spoken]", "assistant": "The choir at six.", "calls": [{"call_id": "c3", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}", "output": "Choir at 18:00."}], "cut": false, "key": "u3"}, {"user": "[Spoken]", "assistant": "Let me check, Müller.", "calls": [], "cut": false, "key": "u4"}]
+   },
+   {
+    "name": "a model that called by itself in three turns and says it did what it did not is put right",
+    "events": [
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "a1"}}},
+     {"server": {"type": "response.done", "response": {"id": "a1", "status": "completed", "output": [{"type": "function_call", "call_id": "c1", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}"}]}}},
+     {"results": [{"call_id": "c1", "output": "Choir at 18:00."}]},
+     {"server": {"type": "response.created", "response": {"id": "b1"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "b1", "item": {"id": "i1", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "b1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "b1", "item_id": "i1", "delta": "The choir at six."}},
+     {"server": {"type": "response.done", "response": {"id": "b1", "status": "completed", "output": [{"type": "message", "id": "i1"}]}}},
+     {"played_all": true},
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "a2"}}},
+     {"server": {"type": "response.done", "response": {"id": "a2", "status": "completed", "output": [{"type": "function_call", "call_id": "c2", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}"}]}}},
+     {"results": [{"call_id": "c2", "output": "Choir at 18:00."}]},
+     {"server": {"type": "response.created", "response": {"id": "b2"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "b2", "item": {"id": "i2", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "b2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "b2", "item_id": "i2", "delta": "The choir at six."}},
+     {"server": {"type": "response.done", "response": {"id": "b2", "status": "completed", "output": [{"type": "message", "id": "i2"}]}}},
+     {"played_all": true},
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u3"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "a3"}}},
+     {"server": {"type": "response.done", "response": {"id": "a3", "status": "completed", "output": [{"type": "function_call", "call_id": "c3", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}"}]}}},
+     {"results": [{"call_id": "c3", "output": "Choir at 18:00."}]},
+     {"server": {"type": "response.created", "response": {"id": "b3"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "b3", "item": {"id": "i3", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "b3", "item_id": "i3", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "b3", "item_id": "i3", "delta": "The choir at six."}},
+     {"server": {"type": "response.done", "response": {"id": "b3", "status": "completed", "output": [{"type": "message", "id": "i3"}]}}},
+     {"played_all": true},
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u4"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "r4"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "r4", "item": {"id": "i4", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "r4", "item_id": "i4", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "r4", "item_id": "i4", "delta": "It is in your calendar, Müller."}},
+     {"server": {"type": "response.done", "response": {"id": "r4", "status": "completed", "output": [{"type": "message", "id": "i4"}]}}},
+     {"owes": true, "of": 1},
+     {"played_all": true},
+     {"server": {"type": "response.created", "response": {"id": "n4"}}},
+     {"server": {"type": "response.done", "response": {"id": "n4", "status": "completed", "output": [{"type": "function_call", "id": "f4", "call_id": "c4", "name": "ask", "arguments": "{\"question\":\"Add the choir.\"}"}]}}},
+     {"results": [{"call_id": "c4", "output": "It was not added."}]},
+     {"server": {"type": "response.created", "response": {"id": "b4"}}},
+     {"server": {"type": "response.output_item.added", "response_id": "b4", "item": {"id": "i5", "type": "message"}}},
+     {"server": {"type": "response.output_audio.delta", "response_id": "b4", "item_id": "i5", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+     {"server": {"type": "response.output_text.delta", "response_id": "b4", "item_id": "i5", "delta": "It was not added."}},
+     {"server": {"type": "response.done", "response": {"id": "b4", "status": "completed", "output": [{"type": "message", "id": "i5"}]}}},
+     {"played_all": true}
+    ],
+    "sent": [
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"},
+     {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Choir at 18:00."}},
+     {"type": "response.create"},
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"},
+     {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c2", "output": "Choir at 18:00."}},
+     {"type": "response.create"},
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"},
+     {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c3", "output": "Choir at 18:00."}},
+     {"type": "response.create"},
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
+     {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c4", "output": "It was not added."}},
+     {"type": "response.create"}
+    ],
+    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "play 20", "turn", "sound 40", "write u2 40", "tail", "calls ask", "play 20", "turn", "sound 40", "write u3 40", "tail", "calls ask", "play 20", "turn", "sound 40", "write u4 40", "tail", "play 20", "judge 1 claims: It is in your calendar, Müller.", "calls ask", "play 20", "turn"],
+    "turns": [{"user": "[Spoken]", "assistant": "The choir at six.", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}", "output": "Choir at 18:00."}], "cut": false, "key": "u1"}, {"user": "[Spoken]", "assistant": "The choir at six.", "calls": [{"call_id": "c2", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}", "output": "Choir at 18:00."}], "cut": false, "key": "u2"}, {"user": "[Spoken]", "assistant": "The choir at six.", "calls": [{"call_id": "c3", "name": "ask", "arguments": "{\"question\":\"What is on my calendar tomorrow?\"}", "output": "Choir at 18:00."}], "cut": false, "key": "u3"}, {"user": "[Spoken]", "assistant": "It is in your calendar, Müller. It was not added.", "calls": [{"call_id": "c4", "name": "ask", "arguments": "{\"question\":\"Add the choir.\"}", "output": "It was not added."}], "cut": false, "key": "u4"}]
    },
    {
     "name": "a model that called in two turns and then only promised is judged on",

@@ -26,13 +26,13 @@ object RtOwes {
 
     const val CLAIMS = "Does the assistant say that it has just done something for the person, such as set, added, moved, deleted or sent something?"
 
-    /** [person] is blank where nobody wrote the words down. Without a clear answer in time the talk goes on as it is. */
-    suspend fun ask(person: String, answer: String, decide: suspend (JsonObject, JsonObject, Long) -> Scored, word: suspend (String, String, Long) -> Word?): Boolean {
+    /** [claims]: only the last question, for a model that has shown that it calls by itself. [person] is blank where nobody wrote the words down. Without a clear answer in time the talk goes on as it is. */
+    suspend fun ask(person: String, answer: String, claims: Boolean = false, decide: suspend (JsonObject, JsonObject, Long) -> Scored, word: suspend (String, String, Long) -> Word?): Boolean {
         val state = buildJsonObject { if (person.isNotBlank()) put("person", person.take(1_500)); put("assistant", answer.take(1_500)) }
-        return when (val said = decide(buildJsonObject { put(NAME, Decide.noul(QUESTION)); put(WAITS_NAME, Decide.noul(WAITS)); put(CLAIMS_NAME, Decide.noul(CLAIMS)) }, state, WAIT_MS)) {
+        return when (val said = decide(buildJsonObject { if (!claims) { put(NAME, Decide.noul(QUESTION)); put(WAITS_NAME, Decide.noul(WAITS)) }; put(CLAIMS_NAME, Decide.noul(CLAIMS)) }, state, WAIT_MS)) {
             is Scored.Of -> (said.p(NAME) ?: 0.0) >= AT && (said.p(WAITS_NAME) ?: 1.0) < AT || (said.p(CLAIMS_NAME) ?: 0.0) >= AT
             Scored.Silent -> false
-            Scored.Missing, Scored.Unread -> word(QUESTION, state.toString(), WORD_WAIT_MS) == Word.Yes && word(WAITS, state.toString(), WORD_WAIT_MS) == Word.No ||
+            Scored.Missing, Scored.Unread -> !claims && word(QUESTION, state.toString(), WORD_WAIT_MS) == Word.Yes && word(WAITS, state.toString(), WORD_WAIT_MS) == Word.No ||
                 word(CLAIMS, state.toString(), WORD_WAIT_MS) == Word.Yes
         }
     }
