@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -16,12 +17,16 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -164,5 +169,35 @@ fun JumpDown(f: Follow, list: LazyListState, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     Box(modifier.clip(CircleShape).background(C.bg).border(2.dp, C.edge, CircleShape)) {
         IconBtn(Ic.Down, "To the newest message") { f.toEnd(); scope.launch { list.toEnd() } }
+    }
+}
+
+/**
+ * Lines that come over the thread after it was drawn, such as that the server does not answer. They cover its top and move nothing, so
+ * that no button goes away under a finger. A pull brings back what they cover. Lines that were there first stand above the thread.
+ * [covers] is false for TalkBack: it reaches only what is in sight, cannot pull further than the first message, and taps no moving place.
+ */
+class Steady(private val covers: Boolean = true) : NestedScrollConnection {
+    /** How much of the thread is covered. */
+    var covered by mutableIntStateOf(0); private set
+    private var lines = 0
+    private var before = -1
+
+    /** For the lines. */
+    fun lines(): Modifier = Modifier.layout { m, c -> val p = m.measure(c); lines = p.height; layout(p.width, p.height) { p.place(0, 0) } }
+    /** For the thread, which is measured after them. */
+    fun thread(): Modifier = Modifier.clipToBounds().layout { m, c ->
+        val was = Snapshot.withoutReadObservation { covered }
+        if (covers && before >= 0 && lines != before) covered = (was + lines - before).coerceIn(0, lines)
+        before = lines
+        val p = m.measure(c.copy(minHeight = c.maxHeight + covered, maxHeight = c.maxHeight + covered))
+        layout(p.width, c.maxHeight) { p.place(0, -covered) }
+    }.nestedScroll(this)
+
+    /** Before the thread goes to a place at its top. */
+    fun free() { covered = 0 }
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        val by = available.y.toInt().coerceIn(0, covered); covered -= by
+        return Offset(0f, by.toFloat())
     }
 }

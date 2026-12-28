@@ -984,12 +984,15 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val newestAnswerAt = if (messages.lastOrNull()?.role == "assistant") messages.lastIndex else -1
     val follow = rememberFollow(list, live != null, sent = waiting.lastOrNull()?.id ?: messages.lastOrNull { it.role == "user" }?.id, ask = live?.gate != null, chat = convId, newestAnswer = newestAnswerAt, keep = { vm.talked.also { vm.talked = false } })
 
+    val steady = remember(convId) { Steady(covers = !listens(ctx)) }
+    LaunchedEffect(live?.gate != null) { if (live?.gate != null) steady.free() }
+
     val place by vm.place.collectAsStateWithLifecycle()
     LaunchedEffect(place, messages) {
         val at = place?.takeIf { it.chat == convId }?.index(messages) ?: return@LaunchedEffect
         // After the jump to the end that a chat opens with.
         repeat(3) { androidx.compose.runtime.withFrameNanos { } }
-        follow.back(); list.scrollToItem(at); vm.place.value = null
+        follow.back(); steady.free(); list.scrollToItem(at); vm.place.value = null
     }
 
     // A finished reply is announced once, not token by token: a live region would also be a stop with no words on the screen.
@@ -1059,6 +1062,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 IconBtnLong(Ic.Plus, "New chat", "New temporary chat", vm::newTemporaryChat, vm::newChat)
             }
         }
+        Column(steady.lines()) {
         if (temporary && !(squeezed && messages.isNotEmpty())) TemporaryNote(big)
         if (sheet == null && s.connectedLine && link == Link.Ok && !temporary && messages.none { it.role == "assistant" }) Notice(C.greenBg, C.green, { Text("Connected to ${ServerLogic.connectedLineName(s, lists)}.", style = T.small, color = C.text) }) { TextAction("What works", C.text) { readySheet = true } }
         if (sheet == null) { MemChatStrip(convId, temporary, s); MailCodeCard() }
@@ -1076,6 +1080,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             val here = Jobs.use(s, ModelJob.Chat, lists)?.model?.isEmpty() == true && lists[sv.id]?.unlisted == false
             Notice(C.amberBg, C.amber, { Text(why, style = T.small, color = C.text) }) { if (here) TextAction("Choose", C.amberText) { choosing = true } else TextAction("Settings", C.amberText, onClick = onModels) }
             if (choosing) JobPicker(app, ModelJob.Chat, sv, say = { if (it.isNotBlank()) vm.notice.tryEmit(it) }) { choosing = false }
+        }
         }
 
         // The keyboard and large text leave no room for it.
@@ -1102,7 +1107,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         ClearOf(under) { Box(Modifier.fillMaxSize().padding(bottom = high - under)) {
         if (blank && sheet != null) SheetStart(sheet.folder, folded, Modifier.fillMaxSize(), under) { sheet.onOpen(it) }
         else if (blank) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = if (big) 4.dp else 12.dp).padding(bottom = under), verticalArrangement = if (big) Arrangement.Top else Arrangement.Center, horizontalAlignment = Alignment.Start) {
+            Column(Modifier.fillMaxSize().then(steady.thread()).verticalScroll(rememberScrollState()).padding(vertical = if (big) 4.dp else 12.dp).padding(bottom = under), verticalArrangement = if (big) Arrangement.Top else Arrangement.Center, horizontalAlignment = Alignment.Start) {
                 var glance by remember { mutableStateOf(false) }
                 val start by vm.skill.collectAsStateWithLifecycle()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
@@ -1137,7 +1142,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             }
         } else if (foot >= 0) {
             val activeFolder = if (temporary) null else activeChatFolder(ctx, convId, about, messages)
-            LazyColumn(Modifier.fillMaxSize().nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + under), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            LazyColumn(Modifier.fillMaxSize().then(steady.thread()).nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + under), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 val under = CalendarAdd.placed(messages)
                 if (sheet != null && folded != null && folded != convId) item("folded") { folded?.let { FoldedLine(it) { id -> sheet.onOpen(id) } } }
                 items(messages, key = { it.id }) { m ->

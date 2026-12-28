@@ -25,6 +25,8 @@ struct ChatScreen: View {
     /// Where the thread stands when its end is seen.
     @State private var end = 0.0
     @State private var bar: CGFloat = 0
+    /// The least height of the thread while a line covers its top, see `Steady`.
+    @State private var held: CGFloat?
     /// Neither a finger nor an animation moves it.
     @State private var rests = true
     /// The card stands with its end, and so its buttons, above the composer: a tall one shows them and not its top.
@@ -449,6 +451,7 @@ struct ChatScreen: View {
                 }
                 // Leaves room for the floating way to the end only while it stands over the thread.
                 .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, awayFromEnd ? 56 : 16)
+                .frame(minHeight: held, alignment: .top)
             }
             .scrollPosition($position)
             .picksParts("Ask about this", parts, search: searches ? { [chat] w in
@@ -467,7 +470,7 @@ struct ChatScreen: View {
                 if now == .interacting { approvalAnchor = nil; follows = false } else if rests, chat.place == nil, approvalAnchor == nil, end - seen.geometry.contentOffset.y < 60 { follows = true }
             }
             // Also when only the place changes, because iOS moves the thread once more after the keyboard has gone.
-            .onScrollGeometryChange(for: [CGFloat].self) { [Self.end($0), $0.contentOffset.y, $0.contentInsets.top] } action: { old, now in
+            .onScrollGeometryChange(for: [CGFloat].self) { [Self.end($0), $0.contentOffset.y, $0.contentInsets.top, $0.contentInsets.bottom, $0.visibleRect.width, $0.visibleRect.height] } action: { old, now in
                 let near = now[0] - now[1] < (type.isAccessibilitySize ? 260 : 150)
                 if near != close { close = near }
                 end = now[0]; bar = now[2]
@@ -478,6 +481,12 @@ struct ChatScreen: View {
                     return
                 }
                 #endif
+                if chat.place == nil, approvalAnchor == nil, let y = Steady.keeps(old, now) {
+                    held = now[2] > old[2] ? Steady.height(y, now) : nil
+                    Task { atOnce { position.scrollTo(point: CGPoint(x: 0, y: y + bar)) } }
+                    return
+                }
+                if held != nil, old[3] != now[3] || old[4] != now[4] { held = nil }
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
                 if let a = approvalAnchor { follows = false; Task { if approvalAnchor == a { atOnce { pin(a, reader) } } } }
                 else if let p = chat.place {
@@ -512,6 +521,19 @@ struct ChatScreen: View {
         }
     }
 
+    /// Lines that come over the thread after it was drawn, such as that the server does not answer, cover its top and move nothing, so that no
+    /// button goes away under a finger. A pull shows what they cover. The numbers are the end and the place of the thread, the bars above and
+    /// below it, and its width and height.
+    enum Steady {
+        /// The place to stay at, when a line came, changed or went. iOS tells it in two steps: first the height without the line, then the bar with it.
+        static func keeps(_ old: [CGFloat], _ now: [CGFloat]) -> CGFloat? {
+            guard old[5] > 0, now[2] != old[2], old[3] == now[3], old[4] == now[4] else { return nil }
+            let line = now[2] - old[2], grew = now[5] - old[5]
+            return abs(grew) < 1 || abs(grew - line) < 1 || abs(grew + line) < 1 ? max(old[1], -now[2]) : nil
+        }
+        /// How high a short thread has to be to stay there.
+        static func height(_ y: CGFloat, _ now: [CGFloat]) -> CGFloat { max(0, now[5] - now[3] + y) }
+    }
     /// Where the thread stops. The visible height holds the bars, which the size of the container leaves out on iOS 27.
     private static func end(_ g: ScrollGeometry) -> CGFloat { max(-g.contentInsets.top, g.contentSize.height + g.contentInsets.bottom - g.visibleRect.height) }
     private static let ready = 10

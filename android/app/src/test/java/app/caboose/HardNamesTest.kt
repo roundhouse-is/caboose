@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -33,6 +36,9 @@ class HardNamesTest {
 
     /** All that one search finds, with a new reader as when it is opened. */
     private suspend fun kotlinx.coroutines.CoroutineScope.found(dao: ChatDao, docs: DocumentDao, typed: String, items: List<DocItem> = emptyList()) = SearchTexts(dao, docs, this).find(typed, items).last()
+
+    /** After the last reading has ended, also one that was called off: it may still be in the database. */
+    private suspend fun CoroutineScope.closed(db: AppDb) { coroutineContext.job.children.toList().joinAll(); db.close() }
 
     @Test fun aSearchFindsThemHoweverTheyAreTyped(): Unit = runBlocking {
         val db = androidx.room.Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDb::class.java).allowMainThreadQueries().build()
@@ -95,7 +101,7 @@ class HardNamesTest {
         val next = texts.find("caf", items).toList()
         assertEquals("all at once, in its place", listOf(TextHits("caf", mapOf("typed" to "At the cafe.", "accent" to "Zum Café."), listOf(DocHit(d, "Das Café.")), emptySet(), true)), next); assertEquals(once, read)
         texts.changed(); texts.find("cafe", items).toList(); assertEquals("a new text is read", once + once, read)
-        db.close()
+        closed(db)
     }
 
     /** Red while the old reading went on beside the new one. */
@@ -118,7 +124,7 @@ class HardNamesTest {
         } finally { gate.complete(Unit) }
         assertEquals("Zum Café.", last?.lines?.get("a")); assertEquals(true, last?.done); assertEquals(2, started.value)
         texts.open(); assertEquals("nothing is read again", 2, started.value)
-        texts.changed(); texts.open(); texts.close(); db.close()
+        texts.changed(); texts.open(); texts.close(); closed(db)
     }
 
     /** Red while a chat that was found later went between the rows. */
@@ -149,7 +155,7 @@ class HardNamesTest {
             println("search \"$typed\": ${last!!.lines.size} chats, first ${times.first()} ms, all ${times.last()} ms")
             assertEquals(typed, if (typed == "cafe") 5 else 500, last!!.lines.size)
         }
-        db.close()
+        closed(db)
     }
 
     @Test fun titlesAndLinesAreFoundAndMarked() {
