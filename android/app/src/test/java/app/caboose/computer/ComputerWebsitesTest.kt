@@ -78,6 +78,18 @@ class ComputerWebsitesTest {
         assertEquals("fernwood-bank.example", ComputerWebsites.whole("fernwood-bank.example").replace("\u2060", ""))
         assertFalse(ComputerWebsites.whole("fernwood-bank.example").contains("\u200B"))
     }
+
+    /** Each letter is one wide here. */
+    @Test fun aNameBreaksAfterADotOrGetsSmaller() {
+        fun fit(text: String, room: Int) = ComputerWebsites.fitted(text, room.toFloat()) { it.length.toFloat() }
+        val ask = "Type the password for library.example"
+        assertEquals(ComputerWebsites.Fit(ask, 1f), fit(ask, 15)); assertEquals("before it is measured", ComputerWebsites.Fit(ask, 1f), fit(ask, 0))
+        val near = fit(ask, 14); assertEquals("a little too wide", ask, near.text); assertTrue("$near", 15 * near.scale in 13f..14f)
+        assertEquals("much too wide", ComputerWebsites.Fit("Type the password for library.\u200Bexample", 1f), fit(ask, 11))
+        val small = fit("fernwood-bank.example", 12); assertEquals("fernwood-\u2060bank.\u200Bexample", small.text); assertTrue("$small", 14 * small.scale in 11f..12f)
+        assertEquals("a part that is far too long", ComputerWebsites.LEAST, fit("averyveryverylongname.example", 8).scale)
+        assertEquals("the end of a sentence is no name", 1f, fit("Extraordinarily.", 8).scale)
+    }
 }
 
 class TheSignInOfAPageTest {

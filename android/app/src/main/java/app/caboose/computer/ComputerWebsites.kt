@@ -47,6 +47,27 @@ object ComputerWebsites {
     /** For the eye: a name stays whole on its line, and goes on to the next one whole. Only a name longer than a line breaks. A hyphen is no place for a break. */
     fun whole(text: String) = text.replace("-", "-\u2060")
 
+    /** Words for the eye, and how large they are, as a part of their size. */
+    data class Fit(val text: String, val scale: Float)
+    /** Where this size is enough for a name to stay on one line, it does not break. */
+    const val NEAR = 0.8f
+    /** Large text gets no smaller than this for a name. */
+    const val LEAST = 0.5f
+    /**
+     * Words with the name of a website, on lines as wide as [room]. A name that is a little wider gets all of them smaller, and one that is much wider
+     * breaks after a dot. Where a part of it is wider still, all gets smaller until that part fits. Only a part that is too wide at [LEAST] breaks
+     * inside. [width] measures words in full size.
+     */
+    fun fitted(text: String, room: Float, width: (String) -> Float): Fit {
+        val words = text.split(' '); val names = words.filter { '.' in it.trim('.') }.toSet()
+        // A little less than the room, as a smaller size is rounded.
+        fun scale(wide: Float) = if (room <= 0 || wide <= room) 1f else room / wide * 0.98f
+        val one = scale(names.maxOfOrNull(width) ?: 0f); val breaks = one < NEAR
+        val shown = words.joinToString(" ") { if (it !in names) it else if (breaks && width(it) > room) parts(it).joinToString("\u200B", transform = ::whole) else whole(it) }
+        return Fit(shown, if (breaks) scale(names.filter { width(it) > room }.flatMap(::parts).maxOf(width)).coerceAtLeast(LEAST) else one)
+    }
+    private fun parts(name: String) = name.split(Regex("(?<=\\.)")).filter { it.isNotEmpty() }
+
     private fun form(pattern: String) = DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH)
     /** As in "You signed in there on Monday". */
     fun day(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {

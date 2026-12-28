@@ -17,6 +17,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +29,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -36,12 +41,16 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.caboose.calendar.CalendarAdd
@@ -67,12 +76,14 @@ object EventCardWords {
         return if (c.into == null) (if (n == 1) "Open this in your calendar app?" else "Open $n events in your calendar app?") else if (s.kept.isNotEmpty() && s.kept.all { it.fixed }) (if (n == 1) "Change this in your calendar?" else "Change $n events in your calendar?")
         else if (n == 1) "Add this to your calendar?" else if (n == 0) "Add events to your calendar?" else "Add $n events to your calendar?"
     }
-    /** Where only two lines have room: the question names the day and the start of the one new event. The rest follows below. */
-    fun brief(c: EventCard, s: EventCardState): String {
+    /** What stands under [brief]: the name of the one event, as the card may show nothing else of it before the answer. */
+    fun named(s: EventCardState): String = s.kept.singleOrNull()?.event?.title.orEmpty()
+    /** Where only two lines have room: the question names the day and the start of the one new event. The rest follows below. Without [verb] the button says what is done. */
+    fun brief(c: EventCard, s: EventCardState, verb: Boolean = true): String {
         val e = s.kept.singleOrNull()?.takeIf { !it.open && !it.fixed }?.event ?: return title(c, s)
         fun day(d: LocalDate) = EventCard.name(d, c.now, c.here)
         val at = Instant.ofEpochMilli(e.begin); val abroad = e.zone.rules.getOffset(at) != c.here.rules.getOffset(at)
-        return "${yes(c, s)} ${day(e.first)}" + (if (!e.allDay) ", ${time(e.begin, e)}" + (if (abroad) " ${e.zone.id.substringAfterLast('/').replace('_', ' ')} time" else "") else if (e.last != e.first) " to ${day(e.last)}" else ", all day") + "?"
+        return (if (verb) "${yes(c, s)} " else "") + day(e.first) + (if (!e.allDay) ", ${time(e.begin, e)}" + (if (abroad) " ${e.zone.id.substringAfterLast('/').replace('_', ' ')} time" else "") else if (e.last != e.first) " to ${day(e.last)}" else ", all day") + "?"
     }
     fun yes(c: EventCard, s: EventCardState): String {
         val what = if (c.into == null) "Open" else if (s.kept.isNotEmpty() && s.kept.all { it.fixed }) "Change" else "Add"
@@ -88,6 +99,20 @@ object EventCardWords {
 }
 
 internal val PartShape = RoundedCornerShape(10.dp)
+
+/** What a yes is for where the words have little room: the question on one line and the name of the event under it. On a narrow screen both are smaller, and the button alone has the verb. */
+@Composable
+internal fun EventHead(card: EventCard, s: EventCardState) {
+    val ask = EventCardWords.brief(card, s); val name = EventCardWords.named(s)
+    val measure = rememberTextMeasurer(); val density = LocalDensity.current
+    var room by remember { mutableIntStateOf(0) }
+    val narrow = remember(ask, density, room) { name.isNotBlank() && room > 0 && measure.measure(ask, T.bold, softWrap = false, density = density).size.width > room }
+    val style = if (narrow) T.bold.copy(fontSize = T.bold.fontSize * 0.8f, lineHeight = T.bold.fontSize * 0.92f) else T.bold
+    Column(Modifier.fillMaxWidth().onSizeChanged { room = it.width }) {
+        Text(if (narrow) EventCardWords.brief(card, s, verb = false) else ask, style = style, color = C.text, modifier = if (narrow) Modifier.clearAndSetSemantics { text = AnnotatedString(ask) } else Modifier)
+        if (name.isNotBlank()) Text(name, style = style, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
 
 /**
  * The inside of the event card: all that is on [card], each part of it changed with a tap. It holds no argument of its own, so a change that

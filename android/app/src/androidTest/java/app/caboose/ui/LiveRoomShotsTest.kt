@@ -229,7 +229,7 @@ class LiveRoomShotsTest {
         val berlin = ZoneId.of("Europe/Berlin"); val event = EventCard(args, "Home", berlin, LocalDateTime.parse("2027-03-01T09:00").atZone(berlin).toInstant().toEpochMilli(), UsualReminder()) { emptyList() }
         val yes = CompletableDeferred<Boolean>()
         runBlocking { event.look(); vm.cards.ask(AgentEvent.Gate(ToolStep("e1", CalendarAdd.LABEL, "{}", "waiting", risk = "change"), event.summary(), yes, tool = CalendarAdd.NAME, card = event)) }; page.waitForIdle()
-        shot("$tag-event"); whole("Not now"); whole("Add"); still("the event asks", words = false)
+        shot("$tag-event"); whole("Not now"); whole("Add"); whole("Add Tue 2 Mar, 14:30?"); whole("Viewing the flat"); still("the event asks", words = false)
         toldWhole("$tag-event", listOf(hasText("Add Tue 2 Mar, 14:30?")), "Home, reminder up to the calendar", yes = "Add")
         yes.complete(false); show { cards.stepped(listOf(ToolStep("e1", CalendarAdd.LABEL, "{}", "denied", risk = "change"))) }
         asks("r4", "Remind you: Call the dentist about the crown and ask for the cheaper one\nToday, 18:00\nCaboose shows a notice then."); shot("$tag-long"); whole("Not now"); whole("Allow once")

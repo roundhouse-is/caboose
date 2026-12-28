@@ -36,6 +36,28 @@ nonisolated enum ComputerWebsites {
     /// For the eye: a name stays whole on its line, and goes on to the next one whole. Only a name longer than a line breaks. A hyphen is no place for a break.
     static func whole(_ text: String) -> String { text.replacingOccurrences(of: "-", with: "-\u{2060}") }
 
+    /// Words for the eye, and how large they are, as a part of their size.
+    struct Fit: Equatable { let text: String, scale: CGFloat }
+    /// Where this size is enough for a name to stay on one line, it does not break.
+    static let near: CGFloat = 0.8
+    /// Large text gets no smaller than this for a name.
+    static let least: CGFloat = 0.5
+    /// Words with the name of a website, on lines as wide as `room`. A name that is a little wider gets all of them smaller, and one that is much wider
+    /// breaks after a dot. Where a part of it is wider still, all gets smaller until that part fits. Only a part that is too wide at `least` breaks
+    /// inside. `width` measures words in full size.
+    static func fitted(_ text: String, room: CGFloat, width: (String) -> CGFloat) -> Fit {
+        let words = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        let names = Set(words.filter { $0.trimmingCharacters(in: ["."]).contains(".") })
+        // A little less than the room, as a smaller size is rounded.
+        func scale(_ wide: CGFloat) -> CGFloat { room <= 0 || wide <= room ? 1 : room / wide * 0.98 }
+        let one = scale(names.map(width).max() ?? 0), breaks = one < near
+        let shown = words.map { !names.contains($0) ? $0 : breaks && width($0) > room ? parts($0).map(whole).joined(separator: "\u{200B}") : whole($0) }.joined(separator: " ")
+        return Fit(text: shown, scale: breaks ? max(least, scale(names.filter { width($0) > room }.flatMap(parts).map(width).max() ?? 0)) : one)
+    }
+    private static func parts(_ name: String) -> [String] {
+        name.reduce(into: [""]) { all, c in all[all.count - 1].append(c); if c == "." { all.append("") } }.filter { !$0.isEmpty }
+    }
+
     /// As in "You signed in there on Monday".
     static func day(_ at: Int, now: Int, zone: TimeZone = .current) -> String {
         var calendar = Calendar(identifier: .gregorian)

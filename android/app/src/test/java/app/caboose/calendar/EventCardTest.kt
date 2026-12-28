@@ -79,8 +79,10 @@ class EventCardTest {
         assertEquals("Add Tue 2 Mar, 14:30 Lisbon time?", brief(card("""[{"title":"Viewing","start":"2027-03-02T14:30","zone":"Europe/Lisbon"}]""")))
         assertEquals("Add Sun 2 Jan 2028, 14:30?", brief(card("""[{"title":"Viewing","start":"2028-01-02T14:30"}]""")))
         val two = card("""[$one,{"title":"Fair","start":"2027-03-06"}]"""); assertEquals("Add 2 events to your calendar?", brief(two))
+        assertEquals("the button has the verb", "Tue 2 Mar, 14:30?", card("[$one]").let { EventCardWords.brief(it, it.state.value, verb = false) })
         two.change(EventChange(1, out = true)); assertEquals("Add Tue 2 Mar, 14:30?", brief(two))
         val there = card("""[{"title":"Choir","start":"2027-03-04T18:00","location":"Hall"}]"""); there.look(); assertEquals("Change this in your calendar?", brief(there))
+        assertEquals("under it stands the name", listOf("Viewing", "Choir"), listOf(two, there).map { EventCardWords.named(it.state.value) }); assertEquals("", EventCardWords.named(card("""[$one,{"title":"Fair","start":"2027-03-06"}]""").state.value))
     }
 
     /** What a CalDAV server states as the default of a calendar, and that our own alarm reads back as the same. */

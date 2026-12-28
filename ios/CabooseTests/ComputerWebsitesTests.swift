@@ -48,6 +48,20 @@ private final class Here {}
         #expect(!ComputerWebsites.whole("fernwood-bank.example").contains("\u{200B}"))
     }
 
+    /// Each letter is one wide here.
+    @Test func aNameBreaksAfterADotOrGetsSmaller() {
+        func fit(_ text: String, _ room: CGFloat) -> ComputerWebsites.Fit { ComputerWebsites.fitted(text, room: room) { CGFloat($0.count) } }
+        let ask = "Type the password for library.example"
+        #expect(fit(ask, 15) == .init(text: ask, scale: 1) && fit(ask, 0) == .init(text: ask, scale: 1))
+        let near = fit(ask, 14)
+        #expect(near.text == ask && (13...14).contains(15 * near.scale), "a little too wide")
+        #expect(fit(ask, 11) == .init(text: "Type the password for library.\u{200B}example", scale: 1), "much too wide")
+        let small = fit("fernwood-bank.example", 12)
+        #expect(small.text == "fernwood-\u{2060}bank.\u{200B}example" && (11...12).contains(14 * small.scale))
+        #expect(fit("averyveryverylongname.example", 8).scale == ComputerWebsites.least, "a part that is far too long")
+        #expect(fit("Extraordinarily.", 8).scale == 1, "the end of a sentence is no name")
+    }
+
     @Test func thePasswordCardSaysWhyItComes() throws {
         let now = try now()
         for c in try of("secrets") {

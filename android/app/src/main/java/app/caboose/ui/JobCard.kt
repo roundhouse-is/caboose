@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,12 +22,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.ContextEngine
 import app.caboose.agent.Gates
@@ -142,6 +151,16 @@ fun SignInCard(face: ComputerWebsites.Face, ready: Boolean = true, onAgain: () -
             if (face.ready) PrimaryButton(ComputerPageWords.TRY_AGAIN, enabled = ready, onClick = onAgain) else OutlineButton(ComputerPageWords.TRY_AGAIN, enabled = ready, onClick = onAgain)
         }
     }
+
+/** Words that can name a website: the name breaks only after a dot, see [ComputerWebsites.fitted]. */
+@Composable
+fun SiteWords(text: String, style: TextStyle, color: Color) {
+    val measure = rememberTextMeasurer(); val density = LocalDensity.current
+    var room by remember { mutableIntStateOf(0) }
+    val fit = remember(text, style, density, room) { ComputerWebsites.fitted(text, room.toFloat()) { measure.measure(it, style, softWrap = false, density = density).size.width.toFloat() } }
+    Text(fit.text, style = if (fit.scale == 1f) style else style.copy(fontSize = style.fontSize * fit.scale, lineHeight = style.lineHeight * fit.scale), color = color,
+        modifier = Modifier.fillMaxWidth().onSizeChanged { room = it.width }.then(if (fit.text == text) Modifier else Modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }))
+}
 
 /** The field of a card that asks for a password or a code of a website, see [app.caboose.computer.TypedSecret]. */
 @Composable

@@ -135,6 +135,19 @@ struct SignInCard: View {
     }
 }
 
+/// Words that can name a website: the name breaks only after a dot, see `ComputerWebsites.fitted`.
+struct SiteWords: View {
+    let text: String, voice: Voice
+    @ScaledMetric private var size: CGFloat
+    @State private var room: CGFloat = 0
+    init(_ text: String, _ voice: Voice) { self.text = text; self.voice = voice; _size = ScaledMetric(wrappedValue: voice.size, relativeTo: voice.style) }
+    var body: some View {
+        let fit = ComputerWebsites.fitted(text, room: room) { Face.ruled($0, size, 700).size().width.rounded(.up) }
+        Text(fit.text).font(voice.font(size * fit.scale)).foregroundStyle(Ink.text).frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }.accessibilityLabel(text)
+    }
+}
+
 /// The field of a card that asks for a password or a code of a website, see `TypedSecret`.
 struct SecretEntry: View {
     @Bindable var secret: TypedSecret
@@ -146,7 +159,7 @@ struct SecretEntry: View {
     var body: some View {
         // With large text the keyboard leaves no room for the whole card. The chat then shows this part of it, so it says itself where the words go.
         VStack(alignment: .leading, spacing: 4) {
-            if names, type.isAccessibilitySize, secret.typing, !secret.website.isEmpty { Text(secret.website).voice(.smallStrong).lineLimit(2).truncationMode(.head).minimumScaleFactor(0.8) }
+            if names, type.isAccessibilitySize, secret.typing, !secret.website.isEmpty { SiteWords(secret.website, .smallStrong).lineLimit(2).truncationMode(.head).minimumScaleFactor(0.8) }
             field
         }
         .onChange(of: typing) { secret.typing = typing }
@@ -156,6 +169,6 @@ struct SecretEntry: View {
     private var field: some View {
         let name = secret.code ? "Code" : "Password"
         return SecureField("", text: $secret.text, prompt: Text(name).foregroundStyle(Ink.faint)).textContentType(secret.code ? .oneTimeCode : .password).submitLabel(.done)
-            .onSubmit { if secret.ready { done() } }.padding(.horizontal, 16).frame(minHeight: 50).voice(.body).card(Ink.edge).accessibilityLabel(name).focused($typing)
+            .onSubmit { if secret.ready { done() } }.padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 50).voice(.body).fixedSize(horizontal: false, vertical: true).card(Ink.edge).accessibilityLabel(name).focused($typing)
     }
 }

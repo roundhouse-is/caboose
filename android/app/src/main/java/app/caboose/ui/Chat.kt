@@ -260,7 +260,11 @@ fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: 
             Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = if (low) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // The words need its room.
                 if (!low) Lamp(C.amber, pulse = true)
-                if (g.card != null && picked != null) Text(if (rolls) EventCardWords.brief(g.card, picked) else EventCardWords.title(g.card, picked), style = T.bold, color = C.text)
+                if (g.card != null && picked != null) {
+                    if (rolls) EventHead(g.card, picked)
+                    else Text(EventCardWords.title(g.card, picked), style = T.bold, color = C.text)
+                }
+                else if (named && g.secret != null) SiteWords(title, T.bold, C.text)
                 else if (named) Text(title, style = T.bold, color = C.text)
                 else Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
             }
@@ -273,7 +277,7 @@ fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: 
             } else Modifier
             if (g.card != null) room(fits && !rolls, Modifier) { EventCardBody(g.card, always.takeIf { ready }, onAlways) }
             else room(fits && !rolls, Modifier) { Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (rolls) 4.dp else 10.dp).then(body)) {
-                if (!named) Text(title, style = T.bold, color = C.text)
+                if (!named) { if (g.secret != null) SiteWords(title, T.bold, C.text) else Text(title, style = T.bold, color = C.text) }
                 val tool = if (!events && !named && g.secret == null) gateToolLine(title, g.step.name) else null
                 val own: @Composable () -> Unit = { if (tool != null) Text(tool, style = T.small, color = C.text2) }
                 // In Live the day and the time come first, as the room may end there.

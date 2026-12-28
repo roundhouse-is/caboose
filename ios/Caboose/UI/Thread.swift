@@ -196,7 +196,7 @@ struct ApprovalCard: View {
     private var lasting: Bool { !open && !approval.once && approval.shown?.steps.isEmpty != true }
     /// What it is. A `title` takes the place of the plain words, and is not read out when `more` is.
     private func bar(_ title: String?, more: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) { if !low { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label) }; if let plan = approval.shown { Text(rolls ? plan.brief : plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(rolls ? plan.brief : plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else if let title { Text(title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityHidden(more) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
+        HStack(alignment: .firstTextBaseline, spacing: 10) { if !low { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label) }; if let plan = approval.shown { Text(rolls ? plan.brief : plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(rolls ? plan.brief : plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else if let title { Group { if approval.secret == nil { Text(title).voice(.strong) } else { SiteWords(title, .strong) } }.fixedSize(horizontal: false, vertical: true).accessibilityHidden(more) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
             .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 10).background(Ink.amberFill)
     }
     private var always: some View { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) }
@@ -222,10 +222,14 @@ struct ApprovalCard: View {
                 // Where a password goes is read whole before it is typed, and in Live a yes can be spoken without a look at what is folded.
                 let fold = type.isAccessibilitySize && full.count > 30 && approval.secret == nil && !fits
                 VStack(alignment: .leading, spacing: type.isAccessibilitySize ? 2 : 6) {
-                    (Text(title == nil ? first : "").font(Face.text(strongSize, 700)) + Text(body.isEmpty ? "" : (title == nil ? "\n" : "") + body).font(Face.text(smallSize)).foregroundColor(Ink.soft))
+                    let site = approval.secret != nil && title == nil
+                    if site { SiteWords(first, .strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(first)").accessibilityFocused($focus) }
+                    let told = (Text(title == nil && !site ? first : "").font(Face.text(strongSize, 700)) + Text(body.isEmpty ? "" : (title == nil && !site ? "\n" : "") + body).font(Face.text(smallSize)).foregroundColor(Ink.soft))
                         .multilineTextAlignment(.leading)
                         .lineLimit(fold && !expanded ? 3 : nil).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityElement(children: .ignore).accessibilityLabel("Permission request. \(many == nil ? approval.words : full)").accessibilityFocused($focus)
+                    if site { told } else {
+                        told.accessibilityElement(children: .ignore).accessibilityLabel("Permission request. \(many == nil ? approval.words : full)").accessibilityFocused($focus)
+                    }
                     if fold {
                         Button(expanded ? "Show less" : "Show more") { expanded.toggle() }.buttonStyle(WordButton(color: Ink.text))
                     } else if let many {
