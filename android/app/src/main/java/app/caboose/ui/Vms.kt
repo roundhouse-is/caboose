@@ -417,7 +417,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The person has started to type or to speak, so the computer at home can start to read. */
     private fun warm() {
         val s = prefs.value; val sv = s.of(ModelJob.Chat); val t = turn.value; val a = agent; val d = dao
-        if (mode.value != "Text" || skill.value != null || offline || HomeStart.program(sv, s.chatModel) == null && !app.caboose.computer.ComputerServer.warms(sv)) return
+        if (mode.value != "Text" || skill.value != null || offline || HomeStart.program(sv, s.chatModel) == null && !app.caboose.computer.ComputerAsServer.warms(sv)) return
         val net = ctx.getSystemService(ConnectivityManager::class.java)
         if (net.getNetworkCapabilities(net.activeNetwork)?.let { c -> WarmUp.free(c::hasTransport) } != true) return
         warmUp.start(listOf(t, messages.value.lastOrNull()?.id, s.chatModel, sv.url)) { a.warm(t.chat.orEmpty(), t.chat?.let { d.messagesOnce(it) }.orEmpty()) }
@@ -2006,7 +2006,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
      */
     internal suspend fun warm(sys: String = "") {
         val s = prefs.value; val sv = s.of(ModelJob.Chat); val here = into.value; val list = Catalog.lists.value[sv.id]?.takeIf { it.url == sv.url }
-        val own = HomeStart.program(sv, s.chatModel) != null || app.caboose.computer.ComputerServer.warms(sv) || list?.roundhouse == true && list.models.none { it.id == s.chatModel && it.local == false }
+        val own = HomeStart.program(sv, s.chatModel) != null || app.caboose.computer.ComputerAsServer.warms(sv) || list?.roundhouse == true && list.models.none { it.id == s.chatModel && it.local == false }
         if (!own || here?.turn?.job?.isActive == true) return
         val id = chatId(); val a = here?.agent ?: this.own
         warmUp.start(listOf(id, s.chatModel, sv.url)) { a.warm(id, emptyList(), Action.Live, here != null, sys) }

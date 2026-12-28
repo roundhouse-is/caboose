@@ -95,8 +95,8 @@ class RealLineTalkTest {
         class Known(val line: ComputerLine) : ComputerLine by line, ComputerChanges by (line as ComputerChanges) {
             override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit): Boolean? { if (body != null) asked += id; return line.question(contract, id, body, from, use, take) }
         }
-        val desk = ComputerDesk(store, id, { c, k -> lines.line(c, k)?.let(::Known) }, now = ::now); ComputerServer.desk = { desk }; val page = launch(Dispatchers.IO) { desk.watch() }
-        val rh = Rh(ModelServer("computer-1", ComputerServer.url(id), "Studio")); val messages = buildJsonArray { addJsonObject { put("role", "user"); put("content", "Pack for three rainy days in March") } }
+        val desk = ComputerDesk(store, id, { c, k -> lines.line(c, k)?.let(::Known) }, now = ::now); ComputerAsServer.desk = { desk }; val page = launch(Dispatchers.IO) { desk.watch() }
+        val rh = Rh(ModelServer("computer-1", ComputerAsServer.url(id), "Studio")); val messages = buildJsonArray { addJsonObject { put("role", "user"); put("content", "Pack for three rainy days in March") } }
         suspend fun chat(first: () -> Unit = {}) = StringBuilder().also { s -> rh.chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Delta) { if (s.isEmpty()) first(); s.append(it.text) } } }.toString()
         suspend fun until(what: String, fits: (ComputerDesk.View) -> Boolean) { withTimeoutOrNull(60_000) { desk.view.first(fits) } ?: throw AssertionError("$what: ${desk.view.value.reach} ${desk.view.value.computer?.state?.ai}") }
         try {
@@ -125,7 +125,7 @@ class RealLineTalkTest {
             (runCatching { chat() }.exceptionOrNull() as Unreachable).let { says("in a pause: ${it.message}") }
             one.intends("goOn"); until("the pause is over") { it.pause(now()) == null }; assertEquals(whole, chat())
             assertEquals("each question went out once", asked.size, asked.toSet().size); says("${asked.size} questions, each with an id of its own that went out once")
-        } finally { page.cancel(); ComputerServer.desk = { null } }
+        } finally { page.cancel(); ComputerAsServer.desk = { null } }
     }
 
     /** New files of a job: seen, put back, and never sorted in the place of another folder. The tools of a chat do it, as a model would ask for it. */

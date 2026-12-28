@@ -162,7 +162,7 @@ extension AppModel {
     /// Whether a server has something for this job. A list that has not come hides nothing, and where only names are known a person has to have said one.
     func does(_ job: Job) -> Bool {
         let s = settings.of(job)
-        if s.computer != nil && !ComputerServer.does(job) { return false }
+        if s.computer != nil && !ComputerAsServer.does(job) { return false }
         guard let l = states[s.url].list, !l.models.isEmpty || !l.roundhouse else { return s.service?.jobs.contains(job) ?? true }
         // One that talks in realtime reads aloud only when a person picked it, see `offered`.
         return l.models.isEmpty || !l.kinds ? !model(job).isEmpty : !l.models(for: job).isEmpty || l.offered(for: job).contains { $0.id == model(job) }
@@ -183,7 +183,7 @@ extension AppModel {
             guard !ChatGpt.owns(s.url), let l = list ?? states[s.url].list else { return false }
             return !l.models(for: .live).isEmpty
         }
-        if s.computer != nil { return ComputerServer.does(job) }
+        if s.computer != nil { return ComputerAsServer.does(job) }
         guard let l = list ?? states[s.url].list, !l.models.isEmpty else { return s.service?.jobs.contains((job == .second || job == .research) ? .chat : job) ?? true }
         return !options(job, s, l).isEmpty
     }
@@ -353,7 +353,7 @@ extension AppModel {
     func settleComputers() {
         // A file that cannot be read or was damaged says nothing about who is connected.
         guard settings.servers.contains(where: { $0.computer != nil }), !ComputerSwitch.on || ComputerShelf.shared.connected != nil else { return }
-        let new = ComputerServer.settled(settings, ComputerSwitch.on ? ComputerShelf.shared.connected ?? [] : [])
+        let new = ComputerAsServer.settled(settings, ComputerSwitch.on ? ComputerShelf.shared.connected ?? [] : [])
         if new != settings { settings = new }
     }
 

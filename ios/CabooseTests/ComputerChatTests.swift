@@ -75,7 +75,7 @@ private final class Here {}
         try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), line.its, now: Self.now)
         let desk = ComputerDesk(store, "c-1", line: { _, _ in line }, kept: .milliseconds(200), now: { Self.now })
         self.desk = desk
-        return Server(url: ComputerServer.url("c-1"), key: "", name: "Studio", desks: { _ in desk })
+        return Server(url: ComputerAsServer.url("c-1"), key: "", name: "Studio", desks: { _ in desk })
     }
     private let hallo = [Prompt.message(.user, "Hallo")]
     private func said(_ server: Server, _ intent: String = "interactive", _ messages: [JSON]? = nil) async throws -> String {
@@ -151,7 +151,7 @@ private final class Here {}
             var known = KnownComputer(id: "c-1", pairing: "p-1", name: nil); known.state = over == .null ? nil : try state(over)
             var view = ComputerDesk.View(); view.computer = known; view.key = .there; view.reach = c["reach"]?.text == "here" ? .here : .notHere
             var lists: [String]?, says: String?
-            switch ComputerServer.stands(view, ComputerServer.url("c-1"), "Studio", now: Self.now) { case .listed(let l): lists = l.models.map(\.id); case .waits(let s): says = s; default: Issue.record(name) }
+            switch ComputerAsServer.stands(view, ComputerAsServer.url("c-1"), "Studio", now: Self.now) { case .listed(let l): lists = l.models.map(\.id); case .waits(let s): says = s; default: Issue.record(name) }
             #expect(lists == c["lists"]?.items?.compactMap(\.text), name); #expect(says == c["says"]?.text, name)
         }
     }
@@ -161,19 +161,19 @@ private final class Here {}
         guard case .listed(let list) = await server.look() else { Issue.record("no list"); return }
         #expect(list.models.map(\.id) == ["answers"]); #expect(list.models.first?.window == line.now.ai.room); #expect(!list.roundhouse)
         line.now = try state(#"{"can":["folders"]}"#); #expect(await server.look() == .waits("No AI answers at Studio now."))
-        #expect(ComputerServer.does(.chat) && ComputerServer.does(.research)); #expect(!ComputerServer.does(.hear) && !ComputerServer.does(.images))
+        #expect(ComputerAsServer.does(.chat) && ComputerAsServer.does(.research)); #expect(!ComputerAsServer.does(.hear) && !ComputerAsServer.does(.images))
         await #expect(throws: ServerError.self) { try await server.transcribe(wav: Data(count: 2), model: "x") }
     }
 
     /// Only the person chooses it, and what they had before comes back.
     @Test func theChatsGoThereAndBack() {
         var before = Settings(); before.servers = [ModelServer(url: "https://gateway.example", name: "Gateway")]; before = before.choosing(.chat, "coder", on: ModelServer.first)
-        let there = ComputerServer.chosen(before, "c-1", "Studio")
-        #expect(ComputerServer.answersChats(there, "c-1")); #expect(there.pick(.chat).model == "answers"); #expect(there.of(.hear).id == ModelServer.first, "nothing else moves")
-        #expect(ComputerServer.left(there, "c-1") == before); #expect(ComputerServer.settled(there, ["c-1"]) == there); #expect(ComputerServer.settled(there, []) == before, "disconnected")
-        let second = ComputerServer.chosen(there, "c-2", "Laptop"); #expect(ComputerServer.left(second, "c-2").pick(.chat).model == "coder")
+        let there = ComputerAsServer.chosen(before, "c-1", "Studio")
+        #expect(ComputerAsServer.answersChats(there, "c-1")); #expect(there.pick(.chat).model == "answers"); #expect(there.of(.hear).id == ModelServer.first, "nothing else moves")
+        #expect(ComputerAsServer.left(there, "c-1") == before); #expect(ComputerAsServer.settled(there, ["c-1"]) == there); #expect(ComputerAsServer.settled(there, []) == before, "disconnected")
+        let second = ComputerAsServer.chosen(there, "c-2", "Laptop"); #expect(ComputerAsServer.left(second, "c-2").pick(.chat).model == "coder")
         #expect(there.withoutComputers == before)
-        let alone = ComputerServer.chosen(Settings(), "c-1", "Studio"); #expect(ComputerServer.answersChats(alone, "c-1")); #expect(ComputerServer.left(alone, "c-1").servers.isEmpty)
+        let alone = ComputerAsServer.chosen(Settings(), "c-1", "Studio"); #expect(ComputerAsServer.answersChats(alone, "c-1")); #expect(ComputerAsServer.left(alone, "c-1").servers.isEmpty)
     }
 
     private func at(_ runs: String?) throws -> ComputerState {
@@ -188,7 +188,7 @@ private final class Here {}
         try a.connect(url: old.url, key: "", list: ModelList.parse(Data(#"{"data":[\#(rows.joined(separator: ","))]}"#.utf8), url: old.url), chatModel: "coder")
         let ask = Question(name: "answer", words: "Is it?"), words = JSON.obj(("message", .string("A private word.")))
         #expect(a.model(.images) == "flux" && a.does(.images)); _ = await a.decide([ask], words, seconds: 2); #expect(!old.requests.isEmpty, "it did before"); let before = old.requests.count
-        a.settings = ComputerServer.chosen(a.settings, "c-1", "Studio")
+        a.settings = ComputerAsServer.chosen(a.settings, "c-1", "Studio")
         #expect(await a.decide([ask], words, seconds: 2) == .missing)
         let maker = ImageMaker(app: a, store: a.store), drawn = Entry(order: 0, role: .assistant, kind: .picture, text: "a cat with a blue hat")
         drawn.file = "cat.png"; drawn.model = "flux"; let cat = try #require(PictureSource(drawn))
@@ -203,9 +203,9 @@ private final class Here {}
     /// Pictures are the exception that the person makes by hand, and it ends with the chats.
     @Test func aServerThatWasGivenThePicturesKeepsThem() {
         var before = Settings(); before.servers = [ModelServer(url: "https://gateway.example", name: "Gateway"), ModelServer(id: "draw", url: "https://draw.example", name: "Draw")]; before = before.choosing(.chat, "coder", on: ModelServer.first)
-        let there = ComputerServer.chosen(before, "c-1", "Studio"); #expect(there.of(.images).id == ModelServer.first)
+        let there = ComputerAsServer.chosen(before, "c-1", "Studio"); #expect(there.of(.images).id == ModelServer.first)
         for id in [ModelServer.first, "draw"] { let s = there.choosing(.images, "flux", on: id); #expect(PictureServer.question(s, draws: true) == nil, "\(id)"); #expect(s.of(.images).id == id) }
-        #expect(PictureServer.question(ComputerServer.chosen(before.choosing(.images, "flux", on: "draw"), "c-1", "Studio"), draws: true) == nil, "given before")
+        #expect(PictureServer.question(ComputerAsServer.chosen(before.choosing(.images, "flux", on: "draw"), "c-1", "Studio"), draws: true) == nil, "given before")
     }
 
     /// The one that drew before is named once before it hears words of a chat with a computer.
@@ -213,7 +213,7 @@ private final class Here {}
         for r in try #require(vector("server")["pictures"]?.items) {
             let name = r["name"]?.text ?? ""; func yes(_ k: String) -> Bool { r[k] == .bool(true) }
             var s = Settings(); s.servers = [ModelServer(url: "https://gateway.example", name: r["server"]?.text ?? "Gateway")]; s = s.choosing(.chat, "coder", on: ModelServer.first); s.autoMode = yes("auto")
-            if yes("computer") { s = ComputerServer.chosen(s, "c-1", "Studio") }
+            if yes("computer") { s = ComputerAsServer.chosen(s, "c-1", "Studio") }
             if yes("chosen") { s = s.choosing(.images, "flux", on: ModelServer.first) }
             #expect(PictureServer.question(s, draws: !yes("none")) == r["asks"]?.text, "\(name)")
             let after = PictureServer.agreed(s); #expect(PictureServer.question(after, draws: true) == nil && after.of(.images).id == s.of(.images).id, "\(name)")
@@ -242,12 +242,12 @@ private final class Here {}
     @Test func settingsNameWhoReallyAnswers() throws {
         let a = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "computer-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
         var before = Settings(); before.servers = [ModelServer(url: "https://gateway.example", name: "Gateway")]; before = before.choosing(.chat, "coder", on: ModelServer.first)
-        let there = ComputerServer.chosen(before, "c-1", "Studio"); a.settings = there
+        let there = ComputerAsServer.chosen(before, "c-1", "Studio"); a.settings = there
         #expect(a.place(.images) == "Gateway", "it does draw"); for job in [Job.research, .second] { #expect(a.place(job).isEmpty, "\(job)") }
         #expect(JobRow.value(.chat, a) == "Studio" && JobRow.value(.research, a) == "Same as chat")
         #expect(a.place(.speak) == "Gateway", "it does speak"); #expect(a.now(.chat) == "Now: Studio"); #expect(a.status(a.settings.of(.chat)).words == "Checking")
         a.settings = there.choosing(.research, "coder", on: ModelServer.first); #expect(a.place(.research) == "Gateway")
-        #expect(ComputerServer.after(there, "c-1") == "Gateway"); #expect(ComputerServer.after(ComputerServer.chosen(Settings(), "c-1", "Studio"), "c-1").isEmpty)
+        #expect(ComputerAsServer.after(there, "c-1") == "Gateway"); #expect(ComputerAsServer.after(ComputerAsServer.chosen(Settings(), "c-1", "Studio"), "c-1").isEmpty)
         #expect(ComputerPageWords.chats(true, "Studio", after: "Gateway").rest == "A question waits here while Studio cannot answer. When you stop, your chats go to Gateway, and so does a question that waits.")
         #expect(ComputerPageWords.chatsGo("Gateway") == "Your chats go to Gateway, and so does a question that waits.")
     }

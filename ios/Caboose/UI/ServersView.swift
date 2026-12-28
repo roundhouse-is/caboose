@@ -29,7 +29,7 @@ struct ServerView: View {
     var body: some View {
         if let s = app.settings.server(id) {
             // It has no address and no key to type, and its other pages stand under its own row in Settings.
-            if let desk = s.computer.flatMap(ComputerServer.desks) { ComputerFrame(title: s.name) { ServerLine(server: s); ComputerChatsPanel(desk: desk, name: s.name) }.task { await app.refresh(s) } } else { page(s) }
+            if let desk = s.computer.flatMap(ComputerAsServer.desks) { ComputerFrame(title: s.name) { ServerLine(server: s); ComputerChatsPanel(desk: desk, name: s.name) }.task { await app.refresh(s) } } else { page(s) }
         } else { Color.clear.grounded() }
     }
     private func page(_ s: ModelServer) -> some View {

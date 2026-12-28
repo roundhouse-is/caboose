@@ -99,11 +99,11 @@ nonisolated struct Server: ChatBackend, Sendable {
     /// There is a key, and it does not open now. Nothing is sent without it.
     private let shut: Bool
     /// The computer of the person that this is, and where the app has its line.
-    private var computer: ComputerId? { ComputerServer.id(url) }
-    private let desks: ComputerServer.Desks
+    private var computer: ComputerId? { ComputerAsServer.id(url) }
+    private let desks: ComputerAsServer.Desks
 
     /// `list` is the last one of this address: what it says about paths and formats counts for every request.
-    init(url: String, key: String, roundhouse: Bool = true, name: String = "", accounts: ChatGptAccounts? = nil, list: ModelList? = nil, shut: Bool = false, desks: @escaping ComputerServer.Desks = ComputerServer.desks) {
+    init(url: String, key: String, roundhouse: Bool = true, name: String = "", accounts: ChatGptAccounts? = nil, list: ModelList? = nil, shut: Bool = false, desks: @escaping ComputerAsServer.Desks = ComputerAsServer.desks) {
         self.desks = desks
         self.url = url; self.key = ServerKey.clean(key); self.shut = shut; self.name = name; self.accounts = accounts
         service = Service.at(url)
@@ -178,7 +178,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     /// A typed server with no list at the usual place is asked once more without `/v1`, since some keep their endpoints right under the
     /// address. The list then says so.
     func look() async -> Checked {
-        if computer != nil { return await ComputerServer.look(url, name, desks) }
+        if computer != nil { return await ComputerAsServer.look(url, name, desks) }
         if service == .chatGpt { return await account() }
         let c = await listed()
         guard c == .noList || c == .notAServer, service == nil, !bare else { return c }
@@ -368,7 +368,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     // MARK: A computer of the person
 
     /// A question to a computer of the person. This is the one place where one leaves, so here it gets its id, and `ComputerDesk.ask` takes up what
-    /// a lost line left behind. Nothing above sends it again by itself, see `ComputerServer.fault`.
+    /// a lost line left behind. Nothing above sends it again by itself, see `ComputerAsServer.fault`.
     private func asks(_ id: ComputerId, _ ask: ChatRequest, _ emit: (ChatEvent) throws -> Void) async throws {
         guard let desk = await desks(id) else { throw ServerError(kind: .unreachable, message: ComputerWords.notConnected(name)) }
         let use: AskFor = switch ask.intent { case "batch": .task; case "background": .small; case ChatRequest.warm: .warm; default: .question }
@@ -400,7 +400,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             var end = await work.value
             try Task.checkCancellation()
             if words, case .not(let said, let refusal, let had, _) = end { end = .not(said, refusal, had: had) }
-            if let fault = await ComputerServer.fault(end, called) { try stream.rest(lost: true).forEach(emit); throw fault }
+            if let fault = await ComputerAsServer.fault(end, called) { try stream.rest(lost: true).forEach(emit); throw fault }
             if !came.isEmpty { try stream.read(String(decoding: came, as: UTF8.self)).forEach(heard) }
             try stream.rest().forEach(emit)
             try stream.close().forEach(emit)

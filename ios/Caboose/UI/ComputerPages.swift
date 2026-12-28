@@ -380,7 +380,7 @@ private struct LeavePage: View {
         ComputerFrame(title: ComputerPageWords.disconnect) {
             Display(ComputerPageWords.disconnect(name), 28)
             Text(ComputerPageWords.disconnectHow(reached: desk.view.reached)).voice(.body)
-            if ComputerServer.answersChats(app.settings, id), case let after = ComputerServer.after(app.settings, id), !after.isEmpty { Text(ComputerPageWords.chatsGo(after)).voice(.body) }
+            if ComputerAsServer.answersChats(app.settings, id), case let after = ComputerAsServer.after(app.settings, id), !after.isEmpty { Text(ComputerPageWords.chatsGo(after)).voice(.body) }
             Leaving(shelf: shelf)
         } buttons: {
             TwoButtons { Button(ComputerPageWords.stay, action: onStay).buttonStyle(MayBeOff(beside: true)) } main: {

@@ -12,8 +12,8 @@ nonisolated struct ModelServer: Codable, Equatable, Identifiable, Sendable {
     var needsKey = false
     /// Who had the chats before a computer of the person got them.
     var back: JobPick?
-    /// The computer of the person that this is, see `ComputerServer`.
-    var computer: ComputerId? { ComputerServer.id(url) }
+    /// The computer of the person that this is, see `ComputerAsServer`.
+    var computer: ComputerId? { ComputerAsServer.id(url) }
     /// The known service at this address.
     var service: Service? { Service.at(url) }
     /// What it lacks when `needsKey`.

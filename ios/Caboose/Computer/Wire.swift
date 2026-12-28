@@ -13,6 +13,444 @@ public typealias ComputerId = String
 /// Seconds since 1970, in UTC.
 public typealias ComputerTime = Int64
 
+/// One that the phone does not know is `cannotTell`.
+nonisolated public enum ComputerScreenDid: String, Codable, Sendable, Equatable, Hashable {
+	/// It was pressed, and what was asked for can be seen. It does not say that a mail was sent.
+	case worked
+	case didNot
+	/// Nobody knows what came of it. It is never pressed again by itself.
+	case cannotTell
+	/// Nothing was pressed. The card waits for an answer.
+	case asks
+	/// Nothing was pressed, and the job waits.
+	case waits
+	/// Somebody said no to the card.
+	case refused
+}
+
+/// One that the phone does not know is `unknown`, and no rule says yes to that.
+nonisolated public enum ComputerScreenCardKind: String, Codable, Sendable, Equatable, Hashable {
+	case send
+	case publish
+	case delete
+	case replace
+	case setting
+	case terms
+	case print
+	case unknown
+}
+
+/// How a control takes a step.
+nonisolated public enum ComputerScreenWay: String, Codable, Sendable, Equatable, Hashable {
+	case name
+	/// Only with the mouse or keys of the computer.
+	case pointer
+}
+
+nonisolated public struct ComputerScreenCardLine: Codable, Sendable, Equatable, Hashable {
+	/// Empty for the text that a step will type.
+	public let label: String
+	/// At most 300 letters. The text that a step will type stands first and in full, at most 2,000
+	/// letters.
+	public let text: String
+	/// There is more of it.
+	public let cut: Bool
+
+	public init(label: String, text: String, cut: Bool) {
+		self.label = label
+		self.text = text
+		self.cut = cut
+	}
+}
+
+/// A place in the picture, in pixels and cut to it.
+nonisolated public struct ComputerScreenBox: Codable, Sendable, Equatable, Hashable {
+	public let x: Int
+	public let y: Int
+	public let width: Int
+	public let height: Int
+
+	public init(x: Int, y: Int, width: Int, height: Int) {
+		self.x = x
+		self.y = y
+		self.width = width
+		self.height = height
+	}
+}
+
+/// A job asks before a step. All words are read from the window.
+nonisolated public struct ComputerScreenCard: Codable, Sendable, Equatable, Hashable {
+	public let card: ComputerId
+	/// Only a hint: a "Send" can belong to a chat or to a form.
+	public let kind: ComputerScreenCardKind
+	/// The name of the program.
+	public let program: String
+	/// As the program names it. Empty when it has no name.
+	public let button: String
+	public let way: ComputerScreenWay
+	/// At most 6.
+	public let lines: [ComputerScreenCardLine]
+	/// How many lines there really are.
+	public let count: Int
+	/// The button works on what is chosen in the window, and nobody can tell what that is. The card has
+	/// to say so. When it can be told, it stands in the first lines.
+	public let chosenUnknown: Bool
+	/// Missing when there is no picture.
+	public let stamp: ComputerId?
+	public let box: ComputerScreenBox?
+	/// The earlier card, when another button stood there after the yes. Nothing was pressed.
+	public let again: ComputerId?
+	public let until: ComputerTime
+
+	public init(card: ComputerId, kind: ComputerScreenCardKind, program: String, button: String, way: ComputerScreenWay, lines: [ComputerScreenCardLine], count: Int, chosenUnknown: Bool, stamp: ComputerId? = nil, box: ComputerScreenBox? = nil, again: ComputerId? = nil, until: ComputerTime) {
+		self.card = card
+		self.kind = kind
+		self.program = program
+		self.button = button
+		self.way = way
+		self.lines = lines
+		self.count = count
+		self.chosenUnknown = chosenUnknown
+		self.stamp = stamp
+		self.box = box
+		self.again = again
+		self.until = until
+	}
+}
+
+/// What stands in `Why` as well has the same word there, for a call without a job.
+nonisolated public enum ComputerScreenWait: String, Codable, Sendable, Equatable, Hashable {
+	/// Somebody uses one of the programs, or the job needs their mouse, and the computer asks them.
+	/// It goes on by itself after a yes, or when they have left.
+	case somebodyThere
+	case inUseThere
+	case notInFront
+	case cannotCheck
+	case computerLocked
+	case systemAsks
+	case noPicture
+	/// The third equal step, and nothing changed.
+	case sameStep
+	case secret
+	/// It looks like a payment. Caboose does not press it, for no yes.
+	case payment
+	/// The next call of the assistant goes on.
+	case cardExpired
+	/// After `AskPerson`.
+	case person
+}
+
+/// One that the phone does not know is `other`.
+nonisolated public enum ComputerControlKind: String, Codable, Sendable, Equatable, Hashable {
+	case button
+	case menu
+	case tab
+	/// Of a list.
+	case entry
+	/// One of a list.
+	case choice
+	/// On or off.
+	case tick
+	case field
+	case password
+	case code
+	/// The number of a card.
+	case card
+	case slider
+	case text
+	case other
+}
+
+nonisolated public struct ComputerScreenControl: Codable, Sendable, Equatable, Hashable {
+	/// Its number, from 1 on.
+	public let control: Int
+	public let kind: ComputerControlKind
+	/// At most 80 letters. Empty when the program gives it none.
+	public let name: String
+	/// What stands in it, at most 300 letters. Never of a password, a code or a card, and never
+	/// where a `Secret` was typed, until the job ends.
+	public let value: String?
+	/// For a tick, a tab or an entry.
+	public let on: Bool?
+	/// For a choice, at most 50.
+	public let options: [String]?
+	/// Missing when nobody knows.
+	public let way: ComputerScreenWay?
+	/// Missing where the system gives no places.
+	public let box: ComputerScreenBox?
+	/// True for what stands in a terminal: a step in it counts as a command of the phone, see
+	/// `ActOnScreen.commandJob`.
+	public let terminal: Bool?
+
+	public init(control: Int, kind: ComputerControlKind, name: String, value: String? = nil, on: Bool? = nil, options: [String]? = nil, way: ComputerScreenWay? = nil, box: ComputerScreenBox? = nil, terminal: Bool? = nil) {
+		self.control = control
+		self.kind = kind
+		self.name = name
+		self.value = value
+		self.on = on
+		self.options = options
+		self.way = way
+		self.box = box
+		self.terminal = terminal
+	}
+}
+
+nonisolated public enum ComputerScreenSecret: String, Codable, Sendable, Equatable, Hashable {
+	case password
+	case code
+}
+
+nonisolated public struct ComputerScreenWaiting: Codable, Sendable, Equatable, Hashable {
+	public let waitsFor: ComputerScreenWait
+	/// Missing when it is about the whole computer.
+	public let program: ComputerId?
+	/// These three only for `secret`: where it goes, and what it is.
+	public let stamp: ComputerId?
+	public let control: ComputerScreenControl?
+	public let secret: ComputerScreenSecret?
+
+	public init(waitsFor: ComputerScreenWait, program: ComputerId? = nil, stamp: ComputerId? = nil, control: ComputerScreenControl? = nil, secret: ComputerScreenSecret? = nil) {
+		self.waitsFor = waitsFor
+		self.program = program
+		self.stamp = stamp
+		self.control = control
+		self.secret = secret
+	}
+}
+
+/// A picture that the computer keeps for a moment.
+nonisolated public struct ComputerScreenPicture: Codable, Sendable, Equatable, Hashable {
+	/// A control or a place means something only together with it.
+	public let stamp: ComputerId
+	/// Both are missing for the whole screen.
+	public let program: ComputerId?
+	public let window: ComputerId?
+	public let taken: ComputerTime
+	/// In pixels, the longer side at most 2,560.
+	public let width: Int
+	public let height: Int
+	/// Whether a tap can find something.
+	public let tap: Bool
+	/// True when it may still show how the window stood before the last step. Nobody takes that step
+	/// again because of it.
+	public let old: Bool?
+
+	public init(stamp: ComputerId, program: ComputerId? = nil, window: ComputerId? = nil, taken: ComputerTime, width: Int, height: Int, tap: Bool, old: Bool? = nil) {
+		self.stamp = stamp
+		self.program = program
+		self.window = window
+		self.taken = taken
+		self.width = width
+		self.height = height
+		self.tap = tap
+		self.old = old
+	}
+}
+
+/// One that the phone does not know means `failed`.
+nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hashable {
+	case notLetInYet
+	case removed
+	case visitOver
+	case phoneNotKnown
+	/// This phone may only use the AI, or may not fetch. For a terminal, for some presses on a
+	/// website and for a job on the screen: a rule said yes, no person.
+	case notAllowed
+	/// For everybody, or for this phone.
+	case paused
+	/// Only for what nobody waits for. A question waits.
+	case gettingReady
+	/// Other programs need the memory now.
+	case noRoom
+	case tooSmall
+	case nobody
+	/// Somebody at the computer stopped it.
+	case stoppedThere
+	case serviceEnded
+	/// Whoever should answer was switched off for this phone, at the computer. The phone offers an AI
+	/// of its own. Since contract 3, `nobody` before.
+	case switchedOff
+	case tooLong
+	/// For one file of a work: this zip has too many files in it.
+	case tooMany
+	/// The question with this id is still open. The first one goes on, and this one is not asked.
+	case alreadyAsked
+	/// For the answer to a question: it never came, so the phone sends it again, with the same id.
+	case notFound
+	/// The thing is not as the phone saw it: take the state again.
+	case changed
+	/// This phone still has the folder, and the computer cannot get to it now, such as one on a stick
+	/// that is not plugged in. For a call, and for one file of a work. The same call works once it is
+	/// back. Since contract 3.
+	case folderAway
+	/// Such as a code that was used, an old list, or a question that is over and whose answer is
+	/// not there any more. Asking again needs a new id.
+	case expired
+	/// A question without the header `Caboose-Request`. It is a fault of the phone, so asking again
+	/// changes nothing. Since contract 3.
+	case idMissing
+	case pickNotProved
+	case diskFull
+	case callNotKnown
+	case updatePhone
+	case updateComputer
+	/// Such as a film. For one file of a work, like the next six. Since contract 3.
+	case notThisKind
+	/// Such as a photo that is cut off.
+	case damaged
+	/// Such as a PDF with a password.
+	case locked
+	/// A PDF with layers that are switched off. The new file would show them.
+	case hiddenLayers
+	/// A zip without a file in it.
+	case nothingInside
+	/// The PDF has fewer pages than asked for.
+	case noSuchPages
+	/// The only one of these seven that is worth a second try.
+	case tookTooLong
+	/// A work that was stopped is not done with these files: see `WorkState.Stopped.ending`. The same
+	/// call works once that is gone. Since contract 3.
+	case busy
+	/// For `Start`: 20 works of this phone have ended, and it has not sent `Seen` for them. The same
+	/// call works after that, or once the oldest one is over 7 days old. Since contract 3, `tooMany`
+	/// before.
+	case endsNotSeen
+	/// For a website, like the next twelve: no browser is installed that the computer can use. Since
+	/// contract 3.
+	case noBrowser
+	/// A bank or a payment service that nobody added for this phone at the computer. No link of
+	/// another website leads to one either.
+	case money
+	/// It leads to the computer itself or into the network at home, and nobody typed exactly this
+	/// address for this phone at the computer. No page leads to one that somebody typed either.
+	case homeNetwork
+	/// No address of a website.
+	case noWebsite
+	/// A file, or something else that is no page to read. Also a bank that shows nothing until the page
+	/// sends something, which it may not there.
+	case noPage
+	/// The website did not answer.
+	case unreachable
+	/// It would carry to another website what was typed on the page. A press asks first, with that
+	/// name on its card. Or the address is not on the website that was named.
+	case elsewhere
+	/// Opening it might change something, or a script of the page sends a form another way than it
+	/// stands. Nothing was sent: a press with an OK, or the person, does this.
+	case couldChange
+	/// The thing with this number is no link. Look again.
+	case noLink
+	/// No page is open, or it was closed after a while. Open the website again.
+	case nothingOpen
+	case noWayBack
+	/// So many pages in a row are enough. No computer says it any more.
+	case tooManyPages
+	/// Somebody signs in to a website for this phone at the computer right now.
+	case signsIn
+	/// The MCP server does not answer. Nothing was done there. Since contract 3, like the next one.
+	case serverNotThere
+	/// Its key is missing, wrong or locked away. Somebody at the computer can help, or the phone that has
+	/// set it up.
+	case serverNeedsKey
+	/// It was pressed, and what came of it is not known. Look at the page: it is never pressed again
+	/// by itself. For a call that comes again after a restart of Caboose: it may have been done. Since contract 3, like the next three.
+	case unclear
+	/// A step to an order, a purchase or a payment. The person does that, whatever the phone says.
+	case order
+	/// A field for a password or a code, which takes only a `secret` that the person typed. Or a field
+	/// for a card, or a text that is the number of a card or an account: a phone never fills one in.
+	case secret
+	/// The thing with this number cannot take this step, such as a link to type into. Look again.
+	case notThisThing
+	/// Nobody at the computer has switched this on for this phone, or its small computer is not ready
+	/// yet: `can` says what works now. Since contract 3.
+	case terminalOff
+	/// The yes of the person to all commands of this job is over, or never was. Nothing ran: the phone
+	/// asks the person again. Since contract 3.
+	case yesOver
+	/// For a quick decision: this computer would answer later than the phone waits, or others wait
+	/// for it already. The phone decides this one its own way. A shorter one may pass. Since
+	/// contract 3.
+	case tooSlow
+	/// For a step at a bank or a payment service. Somebody at the computer added it for this phone to
+	/// look at: its pages open and its links are followed, and nothing else is ever done there, for no
+	/// yes. Since contract 3; an older phone takes it for `failed`.
+	case onlyLooking
+	/// Nobody at the computer has switched the screen on for this phone, or only looking at it: `can`
+	/// says what works now. Since contract 3, like all that follow but the last one.
+	case screenOff
+	/// One of this phone. `ShowOnScreen` leads to it.
+	case jobGoesOn
+	/// Somebody has to unlock it there. But for a Mac, programs open and names go on behind the lock, so it is
+	/// about the mouse, keys and the whole screen, and on GNOME about each window without a yes of its
+	/// own. Plasma 6.3 has no picture at all then. On Windows also about programs from the Store in a
+	/// frame of the system. `Locked` is about a PDF.
+	case computerLocked
+	/// A question of the system, its settings or Caboose itself. Never pressed.
+	case systemAsks
+	/// Somebody uses this program, or for the mouse the computer. Worth trying again.
+	case inUseThere
+	/// Only what is in front can be pressed with the mouse, or be seen after one yes for the whole screen.
+	/// Its names can be read all the same.
+	case notInFront
+	/// The computer does not know whether it is locked, free or asked something. Then it does nothing.
+	case cannotCheck
+	/// The system wants a yes at the computer: never given, used up, or taken back.
+	case noPicture
+	/// The program names too little: "Close it and let Caboose open it". Then `OpenProgram`.
+	case showsNoNames
+	/// Only mouse and keys could do it, and they were not allowed for this program.
+	case needsLastWay
+	/// Somebody at the computer set a limit for this phone, and this program is not in it.
+	case notChosen
+	/// Not said any more. It was for a browser or a terminal program.
+	case otherWay
+	case programGone
+	/// It does not answer.
+	case hangs
+	/// Somebody types it at the computer.
+	case takesNoText
+	/// The program is only a picture. Looking is all there is.
+	case noNames
+	/// The system does not let Caboose read the names of any program, or of this one. Somebody allows it
+	/// in the settings of the computer.
+	case namesNotAllowed
+	/// The system closes it to Caboose. Looking at a picture of it is all there is. As the answer to
+	/// `OpenProgram`: Windows would ask for an administrator there, so it was not started.
+	case runsAsAdministrator
+	/// It lets nobody take its picture. The rest works by names.
+	case forbidsPictures
+	/// No control at this spot.
+	case nothingThere
+	/// A yes of a person in the first half second after the question.
+	case tooSoon
+	case failed
+}
+
+/// What came of a step. A `Fault` instead of it means that nothing was pressed, but for `unclear`:
+/// Caboose was started again since the same call began.
+nonisolated public struct ComputerActed: Codable, Sendable, Equatable, Hashable {
+	public let did: ComputerScreenDid
+	/// With `asks`.
+	public let card: ComputerScreenCard?
+	/// With `waits`.
+	public let waits: ComputerScreenWaiting?
+	/// Missing when nothing was done.
+	public let way: ComputerScreenWay?
+	/// How the window looks now, for a person without a job. Missing when it failed or was slow.
+	public let next: ComputerScreenPicture?
+	/// What ended a click or a text in the middle, so only a part of it is there.
+	public let brokeOff: ComputerWhy?
+
+	public init(did: ComputerScreenDid, card: ComputerScreenCard? = nil, waits: ComputerScreenWaiting? = nil, way: ComputerScreenWay? = nil, next: ComputerScreenPicture? = nil, brokeOff: ComputerWhy? = nil) {
+		self.did = did
+		self.card = card
+		self.waits = waits
+		self.way = way
+		self.next = next
+		self.brokeOff = brokeOff
+	}
+}
+
 
 /// Generated type representing the anonymous struct variant `GettingReady` of the `AiState` Rust enum
 nonisolated public struct ComputerAiStateGettingReadyInner: Codable, Sendable, Equatable, Hashable {
@@ -245,9 +683,23 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 	/// Since contract 3.
 	case webPage(ComputerWebPage)
 	/// Since contract 3.
+	case websites(ComputerSignIns)
+	/// Since contract 3.
 	case terminal(ComputerTerminal)
 	/// Since contract 3.
 	case terminals(ComputerTerminals)
+	/// Since contract 3.
+	case serverSetUp(ComputerServerSetUp)
+	/// Since contract 3, like the next eight.
+	case programs(ComputerPrograms)
+	case screenPicture(ComputerScreenPicture)
+	case screenControl(ComputerScreenControl)
+	case acted(ComputerActed)
+	case screenJob(ComputerScreenJob)
+	case programText(ComputerProgramText)
+	case helpPicture(ComputerHelpPicture)
+	case screenJobs(ComputerScreenJobs)
+	case programOpened(ComputerProgramOpened)
 	case fault(ComputerFault)
 
 	enum CodingKeys: String, CodingKey, Codable {
@@ -261,8 +713,19 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			tried,
 			looked,
 			webPage,
+			websites,
 			terminal,
 			terminals,
+			serverSetUp,
+			programs,
+			screenPicture,
+			screenControl,
+			acted,
+			screenJob,
+			programText,
+			helpPicture,
+			screenJobs,
+			programOpened,
 			fault
 	}
 
@@ -320,6 +783,11 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 					self = .webPage(content)
 					return
 				}
+			case .websites:
+				if let content = try? container.decode(ComputerSignIns.self, forKey: .content) {
+					self = .websites(content)
+					return
+				}
 			case .terminal:
 				if let content = try? container.decode(ComputerTerminal.self, forKey: .content) {
 					self = .terminal(content)
@@ -328,6 +796,56 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			case .terminals:
 				if let content = try? container.decode(ComputerTerminals.self, forKey: .content) {
 					self = .terminals(content)
+					return
+				}
+			case .serverSetUp:
+				if let content = try? container.decode(ComputerServerSetUp.self, forKey: .content) {
+					self = .serverSetUp(content)
+					return
+				}
+			case .programs:
+				if let content = try? container.decode(ComputerPrograms.self, forKey: .content) {
+					self = .programs(content)
+					return
+				}
+			case .screenPicture:
+				if let content = try? container.decode(ComputerScreenPicture.self, forKey: .content) {
+					self = .screenPicture(content)
+					return
+				}
+			case .screenControl:
+				if let content = try? container.decode(ComputerScreenControl.self, forKey: .content) {
+					self = .screenControl(content)
+					return
+				}
+			case .acted:
+				if let content = try? container.decode(ComputerActed.self, forKey: .content) {
+					self = .acted(content)
+					return
+				}
+			case .screenJob:
+				if let content = try? container.decode(ComputerScreenJob.self, forKey: .content) {
+					self = .screenJob(content)
+					return
+				}
+			case .programText:
+				if let content = try? container.decode(ComputerProgramText.self, forKey: .content) {
+					self = .programText(content)
+					return
+				}
+			case .helpPicture:
+				if let content = try? container.decode(ComputerHelpPicture.self, forKey: .content) {
+					self = .helpPicture(content)
+					return
+				}
+			case .screenJobs:
+				if let content = try? container.decode(ComputerScreenJobs.self, forKey: .content) {
+					self = .screenJobs(content)
+					return
+				}
+			case .programOpened:
+				if let content = try? container.decode(ComputerProgramOpened.self, forKey: .content) {
+					self = .programOpened(content)
 					return
 				}
 			case .fault:
@@ -371,11 +889,44 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 		case .webPage(let content):
 			try container.encode(CodingKeys.webPage, forKey: .type)
 			try container.encode(content, forKey: .content)
+		case .websites(let content):
+			try container.encode(CodingKeys.websites, forKey: .type)
+			try container.encode(content, forKey: .content)
 		case .terminal(let content):
 			try container.encode(CodingKeys.terminal, forKey: .type)
 			try container.encode(content, forKey: .content)
 		case .terminals(let content):
 			try container.encode(CodingKeys.terminals, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .serverSetUp(let content):
+			try container.encode(CodingKeys.serverSetUp, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .programs(let content):
+			try container.encode(CodingKeys.programs, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .screenPicture(let content):
+			try container.encode(CodingKeys.screenPicture, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .screenControl(let content):
+			try container.encode(CodingKeys.screenControl, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .acted(let content):
+			try container.encode(CodingKeys.acted, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .screenJob(let content):
+			try container.encode(CodingKeys.screenJob, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .programText(let content):
+			try container.encode(CodingKeys.programText, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .helpPicture(let content):
+			try container.encode(CodingKeys.helpPicture, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .screenJobs(let content):
+			try container.encode(CodingKeys.screenJobs, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .programOpened(let content):
+			try container.encode(CodingKeys.programOpened, forKey: .type)
 			try container.encode(content, forKey: .content)
 		case .fault(let content):
 			try container.encode(CodingKeys.fault, forKey: .type)
@@ -666,6 +1217,182 @@ nonisolated public struct ComputerCallEndJobInner: Codable, Sendable, Equatable,
 		self.job = job
 	}
 }
+
+/// Generated type representing the anonymous struct variant `ServerReady` of the `Call` Rust enum
+nonisolated public struct ComputerCallServerReadyInner: Codable, Sendable, Equatable, Hashable {
+	public let server: ComputerId
+
+	public init(server: ComputerId) {
+		self.server = server
+	}
+}
+
+/// Generated type representing the anonymous struct variant `RemoveServer` of the `Call` Rust enum
+nonisolated public struct ComputerCallRemoveServerInner: Codable, Sendable, Equatable, Hashable {
+	public let server: ComputerId
+
+	public init(server: ComputerId) {
+		self.server = server
+	}
+}
+
+/// Generated type representing the anonymous struct variant `ShowPrograms` of the `Call` Rust enum
+nonisolated public struct ComputerCallShowProgramsInner: Codable, Sendable, Equatable, Hashable {
+	/// With the titles of their windows, only after the unlock of the phone.
+	public let windows: Bool
+	/// Only those with this text in their name.
+	public let find: String?
+
+	public init(windows: Bool, find: String? = nil) {
+		self.windows = windows
+		self.find = find
+	}
+}
+
+/// Generated type representing the anonymous struct variant `LookAtScreen` of the `Call` Rust enum
+nonisolated public struct ComputerCallLookAtScreenInner: Codable, Sendable, Equatable, Hashable {
+	public let program: ComputerId?
+	public let window: ComputerId?
+	/// While one goes on.
+	public let job: ComputerId?
+
+	public init(program: ComputerId? = nil, window: ComputerId? = nil, job: ComputerId? = nil) {
+		self.program = program
+		self.window = window
+		self.job = job
+	}
+}
+
+/// Generated type representing the anonymous struct variant `UnderTap` of the `Call` Rust enum
+nonisolated public struct ComputerCallUnderTapInner: Codable, Sendable, Equatable, Hashable {
+	public let stamp: ComputerId
+	public let x: Int
+	public let y: Int
+	public let job: ComputerId?
+
+	public init(stamp: ComputerId, x: Int, y: Int, job: ComputerId? = nil) {
+		self.stamp = stamp
+		self.x = x
+		self.y = y
+		self.job = job
+	}
+}
+
+/// Generated type representing the anonymous struct variant `ActOnScreen` of the `Call` Rust enum
+nonisolated public struct ComputerCallActOnScreenInner: Codable, Sendable, Equatable, Hashable {
+	public let stamp: ComputerId
+	public let control: Int
+	public let step: ComputerScreenStep
+	/// `person` for a finger on this very control, which `UnderTap` or `HelpPicture` has named.
+	/// Missing for a step of the assistant: the computer decides whether it asks.
+	public let yes: ComputerSaidYes?
+	public let job: ComputerId?
+	/// For a step in a terminal, which counts as a command: the `job` of `RunCommand` whose yes
+	/// covers it. Without one, or when that yes is over, a person says yes to each.
+	public let commandJob: ComputerId?
+
+	public init(stamp: ComputerId, control: Int, step: ComputerScreenStep, yes: ComputerSaidYes? = nil, job: ComputerId? = nil, commandJob: ComputerId? = nil) {
+		self.stamp = stamp
+		self.control = control
+		self.step = step
+		self.yes = yes
+		self.job = job
+		self.commandJob = commandJob
+	}
+}
+
+/// Generated type representing the anonymous struct variant `StartOnScreen` of the `Call` Rust enum
+nonisolated public struct ComputerCallStartOnScreenInner: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerId
+	/// 1 to 5 with `works`. `OpenProgram` adds more.
+	public let programs: [ComputerId]
+	public let yes: ComputerSaidYes
+
+	public init(job: ComputerId, programs: [ComputerId], yes: ComputerSaidYes) {
+		self.job = job
+		self.programs = programs
+		self.yes = yes
+	}
+}
+
+/// Generated type representing the anonymous struct variant `OpenProgram` of the `Call` Rust enum
+nonisolated public struct ComputerCallOpenProgramInner: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerId?
+	public let program: ComputerId
+
+	public init(job: ComputerId? = nil, program: ComputerId) {
+		self.job = job
+		self.program = program
+	}
+}
+
+/// Generated type representing the anonymous struct variant `ReadProgram` of the `Call` Rust enum
+nonisolated public struct ComputerCallReadProgramInner: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerId
+	public let program: ComputerId
+	public let window: ComputerId
+	/// `ProgramText.more` of the one before.
+	public let after: String?
+	/// Only the controls and lines with this text.
+	public let find: String?
+
+	public init(job: ComputerId, program: ComputerId, window: ComputerId, after: String? = nil, find: String? = nil) {
+		self.job = job
+		self.program = program
+		self.window = window
+		self.after = after
+		self.find = find
+	}
+}
+
+/// Generated type representing the anonymous struct variant `AnswerOnScreen` of the `Call` Rust enum
+nonisolated public struct ComputerCallAnswerOnScreenInner: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerId
+	public let card: ComputerId
+	public let yes: Bool
+	/// A rule of the phone or its auto mode has answered. Never for a card of an unknown kind,
+	/// one without a name on its button, one with `way: pointer`, or one with a sum of
+	/// money in its window: `notAllowed`.
+	public let rule: Bool
+
+	public init(job: ComputerId, card: ComputerId, yes: Bool, rule: Bool) {
+		self.job = job
+		self.card = card
+		self.yes = yes
+		self.rule = rule
+	}
+}
+
+/// Generated type representing the anonymous struct variant `AskPerson` of the `Call` Rust enum
+nonisolated public struct ComputerCallAskPersonInner: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerId
+	public let program: ComputerId
+	public let window: ComputerId
+
+	public init(job: ComputerId, program: ComputerId, window: ComputerId) {
+		self.job = job
+		self.program = program
+		self.window = window
+	}
+}
+
+/// Generated type representing the anonymous struct variant `ContinueOnScreen` of the `Call` Rust enum
+nonisolated public struct ComputerCallContinueOnScreenInner: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerId
+
+	public init(job: ComputerId) {
+		self.job = job
+	}
+}
+
+/// Generated type representing the anonymous struct variant `EndOnScreen` of the `Call` Rust enum
+nonisolated public struct ComputerCallEndOnScreenInner: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerId
+
+	public init(job: ComputerId) {
+		self.job = job
+	}
+}
 nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	/// The first call of a phone that was let in, and again after an update of either
 	/// side and when what it lacks has changed.
@@ -736,6 +1463,9 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	/// after typing, choosing or ticking, and with the `Work` of kind `act` and its card for a press.
 	/// Only for a computer with "actOnWebsites" in `Hello.can`. Since contract 3.
 	case actOnPage(ComputerCallActOnPageInner)
+	/// Where the person has signed in at the computer for this phone. Opens no page. Answered with
+	/// `Websites`. Only for a computer with "signIns" in `Hello.can`. Since contract 3.
+	case showWebsites
 	/// Answered with the `Terminal` as soon as it runs. The same id never runs it twice. Only for a
 	/// computer with "terminal" in `Hello.can`, like the next six. Since contract 3.
 	case runCommand(ComputerRunCommand)
@@ -751,10 +1481,64 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	case endTerminal(ComputerCallEndTerminalInner)
 	/// This job of the phone is over, and with it the yes to all of its commands: see
 	/// `RunCommand.job`. What still runs goes on. Answered with `Done`, also when the yes was over
-	/// before.
+	/// before. A job on the screen is another thing, also with the same id: see `EndOnScreen`.
 	case endJob(ComputerCallEndJobInner)
 	/// Answered with `Terminals`.
 	case showTerminals
+	/// Sets an MCP server up, after one card. Answered with the `ServerSetUp`, which may take some
+	/// minutes: the computer fetches Python or Node when it has none. The same id never does it twice.
+	/// `notAllowed` without the yes of a person. Only for a computer with "setUpMcp" in `Hello.can`,
+	/// like the next one. Since contract 3.
+	case setUpServer(ComputerSetUpServer)
+	/// The computer starts it, asks what it can do, and only when that works it is in the list and this
+	/// phone may use it. Otherwise `said` has why, and the job goes on. With keys that nobody has given
+	/// it is in the list at once, as `needsKey`. Of one in the list: tries it again. Answered with the
+	/// `ServerSetUp`. It may take some minutes.
+	case serverReady(ComputerCallServerReadyInner)
+	/// For one in the list that this phone has set up. The key lies in the store for passwords at the
+	/// computer, and no phone can read it back. Answered with the `ServerSetUp`: a wrong one is
+	/// `needsKey` again, or `doesNotStart`. Only for a computer with "mcp" in `Hello.can`, like the next
+	/// one. Since contract 3.
+	case giveKey(ComputerGiveKey)
+	/// Takes one away that this phone sets up or has set up, with its folder and its key. While other
+	/// phones use it, it goes for this phone alone. Answered with `Done`.
+	case removeServer(ComputerCallRemoveServerInner)
+	/// Answered with `Programs`. Only for a computer with "screen" in `Hello.can`, like the next two.
+	/// Since contract 3.
+	case showPrograms(ComputerCallShowProgramsInner)
+	/// Answered with a `ScreenPicture`. Without a program and a window it is the whole screen, only
+	/// for looking.
+	case lookAtScreen(ComputerCallLookAtScreenInner)
+	/// Looking is over. Answered with `Done`.
+	case leaveScreen
+	/// What lies at this pixel of the picture, as it was when the picture was taken. Answered with
+	/// the `ScreenControl`, or refused with `nothingThere`. Only for a computer with "workOnScreen"
+	/// in `Hello.can`, like all that follow.
+	case underTap(ComputerCallUnderTapInner)
+	/// One step, within 5 minutes of the picture or the text with this stamp. Answered with `Acted`
+	/// after 20 seconds at most.
+	case actOnScreen(ComputerCallActOnScreenInner)
+	/// After a tap of the person, or by the auto mode of the phone. Answered with the `ScreenJob`. Its
+	/// yes covers no command: see `RunCommand.job`.
+	case startOnScreen(ComputerCallStartOnScreenInner)
+	/// Any with `works`, open or closed, without a card, and also while the computer is locked,
+	/// but not on a Mac.
+	/// In a job it is one of the job from then on, and so is the program that shows its window. Answered
+	/// with the `ScreenJob` and its `opened`. For a person without a job it is `ProgramOpened`, or `Done`
+	/// when nobody can tell which window came.
+	case openProgram(ComputerCallOpenProgramInner)
+	/// Answered with a `ProgramText`.
+	case readProgram(ComputerCallReadProgramInner)
+	/// To a `ScreenCard`. Answered with `Acted`.
+	case answerOnScreen(ComputerCallAnswerOnScreenInner)
+	/// The assistant is stuck. The job waits for the person. Answered with a `HelpPicture`.
+	case askPerson(ComputerCallAskPersonInner)
+	/// After a wait, when the person says so. Answered with the `ScreenJob`.
+	case continueOnScreen(ComputerCallContinueOnScreenInner)
+	/// Answered with `Done`, also when it had ended before. The commands of a job end with `EndJob`.
+	case endOnScreen(ComputerCallEndOnScreenInner)
+	/// Answered with `ScreenJobs`.
+	case showOnScreen
 
 	enum CodingKeys: String, CodingKey, Codable {
 		case introduce,
@@ -783,13 +1567,31 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 			goBack,
 			closeWebsite,
 			actOnPage,
+			showWebsites,
 			runCommand,
 			openTerminal,
 			typeInTerminal,
 			resizeTerminal,
 			endTerminal,
 			endJob,
-			showTerminals
+			showTerminals,
+			setUpServer,
+			serverReady,
+			giveKey,
+			removeServer,
+			showPrograms,
+			lookAtScreen,
+			leaveScreen,
+			underTap,
+			actOnScreen,
+			startOnScreen,
+			openProgram,
+			readProgram,
+			answerOnScreen,
+			askPerson,
+			continueOnScreen,
+			endOnScreen,
+			showOnScreen
 	}
 
 	private enum ContainerCodingKeys: String, CodingKey {
@@ -918,6 +1720,9 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 					self = .actOnPage(content)
 					return
 				}
+			case .showWebsites:
+				self = .showWebsites
+				return
 			case .runCommand:
 				if let content = try? container.decode(ComputerRunCommand.self, forKey: .content) {
 					self = .runCommand(content)
@@ -950,6 +1755,87 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 				}
 			case .showTerminals:
 				self = .showTerminals
+				return
+			case .setUpServer:
+				if let content = try? container.decode(ComputerSetUpServer.self, forKey: .content) {
+					self = .setUpServer(content)
+					return
+				}
+			case .serverReady:
+				if let content = try? container.decode(ComputerCallServerReadyInner.self, forKey: .content) {
+					self = .serverReady(content)
+					return
+				}
+			case .giveKey:
+				if let content = try? container.decode(ComputerGiveKey.self, forKey: .content) {
+					self = .giveKey(content)
+					return
+				}
+			case .removeServer:
+				if let content = try? container.decode(ComputerCallRemoveServerInner.self, forKey: .content) {
+					self = .removeServer(content)
+					return
+				}
+			case .showPrograms:
+				if let content = try? container.decode(ComputerCallShowProgramsInner.self, forKey: .content) {
+					self = .showPrograms(content)
+					return
+				}
+			case .lookAtScreen:
+				if let content = try? container.decode(ComputerCallLookAtScreenInner.self, forKey: .content) {
+					self = .lookAtScreen(content)
+					return
+				}
+			case .leaveScreen:
+				self = .leaveScreen
+				return
+			case .underTap:
+				if let content = try? container.decode(ComputerCallUnderTapInner.self, forKey: .content) {
+					self = .underTap(content)
+					return
+				}
+			case .actOnScreen:
+				if let content = try? container.decode(ComputerCallActOnScreenInner.self, forKey: .content) {
+					self = .actOnScreen(content)
+					return
+				}
+			case .startOnScreen:
+				if let content = try? container.decode(ComputerCallStartOnScreenInner.self, forKey: .content) {
+					self = .startOnScreen(content)
+					return
+				}
+			case .openProgram:
+				if let content = try? container.decode(ComputerCallOpenProgramInner.self, forKey: .content) {
+					self = .openProgram(content)
+					return
+				}
+			case .readProgram:
+				if let content = try? container.decode(ComputerCallReadProgramInner.self, forKey: .content) {
+					self = .readProgram(content)
+					return
+				}
+			case .answerOnScreen:
+				if let content = try? container.decode(ComputerCallAnswerOnScreenInner.self, forKey: .content) {
+					self = .answerOnScreen(content)
+					return
+				}
+			case .askPerson:
+				if let content = try? container.decode(ComputerCallAskPersonInner.self, forKey: .content) {
+					self = .askPerson(content)
+					return
+				}
+			case .continueOnScreen:
+				if let content = try? container.decode(ComputerCallContinueOnScreenInner.self, forKey: .content) {
+					self = .continueOnScreen(content)
+					return
+				}
+			case .endOnScreen:
+				if let content = try? container.decode(ComputerCallEndOnScreenInner.self, forKey: .content) {
+					self = .endOnScreen(content)
+					return
+				}
+			case .showOnScreen:
+				self = .showOnScreen
 				return
 			}
 		}
@@ -1031,6 +1917,8 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 		case .actOnPage(let content):
 			try container.encode(CodingKeys.actOnPage, forKey: .type)
 			try container.encode(content, forKey: .content)
+		case .showWebsites:
+			try container.encode(CodingKeys.showWebsites, forKey: .type)
 		case .runCommand(let content):
 			try container.encode(CodingKeys.runCommand, forKey: .type)
 			try container.encode(content, forKey: .content)
@@ -1051,6 +1939,55 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 			try container.encode(content, forKey: .content)
 		case .showTerminals:
 			try container.encode(CodingKeys.showTerminals, forKey: .type)
+		case .setUpServer(let content):
+			try container.encode(CodingKeys.setUpServer, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .serverReady(let content):
+			try container.encode(CodingKeys.serverReady, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .giveKey(let content):
+			try container.encode(CodingKeys.giveKey, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .removeServer(let content):
+			try container.encode(CodingKeys.removeServer, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .showPrograms(let content):
+			try container.encode(CodingKeys.showPrograms, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .lookAtScreen(let content):
+			try container.encode(CodingKeys.lookAtScreen, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .leaveScreen:
+			try container.encode(CodingKeys.leaveScreen, forKey: .type)
+		case .underTap(let content):
+			try container.encode(CodingKeys.underTap, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .actOnScreen(let content):
+			try container.encode(CodingKeys.actOnScreen, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .startOnScreen(let content):
+			try container.encode(CodingKeys.startOnScreen, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .openProgram(let content):
+			try container.encode(CodingKeys.openProgram, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .readProgram(let content):
+			try container.encode(CodingKeys.readProgram, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .answerOnScreen(let content):
+			try container.encode(CodingKeys.answerOnScreen, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .askPerson(let content):
+			try container.encode(CodingKeys.askPerson, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .continueOnScreen(let content):
+			try container.encode(CodingKeys.continueOnScreen, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .endOnScreen(let content):
+			try container.encode(CodingKeys.endOnScreen, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .showOnScreen:
+			try container.encode(CodingKeys.showOnScreen, forKey: .type)
 		}
 	}
 }
@@ -1117,132 +2054,6 @@ nonisolated public struct ComputerDoing: Codable, Sendable, Equatable, Hashable 
 	}
 }
 
-/// One that the phone does not know means `failed`.
-nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hashable {
-	case notLetInYet
-	case removed
-	case visitOver
-	case phoneNotKnown
-	/// This phone may only use the AI, or may not fetch. For a terminal, and for some
-	/// presses on a website: a rule said yes, no person.
-	case notAllowed
-	/// For everybody, or for this phone.
-	case paused
-	/// Only for what nobody waits for. A question waits.
-	case gettingReady
-	/// Other programs need the memory now.
-	case noRoom
-	case tooSmall
-	case nobody
-	/// Somebody at the computer stopped it.
-	case stoppedThere
-	case serviceEnded
-	/// Whoever should answer was switched off for this phone, at the computer. The phone offers an AI
-	/// of its own. Since contract 3, `nobody` before.
-	case switchedOff
-	case tooLong
-	/// For one file of a work: this zip has too many files in it.
-	case tooMany
-	/// The question with this id is still open. The first one goes on, and this one is not asked.
-	case alreadyAsked
-	/// For the answer to a question: it never came, so the phone sends it again, with the same id.
-	case notFound
-	/// The thing is not as the phone saw it: take the state again.
-	case changed
-	/// This phone still has the folder, and the computer cannot get to it now, such as one on a stick
-	/// that is not plugged in. For a call, and for one file of a work. The same call works once it is
-	/// back. Since contract 3.
-	case folderAway
-	/// Such as a code that was used, an old list, or a question that is over and whose answer is
-	/// not there any more. Asking again needs a new id.
-	case expired
-	/// A question without the header `Caboose-Request`. It is a fault of the phone, so asking again
-	/// changes nothing. Since contract 3.
-	case idMissing
-	case pickNotProved
-	case diskFull
-	case callNotKnown
-	case updatePhone
-	case updateComputer
-	/// Such as a film. For one file of a work, like the next six. Since contract 3.
-	case notThisKind
-	/// Such as a photo that is cut off.
-	case damaged
-	/// Such as a PDF with a password.
-	case locked
-	/// A PDF with layers that are switched off. The new file would show them.
-	case hiddenLayers
-	/// A zip without a file in it.
-	case nothingInside
-	/// The PDF has fewer pages than asked for.
-	case noSuchPages
-	/// The only one of these seven that is worth a second try.
-	case tookTooLong
-	/// A work that was stopped is not done with these files: see `WorkState.Stopped.ending`. The same
-	/// call works once that is gone. Since contract 3.
-	case busy
-	/// For `Start`: 20 works of this phone have ended, and it has not sent `Seen` for them. The same
-	/// call works after that, or once the oldest one is over 7 days old. Since contract 3, `tooMany`
-	/// before.
-	case endsNotSeen
-	/// For a website, like the next twelve: no browser is installed that the computer can use. Since
-	/// contract 3.
-	case noBrowser
-	/// A bank or a payment service that nobody added for this phone at the computer. No link of
-	/// another website leads to one either.
-	case money
-	/// It leads to the computer itself or into the network at home, and nobody typed exactly this
-	/// address for this phone at the computer. No page leads to one that somebody typed either.
-	case homeNetwork
-	/// No address of a website.
-	case noWebsite
-	/// A file, or something else that is no page to read. Also a bank that shows nothing until the page
-	/// sends something, which it may not there.
-	case noPage
-	/// The website did not answer.
-	case unreachable
-	/// It would carry to another website what was typed on the page. A press asks first, with that
-	/// name on its card. Or the address is not on the website that was named.
-	case elsewhere
-	/// Opening it might change something, or a script of the page sends a form another way than it
-	/// stands. Nothing was sent: a press with an OK, or the person, does this.
-	case couldChange
-	/// The thing with this number is no link. Look again.
-	case noLink
-	/// No page is open, or it was closed after a while. Open the website again.
-	case nothingOpen
-	case noWayBack
-	/// So many pages in a row are enough. No computer says it any more.
-	case tooManyPages
-	/// Somebody signs in to a website for this phone at the computer right now.
-	case signsIn
-	/// It was pressed, and what came of it is not known. Look at the page: it is never pressed again
-	/// by itself. Since contract 3, like the next three.
-	case unclear
-	/// A step to an order, a purchase or a payment. The person does that, whatever the phone says.
-	case order
-	/// A field for a password or a code, which takes only a `secret` that the person typed. Or a field
-	/// for a card, or a text that is the number of a card or an account: a phone never fills one in.
-	case secret
-	/// The thing with this number cannot take this step, such as a link to type into. Look again.
-	case notThisThing
-	/// Nobody at the computer has switched this on for this phone, or its small computer is not ready
-	/// yet: `can` says what works now. Since contract 3.
-	case terminalOff
-	/// The yes of the person to all commands of this job is over, or never was. Nothing ran: the phone
-	/// asks the person again. Since contract 3.
-	case yesOver
-	/// For a quick decision: this computer would answer later than the phone waits, or others wait
-	/// for it already. The phone decides this one its own way. A shorter one may pass. Since
-	/// contract 3.
-	case tooSlow
-	/// For a step at a bank or a payment service. Somebody at the computer added it for this phone to
-	/// look at: its pages open and its links are followed, and nothing else is ever done there, for no
-	/// yes. Since contract 3; an older phone takes it for `failed`.
-	case onlyLooking
-	case failed
-}
-
 /// Why something was not done. The words for it are the phone's.
 nonisolated public struct ComputerFault: Codable, Sendable, Equatable, Hashable {
 	public let why: ComputerWhy
@@ -1258,7 +2069,9 @@ nonisolated public struct ComputerFault: Codable, Sendable, Equatable, Hashable 
 	}
 }
 
-/// "All my files". The answer goes to the app and never into a request to an AI.
+/// Looks everywhere for a phone with "All my files". That answer goes to the app and never into a
+/// request to an AI. For any other phone it looks in its own folder and in those added for it, where
+/// the computer has "findInFolders" in `can`.
 nonisolated public struct ComputerFind: Codable, Sendable, Equatable, Hashable {
 	public let words: [String]
 	public let from: ComputerTime?
@@ -1297,13 +2110,20 @@ nonisolated public struct ComputerFoundFile: Codable, Sendable, Equatable, Hasha
 	public let place: [String]
 	public let bytes: ComputerBytes
 	public let changed: ComputerTime
+	/// The folder of the phone that it is in, "own" or one of `State.folders`, and its path there, for
+	/// `Open`. Both stand there only when the search looked in the folders of the phone alone, and
+	/// then nothing is to be taken with a proof. Since contract 3, and an older computer never says it.
+	public let folder: ComputerId?
+	public let path: String?
 
-	public init(file: ComputerId, name: String, place: [String], bytes: ComputerBytes, changed: ComputerTime) {
+	public init(file: ComputerId, name: String, place: [String], bytes: ComputerBytes, changed: ComputerTime, folder: ComputerId? = nil, path: String? = nil) {
 		self.file = file
 		self.name = name
 		self.place = place
 		self.bytes = bytes
 		self.changed = changed
+		self.folder = folder
+		self.path = path
 	}
 }
 
@@ -1328,6 +2148,20 @@ nonisolated public struct ComputerFound: Codable, Sendable, Equatable, Hashable 
 		self.list = list
 		self.files = files
 		self.notAll = notAll
+	}
+}
+
+/// From a field that the person types into. It is in no chat and no request to an AI.
+nonisolated public struct ComputerGiveKey: Codable, Sendable, Equatable, Hashable {
+	public let server: ComputerId
+	/// One of `Server.keys`. Missing for an address.
+	public let name: String?
+	public let key: String
+
+	public init(server: ComputerId, name: String? = nil, key: String) {
+		self.server = server
+		self.name = name
+		self.key = key
 	}
 }
 
@@ -1429,10 +2263,11 @@ nonisolated public struct ComputerHello: Codable, Sendable, Equatable, Hashable 
 	/// The language of the three words, such as "en" or "de".
 	public let language: String
 	public let standing: ComputerStanding
-	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort",
-	/// "lookInto", "websites", "actOnWebsites", "terminal". An unknown word is ignored. Which job of
-	/// the AI somebody does here stands in `Ai` alone. "terminal" stands there only while it is
-	/// switched on for this phone.
+	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "findInFolders", "jobs",
+	/// "sort", "lookInto", "websites", "actOnWebsites", "signIns", "mcp", "terminal", "setUpMcp",
+	/// "screen", "workOnScreen". An unknown word is ignored. Which job of the AI somebody does here
+	/// stands in `Ai` alone. The last four stand there only while they are switched on for this phone. "setUpMcp" has the
+	/// switch of "terminal", and is never there on Windows.
 	public let can: [String]
 
 	public init(contract: ComputerVersions, app: String, computer: ComputerId, name: String? = nil, language: String, standing: ComputerStanding, can: [String]) {
@@ -1443,6 +2278,18 @@ nonisolated public struct ComputerHello: Codable, Sendable, Equatable, Hashable 
 		self.language = language
 		self.standing = standing
 		self.can = can
+	}
+}
+
+/// For a person who helps: the window, and the controls without a name.
+nonisolated public struct ComputerHelpPicture: Codable, Sendable, Equatable, Hashable {
+	public let picture: ComputerScreenPicture
+	/// At most 9.
+	public let controls: [ComputerScreenControl]
+
+	public init(picture: ComputerScreenPicture, controls: [ComputerScreenControl]) {
+		self.picture = picture
+		self.controls = controls
 	}
 }
 
@@ -1465,13 +2312,20 @@ nonisolated public struct ComputerIntroduce: Codable, Sendable, Equatable, Hasha
 	/// a language that Caboose has without a voice it reads nothing aloud, and in one that Caboose
 	/// does not have it takes the English voice. Missing as there. Since contract 3.
 	public let language: String?
+	/// The words of `can` that this app can do something with, always all of them, whatever this
+	/// computer offers. An unknown word is ignored. Only the pages at the computer follow it, and
+	/// nothing is refused because of it. Missing as there, and a computer that never heard it takes
+	/// "chat", "services", "folders", "fetch", "jobs", "sort", "websites" and "actOnWebsites".
+	/// Since contract 3.
+	public let uses: [String]?
 
-	public init(contract: ComputerVersions, pickKey: String? = nil, lacks: [String]? = nil, ownVoice: Bool? = nil, language: String? = nil) {
+	public init(contract: ComputerVersions, pickKey: String? = nil, lacks: [String]? = nil, ownVoice: Bool? = nil, language: String? = nil, uses: [String]? = nil) {
 		self.contract = contract
 		self.pickKey = pickKey
 		self.lacks = lacks
 		self.ownVoice = ownVoice
 		self.language = language
+		self.uses = uses
 	}
 }
 
@@ -1783,6 +2637,8 @@ nonisolated public enum ComputerNews: Codable, Sendable, Equatable, Hashable {
 	case workEnded(ComputerNewsWorkEndedInner)
 	/// One line of this phone's record.
 	case did(ComputerDid)
+	/// Another answer to `ShowWebsites` is there. Since contract 3.
+	case websitesChanged
 
 	enum CodingKeys: String, CodingKey, Codable {
 		case phoneJoined,
@@ -1794,7 +2650,8 @@ nonisolated public enum ComputerNews: Codable, Sendable, Equatable, Hashable {
 			putBack,
 			workNeedsYou,
 			workEnded,
-			did
+			did,
+			websitesChanged
 	}
 
 	private enum ContainerCodingKeys: String, CodingKey {
@@ -1853,6 +2710,9 @@ nonisolated public enum ComputerNews: Codable, Sendable, Equatable, Hashable {
 					self = .did(content)
 					return
 				}
+			case .websitesChanged:
+				self = .websitesChanged
+				return
 			}
 		}
 		throw DecodingError.typeMismatch(ComputerNews.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerNews"))
@@ -1890,6 +2750,8 @@ nonisolated public enum ComputerNews: Codable, Sendable, Equatable, Hashable {
 		case .did(let content):
 			try container.encode(CodingKeys.did, forKey: .type)
 			try container.encode(content, forKey: .content)
+		case .websitesChanged:
+			try container.encode(CodingKeys.websitesChanged, forKey: .type)
 		}
 	}
 }
@@ -2152,6 +3014,88 @@ nonisolated public struct ComputerPage: Codable, Sendable, Equatable, Hashable {
 	}
 }
 
+nonisolated public struct ComputerProgramWindow: Codable, Sendable, Equatable, Hashable {
+	public let window: ComputerId
+	public let title: String
+
+	public init(window: ComputerId, title: String) {
+		self.window = window
+		self.title = title
+	}
+}
+
+nonisolated public struct ComputerProgram: Codable, Sendable, Equatable, Hashable {
+	public let program: ComputerId
+	public let name: String
+	public let open: Bool
+	/// The phone may work in it, and open it when it is closed.
+	public let works: Bool
+	/// Missing when nobody asked for them.
+	public let windows: [ComputerProgramWindow]?
+
+	public init(program: ComputerId, name: String, open: Bool, works: Bool, windows: [ComputerProgramWindow]? = nil) {
+		self.program = program
+		self.name = name
+		self.open = open
+		self.works = works
+		self.windows = windows
+	}
+}
+
+/// The window that came of `OpenProgram`. It can be of another program than the one that was asked for:
+/// on Windows the Command Prompt lies in Terminal, and the Control Panel in File Explorer.
+nonisolated public struct ComputerProgramOpened: Codable, Sendable, Equatable, Hashable {
+	public let program: ComputerId
+	public let window: ComputerId
+	public let title: String
+
+	public init(program: ComputerId, window: ComputerId, title: String) {
+		self.program = program
+		self.window = window
+		self.title = title
+	}
+}
+
+/// What an assistant reads of a window.
+nonisolated public struct ComputerProgramText: Codable, Sendable, Equatable, Hashable {
+	/// It has no picture, and is none of the last four.
+	public let stamp: ComputerId
+	public let taken: ComputerTime
+	/// At most 200, without a `box`.
+	public let controls: [ComputerScreenControl]
+	/// What else can be read, at most 8,000 letters.
+	public let text: String
+	/// There is more text than fits, or a part of the window could not be read.
+	public let cut: Bool
+	/// There are more controls: `after` of the next `ReadProgram`.
+	public let more: String?
+	/// As in `ScreenPicture`. The assistant has to hear it.
+	public let old: Bool?
+
+	public init(stamp: ComputerId, taken: ComputerTime, controls: [ComputerScreenControl], text: String, cut: Bool, more: String? = nil, old: Bool? = nil) {
+		self.stamp = stamp
+		self.taken = taken
+		self.controls = controls
+		self.text = text
+		self.cut = cut
+		self.more = more
+		self.old = old
+	}
+}
+
+nonisolated public struct ComputerPrograms: Codable, Sendable, Equatable, Hashable {
+	/// At most 200 of those that are installed, the open ones first. `ShowPrograms.find` leads to the
+	/// others.
+	public let programs: [ComputerProgram]
+	/// The whole screen can be seen.
+	public let wholeScreen: Bool
+
+	public init(programs: [ComputerProgram], wholeScreen: Bool) {
+		self.programs = programs
+		self.wholeScreen = wholeScreen
+	}
+}
+
 /// A command for the shell of the person, without a terminal: it cannot ask anything back.
 nonisolated public struct ComputerRunCommand: Codable, Sendable, Equatable, Hashable {
 	public let on: ComputerRunsOn
@@ -2169,14 +3113,315 @@ nonisolated public struct ComputerRunCommand: Codable, Sendable, Equatable, Hash
 	/// runs: then the phone asks the person again. Missing: the yes is for this command alone. An
 	/// older computer does not know it, and answers a `Rule` with `notAllowed`. Since contract 3.
 	public let job: ComputerId?
+	/// Only on `ThisComputer`: a server that this phone sets up or has set up. The command has the
+	/// folder of that server as its home and starts there, whatever `folder` and `path` say. No other
+	/// command sees that folder. Only for a computer with "setUpMcp" in `Hello.can`: an older one would
+	/// run it in the folder of the phone. Since contract 3.
+	public let server: ComputerId?
 
-	public init(on: ComputerRunsOn, yes: ComputerSaidYes, folder: ComputerId? = nil, path: String? = nil, command: String, job: ComputerId? = nil) {
+	public init(on: ComputerRunsOn, yes: ComputerSaidYes, folder: ComputerId? = nil, path: String? = nil, command: String, job: ComputerId? = nil, server: ComputerId? = nil) {
 		self.on = on
 		self.yes = yes
 		self.folder = folder
 		self.path = path
 		self.command = command
 		self.job = job
+		self.server = server
+	}
+}
+
+nonisolated public enum ComputerScreenEnd: String, Codable, Sendable, Equatable, Hashable {
+	/// The phone sent `EndOnScreen`.
+	case finished
+	case stoppedThere
+	/// Somebody at the computer said no, or is there and did not answer.
+	case refusedThere
+	case paused
+	/// The switch, or a program that was taken away.
+	case switchedOff
+	/// 15 minutes without a sign of the phone.
+	case nobodyCame
+}
+
+nonisolated public struct ComputerScreenEnded: Codable, Sendable, Equatable, Hashable {
+	public let at: ComputerTime
+	public let endedBy: ComputerScreenEnd
+
+	public init(at: ComputerTime, endedBy: ComputerScreenEnd) {
+		self.at = at
+		self.endedBy = endedBy
+	}
+}
+
+/// One that the phone does not know: it waits, and can be ended.
+nonisolated public enum ComputerScreenJobState: Codable, Sendable, Equatable, Hashable {
+	case going
+	case needsOk(ComputerScreenCard)
+	case waits(ComputerScreenWaiting)
+	case ended(ComputerScreenEnded)
+
+	enum CodingKeys: String, CodingKey, Codable {
+		case going,
+			needsOk,
+			waits,
+			ended
+	}
+
+	private enum ContainerCodingKeys: String, CodingKey {
+		case type, content
+	}
+
+	public init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: ContainerCodingKeys.self)
+		if let type = try? container.decode(CodingKeys.self, forKey: .type) {
+			switch type {
+			case .going:
+				self = .going
+				return
+			case .needsOk:
+				if let content = try? container.decode(ComputerScreenCard.self, forKey: .content) {
+					self = .needsOk(content)
+					return
+				}
+			case .waits:
+				if let content = try? container.decode(ComputerScreenWaiting.self, forKey: .content) {
+					self = .waits(content)
+					return
+				}
+			case .ended:
+				if let content = try? container.decode(ComputerScreenEnded.self, forKey: .content) {
+					self = .ended(content)
+					return
+				}
+			}
+		}
+		throw DecodingError.typeMismatch(ComputerScreenJobState.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerScreenJobState"))
+	}
+
+	public func encode(to encoder: Encoder) throws {
+		var container = encoder.container(keyedBy: ContainerCodingKeys.self)
+		switch self {
+		case .going:
+			try container.encode(CodingKeys.going, forKey: .type)
+		case .needsOk(let content):
+			try container.encode(CodingKeys.needsOk, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .waits(let content):
+			try container.encode(CodingKeys.waits, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .ended(let content):
+			try container.encode(CodingKeys.ended, forKey: .type)
+			try container.encode(content, forKey: .content)
+		}
+	}
+}
+
+nonisolated public struct ComputerScreenJob: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerId
+	public let programs: [ComputerId]
+	public let started: ComputerTime
+	/// How many were taken.
+	public let steps: Int
+	/// Only in the answer to `OpenProgram`. Missing when nobody can tell, or when a limit keeps the phone
+	/// out of there.
+	public let opened: ComputerProgramOpened?
+	public let state: ComputerScreenJobState
+
+	public init(job: ComputerId, programs: [ComputerId], started: ComputerTime, steps: Int, opened: ComputerProgramOpened? = nil, state: ComputerScreenJobState) {
+		self.job = job
+		self.programs = programs
+		self.started = started
+		self.steps = steps
+		self.opened = opened
+		self.state = state
+	}
+}
+
+/// What goes on, with its open card or wait in full, and what has ended in the last hour.
+nonisolated public struct ComputerScreenJobs: Codable, Sendable, Equatable, Hashable {
+	public let jobs: [ComputerScreenJob]
+
+	public init(jobs: [ComputerScreenJob]) {
+		self.jobs = jobs
+	}
+}
+
+nonisolated public enum ComputerScreenNews: Codable, Sendable, Equatable, Hashable {
+	case step(ComputerScreenStepDone)
+	/// Whenever its state changed.
+	case job(ComputerScreenJob)
+
+	enum CodingKeys: String, CodingKey, Codable {
+		case step,
+			job
+	}
+
+	private enum ContainerCodingKeys: String, CodingKey {
+		case type, content
+	}
+
+	public init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: ContainerCodingKeys.self)
+		if let type = try? container.decode(CodingKeys.self, forKey: .type) {
+			switch type {
+			case .step:
+				if let content = try? container.decode(ComputerScreenStepDone.self, forKey: .content) {
+					self = .step(content)
+					return
+				}
+			case .job:
+				if let content = try? container.decode(ComputerScreenJob.self, forKey: .content) {
+					self = .job(content)
+					return
+				}
+			}
+		}
+		throw DecodingError.typeMismatch(ComputerScreenNews.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerScreenNews"))
+	}
+
+	public func encode(to encoder: Encoder) throws {
+		var container = encoder.container(keyedBy: ContainerCodingKeys.self)
+		switch self {
+		case .step(let content):
+			try container.encode(CodingKeys.step, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .job(let content):
+			try container.encode(CodingKeys.job, forKey: .type)
+			try container.encode(content, forKey: .content)
+		}
+	}
+}
+
+/// One event of the line of a job.
+nonisolated public struct ComputerScreenPiece: Codable, Sendable, Equatable, Hashable {
+	/// Larger than the one that was asked for: what lay before is not kept any more.
+	public let number: Int64
+	public let what: ComputerScreenNews
+
+	public init(number: Int64, what: ComputerScreenNews) {
+		self.number = number
+		self.what = what
+	}
+}
+
+/// The same without what was typed.
+nonisolated public enum ComputerScreenStepKind: String, Codable, Sendable, Equatable, Hashable {
+	case press
+	case type
+	case secret
+	case choose
+	case tick
+	case show
+}
+
+/// For the list of steps. Never what was typed.
+nonisolated public struct ComputerScreenStepDone: Codable, Sendable, Equatable, Hashable {
+	public let program: ComputerId
+	public let kind: ComputerControlKind
+	public let name: String
+	public let step: ComputerScreenStepKind
+	public let did: ComputerScreenDid
+	public let way: ComputerScreenWay?
+
+	public init(program: ComputerId, kind: ComputerControlKind, name: String, step: ComputerScreenStepKind, did: ComputerScreenDid, way: ComputerScreenWay? = nil) {
+		self.program = program
+		self.kind = kind
+		self.name = name
+		self.step = step
+		self.did = did
+		self.way = way
+	}
+}
+
+nonisolated public enum ComputerServerState: String, Codable, Sendable, Equatable, Hashable {
+	case ready
+	/// It is not known yet whether it answers.
+	case gettingReady
+	/// Its key is missing, wrong or locked away. Somebody at the computer can help, or the phone that
+	/// has set it up, with `GiveKey`.
+	case needsKey
+	/// The computer cannot start it.
+	case doesNotStart
+	/// It does not answer now, such as a program that is closed.
+	case notThere
+}
+
+/// One that this phone may use.
+nonisolated public struct ComputerServer: Codable, Sendable, Equatable, Hashable {
+	public let server: ComputerId
+	/// As somebody at the computer named it.
+	public let name: String
+	public let state: ComputerServerState
+	/// This phone has set it up: it may change it, give it a key and take it away. Missing from an
+	/// older computer.
+	public let mine: Bool?
+	/// The names of keys that nobody has given yet. Empty also when it needs one without a name, as an
+	/// address does. Missing from an older computer.
+	public let keys: [String]?
+
+	public init(server: ComputerId, name: String, state: ComputerServerState, mine: Bool? = nil, keys: [String]? = nil) {
+		self.server = server
+		self.name = name
+		self.state = state
+		self.mine = mine
+		self.keys = keys
+	}
+}
+
+nonisolated public struct ComputerServerSetting: Codable, Sendable, Equatable, Hashable {
+	public let name: String
+	public let value: String
+
+	public init(name: String, value: String) {
+		self.name = name
+		self.value = value
+	}
+}
+
+/// What starts later, each time that somebody uses the server. It starts in the folder of the server.
+/// "~/" at the beginning of a part means that folder.
+nonisolated public struct ComputerServerProgram: Codable, Sendable, Equatable, Hashable {
+	/// Without a shell. The computer brings Python for `uv`, `uvx` and `python`, Node for `node`, `npm`
+	/// and `npx`, and both for any other name, because that one may need either. The commands of the
+	/// set-up find them too.
+	public let command: String
+	public let args: [String]
+	/// For its environment. No keys: whoever opens the list at the computer can read them.
+	public let settings: [ComputerServerSetting]
+
+	public init(command: String, args: [String], settings: [ComputerServerSetting]) {
+		self.command = command
+		self.args = args
+		self.settings = settings
+	}
+}
+
+/// How the server of a phone stands now.
+nonisolated public struct ComputerServerSetUp: Codable, Sendable, Equatable, Hashable {
+	/// The phone uses this one from now on: it changes once, when the server comes into the list.
+	public let server: ComputerId
+	/// It is in the list, under this name. Missing while it is set up.
+	public let name: String?
+	/// `gettingReady`: go on with the set-up.
+	public let state: ComputerServerState
+	/// Why it does not work, in English and for the assistant: what the program said last, for one. It
+	/// is no word of the person, and the phone hands it to its AI as data.
+	public let said: String?
+	/// How many tools it has, once it has worked.
+	public let tools: Int?
+	/// The names of keys that are still to be given.
+	public let keys: [String]
+	/// The whole path of its folder on the computer. Missing for an address.
+	public let folder: String?
+
+	public init(server: ComputerId, name: String? = nil, state: ComputerServerState, said: String? = nil, tools: Int? = nil, keys: [String], folder: String? = nil) {
+		self.server = server
+		self.name = name
+		self.state = state
+		self.said = said
+		self.tools = tools
+		self.keys = keys
+		self.folder = folder
 	}
 }
 
@@ -2276,6 +3521,67 @@ nonisolated public struct ComputerService: Codable, Sendable, Equatable, Hashabl
 		self.ended = ended
 		self.runs = runs
 		self.addedAtComputer = addedAtComputer
+	}
+}
+
+/// A program or an address: exactly one of them.
+nonisolated public struct ComputerSetUpServer: Codable, Sendable, Equatable, Hashable {
+	/// One that this phone sets up or has set up, to change what was said about it. In the list its
+	/// entry stays until `ServerReady` says `ready`, or `needsKey` for a key that is new. The commands of
+	/// the change work in the same folder. Missing: a new one.
+	public let server: ComputerId?
+	/// For people, such as "Garden planner". One that is taken gets a number. One in
+	/// the list keeps the name that it has.
+	public let name: String
+	public let program: ComputerServerProgram?
+	/// Such as "https://garden.example/mcp".
+	public let address: String?
+	/// The names of the keys that the program wants, such as "PLANNER_KEY". Never a key itself.
+	public let keys: [String]
+	/// Only `Person`. It is also the yes for the commands of `job`.
+	public let yes: ComputerSaidYes
+	/// As in `RunCommand`. An address needs no commands, and with it no yes for a job begins.
+	public let job: ComputerId
+
+	public init(server: ComputerId? = nil, name: String, program: ComputerServerProgram? = nil, address: String? = nil, keys: [String], yes: ComputerSaidYes, job: ComputerId) {
+		self.server = server
+		self.name = name
+		self.program = program
+		self.address = address
+		self.keys = keys
+		self.yes = yes
+		self.job = job
+	}
+}
+
+/// The person said there that they are signed in. Whether the website still knows them, nobody can
+/// say. So a phone says "You signed in there on Monday", never "You are signed in".
+nonisolated public struct ComputerSignIn: Codable, Sendable, Equatable, Hashable {
+	/// The name of the website, for a device at home with its port. No path, no name of the person.
+	public let host: String
+	/// True for a bank or a payment service that was added to look at. Missing for all others.
+	public let onlyLooking: Bool?
+	/// When the person said it last.
+	public let signedIn: ComputerTime
+	/// The first time since then that a page of it asked this phone for a password. So the sign-in is
+	/// probably over. Missing when that was not seen.
+	public let asksAgain: ComputerTime?
+
+	public init(host: String, onlyLooking: Bool? = nil, signedIn: ComputerTime, asksAgain: ComputerTime? = nil) {
+		self.host = host
+		self.onlyLooking = onlyLooking
+		self.signedIn = signedIn
+		self.asksAgain = asksAgain
+	}
+}
+
+/// Where the person has signed in at the computer for this phone, the answer to `ShowWebsites`. One
+/// that was only read is not in it, and neither is a sign-in from before the computer kept them.
+nonisolated public struct ComputerSignIns: Codable, Sendable, Equatable, Hashable {
+	public let sites: [ComputerSignIn]
+
+	public init(sites: [ComputerSignIn]) {
+		self.sites = sites
 	}
 }
 
@@ -2676,8 +3982,11 @@ nonisolated public struct ComputerState: Codable, Sendable, Equatable, Hashable 
 	/// addresses at home as "direct:192.168.1.2:5186", and "iroh://v2?relay=..." with the relays for
 	/// everywhere else. It passes over a kind that it does not know. Missing: it keeps what it has.
 	public let ways: [String]?
+	/// The MCP servers of the computer that this phone may use. Missing from a computer without "mcp"
+	/// in `can`. Since contract 3.
+	public let servers: [ComputerServer]?
 
-	public init(news: Int64, computer: ComputerMachine, you: ComputerYou, others: [ComputerOther], ai: ComputerAi, can: [String], services: [ComputerService], folders: [ComputerFolder], ownFolder: ComputerOwnFolder? = nil, works: [ComputerWork], asks: [ComputerAsk], ways: [String]? = nil) {
+	public init(news: Int64, computer: ComputerMachine, you: ComputerYou, others: [ComputerOther], ai: ComputerAi, can: [String], services: [ComputerService], folders: [ComputerFolder], ownFolder: ComputerOwnFolder? = nil, works: [ComputerWork], asks: [ComputerAsk], ways: [String]? = nil, servers: [ComputerServer]? = nil) {
 		self.news = news
 		self.computer = computer
 		self.you = you
@@ -2690,6 +3999,7 @@ nonisolated public struct ComputerState: Codable, Sendable, Equatable, Hashable 
 		self.works = works
 		self.asks = asks
 		self.ways = ways
+		self.servers = servers
 	}
 }
 
@@ -3180,6 +4490,127 @@ nonisolated public enum ComputerLive: Codable, Sendable, Equatable, Hashable {
 		case .goodbye(let content):
 			try container.encode(CodingKeys.goodbye, forKey: .type)
 			try container.encode(content, forKey: .content)
+		}
+	}
+}
+
+
+/// Generated type representing the anonymous struct variant `Type` of the `ScreenStep` Rust enum
+nonisolated public struct ComputerScreenStepTypeInner: Codable, Sendable, Equatable, Hashable {
+	public let text: String
+
+	public init(text: String) {
+		self.text = text
+	}
+}
+
+/// Generated type representing the anonymous struct variant `Secret` of the `ScreenStep` Rust enum
+nonisolated public struct ComputerScreenStepSecretInner: Codable, Sendable, Equatable, Hashable {
+	public let text: String
+
+	public init(text: String) {
+		self.text = text
+	}
+}
+
+/// Generated type representing the anonymous struct variant `Choose` of the `ScreenStep` Rust enum
+nonisolated public struct ComputerScreenStepChooseInner: Codable, Sendable, Equatable, Hashable {
+	public let option: String
+
+	public init(option: String) {
+		self.option = option
+	}
+}
+
+/// Generated type representing the anonymous struct variant `Tick` of the `ScreenStep` Rust enum
+nonisolated public struct ComputerScreenStepTickInner: Codable, Sendable, Equatable, Hashable {
+	public let on: Bool
+
+	public init(on: Bool) {
+		self.on = on
+	}
+}
+/// One step of `ActOnScreen`. `Debug` shows only its kind.
+nonisolated public enum ComputerScreenStep: Codable, Sendable, Equatable, Hashable {
+	case press
+	/// In place of what stands there, at most 2,000 letters.
+	case type(ComputerScreenStepTypeInner)
+	/// A password or a code that the person typed for this field. Only with `yes: person`, and never
+	/// with keys: then it is `takesNoText`.
+	case secret(ComputerScreenStepSecretInner)
+	/// One of `ScreenControl.options`.
+	case choose(ComputerScreenStepChooseInner)
+	case tick(ComputerScreenStepTickInner)
+	/// Scrolls until it can be seen.
+	case show
+
+	enum CodingKeys: String, CodingKey, Codable {
+		case press,
+			type,
+			secret,
+			choose,
+			tick,
+			show
+	}
+
+	private enum ContainerCodingKeys: String, CodingKey {
+		case type, content
+	}
+
+	public init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: ContainerCodingKeys.self)
+		if let type = try? container.decode(CodingKeys.self, forKey: .type) {
+			switch type {
+			case .press:
+				self = .press
+				return
+			case .type:
+				if let content = try? container.decode(ComputerScreenStepTypeInner.self, forKey: .content) {
+					self = .type(content)
+					return
+				}
+			case .secret:
+				if let content = try? container.decode(ComputerScreenStepSecretInner.self, forKey: .content) {
+					self = .secret(content)
+					return
+				}
+			case .choose:
+				if let content = try? container.decode(ComputerScreenStepChooseInner.self, forKey: .content) {
+					self = .choose(content)
+					return
+				}
+			case .tick:
+				if let content = try? container.decode(ComputerScreenStepTickInner.self, forKey: .content) {
+					self = .tick(content)
+					return
+				}
+			case .show:
+				self = .show
+				return
+			}
+		}
+		throw DecodingError.typeMismatch(ComputerScreenStep.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerScreenStep"))
+	}
+
+	public func encode(to encoder: Encoder) throws {
+		var container = encoder.container(keyedBy: ContainerCodingKeys.self)
+		switch self {
+		case .press:
+			try container.encode(CodingKeys.press, forKey: .type)
+		case .type(let content):
+			try container.encode(CodingKeys.type, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .secret(let content):
+			try container.encode(CodingKeys.secret, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .choose(let content):
+			try container.encode(CodingKeys.choose, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .tick(let content):
+			try container.encode(CodingKeys.tick, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .show:
+			try container.encode(CodingKeys.show, forKey: .type)
 		}
 	}
 }

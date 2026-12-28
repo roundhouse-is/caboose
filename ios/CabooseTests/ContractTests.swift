@@ -36,7 +36,7 @@ private final class Here {}
 
     private let types: [String: any Codable.Type] = [
         "Answered": ComputerAnswered.self, "Called": ComputerCalled.self, "Fault": ComputerFault.self, "Hello": ComputerHello.self,
-        "Live": ComputerLive.self, "Numbered": ComputerNumbered.self, "State": ComputerState.self, "TerminalPiece": ComputerTerminalPiece.self,
+        "Live": ComputerLive.self, "Numbered": ComputerNumbered.self, "State": ComputerState.self, "TerminalPiece": ComputerTerminalPiece.self, "ScreenPiece": ComputerScreenPiece.self,
     ]
 
     @Test func everyExampleIsReadAndWrittenWithTheSameMeaning() throws {

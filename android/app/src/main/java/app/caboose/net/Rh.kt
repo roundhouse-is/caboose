@@ -4,7 +4,7 @@ import app.caboose.computer.AskFor
 import app.caboose.computer.Asked
 import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerId
-import app.caboose.computer.ComputerServer
+import app.caboose.computer.ComputerAsServer
 import app.caboose.computer.ComputerWords
 import app.caboose.computer.RequestId
 import app.caboose.agent.Catalog
@@ -317,7 +317,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
      * Asks for the model list on a new connection and says what came back. It throws only when it is cancelled. A typed server with no
      * list at the usual place is asked once more without `/v1`, since some keep their endpoints right under the address.
      */
-    suspend fun look(): Checked = if (sv.computer != null) ComputerServer.look(sv) else if (login) account() else if (!ServerKey.fits(sv.key)) Checked.BadKey else listed().let { c ->
+    suspend fun look(): Checked = if (sv.computer != null) ComputerAsServer.look(sv) else if (login) account() else if (!ServerKey.fits(sv.key)) Checked.BadKey else listed().let { c ->
         if ((c == Checked.NoList || c == Checked.NotAServer) && sv.service == null && ModelServer.LIST !in sv.paths)
             (Rh(sv.copy(paths = ModelServer.BARE + sv.paths)).listed() as? Checked.Listed)?.copy(paths = ModelServer.BARE) ?: c
         else c
@@ -652,7 +652,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
      * caller could take for passing says that it was tried again already.
      */
     private suspend fun computer(id: ComputerId, body: JsonObject, model: String, intent: String, onEvent: suspend (ChatEvent) -> Unit) = coroutineScope {
-        val desk = ComputerServer.desk(id) ?: throw unreachable(IOException("This phone does not know it."))
+        val desk = ComputerAsServer.desk(id) ?: throw unreachable(IOException("This phone does not know it."))
         var words = false
         val hears = Hears(model, false, null) { if (it !is ChatEvent.Usage && it !is ChatEvent.Done) words = true; onEvent(it) }
         val heardAt = kotlinx.coroutines.flow.MutableStateFlow(System.nanoTime() / 1_000_000)
@@ -671,8 +671,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 is Asked.Fault -> throw refused(end.status, Reason.error(end.body), Reason.of(end.body))
                 is Asked.Not -> {
                     val end = if (words) end.copy(again = false) else end
-                    val why = ComputerServer.not(end, sv.name)
-                    if (ComputerServer.waits(end)) throw Unreachable(null, server = sv.id, said = why)
+                    val why = ComputerAsServer.not(end, sv.name)
+                    if (ComputerAsServer.waits(end)) throw Unreachable(null, server = sv.id, said = why)
                     if (end.said == ComputerDesk.Said.TooLarge) throw RhException(why, 413)
                     hears.rest(); throw CutOff(why)
                 }
@@ -783,7 +783,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** True when a new connection to the gateway can be made, whatever it answers and however slowly. */
     suspend fun reachable(): Boolean {
-        if (sv.computer != null) return ComputerServer.look(sv) is Checked.Listed
+        if (sv.computer != null) return ComputerAsServer.look(sv) is Checked.Listed
         val conn = Connected()
         // No token for this: any answer will do.
         if (login) return try { Http.fresh.newCall(Request.Builder().url(base + sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }

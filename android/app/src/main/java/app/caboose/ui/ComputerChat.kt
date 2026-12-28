@@ -26,7 +26,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.caboose.agent.Catalog
 import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerPageWords
-import app.caboose.computer.ComputerServer
+import app.caboose.computer.ComputerAsServer
 import app.caboose.computer.ComputerWords
 import app.caboose.computer.Standing
 import app.caboose.computer.WhoAnswers
@@ -46,13 +46,13 @@ internal class ComputerChat(val desk: ComputerDesk, val name: String, val who: W
 @Composable
 internal fun rememberComputerChat(app: AppVm, s: Settings, live: LiveTurn?): ComputerChat? {
     val sv = s.of(ModelJob.Chat)
-    val desk = remember(sv.computer) { sv.computer?.let(ComputerServer.desk) } ?: return null
+    val desk = remember(sv.computer) { sv.computer?.let(ComputerAsServer.desk) } ?: return null
     val view by desk.view.collectAsStateWithLifecycle()
     val turn by desk.turn.collectAsStateWithLifecycle()
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(desk, sv.id, sv.name, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            launch { desk.view.drop(1).collect { app.watch.hears(sv, ComputerServer.stands(it, sv.name, System.currentTimeMillis() / 1000)) } }
+            launch { desk.view.drop(1).collect { app.watch.hears(sv, ComputerAsServer.stands(it, sv.name, System.currentTimeMillis() / 1000)) } }
             desk.watch()
         }
     }
@@ -93,7 +93,7 @@ private fun Quiet(title: String, rest: String, action: @Composable RowScope.() -
 /** Its page among the servers. */
 @Composable
 internal fun ComputerServerPage(app: AppVm, sv: ModelServer, link: LinkNote?, onBack: () -> Unit) {
-    val desk = remember(sv.computer) { sv.computer?.let(ComputerServer.desk) }
+    val desk = remember(sv.computer) { sv.computer?.let(ComputerAsServer.desk) }
     val s by app.settings.collectAsStateWithLifecycle()
     val network by GatewayLink.network.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
@@ -101,7 +101,7 @@ internal fun ComputerServerPage(app: AppVm, sv: ModelServer, link: LinkNote?, on
         RecheckAway(app)
         // Nobody asked it as a server yet, and its line may be open all the same.
         val here = desk?.view?.collectAsStateWithLifecycle()?.value?.reach == ComputerDesk.Reach.Here
-        val (tone, words) = ServerLogic.status(s, sv, link?.takeIf { it.link != Link.Unknown } ?: LinkNote(if (here) Link.Ok else Link.Checking).takeIf { ComputerServer.answersChats(s, sv.computer!!) }, network, lists)
+        val (tone, words) = ServerLogic.status(s, sv, link?.takeIf { it.link != Link.Unknown } ?: LinkNote(if (here) Link.Ok else Link.Checking).takeIf { ComputerAsServer.answersChats(s, sv.computer!!) }, network, lists)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(lampColor(tone), 10.dp); Text(words, style = T.body, color = C.text) }
         if (desk != null) { val view by desk.view.collectAsStateWithLifecycle(); ComputerChats(desk, view, sv.name) }
     }

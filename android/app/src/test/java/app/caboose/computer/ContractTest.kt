@@ -23,7 +23,7 @@ class ContractTest {
 
     private val types: Map<String, KSerializer<*>> = mapOf(
         "Answered" to serializer<ComputerAnswered>(), "Called" to serializer<ComputerCalled>(), "Fault" to serializer<ComputerFault>(),
-        "Hello" to serializer<ComputerHello>(), "Live" to serializer<ComputerLive>(), "Numbered" to serializer<ComputerNumbered>(), "State" to serializer<ComputerState>(), "TerminalPiece" to serializer<ComputerTerminalPiece>(),
+        "Hello" to serializer<ComputerHello>(), "ScreenPiece" to serializer<ComputerScreenPiece>(), "Live" to serializer<ComputerLive>(), "Numbered" to serializer<ComputerNumbered>(), "State" to serializer<ComputerState>(), "TerminalPiece" to serializer<ComputerTerminalPiece>(),
     )
 
     /** A missing field means the same as null. */

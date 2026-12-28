@@ -6,7 +6,7 @@ struct ComputerChat {
     /// Nil when the chats run elsewhere.
     init?(_ app: AppModel) {
         server = app.settings.of(.chat)
-        guard let desk = server.computer.flatMap(ComputerServer.desks) else { return nil }
+        guard let desk = server.computer.flatMap(ComputerAsServer.desks) else { return nil }
         self.desk = desk
     }
     var who: WhoAnswers { desk.view.computer.map(WhoAnswers.of) ?? .notKnown }
@@ -25,7 +25,7 @@ struct ComputerChat {
         default: return nil
         }
     }
-    var stands: Checked { ComputerServer.stands(desk.view, server.url, server.name, now: Int(Date().timeIntervalSince1970)) }
+    var stands: Checked { ComputerAsServer.stands(desk.view, server.url, server.name, now: Int(Date().timeIntervalSince1970)) }
 }
 private extension Standing { var isUnderWay: Bool { switch self { case .gettingReady, .busy: true; default: false } } }
 
@@ -92,14 +92,14 @@ struct ComputerChatsPanel: View {
     let desk: ComputerDesk, name: String
     @Environment(AppModel.self) private var app
     var body: some View {
-        let used = ComputerServer.answersChats(app.settings, desk.id)
+        let used = ComputerAsServer.answersChats(app.settings, desk.id)
         let somebody = switch desk.view.computer.map(WhoAnswers.of) { case .known, .notSeen: true; default: false }
         if used || somebody {
-            let line = ComputerPageWords.chats(used, name, after: used ? ComputerServer.after(app.settings, desk.id) : "")
+            let line = ComputerPageWords.chats(used, name, after: used ? ComputerAsServer.after(app.settings, desk.id) : "")
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) { Text(line.title).voice(.strong); Text(line.rest).voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
-                if used { Button(ComputerPageWords.stopChats) { app.settings = ComputerServer.left(app.settings, desk.id) }.buttonStyle(OutlineButton()) }
-                else { Button(ComputerPageWords.useChats) { app.settings = ComputerServer.chosen(app.settings, desk.id, name); Task { await app.refresh() } }.buttonStyle(MainButton()) }
+                if used { Button(ComputerPageWords.stopChats) { app.settings = ComputerAsServer.left(app.settings, desk.id) }.buttonStyle(OutlineButton()) }
+                else { Button(ComputerPageWords.useChats) { app.settings = ComputerAsServer.chosen(app.settings, desk.id, name); Task { await app.refresh() } }.buttonStyle(MainButton()) }
             }
             .fixedSize(horizontal: false, vertical: true).padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
         }

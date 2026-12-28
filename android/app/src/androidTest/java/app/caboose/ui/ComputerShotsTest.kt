@@ -54,7 +54,7 @@ import app.caboose.computer.ComputerBuild
 import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerPageWords
 import app.caboose.computer.ComputerRuns
-import app.caboose.computer.ComputerServer
+import app.caboose.computer.ComputerAsServer
 import app.caboose.computer.ComputerService
 import app.caboose.computer.ComputerStore
 import app.caboose.computer.ComputerWhose
@@ -308,7 +308,7 @@ class ComputerShotsTest {
     /** A computer for the chats, from its page to the answer, and what the chat says when it cannot answer now. */
     @Test fun a9_chats() {
         door(""); start(); connect("", "ai"); wait(ComputerPageWords.USE_CHATS); shot("110-use-it")
-        ComputerServer.desk = { ComputerDesk.of(ctx, it) }
+        ComputerAsServer.desk = { ComputerDesk.of(ctx, it) }
         val gateway = ModelServer("first", "http://127.0.0.1:9", "Gateway"); runBlocking { Prefs.get(ctx).update { it.copy(servers = listOf(gateway)) } }
         tap(ComputerPageWords.USE_CHATS); wait(ComputerPageWords.STOP_CHATS); shot("111-in-use")
         tap(ComputerPageWords.DISCONNECT); wait(ComputerPageWords.chatsGo("Gateway")); shot("111-disconnect-in-use"); tap(ComputerPageWords.STAY); wait(ComputerPageWords.STOP_CHATS)
@@ -336,7 +336,7 @@ class ComputerShotsTest {
         page.runOnIdle { only.value = { ComputerServerPage(vmApp, sv, null) {} } }; wait(ComputerPageWords.STOP_CHATS); shot("118-server")
         page.runOnIdle { only.value = { ServerPage("Models", {}) { ModelsSettings(vmApp) {} } } }; page.waitForIdle(); shot("121-models")
         page.runOnIdle { only.value = { ComputerServerPage(vmApp, sv, null) {} } }; wait(ComputerPageWords.STOP_CHATS)
-        tap(ComputerPageWords.STOP_CHATS); page.waitForIdle(); assertEquals(gateway, Prefs.get(ctx).value.of(ModelJob.Chat)); ComputerServer.desk = { null }
+        tap(ComputerPageWords.STOP_CHATS); page.waitForIdle(); assertEquals(gateway, Prefs.get(ctx).value.of(ModelJob.Chat)); ComputerAsServer.desk = { null }
     }
 
     /** Without the switch there is no row, and the pages draw nothing. That is all a release has. */

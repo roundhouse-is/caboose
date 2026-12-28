@@ -22,7 +22,7 @@ import java.io.IOException
  * names no place, and nothing of it is kept in a backup: another phone has to be let in anew. The iPhone app has the same, held by
  * `computer/server.json`.
  */
-object ComputerServer {
+object ComputerAsServer {
     private const val SCHEME = "computer://"
     fun url(id: ComputerId) = SCHEME + id
     fun id(url: String): ComputerId? = if (url.startsWith(SCHEME)) url.removePrefix(SCHEME).ifEmpty { null } else null

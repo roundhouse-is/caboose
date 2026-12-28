@@ -112,7 +112,7 @@ import Testing
         guard case .text(let key) = try store.key(id), let real = lines.line(id, key) as? any ComputerLine & ComputerChanges, let other = lines.line(id, key) else { Issue.record("no line"); return }
         let line = Known(real), desk = ComputerDesk(store, id, line: { _, _ in line }, now: { Int(Date().timeIntervalSince1970) }), page = Task { await desk.watch() }
         defer { page.cancel() }
-        let server = Server(url: ComputerServer.url(id), key: "", name: "Studio", desks: { _ in desk }), begun = Watched(0)
+        let server = Server(url: ComputerAsServer.url(id), key: "", name: "Studio", desks: { _ in desk }), begun = Watched(0)
         func chat() async throws -> String {
             var out = ""
             for try await e in server.chat(ChatRequest(model: "answers", messages: [Prompt.message(.user, "Pack for three rainy days in March")], session: "chat-1", maxOut: nil, intent: "interactive")) { if case .text(let t) = e { if out.isEmpty { begun.change { $0 += 1 } }; out += t } }

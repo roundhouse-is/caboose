@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 data class ServerCopy(val id: String, val name: String, val url: String, val keyed: Boolean = false, val typed: List<TypedModel> = emptyList(), val paths: Map<String, String> = emptyMap(), /** See [ModelServer.login]. */ val login: String = "")
 
 /** A computer of the person answers only this phone, so a backup knows nothing of one. */
-fun Settings.withoutComputers() = app.caboose.computer.ComputerServer.settled(this, emptySet())
+fun Settings.withoutComputers() = app.caboose.computer.ComputerAsServer.settled(this, emptySet())
 
 fun Settings.serverCopies() = servers.map { ServerCopy(it.id, it.name, Address.clean(it.url)?.url ?: it.url, it.key.isNotEmpty() || it.needsKey || it.login.isNotEmpty(), it.typed, it.paths, it.login) }
 

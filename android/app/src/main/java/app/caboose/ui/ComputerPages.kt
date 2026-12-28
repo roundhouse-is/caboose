@@ -61,7 +61,7 @@ import app.caboose.computer.ComputerListing
 import app.caboose.computer.ComputerMeeting
 import app.caboose.computer.ComputerPageWords
 import app.caboose.computer.ComputerPairing
-import app.caboose.computer.ComputerServer
+import app.caboose.computer.ComputerAsServer
 import app.caboose.computer.ComputerStore
 import app.caboose.computer.ComputerSwitch
 import app.caboose.computer.ComputerWords
@@ -363,14 +363,14 @@ private fun OnePage(id: String, name: String, note: String, leaving: Boolean, fa
 internal fun ComputerChats(desk: ComputerDesk, view: ComputerDesk.View, name: String) {
     val prefs = Prefs.get(LocalContext.current)
     val settings by prefs.flow.collectAsStateWithLifecycle(prefs.value)
-    val used = ComputerServer.answersChats(settings, desk.id)
+    val used = ComputerAsServer.answersChats(settings, desk.id)
     if (!used && (view.computer?.let(WhoAnswers::of) ?: WhoAnswers.Nobody).let { it == WhoAnswers.Nobody || it == WhoAnswers.NotKnown }) return
-    val line = ComputerPageWords.chats(used, name, if (used) ComputerServer.after(settings, desk.id) else "")
+    val line = ComputerPageWords.chats(used, name, if (used) ComputerAsServer.after(settings, desk.id) else "")
     Panel {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Told, verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(line.title, style = T.bold, color = C.text); Text(line.rest, style = T.small, color = C.text2) }
-            if (used) OutlineButton(ComputerPageWords.STOP_CHATS, Modifier.fillMaxWidth()) { prefs.update { ComputerServer.left(it, desk.id) } }
-            else PrimaryButton(ComputerPageWords.USE_CHATS, Modifier.fillMaxWidth()) { prefs.update { ComputerServer.chosen(it, desk.id, name) } }
+            if (used) OutlineButton(ComputerPageWords.STOP_CHATS, Modifier.fillMaxWidth()) { prefs.update { ComputerAsServer.left(it, desk.id) } }
+            else PrimaryButton(ComputerPageWords.USE_CHATS, Modifier.fillMaxWidth()) { prefs.update { ComputerAsServer.chosen(it, desk.id, name) } }
         }
     }
 }
@@ -406,7 +406,7 @@ private fun LeavePage(id: String, name: String, going: Boolean, fault: Boolean, 
         Display(ComputerPageWords.disconnect(name), 28)
         Text(ComputerPageWords.disconnectHow(view.reached), style = T.body, color = C.text)
         val settings = Prefs.get(ctx).value
-        if (ComputerServer.answersChats(settings, id)) ComputerServer.after(settings, id).takeIf { it.isNotEmpty() }?.let { Text(ComputerPageWords.chatsGo(it), style = T.body, color = C.text) }
+        if (ComputerAsServer.answersChats(settings, id)) ComputerAsServer.after(settings, id).takeIf { it.isNotEmpty() }?.let { Text(ComputerPageWords.chatsGo(it), style = T.body, color = C.text) }
         Leaving(going, fault)
     }
 }

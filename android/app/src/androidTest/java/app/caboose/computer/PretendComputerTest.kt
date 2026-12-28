@@ -97,15 +97,15 @@ class PretendComputerTest {
         val counts = object : ComputerLine by line {
             override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit): Boolean? { if (body != null) { ids += id; bodies += body }; return line.question(contract, id, body, from, use, take) }
         }
-        val desk = ComputerDesk(store, met.computer, { _, _ -> counts }) { now }; ComputerServer.desk = { desk }
-        val rh = Rh(ModelServer("computer-1", ComputerServer.url(met.computer), "Studio"))
+        val desk = ComputerDesk(store, met.computer, { _, _ -> counts }) { now }; ComputerAsServer.desk = { desk }
+        val rh = Rh(ModelServer("computer-1", ComputerAsServer.url(met.computer), "Studio"))
         val messages = buildJsonArray { addJsonObject { put("role", "user"); put("content", "Pack for three rainy days in March") } }
         fun said() = runBlocking { StringBuilder().also { s -> rh.chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Delta) s.append(it.text) } }.toString() }
         try {
             val whole = said(); expect("a whole answer", true, whole.length > 20); val size = ask("size").bytes.size
             for (cut in listOf(0, 1, 60, 200, size / 2, size - 1)) { cutAfter(cut); expect("cut after $cut of $size bytes", listOf(whole, 1), listOf(said(), arrived(ids.last()))) }
             expect("an id for each question", ids.size, ids.toSet().size); expect("the same beginning", 1, bodies.toSet().size)
-        } finally { ComputerServer.desk = { null }; folder.deleteRecursively() }
+        } finally { ComputerAsServer.desk = { null }; folder.deleteRecursively() }
     }
 
     @Test fun answersWithoutTheLine() = talk("answers") {

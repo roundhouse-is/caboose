@@ -86,15 +86,15 @@ class ComputerChatTest {
             return true
         }
     }
-    private val sv = ModelServer("computer-c-1", ComputerServer.url("c-1"), "Studio")
+    private val sv = ModelServer("computer-c-1", ComputerAsServer.url("c-1"), "Studio")
     private fun rh(line: ComputerLine): Rh {
         val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
         store.connected("c-1", store.meets("c-1", "key-1", typed = false), hello, 1_798_051_320L)
         val desk = ComputerDesk(store, "c-1", { _, _ -> line }, kept = 200.milliseconds) { 1_798_051_320L }
-        ComputerServer.desk = { desk }
+        ComputerAsServer.desk = { desk }
         return Rh(sv)
     }
-    @After fun after() { ComputerServer.desk = { null } }
+    @After fun after() { ComputerAsServer.desk = { null } }
     private val messages = buildJsonArray { addJsonObject { put("role", "user"); put("content", "Hallo") } }
     private suspend fun Rh.said(intent: String = "interactive") = StringBuilder().also { s -> chat("answers", messages, null, "chat-1", intent) { if (it is ChatEvent.Delta) s.append(it.text) } }.toString()
     private fun soon(test: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(60_000, test) }
@@ -138,7 +138,7 @@ class ComputerChatTest {
 
     /** Its place counts for the question on the screen, and only until the answer begins. */
     @Test fun thePlaceInTheLineIsThatOfTheQuestionOnTheScreen() = soon {
-        val line = Keeping().apply { stays = true }; val rh = rh(line); val desk = ComputerServer.desk("c-1")!!; val work = async(Dispatchers.Default) { rh.said() }; line.begun.await()
+        val line = Keeping().apply { stays = true }; val rh = rh(line); val desk = ComputerAsServer.desk("c-1")!!; val work = async(Dispatchers.Default) { rh.said() }; line.begun.await()
         val mine = ComputerTurn(line.answered.single(), 2, 40)
         line.news = listOf(ComputerLive.Turn(mine), ComputerLive.Turn(ComputerTurn("somebody-else", 7))); val page = async(Dispatchers.Default) { desk.watch() }
         line.told.await(); assertEquals(mine, desk.turn.value); page.cancelAndJoin(); work.cancelAndJoin(); assertNull(desk.turn.value)
@@ -163,7 +163,7 @@ class ComputerChatTest {
             val name = c["name"]!!.jsonPrimitive.content; val over = c["state"]!!
             val known = KnownComputer("c-1", "p-1", null, state = if (over is JsonNull) null else ContractReading.read<ComputerState>(laid(base["state"]!!, over).toString())!!)
             val view = ComputerDesk.View(known, KeyIs.There, if (c["reach"]!!.jsonPrimitive.content == "here") ComputerDesk.Reach.Here else ComputerDesk.Reach.NotHere)
-            val at = ComputerServer.stands(view, "Studio", 1_798_051_320L)
+            val at = ComputerAsServer.stands(view, "Studio", 1_798_051_320L)
             assertEquals(name, c["lists"]?.jsonArray?.map { it.jsonPrimitive.content }, (at as? Checked.Listed)?.list?.models?.map { it.id }); assertEquals(name, c["says"]?.jsonPrimitive?.content, (at as? Checked.Waits)?.said)
         }
     }
@@ -179,11 +179,11 @@ class ComputerChatTest {
     /** Only the person chooses it, and what they had before comes back. */
     @Test fun theChatsGoThereAndBack() {
         val gateway = ModelServer("first", "https://gateway.example", "Gateway", "key"); val before = Settings(servers = listOf(gateway)).choose(ModelJob.Chat, "coder")
-        val there = ComputerServer.chosen(before, "c-1", "Studio"); assertTrue(ComputerServer.answersChats(there, "c-1")); assertEquals("answers", there.named(ModelJob.Chat)); assertEquals("nothing else moves", gateway, there.of(ModelJob.Stt))
-        assertEquals(before, ComputerServer.left(there, "c-1")); assertEquals(there, ComputerServer.settled(there, setOf("c-1"))); assertEquals("disconnected", before, ComputerServer.settled(there, emptySet()))
-        val second = ComputerServer.chosen(there, "c-2", "Laptop"); assertEquals("coder", ComputerServer.left(second, "c-2").named(ModelJob.Chat))
+        val there = ComputerAsServer.chosen(before, "c-1", "Studio"); assertTrue(ComputerAsServer.answersChats(there, "c-1")); assertEquals("answers", there.named(ModelJob.Chat)); assertEquals("nothing else moves", gateway, there.of(ModelJob.Stt))
+        assertEquals(before, ComputerAsServer.left(there, "c-1")); assertEquals(there, ComputerAsServer.settled(there, setOf("c-1"))); assertEquals("disconnected", before, ComputerAsServer.settled(there, emptySet()))
+        val second = ComputerAsServer.chosen(there, "c-2", "Laptop"); assertEquals("coder", ComputerAsServer.left(second, "c-2").named(ModelJob.Chat))
         assertEquals(listOf("first"), there.withoutComputers().serverCopies().map { it.id }); assertEquals(JobPick("", "coder"), there.withoutComputers().jobs[ModelJob.Chat])
-        val alone = ComputerServer.chosen(Settings(), "c-1", "Studio"); assertTrue(ComputerServer.answersChats(alone, "c-1")); assertEquals(emptyList<ModelServer>(), ComputerServer.left(alone, "c-1").servers)
+        val alone = ComputerAsServer.chosen(Settings(), "c-1", "Studio"); assertTrue(ComputerAsServer.answersChats(alone, "c-1")); assertEquals(emptyList<ModelServer>(), ComputerAsServer.left(alone, "c-1").servers)
     }
 
     /** What goes along with a chat would take words of it to the server that had the chats before. While a computer has them, it answers or nobody does. */
@@ -195,10 +195,10 @@ class ComputerChatTest {
         val line = Keeping(); rh(line)
         fun m(id: String, kind: String, decides: Boolean = false) = app.caboose.net.RhModel(id, kind, id, false, decision = decides)
         val gateway = ModelServer("first", old.url("/").toString(), "Gateway", "key")
-        val s = ComputerServer.chosen(Settings(servers = listOf(gateway)).choose(ModelJob.Chat, "coder"), "c-1", "Studio")
+        val s = ComputerAsServer.chosen(Settings(servers = listOf(gateway)).choose(ModelJob.Chat, "coder"), "c-1", "Studio")
         Decide.memory = Decide.InMemory(); Catalog.chat.value = s.of(ModelJob.Chat).id
         Catalog.put("first", app.caboose.agent.SavedList(listOf(m("coder", "text"), m("decision", "text", true), m("flux", "image_generation"), m("small-embed", "embedding"))), keep = false)
-        Catalog.put(sv.id, ComputerServer.list(state), keep = false)
+        Catalog.put(sv.id, ComputerAsServer.list(state), keep = false)
         try {
             val words = buildJsonObject { put("message", "A private word.") }; val ask = Decide.noul("Is it?")
             Wishes.of(s, "A private word.", listOf(Wish.Search), true, emptyList())
@@ -220,10 +220,10 @@ class ComputerChatTest {
     /** Pictures are the exception that the person makes by hand, and it ends with the chats. */
     @Test fun aServerThatWasGivenThePicturesKeepsThem() {
         val before = Settings(servers = listOf(ModelServer("first", "https://gateway.example", "Gateway", "key"), ModelServer("draw", "https://draw.example", "Draw", "key"))).choose(ModelJob.Chat, "coder")
-        val there = ComputerServer.chosen(before, "c-1", "Studio"); assertFalse(ComputerServer.nobody(there, ModelJob.Images)); assertTrue(ComputerServer.nobody(there, ModelJob.Decisions))
-        assertFalse("a voice is no word of a chat to another AI", ComputerServer.nobody(there, ModelJob.Tts)); assertFalse(ComputerServer.nobody(before, ModelJob.Images))
-        for (id in listOf("first", "draw")) there.choose(ModelJob.Images, "flux", id).let { assertFalse(id, ComputerServer.nobody(it, ModelJob.Images)); assertEquals(id, it.of(ModelJob.Images).id); assertTrue("never a decision", ComputerServer.nobody(it, ModelJob.Decisions)) }
-        assertFalse("given before", ComputerServer.nobody(ComputerServer.chosen(before.choose(ModelJob.Images, "flux", "draw"), "c-1", "Studio"), ModelJob.Images))
+        val there = ComputerAsServer.chosen(before, "c-1", "Studio"); assertFalse(ComputerAsServer.nobody(there, ModelJob.Images)); assertTrue(ComputerAsServer.nobody(there, ModelJob.Decisions))
+        assertFalse("a voice is no word of a chat to another AI", ComputerAsServer.nobody(there, ModelJob.Tts)); assertFalse(ComputerAsServer.nobody(before, ModelJob.Images))
+        for (id in listOf("first", "draw")) there.choose(ModelJob.Images, "flux", id).let { assertFalse(id, ComputerAsServer.nobody(it, ModelJob.Images)); assertEquals(id, it.of(ModelJob.Images).id); assertTrue("never a decision", ComputerAsServer.nobody(it, ModelJob.Decisions)) }
+        assertFalse("given before", ComputerAsServer.nobody(ComputerAsServer.chosen(before.choose(ModelJob.Images, "flux", "draw"), "c-1", "Studio"), ModelJob.Images))
     }
 
     /** The one that drew before is named once before it hears words of a chat with a computer. */
@@ -232,7 +232,7 @@ class ComputerChatTest {
         for (r in rules) {
             val c = r.jsonObject; val name = c["name"]!!.jsonPrimitive.content; fun yes(k: String) = c[k]?.jsonPrimitive?.booleanOrNull == true
             var s = Settings(servers = listOf(ModelServer("first", "https://gateway.example", c["server"]?.jsonPrimitive?.content ?: "Gateway", "key"))).choose(ModelJob.Chat, "coder").copy(autoMode = yes("auto"))
-            if (yes("computer")) s = ComputerServer.chosen(s, "c-1", "Studio")
+            if (yes("computer")) s = ComputerAsServer.chosen(s, "c-1", "Studio")
             if (yes("chosen")) s = s.choose(ModelJob.Images, "flux", "first")
             if (yes("none")) Catalog.put("first", app.caboose.agent.SavedList(listOf(app.caboose.net.RhModel("coder", "text", "coder", false))), keep = false)
             try {
@@ -248,7 +248,7 @@ class ComputerChatTest {
         fun service(runs: ComputerRuns) = state.copy(ai = state.ai.copy(answers = ComputerDoer.Service(ComputerDoerServiceInner("4"))), services = listOf(ComputerService("4", "Fernwood AI", ComputerWhose.Yours, signedIn = true, used = true, runs = runs, addedAtComputer = true)))
         suspend fun ends(now: ComputerState, first: List<Int> = emptyList()): Throwable? {
             val line = Keeping(first, { ComputerRefused(Refusal(ComputerWhy.Paused)) }).apply { this.now = now; kept = ComputerWhy.Expired }
-            val rh = rh(line); ComputerServer.desk("c-1")!!.sees("4"); return runCatching { rh.said() }.exceptionOrNull()
+            val rh = rh(line); ComputerAsServer.desk("c-1")!!.sees("4"); return runCatching { rh.said() }.exceptionOrNull()
         }
         for (runs in listOf(null, ComputerRuns.ThisComputer, ComputerRuns.HomeNetwork)) assertTrue("$runs", ends(if (runs == null) state else service(runs)) is Unreachable)
         val e = ends(service(ComputerRuns.Outside)); assertTrue("$e", e is CutOff && e.again); assertEquals("Studio is paused. It may have the question already. You can ask again.", e!!.message)
@@ -270,13 +270,13 @@ class ComputerChatTest {
     }
 
     @Test fun settingsNameWhoReallyAnswers() {
-        val before = Settings(servers = listOf(ModelServer("first", "https://gateway.example", "Gateway", "key"))).choose(ModelJob.Chat, "coder"); val there = ComputerServer.chosen(before, "c-1", "Studio"); val lists = mapOf(sv.id to ComputerServer.list(state))
+        val before = Settings(servers = listOf(ModelServer("first", "https://gateway.example", "Gateway", "key"))).choose(ModelJob.Chat, "coder"); val there = ComputerAsServer.chosen(before, "c-1", "Studio"); val lists = mapOf(sv.id to ComputerAsServer.list(state))
         for (job in listOf(ModelJob.Research, ModelJob.Second, ModelJob.Decisions)) assertEquals("$job", "", ServerLogic.where(there, job))
         assertEquals("it does draw", "Gateway", ServerLogic.where(there, ModelJob.Images))
         assertEquals("it does speak", "Gateway", ServerLogic.where(there, ModelJob.Tts)); assertEquals("Gateway", ServerLogic.where(there.choose(ModelJob.Research, "coder", "first"), ModelJob.Research))
         assertEquals("Studio", ServerLogic.shows(ModelJob.Chat, Jobs.use(there, ModelJob.Chat, lists), lists))
         val own = there.of(ModelJob.Chat); for (link in listOf(null, LinkNote(Link.Unknown))) assertEquals("Checking", ServerLogic.status(there, own, link, true, lists).second)
-        assertEquals("Gateway", ComputerServer.after(there, "c-1")); assertEquals("", ComputerServer.after(ComputerServer.chosen(Settings(), "c-1", "Studio"), "c-1"))
+        assertEquals("Gateway", ComputerAsServer.after(there, "c-1")); assertEquals("", ComputerAsServer.after(ComputerAsServer.chosen(Settings(), "c-1", "Studio"), "c-1"))
         assertEquals("A question waits here while Studio cannot answer. When you stop, your chats go to Gateway, and so does a question that waits.", ComputerPageWords.chats(true, "Studio", "Gateway").rest)
         assertEquals("Your chats go to Gateway, and so does a question that waits.", ComputerPageWords.chatsGo("Gateway"))
     }

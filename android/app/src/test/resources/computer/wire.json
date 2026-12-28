@@ -46,7 +46,9 @@
               "bytes": 3,
               "changed": 1798047720,
               "file": "x-2",
+              "folder": null,
               "name": "Rental contract.pdf",
+              "path": null,
               "place": [
                 "Documents",
                 "House"
@@ -56,7 +58,9 @@
               "bytes": 5000000000,
               "changed": 1798047720,
               "file": "x-3",
+              "folder": null,
               "name": "Holiday film.mkv",
+              "path": null,
               "place": [
                 "Home",
                 "Videos"
@@ -284,6 +288,28 @@
       "id": "k-11",
       "result": {
         "content": {
+          "sites": [
+            {
+              "asksAgain": null,
+              "host": "library.example",
+              "onlyLooking": null,
+              "signedIn": 1798047120
+            },
+            {
+              "asksAgain": 1798047720,
+              "host": "bank.example",
+              "onlyLooking": true,
+              "signedIn": 1797961320
+            }
+          ]
+        },
+        "type": "websites"
+      }
+    },
+    {
+      "id": "k-12",
+      "result": {
+        "content": {
           "command": null,
           "ended": null,
           "from": 0,
@@ -297,7 +323,7 @@
       }
     },
     {
-      "id": "k-12",
+      "id": "k-13",
       "result": {
         "content": {
           "folders": [
@@ -442,7 +468,1123 @@
       }
     },
     {
-      "id": "k-13",
+      "id": "k-14",
+      "result": {
+        "content": {
+          "folder": "/data/caboose/servers/5f0c1d2e3a4b",
+          "keys": [
+            "PLANNER_KEY"
+          ],
+          "name": null,
+          "said": "No garden for you.",
+          "server": "5f0c1d2e3a4b",
+          "state": "doesNotStart",
+          "tools": null
+        },
+        "type": "serverSetUp"
+      }
+    },
+    {
+      "id": "k-15",
+      "result": {
+        "content": {
+          "programs": [
+            {
+              "name": "Ledger",
+              "open": true,
+              "program": "p-3",
+              "windows": [
+                {
+                  "title": "Invoices 2026",
+                  "window": "w-1"
+                },
+                {
+                  "title": "Export",
+                  "window": "w-2"
+                }
+              ],
+              "works": true
+            },
+            {
+              "name": "Mail",
+              "open": true,
+              "program": "p-4",
+              "windows": [
+                {
+                  "title": "Inbox",
+                  "window": "w-1"
+                }
+              ],
+              "works": true
+            },
+            {
+              "name": "Photos",
+              "open": false,
+              "program": "p-5",
+              "windows": [],
+              "works": false
+            }
+          ],
+          "wholeScreen": true
+        },
+        "type": "programs"
+      }
+    },
+    {
+      "id": "k-16",
+      "result": {
+        "content": {
+          "height": 800,
+          "old": null,
+          "program": "p-3",
+          "stamp": "s-7-12",
+          "taken": 1798047720,
+          "tap": true,
+          "width": 1280,
+          "window": "w-1"
+        },
+        "type": "screenPicture"
+      }
+    },
+    {
+      "id": "k-17",
+      "result": {
+        "content": {
+          "box": {
+            "height": 36,
+            "width": 96,
+            "x": 902,
+            "y": 611
+          },
+          "control": 14,
+          "kind": "button",
+          "name": "Try again",
+          "on": null,
+          "options": null,
+          "terminal": null,
+          "value": null,
+          "way": "name"
+        },
+        "type": "screenControl"
+      }
+    },
+    {
+      "id": "k-18",
+      "result": {
+        "content": {
+          "brokeOff": null,
+          "card": null,
+          "did": "worked",
+          "next": {
+            "height": 800,
+            "old": null,
+            "program": "p-3",
+            "stamp": "s-7-12",
+            "taken": 1798047720,
+            "tap": true,
+            "width": 1280,
+            "window": "w-1"
+          },
+          "waits": null,
+          "way": "name"
+        },
+        "type": "acted"
+      }
+    },
+    {
+      "id": "k-19",
+      "result": {
+        "content": {
+          "job": "j-1",
+          "opened": null,
+          "programs": [
+            "p-3",
+            "p-4"
+          ],
+          "started": 1798047600,
+          "state": {
+            "type": "going"
+          },
+          "steps": 4
+        },
+        "type": "screenJob"
+      }
+    },
+    {
+      "id": "k-20",
+      "result": {
+        "content": {
+          "controls": [
+            {
+              "box": null,
+              "control": 1,
+              "kind": "button",
+              "name": "June",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 2,
+              "kind": "menu",
+              "name": "June",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 3,
+              "kind": "tab",
+              "name": "June",
+              "on": true,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 4,
+              "kind": "entry",
+              "name": "June",
+              "on": true,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 5,
+              "kind": "choice",
+              "name": "June",
+              "on": null,
+              "options": [
+                "PDF",
+                "Table"
+              ],
+              "terminal": null,
+              "value": "PDF",
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 6,
+              "kind": "tick",
+              "name": "June",
+              "on": false,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "pointer"
+            },
+            {
+              "box": null,
+              "control": 7,
+              "kind": "field",
+              "name": "June",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": "Invoices",
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 8,
+              "kind": "password",
+              "name": "June",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 9,
+              "kind": "code",
+              "name": "June",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 10,
+              "kind": "card",
+              "name": "June",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 11,
+              "kind": "slider",
+              "name": "June",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 12,
+              "kind": "text",
+              "name": "June",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            },
+            {
+              "box": null,
+              "control": 13,
+              "kind": "other",
+              "name": "",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": null
+            }
+          ],
+          "cut": false,
+          "more": "200",
+          "old": true,
+          "stamp": "s-7-13",
+          "taken": 1798047720,
+          "text": "24 invoices in December"
+        },
+        "type": "programText"
+      }
+    },
+    {
+      "id": "k-21",
+      "result": {
+        "content": {
+          "controls": [
+            {
+              "box": {
+                "height": 36,
+                "width": 96,
+                "x": 902,
+                "y": 611
+              },
+              "control": 4,
+              "kind": "button",
+              "name": "",
+              "on": null,
+              "options": null,
+              "terminal": null,
+              "value": null,
+              "way": "name"
+            }
+          ],
+          "picture": {
+            "height": 800,
+            "old": null,
+            "program": "p-3",
+            "stamp": "s-7-12",
+            "taken": 1798047720,
+            "tap": true,
+            "width": 1280,
+            "window": "w-1"
+          }
+        },
+        "type": "helpPicture"
+      }
+    },
+    {
+      "id": "k-22",
+      "result": {
+        "content": {
+          "jobs": [
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "type": "going"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "again": null,
+                  "box": {
+                    "height": 36,
+                    "width": 96,
+                    "x": 902,
+                    "y": 611
+                  },
+                  "button": "Send",
+                  "card": "k-7-3",
+                  "chosenUnknown": false,
+                  "count": 8,
+                  "kind": "send",
+                  "lines": [
+                    {
+                      "cut": false,
+                      "label": "To",
+                      "text": "books@okafor-accounts.example"
+                    },
+                    {
+                      "cut": false,
+                      "label": "With",
+                      "text": "invoices-december.pdf"
+                    }
+                  ],
+                  "program": "Mail",
+                  "stamp": "s-7-31",
+                  "until": 1798048020,
+                  "way": "name"
+                },
+                "type": "needsOk"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": "p-3",
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "sameStep"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "at": 1798047720,
+                  "endedBy": "finished"
+                },
+                "type": "ended"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "again": null,
+                  "box": {
+                    "height": 36,
+                    "width": 96,
+                    "x": 902,
+                    "y": 611
+                  },
+                  "button": "Send",
+                  "card": "k-7-3",
+                  "chosenUnknown": false,
+                  "count": 8,
+                  "kind": "publish",
+                  "lines": [
+                    {
+                      "cut": false,
+                      "label": "To",
+                      "text": "books@okafor-accounts.example"
+                    },
+                    {
+                      "cut": false,
+                      "label": "With",
+                      "text": "invoices-december.pdf"
+                    }
+                  ],
+                  "program": "Mail",
+                  "stamp": "s-7-31",
+                  "until": 1798048020,
+                  "way": "name"
+                },
+                "type": "needsOk"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "again": "k-7-2",
+                  "box": {
+                    "height": 36,
+                    "width": 96,
+                    "x": 902,
+                    "y": 611
+                  },
+                  "button": "Send",
+                  "card": "k-7-3",
+                  "chosenUnknown": true,
+                  "count": 8,
+                  "kind": "delete",
+                  "lines": [
+                    {
+                      "cut": false,
+                      "label": "To",
+                      "text": "books@okafor-accounts.example"
+                    },
+                    {
+                      "cut": false,
+                      "label": "With",
+                      "text": "invoices-december.pdf"
+                    }
+                  ],
+                  "program": "Mail",
+                  "stamp": "s-7-31",
+                  "until": 1798048020,
+                  "way": "name"
+                },
+                "type": "needsOk"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "again": null,
+                  "box": {
+                    "height": 36,
+                    "width": 96,
+                    "x": 902,
+                    "y": 611
+                  },
+                  "button": "Send",
+                  "card": "k-7-3",
+                  "chosenUnknown": false,
+                  "count": 8,
+                  "kind": "replace",
+                  "lines": [
+                    {
+                      "cut": false,
+                      "label": "To",
+                      "text": "books@okafor-accounts.example"
+                    },
+                    {
+                      "cut": false,
+                      "label": "With",
+                      "text": "invoices-december.pdf"
+                    }
+                  ],
+                  "program": "Mail",
+                  "stamp": "s-7-31",
+                  "until": 1798048020,
+                  "way": "name"
+                },
+                "type": "needsOk"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "again": null,
+                  "box": {
+                    "height": 36,
+                    "width": 96,
+                    "x": 902,
+                    "y": 611
+                  },
+                  "button": "Send",
+                  "card": "k-7-3",
+                  "chosenUnknown": false,
+                  "count": 8,
+                  "kind": "setting",
+                  "lines": [
+                    {
+                      "cut": false,
+                      "label": "To",
+                      "text": "books@okafor-accounts.example"
+                    },
+                    {
+                      "cut": false,
+                      "label": "With",
+                      "text": "invoices-december.pdf"
+                    }
+                  ],
+                  "program": "Mail",
+                  "stamp": "s-7-31",
+                  "until": 1798048020,
+                  "way": "name"
+                },
+                "type": "needsOk"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "again": null,
+                  "box": {
+                    "height": 36,
+                    "width": 96,
+                    "x": 902,
+                    "y": 611
+                  },
+                  "button": "Send",
+                  "card": "k-7-3",
+                  "chosenUnknown": false,
+                  "count": 8,
+                  "kind": "terms",
+                  "lines": [
+                    {
+                      "cut": false,
+                      "label": "To",
+                      "text": "books@okafor-accounts.example"
+                    },
+                    {
+                      "cut": false,
+                      "label": "With",
+                      "text": "invoices-december.pdf"
+                    }
+                  ],
+                  "program": "Mail",
+                  "stamp": "s-7-31",
+                  "until": 1798048020,
+                  "way": "name"
+                },
+                "type": "needsOk"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "again": null,
+                  "box": {
+                    "height": 36,
+                    "width": 96,
+                    "x": 902,
+                    "y": 611
+                  },
+                  "button": "Send",
+                  "card": "k-7-3",
+                  "chosenUnknown": false,
+                  "count": 8,
+                  "kind": "print",
+                  "lines": [
+                    {
+                      "cut": false,
+                      "label": "To",
+                      "text": "books@okafor-accounts.example"
+                    },
+                    {
+                      "cut": false,
+                      "label": "With",
+                      "text": "invoices-december.pdf"
+                    }
+                  ],
+                  "program": "Mail",
+                  "stamp": "s-7-31",
+                  "until": 1798048020,
+                  "way": "name"
+                },
+                "type": "needsOk"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "again": null,
+                  "box": null,
+                  "button": "",
+                  "card": "k-7-3",
+                  "chosenUnknown": false,
+                  "count": 8,
+                  "kind": "unknown",
+                  "lines": [
+                    {
+                      "cut": false,
+                      "label": "To",
+                      "text": "books@okafor-accounts.example"
+                    },
+                    {
+                      "cut": false,
+                      "label": "With",
+                      "text": "invoices-december.pdf"
+                    }
+                  ],
+                  "program": "Mail",
+                  "stamp": null,
+                  "until": 1798048020,
+                  "way": "pointer"
+                },
+                "type": "needsOk"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": null,
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "somebodyThere"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": "p-3",
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "inUseThere"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": "p-3",
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "notInFront"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": "p-3",
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "cannotCheck"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": null,
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "computerLocked"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": null,
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "systemAsks"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": "p-3",
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "noPicture"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": "p-3",
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "sameStep"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": "p-3",
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "payment"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": "p-3",
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "cardExpired"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": null,
+                  "program": "p-3",
+                  "secret": null,
+                  "stamp": null,
+                  "waitsFor": "person"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": {
+                    "box": null,
+                    "control": 3,
+                    "kind": "password",
+                    "name": "Password",
+                    "on": null,
+                    "options": null,
+                    "terminal": null,
+                    "value": null,
+                    "way": "name"
+                  },
+                  "program": "p-3",
+                  "secret": "password",
+                  "stamp": "s-7-32",
+                  "waitsFor": "secret"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "control": {
+                    "box": null,
+                    "control": 3,
+                    "kind": "password",
+                    "name": "Password",
+                    "on": null,
+                    "options": null,
+                    "terminal": null,
+                    "value": null,
+                    "way": "name"
+                  },
+                  "program": "p-3",
+                  "secret": "code",
+                  "stamp": "s-7-32",
+                  "waitsFor": "secret"
+                },
+                "type": "waits"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "at": 1798047720,
+                  "endedBy": "stoppedThere"
+                },
+                "type": "ended"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "at": 1798047720,
+                  "endedBy": "refusedThere"
+                },
+                "type": "ended"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "at": 1798047720,
+                  "endedBy": "paused"
+                },
+                "type": "ended"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "at": 1798047720,
+                  "endedBy": "switchedOff"
+                },
+                "type": "ended"
+              },
+              "steps": 4
+            },
+            {
+              "job": "j-1",
+              "opened": null,
+              "programs": [
+                "p-3",
+                "p-4"
+              ],
+              "started": 1798047600,
+              "state": {
+                "content": {
+                  "at": 1798047720,
+                  "endedBy": "nobodyCame"
+                },
+                "type": "ended"
+              },
+              "steps": 4
+            }
+          ]
+        },
+        "type": "screenJobs"
+      }
+    },
+    {
+      "id": "k-23",
+      "result": {
+        "content": {
+          "program": "p-9",
+          "title": "Command Prompt",
+          "window": "w-4"
+        },
+        "type": "programOpened"
+      }
+    },
+    {
+      "id": "k-24",
       "result": {
         "content": {
           "seconds": null,
@@ -453,7 +1595,31 @@
       }
     },
     {
-      "id": "k-14",
+      "id": "k-25",
+      "result": {
+        "content": {
+          "files": [
+            {
+              "bytes": 3,
+              "changed": 1798047720,
+              "file": "x-4",
+              "folder": "f-1",
+              "name": "Rental contract.pdf",
+              "path": "Rent/Rental contract.pdf",
+              "place": [
+                "House",
+                "Rent"
+              ]
+            }
+          ],
+          "list": "l-2",
+          "notAll": null
+        },
+        "type": "found"
+      }
+    },
+    {
+      "id": "k-26",
       "result": {
         "content": {
           "items": [],
@@ -463,7 +1629,7 @@
       }
     },
     {
-      "id": "k-15",
+      "id": "k-27",
       "result": {
         "content": {
           "items": [
@@ -481,7 +1647,7 @@
       }
     },
     {
-      "id": "k-16",
+      "id": "k-28",
       "result": {
         "content": {
           "count": 212,
@@ -498,7 +1664,7 @@
       }
     },
     {
-      "id": "k-17",
+      "id": "k-29",
       "result": {
         "content": {
           "count": 1,
@@ -515,7 +1681,7 @@
       }
     },
     {
-      "id": "k-18",
+      "id": "k-30",
       "result": {
         "content": {
           "asked": 48,
@@ -525,6 +1691,235 @@
           "worked": 48
         },
         "type": "tried"
+      }
+    },
+    {
+      "id": "k-31",
+      "result": {
+        "content": {
+          "brokeOff": null,
+          "card": null,
+          "did": "didNot",
+          "next": null,
+          "waits": null,
+          "way": "name"
+        },
+        "type": "acted"
+      }
+    },
+    {
+      "id": "k-32",
+      "result": {
+        "content": {
+          "brokeOff": "inUseThere",
+          "card": null,
+          "did": "cannotTell",
+          "next": null,
+          "waits": null,
+          "way": "name"
+        },
+        "type": "acted"
+      }
+    },
+    {
+      "id": "k-33",
+      "result": {
+        "content": {
+          "brokeOff": null,
+          "card": {
+            "again": null,
+            "box": {
+              "height": 36,
+              "width": 96,
+              "x": 902,
+              "y": 611
+            },
+            "button": "Send",
+            "card": "k-7-3",
+            "chosenUnknown": false,
+            "count": 8,
+            "kind": "send",
+            "lines": [
+              {
+                "cut": false,
+                "label": "To",
+                "text": "books@okafor-accounts.example"
+              },
+              {
+                "cut": false,
+                "label": "With",
+                "text": "invoices-december.pdf"
+              }
+            ],
+            "program": "Mail",
+            "stamp": "s-7-31",
+            "until": 1798048020,
+            "way": "name"
+          },
+          "did": "asks",
+          "next": null,
+          "waits": null,
+          "way": null
+        },
+        "type": "acted"
+      }
+    },
+    {
+      "id": "k-34",
+      "result": {
+        "content": {
+          "brokeOff": null,
+          "card": null,
+          "did": "waits",
+          "next": null,
+          "waits": {
+            "control": null,
+            "program": "p-3",
+            "secret": null,
+            "stamp": null,
+            "waitsFor": "inUseThere"
+          },
+          "way": null
+        },
+        "type": "acted"
+      }
+    },
+    {
+      "id": "k-35",
+      "result": {
+        "content": {
+          "brokeOff": null,
+          "card": null,
+          "did": "refused",
+          "next": null,
+          "waits": null,
+          "way": null
+        },
+        "type": "acted"
+      }
+    },
+    {
+      "id": "k-36",
+      "result": {
+        "content": {
+          "programs": [
+            {
+              "name": "Ledger",
+              "open": true,
+              "program": "p-3",
+              "windows": null,
+              "works": true
+            },
+            {
+              "name": "Mail",
+              "open": true,
+              "program": "p-4",
+              "windows": null,
+              "works": true
+            },
+            {
+              "name": "Photos",
+              "open": false,
+              "program": "p-5",
+              "windows": null,
+              "works": false
+            }
+          ],
+          "wholeScreen": true
+        },
+        "type": "programs"
+      }
+    },
+    {
+      "id": "k-37",
+      "result": {
+        "content": {
+          "height": 800,
+          "old": null,
+          "program": null,
+          "stamp": "s-7-12",
+          "taken": 1798047720,
+          "tap": false,
+          "width": 1280,
+          "window": null
+        },
+        "type": "screenPicture"
+      }
+    },
+    {
+      "id": "k-38",
+      "result": {
+        "content": {
+          "box": null,
+          "control": 1,
+          "kind": "field",
+          "name": "Terminal",
+          "on": null,
+          "options": null,
+          "terminal": true,
+          "value": "$ ",
+          "way": "pointer"
+        },
+        "type": "screenControl"
+      }
+    },
+    {
+      "id": "k-39",
+      "result": {
+        "content": {
+          "brokeOff": null,
+          "card": {
+            "again": null,
+            "box": {
+              "height": 36,
+              "width": 96,
+              "x": 902,
+              "y": 611
+            },
+            "button": "Terminal",
+            "card": "k-7-3",
+            "chosenUnknown": false,
+            "count": 2,
+            "kind": "unknown",
+            "lines": [
+              {
+                "cut": false,
+                "label": "",
+                "text": "uptime"
+              },
+              {
+                "cut": false,
+                "label": "Terminal",
+                "text": "$"
+              }
+            ],
+            "program": "Mail",
+            "stamp": "s-7-31",
+            "until": 1798048020,
+            "way": "pointer"
+          },
+          "did": "asks",
+          "next": null,
+          "waits": null,
+          "way": null
+        },
+        "type": "acted"
+      }
+    },
+    {
+      "id": "k-40",
+      "result": {
+        "content": {
+          "height": 800,
+          "old": true,
+          "program": "p-3",
+          "stamp": "s-7-12",
+          "taken": 1798047720,
+          "tap": true,
+          "width": 1280,
+          "window": "w-1"
+        },
+        "type": "screenPicture"
       }
     }
   ],
@@ -546,7 +1941,14 @@
           ],
           "language": "de-AT",
           "ownVoice": true,
-          "pickKey": "MFkwEwYH"
+          "pickKey": "MFkwEwYH",
+          "uses": [
+            "chat",
+            "folders",
+            "fetch",
+            "jobs",
+            "websites"
+          ]
         },
         "type": "introduce"
       },
@@ -806,6 +2208,12 @@
     },
     {
       "call": {
+        "type": "showWebsites"
+      },
+      "id": "k-26"
+    },
+    {
+      "call": {
         "content": {
           "number": 4,
           "stamp": "p-3",
@@ -819,7 +2227,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-26"
+      "id": "k-27"
     },
     {
       "call": {
@@ -829,11 +2237,12 @@
           "job": null,
           "on": "thisComputer",
           "path": "June",
+          "server": null,
           "yes": "person"
         },
         "type": "runCommand"
       },
-      "id": "k-27"
+      "id": "k-28"
     },
     {
       "call": {
@@ -847,7 +2256,7 @@
         },
         "type": "openTerminal"
       },
-      "id": "k-28"
+      "id": "k-29"
     },
     {
       "call": {
@@ -858,7 +2267,7 @@
         },
         "type": "typeInTerminal"
       },
-      "id": "k-29"
+      "id": "k-30"
     },
     {
       "call": {
@@ -869,7 +2278,7 @@
         },
         "type": "resizeTerminal"
       },
-      "id": "k-30"
+      "id": "k-31"
     },
     {
       "call": {
@@ -878,7 +2287,7 @@
         },
         "type": "endTerminal"
       },
-      "id": "k-31"
+      "id": "k-32"
     },
     {
       "call": {
@@ -887,13 +2296,211 @@
         },
         "type": "endJob"
       },
-      "id": "k-32"
+      "id": "k-33"
     },
     {
       "call": {
         "type": "showTerminals"
       },
-      "id": "k-33"
+      "id": "k-34"
+    },
+    {
+      "call": {
+        "content": {
+          "address": null,
+          "job": "j-2",
+          "keys": [
+            "PLANNER_KEY"
+          ],
+          "name": "Garden planner",
+          "program": {
+            "args": [
+              "garden-planner",
+              "--plan",
+              "~/plan.db"
+            ],
+            "command": "uvx",
+            "settings": [
+              {
+                "name": "PLANNER_BEDS",
+                "value": "3"
+              }
+            ]
+          },
+          "server": null,
+          "yes": "person"
+        },
+        "type": "setUpServer"
+      },
+      "id": "k-35"
+    },
+    {
+      "call": {
+        "content": {
+          "server": "5f0c1d2e3a4b"
+        },
+        "type": "serverReady"
+      },
+      "id": "k-36"
+    },
+    {
+      "call": {
+        "content": {
+          "key": "invented-key",
+          "name": "PLANNER_KEY",
+          "server": "2"
+        },
+        "type": "giveKey"
+      },
+      "id": "k-37"
+    },
+    {
+      "call": {
+        "content": {
+          "server": "2"
+        },
+        "type": "removeServer"
+      },
+      "id": "k-38"
+    },
+    {
+      "call": {
+        "content": {
+          "find": null,
+          "windows": true
+        },
+        "type": "showPrograms"
+      },
+      "id": "k-39"
+    },
+    {
+      "call": {
+        "content": {
+          "job": null,
+          "program": "p-3",
+          "window": "w-1"
+        },
+        "type": "lookAtScreen"
+      },
+      "id": "k-40"
+    },
+    {
+      "call": {
+        "type": "leaveScreen"
+      },
+      "id": "k-41"
+    },
+    {
+      "call": {
+        "content": {
+          "job": null,
+          "stamp": "s-7-12",
+          "x": 412,
+          "y": 260
+        },
+        "type": "underTap"
+      },
+      "id": "k-42"
+    },
+    {
+      "call": {
+        "content": {
+          "commandJob": null,
+          "control": 14,
+          "job": null,
+          "stamp": "s-7-12",
+          "step": {
+            "type": "press"
+          },
+          "yes": "person"
+        },
+        "type": "actOnScreen"
+      },
+      "id": "k-43"
+    },
+    {
+      "call": {
+        "content": {
+          "job": "j-1",
+          "programs": [
+            "p-3",
+            "p-4"
+          ],
+          "yes": "person"
+        },
+        "type": "startOnScreen"
+      },
+      "id": "k-44"
+    },
+    {
+      "call": {
+        "content": {
+          "job": "j-1",
+          "program": "p-3"
+        },
+        "type": "openProgram"
+      },
+      "id": "k-45"
+    },
+    {
+      "call": {
+        "content": {
+          "after": null,
+          "find": "Export",
+          "job": "j-1",
+          "program": "p-3",
+          "window": "w-1"
+        },
+        "type": "readProgram"
+      },
+      "id": "k-46"
+    },
+    {
+      "call": {
+        "content": {
+          "card": "k-7-3",
+          "job": "j-1",
+          "rule": false,
+          "yes": true
+        },
+        "type": "answerOnScreen"
+      },
+      "id": "k-47"
+    },
+    {
+      "call": {
+        "content": {
+          "job": "j-1",
+          "program": "p-3",
+          "window": "w-1"
+        },
+        "type": "askPerson"
+      },
+      "id": "k-48"
+    },
+    {
+      "call": {
+        "content": {
+          "job": "j-1"
+        },
+        "type": "continueOnScreen"
+      },
+      "id": "k-49"
+    },
+    {
+      "call": {
+        "content": {
+          "job": "j-1"
+        },
+        "type": "endOnScreen"
+      },
+      "id": "k-50"
+    },
+    {
+      "call": {
+        "type": "showOnScreen"
+      },
+      "id": "k-51"
     },
     {
       "call": {
@@ -905,11 +2512,12 @@
           "lacks": null,
           "language": null,
           "ownVoice": null,
-          "pickKey": null
+          "pickKey": null,
+          "uses": null
         },
         "type": "introduce"
       },
-      "id": "k-34"
+      "id": "k-52"
     },
     {
       "call": {
@@ -921,11 +2529,12 @@
           "lacks": [],
           "language": null,
           "ownVoice": false,
-          "pickKey": null
+          "pickKey": null,
+          "uses": null
         },
         "type": "introduce"
       },
-      "id": "k-35"
+      "id": "k-53"
     },
     {
       "call": {
@@ -937,7 +2546,7 @@
         },
         "type": "list"
       },
-      "id": "k-36"
+      "id": "k-54"
     },
     {
       "call": {
@@ -951,7 +2560,7 @@
         },
         "type": "find"
       },
-      "id": "k-37"
+      "id": "k-55"
     },
     {
       "call": {
@@ -961,7 +2570,7 @@
         },
         "type": "showList"
       },
-      "id": "k-38"
+      "id": "k-56"
     },
     {
       "call": {
@@ -973,7 +2582,7 @@
         },
         "type": "allow"
       },
-      "id": "k-39"
+      "id": "k-57"
     },
     {
       "call": {
@@ -985,7 +2594,7 @@
         },
         "type": "allow"
       },
-      "id": "k-40"
+      "id": "k-58"
     },
     {
       "call": {
@@ -1016,7 +2625,7 @@
         },
         "type": "lookInto"
       },
-      "id": "k-41"
+      "id": "k-59"
     },
     {
       "call": {
@@ -1026,11 +2635,12 @@
           "job": null,
           "on": "smallComputer",
           "path": "June",
+          "server": null,
           "yes": "rule"
         },
         "type": "runCommand"
       },
-      "id": "k-42"
+      "id": "k-60"
     },
     {
       "call": {
@@ -1040,11 +2650,12 @@
           "job": "j-1",
           "on": "thisComputer",
           "path": null,
+          "server": null,
           "yes": "person"
         },
         "type": "runCommand"
       },
-      "id": "k-43"
+      "id": "k-61"
     },
     {
       "call": {
@@ -1054,11 +2665,209 @@
           "job": "j-1",
           "on": "thisComputer",
           "path": null,
+          "server": null,
           "yes": "rule"
         },
         "type": "runCommand"
       },
-      "id": "k-44"
+      "id": "k-62"
+    },
+    {
+      "call": {
+        "content": {
+          "command": "uv tool install garden-planner",
+          "folder": null,
+          "job": "j-2",
+          "on": "thisComputer",
+          "path": null,
+          "server": "5f0c1d2e3a4b",
+          "yes": "rule"
+        },
+        "type": "runCommand"
+      },
+      "id": "k-63"
+    },
+    {
+      "call": {
+        "content": {
+          "commandJob": null,
+          "control": 14,
+          "job": "j-1",
+          "stamp": "s-7-12",
+          "step": {
+            "type": "press"
+          },
+          "yes": null
+        },
+        "type": "actOnScreen"
+      },
+      "id": "k-64"
+    },
+    {
+      "call": {
+        "content": {
+          "commandJob": null,
+          "control": 14,
+          "job": "j-1",
+          "stamp": "s-7-12",
+          "step": {
+            "content": {
+              "text": "Invoices December"
+            },
+            "type": "type"
+          },
+          "yes": null
+        },
+        "type": "actOnScreen"
+      },
+      "id": "k-65"
+    },
+    {
+      "call": {
+        "content": {
+          "commandJob": null,
+          "control": 14,
+          "job": null,
+          "stamp": "s-7-12",
+          "step": {
+            "content": {
+              "text": "lighthouse"
+            },
+            "type": "secret"
+          },
+          "yes": "person"
+        },
+        "type": "actOnScreen"
+      },
+      "id": "k-66"
+    },
+    {
+      "call": {
+        "content": {
+          "commandJob": null,
+          "control": 14,
+          "job": "j-1",
+          "stamp": "s-7-12",
+          "step": {
+            "content": {
+              "option": "Table"
+            },
+            "type": "choose"
+          },
+          "yes": null
+        },
+        "type": "actOnScreen"
+      },
+      "id": "k-67"
+    },
+    {
+      "call": {
+        "content": {
+          "commandJob": null,
+          "control": 14,
+          "job": "j-1",
+          "stamp": "s-7-12",
+          "step": {
+            "content": {
+              "on": true
+            },
+            "type": "tick"
+          },
+          "yes": null
+        },
+        "type": "actOnScreen"
+      },
+      "id": "k-68"
+    },
+    {
+      "call": {
+        "content": {
+          "commandJob": null,
+          "control": 14,
+          "job": "j-1",
+          "stamp": "s-7-12",
+          "step": {
+            "type": "show"
+          },
+          "yes": null
+        },
+        "type": "actOnScreen"
+      },
+      "id": "k-69"
+    },
+    {
+      "call": {
+        "content": {
+          "find": "led",
+          "windows": false
+        },
+        "type": "showPrograms"
+      },
+      "id": "k-70"
+    },
+    {
+      "call": {
+        "content": {
+          "job": null,
+          "program": "p-3"
+        },
+        "type": "openProgram"
+      },
+      "id": "k-71"
+    },
+    {
+      "call": {
+        "content": {
+          "job": null,
+          "program": null,
+          "window": null
+        },
+        "type": "lookAtScreen"
+      },
+      "id": "k-72"
+    },
+    {
+      "call": {
+        "content": {
+          "card": "k-7-3",
+          "job": "j-1",
+          "rule": true,
+          "yes": true
+        },
+        "type": "answerOnScreen"
+      },
+      "id": "k-73"
+    },
+    {
+      "call": {
+        "content": {
+          "card": "k-7-3",
+          "job": "j-1",
+          "rule": false,
+          "yes": false
+        },
+        "type": "answerOnScreen"
+      },
+      "id": "k-74"
+    },
+    {
+      "call": {
+        "content": {
+          "commandJob": "j-9",
+          "control": 1,
+          "job": "j-1",
+          "stamp": "s-7-12",
+          "step": {
+            "content": {
+              "text": "uptime"
+            },
+            "type": "type"
+          },
+          "yes": null
+        },
+        "type": "actOnScreen"
+      },
+      "id": "k-75"
     },
     {
       "call": {
@@ -1075,7 +2884,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-45"
+      "id": "k-76"
     },
     {
       "call": {
@@ -1092,7 +2901,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-46"
+      "id": "k-77"
     },
     {
       "call": {
@@ -1109,7 +2918,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-47"
+      "id": "k-78"
     },
     {
       "call": {
@@ -1126,7 +2935,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-48"
+      "id": "k-79"
     },
     {
       "call": {
@@ -1143,7 +2952,7 @@
         },
         "type": "start"
       },
-      "id": "k-49"
+      "id": "k-80"
     },
     {
       "call": {
@@ -1159,7 +2968,7 @@
         },
         "type": "start"
       },
-      "id": "k-50"
+      "id": "k-81"
     },
     {
       "call": {
@@ -1189,7 +2998,7 @@
         },
         "type": "start"
       },
-      "id": "k-51"
+      "id": "k-82"
     },
     {
       "call": {
@@ -1219,7 +3028,7 @@
         },
         "type": "start"
       },
-      "id": "k-52"
+      "id": "k-83"
     },
     {
       "call": {
@@ -1249,7 +3058,7 @@
         },
         "type": "start"
       },
-      "id": "k-53"
+      "id": "k-84"
     },
     {
       "call": {
@@ -1279,7 +3088,7 @@
         },
         "type": "start"
       },
-      "id": "k-54"
+      "id": "k-85"
     },
     {
       "call": {
@@ -1312,7 +3121,7 @@
         },
         "type": "start"
       },
-      "id": "k-55"
+      "id": "k-86"
     },
     {
       "call": {
@@ -1342,7 +3151,7 @@
         },
         "type": "start"
       },
-      "id": "k-56"
+      "id": "k-87"
     },
     {
       "call": {
@@ -1369,7 +3178,7 @@
         },
         "type": "start"
       },
-      "id": "k-57"
+      "id": "k-88"
     },
     {
       "call": {
@@ -1385,7 +3194,7 @@
         },
         "type": "start"
       },
-      "id": "k-58"
+      "id": "k-89"
     },
     {
       "call": {
@@ -1401,7 +3210,7 @@
         },
         "type": "start"
       },
-      "id": "k-59"
+      "id": "k-90"
     },
     {
       "call": {
@@ -1417,7 +3226,7 @@
         },
         "type": "start"
       },
-      "id": "k-60"
+      "id": "k-91"
     },
     {
       "call": {
@@ -1433,7 +3242,7 @@
         },
         "type": "start"
       },
-      "id": "k-61"
+      "id": "k-92"
     }
   ],
   "Fault": [
@@ -1720,6 +3529,121 @@
     {
       "seconds": null,
       "until": null,
+      "why": "serverNotThere"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "serverNeedsKey"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "screenOff"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "jobGoesOn"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "computerLocked"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "systemAsks"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "inUseThere"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "notInFront"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "cannotCheck"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "noPicture"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "showsNoNames"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "needsLastWay"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "notChosen"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "otherWay"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "programGone"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "hangs"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "takesNoText"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "noNames"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "namesNotAllowed"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "runsAsAdministrator"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "forbidsPictures"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "nothingThere"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "tooSoon"
+    },
+    {
+      "seconds": null,
+      "until": null,
       "why": "failed"
     },
     {
@@ -1876,7 +3800,8 @@
         ],
         "can": [
           "chat",
-          "jobs"
+          "jobs",
+          "mcp"
         ],
         "computer": {
           "name": "Attic computer",
@@ -1928,6 +3853,43 @@
           "short": true,
           "things": 3
         },
+        "servers": [
+          {
+            "keys": [],
+            "mine": false,
+            "name": "Home Assistant",
+            "server": "1",
+            "state": "ready"
+          },
+          {
+            "keys": [],
+            "mine": true,
+            "name": "Garden planner",
+            "server": "2",
+            "state": "gettingReady"
+          },
+          {
+            "keys": [],
+            "mine": false,
+            "name": "Notes",
+            "server": "3",
+            "state": "needsKey"
+          },
+          {
+            "keys": [],
+            "mine": false,
+            "name": "Paper archive",
+            "server": "4",
+            "state": "doesNotStart"
+          },
+          {
+            "keys": [],
+            "mine": false,
+            "name": "Town Library",
+            "server": "5",
+            "state": "notThere"
+          }
+        ],
         "services": [
           {
             "addedAtComputer": true,
@@ -4210,6 +6172,13 @@
       "at": 1798047720,
       "n": 22,
       "news": {
+        "type": "websitesChanged"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 23,
+      "news": {
         "content": {
           "by": null,
           "name": "Fernwood AI",
@@ -4220,7 +6189,7 @@
     },
     {
       "at": 1798047720,
-      "n": 23,
+      "n": 24,
       "news": {
         "content": {
           "name": null,
@@ -4231,7 +6200,7 @@
     },
     {
       "at": 1798047720,
-      "n": 24,
+      "n": 25,
       "news": {
         "content": {
           "afterOk": true,
@@ -4248,7 +6217,7 @@
     },
     {
       "at": 1798047720,
-      "n": 25,
+      "n": 26,
       "news": {
         "content": {
           "afterOk": false,
@@ -4265,7 +6234,7 @@
     },
     {
       "at": 1798047720,
-      "n": 26,
+      "n": 27,
       "news": {
         "content": {
           "afterOk": true,
@@ -4282,7 +6251,7 @@
     },
     {
       "at": 1798047720,
-      "n": 27,
+      "n": 28,
       "news": {
         "content": {
           "afterOk": true,
@@ -4299,7 +6268,7 @@
     },
     {
       "at": 1798047720,
-      "n": 28,
+      "n": 29,
       "news": {
         "content": {
           "afterOk": true,
@@ -4312,6 +6281,125 @@
           "work": "w-1"
         },
         "type": "did"
+      }
+    }
+  ],
+  "ScreenPiece": [
+    {
+      "number": 12,
+      "what": {
+        "content": {
+          "did": "worked",
+          "kind": "button",
+          "name": "Export",
+          "program": "p-3",
+          "step": "press",
+          "way": "name"
+        },
+        "type": "step"
+      }
+    },
+    {
+      "number": 13,
+      "what": {
+        "content": {
+          "job": "j-1",
+          "opened": null,
+          "programs": [
+            "p-3",
+            "p-4"
+          ],
+          "started": 1798047600,
+          "state": {
+            "type": "going"
+          },
+          "steps": 4
+        },
+        "type": "job"
+      }
+    },
+    {
+      "number": 14,
+      "what": {
+        "content": {
+          "did": "worked",
+          "kind": "button",
+          "name": "Export",
+          "program": "p-3",
+          "step": "press",
+          "way": "name"
+        },
+        "type": "step"
+      }
+    },
+    {
+      "number": 15,
+      "what": {
+        "content": {
+          "did": "worked",
+          "kind": "button",
+          "name": "Export",
+          "program": "p-3",
+          "step": "type",
+          "way": "name"
+        },
+        "type": "step"
+      }
+    },
+    {
+      "number": 16,
+      "what": {
+        "content": {
+          "did": "worked",
+          "kind": "button",
+          "name": "Export",
+          "program": "p-3",
+          "step": "secret",
+          "way": "name"
+        },
+        "type": "step"
+      }
+    },
+    {
+      "number": 17,
+      "what": {
+        "content": {
+          "did": "worked",
+          "kind": "button",
+          "name": "Export",
+          "program": "p-3",
+          "step": "choose",
+          "way": "name"
+        },
+        "type": "step"
+      }
+    },
+    {
+      "number": 18,
+      "what": {
+        "content": {
+          "did": "worked",
+          "kind": "button",
+          "name": "Export",
+          "program": "p-3",
+          "step": "tick",
+          "way": "name"
+        },
+        "type": "step"
+      }
+    },
+    {
+      "number": 19,
+      "what": {
+        "content": {
+          "did": "worked",
+          "kind": "button",
+          "name": "Export",
+          "program": "p-3",
+          "step": "show",
+          "way": "name"
+        },
+        "type": "step"
       }
     }
   ],
@@ -4377,7 +6465,8 @@
       ],
       "can": [
         "chat",
-        "jobs"
+        "jobs",
+        "mcp"
       ],
       "computer": {
         "name": "Attic computer",
@@ -4429,6 +6518,43 @@
         "short": true,
         "things": 3
       },
+      "servers": [
+        {
+          "keys": [],
+          "mine": false,
+          "name": "Home Assistant",
+          "server": "1",
+          "state": "ready"
+        },
+        {
+          "keys": [],
+          "mine": true,
+          "name": "Garden planner",
+          "server": "2",
+          "state": "gettingReady"
+        },
+        {
+          "keys": [],
+          "mine": false,
+          "name": "Notes",
+          "server": "3",
+          "state": "needsKey"
+        },
+        {
+          "keys": [],
+          "mine": false,
+          "name": "Paper archive",
+          "server": "4",
+          "state": "doesNotStart"
+        },
+        {
+          "keys": [],
+          "mine": false,
+          "name": "Town Library",
+          "server": "5",
+          "state": "notThere"
+        }
+      ],
       "services": [
         {
           "addedAtComputer": true,
@@ -6547,6 +8673,7 @@
       "news": 12,
       "others": [],
       "ownFolder": null,
+      "servers": [],
       "services": [],
       "ways": null,
       "works": [],
@@ -6607,6 +8734,7 @@
         "short": false,
         "things": 3
       },
+      "servers": null,
       "services": [],
       "ways": null,
       "works": [],
@@ -6670,6 +8798,7 @@
       "news": 12,
       "others": [],
       "ownFolder": null,
+      "servers": null,
       "services": [],
       "ways": null,
       "works": [],
@@ -6735,6 +8864,7 @@
         "short": false,
         "things": 3
       },
+      "servers": null,
       "services": [],
       "ways": null,
       "works": [],
@@ -6794,6 +8924,7 @@
       "news": 12,
       "others": [],
       "ownFolder": null,
+      "servers": null,
       "services": [],
       "ways": null,
       "works": [],
@@ -6858,6 +8989,7 @@
         "short": false,
         "things": 3
       },
+      "servers": null,
       "services": [],
       "ways": null,
       "works": [],
@@ -6919,6 +9051,7 @@
       "news": 12,
       "others": [],
       "ownFolder": null,
+      "servers": null,
       "services": [],
       "ways": null,
       "works": [],

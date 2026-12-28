@@ -16,6 +16,513 @@ typealias ComputerId = String
 /// Seconds since 1970, in UTC.
 typealias ComputerTime = Long
 
+/// One that the phone does not know is `cannotTell`.
+@Serializable
+enum class ComputerScreenDid(val string: String) {
+	/// It was pressed, and what was asked for can be seen. It does not say that a mail was sent.
+	@SerialName("worked")
+	Worked("worked"),
+	@SerialName("didNot")
+	DidNot("didNot"),
+	/// Nobody knows what came of it. It is never pressed again by itself.
+	@SerialName("cannotTell")
+	CannotTell("cannotTell"),
+	/// Nothing was pressed. The card waits for an answer.
+	@SerialName("asks")
+	Asks("asks"),
+	/// Nothing was pressed, and the job waits.
+	@SerialName("waits")
+	Waits("waits"),
+	/// Somebody said no to the card.
+	@SerialName("refused")
+	Refused("refused"),
+}
+
+/// One that the phone does not know is `unknown`, and no rule says yes to that.
+@Serializable
+enum class ComputerScreenCardKind(val string: String) {
+	@SerialName("send")
+	Send("send"),
+	@SerialName("publish")
+	Publish("publish"),
+	@SerialName("delete")
+	Delete("delete"),
+	@SerialName("replace")
+	Replace("replace"),
+	@SerialName("setting")
+	Setting("setting"),
+	@SerialName("terms")
+	Terms("terms"),
+	@SerialName("print")
+	Print("print"),
+	@SerialName("unknown")
+	Unknown("unknown"),
+}
+
+/// How a control takes a step.
+@Serializable
+enum class ComputerScreenWay(val string: String) {
+	@SerialName("name")
+	Name("name"),
+	/// Only with the mouse or keys of the computer.
+	@SerialName("pointer")
+	Pointer("pointer"),
+}
+
+@Serializable
+data class ComputerScreenCardLine (
+	/// Empty for the text that a step will type.
+	val label: String,
+	/// At most 300 letters. The text that a step will type stands first and in full, at most 2,000
+	/// letters.
+	val text: String,
+	/// There is more of it.
+	val cut: Boolean
+)
+
+/// A place in the picture, in pixels and cut to it.
+@Serializable
+data class ComputerScreenBox (
+	val x: Int,
+	val y: Int,
+	val width: Int,
+	val height: Int
+)
+
+/// A job asks before a step. All words are read from the window.
+@Serializable
+data class ComputerScreenCard (
+	val card: ComputerId,
+	/// Only a hint: a "Send" can belong to a chat or to a form.
+	val kind: ComputerScreenCardKind,
+	/// The name of the program.
+	val program: String,
+	/// As the program names it. Empty when it has no name.
+	val button: String,
+	val way: ComputerScreenWay,
+	/// At most 6.
+	val lines: List<ComputerScreenCardLine>,
+	/// How many lines there really are.
+	val count: Int,
+	/// The button works on what is chosen in the window, and nobody can tell what that is. The card has
+	/// to say so. When it can be told, it stands in the first lines.
+	val chosenUnknown: Boolean,
+	/// Missing when there is no picture.
+	val stamp: ComputerId? = null,
+	val box: ComputerScreenBox? = null,
+	/// The earlier card, when another button stood there after the yes. Nothing was pressed.
+	val again: ComputerId? = null,
+	val until: ComputerTime
+)
+
+/// What stands in `Why` as well has the same word there, for a call without a job.
+@Serializable
+enum class ComputerScreenWait(val string: String) {
+	/// Somebody uses one of the programs, or the job needs their mouse, and the computer asks them.
+	/// It goes on by itself after a yes, or when they have left.
+	@SerialName("somebodyThere")
+	SomebodyThere("somebodyThere"),
+	@SerialName("inUseThere")
+	InUseThere("inUseThere"),
+	@SerialName("notInFront")
+	NotInFront("notInFront"),
+	@SerialName("cannotCheck")
+	CannotCheck("cannotCheck"),
+	@SerialName("computerLocked")
+	ComputerLocked("computerLocked"),
+	@SerialName("systemAsks")
+	SystemAsks("systemAsks"),
+	@SerialName("noPicture")
+	NoPicture("noPicture"),
+	/// The third equal step, and nothing changed.
+	@SerialName("sameStep")
+	SameStep("sameStep"),
+	@SerialName("secret")
+	Secret("secret"),
+	/// It looks like a payment. Caboose does not press it, for no yes.
+	@SerialName("payment")
+	Payment("payment"),
+	/// The next call of the assistant goes on.
+	@SerialName("cardExpired")
+	CardExpired("cardExpired"),
+	/// After `AskPerson`.
+	@SerialName("person")
+	Person("person"),
+}
+
+/// One that the phone does not know is `other`.
+@Serializable
+enum class ComputerControlKind(val string: String) {
+	@SerialName("button")
+	Button("button"),
+	@SerialName("menu")
+	Menu("menu"),
+	@SerialName("tab")
+	Tab("tab"),
+	/// Of a list.
+	@SerialName("entry")
+	Entry("entry"),
+	/// One of a list.
+	@SerialName("choice")
+	Choice("choice"),
+	/// On or off.
+	@SerialName("tick")
+	Tick("tick"),
+	@SerialName("field")
+	Field("field"),
+	@SerialName("password")
+	Password("password"),
+	@SerialName("code")
+	Code("code"),
+	/// The number of a card.
+	@SerialName("card")
+	Card("card"),
+	@SerialName("slider")
+	Slider("slider"),
+	@SerialName("text")
+	Text("text"),
+	@SerialName("other")
+	Other("other"),
+}
+
+@Serializable
+data class ComputerScreenControl (
+	/// Its number, from 1 on.
+	val control: Int,
+	val kind: ComputerControlKind,
+	/// At most 80 letters. Empty when the program gives it none.
+	val name: String,
+	/// What stands in it, at most 300 letters. Never of a password, a code or a card, and never
+	/// where a `Secret` was typed, until the job ends.
+	val value: String? = null,
+	/// For a tick, a tab or an entry.
+	val on: Boolean? = null,
+	/// For a choice, at most 50.
+	val options: List<String>? = null,
+	/// Missing when nobody knows.
+	val way: ComputerScreenWay? = null,
+	/// Missing where the system gives no places.
+	val box: ComputerScreenBox? = null,
+	/// True for what stands in a terminal: a step in it counts as a command of the phone, see
+	/// `ActOnScreen.commandJob`.
+	val terminal: Boolean? = null
+)
+
+@Serializable
+enum class ComputerScreenSecret(val string: String) {
+	@SerialName("password")
+	Password("password"),
+	@SerialName("code")
+	Code("code"),
+}
+
+@Serializable
+data class ComputerScreenWaiting (
+	val waitsFor: ComputerScreenWait,
+	/// Missing when it is about the whole computer.
+	val program: ComputerId? = null,
+	/// These three only for `secret`: where it goes, and what it is.
+	val stamp: ComputerId? = null,
+	val control: ComputerScreenControl? = null,
+	val secret: ComputerScreenSecret? = null
+)
+
+/// A picture that the computer keeps for a moment.
+@Serializable
+data class ComputerScreenPicture (
+	/// A control or a place means something only together with it.
+	val stamp: ComputerId,
+	/// Both are missing for the whole screen.
+	val program: ComputerId? = null,
+	val window: ComputerId? = null,
+	val taken: ComputerTime,
+	/// In pixels, the longer side at most 2,560.
+	val width: Int,
+	val height: Int,
+	/// Whether a tap can find something.
+	val tap: Boolean,
+	/// True when it may still show how the window stood before the last step. Nobody takes that step
+	/// again because of it.
+	val old: Boolean? = null
+)
+
+/// One that the phone does not know means `failed`.
+@Serializable
+enum class ComputerWhy(val string: String) {
+	@SerialName("notLetInYet")
+	NotLetInYet("notLetInYet"),
+	@SerialName("removed")
+	Removed("removed"),
+	@SerialName("visitOver")
+	VisitOver("visitOver"),
+	@SerialName("phoneNotKnown")
+	PhoneNotKnown("phoneNotKnown"),
+	/// This phone may only use the AI, or may not fetch. For a terminal, for some presses on a
+	/// website and for a job on the screen: a rule said yes, no person.
+	@SerialName("notAllowed")
+	NotAllowed("notAllowed"),
+	/// For everybody, or for this phone.
+	@SerialName("paused")
+	Paused("paused"),
+	/// Only for what nobody waits for. A question waits.
+	@SerialName("gettingReady")
+	GettingReady("gettingReady"),
+	/// Other programs need the memory now.
+	@SerialName("noRoom")
+	NoRoom("noRoom"),
+	@SerialName("tooSmall")
+	TooSmall("tooSmall"),
+	@SerialName("nobody")
+	Nobody("nobody"),
+	/// Somebody at the computer stopped it.
+	@SerialName("stoppedThere")
+	StoppedThere("stoppedThere"),
+	@SerialName("serviceEnded")
+	ServiceEnded("serviceEnded"),
+	/// Whoever should answer was switched off for this phone, at the computer. The phone offers an AI
+	/// of its own. Since contract 3, `nobody` before.
+	@SerialName("switchedOff")
+	SwitchedOff("switchedOff"),
+	@SerialName("tooLong")
+	TooLong("tooLong"),
+	/// For one file of a work: this zip has too many files in it.
+	@SerialName("tooMany")
+	TooMany("tooMany"),
+	/// The question with this id is still open. The first one goes on, and this one is not asked.
+	@SerialName("alreadyAsked")
+	AlreadyAsked("alreadyAsked"),
+	/// For the answer to a question: it never came, so the phone sends it again, with the same id.
+	@SerialName("notFound")
+	NotFound("notFound"),
+	/// The thing is not as the phone saw it: take the state again.
+	@SerialName("changed")
+	Changed("changed"),
+	/// This phone still has the folder, and the computer cannot get to it now, such as one on a stick
+	/// that is not plugged in. For a call, and for one file of a work. The same call works once it is
+	/// back. Since contract 3.
+	@SerialName("folderAway")
+	FolderAway("folderAway"),
+	/// Such as a code that was used, an old list, or a question that is over and whose answer is
+	/// not there any more. Asking again needs a new id.
+	@SerialName("expired")
+	Expired("expired"),
+	/// A question without the header `Caboose-Request`. It is a fault of the phone, so asking again
+	/// changes nothing. Since contract 3.
+	@SerialName("idMissing")
+	IdMissing("idMissing"),
+	@SerialName("pickNotProved")
+	PickNotProved("pickNotProved"),
+	@SerialName("diskFull")
+	DiskFull("diskFull"),
+	@SerialName("callNotKnown")
+	CallNotKnown("callNotKnown"),
+	@SerialName("updatePhone")
+	UpdatePhone("updatePhone"),
+	@SerialName("updateComputer")
+	UpdateComputer("updateComputer"),
+	/// Such as a film. For one file of a work, like the next six. Since contract 3.
+	@SerialName("notThisKind")
+	NotThisKind("notThisKind"),
+	/// Such as a photo that is cut off.
+	@SerialName("damaged")
+	Damaged("damaged"),
+	/// Such as a PDF with a password.
+	@SerialName("locked")
+	Locked("locked"),
+	/// A PDF with layers that are switched off. The new file would show them.
+	@SerialName("hiddenLayers")
+	HiddenLayers("hiddenLayers"),
+	/// A zip without a file in it.
+	@SerialName("nothingInside")
+	NothingInside("nothingInside"),
+	/// The PDF has fewer pages than asked for.
+	@SerialName("noSuchPages")
+	NoSuchPages("noSuchPages"),
+	/// The only one of these seven that is worth a second try.
+	@SerialName("tookTooLong")
+	TookTooLong("tookTooLong"),
+	/// A work that was stopped is not done with these files: see `WorkState.Stopped.ending`. The same
+	/// call works once that is gone. Since contract 3.
+	@SerialName("busy")
+	Busy("busy"),
+	/// For `Start`: 20 works of this phone have ended, and it has not sent `Seen` for them. The same
+	/// call works after that, or once the oldest one is over 7 days old. Since contract 3, `tooMany`
+	/// before.
+	@SerialName("endsNotSeen")
+	EndsNotSeen("endsNotSeen"),
+	/// For a website, like the next twelve: no browser is installed that the computer can use. Since
+	/// contract 3.
+	@SerialName("noBrowser")
+	NoBrowser("noBrowser"),
+	/// A bank or a payment service that nobody added for this phone at the computer. No link of
+	/// another website leads to one either.
+	@SerialName("money")
+	Money("money"),
+	/// It leads to the computer itself or into the network at home, and nobody typed exactly this
+	/// address for this phone at the computer. No page leads to one that somebody typed either.
+	@SerialName("homeNetwork")
+	HomeNetwork("homeNetwork"),
+	/// No address of a website.
+	@SerialName("noWebsite")
+	NoWebsite("noWebsite"),
+	/// A file, or something else that is no page to read. Also a bank that shows nothing until the page
+	/// sends something, which it may not there.
+	@SerialName("noPage")
+	NoPage("noPage"),
+	/// The website did not answer.
+	@SerialName("unreachable")
+	Unreachable("unreachable"),
+	/// It would carry to another website what was typed on the page. A press asks first, with that
+	/// name on its card. Or the address is not on the website that was named.
+	@SerialName("elsewhere")
+	Elsewhere("elsewhere"),
+	/// Opening it might change something, or a script of the page sends a form another way than it
+	/// stands. Nothing was sent: a press with an OK, or the person, does this.
+	@SerialName("couldChange")
+	CouldChange("couldChange"),
+	/// The thing with this number is no link. Look again.
+	@SerialName("noLink")
+	NoLink("noLink"),
+	/// No page is open, or it was closed after a while. Open the website again.
+	@SerialName("nothingOpen")
+	NothingOpen("nothingOpen"),
+	@SerialName("noWayBack")
+	NoWayBack("noWayBack"),
+	/// So many pages in a row are enough. No computer says it any more.
+	@SerialName("tooManyPages")
+	TooManyPages("tooManyPages"),
+	/// Somebody signs in to a website for this phone at the computer right now.
+	@SerialName("signsIn")
+	SignsIn("signsIn"),
+	/// The MCP server does not answer. Nothing was done there. Since contract 3, like the next one.
+	@SerialName("serverNotThere")
+	ServerNotThere("serverNotThere"),
+	/// Its key is missing, wrong or locked away. Somebody at the computer can help, or the phone that has
+	/// set it up.
+	@SerialName("serverNeedsKey")
+	ServerNeedsKey("serverNeedsKey"),
+	/// It was pressed, and what came of it is not known. Look at the page: it is never pressed again
+	/// by itself. For a call that comes again after a restart of Caboose: it may have been done. Since contract 3, like the next three.
+	@SerialName("unclear")
+	Unclear("unclear"),
+	/// A step to an order, a purchase or a payment. The person does that, whatever the phone says.
+	@SerialName("order")
+	Order("order"),
+	/// A field for a password or a code, which takes only a `secret` that the person typed. Or a field
+	/// for a card, or a text that is the number of a card or an account: a phone never fills one in.
+	@SerialName("secret")
+	Secret("secret"),
+	/// The thing with this number cannot take this step, such as a link to type into. Look again.
+	@SerialName("notThisThing")
+	NotThisThing("notThisThing"),
+	/// Nobody at the computer has switched this on for this phone, or its small computer is not ready
+	/// yet: `can` says what works now. Since contract 3.
+	@SerialName("terminalOff")
+	TerminalOff("terminalOff"),
+	/// The yes of the person to all commands of this job is over, or never was. Nothing ran: the phone
+	/// asks the person again. Since contract 3.
+	@SerialName("yesOver")
+	YesOver("yesOver"),
+	/// For a quick decision: this computer would answer later than the phone waits, or others wait
+	/// for it already. The phone decides this one its own way. A shorter one may pass. Since
+	/// contract 3.
+	@SerialName("tooSlow")
+	TooSlow("tooSlow"),
+	/// For a step at a bank or a payment service. Somebody at the computer added it for this phone to
+	/// look at: its pages open and its links are followed, and nothing else is ever done there, for no
+	/// yes. Since contract 3; an older phone takes it for `failed`.
+	@SerialName("onlyLooking")
+	OnlyLooking("onlyLooking"),
+	/// Nobody at the computer has switched the screen on for this phone, or only looking at it: `can`
+	/// says what works now. Since contract 3, like all that follow but the last one.
+	@SerialName("screenOff")
+	ScreenOff("screenOff"),
+	/// One of this phone. `ShowOnScreen` leads to it.
+	@SerialName("jobGoesOn")
+	JobGoesOn("jobGoesOn"),
+	/// Somebody has to unlock it there. But for a Mac, programs open and names go on behind the lock, so it is
+	/// about the mouse, keys and the whole screen, and on GNOME about each window without a yes of its
+	/// own. Plasma 6.3 has no picture at all then. On Windows also about programs from the Store in a
+	/// frame of the system. `Locked` is about a PDF.
+	@SerialName("computerLocked")
+	ComputerLocked("computerLocked"),
+	/// A question of the system, its settings or Caboose itself. Never pressed.
+	@SerialName("systemAsks")
+	SystemAsks("systemAsks"),
+	/// Somebody uses this program, or for the mouse the computer. Worth trying again.
+	@SerialName("inUseThere")
+	InUseThere("inUseThere"),
+	/// Only what is in front can be pressed with the mouse, or be seen after one yes for the whole screen.
+	/// Its names can be read all the same.
+	@SerialName("notInFront")
+	NotInFront("notInFront"),
+	/// The computer does not know whether it is locked, free or asked something. Then it does nothing.
+	@SerialName("cannotCheck")
+	CannotCheck("cannotCheck"),
+	/// The system wants a yes at the computer: never given, used up, or taken back.
+	@SerialName("noPicture")
+	NoPicture("noPicture"),
+	/// The program names too little: "Close it and let Caboose open it". Then `OpenProgram`.
+	@SerialName("showsNoNames")
+	ShowsNoNames("showsNoNames"),
+	/// Only mouse and keys could do it, and they were not allowed for this program.
+	@SerialName("needsLastWay")
+	NeedsLastWay("needsLastWay"),
+	/// Somebody at the computer set a limit for this phone, and this program is not in it.
+	@SerialName("notChosen")
+	NotChosen("notChosen"),
+	/// Not said any more. It was for a browser or a terminal program.
+	@SerialName("otherWay")
+	OtherWay("otherWay"),
+	@SerialName("programGone")
+	ProgramGone("programGone"),
+	/// It does not answer.
+	@SerialName("hangs")
+	Hangs("hangs"),
+	/// Somebody types it at the computer.
+	@SerialName("takesNoText")
+	TakesNoText("takesNoText"),
+	/// The program is only a picture. Looking is all there is.
+	@SerialName("noNames")
+	NoNames("noNames"),
+	/// The system does not let Caboose read the names of any program, or of this one. Somebody allows it
+	/// in the settings of the computer.
+	@SerialName("namesNotAllowed")
+	NamesNotAllowed("namesNotAllowed"),
+	/// The system closes it to Caboose. Looking at a picture of it is all there is. As the answer to
+	/// `OpenProgram`: Windows would ask for an administrator there, so it was not started.
+	@SerialName("runsAsAdministrator")
+	RunsAsAdministrator("runsAsAdministrator"),
+	/// It lets nobody take its picture. The rest works by names.
+	@SerialName("forbidsPictures")
+	ForbidsPictures("forbidsPictures"),
+	/// No control at this spot.
+	@SerialName("nothingThere")
+	NothingThere("nothingThere"),
+	/// A yes of a person in the first half second after the question.
+	@SerialName("tooSoon")
+	TooSoon("tooSoon"),
+	@SerialName("failed")
+	Failed("failed"),
+}
+
+/// What came of a step. A `Fault` instead of it means that nothing was pressed, but for `unclear`:
+/// Caboose was started again since the same call began.
+@Serializable
+data class ComputerActed (
+	val did: ComputerScreenDid,
+	/// With `asks`.
+	val card: ComputerScreenCard? = null,
+	/// With `waits`.
+	val waits: ComputerScreenWaiting? = null,
+	/// Missing when nothing was done.
+	val way: ComputerScreenWay? = null,
+	/// How the window looks now, for a person without a job. Missing when it failed or was slow.
+	val next: ComputerScreenPicture? = null,
+	/// What ended a click or a text in the middle, so only a part of it is there.
+	val brokeOff: ComputerWhy? = null
+)
+
 /// Generated type representing the anonymous struct variant `GettingReady` of the `AiState` Rust enum
 @Serializable
 data class ComputerAiStateGettingReadyInner (
@@ -154,12 +661,48 @@ sealed class ComputerCallResult {
 	data class WebPage(val content: ComputerWebPage): ComputerCallResult()
 	/// Since contract 3.
 	@Serializable
+	@SerialName("websites")
+	data class Websites(val content: ComputerSignIns): ComputerCallResult()
+	/// Since contract 3.
+	@Serializable
 	@SerialName("terminal")
 	data class Terminal(val content: ComputerTerminal): ComputerCallResult()
 	/// Since contract 3.
 	@Serializable
 	@SerialName("terminals")
 	data class Terminals(val content: ComputerTerminals): ComputerCallResult()
+	/// Since contract 3.
+	@Serializable
+	@SerialName("serverSetUp")
+	data class ServerSetUp(val content: ComputerServerSetUp): ComputerCallResult()
+	/// Since contract 3, like the next eight.
+	@Serializable
+	@SerialName("programs")
+	data class Programs(val content: ComputerPrograms): ComputerCallResult()
+	@Serializable
+	@SerialName("screenPicture")
+	data class ScreenPicture(val content: ComputerScreenPicture): ComputerCallResult()
+	@Serializable
+	@SerialName("screenControl")
+	data class ScreenControl(val content: ComputerScreenControl): ComputerCallResult()
+	@Serializable
+	@SerialName("acted")
+	data class Acted(val content: ComputerActed): ComputerCallResult()
+	@Serializable
+	@SerialName("screenJob")
+	data class ScreenJob(val content: ComputerScreenJob): ComputerCallResult()
+	@Serializable
+	@SerialName("programText")
+	data class ProgramText(val content: ComputerProgramText): ComputerCallResult()
+	@Serializable
+	@SerialName("helpPicture")
+	data class HelpPicture(val content: ComputerHelpPicture): ComputerCallResult()
+	@Serializable
+	@SerialName("screenJobs")
+	data class ScreenJobs(val content: ComputerScreenJobs): ComputerCallResult()
+	@Serializable
+	@SerialName("programOpened")
+	data class ProgramOpened(val content: ComputerProgramOpened): ComputerCallResult()
 	@Serializable
 	@SerialName("fault")
 	data class Fault(val content: ComputerFault): ComputerCallResult()
@@ -329,6 +872,120 @@ data class ComputerCallEndJobInner (
 	val job: ComputerId
 )
 
+/// Generated type representing the anonymous struct variant `ServerReady` of the `Call` Rust enum
+@Serializable
+data class ComputerCallServerReadyInner (
+	val server: ComputerId
+)
+
+/// Generated type representing the anonymous struct variant `RemoveServer` of the `Call` Rust enum
+@Serializable
+data class ComputerCallRemoveServerInner (
+	val server: ComputerId
+)
+
+/// Generated type representing the anonymous struct variant `ShowPrograms` of the `Call` Rust enum
+@Serializable
+data class ComputerCallShowProgramsInner (
+	/// With the titles of their windows, only after the unlock of the phone.
+	val windows: Boolean,
+	/// Only those with this text in their name.
+	val find: String? = null
+)
+
+/// Generated type representing the anonymous struct variant `LookAtScreen` of the `Call` Rust enum
+@Serializable
+data class ComputerCallLookAtScreenInner (
+	val program: ComputerId? = null,
+	val window: ComputerId? = null,
+	/// While one goes on.
+	val job: ComputerId? = null
+)
+
+/// Generated type representing the anonymous struct variant `UnderTap` of the `Call` Rust enum
+@Serializable
+data class ComputerCallUnderTapInner (
+	val stamp: ComputerId,
+	val x: Int,
+	val y: Int,
+	val job: ComputerId? = null
+)
+
+/// Generated type representing the anonymous struct variant `ActOnScreen` of the `Call` Rust enum
+@Serializable
+data class ComputerCallActOnScreenInner (
+	val stamp: ComputerId,
+	val control: Int,
+	val step: ComputerScreenStep,
+	/// `person` for a finger on this very control, which `UnderTap` or `HelpPicture` has named.
+	/// Missing for a step of the assistant: the computer decides whether it asks.
+	val yes: ComputerSaidYes? = null,
+	val job: ComputerId? = null,
+	/// For a step in a terminal, which counts as a command: the `job` of `RunCommand` whose yes
+	/// covers it. Without one, or when that yes is over, a person says yes to each.
+	val commandJob: ComputerId? = null
+)
+
+/// Generated type representing the anonymous struct variant `StartOnScreen` of the `Call` Rust enum
+@Serializable
+data class ComputerCallStartOnScreenInner (
+	val job: ComputerId,
+	/// 1 to 5 with `works`. `OpenProgram` adds more.
+	val programs: List<ComputerId>,
+	val yes: ComputerSaidYes
+)
+
+/// Generated type representing the anonymous struct variant `OpenProgram` of the `Call` Rust enum
+@Serializable
+data class ComputerCallOpenProgramInner (
+	val job: ComputerId? = null,
+	val program: ComputerId
+)
+
+/// Generated type representing the anonymous struct variant `ReadProgram` of the `Call` Rust enum
+@Serializable
+data class ComputerCallReadProgramInner (
+	val job: ComputerId,
+	val program: ComputerId,
+	val window: ComputerId,
+	/// `ProgramText.more` of the one before.
+	val after: String? = null,
+	/// Only the controls and lines with this text.
+	val find: String? = null
+)
+
+/// Generated type representing the anonymous struct variant `AnswerOnScreen` of the `Call` Rust enum
+@Serializable
+data class ComputerCallAnswerOnScreenInner (
+	val job: ComputerId,
+	val card: ComputerId,
+	val yes: Boolean,
+	/// A rule of the phone or its auto mode has answered. Never for a card of an unknown kind,
+	/// one without a name on its button, one with `way: pointer`, or one with a sum of
+	/// money in its window: `notAllowed`.
+	val rule: Boolean
+)
+
+/// Generated type representing the anonymous struct variant `AskPerson` of the `Call` Rust enum
+@Serializable
+data class ComputerCallAskPersonInner (
+	val job: ComputerId,
+	val program: ComputerId,
+	val window: ComputerId
+)
+
+/// Generated type representing the anonymous struct variant `ContinueOnScreen` of the `Call` Rust enum
+@Serializable
+data class ComputerCallContinueOnScreenInner (
+	val job: ComputerId
+)
+
+/// Generated type representing the anonymous struct variant `EndOnScreen` of the `Call` Rust enum
+@Serializable
+data class ComputerCallEndOnScreenInner (
+	val job: ComputerId
+)
+
 @Serializable
 sealed class ComputerCall {
 	/// The first call of a phone that was let in, and again after an update of either
@@ -452,6 +1109,11 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("actOnPage")
 	data class ActOnPage(val content: ComputerCallActOnPageInner): ComputerCall()
+	/// Where the person has signed in at the computer for this phone. Opens no page. Answered with
+	/// `Websites`. Only for a computer with "signIns" in `Hello.can`. Since contract 3.
+	@Serializable
+	@SerialName("showWebsites")
+	object ShowWebsites: ComputerCall()
 	/// Answered with the `Terminal` as soon as it runs. The same id never runs it twice. Only for a
 	/// computer with "terminal" in `Hello.can`, like the next six. Since contract 3.
 	@Serializable
@@ -477,7 +1139,7 @@ sealed class ComputerCall {
 	data class EndTerminal(val content: ComputerCallEndTerminalInner): ComputerCall()
 	/// This job of the phone is over, and with it the yes to all of its commands: see
 	/// `RunCommand.job`. What still runs goes on. Answered with `Done`, also when the yes was over
-	/// before.
+	/// before. A job on the screen is another thing, also with the same id: see `EndOnScreen`.
 	@Serializable
 	@SerialName("endJob")
 	data class EndJob(val content: ComputerCallEndJobInner): ComputerCall()
@@ -485,6 +1147,94 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("showTerminals")
 	object ShowTerminals: ComputerCall()
+	/// Sets an MCP server up, after one card. Answered with the `ServerSetUp`, which may take some
+	/// minutes: the computer fetches Python or Node when it has none. The same id never does it twice.
+	/// `notAllowed` without the yes of a person. Only for a computer with "setUpMcp" in `Hello.can`,
+	/// like the next one. Since contract 3.
+	@Serializable
+	@SerialName("setUpServer")
+	data class SetUpServer(val content: ComputerSetUpServer): ComputerCall()
+	/// The computer starts it, asks what it can do, and only when that works it is in the list and this
+	/// phone may use it. Otherwise `said` has why, and the job goes on. With keys that nobody has given
+	/// it is in the list at once, as `needsKey`. Of one in the list: tries it again. Answered with the
+	/// `ServerSetUp`. It may take some minutes.
+	@Serializable
+	@SerialName("serverReady")
+	data class ServerReady(val content: ComputerCallServerReadyInner): ComputerCall()
+	/// For one in the list that this phone has set up. The key lies in the store for passwords at the
+	/// computer, and no phone can read it back. Answered with the `ServerSetUp`: a wrong one is
+	/// `needsKey` again, or `doesNotStart`. Only for a computer with "mcp" in `Hello.can`, like the next
+	/// one. Since contract 3.
+	@Serializable
+	@SerialName("giveKey")
+	data class GiveKey(val content: ComputerGiveKey): ComputerCall()
+	/// Takes one away that this phone sets up or has set up, with its folder and its key. While other
+	/// phones use it, it goes for this phone alone. Answered with `Done`.
+	@Serializable
+	@SerialName("removeServer")
+	data class RemoveServer(val content: ComputerCallRemoveServerInner): ComputerCall()
+	/// Answered with `Programs`. Only for a computer with "screen" in `Hello.can`, like the next two.
+	/// Since contract 3.
+	@Serializable
+	@SerialName("showPrograms")
+	data class ShowPrograms(val content: ComputerCallShowProgramsInner): ComputerCall()
+	/// Answered with a `ScreenPicture`. Without a program and a window it is the whole screen, only
+	/// for looking.
+	@Serializable
+	@SerialName("lookAtScreen")
+	data class LookAtScreen(val content: ComputerCallLookAtScreenInner): ComputerCall()
+	/// Looking is over. Answered with `Done`.
+	@Serializable
+	@SerialName("leaveScreen")
+	object LeaveScreen: ComputerCall()
+	/// What lies at this pixel of the picture, as it was when the picture was taken. Answered with
+	/// the `ScreenControl`, or refused with `nothingThere`. Only for a computer with "workOnScreen"
+	/// in `Hello.can`, like all that follow.
+	@Serializable
+	@SerialName("underTap")
+	data class UnderTap(val content: ComputerCallUnderTapInner): ComputerCall()
+	/// One step, within 5 minutes of the picture or the text with this stamp. Answered with `Acted`
+	/// after 20 seconds at most.
+	@Serializable
+	@SerialName("actOnScreen")
+	data class ActOnScreen(val content: ComputerCallActOnScreenInner): ComputerCall()
+	/// After a tap of the person, or by the auto mode of the phone. Answered with the `ScreenJob`. Its
+	/// yes covers no command: see `RunCommand.job`.
+	@Serializable
+	@SerialName("startOnScreen")
+	data class StartOnScreen(val content: ComputerCallStartOnScreenInner): ComputerCall()
+	/// Any with `works`, open or closed, without a card, and also while the computer is locked,
+	/// but not on a Mac.
+	/// In a job it is one of the job from then on, and so is the program that shows its window. Answered
+	/// with the `ScreenJob` and its `opened`. For a person without a job it is `ProgramOpened`, or `Done`
+	/// when nobody can tell which window came.
+	@Serializable
+	@SerialName("openProgram")
+	data class OpenProgram(val content: ComputerCallOpenProgramInner): ComputerCall()
+	/// Answered with a `ProgramText`.
+	@Serializable
+	@SerialName("readProgram")
+	data class ReadProgram(val content: ComputerCallReadProgramInner): ComputerCall()
+	/// To a `ScreenCard`. Answered with `Acted`.
+	@Serializable
+	@SerialName("answerOnScreen")
+	data class AnswerOnScreen(val content: ComputerCallAnswerOnScreenInner): ComputerCall()
+	/// The assistant is stuck. The job waits for the person. Answered with a `HelpPicture`.
+	@Serializable
+	@SerialName("askPerson")
+	data class AskPerson(val content: ComputerCallAskPersonInner): ComputerCall()
+	/// After a wait, when the person says so. Answered with the `ScreenJob`.
+	@Serializable
+	@SerialName("continueOnScreen")
+	data class ContinueOnScreen(val content: ComputerCallContinueOnScreenInner): ComputerCall()
+	/// Answered with `Done`, also when it had ended before. The commands of a job end with `EndJob`.
+	@Serializable
+	@SerialName("endOnScreen")
+	data class EndOnScreen(val content: ComputerCallEndOnScreenInner): ComputerCall()
+	/// Answered with `ScreenJobs`.
+	@Serializable
+	@SerialName("showOnScreen")
+	object ShowOnScreen: ComputerCall()
 }
 
 /// What was done under an id is not done again. The second answer repeats the first.
@@ -537,190 +1287,6 @@ data class ComputerDoing (
 	val count: Int
 )
 
-/// One that the phone does not know means `failed`.
-@Serializable
-enum class ComputerWhy(val string: String) {
-	@SerialName("notLetInYet")
-	NotLetInYet("notLetInYet"),
-	@SerialName("removed")
-	Removed("removed"),
-	@SerialName("visitOver")
-	VisitOver("visitOver"),
-	@SerialName("phoneNotKnown")
-	PhoneNotKnown("phoneNotKnown"),
-	/// This phone may only use the AI, or may not fetch. For a terminal, and for some
-	/// presses on a website: a rule said yes, no person.
-	@SerialName("notAllowed")
-	NotAllowed("notAllowed"),
-	/// For everybody, or for this phone.
-	@SerialName("paused")
-	Paused("paused"),
-	/// Only for what nobody waits for. A question waits.
-	@SerialName("gettingReady")
-	GettingReady("gettingReady"),
-	/// Other programs need the memory now.
-	@SerialName("noRoom")
-	NoRoom("noRoom"),
-	@SerialName("tooSmall")
-	TooSmall("tooSmall"),
-	@SerialName("nobody")
-	Nobody("nobody"),
-	/// Somebody at the computer stopped it.
-	@SerialName("stoppedThere")
-	StoppedThere("stoppedThere"),
-	@SerialName("serviceEnded")
-	ServiceEnded("serviceEnded"),
-	/// Whoever should answer was switched off for this phone, at the computer. The phone offers an AI
-	/// of its own. Since contract 3, `nobody` before.
-	@SerialName("switchedOff")
-	SwitchedOff("switchedOff"),
-	@SerialName("tooLong")
-	TooLong("tooLong"),
-	/// For one file of a work: this zip has too many files in it.
-	@SerialName("tooMany")
-	TooMany("tooMany"),
-	/// The question with this id is still open. The first one goes on, and this one is not asked.
-	@SerialName("alreadyAsked")
-	AlreadyAsked("alreadyAsked"),
-	/// For the answer to a question: it never came, so the phone sends it again, with the same id.
-	@SerialName("notFound")
-	NotFound("notFound"),
-	/// The thing is not as the phone saw it: take the state again.
-	@SerialName("changed")
-	Changed("changed"),
-	/// This phone still has the folder, and the computer cannot get to it now, such as one on a stick
-	/// that is not plugged in. For a call, and for one file of a work. The same call works once it is
-	/// back. Since contract 3.
-	@SerialName("folderAway")
-	FolderAway("folderAway"),
-	/// Such as a code that was used, an old list, or a question that is over and whose answer is
-	/// not there any more. Asking again needs a new id.
-	@SerialName("expired")
-	Expired("expired"),
-	/// A question without the header `Caboose-Request`. It is a fault of the phone, so asking again
-	/// changes nothing. Since contract 3.
-	@SerialName("idMissing")
-	IdMissing("idMissing"),
-	@SerialName("pickNotProved")
-	PickNotProved("pickNotProved"),
-	@SerialName("diskFull")
-	DiskFull("diskFull"),
-	@SerialName("callNotKnown")
-	CallNotKnown("callNotKnown"),
-	@SerialName("updatePhone")
-	UpdatePhone("updatePhone"),
-	@SerialName("updateComputer")
-	UpdateComputer("updateComputer"),
-	/// Such as a film. For one file of a work, like the next six. Since contract 3.
-	@SerialName("notThisKind")
-	NotThisKind("notThisKind"),
-	/// Such as a photo that is cut off.
-	@SerialName("damaged")
-	Damaged("damaged"),
-	/// Such as a PDF with a password.
-	@SerialName("locked")
-	Locked("locked"),
-	/// A PDF with layers that are switched off. The new file would show them.
-	@SerialName("hiddenLayers")
-	HiddenLayers("hiddenLayers"),
-	/// A zip without a file in it.
-	@SerialName("nothingInside")
-	NothingInside("nothingInside"),
-	/// The PDF has fewer pages than asked for.
-	@SerialName("noSuchPages")
-	NoSuchPages("noSuchPages"),
-	/// The only one of these seven that is worth a second try.
-	@SerialName("tookTooLong")
-	TookTooLong("tookTooLong"),
-	/// A work that was stopped is not done with these files: see `WorkState.Stopped.ending`. The same
-	/// call works once that is gone. Since contract 3.
-	@SerialName("busy")
-	Busy("busy"),
-	/// For `Start`: 20 works of this phone have ended, and it has not sent `Seen` for them. The same
-	/// call works after that, or once the oldest one is over 7 days old. Since contract 3, `tooMany`
-	/// before.
-	@SerialName("endsNotSeen")
-	EndsNotSeen("endsNotSeen"),
-	/// For a website, like the next twelve: no browser is installed that the computer can use. Since
-	/// contract 3.
-	@SerialName("noBrowser")
-	NoBrowser("noBrowser"),
-	/// A bank or a payment service that nobody added for this phone at the computer. No link of
-	/// another website leads to one either.
-	@SerialName("money")
-	Money("money"),
-	/// It leads to the computer itself or into the network at home, and nobody typed exactly this
-	/// address for this phone at the computer. No page leads to one that somebody typed either.
-	@SerialName("homeNetwork")
-	HomeNetwork("homeNetwork"),
-	/// No address of a website.
-	@SerialName("noWebsite")
-	NoWebsite("noWebsite"),
-	/// A file, or something else that is no page to read. Also a bank that shows nothing until the page
-	/// sends something, which it may not there.
-	@SerialName("noPage")
-	NoPage("noPage"),
-	/// The website did not answer.
-	@SerialName("unreachable")
-	Unreachable("unreachable"),
-	/// It would carry to another website what was typed on the page. A press asks first, with that
-	/// name on its card. Or the address is not on the website that was named.
-	@SerialName("elsewhere")
-	Elsewhere("elsewhere"),
-	/// Opening it might change something, or a script of the page sends a form another way than it
-	/// stands. Nothing was sent: a press with an OK, or the person, does this.
-	@SerialName("couldChange")
-	CouldChange("couldChange"),
-	/// The thing with this number is no link. Look again.
-	@SerialName("noLink")
-	NoLink("noLink"),
-	/// No page is open, or it was closed after a while. Open the website again.
-	@SerialName("nothingOpen")
-	NothingOpen("nothingOpen"),
-	@SerialName("noWayBack")
-	NoWayBack("noWayBack"),
-	/// So many pages in a row are enough. No computer says it any more.
-	@SerialName("tooManyPages")
-	TooManyPages("tooManyPages"),
-	/// Somebody signs in to a website for this phone at the computer right now.
-	@SerialName("signsIn")
-	SignsIn("signsIn"),
-	/// It was pressed, and what came of it is not known. Look at the page: it is never pressed again
-	/// by itself. Since contract 3, like the next three.
-	@SerialName("unclear")
-	Unclear("unclear"),
-	/// A step to an order, a purchase or a payment. The person does that, whatever the phone says.
-	@SerialName("order")
-	Order("order"),
-	/// A field for a password or a code, which takes only a `secret` that the person typed. Or a field
-	/// for a card, or a text that is the number of a card or an account: a phone never fills one in.
-	@SerialName("secret")
-	Secret("secret"),
-	/// The thing with this number cannot take this step, such as a link to type into. Look again.
-	@SerialName("notThisThing")
-	NotThisThing("notThisThing"),
-	/// Nobody at the computer has switched this on for this phone, or its small computer is not ready
-	/// yet: `can` says what works now. Since contract 3.
-	@SerialName("terminalOff")
-	TerminalOff("terminalOff"),
-	/// The yes of the person to all commands of this job is over, or never was. Nothing ran: the phone
-	/// asks the person again. Since contract 3.
-	@SerialName("yesOver")
-	YesOver("yesOver"),
-	/// For a quick decision: this computer would answer later than the phone waits, or others wait
-	/// for it already. The phone decides this one its own way. A shorter one may pass. Since
-	/// contract 3.
-	@SerialName("tooSlow")
-	TooSlow("tooSlow"),
-	/// For a step at a bank or a payment service. Somebody at the computer added it for this phone to
-	/// look at: its pages open and its links are followed, and nothing else is ever done there, for no
-	/// yes. Since contract 3; an older phone takes it for `failed`.
-	@SerialName("onlyLooking")
-	OnlyLooking("onlyLooking"),
-	@SerialName("failed")
-	Failed("failed"),
-}
-
 /// Why something was not done. The words for it are the phone's.
 @Serializable
 data class ComputerFault (
@@ -731,7 +1297,9 @@ data class ComputerFault (
 	val until: ComputerTime? = null
 )
 
-/// "All my files". The answer goes to the app and never into a request to an AI.
+/// Looks everywhere for a phone with "All my files". That answer goes to the app and never into a
+/// request to an AI. For any other phone it looks in its own folder and in those added for it, where
+/// the computer has "findInFolders" in `can`.
 @Serializable
 data class ComputerFind (
 	val words: List<String>,
@@ -759,7 +1327,12 @@ data class ComputerFoundFile (
 	/// The folders around it, such as "Documents" and "House".
 	val place: List<String>,
 	val bytes: ComputerBytes,
-	val changed: ComputerTime
+	val changed: ComputerTime,
+	/// The folder of the phone that it is in, "own" or one of `State.folders`, and its path there, for
+	/// `Open`. Both stand there only when the search looked in the folders of the phone alone, and
+	/// then nothing is to be taken with a proof. Since contract 3, and an older computer never says it.
+	val folder: ComputerId? = null,
+	val path: String? = null
 )
 
 @Serializable
@@ -783,6 +1356,15 @@ data class ComputerFound (
 	/// Why not everything was searched. Missing means nothing to say, not that all was searched.
 	/// Since contract 3, and an older computer never says it.
 	val notAll: ComputerNotAll? = null
+)
+
+/// From a field that the person types into. It is in no chat and no request to an AI.
+@Serializable
+data class ComputerGiveKey (
+	val server: ComputerId,
+	/// One of `Server.keys`. Missing for an address.
+	val name: String? = null,
+	val key: String
 )
 
 /// The contracts that one side speaks.
@@ -833,11 +1415,20 @@ data class ComputerHello (
 	/// The language of the three words, such as "en" or "de".
 	val language: String,
 	val standing: ComputerStanding,
-	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort",
-	/// "lookInto", "websites", "actOnWebsites", "terminal". An unknown word is ignored. Which job of
-	/// the AI somebody does here stands in `Ai` alone. "terminal" stands there only while it is
-	/// switched on for this phone.
+	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "findInFolders", "jobs",
+	/// "sort", "lookInto", "websites", "actOnWebsites", "signIns", "mcp", "terminal", "setUpMcp",
+	/// "screen", "workOnScreen". An unknown word is ignored. Which job of the AI somebody does here
+	/// stands in `Ai` alone. The last four stand there only while they are switched on for this phone. "setUpMcp" has the
+	/// switch of "terminal", and is never there on Windows.
 	val can: List<String>
+)
+
+/// For a person who helps: the window, and the controls without a name.
+@Serializable
+data class ComputerHelpPicture (
+	val picture: ComputerScreenPicture,
+	/// At most 9.
+	val controls: List<ComputerScreenControl>
 )
 
 @Serializable
@@ -859,7 +1450,13 @@ data class ComputerIntroduce (
 	/// The language of the person, a tag such as "de-AT". The computer reads aloud in it. In
 	/// a language that Caboose has without a voice it reads nothing aloud, and in one that Caboose
 	/// does not have it takes the English voice. Missing as there. Since contract 3.
-	val language: String? = null
+	val language: String? = null,
+	/// The words of `can` that this app can do something with, always all of them, whatever this
+	/// computer offers. An unknown word is ignored. Only the pages at the computer follow it, and
+	/// nothing is refused because of it. Missing as there, and a computer that never heard it takes
+	/// "chat", "services", "folders", "fetch", "jobs", "sort", "websites" and "actOnWebsites".
+	/// Since contract 3.
+	val uses: List<String>? = null
 )
 
 @Serializable
@@ -1079,6 +1676,10 @@ sealed class ComputerNews {
 	@Serializable
 	@SerialName("did")
 	data class Did(val content: ComputerDid): ComputerNews()
+	/// Another answer to `ShowWebsites` is there. Since contract 3.
+	@Serializable
+	@SerialName("websitesChanged")
+	object WebsitesChanged: ComputerNews()
 }
 
 @Serializable
@@ -1242,6 +1843,59 @@ data class ComputerPage (
 	val more: String? = null
 )
 
+@Serializable
+data class ComputerProgramWindow (
+	val window: ComputerId,
+	val title: String
+)
+
+@Serializable
+data class ComputerProgram (
+	val program: ComputerId,
+	val name: String,
+	val open: Boolean,
+	/// The phone may work in it, and open it when it is closed.
+	val works: Boolean,
+	/// Missing when nobody asked for them.
+	val windows: List<ComputerProgramWindow>? = null
+)
+
+/// The window that came of `OpenProgram`. It can be of another program than the one that was asked for:
+/// on Windows the Command Prompt lies in Terminal, and the Control Panel in File Explorer.
+@Serializable
+data class ComputerProgramOpened (
+	val program: ComputerId,
+	val window: ComputerId,
+	val title: String
+)
+
+/// What an assistant reads of a window.
+@Serializable
+data class ComputerProgramText (
+	/// It has no picture, and is none of the last four.
+	val stamp: ComputerId,
+	val taken: ComputerTime,
+	/// At most 200, without a `box`.
+	val controls: List<ComputerScreenControl>,
+	/// What else can be read, at most 8,000 letters.
+	val text: String,
+	/// There is more text than fits, or a part of the window could not be read.
+	val cut: Boolean,
+	/// There are more controls: `after` of the next `ReadProgram`.
+	val more: String? = null,
+	/// As in `ScreenPicture`. The assistant has to hear it.
+	val old: Boolean? = null
+)
+
+@Serializable
+data class ComputerPrograms (
+	/// At most 200 of those that are installed, the open ones first. `ShowPrograms.find` leads to the
+	/// others.
+	val programs: List<ComputerProgram>,
+	/// The whole screen can be seen.
+	val wholeScreen: Boolean
+)
+
 /// A command for the shell of the person, without a terminal: it cannot ask anything back.
 @Serializable
 data class ComputerRunCommand (
@@ -1259,7 +1913,194 @@ data class ComputerRunCommand (
 	/// command of the job runs by it. When it is over, or never was, `Rule` gets `yesOver` and nothing
 	/// runs: then the phone asks the person again. Missing: the yes is for this command alone. An
 	/// older computer does not know it, and answers a `Rule` with `notAllowed`. Since contract 3.
-	val job: ComputerId? = null
+	val job: ComputerId? = null,
+	/// Only on `ThisComputer`: a server that this phone sets up or has set up. The command has the
+	/// folder of that server as its home and starts there, whatever `folder` and `path` say. No other
+	/// command sees that folder. Only for a computer with "setUpMcp" in `Hello.can`: an older one would
+	/// run it in the folder of the phone. Since contract 3.
+	val server: ComputerId? = null
+)
+
+@Serializable
+enum class ComputerScreenEnd(val string: String) {
+	/// The phone sent `EndOnScreen`.
+	@SerialName("finished")
+	Finished("finished"),
+	@SerialName("stoppedThere")
+	StoppedThere("stoppedThere"),
+	/// Somebody at the computer said no, or is there and did not answer.
+	@SerialName("refusedThere")
+	RefusedThere("refusedThere"),
+	@SerialName("paused")
+	Paused("paused"),
+	/// The switch, or a program that was taken away.
+	@SerialName("switchedOff")
+	SwitchedOff("switchedOff"),
+	/// 15 minutes without a sign of the phone.
+	@SerialName("nobodyCame")
+	NobodyCame("nobodyCame"),
+}
+
+@Serializable
+data class ComputerScreenEnded (
+	val at: ComputerTime,
+	val endedBy: ComputerScreenEnd
+)
+
+/// One that the phone does not know: it waits, and can be ended.
+@Serializable
+sealed class ComputerScreenJobState {
+	@Serializable
+	@SerialName("going")
+	object Going: ComputerScreenJobState()
+	@Serializable
+	@SerialName("needsOk")
+	data class NeedsOk(val content: ComputerScreenCard): ComputerScreenJobState()
+	@Serializable
+	@SerialName("waits")
+	data class Waits(val content: ComputerScreenWaiting): ComputerScreenJobState()
+	@Serializable
+	@SerialName("ended")
+	data class Ended(val content: ComputerScreenEnded): ComputerScreenJobState()
+}
+
+@Serializable
+data class ComputerScreenJob (
+	val job: ComputerId,
+	val programs: List<ComputerId>,
+	val started: ComputerTime,
+	/// How many were taken.
+	val steps: Int,
+	/// Only in the answer to `OpenProgram`. Missing when nobody can tell, or when a limit keeps the phone
+	/// out of there.
+	val opened: ComputerProgramOpened? = null,
+	val state: ComputerScreenJobState
+)
+
+/// What goes on, with its open card or wait in full, and what has ended in the last hour.
+@Serializable
+data class ComputerScreenJobs (
+	val jobs: List<ComputerScreenJob>
+)
+
+@Serializable
+sealed class ComputerScreenNews {
+	@Serializable
+	@SerialName("step")
+	data class Step(val content: ComputerScreenStepDone): ComputerScreenNews()
+	/// Whenever its state changed.
+	@Serializable
+	@SerialName("job")
+	data class Job(val content: ComputerScreenJob): ComputerScreenNews()
+}
+
+/// One event of the line of a job.
+@Serializable
+data class ComputerScreenPiece (
+	/// Larger than the one that was asked for: what lay before is not kept any more.
+	val number: Long,
+	val what: ComputerScreenNews
+)
+
+/// The same without what was typed.
+@Serializable
+enum class ComputerScreenStepKind(val string: String) {
+	@SerialName("press")
+	Press("press"),
+	@SerialName("type")
+	Type("type"),
+	@SerialName("secret")
+	Secret("secret"),
+	@SerialName("choose")
+	Choose("choose"),
+	@SerialName("tick")
+	Tick("tick"),
+	@SerialName("show")
+	Show("show"),
+}
+
+/// For the list of steps. Never what was typed.
+@Serializable
+data class ComputerScreenStepDone (
+	val program: ComputerId,
+	val kind: ComputerControlKind,
+	val name: String,
+	val step: ComputerScreenStepKind,
+	val did: ComputerScreenDid,
+	val way: ComputerScreenWay? = null
+)
+
+@Serializable
+enum class ComputerServerState(val string: String) {
+	@SerialName("ready")
+	Ready("ready"),
+	/// It is not known yet whether it answers.
+	@SerialName("gettingReady")
+	GettingReady("gettingReady"),
+	/// Its key is missing, wrong or locked away. Somebody at the computer can help, or the phone that
+	/// has set it up, with `GiveKey`.
+	@SerialName("needsKey")
+	NeedsKey("needsKey"),
+	/// The computer cannot start it.
+	@SerialName("doesNotStart")
+	DoesNotStart("doesNotStart"),
+	/// It does not answer now, such as a program that is closed.
+	@SerialName("notThere")
+	NotThere("notThere"),
+}
+
+/// One that this phone may use.
+@Serializable
+data class ComputerServer (
+	val server: ComputerId,
+	/// As somebody at the computer named it.
+	val name: String,
+	val state: ComputerServerState,
+	/// This phone has set it up: it may change it, give it a key and take it away. Missing from an
+	/// older computer.
+	val mine: Boolean? = null,
+	/// The names of keys that nobody has given yet. Empty also when it needs one without a name, as an
+	/// address does. Missing from an older computer.
+	val keys: List<String>? = null
+)
+
+@Serializable
+data class ComputerServerSetting (
+	val name: String,
+	val value: String
+)
+
+/// What starts later, each time that somebody uses the server. It starts in the folder of the server.
+/// "~/" at the beginning of a part means that folder.
+@Serializable
+data class ComputerServerProgram (
+	/// Without a shell. The computer brings Python for `uv`, `uvx` and `python`, Node for `node`, `npm`
+	/// and `npx`, and both for any other name, because that one may need either. The commands of the
+	/// set-up find them too.
+	val command: String,
+	val args: List<String>,
+	/// For its environment. No keys: whoever opens the list at the computer can read them.
+	val settings: List<ComputerServerSetting>
+)
+
+/// How the server of a phone stands now.
+@Serializable
+data class ComputerServerSetUp (
+	/// The phone uses this one from now on: it changes once, when the server comes into the list.
+	val server: ComputerId,
+	/// It is in the list, under this name. Missing while it is set up.
+	val name: String? = null,
+	/// `gettingReady`: go on with the set-up.
+	val state: ComputerServerState,
+	/// Why it does not work, in English and for the assistant: what the program said last, for one. It
+	/// is no word of the person, and the phone hands it to its AI as data.
+	val said: String? = null,
+	/// How many tools it has, once it has worked.
+	val tools: Int? = null,
+	/// The names of keys that are still to be given.
+	val keys: List<String>,
+	/// The whole path of its folder on the computer. Missing for an address.
+	val folder: String? = null
 )
 
 /// Generated type representing the anonymous struct variant `Everyone` of the `Whose` Rust enum
@@ -1324,6 +2165,49 @@ data class ComputerService (
 	val runs: ComputerRuns? = null,
 	/// Somebody added it at the computer, and no phone was asked. Missing from an earlier computer.
 	val addedAtComputer: Boolean? = null
+)
+
+/// A program or an address: exactly one of them.
+@Serializable
+data class ComputerSetUpServer (
+	/// One that this phone sets up or has set up, to change what was said about it. In the list its
+	/// entry stays until `ServerReady` says `ready`, or `needsKey` for a key that is new. The commands of
+	/// the change work in the same folder. Missing: a new one.
+	val server: ComputerId? = null,
+	/// For people, such as "Garden planner". One that is taken gets a number. One in
+	/// the list keeps the name that it has.
+	val name: String,
+	val program: ComputerServerProgram? = null,
+	/// Such as "https://garden.example/mcp".
+	val address: String? = null,
+	/// The names of the keys that the program wants, such as "PLANNER_KEY". Never a key itself.
+	val keys: List<String>,
+	/// Only `Person`. It is also the yes for the commands of `job`.
+	val yes: ComputerSaidYes,
+	/// As in `RunCommand`. An address needs no commands, and with it no yes for a job begins.
+	val job: ComputerId
+)
+
+/// The person said there that they are signed in. Whether the website still knows them, nobody can
+/// say. So a phone says "You signed in there on Monday", never "You are signed in".
+@Serializable
+data class ComputerSignIn (
+	/// The name of the website, for a device at home with its port. No path, no name of the person.
+	val host: String,
+	/// True for a bank or a payment service that was added to look at. Missing for all others.
+	val onlyLooking: Boolean? = null,
+	/// When the person said it last.
+	val signedIn: ComputerTime,
+	/// The first time since then that a page of it asked this phone for a password. So the sign-in is
+	/// probably over. Missing when that was not seen.
+	val asksAgain: ComputerTime? = null
+)
+
+/// Where the person has signed in at the computer for this phone, the answer to `ShowWebsites`. One
+/// that was only read is not in it, and neither is a sign-in from before the computer kept them.
+@Serializable
+data class ComputerSignIns (
+	val sites: List<ComputerSignIn>
 )
 
 /// Generated type representing the anonymous struct variant `Job` of the `What` Rust enum
@@ -1538,7 +2422,10 @@ data class ComputerState (
 	/// Where this phone finds the computer from now on, in the place of all it had before: the
 	/// addresses at home as "direct:192.168.1.2:5186", and "iroh://v2?relay=..." with the relays for
 	/// everywhere else. It passes over a kind that it does not know. Missing: it keeps what it has.
-	val ways: List<String>? = null
+	val ways: List<String>? = null,
+	/// The MCP servers of the computer that this phone may use. Missing from a computer without "mcp"
+	/// in `can`. Since contract 3.
+	val servers: List<ComputerServer>? = null
 )
 
 /// The file that the person picked.
@@ -1832,6 +2719,58 @@ sealed class ComputerLive {
 	@Serializable
 	@SerialName("goodbye")
 	data class Goodbye(val content: ComputerLiveGoodbyeInner): ComputerLive()
+}
+
+/// Generated type representing the anonymous struct variant `Type` of the `ScreenStep` Rust enum
+@Serializable
+data class ComputerScreenStepTypeInner (
+	val text: String
+)
+
+/// Generated type representing the anonymous struct variant `Secret` of the `ScreenStep` Rust enum
+@Serializable
+data class ComputerScreenStepSecretInner (
+	val text: String
+)
+
+/// Generated type representing the anonymous struct variant `Choose` of the `ScreenStep` Rust enum
+@Serializable
+data class ComputerScreenStepChooseInner (
+	val option: String
+)
+
+/// Generated type representing the anonymous struct variant `Tick` of the `ScreenStep` Rust enum
+@Serializable
+data class ComputerScreenStepTickInner (
+	val on: Boolean
+)
+
+/// One step of `ActOnScreen`. `Debug` shows only its kind.
+@Serializable
+sealed class ComputerScreenStep {
+	@Serializable
+	@SerialName("press")
+	object Press: ComputerScreenStep()
+	/// In place of what stands there, at most 2,000 letters.
+	@Serializable
+	@SerialName("type")
+	data class Type(val content: ComputerScreenStepTypeInner): ComputerScreenStep()
+	/// A password or a code that the person typed for this field. Only with `yes: person`, and never
+	/// with keys: then it is `takesNoText`.
+	@Serializable
+	@SerialName("secret")
+	data class Secret(val content: ComputerScreenStepSecretInner): ComputerScreenStep()
+	/// One of `ScreenControl.options`.
+	@Serializable
+	@SerialName("choose")
+	data class Choose(val content: ComputerScreenStepChooseInner): ComputerScreenStep()
+	@Serializable
+	@SerialName("tick")
+	data class Tick(val content: ComputerScreenStepTickInner): ComputerScreenStep()
+	/// Scrolls until it can be seen.
+	@Serializable
+	@SerialName("show")
+	object Show: ComputerScreenStep()
 }
 
 @Serializable

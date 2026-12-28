@@ -3,7 +3,7 @@ import Foundation
 /// A computer as one of the servers of this phone. It stands among them only after the person chose it, and goes with its connection. Its address
 /// names no place, and nothing of it is kept in a backup: another phone has to be let in anew. The Android app has the same, held by
 /// `computer/server.json`.
-nonisolated enum ComputerServer {
+nonisolated enum ComputerAsServer {
     private static let scheme = "computer://"
     static func url(_ id: ComputerId) -> String { scheme + id }
     static func id(_ url: String) -> ComputerId? { url.hasPrefix(scheme) && url.count > scheme.count ? String(url.dropFirst(scheme.count)) : nil }
@@ -96,5 +96,5 @@ nonisolated enum ComputerServer {
 
 nonisolated extension Settings {
     /// For a backup. Another phone has to be let in at the computer anew.
-    var withoutComputers: Settings { ComputerServer.settled(self, []) }
+    var withoutComputers: Settings { ComputerAsServer.settled(self, []) }
 }

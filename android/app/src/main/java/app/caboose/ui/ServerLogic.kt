@@ -195,7 +195,7 @@ object ServerLogic {
         ModelJob.Chat -> true
         ModelJob.Live -> s.servers.any { can(it, lists[it.id], job) }
         ModelJob.Research -> Jobs.use(s, job, lists) != null || s.servers.flatMap { sv -> options(sv, lists[sv.id], ModelJob.Research).map { sv.id to it } }.distinct().size > 1
-        ModelJob.Decisions -> !app.caboose.computer.ComputerServer.nobody(s, job) && (s.servers.size > 1 || lists.values.any { it.forJob(job).isNotEmpty() } || Jobs.use(s, job, lists)?.usual == false)
+        ModelJob.Decisions -> !app.caboose.computer.ComputerAsServer.nobody(s, job) && (s.servers.size > 1 || lists.values.any { it.forJob(job).isNotEmpty() } || Jobs.use(s, job, lists)?.usual == false)
         else -> s.servers.isEmpty() || s.servers.any { can(it, lists[it.id], job) }
     }
 
@@ -251,7 +251,7 @@ object ServerLogic {
     fun deaf(s: Settings): String = if (s.of(ModelJob.Chat).login.isNotEmpty()) "Your ChatGPT plan answers chats. OpenAI does not let other apps use its voice with the plan." else "${s.of(ModelJob.Stt).name} cannot listen."
 
     /** The server of a job that runs on another one than chats do, else blank. Nobody has a job that says "Same as chat" or that nobody does. */
-    fun where(s: Settings, job: ModelJob): String = if (s.of(job).id == s.of(ModelJob.Chat).id || app.caboose.computer.ComputerServer.nobody(s, job) ||
+    fun where(s: Settings, job: ModelJob): String = if (s.of(job).id == s.of(ModelJob.Chat).id || app.caboose.computer.ComputerAsServer.nobody(s, job) ||
         (job == ModelJob.Second || job == ModelJob.Research) && s.pick(job).model.isEmpty()) "" else s.label(job)
 
     /**
