@@ -54,6 +54,7 @@ import app.caboose.folders.PracticeInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -160,7 +161,8 @@ class LockKeepsTest {
         try {
             rule.waitUntil("the notice", 10_000) { words().isNotEmpty() }
             return words() to Links.place(shadowOf(nm.activeNotifications.last { it.notification.contentIntent != null }.notification.contentIntent).savedIntent.dataString)
-        } finally { job.cancel() }
+            // It takes its notice away as it ends. After the test there is no app to take it from, and the next test would get that fault.
+        } finally { runBlocking { job.cancelAndJoin() } }
     }
     /** The question of a tool, in the chat or in the talk about it. */
     private fun asked(live: Boolean = false): Pair<String, Place?> {
