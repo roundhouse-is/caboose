@@ -19,15 +19,6 @@ final class TablesShotsUITests: ScreenTest {
         a.name = name; a.lifetime = .keepAlways
         add(a)
     }
-    /// The simulator can miss a change of its look, and then a picture would have the wrong name.
-    private func isDark() -> Bool {
-        var p = [UInt8](repeating: 0, count: 4)
-        guard let image = XCUIScreen.main.screenshot().image.cgImage,
-              let c = CGContext(data: &p, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-        c.interpolationQuality = .medium
-        c.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return p[0] < 128
-    }
     private func pictures(_ size: String, _ type: String) {
         defer { XCUIDevice.shared.appearance = .light }
         for (theme, look) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
@@ -43,13 +34,7 @@ final class TablesShotsUITests: ScreenTest {
                 let words = app.staticTexts.matching(NSPredicate(format: "label == %@", said.components(separatedBy: "\n")[0])).firstMatch
                 XCTAssert(words.waitForExistence(timeout: patience), app.debugDescription)
                 settled(words)
-                // A change that was missed is made again, now that the app is open.
-                if isDark() != (theme == "dark") {
-                    XCUIDevice.shared.appearance = look == .dark ? .light : .dark; XCUIDevice.shared.appearance = look
-                    let changed = expectation(for: NSPredicate { [self] _, _ in isDark() == (theme == "dark") }, evaluatedWith: nil)
-                    wait(for: [changed], timeout: patience)
-                }
-                XCTAssertEqual(isDark(), theme == "dark", "\(name), \(theme)")
+                looks(dark: theme == "dark", "\(name), \(theme)")
                 shot("iphone-\(name)-\(theme)-\(size)")
                 if size == "largest" { app.swipeDown(); shot("iphone-\(name)-up-\(theme)-\(size)") }
                 else if name == "many" || name == "6" {

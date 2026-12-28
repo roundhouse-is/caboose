@@ -36,6 +36,33 @@ import XCTest
         func still(_ f: CGRect) -> Bool { defer { last = f }; return f == last }
     }
 
+    /// A photo of a page with these words, for `CABOOSE_CAMERA`. It stands in for the camera, which a simulator does not have.
+    func paper(_ words: String) throws -> String {
+        let box = CGRect(x: 0, y: 0, width: 900, height: 1200), file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).jpg")
+        try UIGraphicsImageRenderer(size: box.size).jpegData(withCompressionQuality: 0.9) { c in
+            UIColor.white.setFill(); c.fill(box)
+            (words as NSString).draw(in: box.insetBy(dx: 60, dy: 120), withAttributes: [.font: UIFont.systemFont(ofSize: 46)])
+        }.write(to: file)
+        return file.path()
+    }
+    /// The simulator can miss a change of its look, and then a picture would have the wrong name.
+    private func isDark() -> Bool {
+        var p = [UInt8](repeating: 0, count: 4)
+        guard let image = XCUIScreen.main.screenshot().image.cgImage,
+              let c = CGContext(data: &p, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        c.interpolationQuality = .medium
+        c.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return p[0] < 128
+    }
+    /// Waits until the screen is dark, or light, once the app is open. A change that was missed is made again: in one run all six tests of a class
+    /// got light pictures for dark ones.
+    func looks(dark: Bool, _ what: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        if isDark() == dark { return }
+        XCUIDevice.shared.appearance = dark ? .light : .dark; XCUIDevice.shared.appearance = dark ? .dark : .light
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate { [weak self] _, _ in MainActor.assumeIsolated { self?.isDark() == dark } }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: patience), .completed, "\(what): the look does not change", file: file, line: line)
+    }
+
     /// Starts the app on a new chat, past setup.
     func open() {
         app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url

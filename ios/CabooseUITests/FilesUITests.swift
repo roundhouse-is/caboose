@@ -42,17 +42,9 @@ final class FilesUITests: ScreenTest {
     }
 
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
-    private func page(_ words: String) throws -> String {
-        let box = CGRect(x: 0, y: 0, width: 900, height: 1200), file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).jpg")
-        try UIGraphicsImageRenderer(size: box.size).jpegData(withCompressionQuality: 0.9) { c in
-            UIColor.white.setFill(); c.fill(box)
-            (words as NSString).draw(in: box.insetBy(dx: 60, dy: 120), withAttributes: [.font: UIFont.systemFont(ofSize: 46)])
-        }.write(to: file)
-        return file.path()
-    }
     /// Two photographed pages are one file whose words go along. Two pictures stand in for the camera, which a simulator does not have.
     func testPagesArePhotographedInTheChat() throws {
-        app.launchEnvironment["CABOOSE_CAMERA"] = try [page("Dear parents, the parents' evening is on Thursday, 14 January."), page("Please bring the blue folder.")].joined(separator: ":")
+        app.launchEnvironment["CABOOSE_CAMERA"] = try [paper("Dear parents, the parents' evening is on Thursday, 14 January."), paper("Please bring the blue folder.")].joined(separator: ":")
         // Text-only models so the phone reads both pages on device instead of sending OCR requests ahead of the single chat reply.
         server.models(StandIn.models.replacing(#","image""#, with: ""))
         server.add(.words("On Thursday, 14 January. Bring the blue folder."))

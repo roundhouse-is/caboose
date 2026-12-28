@@ -10,15 +10,6 @@ final class AnswerCardsShotsUITests: ScreenTest {
         add(a)
     }
     private static let all = ["reminder", "reminder-changed", "reminder-long", "reminder-out", "day", "day-one", "day-lessons", "day-forty", "day-old", "booking", "booking-moved", "booking-cancelled", "contact", "contacts", "place", "several"]
-    /// The simulator can miss a change of its look, and then a picture would have the wrong name.
-    private func isDark() -> Bool {
-        var p = [UInt8](repeating: 0, count: 4)
-        guard let image = XCUIScreen.main.screenshot().image.cgImage,
-              let c = CGContext(data: &p, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-        c.interpolationQuality = .medium
-        c.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return p[0] < 128
-    }
     private func pictures(_ size: String, _ type: String, _ seeds: [String] = all) {
         defer { XCUIDevice.shared.appearance = .light }
         for (theme, look) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
@@ -37,7 +28,7 @@ final class AnswerCardsShotsUITests: ScreenTest {
                 if seed.hasPrefix("booking"), no.waitForExistence(timeout: 2) { no.tap() }
                 XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'is not answering'")).firstMatch.exists, seed)
                 settled(card)
-                XCTAssertEqual(isDark(), theme == "dark", "\(seed), \(theme)")
+                looks(dark: theme == "dark", "\(seed), \(theme)")
                 shot("iphone-\(seed)-\(theme)-\(size)")
                 if size == "largest" || seed == "day-forty" || seed == "several" {
                     app.swipeDown(); shot("iphone-\(seed)-up-\(theme)-\(size)")
