@@ -4,14 +4,19 @@ mod common;
 #[path = "common/pair.rs"]
 mod pair;
 
-use std::time::Duration;
+use std::io::ErrorKind;
+use std::net::IpAddr;
+use std::time::{Duration, Instant};
 
+use async_trait::async_trait;
 use caboose_line::{BYTES, Ended, Fault, Line, MAX_STREAMS, NoStream, PING, PONG, Pulse};
 use common::soon;
-use link_runtime::SessionEvent;
+use link_core::policy::ProviderId;
+use link_runtime::{PathReader, PathStream, PathWriter, RuntimeError, SessionEvent};
 use pair::Pair;
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::watch;
 
 const VECTORS: &str = include_str!("../vectors/streams.json");
 
@@ -189,7 +194,7 @@ async fn without_a_sign_of_life_a_line_ends_after_the_time_that_is_set() {
         ask_every: Duration::from_millis(50),
         dead_after: Duration::from_millis(400),
     };
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     let (line, _streams) = Line::new(here, pulse, false);
     assert_eq!(soon("the end", line.wait_end()).await, Ended::Silent);
     assert!(start.elapsed() >= pulse.dead_after);
@@ -297,4 +302,149 @@ async fn what_is_not_of_this_layer_ends_the_line() {
         let fault = matches!(why, Ended::Fault(Fault::Message | Fault::Streams));
         assert!(fault, "{}: {why:?}", refused["name"]);
     }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Writes {
+    Arrive,
+    Hang,
+    Fail,
+}
+
+/// The way from the computer to the phone. The way back always works.
+struct Way {
+    path: Box<dyn PathStream>,
+    writes: watch::Receiver<Writes>,
+    /// Somebody has tried to write since they do not arrive.
+    tried: watch::Sender<bool>,
+}
+
+struct WayThere {
+    path: Box<dyn PathWriter>,
+    writes: watch::Receiver<Writes>,
+    tried: watch::Sender<bool>,
+}
+
+#[async_trait]
+impl PathStream for Way {
+    fn provider_id(&self) -> ProviderId {
+        self.path.provider_id()
+    }
+
+    fn peer_ip(&self) -> Option<IpAddr> {
+        self.path.peer_ip()
+    }
+
+    async fn send_chunk(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
+        self.path.send_chunk(bytes).await
+    }
+
+    async fn recv_chunk(&mut self, buffer: &mut [u8]) -> Result<usize, RuntimeError> {
+        self.path.recv_chunk(buffer).await
+    }
+
+    async fn close(&mut self) -> Result<(), RuntimeError> {
+        self.path.close().await
+    }
+
+    fn into_split(self: Box<Self>) -> (Box<dyn PathReader>, Box<dyn PathWriter>) {
+        let (reads, path) = self.path.into_split();
+        let there = WayThere {
+            path,
+            writes: self.writes,
+            tried: self.tried,
+        };
+        (reads, Box::new(there))
+    }
+}
+
+#[async_trait]
+impl PathWriter for WayThere {
+    async fn send_chunk(&mut self, bytes: &[u8]) -> Result<(), RuntimeError> {
+        let writes = *self.writes.borrow();
+        if writes != Writes::Arrive {
+            self.tried.send_replace(true);
+        }
+        match writes {
+            Writes::Arrive => self.path.send_chunk(bytes).await,
+            Writes::Hang => std::future::pending().await,
+            Writes::Fail => Err(RuntimeError::Io(ErrorKind::BrokenPipe.into())),
+        }
+    }
+
+    async fn close(&mut self) -> Result<(), RuntimeError> {
+        self.path.close().await
+    }
+}
+
+/// The phone's end, and the line of the computer whose writes do not arrive.
+async fn writes(writes: Writes, pulse: Pulse) -> (caboose_line::Session, Line) {
+    let (says, how) = watch::channel(Writes::Arrive);
+    let (tried, mut is_tried) = watch::channel(false);
+    let mut pair = Pair::new().await;
+    let way = |path| -> Box<dyn PathStream> {
+        Box::new(Way {
+            path,
+            writes: how,
+            tried,
+        })
+    };
+    let (there, here) = pair.sessions_over(way).await;
+    let (line, _) = Line::new(here, pulse, false);
+    says.send_replace(writes);
+    // The line asks for a sign of life by itself.
+    let _ = soon("a write", is_tried.wait_for(|tried| *tried)).await;
+    (there, line)
+}
+
+/// The library would wait 30 seconds for the write.
+const NOT_BY_THE_LIBRARY: Duration = Duration::from_secs(15);
+
+/// Until the computer has let go of the path.
+async fn is_let_go(there: &caboose_line::Session) {
+    let gone =
+        async { while let Ok(Some(_)) = there.link.next_event_locked_now(&there.roster).await {} };
+    soon("the end of the path", gone).await;
+}
+
+#[tokio::test]
+async fn a_write_that_hangs_does_not_hold_up_the_end_of_a_silent_line() {
+    let pulse = Pulse {
+        ask_every: Duration::from_millis(50),
+        dead_after: Duration::from_millis(400),
+    };
+    let (there, line) = writes(Writes::Hang, pulse).await;
+    let start = Instant::now();
+    assert_eq!(soon("the end", line.wait_end()).await, Ended::Silent);
+    is_let_go(&there).await;
+    assert!(start.elapsed() < NOT_BY_THE_LIBRARY);
+}
+
+/// The phone still speaks, so only the removal ends the line.
+#[tokio::test]
+async fn a_write_that_hangs_does_not_hold_up_a_removal() {
+    let pulse = Pulse {
+        ask_every: Duration::from_millis(50),
+        dead_after: Duration::from_secs(120),
+    };
+    let (there, line) = writes(Writes::Hang, pulse).await;
+    let start = Instant::now();
+    line.end(Ended::Removed);
+    assert_eq!(line.wait_end().await, Ended::Removed);
+    assert_eq!(line.open().await.unwrap_err(), NoStream);
+    is_let_go(&there).await;
+    assert!(start.elapsed() < NOT_BY_THE_LIBRARY);
+}
+
+/// The library reports it like a word of the other side, with the number 1011.
+#[tokio::test]
+async fn a_write_that_fails_here_is_no_word_of_the_other_side() {
+    let pulse = Pulse {
+        ask_every: Duration::from_millis(50),
+        ..Pulse::default()
+    };
+    let (there, line) = writes(Writes::Fail, pulse).await;
+    // The phone is gone without a word.
+    drop(there);
+    assert_eq!(soon("the end", line.wait_end()).await, Ended::Path);
 }

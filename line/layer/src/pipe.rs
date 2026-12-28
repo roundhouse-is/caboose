@@ -23,9 +23,8 @@ use crate::guard::Guard;
 /// of 16 KiB that a big message is padded to.
 pub const CHUNK: usize = 16_379;
 
-/// The first byte of each message. Ping and pong are our own: the library seals the answer to its
-/// own ping before it is this answer's turn to be written, and two messages out of order end the
-/// session.
+/// The first byte of each message. Ping and pong are our own: every phone speaks them, and a pong
+/// says which bytes have arrived.
 pub const BYTES: u8 = 0;
 pub const PING: u8 = 1;
 pub const PONG: u8 = 2;
@@ -277,8 +276,8 @@ fn understand(message: Vec<u8>) -> Option<Message> {
     }
 }
 
-/// Never inside a `select!` or a timeout: the library loses bytes when its reading is dropped
-/// halfway. Its `shutdown` wakes this.
+/// Reads all the time, so the other side never waits for this one. `shutdown` of the library wakes
+/// this.
 async fn read(
     line: Arc<Shared>,
     life: Arc<Life>,
@@ -303,6 +302,10 @@ async fn read(
                 Some(Message::Word(Word::Pong(cookie))) => line.flight.confirmed(cookie),
                 None => break Ended::Fault(Fault::Message),
             },
+            // The library's own word for a write that failed here.
+            Ok(Some(SessionEvent::Closed { code: 1011, reason })) if reason == "write failed" => {
+                break Ended::Path;
+            }
             Ok(Some(SessionEvent::Closed { code, .. })) => break Ended::There(code),
             Ok(Some(_)) => {}
             Ok(None) | Err(_) => break Ended::Path,

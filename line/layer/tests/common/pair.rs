@@ -104,7 +104,16 @@ impl Pair {
 
     /// The phone's end first.
     pub async fn sessions(&mut self) -> (Session, Session) {
+        self.sessions_over(|here| here).await
+    }
+
+    /// The same, with another path at the end of the computer.
+    pub async fn sessions_over(
+        &mut self,
+        path: impl FnOnce(Box<dyn PathStream>) -> Box<dyn PathStream>,
+    ) -> (Session, Session) {
         let (there, here) = joined(&mut self.door).await;
+        let here = path(here);
         let (phone, computer) = (&self.phone, &self.computer);
         let host = &self.host;
         let (there, here) = tokio::join!(
