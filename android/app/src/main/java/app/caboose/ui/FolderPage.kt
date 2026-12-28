@@ -253,7 +253,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     BackHandler(peopleNav.path.isNotEmpty()) { peopleNav.back() }
     BackHandler(open != null) { open = null }
     val settledCancels = remember(read?.told) { read?.let { FolderTold.of(it).cancels }.orEmpty() }
-    val state = worked?.state ?: remember(mails, entries, settledCancels) { FolderState(mails, entries, cancels = settledCancels) }
+    val owed = remember(read?.told) { read?.let { FolderTold.of(it).owed } }
+    val state = worked?.state ?: remember(mails, entries, settledCancels, owed) { FolderState(mails, entries, cancels = settledCancels, owed = owed) }
     /** The rows under the lock in a folder that is not: private papers, and in Your bills those of a medical bill. Each with the name that it shows. */
     val medicalMails = if (isBills) worked?.medical.orEmpty() else said(state, files).let { said -> remember(state, isHealth, said) { if (isHealth) emptyMap() else PaperLock.rows(state, emptyMap(), said) } }
     /** Those whose rows show no picture and no words now. */

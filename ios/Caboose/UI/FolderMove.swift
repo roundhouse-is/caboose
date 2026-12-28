@@ -52,7 +52,7 @@ struct FolderMoveSheet: View {
     private struct Row: Identifiable { let folder: Folder, line: String, needs: Bool, latest: Date; var id: UUID { folder.id } }
     private var usable: [Row] {
         FolderPick.move(app.store.shelf, from: from.id, shop: { app.store.shopPage(for: $0.id) != nil }, locked: { app.lock.isLocked($0) }).map { f in
-            let state = FolderState(f.mails, f.entries, zone: .current)
+            let state = FolderState(f.mails, f.entries, zone: .current, owed: f.told.owed)
             return Row(folder: f, line: FolderWords.standsShort(f, state), needs: state.next != nil, latest: f.mails.map(\.at).max() ?? .distantPast)
         }
     }
@@ -221,7 +221,7 @@ struct FolderJoinSheet: View {
     private struct Row: Identifiable { let folder: Folder, line: String, needs: Bool, latest: Date; var id: UUID { folder.id } }
     private var usable: [Row] {
         let rows = FolderPick.join(app.store.shelf, from: from.id, shop: { app.store.shopPage(for: $0.id) != nil }, locked: { app.lock.isLocked($0) }).map { f in
-            let state = FolderState(f.mails, f.entries, zone: .current)
+            let state = FolderState(f.mails, f.entries, zone: .current, owed: f.told.owed)
             return Row(folder: f, line: FolderWords.standsShort(f, state), needs: state.next != nil, latest: f.mails.map(\.at).max() ?? .distantPast)
         }
         let open = rows.filter { $0.folder.state == .kept }.sorted { ($0.needs ? 1 : 0, $0.latest) > ($1.needs ? 1 : 0, $1.latest) }

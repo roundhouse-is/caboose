@@ -67,6 +67,10 @@ struct FolderWork {
     var language: String
     /// Whether the owner has to do a step the reading put on the other side, by the decision model. Nil when it has no answer.
     var owner: (_ line: String, _ task: String) async -> Bool? = { _, _ in nil }
+    /// Whether a sentence of the person's own mail asks the others for something, by the decision model, see `FolderOwed.asks`. Nil when it has no answer.
+    var asks: (_ line: String) async -> Bool? = { _ in nil }
+    /// Whether the others still owe the person something, by the decision model, see `FolderOwed.questions`. Nil when it has no answer.
+    var owes: (_ state: JSON) async -> FolderOwed.Said? = { _ in nil }
     /// Numbers that were read before this time were not held to the person's own matter, see `numbersAgain`.
     var numbersBefore = Date.distantPast
     /// Whether a paper is one that every customer gets alike, such as general terms, by the decision model, see `FolderRead.generic`. Nil when it has no answer.
@@ -1638,6 +1642,7 @@ struct FolderWork {
         }
         await bringAgain(id)
         await numbersAgain(id)
+        await owedRead(id, came: !todo.isEmpty)
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
     }
@@ -1675,6 +1680,31 @@ struct FolderWork {
             if !yes { cur.settle(zone) }
             save()
         }
+    }
+
+    /// Asks once for each newest mail, and once more when the person said something, whether the others still owe something, see `FolderOwed`.
+    /// A wait that no step and no promise tells of, in a folder whose mail was not read just now, gets a day of its own, so folders that were read
+    /// before this question existed do not all ask for news at once.
+    private func owedRead(_ id: UUID, came: Bool) async {
+        guard store.shopPage(for: id) == nil, let f = open(id), !f.isBills else { return }
+        let t = f.told, s = FolderState(f.mails, f.entries, zone: zone, cancels: t.cancels), l = FolderOwed.mails(s, after: t.unneeded), today = Day(now(), zone)
+        guard let newest = l.last else { return }
+        let told = FolderOwed.told(s, after: t.unneeded), last = told.last?.at, had = t.owed.flatMap { $0.mail == newest.id ? $0 : nil }
+        if had?.yes != nil, had?.told == last { return }
+        let waits = s.next?.yours == false || !s.promisedAll.isEmpty, age = s.day(newest.at)
+        guard waits || age >= today.plus(days: -FolderOwed.old) else { return }
+        let from = had?.from ?? (came && age >= today.plus(days: -FolderOwed.days) ? today.iso : nil)
+        // The day of the last word and not of now: weeks later a refund would be taken for paid.
+        let said = await owes(FolderOwed.state(f.shown, s.day(max(newest.at, last ?? newest.at)), l, told, day: s.day)), sent = Array(l.suffix(FolderOwed.mails))
+        guard !Task.isCancelled, let cur = open(id) else { return }
+        var new = Owed(mail: newest.id, yes: said?.yes, from: from, told: last)
+        if let said { new.since = sent.indices.last { !said.adverts.contains($0 + 1) }.map { sent[$0].at } ?? newest.at }
+        if from == nil, !waits, said?.yes == true { new.from = FolderOwed.free(today, Set(store.folders.filter { $0.state == .kept }.compactMap { $0.told.owed?.from })).iso }
+        guard new != cur.told.owed else { return }
+        cur.told.owed = new
+        // The sentences may say that the others have the turn.
+        if new.yes == false, s.next?.yours == false { cur.said = "" }
+        save()
     }
 
     /// Goes once through the numbers that an earlier version read, when register numbers, hotlines and penalties of a terms paper still counted
@@ -1775,7 +1805,7 @@ struct FolderWork {
             }
             if failed { continue }
             let got = parsed.map { TripTickets.onlyHint($0, hints) } ?? []
-            let turned: [FolderEntry] = got.isEmpty ? [] : await TripNumbers.asked(await FolderRead.own(await FolderRead.turned(got) { line, task in await owner(line, task) }, pieces,
+            let turned: [FolderEntry] = got.isEmpty ? [] : await TripNumbers.asked(await FolderRead.own(await FolderOwed.handed(await FolderRead.turned(got) { line, task in await owner(line, task) }, pieces.map(\.mail), { await asks($0) }), pieces,
                                                               generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(cur.shown, e)) }), needed)
             guard let nowOpen = open(id) else { return }
             let existing = FolderPapers.counted(nowOpen.mails, nowOpen.entries)
@@ -2938,7 +2968,7 @@ struct FolderWork {
             try Task.checkCancellation()
             for p in batch { open[p.mail.id, default: 1] -= 1 }
             if let got {
-                let turned = await TripNumbers.asked(await FolderRead.own(await FolderRead.turned(got) { line, task in await owner(line, task) }, batch,
+                let turned = await TripNumbers.asked(await FolderRead.own(await FolderOwed.handed(await FolderRead.turned(got) { line, task in await owner(line, task) }, batch.map(\.mail), { await asks($0) }), batch,
                                                   generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(name, e)) }), needed)
                 for e in turned { found[e.mail, default: []].append(e) }
             } else { lost.formUnion(batch.map(\.mail.id)) }
@@ -3177,7 +3207,7 @@ struct FolderWork {
 
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.
     private func say(_ id: UUID) async throws {
-        let f = try one(id), name = f.shown, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
+        let f = try one(id), name = f.shown, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone, owed: f.told.owed), facts = state.facts(name, today: today)
         // Health folders and trips show no model-written sentences on top.
         // A bill is drawn by the app as well: a model's sentence could promise an answer that no bill brings.
         // An order page says where it stands in the app's own words, see OrderWords.
@@ -3190,7 +3220,7 @@ struct FolderWork {
             said = await Self.beside { state.taken(raw) }
         }
         // The person may have corrected something meanwhile. Then it is asked again.
-        guard let f = open(id), FolderState(f.mails, f.entries, zone: zone).facts(name, today: today) == facts else { return }
+        guard let f = open(id), FolderState(f.mails, f.entries, zone: zone, owed: f.told.owed).facts(name, today: today) == facts else { return }
         f.said = said ?? Folder.none
         save()
     }

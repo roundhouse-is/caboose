@@ -1,0 +1,1187 @@
+{
+  "about": "Whether the others still owe something: the answer of the decision model, when a silence is offered, and what Not needed ends. Read by both phones.",
+  "yes": [
+    {
+      "odds": {
+        "money": 0.4,
+        "answer": 0.1,
+        "thing": 0.06,
+        "nothing": 0.44
+      },
+      "yes": true
+    },
+    {
+      "odds": {
+        "money": 0.2,
+        "answer": 0.08,
+        "thing": 0.05,
+        "nothing": 0.67
+      },
+      "yes": false
+    },
+    {
+      "odds": null,
+      "yes": null
+    },
+    {
+      "odds": {
+        "money": 0.5
+      },
+      "yes": null
+    }
+  ],
+  "handed": [
+    {
+      "about": "A question in the person's own mail",
+      "own": true,
+      "asks": true,
+      "yours": false
+    },
+    {
+      "about": "What the person will do",
+      "own": true,
+      "asks": false,
+      "yours": true
+    },
+    {
+      "about": "No answer",
+      "own": true,
+      "asks": null,
+      "yours": true
+    },
+    {
+      "about": "A mail of the others is not asked about",
+      "own": false,
+      "asks": true,
+      "yours": true
+    }
+  ],
+  "silence": [
+    {
+      "about": "Checked in for a trip: nobody answers that",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 2,
+          "at": "2026-12-20T10:00",
+          "text": "Check in online now and save time at the desk.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Check in online",
+          "quote": "Check in online now and save time at the desk.",
+          "mail": 2
+        },
+        {
+          "kind": "event",
+          "label": "done",
+          "words": "Done: Check in online",
+          "quote": "Done",
+          "at": "2026-12-20T12:00",
+          "said": true
+        }
+      ],
+      "owed": {
+        "mail": 2,
+        "yes": false,
+        "from": "2026-12-20"
+      },
+      "asks": false
+    },
+    {
+      "about": "The same while the decision model has not answered stays as it was",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 2,
+          "at": "2026-12-20T10:00",
+          "text": "Check in online now and save time at the desk.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Check in online",
+          "quote": "Check in online now and save time at the desk.",
+          "mail": 2
+        },
+        {
+          "kind": "event",
+          "label": "done",
+          "words": "Done: Check in online",
+          "quote": "Done",
+          "at": "2026-12-20T12:00",
+          "said": true
+        }
+      ],
+      "asks": true
+    },
+    {
+      "about": "An answer about an older mail does not count",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 2,
+          "at": "2026-12-20T10:00",
+          "text": "Check in online now and save time at the desk.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Check in online",
+          "quote": "Check in online now and save time at the desk.",
+          "mail": 2
+        },
+        {
+          "kind": "event",
+          "label": "done",
+          "words": "Done: Check in online",
+          "quote": "Done",
+          "at": "2026-12-20T12:00",
+          "said": true
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": false
+      },
+      "asks": true
+    },
+    {
+      "about": "A deposit after the rental",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 3,
+          "at": "2026-12-19T10:00",
+          "text": "We will release your deposit of 300 EUR.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "Release the deposit",
+          "quote": "We will release your deposit of 300 EUR.",
+          "mail": 3
+        }
+      ],
+      "owed": {
+        "mail": 3,
+        "yes": true,
+        "from": "2026-12-20"
+      },
+      "asks": true
+    },
+    {
+      "about": "A deposit that no step tells of",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 3,
+          "at": "2026-12-19T10:00",
+          "text": "We will release your deposit of 300 EUR.",
+          "own": false
+        }
+      ],
+      "entries": [],
+      "owed": {
+        "mail": 3,
+        "yes": true,
+        "from": "2026-12-20"
+      },
+      "asks": true
+    },
+    {
+      "about": "Not before a week is over",
+      "now": "2026-12-24T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 3,
+          "at": "2026-12-19T10:00",
+          "text": "We will release your deposit of 300 EUR.",
+          "own": false
+        }
+      ],
+      "entries": [],
+      "owed": {
+        "mail": 3,
+        "yes": true,
+        "from": "2026-12-20"
+      },
+      "asks": false
+    },
+    {
+      "about": "A folder of before with no step does not begin to ask",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 3,
+          "at": "2026-12-19T10:00",
+          "text": "We will release your deposit of 300 EUR.",
+          "own": false
+        }
+      ],
+      "entries": [],
+      "owed": {
+        "mail": 3,
+        "yes": true
+      },
+      "asks": false
+    },
+    {
+      "about": "What they said on the phone holds, whatever the mails say",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "Send the deposit",
+          "quote": "they send the deposit",
+          "at": "2026-12-20T12:00",
+          "said": true
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": false
+      },
+      "asks": true
+    },
+    {
+      "about": "While it is the person's turn nobody else is asked",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 2,
+          "at": "2026-12-20T10:00",
+          "text": "Check in online now and save time at the desk.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Check in online",
+          "quote": "Check in online now and save time at the desk.",
+          "mail": 2
+        }
+      ],
+      "owed": {
+        "mail": 2,
+        "yes": true,
+        "from": "2026-12-20"
+      },
+      "asks": false
+    },
+    {
+      "about": "Not needed ends it",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 3,
+          "at": "2026-12-19T10:00",
+          "text": "We will release your deposit of 300 EUR.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "Release the deposit",
+          "quote": "We will release your deposit of 300 EUR.",
+          "mail": 3
+        }
+      ],
+      "owed": {
+        "mail": 3,
+        "yes": true,
+        "from": "2026-12-20"
+      },
+      "unneeded": "2026-12-19T10:00",
+      "asks": false
+    },
+    {
+      "about": "Not needed holds with no answer of the model too",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 2,
+          "at": "2026-12-20T10:00",
+          "text": "Check in online now and save time at the desk.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Check in online",
+          "quote": "Check in online now and save time at the desk.",
+          "mail": 2
+        },
+        {
+          "kind": "event",
+          "label": "done",
+          "words": "Done: Check in online",
+          "quote": "Done",
+          "at": "2026-12-20T12:00",
+          "said": true
+        }
+      ],
+      "unneeded": "2026-12-20T10:00",
+      "asks": false
+    },
+    {
+      "about": "An advert after a check-in with no answer of the model stays quiet too",
+      "now": "2027-01-08T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 2,
+          "at": "2026-12-20T10:00",
+          "text": "Check in online now and save time at the desk.",
+          "own": false
+        },
+        {
+          "id": 4,
+          "at": "2026-12-27T10:00",
+          "text": "Six new cars in our garage. Book now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Check in online",
+          "quote": "Check in online now and save time at the desk.",
+          "mail": 2
+        },
+        {
+          "kind": "event",
+          "label": "done",
+          "words": "Done: Check in online",
+          "quote": "Done",
+          "at": "2026-12-20T12:00",
+          "said": true
+        }
+      ],
+      "unneeded": "2026-12-20T10:00",
+      "asks": false
+    },
+    {
+      "about": "An advert later does not bring it back",
+      "now": "2027-01-08T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 3,
+          "at": "2026-12-19T10:00",
+          "text": "We will release your deposit of 300 EUR.",
+          "own": false
+        },
+        {
+          "id": 4,
+          "at": "2026-12-27T10:00",
+          "text": "Six new cars in our garage. Book now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "Release the deposit",
+          "quote": "We will release your deposit of 300 EUR.",
+          "mail": 3
+        }
+      ],
+      "owed": {
+        "mail": 4,
+        "yes": false,
+        "from": "2026-12-20"
+      },
+      "unneeded": "2026-12-19T10:00",
+      "asks": false
+    },
+    {
+      "about": "Nor does an advert when no answer came about it",
+      "now": "2027-01-08T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 3,
+          "at": "2026-12-19T10:00",
+          "text": "We will release your deposit of 300 EUR.",
+          "own": false
+        },
+        {
+          "id": 4,
+          "at": "2026-12-27T10:00",
+          "text": "Six new cars in our garage. Book now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "Release the deposit",
+          "quote": "We will release your deposit of 300 EUR.",
+          "mail": 3
+        }
+      ],
+      "unneeded": "2026-12-19T10:00",
+      "asks": false
+    },
+    {
+      "about": "Something new that they owe does",
+      "now": "2027-01-08T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Your car is booked. Drivers aged 27-64 J. pay no surcharge.",
+          "own": false
+        },
+        {
+          "id": 3,
+          "at": "2026-12-19T10:00",
+          "text": "We will release your deposit of 300 EUR.",
+          "own": false
+        },
+        {
+          "id": 5,
+          "at": "2026-12-29T10:00",
+          "text": "We found a scratch and will let you know what it costs.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "Release the deposit",
+          "quote": "We will release your deposit of 300 EUR.",
+          "mail": 3
+        }
+      ],
+      "owed": {
+        "mail": 5,
+        "yes": true,
+        "from": "2026-12-20"
+      },
+      "unneeded": "2026-12-19T10:00",
+      "asks": true
+    },
+    {
+      "about": "An advert of theirs does not start the week anew",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-10T10:00",
+          "text": "We will release your deposit.",
+          "own": false
+        },
+        {
+          "id": 2,
+          "at": "2026-12-26T10:00",
+          "text": "Six new cars. Book now.",
+          "own": false
+        }
+      ],
+      "entries": [],
+      "owed": {
+        "mail": 2,
+        "yes": true,
+        "from": "2026-12-10",
+        "since": "2026-12-10T10:00"
+      },
+      "asks": true,
+      "quiet": "No news since 10 December."
+    },
+    {
+      "about": "Their word on the matter does",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-10T10:00",
+          "text": "We will release your deposit.",
+          "own": false
+        },
+        {
+          "id": 2,
+          "at": "2026-12-26T10:00",
+          "text": "Six new cars. Book now.",
+          "own": false
+        }
+      ],
+      "entries": [],
+      "owed": {
+        "mail": 2,
+        "yes": true,
+        "from": "2026-12-10",
+        "since": "2026-12-26T10:00"
+      },
+      "asks": false,
+      "quiet": "No news since 26 December."
+    },
+    {
+      "about": "An old folder waits for its own day",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-10T10:00",
+          "text": "We will release your deposit.",
+          "own": false
+        }
+      ],
+      "entries": [],
+      "owed": {
+        "mail": 1,
+        "yes": true,
+        "from": "2026-12-29"
+      },
+      "asks": false
+    },
+    {
+      "about": "And asks from then on",
+      "now": "2026-12-29T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-10T10:00",
+          "text": "We will release your deposit.",
+          "own": false
+        }
+      ],
+      "entries": [],
+      "owed": {
+        "mail": 1,
+        "yes": true,
+        "from": "2026-12-29"
+      },
+      "asks": true
+    },
+    {
+      "about": "A promise with a day needs no day of its own",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-10T10:00",
+          "text": "We will release your deposit.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "deadline",
+          "label": "other",
+          "words": "The deposit comes",
+          "quote": "We will release your deposit.",
+          "mail": 1
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": true
+      },
+      "asks": true
+    }
+  ],
+  "numbers": [
+    {
+      "about": "Drivers of 27 to 64 are no case",
+      "entries": [
+        [
+          "case",
+          "27-64 J."
+        ]
+      ],
+      "case": null
+    },
+    {
+      "about": "Nor without the word",
+      "entries": [
+        [
+          "case",
+          "27-64"
+        ]
+      ],
+      "case": null
+    },
+    {
+      "about": "A day",
+      "entries": [
+        [
+          "case",
+          "20.12.2026"
+        ]
+      ],
+      "case": null
+    },
+    {
+      "about": "A price",
+      "entries": [
+        [
+          "order",
+          "300 EUR"
+        ]
+      ],
+      "case": null
+    },
+    {
+      "about": "The next one is named",
+      "entries": [
+        [
+          "case",
+          "27-64 J."
+        ],
+        [
+          "order",
+          "QC-55102"
+        ]
+      ],
+      "case": "QC-55102"
+    },
+    {
+      "about": "Hyphens",
+      "entries": [
+        [
+          "case",
+          "88-41-207"
+        ]
+      ],
+      "case": "88-41-207"
+    },
+    {
+      "about": "Spaces and a slash",
+      "entries": [
+        [
+          "case",
+          "2026/BA 0417"
+        ]
+      ],
+      "case": "2026/BA 0417"
+    },
+    {
+      "about": "Letters behind",
+      "entries": [
+        [
+          "case",
+          "12-345 AB"
+        ]
+      ],
+      "case": "12-345 AB"
+    },
+    {
+      "about": "Digits alone",
+      "entries": [
+        [
+          "case",
+          "77120"
+        ]
+      ],
+      "case": "77120"
+    },
+    {
+      "about": "What the person wrote holds",
+      "entries": [
+        [
+          "case",
+          "27-64"
+        ]
+      ],
+      "mine": true,
+      "case": "27-64"
+    },
+    {
+      "about": "A short one that the subject names",
+      "entries": [
+        [
+          "case",
+          "B 417"
+        ]
+      ],
+      "subject": "Your case B 417",
+      "case": "B 417"
+    },
+    {
+      "about": "A short one that no subject names",
+      "entries": [
+        [
+          "case",
+          "BC 25"
+        ]
+      ],
+      "subject": "Your tickets",
+      "case": null
+    },
+    {
+      "about": "A range in a subject",
+      "entries": [
+        [
+          "case",
+          "27-64 J."
+        ]
+      ],
+      "subject": "Drivers 27-64 J.",
+      "case": null
+    },
+    {
+      "about": "Month and year in a subject",
+      "entries": [
+        [
+          "case",
+          "12/2026"
+        ]
+      ],
+      "subject": "File 12/2026",
+      "case": "12/2026"
+    }
+  ],
+  "state": {
+    "matter": "Rental car",
+    "today": "2026-12-28",
+    "day": "2026-12-19",
+    "want": {
+      "matter": "Rental car",
+      "today": "2026-12-28",
+      "mails": [
+        {
+          "number": 1,
+          "from": "Quill Cars",
+          "day": "2026-12-19",
+          "subject": "Thank you",
+          "text": "We will release your deposit of 300 EUR."
+        },
+        {
+          "number": 2,
+          "from": "the person",
+          "day": "2026-12-19",
+          "subject": "Re: Thank you",
+          "text": "Thanks. When?"
+        }
+      ],
+      "the person said": [
+        {
+          "day": "2026-12-19",
+          "words": "Done: Bring the car back"
+        }
+      ]
+    }
+  },
+  "turn": [
+    {
+      "about": "Checked in, and nobody owes anything",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Check in online now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Check in online",
+          "quote": "Check in online",
+          "mail": 1
+        },
+        {
+          "kind": "event",
+          "label": "done",
+          "words": "Done: Check in online",
+          "quote": "Done",
+          "at": "2026-12-02T10:00",
+          "said": true
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": false
+      },
+      "next": null,
+      "own": "Wednesday 2 December 2026: Done: Check in online."
+    },
+    {
+      "about": "The same while nobody looked",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Check in online now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Check in online",
+          "quote": "Check in online",
+          "mail": 1
+        },
+        {
+          "kind": "event",
+          "label": "done",
+          "words": "Done: Check in online",
+          "quote": "Done",
+          "at": "2026-12-02T10:00",
+          "said": true
+        }
+      ],
+      "next": "You did your part. Wait for Quill Cars",
+      "own": "Waiting for Quill Cars since Wednesday 2 December 2026."
+    },
+    {
+      "about": "The same while they owe an answer",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Check in online now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Send the photos",
+          "quote": "Send the photos",
+          "mail": 1
+        },
+        {
+          "kind": "event",
+          "label": "done",
+          "words": "Done: Send the photos",
+          "quote": "Done",
+          "at": "2026-12-02T10:00",
+          "said": true
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": true
+      },
+      "next": "You did your part. Wait for Quill Cars"
+    },
+    {
+      "about": "The step of the person stays",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Check in online now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "person",
+          "label": "other",
+          "words": "Check in online",
+          "quote": "Check in online",
+          "mail": 1
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": false
+      },
+      "next": "Check in online"
+    },
+    {
+      "about": "A step of the others that is none",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Check in online now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "See you soon",
+          "quote": "See you soon",
+          "mail": 1
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": false
+      },
+      "next": null
+    },
+    {
+      "about": "A day of theirs that is ahead stays",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Check in online now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "Bring the van",
+          "quote": "Bring the van",
+          "mail": 1,
+          "due": "2026-12-30"
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": false
+      },
+      "next": "Bring the van"
+    },
+    {
+      "about": "What the person told of stays",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Check in online now.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "Ring back",
+          "quote": "They ring back",
+          "at": "2026-12-02T10:00",
+          "said": true
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": false
+      },
+      "next": "Ring back"
+    },
+    {
+      "about": "An answer about an older mail does not count",
+      "now": "2026-12-28T10:00",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2026-12-01T10:00",
+          "text": "Check in online now.",
+          "own": false
+        },
+        {
+          "id": 2,
+          "at": "2026-12-03T10:00",
+          "text": "We will look into it.",
+          "own": false
+        }
+      ],
+      "entries": [
+        {
+          "kind": "step",
+          "who": "them",
+          "label": "other",
+          "words": "Look into it",
+          "quote": "Look into it",
+          "mail": 2
+        }
+      ],
+      "owed": {
+        "mail": 1,
+        "yes": false
+      },
+      "next": "Look into it"
+    }
+  ],
+  "free": [
+    {
+      "today": "2026-12-28",
+      "taken": [],
+      "day": "2026-12-28"
+    },
+    {
+      "today": "2026-12-28",
+      "taken": [
+        "2026-12-28",
+        "2026-12-29",
+        "2026-12-20"
+      ],
+      "day": "2026-12-30"
+    }
+  ],
+  "said": [
+    {
+      "about": "An advert is told by its number",
+      "odds": {
+        "money": 0.9,
+        "nothing": 0.1
+      },
+      "mails": {
+        "mail1": 0.1,
+        "mail2": 0.9
+      },
+      "yes": true,
+      "adverts": [
+        2
+      ]
+    },
+    {
+      "about": "In doubt it is a word",
+      "odds": {
+        "nothing": 0.9
+      },
+      "mails": {
+        "mail1": 0.6
+      },
+      "yes": false,
+      "adverts": []
+    },
+    {
+      "about": "No answer",
+      "odds": null,
+      "mails": {
+        "mail1": 0.9
+      },
+      "yes": null,
+      "adverts": []
+    }
+  ]
+}

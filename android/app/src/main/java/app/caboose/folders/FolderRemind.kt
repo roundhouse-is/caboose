@@ -113,6 +113,10 @@ data class FolderTold(
     val backMore: Boolean = false,
     /** What stopped the last look, until one goes through. Null when all is well. */
     val stop: LookStop? = null,
+    /** Whether the others still owe something, as asked with the newest mail, see [FolderOwed]. */
+    val owed: Owed? = null,
+    /** The person needs no news of what came up to this time. 0 when they never said so. */
+    val unneeded: Long = 0,
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())
@@ -145,8 +149,10 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
 
     /** The day of the last word from the others, and of the last one from anybody. What they said on the phone counts too. */
     private val spoken = s.timeline.filter { it.said || it.label == FolderEntry.DONE }
-    private val theirs: LocalDate? = (s.inside.filter { !it.own }.map { it.at } + spoken.filter { it.label != FolderEntry.DONE }.map { it.at }).maxOrNull()?.let(s::day)
-    private val last: LocalDate? = (s.inside.map { it.at } + spoken.map { it.at }).maxOrNull()?.let(s::day)
+    /** An advert of theirs is no news while something is owed, so it does not start the wait anew. */
+    private val heardMails = told.owed?.takeIf { it.yes == true && it.since > 0 && it.mail == FolderOwed.mails(s).lastOrNull()?.id }?.let { o -> s.inside.filter { it.at <= o.since } } ?: s.inside
+    private val theirs: LocalDate? = (heardMails.filter { !it.own }.map { it.at } + spoken.filter { it.label != FolderEntry.DONE }.map { it.at }).maxOrNull()?.let(s::day)
+    private val last: LocalDate? = (heardMails.map { it.at } + spoken.map { it.at }).maxOrNull()?.let(s::day)
 
     /** The words about bookings, by what they are about. */
     private val said = HashMap<String, String>()
@@ -211,10 +217,18 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     val late: Boolean get() = s.promisedAll.any { e -> FolderCheck.date(e.value)?.let { p -> p < today && last?.let { p > it } == true } == true }
 
     private fun silence(): List<Nudge> {
-        val n = s.next; if (n?.yours == true) return emptyList()
+        if (s.next?.yours == true) return emptyList()
         val since = last ?: return emptyList()
-        val promised = s.promisedAll.mapNotNull { FolderCheck.date(it.value) }
-        if (n == null && promised.isEmpty()) return emptyList()
+        val newest = FolderOwed.mails(s).lastOrNull(); val owed = told.owed?.takeIf { it.mail == newest?.id }
+        // After "Not needed" only what came later is waited for. A wait that no entry tells of then needs the word of the decision model.
+        val n = s.next?.takeIf { n -> told.unneeded == 0L || (n.entry?.at ?: newest?.at?.takeIf { owed?.yes == true } ?: 0) > told.unneeded }
+        val promises = s.promisedAll.filter { it.at > told.unneeded }
+        // The mails do not tell what the person heard on the phone or put right.
+        val word = (promises + listOfNotNull(n?.entry)).any(FolderOwed::word)
+        if (owed?.yes == false && !word) return emptyList()
+        val open = owed?.yes == true && owed.from.isNotEmpty() && newest!!.at > told.unneeded
+        if (n == null && promises.isEmpty() && !open) return emptyList()
+        val promised = promises.mapNotNull { FolderCheck.date(it.value) }
         // It may be the answer. The page shows it, and nobody can say that there is none.
         val known = FolderKey.of(s.mails).senders
         if (s.waiting.any { !it.failed && FolderFit.sender(it.sender) in known && s.day(it.at) > since }) return emptyList()
@@ -224,7 +238,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
             val said = told.said.filterKeys { it.startsWith("$about:") }.values.minOrNull()?.let { LocalDate.parse(it) }
             return nudges(Nudge.Kind.Silence, about, null, listOfNotNull(Stage("1", at(first), null), said?.let { Stage("2", at(it.plusDays(WEEK)), null) }))
         }
-        return if (dates.isEmpty()) one(null, since.plusDays(WEEK)) else dates.flatMap { one(it, it.plusDays(1)) }
+        return if (dates.isEmpty()) one(null, maxOf(since.plusDays(WEEK), if (n == null && promises.isEmpty()) LocalDate.parse(owed!!.from) else since)) else dates.flatMap { one(it, it.plusDays(1)) }
     }
 
     /** What a later mail did to a booking. The booking itself, and an appointment, speak up through [Ahead]. */
@@ -311,6 +325,9 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         }.flatten()
     }
 
+    /** The time up to which nothing is waited for any more once the person needs no news, see [FolderTold.unneeded]. */
+    val heard: Long get() = maxOf(s.inside.maxOfOrNull { it.at } ?: 0, spoken.filter { it.label != FolderEntry.DONE }.maxOfOrNull { it.at } ?: 0)
+
     /** True when Later can still move [n] to tomorrow. */
     fun canMove(n: Nudge): Boolean = n.kind != Nudge.Kind.Moved || n.end!!.minusHours(AHEAD) >= at(today.plusDays(1), QUIET_END)
 
@@ -386,6 +403,8 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     private fun day(d: LocalDate) = when (d) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> "on ${FolderState.on(d)}" }
 
     companion object {
+        /** Ends the ask for good, see [FolderCare.notNeeded]. */
+        const val NOT_NEEDED = "Not needed"
         fun askTitle(who: String?): String = who?.trim()?.takeIf { it.isNotEmpty() }?.let { "Ask $it for news" } ?: "Ask for news"
         fun newsLine(quiet: String, folder: String): String = quiet.trimEnd('.').trimEnd() + (if (folder.isBlank()) "" else " · $folder")
         fun mailButton(ready: Boolean): String = if (ready) "Check the mail" else "Write the mail"

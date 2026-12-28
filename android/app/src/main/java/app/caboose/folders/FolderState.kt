@@ -17,7 +17,9 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     /** The day it is, for what stands now: an absence whose day has passed is over. */
     private val today: LocalDate = Instant.now().atZone(zone).toLocalDate(),
     /** What was said about cancelled tickets, see [FolderTold.cancels]. Null where nobody looked: then no booking goes with its ticket, since the person may have said that it stands. */
-    private val cancels: List<CancelTold>? = null) {
+    private val cancels: List<CancelTold>? = null,
+    /** Whether the others owe something, see [FolderTold.owed]. Null where nobody looked: then every step says whose turn it is. */
+    private val owed: Owed? = null) {
     private val all = BoardingCode.known(mails, read, zone)
     private val told = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.filterNot(::quiet).map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }.let { RentalEnd.of(RentalSame.of(it, mails, zone), mails, zone) }
     private val entries = told.entries
@@ -158,7 +160,7 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     }
 
     /** The folder as it was before the mails [gone] came. */
-    fun without(gone: Set<Long>) = FolderState(mails, settle(all.filter { it.source != FolderEntry.MAIL || it.sourceId !in gone }, mails, zone), zone, cancels = cancels)
+    fun without(gone: Set<Long>) = FolderState(mails, settle(all.filter { it.source != FolderEntry.MAIL || it.sourceId !in gone }, mails, zone), zone, cancels = cancels, owed = owed)
 
     private val lost: Set<Long> by lazy { cancels?.let { TicketCancel.lost(this, it) }.orEmpty() }
     /** The booking that [e] holds, cancelled also when only its ticket is. */
@@ -306,7 +308,9 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     /** How many steps are said to be open. */
     private val openCount by lazy { stepCards.count { it.id !in unknownBills } }
 
-    val next: NextStep? by lazy { activeSteps.let next@{ all ->
+    /** Whose turn it is. Null when nothing is open, also when the others have the turn and owe nothing, see [FolderOwed.none]. */
+    val next: NextStep? by lazy { turn?.takeUnless { FolderOwed.none(this, owed, it, today) } }
+    private val turn: NextStep? by lazy { activeSteps.let next@{ all ->
         val order = compareBy<FolderEntry>({ it.due.ifEmpty { "9999" } }, { it.id })
         val l = all.filter { it.id !in endedSteps && it.id !in unknownBills }
         val people = l.filter { it.who == "person" }

@@ -18,7 +18,7 @@ class FolderCare(private val work: FolderWork) {
     private val dao = work.dao
     private fun now(): ZonedDateTime = Instant.ofEpochMilli(work.clock()).atZone(work.zone)
 
-    private suspend fun state(id: Long): FolderState { val mails = dao.mailsOnce(id); val entries = dao.entriesOnce(id); val told = dao.one(id)?.let { FolderTold.of(it).cancels }; return withContext(Dispatchers.Default) { FolderState(mails, entries, work.zone, cancels = told) } }
+    private suspend fun state(id: Long): FolderState { val mails = dao.mailsOnce(id); val entries = dao.entriesOnce(id); val told = dao.one(id)?.let { FolderTold.of(it) }; return withContext(Dispatchers.Default) { FolderState(mails, entries, work.zone, cancels = told?.cancels, owed = told?.owed) } }
     /** Worked out beside the thread that draws, since the page asks for it when it opens and Your bills can hold many hundred bills. */
     private suspend fun rules(f: Folder): FolderRemind = withContext(Dispatchers.Default) {
         val s = state(f.id); val told = FolderTold.of(f)
@@ -154,6 +154,15 @@ class FolderCare(private val work: FolderWork) {
         val l = if (about != null) listOf(about) else r.all.filter { it.key in keys && r.canMove(it) }.map { it.about }.distinct()
         note(id) { l.fold(it) { t, a -> t.move(a, to) } }
     }
+
+    /** The person needs no news of what is open now. It is asked again only about what a later mail brings. Gives what held before, for [neededAgain]. */
+    suspend fun notNeeded(id: Long): Long? = FolderWork.writing.withLock {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null; val to = rules(f).heard; val was = FolderTold.of(f).unneeded
+        note(id) { it.copy(unneeded = to, out = emptyList()) }
+        was
+    }
+    /** Undo of [notNeeded]. */
+    suspend fun neededAgain(id: Long, was: Long) = tell(id) { it.copy(unneeded = was) }
 
     // ---- the reply mail to a question ----
 

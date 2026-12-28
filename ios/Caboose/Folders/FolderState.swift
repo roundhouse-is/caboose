@@ -58,6 +58,8 @@ nonisolated struct FolderState: Sendable {
     /// The bookings that do not run because their ticket is cancelled, see `TicketCancel.lost`.
     private(set) var lost: Set<Int> = []
     let cancels: [CancelTold]?
+    /// Whether the others owe something, see `FolderTold.owed`. Nil where nobody looked: then every step says whose turn it is.
+    let owed: Owed?
     /// The journey, when the bookings make one.
     private(set) var trip: FolderTrip?
     /// The day view of a trip folder, which one booking is enough for.
@@ -74,7 +76,7 @@ nonisolated struct FolderState: Sendable {
 
     /// `cancels` is what was said about cancelled tickets, see `FolderTold.cancels`. Nil where nobody looked: then no booking goes with its ticket,
     /// since the person may have said that it stands.
-    init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current, today: Day = Day(.now, .current), cancels: [CancelTold]? = nil) {
+    init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current, today: Day = Day(.now, .current), cancels: [CancelTold]? = nil, owed: Owed? = nil) {
         let entries = BoardingCode.known(mails, entries, zone)
         // Only a folder with a journey has the pages for every traveller that `BringSame.task` knows. What the person wrote or confirmed stays.
         let travels = entries.contains { Leg.of($0)?.moves == true }
@@ -88,7 +90,7 @@ nonisolated struct FolderState: Sendable {
         let all = visibleSorted.filter { !Self.health($0) && !People.kinds.contains($0.kind) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) && !(travels && $0.kind == .step && $0.mail > 0 && !$0.said && !$0.added && $0.fix == nil && !$0.confirmed && !$0.words.isBlank && BringSame.task($0.words).isEmpty) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         free = Set(entries.filter { $0.replaced == nil }.map(\.id))
-        self.mails = mails; self.zone = zone; self.today = today; self.cancels = cancels; given = visible.filter { !asked.contains($0.id) }.map { $0.kind == .plan ? put[$0.id] ?? $0 : $0 }; newest = all
+        self.mails = mails; self.zone = zone; self.today = today; self.cancels = cancels; self.owed = owed; given = visible.filter { !asked.contains($0.id) }.map { $0.kind == .plan ? put[$0.id] ?? $0 : $0 }; newest = all
         let owing = Self.bills(all), groups = BillJoin.groups(owing)
         bills = owing; self.groups = groups; billSteps = Set(owing.map(\.0.id))
         now = all.filter(\.current); payments = Self.shared(Self.payments(now, all), groups); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
@@ -498,7 +500,9 @@ nonisolated struct FolderState: Sendable {
         }.map { (words: MailText.header($0.0), until: $0.1) }
     }
 
-    var next: NextStep? {
+    /// Whose turn it is. Nil when nothing is open, also when the others have the turn and owe nothing, see `FolderOwed.none`.
+    var next: NextStep? { turn.flatMap { FolderOwed.none(self, owed, $0) ? nil : $0 } }
+    private var turn: NextStep? {
         let all = activeSteps, new = pendingSteps, done = endedSteps(all)
         func due(_ e: FolderEntry) -> (String, Int) { (e.due.isEmpty ? "9999" : e.due, e.id) }
         let unknown = unknownBills, steps = all.filter { done[$0.id] == nil && !unknown.contains($0.id) }, people = steps.filter(\.yours)

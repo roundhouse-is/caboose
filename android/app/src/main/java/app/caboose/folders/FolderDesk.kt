@@ -111,6 +111,8 @@ object FolderDesk {
         }, language = PersonLanguage.name(prefs()), cards = { app.caboose.letters.LetterKeep.told(ctx, it) },
             request = { line -> (Decide.of(prefs()).score(FolderRead.REQUEST, buildJsonObject { put("sentence", line) }, WAIT_MS, "interactive") as? Scored.Of)?.p()?.let { it >= FolderRead.REQUEST_ENOUGH } },
             owner = { line, task -> (Decide.of(prefs()).score(FolderRead.OWNER, FolderRead.owner(line, task), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.OWNER_ENOUGH } },
+            asks = { line -> (Decide.of(prefs()).score(FolderOwed.ASKS, buildJsonObject { put("sentence", line) }, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderOwed.ASKS_ENOUGH } },
+            owes = { st -> FolderOwed.said(Decide.of(prefs()).scores(FolderOwed.questions(st), st, WAIT_MS, "background")) },
             same = { before, now -> (Decide.of(prefs()).score(FolderRead.SAME, FolderRead.same(before, now), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.SAME_ENOUGH } },
             moved = { a, b -> (Decide.of(prefs()).score(FolderRead.MOVED, FolderRead.moved(a, b), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.MOVED_ENOUGH } },
             where = { places(ctx, it) },

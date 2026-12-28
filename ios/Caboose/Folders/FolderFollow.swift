@@ -9,10 +9,16 @@ nonisolated enum FolderFollow {
         + "Agree to nothing, promise nothing, blame nobody. No subject, no link, no address, nothing in brackets for the person to fill in."
     private static let most = 12
 
-    /// The number that the others know the matter by.
+    /// The number that the others know the matter by. One that the person did not write or confirm also has to look like a number: a reading
+    /// took "27-64 J." from the terms of a rental for one. A short one such as "B 417" may be either, and counts when the subject of a mail names it.
     static func number(_ s: FolderState) -> String? {
-        let l = s.numbers.filter { $0.kind == .number && $0.current }
+        let l = s.numbers.filter { $0.kind == .number && $0.current && known($0, s) }
         return (l.first { $0.label == "case" } ?? l.first { $0.label == "order" })?.value
+    }
+
+    private static func known(_ e: FolderEntry, _ s: FolderState) -> Bool {
+        if e.mine || e.confirmed { return true }
+        return switch NumberShape.of(e.value, booking: false) { case .yes: true; case .doubt: s.inside.contains { $0.subject.contains(e.value) }; case .no: false }
     }
 
     /// What a follow-up may say: only entries that hold now, each with its sentence, which also shows the language.

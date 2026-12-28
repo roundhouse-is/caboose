@@ -188,7 +188,7 @@ internal fun folderItemOf(
     locked: Boolean = false, busy: FolderBusy? = null, shopping: Boolean = false, orders: Int = 0,
     /** The mailboxes now, null while they are not known. */ boxes: FolderDesk.Boxes? = null,
 ): FolderItem {
-    val state = FolderState(mails, entries, cancels = FolderTold.of(f).cancels)
+    val state = FolderState(mails, entries, cancels = FolderTold.of(f).cancels, owed = FolderTold.of(f).owed)
     val counted = FolderPapers.counted(mails, entries)
     val n = state.next
     val fresh = FolderState.fresh(mails, f.seenAt)
@@ -507,7 +507,7 @@ fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, on
     val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
     val today = LocalDate.now(); val big = bigText()
     val fresh = if (locked || f.state == Folder.CLOSED) 0 else FolderState.fresh(mails, f.seenAt).size
-    val line = if (locked) "" else remember(f.state, f.told, mails, entries, today, big, fresh) { FolderWords.stands(f, FolderState(mails, entries, cancels = FolderTold.of(f).cancels), today, big, fresh) }
+    val line = if (locked) "" else remember(f.state, f.told, mails, entries, today, big, fresh) { FolderWords.stands(f, FolderState(mails, entries, cancels = FolderTold.of(f).cancels, owed = FolderTold.of(f).owed), today, big, fresh) }
     DocumentCard(if (locked) HealthWords.lockedLibrary(f.shown) else f.shown, line, icon = Ic.Library, isNew = fresh > 0) { onPage(f.id) }
 }
 

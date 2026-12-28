@@ -142,7 +142,7 @@ A day that the card of a [letter](letters.md#reminders) reminds of is left out, 
 |---|---|---|
 | The person's step with a last day | 09:00 on the day before, and 09:00 on the last day | The day is over |
 | A booking that was moved or cancelled, or a connection that got short | When the mail was read, if the page was not opened since | The booking begins |
-| Silence, while the others have the turn or a promise stands | 09:00 on the day after each current promised day, also when a next step has a day. Without one that is still ahead, seven days after the last word. Again seven days after the first notice | Anything new comes |
+| Silence, while the others still [owe something](#what-the-others-owe) | 09:00 on the day after each current promised day, also when a next step has a day. Without one that is still ahead, seven days after the last word. Again seven days after the first notice | Anything new comes, or the person says **Not needed** |
 | A changed day or amount, a new step of the person | When the mail was read, if the page was not opened since | The day is over |
 
 An appointment and a booking are not in this table. `Ahead` works out their [two notices](../design/on-the-ball.md#two-notices) from `MomentCard`, for the whole phone and not for one folder. The cases are in `ahead.json`.
@@ -173,7 +173,26 @@ Both remember the moments by kind, role and minute: `said` by the time to go, `n
 
 `Place.Folder` has a part `at`, so a link leads to the next step, the silence, the news or one entry.
 
+## What the others owe
+
+The next step alone cannot say whether somebody has to answer. Whoever checked in for a flight did their part, and the page then says "Wait for" the airline, which answers nothing. And many real waits have no step, because a mail only says "we will let you know".
+
+| Part | How |
+|---|---|
+| The question | `FolderOwed`: after a folder was read, the decision model says what is still to come from the others: money, an answer, something else, or nothing. It sees the last eight mails, what the person said, and as today the day of the last word. It is asked once for each newest mail, and once more when the person said something, such as **Done**. The answer is kept in `FolderTold.owed` |
+| Nothing is owed | No silence, unless the person told of the wait, wrote it or confirmed it. The page, the shelf and a chat then name no turn either, so no "Wait for" the airline. A day of the others that is still ahead stays |
+| An advert after a wait | With the same question the decision model says for each mail whether it is an advert. `Owed.since` is the last mail that is none, and the seven days and "No news since" count from it |
+| Something is owed | The silence comes also with no step and no promise, seven days after the last word |
+| No answer, or no decision model | As the steps and promises say |
+| A folder read before this question existed | With a step of the others or a promise it is asked about. With neither it is asked about too, when its last mail is at most a year old, and when something is owed it gets a day of its own, `Owed.from`: the first one that no other folder has. So an update brings no pile of cards, and no wait is lost. The same holds for a new folder whose mails are older than 60 days |
+| The person's own mail | "Could you send me a quote?" was read as a step of the person. The decision model says whether the sentence asks the others for something; then the step is theirs |
+| **Not needed** | `FolderTold.unneeded` keeps the time of the last word. What came up to then is not waited for any more, and only later mails go to the question. So it comes back when they owe something new, and not for an advert. **Undo** puts the old time back |
+
+The cases are in `folder-owed.json`, for both phones.
+
 ## The follow-up mail
+
+The number of the matter in that mail also has to look like a number, see `NumberShape`: an age range such as "27-64 J.", a day or a price is not one. A short one that may be either, such as "B 417", counts when the subject of a mail names it. A number that the person wrote or confirmed always counts.
 
 `FolderCare.draft` asks for it when a silence is due, and keeps it until the facts change. `FolderFollow.facts` gives the model the current entries with their sentences, which show the language, inside the fence for mails. Steps of the person are left out, since they are done.
 

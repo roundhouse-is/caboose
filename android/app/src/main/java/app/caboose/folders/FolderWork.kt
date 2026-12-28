@@ -83,6 +83,10 @@ class FolderWork(
     internal val cards: suspend (Long) -> Set<String> = { emptySet() },
     /** Whether the owner has to do a step the reading put on the other side, by the decision model. Null when it has no answer. */
     internal val owner: suspend (line: String, task: String) -> Boolean? = { _, _ -> null },
+    /** Whether a sentence of the person's own mail asks the others for something, by the decision model, see [FolderOwed.ASKS]. Null when it has no answer. */
+    internal val asks: suspend (line: String) -> Boolean? = { null },
+    /** Whether the others still owe the person something, by the decision model, see [FolderOwed.questions]. Null when it has no answer. */
+    internal val owes: suspend (kotlinx.serialization.json.JsonObject) -> FolderOwed.Said? = { null },
     /** Whether a sentence of the person asks the assistant to do something rather than say what goes on, by the decision model. Null when it has no answer. */
     internal val request: suspend (line: String) -> Boolean? = { null },
     /** Whether two words for a step ask for the same thing, by the decision model. Null when it has no answer. */
@@ -1512,7 +1516,7 @@ class FolderWork(
                 val got = answer() ?: run { clearReading(); answer() }
                 FolderRead.titles(raw, batch).forEach { (k, v) -> if (k !in titles) titles[k] = v }
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
-                if (got == null) lost += batch.map { it.mail.id } else TripNumbers.asked(FolderRead.own(FolderRead.turned(got, owner), batch, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(name, it)) }), needed).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
+                if (got == null) lost += batch.map { it.mail.id } else TripNumbers.asked(FolderRead.own(FolderOwed.handed(FolderRead.turned(got, owner), batch.map { it.mail }, asks), batch, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(name, it)) }), needed).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
                 if (ready.isNotEmpty()) { val mailNow = dao.mailsOnce(id); dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), FolderPapers.counted(mailNow, had)) } } }
                 val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
@@ -1651,6 +1655,7 @@ class FolderWork(
         }
         bringAgain(id)
         numbersAgain(id, before)
+        owedRead(id, todo.isNotEmpty())
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
     }
 
@@ -1694,6 +1699,33 @@ class FolderWork(
                 val t = FolderTold.of(dao.one(id) ?: now)
                 dao.setTold(id, FolderTold.write(t.copy(numbersRead = (t.numbersRead + m.id).distinct())))
             }
+        }
+    }
+
+    /**
+     * Asks once for each newest mail, and once more when the person said something, whether the others still owe something, see [FolderOwed].
+     * A wait that no step and no promise tells of, in a folder whose mail was not read just now, gets a day of its own, so folders that were read
+     * before this question existed do not all ask for news at once.
+     */
+    private suspend fun owedRead(id: Long, came: Boolean) {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT && it.kind != Folder.BILLS } ?: return
+        if (isOrder(id) || isShopping(id)) return
+        val t = FolderTold.of(f); val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, cancels = t.cancels)
+        val l = FolderOwed.mails(s, t.unneeded); val newest = l.lastOrNull() ?: return; val told = FolderOwed.told(s, t.unneeded); val last = told.lastOrNull()?.at ?: 0
+        val had = t.owed?.takeIf { it.mail == newest.id }; if (had?.yes != null && had.told == last) return
+        val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(); val open = s.next?.yours == false || s.promisedAll.isNotEmpty(); val age = s.day(newest.at)
+        if (!open && age < today.minusDays(FolderOwed.OLD)) return
+        val from = had?.from.orEmpty().ifEmpty { if (came && age >= today.minusDays(FolderOwed.DAYS)) "$today" else "" }
+        // The day of the last word and not of now: weeks later a refund would be taken for paid.
+        val said = owes(FolderOwed.state(f.shown, s.day(maxOf(newest.at, last)), l, told, s::day)); val sent = l.takeLast(FolderOwed.MAILS)
+        val since = sent.filterIndexed { i, _ -> i + 1 !in said?.adverts.orEmpty() }.lastOrNull()?.at ?: newest.at
+        writing.withLock {
+            val now = FolderTold.of(dao.one(id) ?: return)
+            val day = if (from.isEmpty() && !open && said?.yes == true) "${FolderOwed.free(today, dao.keptOnce().mapNotNull { FolderTold.of(it).owed?.from }.toSet())}" else from
+            val new = Owed(newest.id, said?.yes, day, if (said == null) 0 else since, last)
+            if (new != now.owed) dao.setTold(id, FolderTold.write(now.copy(owed = new)))
+            // The sentences may say that the others have the turn.
+            if (new.yes == false && s.next?.yours == false) dao.setSaid(id, "")
         }
     }
 
@@ -1902,7 +1934,7 @@ class FolderWork(
             } catch (_: Throwable) { failed = true }
             if (failed) continue
             val got = if (parsed != null) TripTickets.onlyHint(parsed, hints) else emptyList()
-            val owned = if (got.isEmpty()) emptyList() else TripNumbers.asked(FolderRead.own(FolderRead.turned(got, owner), pieces, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(f.shown, it)) }), needed)
+            val owned = if (got.isEmpty()) emptyList() else TripNumbers.asked(FolderRead.own(FolderOwed.handed(FolderRead.turned(got, owner), pieces.map { it.mail }, asks), pieces, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(f.shown, it)) }), needed)
             writing.withLock {
                 if (dao.one(id)?.state != Folder.KEPT) return@withLock
                 dao.updateMails(dao.mailsOnce(id).filter { it.id == source.id }.map { it.copy(hintAt = clock()) })
@@ -2613,7 +2645,7 @@ class FolderWork(
     /** Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand. */
     suspend fun say(id: Long) {
         val name = dao.one(id)?.shown ?: return
-        suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+        suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, owed = dao.one(id)?.let { FolderTold.of(it).owed })
         val state = state(); if (state.timeline.none { it.current }) { if (isOrder(id)) dao.setSaid(id, Folder.NONE); return }
         // What comes next on a journey changes with the hour, so the app says it.
         if (state.trip != null) { dao.setSaid(id, Folder.NONE); return }

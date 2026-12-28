@@ -493,7 +493,8 @@ struct FolderPage: View {
             }
             .onChange(of: folder?.turns, initial: true) { show() }
             // A ticket that is cancelled, or stands after all, takes its train along.
-            .onChange(of: folder?.told.cancels) { show() }
+            // So does the turn of the others when they owe nothing.
+            .onChange(of: Said(cancels: folder?.told.cancels, owed: folder?.told.owed)) { show() }
             .task(id: BillsView.stamp(app, folder?.isBills == true ? folder : nil)) { await showBills() }
             .onChange(of: isHealthLocked) { _, locked in
                 // The sheets stay with what was typed, under the lock. A question of iOS cannot be hidden.
@@ -869,6 +870,8 @@ struct FolderPage: View {
             )
         }
     }
+    /// What was said of the folder that changes what its entries mean.
+    private struct Said: Equatable { let cancels: [CancelTold]?, owed: Owed? }
     /// What can change the reminders without a change of the entries.
     private struct Moves: Equatable { let told: String?, state: Folder.State?, checked: Date?, runs: Bool?, phase: ScenePhase, card: Date? }
     /// Brings the reminders up to date. What the page shows is said with that.
@@ -906,7 +909,7 @@ struct FolderPage: View {
     private func show() {
         // Your bills is worked out beside the main thread, see `showBills`.
         guard let folder, !folder.isBills else { return }
-        show(folder, FolderState(folder.mails, folder.entries, cancels: folder.told.cancels), app.store.privates.covered(folder))
+        show(folder, FolderState(folder.mails, folder.entries, cancels: folder.told.cancels, owed: folder.told.owed), app.store.privates.covered(folder))
     }
     private func show(_ folder: Folder, _ new: FolderState, _ locked: [Int: String] = [:]) {
         let mails = new.mails

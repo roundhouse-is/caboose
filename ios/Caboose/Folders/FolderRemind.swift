@@ -111,6 +111,10 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var backMore = false
     /// What stopped the last look, until one goes through. Nil when all is well.
     var stop: LookStop?
+    /// Whether the others still owe something, as asked with the newest mail, see `FolderOwed`.
+    var owed: Owed?
+    /// The person needs no news of what came up to this time. Nil when they never said so.
+    var unneeded: Date?
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -156,6 +160,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         looked = try c.get(.looked, [:])
         backTries = try c.get(.backTries, 0); backOn = try c.get(.backOn, ""); backMore = try c.get(.backMore, false)
         stop = try c.decodeIfPresent(LookStop.self, forKey: .stop)
+        owed = try c.decodeIfPresent(Owed.self, forKey: .owed); unneeded = try c.decodeIfPresent(Date.self, forKey: .unneeded)
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -233,8 +238,10 @@ nonisolated struct FolderRemind: Sendable {
     init(_ s: FolderState, _ told: FolderTold, seen: Date?, now: Moment, cards: Set<String> = [], journey: Journey? = nil, trips: [HealthOrders.Away] = []) {
         self.s = s; self.told = told; self.seen = seen; self.now = now; self.cards = cards; self.journey = journey; self.trips = trips
         let spoken = s.timeline.filter { $0.said || $0.label == FolderEntry.done }
-        theirs = (s.inside.filter { !$0.own }.map(\.at) + spoken.filter { $0.label != FolderEntry.done }.map(\.at)).max().map(s.day)
-        last = (s.inside.map(\.at) + spoken.map(\.at)).max().map(s.day)
+        // An advert of theirs is no news while something is owed, so it does not start the wait anew.
+        let since = told.owed.flatMap { $0.yes == true && $0.mail == FolderOwed.mails(s).last?.id ? $0.since : nil }, heard = s.inside.filter { m in since.map { m.at <= $0 } ?? true }
+        theirs = (heard.filter { !$0.own }.map(\.at) + spoken.filter { $0.label != FolderEntry.done }.map(\.at)).max().map(s.day)
+        last = (heard.map(\.at) + spoken.map(\.at)).max().map(s.day)
         if !told.off { let b = bookings, j = journeys; said = b.said.merging(j.said) { a, _ in a }; all = (turn + medicines + silence + b.nudges + changes + j.nudges).sorted { ($0.kind.rawValue, $0.at) < ($1.kind.rawValue, $1.at) } }
     }
 
@@ -350,12 +357,24 @@ nonisolated struct FolderRemind: Sendable {
         }
     }
 
+    /// The time up to which nothing is waited for any more once the person needs no news, see `FolderTold.unneeded`.
+    var heard: Date { (s.inside.map(\.at) + s.timeline.filter { $0.said && $0.label != FolderEntry.done }.map(\.at)).max() ?? .distantPast }
+
     /// The day that the others promised has passed without a word from them.
     var late: Bool { if let last { s.promisedAll.contains { e in FolderCheck.date(e.value).map { $0 < now.day && $0 > last } == true } } else { false } }
 
     private var silence: [Nudge] {
-        let n = s.next, since = last, promised = s.promisedAll.compactMap { FolderCheck.date($0.value) }
-        guard n?.yours != true, let since, n != nil || !promised.isEmpty else { return [] }
+        guard s.next?.yours != true, let since = last else { return [] }
+        let newest = FolderOwed.mails(s).last, after = told.unneeded ?? .distantPast, owed = told.owed.flatMap { $0.mail == newest?.id ? $0 : nil }
+        // After "Not needed" only what came later is waited for. A wait that no entry tells of then needs the word of the decision model.
+        let n = s.next.flatMap { told.unneeded == nil || ($0.entry?.at ?? (owed?.yes == true ? newest?.at : nil) ?? .distantPast) > after ? $0 : nil }
+        let promises = s.promisedAll.filter { $0.at > after }
+        // The mails do not tell what the person heard on the phone or put right.
+        let word = (promises + [n?.entry].compactMap { $0 }).contains(where: FolderOwed.word)
+        if owed?.yes == false, !word { return [] }
+        let open = owed?.yes == true && owed?.from != nil && (newest?.at ?? .distantPast) > after
+        guard n != nil || !promises.isEmpty || open else { return [] }
+        let promised = promises.compactMap { FolderCheck.date($0.value) }
         // It may be the answer. The page shows it, and nobody can say that there is none.
         let known = FolderKey(s.mails).senders
         if s.waiting.contains(where: { !$0.failed && known.contains(FolderFit.sender($0.sender)) && s.day($0.at) > since }) { return [] }
@@ -365,7 +384,7 @@ nonisolated struct FolderRemind: Sendable {
             let said = told.said.filter { $0.key.hasPrefix("\(about):") }.values.min().flatMap { Day($0) }
             return nudges(.silence, about, nil, [Stage(name: "1", at: Moment(first, Self.morning), end: nil)] + (said.map { [Stage(name: "2", at: Moment($0.plus(days: 7), Self.morning), end: nil)] } ?? []))
         }
-        return dates.isEmpty ? one(nil, since.plus(days: 7)) : dates.flatMap { one($0, $0.plus(days: 1)) }
+        return dates.isEmpty ? one(nil, max(since.plus(days: 7), n == nil && promises.isEmpty ? owed?.from.flatMap { Day($0) } ?? since : since)) : dates.flatMap { one($0, $0.plus(days: 1)) }
     }
 
     /// What a later mail did to a booking. The booking itself, and an appointment, speak up through `Ahead`. With one booking it is no trip, and a
@@ -574,6 +593,8 @@ nonisolated struct FolderRemind: Sendable {
     var quiet: String { since.map { "No news since \($0)." } ?? "No answer yet." }
     private var since: String? { theirs.map { $0.year == now.day.year || $0 > now.day.plus(months: -6) ? $0.short : $0.long } }
 
+    /// Ends the ask for good, see `FolderWork.notNeeded`.
+    static let notNeeded = "Not needed"
     static func askTitle(_ who: String?) -> String {
         guard let who = who?.trimmingCharacters(in: .whitespacesAndNewlines), !who.isEmpty else { return "Ask for news" }
         return "Ask \(who) for news"
@@ -610,7 +631,7 @@ nonisolated struct FolderRemind: Sendable {
 
 private nonisolated extension FolderState {
     /// The folder as it was before the mails `gone` came.
-    func without(_ gone: Set<Int>) -> FolderState { FolderState(mails, Self.settle(given.filter { $0.said || $0.posted || !gone.contains($0.mail) }, mails, zone: zone), zone: zone, cancels: cancels) }
+    func without(_ gone: Set<Int>) -> FolderState { FolderState(mails, Self.settle(given.filter { $0.said || $0.posted || !gone.contains($0.mail) }, mails, zone: zone), zone: zone, cancels: cancels, owed: owed) }
 }
 
 private nonisolated extension Moment {

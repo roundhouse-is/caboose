@@ -11,8 +11,11 @@ object FolderFollow {
 
     private const val FACTS = 12
 
-    /** The number that the others know the matter by. */
-    fun case(s: FolderState): String? = s.numbers.filter { it.kind == "number" && it.current }.let { l -> l.firstOrNull { it.label == "case" } ?: l.firstOrNull { it.label == "order" } }?.value
+    /** The number that the others know the matter by. One that the person did not write or confirm also has to look like a number: a reading took "27-64 J." from the terms of a rental for one. A short one such as "B 417" may be either, and counts when the subject of a mail names it. */
+    fun case(s: FolderState): String? = s.numbers.filter { it.kind == "number" && it.current && known(it, s) }.let { l -> l.firstOrNull { it.label == "case" } ?: l.firstOrNull { it.label == "order" } }?.value
+    private fun known(e: FolderEntry, s: FolderState) = e.mine || e.confirmed || when (NumberShape.of(e.value, booking = false)) {
+        NumberShape.YES -> true; NumberShape.DOUBT -> s.inside.any { it.subject.contains(e.value) }; NumberShape.NO -> false
+    }
 
     /** What a follow-up may say: only entries that hold now, each with its sentence, which also shows the language. */
     fun facts(s: FolderState, name: String, quiet: String, late: Boolean): String = buildString {

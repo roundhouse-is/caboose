@@ -107,7 +107,7 @@ internal fun MoveSheet(fromId: Long, target: MoveTarget, onClose: () -> Unit, on
         val loaded = withContext(Dispatchers.IO) {
             usable.map { f ->
                 val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id)
-                val state = FolderState(mails, entries)
+                val state = FolderState(mails, entries, owed = FolderTold.of(f).owed)
                 MoveFolderRow(f, FolderWords.standsShort(f, state), state.next != null, mails.maxOfOrNull { it.at } ?: 0L)
             }
         }
@@ -331,7 +331,7 @@ internal fun JoinPickSheet(fromId: Long, fromName: String, onClose: () -> Unit, 
         val loaded = withContext(Dispatchers.IO) {
             usable.map { f ->
                 val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id)
-                val state = FolderState(mails, entries)
+                val state = FolderState(mails, entries, owed = FolderTold.of(f).owed)
                 MoveFolderRow(f, FolderWords.standsShort(f, state), state.next != null, mails.maxOfOrNull { it.at } ?: 0L)
             }
         }
