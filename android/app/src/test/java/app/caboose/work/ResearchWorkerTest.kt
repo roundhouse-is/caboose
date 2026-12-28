@@ -60,6 +60,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A research that Android stops, or whose server goes away, against invented searches and pages. */
@@ -336,6 +338,25 @@ class ResearchWorkerTest {
         }
         assertEquals(List(2) { ResearchRun.DONE to 6 }, both.map { m -> card(m).let { it.status to it.checkedClaims } })
         follows.cancel()
+    }
+
+    /** The app comes to the front while a new login is being looked at. Red while the later of the two threw away the start that the first had made. */
+    @Test fun aStartThatWasMadeMeanwhileIsNotReplaced() = runBlocking {
+        val m = plan(); val hold = AtomicBoolean(); val held = CountDownLatch(1); val go = CountDownLatch(1)
+        val refuses = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.path?.startsWith("/v1/chat") != true && hold.compareAndSet(true, false)) { held.countDown(); go.await(10, TimeUnit.SECONDS) }
+                return MockResponse().setResponseCode(401)
+            }
+        }
+        before = { if (it == "3b") { before = {}; model.dispatcher = refuses } }
+        ResearchWorker.enqueue(app, m.conversationId, m.id, ""); val first = runs(m)
+        hold.set(true)
+        val late = async(Dispatchers.IO) { ResearchWorker.wake(app) }
+        assertTrue("the later one looks at the server", held.await(10, TimeUnit.SECONDS))
+        ResearchWorker.wake(app); val second = runs(m, first)
+        go.countDown(); late.await()
+        assertEquals(listOf(second), works(m).first().map { it.id })
     }
 
     /** The right key is entered while the old one is being asked about. */

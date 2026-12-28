@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 
@@ -216,12 +218,12 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
         const val MODEL = "model"
         const val CHANNEL = "research"
 
-        fun enqueue(ctx: Context, conv: String, messageId: Long, model: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+        fun enqueue(ctx: Context, conv: String, messageId: Long, model: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP): Operation {
             val req = OneTimeWorkRequestBuilder<ResearchWorker>()
                 .setInputData(workDataOf(MSG to messageId, CONV to conv, MODEL to model))
                 .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
                 .setBackoffCriteria(BackoffPolicy.LINEAR, Reach.BACKOFF_S, java.util.concurrent.TimeUnit.SECONDS).build()
-            WorkManager.getInstance(ctx).enqueueUniqueWork(ResearchJob.workName(messageId), policy, req)
+            return WorkManager.getInstance(ctx).enqueueUniqueWork(ResearchJob.workName(messageId), policy, req)
         }
 
         /** The research goes to the server of its own job, which can be another one than that of the chats. */
@@ -231,14 +233,20 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
         suspend fun follow(ctx: Context, settings: Flow<Settings>) =
             settings.map { Jobs.research(it).server }.distinctUntilChanged { a, b -> a.sameLogin(b) }.drop(1).collect { try { wake(ctx) } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
 
-        /** The app came to the front. What waits for a server that answers again goes on now and not at its next try. */
+        private val waking = Mutex()
+
+        /**
+         * The app came to the front. What waits for a server that answers again goes on now and not at its next try. [follow] can come at the
+         * same moment, so only the start that was seen waiting is replaced, and never the one that the other has just made.
+         */
         suspend fun wake(ctx: Context) {
             val waiting = AppDb.get(ctx).workSteps().going().filter { it.work.startsWith(WORK) }.ifEmpty { return }
             val works = WorkManager.getInstance(ctx)
             for (w in waiting) {
                 val id = w.work.removePrefix(WORK).toLongOrNull() ?: continue
-                suspend fun rests() = works.getWorkInfosForUniqueWorkFlow(ResearchJob.workName(id)).first().any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount > 0 }
-                if (rests() && Rh(serverOf(ctx)).answers() && rests()) enqueue(ctx, w.result, id, "", ExistingWorkPolicy.REPLACE)
+                suspend fun resting() = works.getWorkInfosForUniqueWorkFlow(ResearchJob.workName(id)).first().firstOrNull { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount > 0 }?.id
+                val seen = resting() ?: continue
+                if (Rh(serverOf(ctx)).answers()) waking.withLock { if (resting() == seen) enqueue(ctx, w.result, id, "", ExistingWorkPolicy.REPLACE).await() }
             }
         }
 

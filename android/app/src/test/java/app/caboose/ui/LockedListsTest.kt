@@ -23,6 +23,10 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.agent.ExplainChats
@@ -73,6 +77,8 @@ class LockedListsTest {
     private val db = AppDb.get(ctx)
     private val now = System.currentTimeMillis()
     private var papers = emptyList<Long>()
+    /** An [AppVm] that nobody clears goes on following the settings in the tests after this one. */
+    private val store = ViewModelStore()
 
     @Before fun up(): Unit = runBlocking {
         shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
@@ -91,7 +97,7 @@ class LockedListsTest {
         db.dao().upsert(Conversation("e", "Explain: Laborbericht", now, now)); ExplainChats.record(ctx, "e", ExplainInfo(folderId = health))
     }
     @After fun down(): Unit = runBlocking {
-        Listen.now.value = null; AppLock.clock = clock; AppLock.forgetOpen()
+        store.clear(); Listen.now.value = null; AppLock.clock = clock; AppLock.forgetOpen()
         for (id in listOf("h", "b", "e")) { FolderChats.forget(ctx, id); db.documents().deleteOf(id); db.dao().deleteConversation(id) }
         db.dao().clearMessages(); db.documents().clear(); FolderDesk.dao(ctx).clear(); prefs.update { saved }
     }
@@ -168,7 +174,7 @@ class LockedListsTest {
     /** Red while the words that were typed into a pasted text went away with its window. */
     @Test fun aPastedTextOfALockedChatKeepsWhatWasTyped() {
         val v = vm(); lateinit var app: AppVm
-        rule.runOnIdle { app = AppVm(ctx); v.open("h"); v.paste("A long letter. ".repeat(400)) }
+        rule.runOnIdle { app = ViewModelProvider(store, viewModelFactory { initializer { AppVm(ctx) } })[AppVm::class.java]; v.open("h"); v.paste("A long letter. ".repeat(400)) }
         show { ChatScreen(v, app, onLibrary = {}) }
         waits("It says 14"); rule.onNodeWithText("Pasted", substring = true).performClick(); waits("A long letter")
         rule.onAllNodes(hasSetTextAction() and hasText("A long letter", substring = true))[0].performTextReplacement("Only this line")
