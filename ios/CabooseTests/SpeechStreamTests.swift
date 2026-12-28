@@ -12,6 +12,7 @@ import Testing
         var maxInFlightBytes = 0
         var onFirstSchedule: (() -> Void)?
         var autoComplete = true
+        var head: Int64?
 
         func start(rate: Double, speed: Double) throws {
             started = true
@@ -51,6 +52,7 @@ import Testing
         final class Sink: SpeechSink {
             let call: Call
             init(_ call: Call) { self.call = call }
+            var head: Int64? { nil }
             func start(rate: Double, speed: Double) throws { call.log.append("start") }
             func schedule(_ pcm: Data, onPlayed: @escaping @Sendable () -> Void) throws { call.parts.append(onPlayed) }
             func pause() { call.log.append("pause") }
@@ -282,5 +284,23 @@ import Testing
     private nonisolated final class Box: @unchecked Sendable {
         var value: Int
         init(_ value: Int) { self.value = value }
+    }
+
+    /// A second of sound may lie in the player before it is heard: the bars of Live show what is heard.
+    @Test func theLoudnessIsThatOfTheSoundAtTheHead() async throws {
+        func tone(_ v: Int16) -> Data { [Int16](repeating: v, count: 8_000).withUnsafeBytes { Data($0) } }
+        let sink = FakeSink(); sink.autoComplete = false
+        let speaker = Speaker(makeSink: { sink })
+        #expect(speaker.loud == nil)
+        let reading = Task { try await speaker.play(Sound(pcm: tone(16_384) + tone(328), rate: 8_000), speed: 1) }
+        try #require(await waitFor { !sink.scheduled.isEmpty })
+        for (head, loud) in [(0, 0.5), (7_900, 0.5), (8_100, 0.01)] as [(Int64, Double)] {
+            sink.head = head
+            let now = try #require(speaker.loud)
+            #expect(abs(now - loud) < 0.001, "at \(head)")
+        }
+        sink.head = 16_000; #expect(speaker.loud == nil)
+        reading.cancel(); _ = await reading.result
+        #expect(speaker.loud == nil)
     }
 }

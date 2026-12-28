@@ -114,7 +114,8 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
 /// The microphone of one Live session. It stays open from start to end: with the screen off, iOS may stop an app that neither plays nor
 /// records while the server thinks, and would not let it record again.
 @Observable final class Microphone {
-    private(set) var level = 0.0
+    /// The loudness of the newest 0.1 s, for the bars of Live.
+    @ObservationIgnored private(set) var level = 0.0
     @ObservationIgnored let gate = Gate()
     @ObservationIgnored private var engine: AVAudioEngine?
     @ObservationIgnored private var changes: Task<Void, Never>?
@@ -162,7 +163,7 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
             while pcm.count - read >= step {
                 let l = Wave.loudness(pcm.subdata(in: read..<(read + step)))
                 read += step
-                level = min(1, l * 14)
+                level = l
                 let before = ear.spoke
                 ear.hear(l)
                 if ear.spoke, !before { began() }
@@ -177,8 +178,27 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     }
 }
 
+/// The loudness of the sound given to a player, by the frame each part of 40 ms starts at: sound may be given long before it is heard.
+nonisolated struct Played {
+    private var parts: [(at: Int64, loud: Double)] = []
+    private var end: Int64 = 0
+    mutating func give(_ pcm: Data, rate: Double) {
+        let part = max(2, Int(rate / 25) * 2)
+        for at in stride(from: 0, to: pcm.count, by: part) { parts.append((end + Int64(at / 2), Wave.loudness(pcm.subdata(in: at..<min(pcm.count, at + part))))) }
+        end += Int64(pcm.count / 2)
+    }
+    /// What sounds at the frame `head`, nil when nothing does. What is before it is forgotten.
+    mutating func loud(at head: Int64) -> Double? {
+        while parts.count > 1, parts[1].at <= head { parts.removeFirst() }
+        guard head < end, let now = parts.first, now.at <= head else { return nil }
+        return now.loud
+    }
+}
+
 /// Minimal sink over `AVAudioEngine` + `AVAudioPlayerNode` so streaming playback, buffering and cancellation can be tested deterministically.
 @MainActor protocol SpeechSink: AnyObject {
+    /// The frame that plays now, nil when nothing does.
+    var head: Int64? { get }
     func start(rate: Double, speed: Double) throws
     func schedule(_ pcm: Data, onPlayed: @escaping @Sendable () -> Void) throws
     func pause()
@@ -198,6 +218,11 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
 
     init(engine: AVAudioEngine = AVAudioEngine(), player: AVAudioPlayerNode = AVAudioPlayerNode()) {
         self.engine = engine; self.player = player
+    }
+
+    var head: Int64? {
+        guard running, let t = player.lastRenderTime, let p = player.playerTime(forNodeTime: t) else { return nil }
+        return p.sampleTime
     }
 
     func start(rate: Double, speed: Double) throws {
@@ -273,6 +298,7 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         var inFlightBytes = 0
         var inFlightCount = 0
         var generation = 0
+        var played = Played()
         var spaceWaiter: CheckedContinuation<Void, Never>?
         var drainWaiter: CheckedContinuation<Void, Never>?
 
@@ -294,9 +320,13 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         }
     }
 
-    private(set) var level = 0.0
     /// A sound was begun and has not ended, also while it runs dry and waits for its next part.
     var playing: Bool { active != nil }
+    /// The root mean square of what is heard now, nil when nothing is.
+    var loud: Double? {
+        guard let active, let head = active.sink.head else { return nil }
+        return active.played.loud(at: head)
+    }
     /// Paused from the Lock Screen, a headset or a call.
     private(set) var held = false
     @ObservationIgnored private let makeSink: @MainActor () -> SpeechSink
@@ -370,7 +400,6 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
             playback.generation += 1
             playback.stream.cancel()
             playback.sink.stop()
-            level = 0
             if active === playback { active = nil }
             playback.wakeSpace()
             playback.wakeDrain()
@@ -410,7 +439,7 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
                 }
                 if playback.stopped { return }
                 try Task.checkCancellation()
-                level = min(1, Wave.loudness(chunk) * 10)
+                playback.played.give(chunk, rate: stream.rate)
                 let size = chunk.count
                 playback.inFlightBytes += size
                 playback.inFlightCount += 1

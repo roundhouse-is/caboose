@@ -12,7 +12,7 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
     @Observable final class Room: RealtimeSound {
         @ObservationIgnored let gate = Gate()
         @ObservationIgnored var drained: () -> Void = {}
-        let level = 0.0
+        let loud = 0.0
         let headset: Bool
         let stays: Bool
         let playedMs = 50

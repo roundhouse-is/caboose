@@ -4,39 +4,61 @@ extension LiveModel: Identifiable {}
 
 private nonisolated struct Ties: Shape {
     func path(in rect: CGRect) -> Path {
-        let r = min(rect.width, rect.height) / 2, c = CGPoint(x: rect.midX, y: rect.midY)
-        var p = Path(ellipseIn: CGRect(x: c.x - r + 1.5, y: c.y - r + 1.5, width: 2 * r - 3, height: 2 * r - 3))
+        let k = rect.width / 280, c = CGPoint(x: rect.midX, y: rect.midY)
+        var p = Path(ellipseIn: rect.insetBy(dx: 1.5 * k, dy: 1.5 * k))
         for i in 0..<24 {
             let a = Double(i) * .pi / 12
-            p.move(to: CGPoint(x: c.x + r * 0.8 * cos(a), y: c.y + r * 0.8 * sin(a)))
-            p.addLine(to: CGPoint(x: c.x + (r - 2) * cos(a), y: c.y + (r - 2) * sin(a)))
+            p.move(to: CGPoint(x: c.x + 112 * k * cos(a), y: c.y + 112 * k * sin(a)))
+            p.addLine(to: CGPoint(x: c.x + 138 * k * cos(a), y: c.y + 138 * k * sin(a)))
         }
         return p
     }
 }
 
-/// The turntable: a ring with ties that turns, and the level of the voice in its middle.
-private struct Turntable: View {
-    let level: Double, thinking: Bool, muted: Bool
-    let size: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var still
-    var body: some View {
-        ZStack {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { t in
-                Ties().stroke(Ink.line, lineWidth: 3)
-            .rotationEffect(.degrees(still ? 0 : t.date.timeIntervalSinceReferenceDate * (thinking ? 60 : 15)))
-            }
-            Circle().strokeBorder(Ink.red.opacity(muted ? 0.3 : 0.9), lineWidth: 3).frame(width: size * (0.64 + 0.1 * (still ? 0 : level)))
-            Circle().strokeBorder(Ink.text, lineWidth: 2).frame(width: size * 0.62)
-            HStack(spacing: min(5, size * 0.03)) {
-                ForEach(0..<7, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 2).fill(i.isMultiple(of: 2) ? Ink.text : Ink.red).frame(width: min(6, size * 0.035), height: min(8, size * 0.05) + size * 0.22 * level * (0.6 + 0.4 * sin(Double(i) * 1.7)))
-                }
-            }
-            .animation(.linear(duration: 0.09), value: level)
+/// The bars of one colour.
+private nonisolated struct Bars: Shape {
+    let boxes: [WaveLook.Box], red: Bool
+    func path(in rect: CGRect) -> Path {
+        let k = rect.width / 280
+        var p = Path()
+        for b in boxes where b.red == red {
+            let r = b.round ? min(2, b.h / 2) * k : 0
+            p.addRoundedRect(in: CGRect(x: rect.midX + b.x * k, y: rect.midY + b.y * k, width: b.w * k, height: b.h * k), cornerSize: CGSize(width: r, height: r))
         }
-        .frame(width: size, height: size)
+        return p
+    }
+}
+
+/// The turntable: a ring with ties that turns, and the wave of the voice in its middle. `loud` is asked for each picture, and `LiveWave`
+/// says what the picture is. It is made of shapes: a canvas of this size, painted anew for each picture, took more processor time.
+struct Turntable: View {
+    let loud: () -> Double, phase: LiveModel.Phase, muted: Bool
+    let size: CGFloat
+    let wave: LiveWave
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.scenePhase) private var scene
+    var body: some View {
+        // 30 pictures a second, and none while the iPhone is locked or another app is in front.
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: scene == .background)) { t in
+            let look = look(t.date.timeIntervalSinceReferenceDate), k = size / 280
+            VStack(spacing: 12) {
+                ZStack {
+                    Ties().stroke(Ink.line, lineWidth: 3 * k).rotationEffect(.degrees(look.turn))
+                    Circle().stroke(Ink.red.opacity(muted ? 0.3 : 0.9), lineWidth: 3 * k).frame(width: (still ? 183 : 176.2 + 28 * look.ring) * k)
+                    Circle().stroke(Ink.text, lineWidth: 2 * k).frame(width: 171.6 * k)
+                    Bars(boxes: look.boxes, red: false).fill(Ink.text)
+                    Bars(boxes: look.boxes, red: true).fill(Ink.red)
+                }
+                .frame(width: size, height: size)
+                // With motion off the ring stays put, so the level reads from a bar below it.
+                if still { Capsule().fill(Ink.line).frame(width: min(200, size), height: 8).overlay(alignment: .leading) { Ink.red.frame(width: min(200, size) * look.level) }.clipShape(.capsule) }
+            }
+        }
         .accessibilityHidden(true)
+    }
+    private func look(_ at: Double) -> WaveLook {
+        wave.hear(at, loud(), .of(phase, muted: muted))
+        return wave.look(at, small: size < LiveWave.smallUnder, still: still)
     }
 }
 
@@ -48,6 +70,8 @@ struct LiveView: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.verticalSizeClass) private var height
     @State private var large = false
+    /// Kept here, so that the wave goes on when the turntable gets another size.
+    @State private var wave = LiveWave()
     @State private var voice: PowerSheet?
     @State private var choosing = false
     @State private var pickingModel = false
@@ -254,7 +278,7 @@ struct LiveView: View {
     private func content(dial: CGFloat?) -> some View {
         VStack(spacing: 18) {
             if let dial, inMiddle { LookPreview(look: live.look, height: max(dial, 128), large: $large) } else if let dial {
-                Turntable(level: live.level, thinking: live.phase == .thinking || live.phase == .starting, muted: live.muted, size: dial).contentShape(.circle)
+                Turntable(loud: { live.loud }, phase: live.phase, muted: live.muted, size: dial, wave: wave).contentShape(.circle)
                     .onTapGesture { if live.speaksOver { live.speakOver() } }
                     .accessibilityAction(named: "Speak over the answer") { if live.speaksOver { live.speakOver() } }
             }

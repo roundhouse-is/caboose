@@ -42,7 +42,7 @@ import os
     var show = Show()
     /// Nothing is sent while it is true.
     var muted: () -> Bool = { false }
-    var level: Double { audio.level }
+    var loud: Double { audio.loud }
     private(set) var sees = false
 
     private let audio: any RealtimeSound

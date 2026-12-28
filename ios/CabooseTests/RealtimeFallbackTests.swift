@@ -7,7 +7,7 @@ import Testing
     private final class QuietAudio: RealtimeSound {
         let gate = Gate()
         var drained: () -> Void = {}
-        var level = 0.0
+        var loud = 0.0
         var playing = false
         var headset = false
         var outDb = -100.0

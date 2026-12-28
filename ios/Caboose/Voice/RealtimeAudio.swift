@@ -39,7 +39,7 @@ nonisolated func realtimeMicTap(_ from: AVAudioFormat, gate: Gate, report: @esca
     guard let parts = MicParts(from, give: { gate.give($0) }) else { return nil }
     return { b, _ in
         parts.take(b)
-        report(min(1, Wave.loudness(Wave.mono(b)) * 14))
+        report(Wave.loudness(Wave.mono(b)))
     }
 }
 
@@ -50,7 +50,8 @@ nonisolated func afterBufferPlayed(_ done: @escaping @MainActor @Sendable () -> 
 
 /// The speaker and microphone of a realtime session. A test gives its own.
 protocol RealtimeSound: AnyObject {
-    var level: Double { get }
+    /// The root mean square of what is heard now: the answer as it leaves the loudspeaker, else the microphone.
+    var loud: Double { get }
     var playing: Bool { get }
     var headset: Bool { get }
     var gate: Gate { get }
@@ -68,7 +69,10 @@ protocol RealtimeSound: AnyObject {
 /// The sound of a realtime session: the microphone in and the answer out on one engine, so that the voice processing of iOS hears what
 /// the iPhone plays and takes it out of the microphone. `EchoGuard` measures what it leaves, with the level of what plays now.
 @Observable final class RealtimeAudio: RealtimeSound {
-    private(set) var level = 0.0
+    /// The loudness of the microphone.
+    @ObservationIgnored private var level = 0.0
+    /// By what plays now, not by what was given to the player: sound may be given long before it is heard.
+    var loud: Double { playing ? pow(10, outDb / 20) : level }
     /// The iPhone's voice processing is on. Where it is not, `EchoGuard` still keeps the answer's sound from the server.
     private(set) var processed = false
     @ObservationIgnored let engine: AVAudioEngine
@@ -128,7 +132,7 @@ protocol RealtimeSound: AnyObject {
         processed = (try? input.setVoiceProcessingEnabled(true)) != nil
         let from = input.outputFormat(forBus: 0)
         guard from.sampleRate > 0, let tap = realtimeMicTap(from, gate: gate, report: { [weak self] l in
-            Task { @MainActor in if self?.playing == false { self?.level = l } }
+            Task { @MainActor in self?.level = l }
         }) else { throw ToolFault("The microphone is not available.") }
         input.installTap(onBus: 0, bufferSize: 2048, format: from, block: tap)
         try start()
@@ -162,7 +166,8 @@ protocol RealtimeSound: AnyObject {
             let clock = ContinuousClock(), begun = clock.now
             for (n, at) in stride(from: 0, to: all.count, by: Realtime.part).enumerated() {
                 guard (try? await clock.sleep(until: begun + .milliseconds(40 * n))) != nil else { return }
-                parts?.add(all.subdata(in: at..<min(all.count, at + Realtime.part)))
+                let piece = all.subdata(in: at..<min(all.count, at + Realtime.part))
+                level = Wave.loudness(piece); parts?.add(piece)
             }
         }
     }
@@ -194,12 +199,11 @@ protocol RealtimeSound: AnyObject {
         let part = Realtime.part
         for at in stride(from: 0, to: pcm.count, by: part) { levels.append((scheduled + Int64(at / 2), EchoGuard.db(pcm.subdata(in: at..<min(pcm.count, at + part))))) }
         scheduled += Int64(n); pending += 1
-        level = min(1, Wave.loudness(pcm) * 10)
         let g = generation
         let completion = afterBufferPlayed { [weak self] in
             guard let self, self.generation == g else { return }
             self.pending -= 1
-            if self.pending == 0 { self.level = 0; self.drained() }
+            if self.pending == 0 { self.drained() }
         }
         player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack, completionHandler: completion)
         if engine.isRunning, !player.isPlaying { player.play() }
@@ -218,6 +222,5 @@ protocol RealtimeSound: AnyObject {
         player.stop()
         duck(false)
         if engine.isRunning { player.play() }
-        level = 0
     }
 }

@@ -108,7 +108,8 @@ nonisolated enum LiveBack {
     private var ear: Task<Data?, Error>?
     /// The model wrote its thinking as an answer once, so the voice waits for the whole answer from then on.
     private var thinksAloud = false
-    var level: Double { max(microphone.level, speaker.level, realtime?.level ?? 0) }
+    /// What is heard now, the person or Caboose: the root mean square of the sound, 1 for full scale.
+    var loud: Double { realtime?.loud ?? speaker.loud ?? microphone.level }
 
     init(_ chat: ChatModel, origin: LiveOrigin = .chat, look: LookSession = LookSession(), speaker: Speaker = Speaker(), now: @escaping () -> Date = { .now }) {
         self.speaker = speaker; self.chat = chat; cards = LiveCards(chat); self.origin = origin; self.look = look; self.now = now

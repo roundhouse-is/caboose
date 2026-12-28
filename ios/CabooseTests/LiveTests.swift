@@ -15,6 +15,7 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
     }
     /// A speaker with no sound: the real engine of a loaded runner can take minutes to say that it has played a sound, which these tests do not check.
     private final class NoSound: SpeechSink {
+        var head: Int64? { nil }
         func start(rate: Double, speed: Double) throws {}
         func schedule(_ pcm: Data, onPlayed: @escaping @Sendable () -> Void) throws { onPlayed() }
         func pause() {}
