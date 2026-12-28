@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import UIKit
 
@@ -393,9 +394,16 @@ nonisolated struct Wrap: Layout {
 
 /// A part of a page or of a list, drawn on its own and not inside the page: the page holds only this closure. The main thread of an iPhone has
 /// 1 MB of stack, and a page that builds all its parts in one go needs more.
+/// SwiftUI may draw it once more before the page knows that its folder was erased, and to read an erased record ends the app. So it is told the
+/// records that `content` reads and draws nothing without them. The page then says itself that the folder is gone.
 struct Rows<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    var body: some View { content() }
+    private let records: [any PersistentModel], content: () -> Content
+    init(of records: (any PersistentModel)?..., @ViewBuilder content: @escaping () -> Content) { self.records = records.compactMap(\.self); self.content = content }
+    var body: some View { if records.allSatisfy(\.isThere) { content() } }
+}
+extension PersistentModel {
+    /// False from the moment it is deleted. Any other property of an erased record ends the app.
+    var isThere: Bool { modelContext != nil && !isDeleted }
 }
 
 /// Side by side, or under each other when the text is too large for it.

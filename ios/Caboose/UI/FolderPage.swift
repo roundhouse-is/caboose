@@ -244,7 +244,7 @@ struct FolderPage: View {
     private var list: some View {
         ScrollViewReader { reader in
             List {
-                if let folder { Rows { if folder.state == .removed { gone(folder) } else { parts(folder) } } } else { Text("This folder is no longer here.").voice(.body).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
+                if let folder { Rows(of: folder) { if folder.state == .removed { gone(folder) } else { parts(folder) } } } else { Text("This folder is no longer here.").voice(.body).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
             }
             .environment(\.editMode, .constant(picking ? EditMode.active : EditMode.inactive))
             .onChange(of: folder?.state) { reader.scrollTo(Self.top, anchor: .top) }
@@ -1411,7 +1411,7 @@ struct FolderPage: View {
     @ViewBuilder private func parts(_ f: Folder) -> some View {
         let view = f.isBills ? bills : nil
         if f.isPeople, let book = people, let recipe = Recipes.of(f.recipe) {
-            Rows { title(f) }
+            Rows(of: f) { title(f) }
             if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) }
             // The line with Undo would lie over what is found.
             PeopleFind(book: book, text: $findPeople).onChange(of: findPeople) { if !findPeople.isEmpty { back = nil } }
@@ -1426,7 +1426,7 @@ struct FolderPage: View {
             let calm = f.isBills && { switch FolderReadStatus.shared.byFolder[f.id]?.state { case nil, .allWell, .reading: true; case .noneOn: view?.cases.isEmpty == true; default: false } }()
             FolderRecipe(folder: f, parts: drawn, view: view, open: f.state == .kept, done: billsDone, add: { addRequest = AddRequest(choice: .menu) }, whereTo: { whereOpen = true }, connect: { connecting = true },
                          say: { said, undo in back = Back(said: said, undo: undo) }, state: state,
-                         head: { Rows { title(f) }; if !calm { readLine(f) }; if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, papers: { paperPart(f) }, mails: { mailsPart(f.state == .kept) })
+                         head: { Rows(of: f) { title(f) }; if !calm { readLine(f) }; if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, papers: { paperPart(f) }, mails: { mailsPart(f.state == .kept) })
         } else {
             general(f)
         }
@@ -1503,10 +1503,10 @@ struct FolderPage: View {
         let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
         let sp = shopPage
         let compactTitle = type.isAccessibilitySize && ticketDesk(f).deck.visible
-        if !picking && !compactTitle { Rows { title(f) } }
+        if !picking && !compactTitle { Rows(of: f) { title(f) } }
         readLine(f)
-        Rows { main(f, sp, open, acts, threads, compactTitle) }
-        Rows { sources(f, sp, open, acts, threads) }
+        Rows(of: f, sp) { main(f, sp, open, acts, threads, compactTitle) }
+        Rows(of: f, sp) { sources(f, sp, open, acts, threads) }
     }
     /// What the kind of the folder puts first: the shopping, the order, or the cards and days of any other.
     @ViewBuilder private func main(_ f: Folder, _ sp: ShopPage?, _ open: Bool, _ acts: FolderActs, _ threads: [Conversation], _ compactTitle: Bool) -> some View {
@@ -1572,22 +1572,22 @@ struct FolderPage: View {
             )
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else {
-            Rows { top(f, threads) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(compactTitle ? AnyHashable(Self.top) : AnyHashable("top-body"))
+            Rows(of: f) { top(f, threads) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(compactTitle ? AnyHashable(Self.top) : AnyHashable("top-body"))
             FolderWorkPart(asking)
             if open {
                 if let remind {
                     FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
                 }
-                Rows { asked(acts); news(acts) }
+                Rows(of: f) { asked(acts); news(acts) }
             }
             let trip = trip(f), stops = plannedStops
             if let trip { tripFoodRides(trip) }
             // A trip that nothing is booked for yet has its days too, so that they can be planned.
             if let p = dayPlan(f), !p.plan.sections.isEmpty {
                 if trip != nil, p.phase.name == TripPhase.after { expenses(f, open) }
-                Rows { planDays(trip, p, tripActs(open), stops) }
+                Rows(of: f) { planDays(trip, p, tripActs(open), stops) }
                 if let held = pack.held, held.at == .below { PackRow(folder: f.id, held: held).padding(.top, 12).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
-            } else if trip != nil || !stops.isEmpty { Rows { days(trip, tripActs(open), stops) } }
+            } else if trip != nil || !stops.isEmpty { Rows(of: f) { days(trip, tripActs(open), stops) } }
             if f.isHealth {
                 YourDoctorsPart(folder: f, open: open, onPractice: { editingPractice = true }, onDoctor: { doctorTarget = DoctorTarget(entry: $0) },
                                 onAdd: { doctorTarget = DoctorTarget(entry: nil) })
@@ -1720,7 +1720,7 @@ struct FolderPage: View {
         let drawn = (trip(f) == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }).filter { !carded.contains($0.id) }
         let rest = sp?.isOrder == true ? OrderSummary.newLines(drawn) : drawn
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: max(5, noticed(rest)), whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow().id(FolderSpot.Part.entry($0.id)) } } }
-        Rows { paperPart(f) }
+        Rows(of: f) { paperPart(f) }
         mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: f.mails) } : nil)
         if open, picksMail, !picking, !threads.isEmpty, sp?.isOrder != true { Panel { GoRow(title: "Is a mail missing?", line: FolderWords.missing(more: f.told.backMore)) { pickingMails = true }.inPanel() }.padding(.top, 12).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
         if open, f.mails.isEmpty, state.given.isEmpty, trip(f) == nil, !f.isHealth, sp == nil {
