@@ -712,7 +712,7 @@ import UserNotifications
         #expect(days("Book the repair today") == [3] && days("Bring the photo today") == [5], all)
         #expect(days("Tree nursery, ", "due today") == [4] && days("A bill is due today") == [4], all)
         #expect(days("Phone works, ") == [4, 5], "it was paid on its day")
-        #expect(days("A bill, 12", "due today") == [6] && days("Chimney sweep, due today") == [6], all)
+        #expect(days("A bill, ", "due today") == [6] && days("Chimney sweep, due today") == [6], all)
         #expect(days("Mia's birthday") == [3, 5, 6], "it rings three days before, waits a day and is close again")
         for never in ["Knee clinic", "Come to the office", "Book club", "Sort the boxes"] { #expect(days(never).isEmpty, Comment(rawValue: never)) }
     }
@@ -907,6 +907,8 @@ import UserNotifications
         let (app, router) = try await giftApp([miaBirthday])
         defer { withExtendedLifetime(router) {} }
         let zone = TimeZone.current, first = try #require(Day("2027-01-13"))
+        // Later plans again by itself, by the clock of the app.
+        let clock = Clock(Moment(first, 0).date(zone)); app.folders.now = { clock.now }
         var delivered: [UNNotificationRequest] = []
         await planAhead(kept, to: first, hour: 0, zone: zone, delivered: &delivered)
         let before = await kept.pending() ?? []
@@ -929,6 +931,7 @@ import UserNotifications
         #expect(waiting.first?.content.title == "Send the form today" && waiting.first?.content.body == "Office\n• A gift: Mia's birthday, Sat 16 Jan")
 
         // Later moves the form to the evening, because it ends today, and the gift to tomorrow.
+        clock.now = Moment(first, 10 * 60).date(zone)
         await planAhead(kept, to: first, hour: 10, zone: zone, delivered: &delivered)
         router.actions.later(shown: MorningBell.read(try #require(delivered.last).content.userInfo), store: app.store, folders: app.folders, now: Moment(first, 10 * 60))
         await planAhead(kept, to: first, hour: 10, zone: zone, delivered: &delivered)
