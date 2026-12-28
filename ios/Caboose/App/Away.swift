@@ -188,7 +188,8 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         guard let now = await center.settings(), now.may else { return false }
         return await center.add(UNNotificationRequest(identifier: chat.uuidString, content: content(n, now.previews), trigger: nil))
     }
-    static func may() async -> Bool { await center.settings()?.may == true }
+    /// Also when iOS did not say in time, which is no refusal: what is noted then is planned once iOS answers.
+    static func may() async -> Bool { await center.settings()?.may ?? true }
     static func refused() async -> Bool { await center.settings()?.status == .denied }
     static func clear() { AheadBell.clearOthers() }
 

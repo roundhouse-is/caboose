@@ -7,6 +7,7 @@ struct LetterCard: View {
     @State private var lands = false
     @State private var explains = false
     @State private var bellOff = false
+    @Environment(\.scenePhase) private var phase
     /// What became of the last tap, when the card does not show it by itself.
     @State private var told: String?
     @State private var pages: CardPages.Paper?
@@ -180,7 +181,7 @@ struct LetterCard: View {
     private var times: [Day] { note.ahead(Moment(.now, .current)).compactMap { $0.time?.day }.sorted() }
     private var folder: String? { note.home.flatMap(chat.store.folder).flatMap { $0.state == .kept ? $0.shown : nil } }
     @ViewBuilder private var state: some View {
-        if !times.isEmpty { Text("Reminders: \(LetterSay.list(times.map { LetterSay.date($0, today) })).").voice(.small, Ink.soft) }
+        if !times.isEmpty { Text("Reminders: \(LetterSay.list(times.map { LetterSay.date($0, today) })).").voice(.small, Ink.soft).task(id: phase) { if phase == .active { bellOff = await Bell.refused() } } }
         if note.kept { Text("Kept in its folder.").voice(.small, Ink.soft) }
         if bellOff { Text("Notifications are off for Caboose.").voice(.small, Ink.redText); OpenSettings().buttonStyle(BillWord()) }
     }

@@ -126,7 +126,9 @@ extension ChatModel: Hashable {
             return r.next != nil || !r.due.isEmpty || !r.coming.isEmpty
         }
         let runs = timetable.all.contains { $0.on && $0.due != nil }
-        guard NoticeAsk.due(actions: actionsBoard().count, folder: folders, timetable: runs) else { return }
+        // A reminder can have been noted while iOS was silent, and then its question never came.
+        let noted = !BillBook(store: app.store).ahead().isEmpty || !LetterBook(store: app.store).ahead().isEmpty
+        guard NoticeAsk.due(actions: actionsBoard().count, folder: folders, timetable: runs || noted) else { return }
         await Bell.ask()
     }
     /// What was deleted from a list and can still be brought back.
@@ -574,6 +576,7 @@ extension ChatModel: Hashable {
     static func main() {
         #if DEBUG
         if Debug.hostsTests { return TestHost.main() }
+        if let kept = Debug.keptNotices { Notices.center = KeptNotices(kept) }
         #endif
         CabooseApp.main()
     }

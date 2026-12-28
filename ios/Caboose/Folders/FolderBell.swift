@@ -90,7 +90,8 @@ enum FolderBell {
     /// What a button of the notice with `info` is about.
     nonisolated static func read(_ info: [AnyHashable: Any]) -> (about: [String], step: Int?) { (info[about] as? [String] ?? [], info[step] as? Int) }
 
-    static func post(_ id: String, _ c: UNMutableNotificationContent) async { _ = await center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil)) }
+    /// False when iOS did not take it, or did not say so in time.
+    static func post(_ id: String, _ c: UNMutableNotificationContent) async -> Bool { await center.add(UNNotificationRequest(identifier: id, content: c, trigger: nil)) }
     /// Takes away what is shown of the folders that are not in `keep`.
     static func clear(but keep: Set<UUID> = []) async {
         center.drop(shown: (await center.shown() ?? []).filter { folder($0).map { !keep.contains($0) } ?? false })

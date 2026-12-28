@@ -13,6 +13,7 @@ struct BillCard: View {
     @State private var making = false
     @State private var asksReminder = false
     @State private var bellOff = false
+    @Environment(\.scenePhase) private var phase
     @State private var copied = false
     @State private var pages: CardPages.Paper?
     @State private var more = false
@@ -195,6 +196,8 @@ struct BillCard: View {
                 Text("Caboose reminds you on \(BillWords.day(BillCheck.day(at)) ?? "").").voice(.small).frame(minHeight: 48)
                 Button("Do not remind me") { chat.forgetReminder(entry) }.buttonStyle(OutlineButton())
             }
+            // It can have been noted while iOS was silent, or iOS was told no since: then nothing rings.
+            .task(id: phase) { if phase == .active { bellOff = await Bell.refused() } }
         }
         if bellOff { Text("Notifications are off for Caboose.").voice(.small, Ink.redText); OpenSettings().buttonStyle(OutlineButton()) }
     }

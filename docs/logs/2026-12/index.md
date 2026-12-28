@@ -231,3 +231,5 @@ Entries from December 2026.
 - [Not a bill, on the card too](28-not-a-bill-on-the-card.md)
 - [Live does not wait for a question about your place](28-live-does-not-wait-for-the-place.md)
 - [A late line moves no button](28-a-late-line-moves-no-button.md)
+- [No answer of iOS is no refusal](28-no-answer-is-no-refusal.md)
+- [Go on finishes the sentence](28-go-on-finishes-the-sentence.md)

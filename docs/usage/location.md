@@ -85,6 +85,7 @@ Under the answer stands whether it is active, with **End**. All of them are in S
 | If | Then |
 |---|---|
 | You said no to one of the two questions | The answer says which one, with **Open Settings** |
+| iOS does not answer | "Not started. iOS did not answer. Try again." Your permissions are as they were |
 | You take a permission away later | The line turns amber and says what is missing |
 | You are there already | Nothing starts, and the answer says so |
 | You named less than 200 m | 200 m is used |

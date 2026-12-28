@@ -20,11 +20,13 @@ struct NearPhone {
         guard [.authorizedWhenInUse, .authorizedAlways].contains(m.authorizationStatus) else { return .none }
         return m.accuracyAuthorization == .fullAccuracy ? .exact : .approximate
     }
-    var mayNotify: @MainActor () async -> Bool = { await Notices.center.settings()?.may == true }
+    /// Nil when iOS did not say in time, which is no refusal.
+    var mayNotify: @MainActor () async -> Bool? = { await Notices.center.settings()?.may }
     /// iOS shows its question once.
     var askToNotify: @MainActor () async -> Void = { await Bell.ask() }
-    var waiting: @MainActor () async -> [NearAlert] = {
-        (await Notices.center.pending() ?? []).compactMap { r in
+    /// Nil when iOS did not say in time.
+    var waiting: @MainActor () async -> [NearAlert]? = {
+        await Notices.center.pending()?.compactMap { r in
             guard let at = (r.trigger as? UNLocationNotificationTrigger)?.region as? CLCircularRegion, let id = UUID(uuidString: r.identifier) else { return nil }
             let i = r.content.userInfo
             return NearAlert(id: id, name: i[name] as? String ?? PlaceText.point, address: i[address] as? String ?? "", spot: Spot(lat: at.center.latitude, lon: at.center.longitude), metres: at.radius, chat: (i[chat] as? String).flatMap(UUID.init) ?? UUID())
@@ -46,6 +48,7 @@ struct NearPhone {
     /// iOS watches 20 places for one app, and nobody follows that many.
     static let most = 5
     static let refused = ToolFault("Not started. iOS did not take it. Try again.")
+    static let unanswered = ToolFault("Not started. iOS did not answer. Try again.")
     private(set) var all: [NearAlert] = []
     /// Why iOS would not tell the person now, or nil.
     private(set) var held: String?
@@ -56,14 +59,15 @@ struct NearPhone {
     init(_ phone: NearPhone = NearPhone()) { self.phone = phone }
 
     func look() async {
-        let now = await phone.waiting().sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, may = await phone.mayNotify()
-        all = now; looked = true
+        let now = await phone.waiting(), may = await phone.mayNotify()
+        if let now { all = Self.sorted(now); looked = true }
         held = switch phone.location() {
         case .none: "iOS does not let Caboose use your location. Set Location to While Using the App."
         case .approximate: "iOS gives Caboose only the approximate location. Turn on Precise Location."
-        case .exact: may ? nil : "iOS does not let Caboose show notifications. Allow them."
+        case .exact: may != false ? nil : "iOS does not let Caboose show notifications. Allow them."
         }
     }
+    private static func sorted(_ l: [NearAlert]) -> [NearAlert] { l.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
     func end(_ ids: [UUID]) { phone.remove(ids); all.removeAll { ids.contains($0.id) } }
 
     /// The one for the same place makes room for the new one. True when there was one.
@@ -76,6 +80,8 @@ struct NearPhone {
         try Task.checkCancellation()
         try await phone.add(a)
         end(same.map(\.id))
+        // iOS took it. Only a list that it gives now can say otherwise.
+        all = Self.sorted(all + [a])
         await look()
         guard all.contains(where: { $0.id == a.id }) else { throw Self.refused }
         return !same.isEmpty
@@ -122,12 +128,14 @@ enum NearTool {
         try c.position.ready(voice: c.voice)
         do { here = try await c.position.now() } catch let f as ToolFault where f.errorDescription == WhereTool.none.errorDescription {}
         guard c.near.phone.location() == .exact else { throw approximate }
-        if await !c.near.phone.mayNotify() { await c.near.phone.askToNotify() }
-        guard await c.near.phone.mayNotify() else { throw silent }
+        var may = await c.near.phone.mayNotify()
+        if may == false { await c.near.phone.askToNotify(); may = await c.near.phone.mayNotify() }
+        if may == false { throw silent }
         let t = try await WhereTool.target(to, near: here?.at.spot, c.position), m = reach(metres)
         let a = NearAlert(id: UUID(), name: PlaceText.spot(to) == nil ? PlaceText.flat(to, 60) : PlaceText.point, address: t.name == PlaceText.point ? PlaceText.coords(t.spot) : t.name, spot: t.spot, metres: m, chat: c.chat)
         if let f = here?.at, here?.late == false, f.within <= 200, PlaceText.distance(f.spot, t.spot) <= m { return "Not started: the user is already within \(PlaceText.length(m)) of \(a.full)." }
-        let again = try await c.near.add(a)
+        let again: Bool
+        do { again = try await c.near.add(a) } catch let f as ToolFault where may == nil && f.errorDescription == NearAlerts.refused.errorDescription { throw NearAlerts.unanswered }
         c.alarm(a.id); c.acted()
         return "Active\(again ? ", in the place of the earlier one for it" : ""): iOS tells the user once when they come within \(PlaceText.length(m)) of \(a.full). It works with Caboose closed and ends by itself then. "
             + (metres.map { $0 < least } == true ? "\(PlaceText.length(least)) is the least that iOS is good for. " : "") + (here == nil ? "There is no position right now. If they are already there, nothing comes. " : "")

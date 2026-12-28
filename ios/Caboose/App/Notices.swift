@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import UserNotifications
 
@@ -100,7 +101,26 @@ private nonisolated final class Once<T: Sendable>: @unchecked Sendable {
 /// In memory, for the app that holds the unit tests. It allows notices and keeps what it is given.
 final class KeptNotices: NoticeCenter {
     var allowed = NoticeSettings(status: .authorized, previews: .whenAuthenticated)
-    private(set) var waiting: [UNNotificationRequest] = [], showing: [String] = [], kinds: Set<UNNotificationCategory> = [], badge = 0
+    /// Where the place alerts stay when the app ends, for a UI test. Nil keeps all in memory only.
+    private let file: URL?
+    /// A notice with a place, as plain values: iOS does not read back a request that it wrote.
+    private struct Near: Codable { let id: String, words: [String: String], lat, lon, metres: Double }
+    init(_ file: URL? = nil) {
+        self.file = file
+        waiting = (file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([Near].self, from: $0) } ?? []).map { n in
+            let c = UNMutableNotificationContent(); c.userInfo = n.words
+            let around = CLCircularRegion(center: .init(latitude: n.lat, longitude: n.lon), radius: n.metres, identifier: n.id)
+            return UNNotificationRequest(identifier: n.id, content: c, trigger: UNLocationNotificationTrigger(region: around, repeats: false))
+        }
+    }
+    private(set) var waiting: [UNNotificationRequest] {
+        didSet {
+            guard let file else { return }
+            let near = waiting.compactMap { r in ((r.trigger as? UNLocationNotificationTrigger)?.region as? CLCircularRegion).map { Near(id: r.identifier, words: r.content.userInfo as? [String: String] ?? [:], lat: $0.center.latitude, lon: $0.center.longitude, metres: $0.radius) } }
+            try? JSONEncoder().encode(near).write(to: file)
+        }
+    }
+    private(set) var showing: [String] = [], kinds: Set<UNNotificationCategory> = [], badge = 0
     /// All that was shown at once, the newest last.
     private(set) var posted: [UNNotificationRequest] = []
     /// iOS shows what waits until `now`, whether Caboose runs or not. Gives what it showed.

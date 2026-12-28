@@ -56,6 +56,13 @@ enum Debug {
 
     /// The version that this iPhone is said to have had before, empty for one that kept nothing (`CABOOSE_NEWS_HAD=0.17.0`).
     static var newsHad: String? { env["CABOOSE_NEWS_HAD"] }
+    /// The notices of Caboose stay with the app and are allowed, because the service of iOS can stall for minutes on a simulator (`CABOOSE_KEPT_NOTICES=1`).
+    static var keptNotices: URL? {
+        guard env["CABOOSE_KEPT_NOTICES"] != nil else { return nil }
+        let file = URL.temporaryDirectory.appending(path: "kept-notices")
+        if fresh { try? FileManager.default.removeItem(at: file) }
+        return file
+    }
     static var fresh: Bool { env["CABOOSE_FRESH"] != nil }
     /// A debug build asks Apple Maps for no address and no travel time by itself, so that no test and no invented trip gets there. `CABOOSE_TRAVEL_TIMES=on` turns it on,
     /// and a number is the answer of the seeds `onballleave`.
