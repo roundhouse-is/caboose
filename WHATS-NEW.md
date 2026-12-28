@@ -1,5 +1,12 @@
 # What's new
 
+## 0.25.0 (28 December 2026)
+
+### Fixed
+
+- Live: an event or reminder said with a pause is one thing, not two. "Yes" goes on with it.
+- Undo of a change takes back the whole change, also when it was made in two steps.
+
 ## 0.24.0 (28 December 2026)
 
 ### New
