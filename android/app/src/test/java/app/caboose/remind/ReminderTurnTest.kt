@@ -75,6 +75,8 @@ class ReminderTurnTest {
     @Volatile private var old = false
     /** Only an answer with these words claims it. */
     @Volatile private var lie = ""
+    /** How sure the decision model is that the person asked for the call. */
+    @Volatile private var wanted = 0.95
     /** What the person says to a card. */
     private var yes = true
     /** The last receipt of the calendar. */
@@ -106,7 +108,7 @@ class ReminderTurnTest {
                             else -> sse("""{"tool_calls":[${calls.removeFirst().mapIndexed { i, a -> """{"index":$i,"id":"c${chats.size}-$i","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString(a)}}}""" }.joinToString(",")}]}""", "tool_calls")
                         }
                     }
-                    "/v1/systemone" -> { if (body["questions"]?.jsonObject?.containsKey("wants") == true) states += body["state"].toString(); corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "kind") put("probabilities", buildJsonObject { put("nothing", if (plain) 0.95 else 0.05) }) else if (k == "who" || k == "asks") put("probabilities", buildJsonObject { put(if (k == "who") "me" else "act", 0.8) }) else if (k == "tells") put("probabilities", buildJsonObject { put(if (claims && lie in body.toString()) "done" else "none", 0.8) }) else if (k == "says" && old) put("probabilities", buildJsonObject { put("done", 0.3); put("earlier", 0.6); put("open", 0.1) }) else if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(missing) }
+                    "/v1/systemone" -> { if (body["questions"]?.jsonObject?.containsKey("wants") == true) states += body["state"].toString(); corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "kind") put("probabilities", buildJsonObject { put("nothing", if (plain) 0.95 else 0.05) }) else if (k == "who" || k == "asks") put("probabilities", buildJsonObject { put(if (k == "who") "me" else "act", 0.8) }) else if (k == "tells") put("probabilities", buildJsonObject { put(if (claims && lie in body.toString()) "done" else "none", 0.8) }) else if (k == "says" && old) put("probabilities", buildJsonObject { put("done", 0.3); put("earlier", 0.6); put("open", 0.1) }) else if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k == app.caboose.agent.AskCheck.NAME) wanted else if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(missing) }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -237,6 +239,21 @@ class ReminderTurnTest {
         assertEquals("At what time?", turn("Put lunch with Mara in my calendar tomorrow", """add{"events":[{"title":"Lunch with Mara","start":"${tomorrow}T00:00"}]}""", "At what time?"))
         assertEquals(emptyList<String>(), gates)
         assertTrue(chats[1]["messages"]!!.jsonArray.last().toString(), "the user named no time" in chats[1]["messages"]!!.jsonArray.last().toString())
+    }
+
+    /** Red while a call on a mere "Hi" was sent back for its time, so a greeting was answered with "At what time?". */
+    @Test fun aGreetingIsNotAskedForATime() = runBlocking {
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
+        val phone = org.robolectric.Robolectric.setupContentProvider(app.caboose.calendar.PhoneCalendars::class.java)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("com.android.calendar", phone); phone.calendar(1, "Family")
+        for (c in Json.parseToJsonElement(javaClass.getResource("/ask-check.json")!!.readText()).jsonObject["untimed"]!!.jsonArray.map { it.jsonObject }) {
+            fun of(k: String) = c[k]!!.jsonPrimitive.content
+            chats.clear(); wanted = of("asked").toDouble()
+            turn(of("message"), """add{"events":[{"title":"${of("title")}","start":"${tomorrow}T00:00"}]}""", "Hello.")
+            val told = chats[1]["messages"]!!.jsonArray.last().toString()
+            assertTrue("${of("name")}: $told", (if (of("told") == "skip") app.caboose.agent.AskCheck.SKIP_RESULT else app.caboose.calendar.EventDay.NO_TIME) in told)
+            assertEquals(emptyList<String>(), gates)
+        }
     }
 
     /** A photo of a letter, and a message later "put the date in": the date and the weekday of the letter do not fit, so the card asks. */

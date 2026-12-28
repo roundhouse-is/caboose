@@ -80,20 +80,38 @@ import Testing
         #expect(s.chats[1].body.contains(AskCheck.skipResult))
     }
 
-    @Test func askedCalendarCallStillShowsApproval() async throws {
-        let s = try StandIn(
-            .call("calendar_add", #"{"title":"Dentist","start":"2026-12-21T09:00"}"#),
-            .words("Left off."),
-            models: Self.withDecider
-        )
-        s.on("/v1/systemone") { r in
-            if r.body.contains(#""asked""#) {
-                return .json(200, #"{"answers":{"asked":{"noul":0.92},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0}}}"#)
-            }
-            return .json(200, #"{"answers":{"needs_tools":{"noul":0.92},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0}}}"#)
+    /// Red while a call on a mere "Hi" was sent back for its time, so a greeting was answered with "At what time?".
+    @Test func onlyAnAskedEventIsAskedForItsTime() async throws {
+        for v in try #require(try vectors("ask-check")["untimed"]?.items) {
+            let name = v["name"]?.text ?? "", p = try #require(v["asked"]?.double)
+            let s = try StandIn(.call("calendar_add", #"{"title":"\#(v["title"]?.text ?? "")","start":"\#(monday)T00:00"}"#), .words("Hello."), models: Self.withDecider)
+            asked(s, p)
+            let (_, c) = try deciderChat(s)
+            c.submit(v["message"]?.text ?? "")
+            await c.wait()
+            #expect(c.approval == nil, "\(name)")
+            #expect(s.chats.count == 2, "\(name)")
+            #expect(s.chats.last?.body.contains(v["told"]?.text == "skip" ? AskCheck.skipResult : EventDay.noTime) == true, "\(name)")
         }
+    }
+
+    /// The Monday to come, as the day in the words is held against the day of the run.
+    private var monday: String { let today = Day(.now, .current); return today.plus(days: 8 - today.weekday).iso }
+
+    private func asked(_ s: StandIn, _ p: Double) {
+        s.on("/v1/systemone") { r in
+            let name = r.body.contains(#""asked""#) ? "asked" : "needs_tools"
+            return .json(200, #"{"answers":{"\#(name)":{"noul":\#(p)},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0}}}"#)
+        }
+    }
+
+    /// Also for a day that is over: people write down what was.
+    @Test(arguments: [false, true]) func askedCalendarCallStillShowsApproval(over: Bool) async throws {
+        let day = over ? Day(.now, .current).plus(days: -7).iso : monday
+        let s = try StandIn(.call("calendar_add", #"{"title":"Dentist","start":"\#(day)T09:00"}"#), .words("Left off."), models: Self.withDecider)
+        asked(s, 0.92)
         let (_, c) = try deciderChat(s)
-        c.submit("Add dentist Monday at 9")
+        c.submit(over ? "Write down that I was at the dentist a week ago at 9" : "Add dentist Monday at 9")
         try await until { c.approval != nil }
         #expect(s.requests.contains { $0.path == "/v1/systemone" && $0.body.contains(#""asked""#) })
         #expect(c.approval?.step.tool == "calendar_add")
@@ -104,7 +122,7 @@ import Testing
     @Test func followUpYesIncludesPreviousAssistantTurn() async throws {
         let s = try StandIn(
             .words("Should I add that to your calendar?"),
-            .call("calendar_add", #"{"title":"Dentist","start":"2026-12-21T09:00"}"#),
+            .call("calendar_add", #"{"title":"Dentist","start":"\#(monday)T09:00"}"#),
             .words("Skipped."),
             models: Self.withDecider
         )

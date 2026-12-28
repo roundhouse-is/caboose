@@ -599,7 +599,10 @@ struct Agent {
                 let words = heard.isEmpty ? Quote.split(question).typed : theirs, now = Moment(today(), minute())
                 if !timeless, let at = begins(c), EventDay.onlyNow(c.name, at, words, now) {
                     timeless = true
-                    answer(EventDay.noTime)
+                    // Who only said hello is not asked for the time of an event.
+                    var wanted = true
+                    if let tool = kit.find(c.name), tool.usual == .ask, let a = Arguments(c.arguments) { wanted = await checkAsked(tool, tool.ask(a)) }
+                    answer(wanted ? EventDay.noTime : AskCheck.skipResult)
                     continue
                 }
                 if let at = begins(c), let said = DayWords.other(words, at, now) {

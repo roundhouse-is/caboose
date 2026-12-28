@@ -17,6 +17,10 @@
     {"name": "unclear_keeps", "word": "unclear", "drop": false},
     {"name": "null_keeps", "word": null, "drop": false}
   ],
+  "untimed": [
+    {"name": "greeting_is_not_asked_for_a_time", "message": "Hi", "title": "Monday 21 Dec", "asked": 0.02, "told": "skip"},
+    {"name": "asked_event_is_asked_for_its_time", "message": "Put lunch with Mara in my calendar", "title": "Lunch with Mara", "asked": 0.92, "told": "time"}
+  ],
   "states": [
     {
       "name": "without_previous",

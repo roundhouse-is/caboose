@@ -707,7 +707,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 val planned = if (userTexts.isEmpty()) null else if (def.name == app.caboose.remind.Reminders.NAME) app.caboose.remind.Reminders.due(args) else app.caboose.calendar.EventDay.of(def.name, args)
                 val otherDay = planned?.let { due ->
                     val now = java.time.LocalDateTime.now(); val words = if (OwnWords.now().isEmpty()) Outside.typed(userTexts.last()) else spokenWish()
-                    if (!timeless && app.caboose.calendar.EventDay.onlyNow(def.name, due, words, now)) { timeless = true; return Used(step, app.caboose.calendar.EventDay.NO_TIME, t0, dropped = true) }
+                    if (!timeless && app.caboose.calendar.EventDay.onlyNow(def.name, due, words, now)) {
+                        timeless = true
+                        // Who only said hello is not asked for the time of an event.
+                        val wanted = checkAsked(def, userTexts.last(), history, summarize(def.label, args), unrestrained, usual, s, session)
+                        return Used(step, if (wanted) app.caboose.calendar.EventDay.NO_TIME else AskCheck.SKIP_RESULT, t0, dropped = true)
+                    }
                     val said = DayWords.other(words, due, now)
                     if (said != null && !dayed) { dayed = true; return Used(step, DayWords.told(said, due.toLocalDate(), now.toLocalDate()), t0, dropped = true) }
                     said?.takeIf { interactive }
