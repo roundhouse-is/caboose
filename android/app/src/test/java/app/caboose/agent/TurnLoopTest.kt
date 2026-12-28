@@ -156,6 +156,7 @@ class TurnLoopTest {
         savedLists[ModelServer.FIRST]?.let { Catalog.put(ModelServer.FIRST, it, keep = false) } ?: Catalog.forget(ModelServer.FIRST)
         mailAccount?.let { MailHub.accounts(ctx).remove(it) }
         ctx.getSharedPreferences("learned", android.content.Context.MODE_PRIVATE).let { sp -> sp.edit().apply { sp.all.keys.filter { url in it }.forEach(::remove) }.commit() }
+        runBlocking { app.caboose.data.AppDb.get(ctx).reminders().clear() }
         server.shutdown()
         db.close()
         resetSharedTools()

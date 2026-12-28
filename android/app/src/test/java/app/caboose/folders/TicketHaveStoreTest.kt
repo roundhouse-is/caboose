@@ -34,9 +34,9 @@ class TicketHaveStoreTest {
 
     @Before fun clean() = runBlocking {
         if (!WorkManager.isInitialized()) WorkManager.initialize(ctx, Configuration.Builder().build())
-        TestKeyStore.install(); dao.clear()
+        TestKeyStore.install(); dao.clear(); AppDb.get(ctx).reminders().clear()
     }
-    @After fun tidy() = runBlocking { dao.clear() }
+    @After fun tidy() = runBlocking { dao.clear(); AppDb.get(ctx).reminders().clear() }
 
     private suspend fun rows(): List<ActionRow> = ActionsStore.snapshot(ctx, AppDb.get(ctx), now, emptyList(), emptyList()).rows
 

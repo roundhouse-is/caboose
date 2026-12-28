@@ -42,7 +42,7 @@ class PaidEverywhereTest {
     private val today = LocalDate.now(); private val zone = ZoneId.systemDefault()
     private var f = 0L; private var step = 0L; private var paper = 0L; private var card = 0L
 
-    @Before fun up() { if (!WorkManager.isInitialized()) WorkManager.initialize(ctx, Configuration.Builder().build()) }
+    @Before fun up() { if (!WorkManager.isInitialized()) WorkManager.initialize(ctx, Configuration.Builder().build()); runBlocking { db.reminders().clear() } }
     /** The other tests read the same database. */
     @After fun tidy() = runBlocking { folders.clear(); db.reminders().allOnce().forEach { Reminders.done(ctx, it.id) }; db.dao().let { it.clearMessages(); it.clearConversations() } }
 

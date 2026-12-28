@@ -81,6 +81,7 @@ class LockKeepsTest {
         shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
         prefs.update { it.copy(lockOn = true) }
         AppLock.forgetOpen(); AppLock.unlock(ctx)
+        runBlocking { AppDb.get(ctx).reminders().clear() }
     }
     @After fun down(): Unit = runBlocking {
         AppLock.clock = clock; AppLock.forgetOpen(); FolderChats.forget(ctx, chat); FolderDesk.dao(ctx).clear(); AppDb.get(ctx).dao().deleteConversation(chat); prefs.update { saved }

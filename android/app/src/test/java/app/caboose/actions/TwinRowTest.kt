@@ -37,6 +37,7 @@ class TwinRowTest {
     @Test fun doneEndsBothAndUndoOpensBoth() = runBlocking {
         if (!WorkManager.isInitialized()) WorkManager.initialize(ctx, Configuration.Builder().build())
         val db = AppDb.get(ctx); val folders = FolderDesk.dao(ctx); val today = LocalDate.now()
+        db.reminders().clear()
         val f = folders.insert(Folder(name = "New folder", given = "Margaret", state = Folder.KEPT, createdAt = 1_000, checkedAt = 1_000, seenAt = 1_000))
         val paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = "Letter", at = 1_000, text = "Elm Water, case 48213377. Send it.", place = FolderMail.IN, readAt = 1_000, paper = FolderMail.CAMERA))
         folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", words = "Send the form back", who = "person", due = "$today", quote = "Send it.", sourceId = paper, at = 1_000)))
