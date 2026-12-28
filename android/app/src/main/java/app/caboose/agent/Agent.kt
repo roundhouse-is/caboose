@@ -309,6 +309,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         /** A reminder was given back because of its day, see [DayWords]. */
         private var dayed = false
         private var timeless = false
+        /** The acts that went back because a day or a time did not fit, each once, see [ActCheck]. */
+        private val sentBack = mutableSetOf<String>()
         /** Only the first look at the calendar is held to the day in the words: a later one may be for another day. */
         private var looked = false
         /** What the look at the calendar could not see, see [ToolEnv.unseen]. */
@@ -640,6 +642,35 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         /** A call of which nobody can tell whether it was done. It is not done again by itself. */
         private fun unsure(s: ToolStep, since: Long) = Used(CutStep.unsure(s), CutStep.TOLD, since)
 
+        /** The words that an act can come from: what the person said, and what this turn read. A message that names no day and no time means what was said and read before it. */
+        private suspend fun sources(message: String): List<ActCheck.Source> {
+            val asked = history.filter { it.role == "user" }.takeLast(3).map { it.content }
+            fun papers(m: String) = m.substring(splitDocs(m).first.length).takeIf { it.isNotBlank() }?.let { ActCheck.Source("The paper", it) }
+            val now = log.now.mapNotNull(ActCheck::source) + listOfNotNull(asked.lastOrNull()?.let(::papers))
+            if (ActCheck.names(message)) return now
+            val before = asked.dropLast(1)
+            return now + before.map { ActCheck.Source(ActCheck.MESSAGE, splitDocs(it).first) } +
+                if (now.isNotEmpty()) emptyList() else before.mapNotNull(::papers) + db.turns().of(conversationId).takeLast(2).flatMap { KeptTurn.decode(it.rounds)?.rounds.orEmpty() }.flatMap { it.calls }.mapNotNull(ActCheck::source)
+        }
+        /** What does not fit in the acts of a call, see [ActCheck]. [back]: the call goes back to the model with these words, else the model stays with it. */
+        private inner class Misfit(val wrong: ActCheck.Verdict.Wrong?, val acts: List<ActCheck.Act>, val back: String?)
+        private suspend fun misfit(def: ToolDef, args: JsonObject): Misfit? {
+            val acts = ActCheck.acts(def.name, args) ?: return null
+            if (userTexts.isEmpty()) return null
+            val message = OwnWords.now().ifEmpty { Outside.typed(userTexts.last()) }
+            val today = java.time.LocalDate.now(); val reminder = def.name == app.caboose.remind.Reminders.NAME
+            // The person said yes to a time that the answer before had.
+            if (!ActCheck.names(message) && ActCheck.agreed(acts, history.lastOrNull { it.role == "assistant" && it.kind == "text" }?.content.orEmpty())) return null
+            // Nobody read the times of a picture but the model.
+            if (history.lastOrNull { it.role == "user" }?.mediaPath != null && ActCheck.twice(acts).isEmpty()) return null
+            val from = sources(message); val key = ActCheck.key(acts); val again = key in sentBack || sentBack.size >= ActCheck.MOST
+            return when (val v = ActCheck.of(acts, message, from, today)) {
+                ActCheck.Verdict.Fits -> null
+                is ActCheck.Verdict.Wrong -> { sentBack += key; Misfit(v, acts, if (again) null else ActCheck.told(v, acts, reminder)) }
+                ActCheck.Verdict.Unsure -> if (!again && ActCheck.wrong(Decide.of(usual).scores(ActCheck.question(), ActCheck.state(acts, message, from, today, reminder), ActCheck.WAIT_MS, "interactive"))) { sentBack += key; Misfit(null, acts, ActCheck.told(reminder)) } else null
+            }
+        }
+
         /** One call of a tool, asked for first where that is set. [cut] is how far it got before this turn was stopped, [call] its number in the round. */
         private suspend fun use(def: ToolDef, c: ToolCall, at: ToolStep, key: String = "", cut: ToolStep? = null, call: Int = 0): Used {
             var step = at
@@ -719,11 +750,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     if (said != null && !dayed) { dayed = true; return Used(step, DayWords.told(said, due.toLocalDate(), now.toLocalDate()), t0, dropped = true) }
                     said?.takeIf { interactive }
                 }
+                // A day that the person wrote themselves was looked at above.
+                val misfit = if (cut != null || otherDay != null) null else misfit(def, args)
+                misfit?.back?.let { return Used(step.copy(status = "done", result = it, corrected = ActCheck.step(misfit.wrong, misfit.acts)), it, t0) }
                 if (cut == null) registry.all().firstOrNull { it.name == CalendarChange.NAME && registry.enabled(it) && registry.perm(it) != "off" }?.let { change ->
                     CalendarAdd.corrects(ctx, def.name, args, CalendarAdd.made(steps.dropLast(1), history))?.let { now -> return use(change, c.copy(name = change.name, args = now.toString(), guardTool = def.name), step.copy(name = change.label, args = now.toString()), key, null, call)
                         .let { if (CalendarAdd.reminds(args)) Used(it.step, it.result + CalendarAdd.NO_REMINDER, it.since, it.dropped, it.answer, it.pictures, it.args, it.moved) else it } }
                 }
-                val doubt = otherDay != null || CalendarAdd.mustAsk(def.name, args)
+                val wrongDay = misfit?.wrong?.takeIf { it.kind == ActCheck.Kind.DAY }?.let(ActCheck::card)
+                val doubt = otherDay != null || wrongDay != null && interactive || CalendarAdd.mustAsk(def.name, args)
                 val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {
                     val action = args["action"]?.jsonPrimitive?.contentOrNull.orEmpty()
                     val target = args["target"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -750,7 +785,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 } else if (ask && (careful || !registry.asksItself(def, action, passing))) {
                     // With a doubt it is about this call, so there is no "Always".
                     val card = if (def.name == CalendarAdd.NAME) CalendarAdd.cardOf(ctx, args) else null
-                    val askSummary = (card?.summary() ?: summarize(def.label, args)) + otherDay?.let { "\n" + DayWords.card(it) }.orEmpty()
+                    val askSummary = (card?.summary() ?: summarize(def.label, args)) + otherDay?.let { "\n" + DayWords.card(it) }.orEmpty() + wrongDay?.let { "\n$it" }.orEmpty()
                     if (!checkAsked(def, userTexts.lastOrNull().orEmpty(), history, askSummary, unrestrained, usual, s, session)) {
                         return Used(step, AskCheck.SKIP_RESULT, t0, dropped = true)
                     }
@@ -787,6 +822,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     result = try {
                         if (download) { steps[steps.lastIndex] = step.copy(result = PyOffer.NOTE); emit(AgentEvent.Steps(steps.toList())); Builtins.python(ctx).install() }
                         val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, noted = sensed.noted, userText = if (def.name == "memory_save") ownWords() else userTexts.lastOrNull().orEmpty(), outside = if (def.name == "memory_save" && decision != "once" && decision != "always") outside() else null, before = steps.dropLast(1), resumed = resumed, beforeCalls = log.now) { emit(it) }
+                        env.misfit = misfit?.wrong
                         val r = (Research.waits(steps, def.name) ?: def.run(args, env)).let { if (args0 === settled?.getOrNull() || it.startsWith("Error:")) it else it + LinkFields.NOTE }.let { if (changed.isEmpty() || it.startsWith("Error:")) it else "$it\n$changed" }
                         gotPictures = env.gotPictures.toList()
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo); answers = env.answer; if (env.unseen.isNotEmpty()) unseen = env.unseen
@@ -986,7 +1022,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     val u = use(def, c, step, key, if (old != null && book?.repeats(key) == true) book.step(key) else null, i)
                     step = u.step; result = u.result; ran = u.args; retimed += u.moved; t0 = u.since; dropped = u.dropped; if (u.answer.isNotEmpty()) told = u.answer
                     gotPictures = u.pictures
-                    maxRounds = maxOf(maxRounds, CalendarAdd.rounds(def.name, result, round))
+                    maxRounds = maxOf(maxRounds, CalendarAdd.rounds(def.name, result, round), if (step.corrected.isEmpty()) 0 else round + 5)
                 }
                 if (dropped) steps.removeAt(steps.lastIndex) else {
                     if (!had) step = step.copy(ms = System.currentTimeMillis() - t0)
@@ -1000,8 +1036,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     if (had) result else capResult(result, if (reads == DocTool.NAME || c.name == WebPages.NAME || c.name == "email_read") DocTool.cap(budget) else budget.toolResultChars).let { if (def == null) it else WebText.wrap(def, it) } + net.told(c, result, steps, emit)
                 }
                 if (spoken && DoneCheck.refused(steps).isNotEmpty()) hold(true)
-                if (!more && def != null && step.status == "done" && !AboutMe.unkept(def.name, result) && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) { did = true; if (spoken) hold(true); dues += runCatching { DueDay.of(ran ?: Json.parseToJsonElement(c.args).jsonObject) }.getOrNull() }
-                if (!dropped && def != null && step.status == "done") {
+                if (!more && def != null && step.status == "done" && step.corrected.isEmpty() && !AboutMe.unkept(def.name, result) && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) { did = true; if (spoken) hold(true); dues += runCatching { DueDay.of(ran ?: Json.parseToJsonElement(c.args).jsonObject) }.getOrNull() }
+                if (!dropped && def != null && step.status == "done" && step.corrected.isEmpty()) {
                     skillOk += def.name
                     val repo = skillRepo
                     if (def.name == SkillTool.NAME && repo != null) SkillSessions.parseLoad(result)?.let { (n, _) ->

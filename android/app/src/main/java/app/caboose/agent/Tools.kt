@@ -61,6 +61,8 @@ data class ToolStep(
     val acted: Boolean? = null,
     /** Set when the call itself begins: whether it can be made a second time without a second thing coming of it, see [CutStep.repeats]. */
     val repeats: Boolean? = null,
+    /** Set when the call went back to the model before anything was done: what did not fit, for the person. See [ActCheck]. */
+    val corrected: String = "",
 )
 
 /** [model] is the chat's model; [step] changes the running tool step. */
@@ -115,6 +117,8 @@ class ToolEnv(
     }
     /** Set by an `app_change` that can be undone, for the step that it became. */
     var undo: String = ""
+    /** What did not fit in this call, with which the model stayed after it went back. The card of the event says it. */
+    var misfit: ActCheck.Verdict.Wrong? = null
     /** Set by a tool that knows by itself all there is to say. The turn ends with these words, unless the person asked for something else too. */
     var answer: String = ""
     /** A line that the app puts under the answer of a turn, once in a chat, see [app.caboose.calendar.AskedTime.unseen]. */
