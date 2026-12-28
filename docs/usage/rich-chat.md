@@ -147,7 +147,7 @@ The line under the result says what was done. Press it to go to the image or pho
 
 | Line | Meaning |
 |---|---|
-| Edited from image 2 | The server changed the picture itself. |
+| Edited from image 2 | The server changed the picture itself. When it has a model named `image-edit`, that one does it, also when you chose another one to draw. The name of the model stands with the picture. |
 | Drawn again from the new description | The server cannot edit images. A model that can see looks at the old image and writes a new description with your change, which is drawn anew. Small details can differ. |
 
 When the app is not sure that you wanted a change, the result also has **New picture**. It draws your words alone. The first image always stays.

@@ -22,10 +22,14 @@ struct ImageMaker {
     /// The model that drew a picture, as long as the server lists it.
     private func listed(_ drew: String?) -> String { drew.flatMap { list?.models.isEmpty != false || find($0) != nil ? $0 : nil } ?? app.model(.images) }
 
-    /// The model that would change a picture that `drew` made, or nil when this server cannot. One that lists image input comes first.
+    /// The name under which a server offers its model for changes, as `image` is the one that draws.
+    static let editor = "image-edit"
+    /// The model that would change a picture that `drew` made, or nil when this server cannot. The one that the server itself names for
+    /// changes comes first, then one that lists image input. The model chosen to draw may take a picture and still give it back as it was.
     func editor(_ drew: String? = nil) async -> String? {
-        let own = listed(drew), reads = find(own)?.vision == true ? own : list?.models(for: .images).first { $0.vision == true }?.id
-        for m in [reads, own].compactMap(\.self) where !m.isEmpty { if await app.edits(with: m) { return m } }
+        let open = list?.models(for: .images) ?? [], named = open.first { $0.id == Self.editor && $0.vision == true }?.id
+        let own = listed(drew), reads = find(own)?.vision == true ? own : open.first { $0.vision == true }?.id
+        for m in [named, reads, own].compactMap(\.self) where !m.isEmpty { if await app.edits(with: m) { return m } }
         return nil
     }
 

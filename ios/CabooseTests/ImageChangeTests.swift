@@ -147,6 +147,22 @@ struct ImageChangeTests {
         for part in ["name=\"model\"\r\n\r\nflux", "name=\"prompt\"\r\n\r\nmake the hat red", "name=\"seed\"\r\n\r\n\(seed)", "name=\"response_format\"\r\n\r\nb64_json", "name=\"image\"; filename=\"image.png\"\r\nContent-Type: image/png"] { #expect(form.contains(part), "\(part)") }
         #expect(!form.contains("name=\"size\""), "the shape is the picture's own")
     }
+    /// The one chosen to draw takes pictures too, but gave a photo back as it was.
+    @Test(arguments: [true, false]) func theModelThatTheServerNamesForChangesComesFirst(takes: Bool) async throws {
+        set(edits: 200)
+        let list = ModelList(models: [
+            ServerModel(id: "m", tools: true, vision: true), ServerModel(id: "flux", kind: "image_generation", vision: true), ServerModel(id: "a-inpaint", kind: "image_generation", vision: true),
+            ServerModel(id: "image-edit", kind: "image_generation", vision: takes), ServerModel(id: "decision", kind: "decision", decision: true),
+        ], roundhouse: true, url: s.url)
+        try a.connect(url: s.url, key: "", list: list, chatModel: "m")
+        a.choose(.images, "flux")
+        let c = ChatModel(a), by = takes ? "image-edit" : "flux"
+        c.submit("a cat with a blue hat", mode: .image); await c.wait()
+        #expect(c.entries.last?.model == "flux", "words alone still go to the chosen one")
+        let e = try await change(c, "make the hat red")
+        #expect(e.model == by && e.made?.how == .edited && e.foot.hasPrefix(by))
+        #expect(sent("/v1/images/edits").last?.contains("name=\"model\"\r\n\r\n\(by)\r\n") == true)
+    }
     @Test func anEditTurnedDownIsDrawnAgainInsteadAndRemembered() async throws {
         let (c, _) = try await cat(drawsTakesPictures: true), e = try await change(c, "make the hat red")
         #expect(sent("/v1/images/edits").count == 1 && e.made?.how == .redrawn)

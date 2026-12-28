@@ -1117,7 +1117,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val r = Tiles.again(m.copy(model = m.model?.substringAfterLast(", ")), Catalog.lists.value[now.server.id]?.models.orEmpty(), now.model) ?: return
         redraw(m.conversationId, null) { s, id ->
             val from = editSource(s.dao.messagesOnce(id), r.made)
-            draw(s, id, if (r.made.how == Made.EDITED && from == null) r.copy(made = r.made.copy(how = Made.REDRAWN)) else r.copy(source = from))
+            draw(s, id, if (r.made.how == Made.EDITED && from == null) r.copy(made = r.made.copy(how = Made.REDRAWN)) else r.copy(source = from, model = from?.let { maker(s).editor(r.model)?.id } ?: r.model))
         }
     }
 

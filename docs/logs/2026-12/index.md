@@ -235,3 +235,4 @@ Entries from December 2026.
 - [Go on finishes the sentence](28-go-on-finishes-the-sentence.md)
 - [An answer says what was not done](28-an-answer-says-what-was-not-done.md)
 - [The morning notice says what is due](28-the-morning-notice-says-what-is-due.md)
+- [Changes go to the model for changes](28-changes-go-to-the-model-for-changes.md)

@@ -113,6 +113,17 @@ class ImageMakerTest {
         val m = runBlocking { maker(models + RhModel("inpaint", "image_generation", "inpaint", false, vision = true)).editor("flux") }
         assertEquals("inpaint", m!!.id)
     }
+    /** The one chosen to draw takes pictures too, but gave a photo back as it was. */
+    @Test fun theModelThatTheServerNamesForChangesComesFirst() {
+        edits = 200
+        val all = listOf(flux.copy(vision = true), RhModel("a-inpaint", "image_generation", "a", false, vision = true), RhModel("image-edit", "image_generation", "Image-edit", true, vision = true)) + models.drop(1)
+        val photo = run(ImageAsk("riding on an aeroplane", source = Source(3, null, file()), sure = true), all); val own = run(ImageAsk("make the hat red", source = cat()), all)
+        assertEquals(listOf("image-edit", "image-edit"), listOf(photo.model, own.model))
+        assertTrue(sent("/v1/images/edits").let { l -> l.size == 2 && l.all { "\r\n\r\nimage-edit\r\n" in it } })
+        // Words alone still go to the chosen one, and a name without image input says nothing.
+        assertEquals("flux", run(ImageAsk("a fox"), all).model)
+        assertEquals("flux", runBlocking { maker(all.map { if (it.id == "image-edit") it.copy(vision = false) else it }).editor("flux") }!!.id)
+    }
     @Test fun anEditTurnedDownIsDrawnAgainInstead() {
         val d = run(ImageAsk("make the hat red", source = cat()), listOf(flux.copy(vision = true)) + models.drop(1))
         assertEquals(1, sent("/v1/images/edits").size); assertEquals(Made.REDRAWN, d.made.how); assertEquals("a cat with a red hat", drawn()["prompt"]!!.jsonPrimitive.content); assertEquals(42L, drawn()["seed"]!!.jsonPrimitive.long)

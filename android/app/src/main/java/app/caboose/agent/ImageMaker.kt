@@ -30,10 +30,13 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     private fun drawer(drew: String?) = listed(drew).takeIf(::draws) ?: current
     private fun draws(id: String) = find(id)?.needsPicture != true
 
-    /** The model that would change a picture drawn by [drew], or null when this server cannot. One that lists image input comes first. */
+    /**
+     * The model that would change a picture drawn by [drew], or null when this server cannot. The one that the server itself names for
+     * changes comes first, then one that lists image input. The model chosen to draw may take a picture and still give it back as it was.
+     */
     suspend fun editor(drew: String?): RhModel? {
-        val own = find(listed(drew))
-        return listOfNotNull(own?.takeIf { it.vision == true } ?: images.firstOrNull { it.vision == true }, own).distinct().firstOrNull { edits.can(it) }
+        val own = find(listed(drew)); val named = images.firstOrNull { it.id == EDITOR && it.vision == true }
+        return listOfNotNull(named, own?.takeIf { it.vision == true } ?: images.firstOrNull { it.vision == true }, own).distinct().firstOrNull { edits.can(it) }
     }
 
     /** [chatModel] looks at a photo when the server cannot edit one. [step] names what is going on. */
@@ -159,5 +162,9 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
         return Redraw(prompt, current, n, Made(how = Made.DESCRIBED, from = src.message, words = words, photo = true))
     }
 
-    companion object { private const val SESSION = "image" }
+    companion object {
+        private const val SESSION = "image"
+        /** The name under which a server offers its model for changes, as `image` is the one that draws. */
+        const val EDITOR = "image-edit"
+    }
 }
