@@ -238,6 +238,33 @@ final class OnBallShotsUITests: ScreenTest {
     /// The evening asks which of two times is right. For its buttons see `AheadTests`: the simulator shows none on its lock screen.
     func testNoticeThatAsks() throws { try locks { try notices("onballasknotice", ["ask": "Tomorrow 10:00 or 17:00: pick up the car"], open: "Which time is right?", $0, "Unlock to see where") } }
     func testNoticeThatAsksForATime() throws { try locks { try notices("onballasktime", ["asktime": "Tomorrow: "], open: "At what time is it?", $0, "Unlock to see where") } }
+    /// The notice of the morning: one thing, a bill, and several with what can wait. The simulator writes "Notification" where the title is
+    /// hidden, whatever placeholder the category has.
+    func testMorningNotices() throws {
+        try locks { hides in
+            // While titles are hidden all have the same one, so the next must not come before those of the launch before are seen to be gone.
+            try notices("morningone", ["one": hides ? "Caboose, Notification" : "Send the signed form today"], open: "Garden", hides, "Caboose, Notification", seconds: 45)
+            try notices("morningbill", ["bill": hides ? "Caboose, Notification" : "Water works, 84.20 EUR, due today"], open: "Your bills", hides, "Caboose, Notification", secret: ["Water works"], seconds: 45)
+            try notices("morningmore", ["more": hides ? "Caboose, Notification" : "Send the signed form today"], open: "4 more can wait", hides, "Caboose, Notification", secret: ["Water works", "Garden"], seconds: 45)
+        }
+    }
+    /// Pulled open, one thing has its own button and several have one for all.
+    func testMorningNoticesPulledOpen() {
+        for (nav, title, own) in [("morningone", "Send the signed form today", "Done"), ("morningbill", "Water works, 84.20 EUR, due today", "I paid it"), ("morningmore", "Send the signed form today", "")] {
+            app.terminate()
+            app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": nav, "CABOOSE_SEED_THEME": "light", "CABOOSE_NOTICE_SECONDS": "12", "CABOOSE_LOCK": "none"]
+            app.launchArguments = []; app.launch()
+            if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+            XCUIDevice.shared.press(.home)
+            let home = XCUIApplication(bundleIdentifier: "com.apple.springboard"), notice = home.descendants(matching: .any).matching(identifier: "NotificationShortLookView").firstMatch
+            XCTAssertTrue(notice.waitForExistence(timeout: 40), home.debugDescription); XCTAssertTrue(notice.label.contains(title), notice.label)
+            notice.press(forDuration: 1.5)
+            XCTAssertTrue(home.buttons["Later"].firstMatch.waitForExistence(timeout: patience), home.debugDescription)
+            for b in ["Done", "I paid it"] { XCTAssertEqual(home.buttons[b].firstMatch.exists, b == own, "\(b) \(nav)") }
+            for (look, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] { XCUIDevice.shared.appearance = look; screenAtRest(); shotNow("iphone-notice-\(nav)-open-\(name)") }
+            XCUIDevice.shared.appearance = .light; XCUIDevice.shared.press(.home)
+        }
+    }
     /// Pulled open on the Home Screen, the notice has the two times as buttons, and the tapped one is on the card.
     func testTheAnswerInTheNotice() {
         app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": "onballasknotice", "CABOOSE_SEED_THEME": "light", "CABOOSE_NOTICE_SECONDS": "15", "CABOOSE_LOCK": "none"]
@@ -286,15 +313,16 @@ final class OnBallShotsUITests: ScreenTest {
         settings.terminate(); settings.launchArguments = textSize("normal"); settings.launch()
         func open(_ name: String) {
             let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND (elementType == 9 OR elementType == 75)", name)).firstMatch
-            for _ in 0..<6 where !(row.waitForExistence(timeout: 2) && row.isHittable) { settings.swipeUp() }
+            // A swipe can pass a row that a busy Mac fills in late, so the list is searched back up too.
+            for step in 0..<12 where !(row.waitForExistence(timeout: 2) && row.isHittable) { if step < 6 { settings.swipeUp() } else { settings.swipeDown() } }
             XCTAssertTrue(row.exists, "\(name) is not in Settings: \(settings.debugDescription)"); row.tap()
         }
         open("Apps"); open("Caboose"); open("Notifications"); open("Show Previews"); open(choice)
         settings.terminate()
     }
-    private func notices(_ nav: String, _ titles: KeyValuePairs<String, String>, open: String, _ hides: Bool, _ hidden: String, secret: [String] = []) throws {
+    private func notices(_ nav: String, _ titles: KeyValuePairs<String, String>, open: String, _ hides: Bool, _ hidden: String, secret: [String] = [], seconds: Int = 20) throws {
         app.terminate()
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": nav, "CABOOSE_SEED_THEME": "light", "CABOOSE_NOTICE_SECONDS": "20", "CABOOSE_LOCK": "none"]
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": nav, "CABOOSE_SEED_THEME": "light", "CABOOSE_NOTICE_SECONDS": "\(seconds)", "CABOOSE_LOCK": "none"]
         app.launchArguments = []
         app.launch()
         if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }

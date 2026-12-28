@@ -894,7 +894,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "flightday", "flightdaychats", "flightboth", "flightclash", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripafterrental", "tripbybooking", "tripstops", "tripstopsempty", "tripedit", "tripeditagain", "tripeditchats", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime", "tripday", "tripdayrain", "tripdaybroken", "tripdayweb", "tripdaywait", "packing", "packingtrip"]
+    static let tripSeeds: Set<String> = ["morningone", "morningmore", "morningbill", "trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "triptells", "ticketday", "flightday", "flightdaychats", "flightboth", "flightclash", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripafterrental", "tripbybooking", "tripstops", "tripstopsempty", "tripedit", "tripeditagain", "tripeditchats", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballday", "onballdaylist", "onballdayeve", "onballdayevelist", "onballdaylost", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth", "onballasks", "onballasknotice", "onballasktime", "tripday", "tripdayrain", "tripdaybroken", "tripdayweb", "tripdaywait", "packing", "packingtrip"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1297,6 +1297,7 @@ enum Debug {
             seedTripReceipts(app, router: router)
             return
         }
+        if navSeed?.hasPrefix("morning") == true { seedMorning(app, router: router); return }
         // On the ball step 1: today's car pick-up first, yesterday's train over, and three folders with missed steps beside it.
         if navSeed == "onball" || navSeed == "onballchats" {
             let ctx = app.store.context, now = Date.now, today = Debug.today ?? Day(now, .current)
@@ -2400,6 +2401,38 @@ enum Debug {
         f.mails = mails; f.entries = entries
         try? ctx.save()
         router.path = [.folder(f.id)]
+    }
+
+    /// What the notice of the next morning is made of: `morningone` one step on its last day, `morningbill` a bill on its day, and `morningmore`
+    /// the step, a bill of the day after and four matters that wait for others.
+    @MainActor
+    static func seedMorning(_ app: AppModel, router: Router) {
+        let ctx = app.store.context, now = Date.now, today = Day(now, .current), then = now.addingTimeInterval(-9 * 86_400)
+        for f in app.store.everyFolder { ctx.delete(f) }
+        func folder(_ name: String, _ kind: String? = nil) -> Folder {
+            let f = Folder(name: name, at: then); f.state = .kept; f.checked = now; f.saw(now)
+            if let kind { f.kindName = kind }
+            ctx.insert(f); app.store.number(f)
+            return f
+        }
+        func mail(_ f: Folder, _ name: String) -> FolderMail { FolderMail(id: f.numbered(), box: 1, uid: f.next, sender: "post@matter.example", name: name, subject: "Your matter", at: then, text: "We write to you.", place: .inside, read: true, readAt: then) }
+        if navSeed != "morningbill" {
+            let f = folder("Garden"), m = mail(f, "The club"); f.mails = [m]
+            f.entries = [FolderEntry(id: f.numbered(), kind: .step, words: "Send the signed form", yours: true, due: today.plus(days: 1).iso, quote: "We write to you.", mail: m.id, at: then)]
+        }
+        if navSeed != "morningone" {
+            let f = folder("Your bills", Folder.bills), m = mail(f, "Water works"); f.mails = [m]
+            var i = FolderBill.Info(); i.payee = "Water works"; i.amount = "84.20"; i.currency = "EUR"; i.how = "model"; i.due = today.plus(days: navSeed == "morningbill" ? 1 : 2).iso
+            f.entries = [FolderEntry(id: f.numbered(), kind: .step, label: FolderBill.pay, words: FolderBill.words(i), yours: true, due: i.due, quote: "We write to you.", mail: m.id, at: then, plan: FolderBill.write(i))]
+        }
+        if navSeed == "morningmore" {
+            for name in ["Laptop repair", "Flat on Elm Street", "Car claim", "Lost parcel"] {
+                let f = folder(name), m = mail(f, name); f.mails = [m]
+                f.entries = [FolderEntry(id: f.numbered(), kind: .deadline, words: "They write back", value: today.plus(days: -3).iso, quote: "We write to you.", mail: m.id, at: then)]
+            }
+        }
+        try? ctx.save()
+        router.path = []
     }
 
     /// An invented Lisbon trip with receipts from its mail days for the picker and its details, plus two expenses (`CABOOSE_SEED_NAV=tripreceipts`).

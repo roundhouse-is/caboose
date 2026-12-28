@@ -77,6 +77,8 @@
         "PeopleShotsUITests",
         "ReportShotsUITests",
         "OnBallShotsUITests\/testAnOpenPageSeesTheDaysGoBy()",
+        "OnBallShotsUITests\/testMorningNotices()",
+        "OnBallShotsUITests\/testMorningNoticesPulledOpen()",
         "OnboardingShotsUITests",
         "ReadAgainShotsUITests",
         "RealtimeProbeShotsUITests",
