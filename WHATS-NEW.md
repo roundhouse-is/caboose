@@ -5,14 +5,14 @@
 ### New
 
 - Calendar: change day, time, place or reminder on the card before you add an event.
-- Live: cards stand there too. Answer or change them by voice or tap.
-- Live: a wave that follows the voice, and quicker answers.
+- Live: cards stand there too, and a wave follows the voice. Answer cards by voice or tap.
 - Trips: a boarding pass gives the boarding time, and you can add a missing time.
 
 ### Fixed
 
-- A bill marked paid is paid everywhere. Name a bill, or say "Not a bill".
-- A received order can be taken back.
+- iPhone: Opening a folder no longer closes the app.
+- Live answers sooner and keeps your words over a pause.
+- A bill marked paid is paid everywhere. A received order can be taken back.
 
 ## 0.22.0 (27 December 2026)
 
