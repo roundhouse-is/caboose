@@ -25,8 +25,14 @@ object CardsAside {
     fun drawn(steps: List<ToolStep>): List<FactCards.Drawn> = steps.flatMapIndexed { i, s ->
         listOfNotNull(s.weather?.let { FactCards.Drawn("$i", WEATHER) }, s.card?.takeIf { s.status == "done" }?.let { FactCards.Drawn("$i", it.kind, it) })
     }
-    /** The cards of an answer that are shown, in their order. */
-    fun placed(steps: List<ToolStep>, said: String): List<FactCards.Placed> = FactCards.arrange(drawn(steps), said)
+    /** Whether the answer is about something that it did. What was looked up for it is then in the steps, see [behind]. */
+    private fun acts(steps: List<ToolStep>) = app.caboose.agent.DoneCheck.changed(steps)
+    /** The cards of an answer that are shown, in their order. A list stands there only when it is the answer, and of each kind only the last look. */
+    fun placed(steps: List<ToolStep>, said: String): List<FactCards.Placed> { val all = drawn(steps); val acts = acts(steps)
+        return FactCards.arrange(all.filterIndexed { i, d -> !list(d) || !acts && all.drop(i + 1).none { it.kind == d.kind } }, said) }
+    private fun list(d: FactCards.Drawn) = d.kind == FactCard.DAY || d.kind == FactCard.MAILS || d.kind == FactCard.CONTACTS
+    /** The places of the steps whose list is not under the answer. */
+    fun behind(steps: List<ToolStep>): Set<Int> { val shown = placed(steps, "").map { it.id }.toSet(); return drawn(steps).filter { list(it) && it.id !in shown }.map { it.id.toInt() }.toSet() }
 
     /** All cards under [m] as plain lines, also those that are folded: a copy cannot be opened. */
     fun lines(m: Message, look: Look): String {

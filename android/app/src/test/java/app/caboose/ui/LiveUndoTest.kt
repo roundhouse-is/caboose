@@ -142,13 +142,10 @@ class LiveUndoTest {
             }
             fun heads() = live.cards.list.value.map { it.head }
             assertEquals(listOf("In your calendar", "Changed 1 event"), heads()); assertEquals("calendar.change", made.name)
-            if (first == "call") {
-                assertEquals("It is out again.", tap(live, "call")); assertEquals(listOf("Taken out again", "Your calendar is as it was before"), heads())
-            } else {
-                assertEquals("This change is taken back.", tap(live, "call2")); assertEquals(listOf("In your calendar", "This change is taken back"), heads())
-                assertEquals(listOf(listOf("$at")), phone.rows("dtstart"))
-                assertEquals("It is out again.", tap(live, "call")); assertEquals(listOf("Taken out again", "This change is taken back"), heads())
-            }
+            // Both are on one card, so its Undo takes back the last step first, whichever of the two calls it goes by.
+            assertEquals("This change is taken back.", tap(live, first)); assertEquals(listOf("In your calendar", "This change is taken back"), heads())
+            assertEquals(listOf(listOf("$at")), phone.rows("dtstart"))
+            assertEquals("It is out again.", tap(live, "call")); assertEquals(listOf("Taken out again", "This change is taken back"), heads())
             assertTrue(phone.rows("title").isEmpty()); assertTrue(live.cards.list.value.none { it.undoes() }); assertTrue(live.cards.list.value.flatMap { it.lines }.none { it.startsWith("Added") || it.startsWith("Changed") })
         }
     }

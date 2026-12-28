@@ -71,9 +71,12 @@ import app.caboose.agent.GateRule
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.CalendarChange
+import app.caboose.calendar.EventGroup
+import app.caboose.calendar.EventResults
 import app.caboose.calendar.UndoChain
 import app.caboose.cards.CardsAside
 import app.caboose.cards.FactCard
+import app.caboose.cards.FactCards
 import app.caboose.calendar.EventCard
 import app.caboose.remind.Reminders
 import app.caboose.work.Notif
@@ -90,6 +93,7 @@ import app.caboose.agent.Modes
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
+import app.caboose.agent.ActCheck
 import app.caboose.agent.AnswerTag
 import app.caboose.agent.Fault
 import app.caboose.agent.SearchCheck
@@ -363,11 +367,11 @@ fun QuietLine(onAgain: () -> Unit) {
 }
 
 @Composable
-fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean = false, chat: String? = null, temporary: Boolean = false) {
+fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean = false, chat: String? = null, temporary: Boolean = false, /** The steps whose list is not under the answer. */ behind: List<ToolStep> = emptyList()) {
     if (steps.any { it.parts.isNotEmpty() }) {
         // A job in parts is a list of its own, in its place among the other steps.
         val (jobs, rest) = steps.partition { it.parts.isNotEmpty() }
-        if (rest.isNotEmpty()) StepsView(rest, startOpen, live, chat, temporary)
+        if (rest.isNotEmpty()) StepsView(rest, startOpen, live, chat, temporary, behind)
         jobs.forEach { key(it.id) { if (live && PartWords.above(it)) WorkingLine("Working on ${PartWords.title(it)}, see the card above") else PartsView(it, live) } }
         return
     }
@@ -380,23 +384,24 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
     val time = steps.singleOrNull()?.let { took(it.ms) }
     val quiet = remember(steps, live) { JobTold.quiet(steps.map { it.name to it.status }, live) }
     val failed = steps.withIndex().count { (i, it) -> i !in quiet && it.status == "failed" || it.readPage?.failed == true }
+    val corrected = steps.count { it.corrected.isNotEmpty() }
     val lamp = when { steps.any { it.status == "running" || it.status == "waiting" || it.status == CutStep.UNSURE } -> C.amber; quiet.size == steps.size -> C.text3; failed == steps.size -> C.accent; steps.all { it.status == "denied" } -> C.text3; else -> C.green }
     Column {
         Row(Modifier.heightIn(min = 48.dp).focusRing().clickable { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Lamp(lamp, pulse = steps.any { it.status == "running" || it.status == "waiting" })
-            Text(if (steps.size == 1) stepTitle(steps[0]) ?: ToolNames.full(steps[0].name) else "${steps.size} steps" + if (failed > 0) ", $failed failed" else "", style = T.small, color = C.text2, modifier = Modifier.weight(1f, fill = false))
+            Text(if (steps.size == 1) stepTitle(steps[0]) ?: ToolNames.full(steps[0].name) else "${steps.size} steps" + (if (failed > 0) ", $failed failed" else "") + (if (corrected > 0) ", $corrected corrected" else ""), style = T.small, color = C.text2, modifier = Modifier.weight(1f, fill = false))
             Text(listOfNotNull(if (live) null else time, if (open) "hide" else "show").joinToString("  "), style = T.small, color = C.text3)
         }
         AnimatedVisibility(open) {
             Track(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
                 steps.forEachIndexed { i, s ->
                     val failedRead = remember(s) { ReadPageCard.failedCard(s) }
-                    val col = when { failedRead != null -> C.accent; s.status == "done" -> C.green; i in quiet -> C.text3; s.status == "failed" -> C.accent; s.status == "denied" -> C.text3; else -> C.amber }
+                    val col = when { failedRead != null -> C.accent; s.corrected.isNotEmpty() -> C.amber; s.status == "done" -> C.green; i in quiet -> C.text3; s.status == "failed" -> C.accent; s.status == "denied" -> C.text3; else -> C.amber }
                     TrackStop(col, pulse = s.status == "running" || s.status == "waiting") {
                         Column {
                             Column(if (panel == null) Modifier else Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(RoundedCornerShape(4.dp)).clickable(onClickLabel = "Show details") { panel.pick(s) }) {
                                 // The pages of a file say all there is to say. Its words are not shown here.
-                                val read = remember(s.result) { stepTitle(s) }
+                                val read = remember(s.result) { if (s.corrected.isNotEmpty()) ActCheck.titled(s.name) else stepTitle(s) }
                                 val chats = remember(s.result) { PastChats.chats(s) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(read ?: ToolNames.full(s.name), style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text, modifier = Modifier.weight(1f, fill = false))
@@ -404,6 +409,7 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                                 }
                                 // What the model wrote before this call: the model at work, quiet and under the step it led to.
                                 if (s.said.isNotBlank()) Text(remember(s.said, names) { IdWords.plain(s.said, names) }, style = T.small, color = C.text2, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                if (s.corrected.isNotEmpty()) Text(s.corrected, style = T.small.copy(fontSize = 13.sp), color = C.text2)
                                 chats.forEach { (title, to) -> ChatLink(title, to) }
                                 if (failedRead != null) {
                                     Text(failedRead.host, style = T.mono.copy(fontSize = 13.sp), color = C.text2, maxLines = if (bigText()) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -420,6 +426,11 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                                 }
                             }
                             if (failedRead != null) ReadStepActions(failedRead, chat, temporary)
+                            if (behind.any { it === s }) {
+                                var them by remember { mutableStateOf(false) }
+                                Box(Modifier.offset(x = (-8).dp)) { TextAction(if (them) "Hide them" else "Show them", C.text, "${if (them) "Hide" else "Show"} what was looked up") { them = !them } }
+                                if (them) AnswerCards(listOf(s), listOf(FactCards.Placed("0", true)), live, say = {}, onAsk = {})
+                            }
                         }
                     }
                 }
@@ -443,13 +454,16 @@ private fun PhotoChoices(model: String, vm: ChatVm, app: AppVm) {
     if (picking) JobPicker(app, ModelJob.Chat, s.of(ModelJob.Chat), say = { note = it }) { picking = false }
 }
 
+/** The calls whose events are on the cards [l], so that no line says "Added" a second time. */
+private fun calls(l: List<EventGroup>) = l.flatMap { g -> g.events.flatMap { e -> e.acts.map { it.made.call } } }.filter { it.isNotEmpty() }.toSet()
+
 /** The model name above a reply: only an answer the server named, and not one added under its own heading. The name of a choice, such as "auto", says nobody. */
 internal fun answerModelName(m: Message): String? =
     if (m.kind == "error") null else m.model?.ifBlank { null }?.takeIf { AnswerTag.added(m.mediaPath) == null && !AnswerTag.choice(it) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, /** Opens the page to pick mails, null without a mailbox. */ onMail: (() -> Unit)? = null, /** Opens a mail that a search found. */ onFound: ((app.caboose.cards.FactRow) -> Unit)? = null, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
+private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, /** Opens the page to pick mails, null without a mailbox. */ onMail: (() -> Unit)? = null, /** Opens a mail that a search found. */ onFound: ((app.caboose.cards.FactRow) -> Unit)? = null, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, /** What the answer did in the calendar. */ results: List<EventGroup> = emptyList(), result: @Composable (EventGroup, List<ToolStep>) -> Unit = { _, _ -> }, onImage: (Viewing) -> Unit) {
     val drawing by vm.drawing.collectAsStateWithLifecycle()
     val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().filter { it.name.isNotEmpty() } }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -496,9 +510,11 @@ private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /*
                     val hasAnswer = m.content.isNotBlank()
                     val cards = remember(steps, m.content) { CardsAside.placed(steps, m.content) }
                     // The card names its source and opens the step, so the weather alone needs no step line.
-                    if (!WeatherTool.alone(steps)) StepsView(steps, chat = rowChat, temporary = rowTemp)
+                    if (!WeatherTool.alone(steps)) StepsView(steps, chat = rowChat, temporary = rowTemp, behind = remember(steps) { CardsAside.behind(steps).map { steps[it] } })
+                    val told = remember(results) { calls(results) }
+                    results.forEach { g -> key(g.id) { result(g, steps) } }
                     val quiet = remember(steps) { JobTold.quiet(steps.map { it.name to it.status }, live = false) }
-                    steps.filterIndexed { i, st -> i !in quiet && (st.decision.isNotBlank() || st.status == CutStep.UNSURE) && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) && !CalendarAdd.isBack(st) }.forEach { st -> if (st.status == CutStep.UNSURE) UnsureStep(st, if (KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null) else Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
+                    steps.filterIndexed { i, st -> i !in quiet && (st.decision.isNotBlank() || st.status == CutStep.UNSURE) && (st.card?.kind != FactCard.REMINDER || cards.none { it.id == "$i" }) && !CalendarAdd.isBack(st) && st.id !in told && st.corrected.isEmpty() }.forEach { st -> if (st.status == CutStep.UNSURE) UnsureStep(st, if (KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null) else Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
                     SetUpCard(steps, onSkills) { vm.setUpFromLink(m, it) }
                     val names = rememberIdNames(m.content, steps)
@@ -990,7 +1006,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     LaunchedEffect(Unit) { vm.hearTrouble() }
     LaunchedEffect(Unit) { vm.notice.collect { vm.notice.resetReplayCache(); snack.showSnackbar(it, duration = if (it.length > 60) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short) } }
     LaunchedEffect(s.memSpaceGone) { if (s.memSpaceGone.isNotBlank()) { snack.showSnackbar(MemSpaces.goneLine(s.memSpaceGone), duration = androidx.compose.material3.SnackbarDuration.Long); app.prefs.update { it.copy(memSpaceGone = "") } } }
-    val newestAnswerAt = if (messages.lastOrNull()?.role == "assistant") messages.lastIndex else -1
+    // A receipt has no row of its own once its answer is there: the card stands in the answer.
+    val results = remember(messages) { EventResults.of(messages) }; val written = remember(messages) { EventResults.last(messages) }
+    val thread = remember(messages, results) { val inside = results.flatMap { g -> g.rows.map { it.id }.drop(if (g.at == null) 1 else 0) }.toSet(); if (inside.isEmpty()) messages else messages.filter { it.id !in inside } }
+    val newestAnswerAt = if (thread.lastOrNull()?.role == "assistant") thread.lastIndex else -1
     val follow = rememberFollow(list, live != null, sent = waiting.lastOrNull()?.id ?: messages.lastOrNull { it.role == "user" }?.id, ask = live?.gate != null, chat = convId, newestAnswer = newestAnswerAt, keep = { vm.talked.also { vm.talked = false } })
 
     val steady = remember(convId) { Steady(covers = !listens(ctx)) }
@@ -998,7 +1017,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
 
     val place by vm.place.collectAsStateWithLifecycle()
     LaunchedEffect(place, messages) {
-        val at = place?.takeIf { it.chat == convId }?.index(messages) ?: return@LaunchedEffect
+        val at = place?.takeIf { it.chat == convId }?.index(thread) ?: return@LaunchedEffect
         // After the jump to the end that a chat opens with.
         repeat(3) { androidx.compose.runtime.withFrameNanos { } }
         follow.back(); steady.free(); list.scrollToItem(at); vm.place.value = null
@@ -1115,7 +1134,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             ))
         }
         val folded by vm.folded.collectAsStateWithLifecycle()
-        val newAt = if (sheet == null) null else newLineAt(convId, messages, sheet.seen)
+        val newAt = if (sheet == null) null else newLineAt(convId, thread, sheet.seen)
         val solid = solidFoot(); val high = with(density) { foot.coerceAtLeast(0).toDp() }; val under = if (solid) 0.dp else high
         Box(Modifier.weight(1f).fillMaxWidth()) {
         ClearOf(under) { Box(Modifier.fillMaxSize().padding(bottom = high - under)) {
@@ -1160,21 +1179,19 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             CompositionLocalProvider(LocalGone provides gone) { LazyColumn(Modifier.fillMaxSize().then(steady.thread()).nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + under), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 val under = CalendarAdd.placed(messages)
                 if (sheet != null && folded != null && folded != convId) item("folded") { folded?.let { FoldedLine(it) { id -> sheet.onOpen(id) } } }
-                items(messages, key = { it.id }) { m ->
+                val result: @Composable (EventGroup, List<ToolStep>, Modifier) -> Unit = { g, steps, mod ->
+                    val news = activeFolder?.takeIf { g.rows.all { CalendarAdd.onlyAdded(it.made) } && !g.events.any { it.gone } }
+                    EventResultCard(g, EventCardDoes(vm.events, auto = remember(g, steps) { val by = g.step.flatMap { CalendarAdd.written(it.made).map { w -> w.call } }; steps.any { it.id in by && it.decision == "auto" } },
+                        undoes = remember(g, messages.size) { g.step.any { CalendarAdd.undoes(messages, it) } }, written = written, folder = news?.let { "Also add to ${it.shown}" }.orEmpty(), onFolder = { news?.let { f -> g.rows.forEach { vm.addCalendarReceiptToFolder(it, f.id) } } }, live = live != null && steps === live?.steps), mod)
+                }
+                items(thread, key = { it.id }) { m ->
                     Column {
                     if (m.id == newAt) NewLine()
                     when {
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
                         m.kind == MemoryOffer.KIND -> MemoryOfferCard(m) { vm.answerOffer(m, it) }
                         m.kind == CalendarAdd.OUT -> if (m.id !in under) DeletedLine(m.content)
-                        m.kind == CalendarAdd.KIND -> EventsChip(
-                            m.content,
-                            Modifier.padding(start = gutter()),
-                            extraLabel = activeFolder?.takeIf { CalendarAdd.onlyAdded(m.made) }?.let { "Also add to ${it.shown}" }.orEmpty(),
-                            undo = if (CalendarAdd.onlyAdded(m.made)) "Undo, take them out of the calendar" else "Undo, put the calendar back as it was",
-                            onExtra = activeFolder?.let { f -> { vm.addCalendarReceiptToFolder(m, f.id) } },
-                            onUndo = { vm.undoEvents(m) }.takeIf { remember(m.made, messages.size) { CalendarAdd.undoes(messages, m) } },
-                        )
+                        m.kind == CalendarAdd.KIND -> results.firstOrNull { it.id == m.id }?.let { g -> if (g.events.isNotEmpty()) result(g, live?.steps.orEmpty(), Modifier.padding(start = gutter())) }
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, onPerson = { vm.choosePerson(m, it) }, here = sheet != null, page = if (sheet != null) vm.exchangeFolder else 0, onPlan = { vm.planTap(m, it) }) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> CompositionLocalProvider(LocalPrivacy provides privacy) { LetterCardRow(m, vm.letters, vm.bills, temporary) }
@@ -1239,12 +1256,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 goOn = { vm.send(Fault.GO_ON, emptyList(), "Text"); Unit }.takeIf { Fault.canGoOn(messages, m) },
                                 search = { chip: String -> if (!vm.send(Chips.SEARCH, emptyList(), "Search", about = chip)) vm.askAbout(chip) }.takeIf { canSearch },
                                 retry = !Fault.onlyGoOn(messages, m) && Fault.asked(m)?.let(AnswerTag::server).let { it == null || s.server(it) != null },
-                                onSource = { id -> val at = messages.indexOfFirst { it.id == id }; if (at >= 0) scope.launch { list.animateScrollToItem(at) } else vm.notice.tryEmit("That picture is no longer in this chat.") }, onModels = onModels, onConnections = onConnections,
+                                onSource = { id -> val at = thread.indexOfFirst { it.id == id }; if (at >= 0) scope.launch { list.animateScrollToItem(at) } else vm.notice.tryEmit("That picture is no longer in this chat.") }, onModels = onModels, onConnections = onConnections,
                                 suggestionAnswering = busy || waiting.isNotEmpty(),
                                 suggestionApprovalWaiting = live?.gate != null || spareAsk != null,
                                 suggestionResearchRunning = researchBusy,
                                 suggestionComposerNotEmpty = input.isNotEmpty(),
-                                suggestionComposerFocused = typing || focused) { viewImage = it }
+                                suggestionComposerFocused = typing || focused, results = results.filter { it.at == m.id && it.events.isNotEmpty() }, result = { g, steps -> result(g, steps, Modifier) }) { viewImage = it }
                             if (m.id == lastAssistant && live == null && explainInfo != null && m.kind != "error") {
                                 ExplainCard(explainInfo, HealthOrders.region(), onCall = { dial(ctx, it) },
                                     onOpenReport = if (explainInfo.leads) ({ Links.wanted.value = Place.Folder(explainInfo.folderId) }) else null)
@@ -1266,10 +1283,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             AnswerMark()
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val liveWeather = remember(lt.steps) { weatherOf(lt.steps) }
-                                if (liveWeather == null || !WeatherTool.alone(lt.steps)) StepsView(lt.steps, startOpen = true, live = true, chat = convId, temporary = temporary)
-                                val liveCards = remember(lt.steps) { CardsAside.placed(lt.steps, "") }
+                                if (liveWeather == null || !WeatherTool.alone(lt.steps)) StepsView(lt.steps, startOpen = true, live = true, chat = convId, temporary = temporary, behind = remember(lt.steps) { CardsAside.behind(lt.steps).map { lt.steps[it] } })
+                                // No list comes and goes while the work is on.
+                                val liveCards = remember(lt.steps, lt.text.isBlank()) { CardsAside.placed(lt.steps, "").filter { c -> lt.text.isNotBlank() || lt.steps.getOrNull(c.id.toInt())?.card?.lookup != true } }
+                                val liveTold = remember(results) { calls(results.filter { it.at == null }) }
                                 val liveQuiet = remember(lt.steps) { JobTold.quiet(lt.steps.map { it.name to it.status }, live = true) }
-                                lt.steps.filterIndexed { i, it -> i !in liveQuiet && it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" && (it.card?.kind != FactCard.REMINDER || liveCards.none { c -> c.id == "$i" }) }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
+                                lt.steps.filterIndexed { i, it -> i !in liveQuiet && it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" && (it.card?.kind != FactCard.REMINDER || liveCards.none { c -> c.id == "$i" }) && it.id !in liveTold && it.corrected.isEmpty() }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
                                 remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it, written = true, ended = lt.ended) }
                                 AnswerCards(lt.steps, liveCards, live = true, say = { vm.notice.tryEmit(it) }, onAsk = vm::askAbout)
                                 val liveHasAnswer = lt.text.isNotBlank()

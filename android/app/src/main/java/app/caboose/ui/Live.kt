@@ -395,7 +395,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     }
                 }
             }
-            if (cards.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) { LiveCardList(cards, Modifier.padding(top = 14.dp), onUndo = vm::undo) { id, allow, always -> vm.resolve(id, allow, always) } }
+            if (cards.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) { LiveCardList(cards, Modifier.padding(top = 14.dp), vm.cards, onUndo = vm::undo) { id, allow, always -> vm.resolve(id, allow, always) } }
             folder?.let { f -> CompositionLocalProvider(LocalC provides DarkC) { Column(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 TalkFolder(f.content, { vm.undoNote(f) }, { vm.choosePerson(f, it) }) { to -> val place = to ?: vm.chat?.let { Place.Chat(it) }; val here = vm.into.value != null; val savedChat = if (!here && vm.savedTurns > 0) vm.chat else null; vm.end(); onEnd(here, savedChat); if (place != null) Links.wanted.value = place }
             } } }

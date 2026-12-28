@@ -22,6 +22,7 @@ import app.caboose.agent.ToolStep
 import app.caboose.audio.Listen
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.DavServer
+import app.caboose.calendar.EventResults
 import app.caboose.calendar.IcalWrite
 import app.caboose.calendar.RemoteCalendar
 import app.caboose.calendar.Written
@@ -121,17 +122,17 @@ class ChatVmNavTest {
             made = Json.encodeToString(listOf(Written(0, "Tea", 1_799_330_400_000, "call", home + "tea.ics", dav.tag("/cal/tea.ics"), core.id, home, uid, added = true))))
         val dao = AppDb.get(app).dao(); val none = "http://127.0.0.1:1/cal/"
         runBlocking { dao.upsert(Conversation("c", "Tea", 1, 1)); dao.insert(card(none)) }
-        val chat = vm(); val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val chat = vm(); val said = java.util.concurrent.CopyOnWriteArrayList<String>(); fun undo(m: Message) = chat.events.undo(EventResults.of(listOf(m)).single())
         val hears = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { chat.notice.collect { said += it } }
         try {
             chat.open("c"); until { chat.convId.value == "c" }
-            calendar(none); chat.undoEvents(card(none)); until { said.isNotEmpty() }
+            calendar(none); undo(card(none)); until { said.isNotEmpty() }
             assertEquals(listOf("The calendar cannot be reached. Try Undo again when you are online."), said)
             assertEquals(CalendarAdd.KIND, runBlocking { dao.messagesOnce("c") }.single().kind)
             said.clear(); calendar(at); runBlocking { dao.update(card(at)) }
-            until { chat.undoEvents(card(at)); chat.undoEvents(card(at)); said.isNotEmpty() }
+            until { undo(card(at)); undo(card(at)); said.isNotEmpty() }
             // The last tap waits behind the ones before it, so all are over when it is.
-            val before = chat.viewModelScope.coroutineContext.job.children.toSet(); chat.undoEvents(card(at))
+            val before = chat.viewModelScope.coroutineContext.job.children.toSet(); undo(card(at))
             val last = chat.viewModelScope.coroutineContext.job.children.filter { it !in before }.toList(); until { last.all { it.isCompleted } }
             assertEquals(listOf("The event is out of your calendar again."), said); assertEquals(1, dav.writes.size)
             assertEquals(CalendarAdd.OUT, runBlocking { dao.messagesOnce("c") }.single().kind)

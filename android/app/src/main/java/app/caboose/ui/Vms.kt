@@ -1764,19 +1764,13 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         s.live.first { it == null }; answerAnew(s.db, m, call, text)
     }
 
-    /** The cards whose events are being taken out. A second tap would find nothing left and say that they were deleted. */
-    private val undoing = HashSet<Long>()
-
-    /** Takes the events of [tapped] out of the calendar again. */
-    fun undoEvents(tapped: Message) {
-        if (!undoing.add(tapped.id)) return
+    /** The cards of what was written to the calendar. */
+    internal val events = EventDesk(ctx, viewModelScope, { here().db }, { notice.tryEmit(it) }) { u, m ->
         val s = here()
         viewModelScope.launch {
-            val u = undoEvents(ctx, s.dao, tapped) ?: return@launch
-            notice.tryEmit(u.said)
-            if (u.call != null) { answerAnew(s, tapped, u.call, u.told); stepAnew(s.dao, tapped, u.call, u.step) }
+            if (u.call != null) { answerAnew(s, m, u.call, u.told); stepAnew(s.dao, m, u.call, u.step) }
             for (o in u.others) { answerAnew(s, o.card, o.call, o.told); if (o.step.isNotEmpty()) stepAnew(s.dao, o.card, o.call, o.step) }
-        }.invokeOnCompletion { undoing -= tapped.id }
+        }
     }
 
     // ----- voice in and out -----

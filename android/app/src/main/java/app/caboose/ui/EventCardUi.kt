@@ -70,17 +70,14 @@ object EventCardWords {
     }
     private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
     fun time(ms: Long, e: NewEvent): String = clock.format(Instant.ofEpochMilli(ms).atZone(e.zone))
-    fun span(c: EventCard, e: NewEvent): String {
-        fun day(d: LocalDate) = EventCard.name(d, c.now, c.here)
-        return if (e.allDay) "All day" + (if (e.last != e.first) ", to ${day(e.last)}" else "") else "${time(e.begin, e)} to ${if (e.last == e.first) "" else day(e.last) + ", "}${time(e.end, e)}"
-    }
+    fun span(c: EventCard, e: NewEvent): String = EventCard.span(e, c.now, c.here)
     /** The rows that are shown of a long list: the first ones and each with something to look at. */
     fun rows(c: EventCard, s: EventCardState): List<Int> = if (s.events.size < 7) s.events.indices.toList() else s.events.indices.filter { it < 4 || s.events[it].open || c.clash(it).isNotEmpty() }
     const val EMPTY = "Every event is left out."
     const val ALWAYS = "Always add without asking"
 }
 
-private val PartShape = RoundedCornerShape(10.dp)
+internal val PartShape = RoundedCornerShape(10.dp)
 
 /**
  * The inside of the event card: all that is on [card], each part of it changed with a tap. It holds no argument of its own, so a change that
@@ -170,7 +167,7 @@ private fun OneEvent(card: EventCard, i: Int, e: CardEvent, part: String, open: 
         return
     }
     fun of(p: String) = "$i:$p"
-    val at: @Composable (Modifier) -> Unit = { m -> Leaf(n.first, card, m) { pickDay(ctx, n.first) { change(EventChange(i, day = it)) } } }
+    val at: @Composable (Modifier) -> Unit = { m -> Leaf(n.first, card.now, card.here, m) { pickDay(ctx, n.first) { change(EventChange(i, day = it)) } } }
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(PartShape).clickable(role = Role.Button) { open(of("title")) }.semantics(mergeDescendants = true) { contentDescription = "Title, ${n.title}. Change"; open(part == of("title")) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,7 +213,7 @@ private fun Notes(card: EventCard, i: Int, e: CardEvent, change: (EventChange) -
 
 /** The clock of the phone for the start and the end, the quick steps and how long. */
 @Composable
-private fun TimePart(ctx: Context, i: Int, e: NewEvent, change: (EventChange) -> Unit) = Part {
+internal fun TimePart(ctx: Context, i: Int, e: NewEvent, change: (EventChange) -> Unit) = Part {
     if (e.allDay) { OutlineButton("Set a time") { pickTime(ctx, LocalTime.of(9, 0)) { change(EventChange(i, start = it)) } }; return@Part }
     val start = Instant.ofEpochMilli(e.begin).atZone(e.zone).toLocalTime(); val end = Instant.ofEpochMilli(e.end).atZone(e.zone).toLocalTime()
     Chips(6.dp) {
@@ -248,54 +245,56 @@ private fun TimePart(ctx: Context, i: Int, e: NewEvent, change: (EventChange) ->
 
 /** The day like a sheet of a calendar. At the largest text it lies on its side. */
 @Composable
-private fun Leaf(d: LocalDate, card: EventCard, modifier: Modifier, onClick: () -> Unit) {
-    val week = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH); val year = if (d.year == Instant.ofEpochMilli(card.now).atZone(card.here).year) "" else "${d.year}"
+internal fun Leaf(d: LocalDate, now: Long, here: java.time.ZoneId, modifier: Modifier, /** The event is over or gone. */ quiet: Boolean = false, onClick: (() -> Unit)?) {
+    val week = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH); val year = if (d.year == Instant.ofEpochMilli(now).atZone(here).year) "" else "${d.year}"
     val month = d.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-    val shape = PartShape; val m = modifier.clip(shape).background(C.surface).border(2.dp, C.text, shape).focusRing(shape).clickable(role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = "Day, ${EventCard.spoken(d)}. Change"; this.role = Role.Button; onClick { onClick(); true } }
+    val shape = PartShape; val ink = if (quiet) C.text2 else C.text; val head = if (quiet) C.surface2 else C.text; val onHead = if (quiet) C.text2 else C.bg
+    val m = modifier.clip(shape).background(C.surface).border(2.dp, if (quiet) C.edge else C.text, shape).then(if (onClick == null) Modifier.clearAndSetSemantics { contentDescription = EventCard.spoken(d) }
+        else Modifier.focusRing(shape).clickable(role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = "Day, ${EventCard.spoken(d)}. Change"; this.role = Role.Button; onClick { onClick(); true } })
     val strong = T.small.copy(fontWeight = FontWeight.Bold)
     if (bigText()) Row(m.heightIn(min = 48.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.fillMaxHeight().background(C.text).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text(week, style = strong, color = C.bg) }
-        Text("${d.dayOfMonth} $month $year".trim(), style = T.bold, color = C.text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        Box(Modifier.fillMaxHeight().background(head).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text(week, style = strong, color = onHead) }
+        Text("${d.dayOfMonth} $month $year".trim(), style = T.bold, color = ink, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
     } else Column(m.width(62.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(week, style = strong, color = C.bg, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(C.text).padding(vertical = 2.dp))
-        Text("${d.dayOfMonth}", style = T.bold.copy(fontSize = 24.sp, lineHeight = 28.sp), color = C.text)
-        Text(month, style = strong, color = C.text); if (year.isNotEmpty()) Text(year, style = strong, color = C.text)
+        Text(week, style = strong, color = onHead, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(head).padding(vertical = 2.dp))
+        Text("${d.dayOfMonth}", style = T.bold.copy(fontSize = 24.sp, lineHeight = 28.sp), color = ink)
+        Text(month, style = strong, color = ink); if (year.isNotEmpty()) Text(year, style = strong, color = ink)
         Spacer(Modifier.height(4.dp))
     }
 }
 
 /** A line of the card that opens. */
 @Composable
-private fun PartRow(text: String, detail: String, isOpen: Boolean, does: String, onClick: () -> Unit) =
+internal fun PartRow(text: String, detail: String, isOpen: Boolean, does: String, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(PartShape).clickable(role = Role.Button, onClickLabel = does.ifEmpty { null }, onClick = onClick).semantics { open(isOpen) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) { Text(text, style = T.small.copy(fontWeight = FontWeight.Bold), color = C.text); if (detail.isNotEmpty()) Small(detail) }
         Turn(isOpen)
     }
 
-@Composable private fun Turn(isOpen: Boolean) = androidx.compose.material3.Icon(Ic.Chevron, null, Modifier.size(iconSize(20)).rotate(if (isOpen) 90f else 0f), tint = C.text2)
-@Composable private fun Small(text: String, modifier: Modifier = Modifier) = Text(text, style = T.small, color = C.text2, modifier = modifier)
-@Composable private fun Part(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(PartShape).background(C.surface2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+@Composable internal fun Turn(isOpen: Boolean) = androidx.compose.material3.Icon(Ic.Chevron, null, Modifier.size(iconSize(20)).rotate(if (isOpen) 90f else 0f), tint = C.text2)
+@Composable internal fun Small(text: String, modifier: Modifier = Modifier) = Text(text, style = T.small, color = C.text2, modifier = modifier)
+@Composable internal fun Part(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(PartShape).background(C.surface2).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun Chips(gap: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable FlowRowScope.() -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+@Composable internal fun Chips(gap: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable FlowRowScope.() -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
 
 /** Something to look at, with an amber edge. */
-@Composable private fun Look(text: String, modifier: Modifier = Modifier) { val bar = C.amber
+@Composable internal fun Look(text: String, modifier: Modifier = Modifier) { val bar = C.amber
     Text(text, style = T.small, color = C.text, modifier = modifier.fillMaxWidth().drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 12.dp)) }
 
-@Composable private fun ValueButton(text: String, spoken: String, on: Boolean = false, onClick: () -> Unit) =
+@Composable internal fun ValueButton(text: String, spoken: String, on: Boolean = false, onClick: () -> Unit) =
     Box(Modifier.heightIn(min = 48.dp).clip(PartShape).background(C.surface).border(2.dp, if (on) C.text else C.edge, PartShape).focusRing(PartShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp).semantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
         Text(text, style = T.bold, color = C.text, modifier = Modifier.clearAndSetSemantics {})
     }
 
 /** What is written counts with each letter, so a tap on the yes takes it without a Done before it. */
 @Composable
-private fun Write(start: String, label: String, key: Any?, onChange: (String) -> Unit, onDone: () -> Unit) = Part {
+internal fun Write(start: String, label: String, key: Any?, onChange: (String) -> Unit, done: String = "Done", onDone: () -> Unit) = Part {
     var t by remember(key) { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     BasicTextField(t, { n -> val new = n.text != t.text; t = n; if (new) onChange(n.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 4,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(PartShape).background(C.surface).border(2.dp, C.edge, PartShape).padding(12.dp).semantics { contentDescription = label })
-    TextAction("Done", C.text, onClick = onDone)
+    TextAction(done, C.text, onClick = onDone)
 }
 
-private fun pickDay(ctx: Context, d: LocalDate, set: (LocalDate) -> Unit) = DatePickerDialog(ctx, { _, y, m, day -> set(LocalDate.of(y, m + 1, day)) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+internal fun pickDay(ctx: Context, d: LocalDate, set: (LocalDate) -> Unit) = DatePickerDialog(ctx, { _, y, m, day -> set(LocalDate.of(y, m + 1, day)) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
 private fun pickTime(ctx: Context, t: LocalTime, set: (LocalTime) -> Unit) = TimePickerDialog(ctx, { _, h, m -> set(LocalTime.of(h, m)) }, t.hour, t.minute, DateFormat.is24HourFormat(ctx)).show()

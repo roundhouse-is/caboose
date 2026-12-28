@@ -21,6 +21,7 @@ import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolStep
 import app.caboose.asks.*
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.EventResults
 import app.caboose.cards.FactCard
 import app.caboose.cards.FactCards
 import app.caboose.data.AppDb
@@ -188,6 +189,19 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
     /** The row of events that the running call wrote. */
     fun wrote(m: Message, steps: List<ToolStep>) { steps.lastOrNull { it.name.startsWith("calendar.") }?.let { s -> put(s.id) { (it ?: LiveCard(s)).copy(events = m, facts = m.content) } } }
 
+    /** The events of this talk, changed and taken back on their card as in the chat. */
+    val events = EventDesk(ctx, scope, db, {}) { u, m ->
+        val dao = db().dao()
+        fun of(row: Message) = _list.value.firstOrNull { it.events?.id == row.id }?.id
+        if (u.out && u.call != null) of(m)?.let { id -> put(id) { it?.copy(back = if (u.gone > 0) LiveCard.OUT else u.step.removeSuffix(".")) } }
+        if (u.call != null) { anew[u.call] = u.step; answerAnew(db(), m, u.call, u.told); stepAnew(dao, m, u.call, u.step) }
+        for (o in u.others) {
+            answerAnew(db(), o.card, o.call, o.told); if (o.step.isNotEmpty()) { anew[o.call] = o.step; stepAnew(dao, o.card, o.call, o.step) }
+            of(o.card)?.let { id -> put(id) { x -> if (o.row == null) x?.copy(back = o.step.removeSuffix(".")) else x?.copy(events = o.row, facts = o.row.content) } }
+        }
+    }
+    fun rows(chat: String) = db().dao().messages(chat)
+
     /** Takes back what the card [id] did. Returns what is said about it, null when there was nothing to take back. */
     suspend fun undo(id: String): String? = if (!undoing.add(id)) null else try { takeBack(id) } finally { undoing -= id }
     private suspend fun takeBack(id: String): String? {
@@ -195,14 +209,11 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
         var said: String; val out: Boolean; var head = LiveCard.OUT
         when {
             c.events != null -> {
-                val u = undoEvents(ctx, db.dao(), c.events) ?: return null
-                out = u.out; said = if (u.gone == 1) BACK else if (u.gone > 1) ALL_BACK else u.said
-                if (out && u.gone == 0) head = u.step.removeSuffix(".")
-                if (u.call != null) { anew[u.call] = u.step; answerAnew(db, c.events, u.call, u.told); stepAnew(db.dao(), c.events, u.call, u.step) }
-                for (o in u.others) {
-                    answerAnew(db, o.card, o.call, o.told); if (o.step.isNotEmpty()) { anew[o.call] = o.step; stepAnew(db.dao(), o.card, o.call, o.step) }
-                    if (_list.value.any { it.id == o.call }) put(o.call) { x -> if (o.row == null) x?.copy(back = o.step.removeSuffix(".")) else x?.copy(events = o.row, facts = o.row.content) }
-                }
+                val g = EventResults.of(db.dao().messagesOnce(c.events.conversationId)).firstOrNull { g -> g.rows.any { it.id == c.events.id } } ?: return null
+                val tapped = g.tapped; val b = events.back(g) ?: return null
+                // The card stays, one step back.
+                if (tapped) return if (b.outs.single().out && CalendarAdd.LEFT !in b.said) CalendarAdd.STEP_BACK else b.said
+                val gone = b.outs.sumOf { it.gone }; return if (b.outs.size == 1 && gone == 1) BACK else if (b.outs.all { it.gone > 0 }) ALL_BACK else b.said
             }
             c.step.undo.isNotEmpty() -> { out = SelfHelp.readUndo(c.step.undo)?.let { SelfHelpApp.undo(ctx, it) } != null; said = if (out) BACK else FactCards.SINCE }
             else -> { val now = ReminderTaps.undo(ctx, c.step.card!!, System.currentTimeMillis()); out = now != null; said = if (now == null) FactCards.SINCE else if (now.state == FactCard.OUT) BACK else CalendarAdd.STEP_BACK
@@ -242,12 +253,18 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
 
 /** The cards of a talk, oldest first: the newest is open, and what was done before it is one line that a tap opens. */
 @Composable
-internal fun LiveCardList(cards: List<LiveCard>, modifier: Modifier = Modifier, onUndo: (String) -> Unit, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun LiveCardList(cards: List<LiveCard>, modifier: Modifier = Modifier, by: LiveCards, onUndo: (String) -> Unit, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     var opened by remember { mutableStateOf("") }
+    val chat = cards.firstNotNullOfOrNull { it.events }?.conversationId
+    val rows by remember(chat) { chat?.let(by::rows) ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsState(emptyList())
+    val results = remember(rows) { EventResults.of(rows) }; val written = remember(rows) { EventResults.last(rows) }
     cards.forEachIndexed { i, c -> key(c.id) {
-        val g = c.gate
+        val g = c.gate; val result = c.events?.takeIf { c.back.isEmpty() }?.let { e -> results.firstOrNull { r -> r.events.isNotEmpty() && r.rows.any { it.id == e.id } } }
+        // A change of the event that was just made is on the card of that event, which stands where the last word about it was.
+        if (result != null) { if (cards.drop(i + 1).none { x -> x.back.isEmpty() && x.events?.let { e -> result.rows.any { it.id == e.id } } == true })
+            EventResultCard(result, EventCardDoes(by.events, auto = c.step.decision == "auto", undoes = true, written = written, onUndo = { onUndo(c.id) })) }
         // The question is spoken by Live, so a screen reader does not say it a second time by itself.
-        if (g != null) GateCard(g, { answer(c.id, true, false) }, { answer(c.id, false, false) }, { answer(c.id, true, true) }, stealFocus = false, scrolls = false)
+        else if (g != null) GateCard(g, { answer(c.id, true, false) }, { answer(c.id, false, false) }, { answer(c.id, true, true) }, stealFocus = false, scrolls = false)
         else DoneCard(c, open = opened == c.id || i == cards.lastIndex, { opened = if (opened == c.id) "" else c.id }, { onUndo(c.id) })
     } }
 }
