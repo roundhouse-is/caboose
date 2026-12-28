@@ -89,7 +89,7 @@ struct FolderTimeRow: View {
         return VStack(alignment: .leading, spacing: 3) {
             Text(FolderWords.came(entry, paper: state.mail(entry)?.isPaper == true)).voice(.small, Ink.soft)
             Text(entry.words.isBlank ? FolderWords.label(entry) : entry.words).voice(.strong, ink)
-            value(over: now != nil && entry.kind != .step, ink)
+            value(over: FolderWords.over(changed, entry), ink)
             if let now { Text("Now: \(now)").voice(.small, Ink.soft) }
             if before, let was = FolderWords.struck(state.before(entry), entry) {
                 Text(was).strikethrough().voice(.small, Ink.soft).accessibilityLabel("Before: \(was)")

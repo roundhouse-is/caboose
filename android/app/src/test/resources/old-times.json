@@ -1,0 +1,703 @@
+{
+ "about": "What a new day or time took the place of. The same day that only got its time is not struck out. was is what stood there before the person wrote. Read by OldTimesTest on Android and OldTimesTests on the iPhone.",
+ "stops": [
+  {
+   "id": "a-time-for-the-day-from-a-later-mail",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     }
+    }
+   ],
+   "before": "",
+   "endBefore": ""
+  },
+  {
+   "id": "a-time-for-the-day-from-the-person",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     }
+    }
+   ],
+   "before": "",
+   "endBefore": "",
+   "was": "2027-03-15"
+  },
+  {
+   "id": "another-day-from-the-person",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     }
+    }
+   ],
+   "before": "2027-03-14",
+   "endBefore": "",
+   "was": "2027-03-14"
+  },
+  {
+   "id": "another-time-from-the-person",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     }
+    }
+   ],
+   "before": "2027-03-15T10:00",
+   "endBefore": "",
+   "was": "2027-03-15T10:00"
+  },
+  {
+   "id": "the-person-took-the-time-out",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     }
+    }
+   ],
+   "before": "2027-03-15T10:00",
+   "endBefore": "",
+   "was": "2027-03-15T10:00"
+  },
+  {
+   "id": "another-day-and-its-time",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-14",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     }
+    }
+   ],
+   "before": "2027-03-14",
+   "endBefore": ""
+  },
+  {
+   "id": "another-time",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T10:00",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     }
+    }
+   ],
+   "before": "2027-03-15T10:00",
+   "endBefore": ""
+  },
+  {
+   "id": "a-time-for-the-day-of-landing",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2027-03-15"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2027-03-15T13:40"
+     }
+    }
+   ],
+   "before": "",
+   "endBefore": ""
+  },
+  {
+   "id": "a-day-for-the-time-of-landing",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "T13:40"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2027-03-15T13:40"
+     }
+    }
+   ],
+   "before": "",
+   "endBefore": ""
+  },
+  {
+   "id": "another-time-of-landing",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2027-03-15T13:10"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2027-03-15T13:40"
+     }
+    }
+   ],
+   "before": "",
+   "endBefore": "2027-03-15T13:10"
+  },
+  {
+   "id": "another-day-of-landing",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T23:30",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2027-03-15"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T23:30",
+     "quote": "",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2027-03-16T01:40"
+     }
+    }
+   ],
+   "before": "",
+   "endBefore": "2027-03-15"
+  },
+  {
+   "id": "a-new-start-says-no-landing-on-the-same-day",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T10:00",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2027-03-15"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     }
+    }
+   ],
+   "before": "2027-03-15T10:00",
+   "endBefore": ""
+  },
+  {
+   "id": "a-new-start-says-no-landing",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T10:00",
+     "quote": "",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2027-03-15T12:10"
+     },
+     "replacedBy": 2
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2027-03-15T11:30",
+     "quote": "",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "flight",
+      "number": "NV 412",
+      "from": {
+       "name": "Munich",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      }
+     }
+    }
+   ],
+   "before": "2027-03-15T10:00",
+   "endBefore": "2027-03-15T12:10"
+  }
+ ],
+ "rows": [
+  {
+   "id": "a-time-for-the-day",
+   "old": {
+    "id": 1,
+    "kind": "deadline",
+    "words": "Repair ready",
+    "value": "2027-01-14",
+    "quote": "",
+    "at": 1001,
+    "mail": 1
+   },
+   "new": {
+    "id": 2,
+    "kind": "deadline",
+    "words": "Repair ready",
+    "value": "2027-01-14T10:00",
+    "quote": "",
+    "at": 1002,
+    "mail": 2
+   },
+   "struck": "",
+   "now": "Thu 14 Jan at 10:00",
+   "over": false
+  },
+  {
+   "id": "another-day",
+   "old": {
+    "id": 1,
+    "kind": "deadline",
+    "words": "Repair ready",
+    "value": "2027-01-13",
+    "quote": "",
+    "at": 1001,
+    "mail": 1
+   },
+   "new": {
+    "id": 2,
+    "kind": "deadline",
+    "words": "Repair ready",
+    "value": "2027-01-14T10:00",
+    "quote": "",
+    "at": 1002,
+    "mail": 2
+   },
+   "struck": "Wed 13 Jan",
+   "now": "Thu 14 Jan at 10:00",
+   "over": true
+  },
+  {
+   "id": "another-time",
+   "old": {
+    "id": 1,
+    "kind": "appointment",
+    "words": "Repair ready",
+    "value": "2027-01-14T09:00",
+    "quote": "",
+    "at": 1001,
+    "mail": 1
+   },
+   "new": {
+    "id": 2,
+    "kind": "appointment",
+    "words": "Repair ready",
+    "value": "2027-01-14T10:00",
+    "quote": "",
+    "at": 1002,
+    "mail": 2
+   },
+   "struck": "Thu 14 Jan at 09:00",
+   "now": "Thu 14 Jan at 10:00",
+   "over": true
+  },
+  {
+   "id": "a-booking-that-got-its-time",
+   "old": {
+    "id": 1,
+    "kind": "plan",
+    "words": "Flight",
+    "value": "2027-01-14",
+    "quote": "",
+    "at": 1001,
+    "mail": 1,
+    "plan": {
+     "type": "flight",
+     "number": "NV 412",
+     "from": {
+      "name": "Munich",
+      "zone": "Europe/Berlin"
+     },
+     "to": {
+      "name": "Lisbon",
+      "zone": "Europe/Lisbon"
+     },
+     "cancelled": false
+    }
+   },
+   "new": {
+    "id": 2,
+    "kind": "plan",
+    "words": "Flight",
+    "value": "2027-01-14T10:00",
+    "quote": "",
+    "at": 1002,
+    "mail": 2,
+    "plan": {
+     "type": "flight",
+     "number": "NV 412",
+     "from": {
+      "name": "Munich",
+      "zone": "Europe/Berlin"
+     },
+     "to": {
+      "name": "Lisbon",
+      "zone": "Europe/Lisbon"
+     }
+    }
+   },
+   "struck": "",
+   "over": false
+  }
+ ]
+}

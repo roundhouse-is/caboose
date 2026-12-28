@@ -364,7 +364,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
             Nudge.Kind.Change -> when (e!!.kind) {
                 "step" -> FolderBill.of(e)?.let(::paperCame) ?: "Your turn: $what" + (FolderCheck.date(e.due)?.let { ", by ${FolderState.on(it)}" } ?: "")
                 "money" -> "New amount: ${e.value}" + (if (what.isBlank()) "" else ", $what")
-                else -> "New date: ${FolderState.shown(e)}" + (if (what.isBlank()) "" else ", $what")
+                else -> "New ${if (s.before(e)?.let { FolderState.timed(it, e) } == true) "time" else "date"}: ${FolderState.shown(e)}" + (if (what.isBlank()) "" else ", $what")
             }
         }
     }

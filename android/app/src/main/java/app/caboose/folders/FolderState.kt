@@ -425,6 +425,9 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     fun taken(text: String): String? = text.trim().replace(Regex("\\s+"), " ").takeIf { it.length in 10..400 && '{' !in it && holds(it) }
 
     companion object {
+        /** True when [e] says of [old] only at what time of the same day it is. */
+        fun timed(old: FolderEntry, e: FolderEntry): Boolean = old.kind == e.kind && old.value.length == 10 && FolderCheck.date(old.value) != null && FolderCheck.time(e.value) != null &&
+            e.value.startsWith(old.value) && Leg.of(old)?.cancelled == Leg.of(e)?.cancelled
         /** A mail that names only the day leaves the time of before. */
         internal fun held(old: String, new: String) = if (new.length == 10 && old.startsWith(new)) old else new
         private const val FACTS = 12

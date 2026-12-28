@@ -1314,7 +1314,7 @@ private fun TimelineRow(state: FolderState, e: FolderEntry, does: RowActs, befor
             Text(FolderWords.came(e, does.paper(e)), style = T.small, color = C.text2)
             Text(e.words.ifBlank { FolderWords.label(e) }, style = T.bold, color = if (changed != null) C.text2 else C.text)
             val value = FolderWords.value(e)
-            val now = FolderWords.now(changed, e); val over = now != null && e.kind != "step"; val ink = if (changed != null) C.text2 else C.text
+            val now = FolderWords.now(changed, e); val over = FolderWords.over(changed, e); val ink = if (changed != null) C.text2 else C.text
             if (value.isNotEmpty()) Text(value, style = T.body, color = ink, textDecoration = if (over) TextDecoration.LineThrough else null, modifier = if (over) Modifier.semantics { contentDescription = "No longer: $value" } else Modifier)
             now?.let { Text("Now: $it", style = T.small, color = C.text2) }
             FolderWords.struck(old, e)?.let { Text(it, style = T.small, color = C.text2, textDecoration = TextDecoration.LineThrough, modifier = Modifier.semantics { contentDescription = "Before: $it" }) }

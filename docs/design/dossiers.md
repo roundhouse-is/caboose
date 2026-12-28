@@ -152,7 +152,7 @@ flowchart LR
 | The person's turn, with a date | Once in time, once on the last day | "Laptop repair: answer by tomorrow" |
 | An appointment | The evening before, and an hour before it, see [two notices](on-the-ball.md#two-notices) | "Tomorrow 10:00: repair shop" |
 | No answer | The day after a promised date. Without a promise, after 7 days. One more time a week later, then never | "Ask Kestrel Laptops for news. No news since 29 December · Laptop repair. Check the mail" with **Check the mail** or **Write the mail** |
-| A changed date, step or amount | When it is seen | "New date: 11 January" |
+| A changed date, step or amount | When it is seen | "New date: 11 January". When the day stays and only its time came: "New time: 11 January at 10:00" |
 
 At most one notice a day for each folder, everything else is only on the page. **Done** ends the step, **Later** moves it to tomorrow, closing the folder ends all. On a locked screen the folder's name is left out. The follow-up is a [draft](email.md) that the person sends.
 

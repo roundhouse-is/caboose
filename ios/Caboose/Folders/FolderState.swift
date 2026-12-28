@@ -244,6 +244,10 @@ nonisolated struct FolderState: Sendable {
         }.compactMap(\.place)
         return all.last { !$0.address.isEmpty } ?? all.last
     }
+    /// True when `e` says of `old` only at what time of the same day it is.
+    static func timed(_ old: FolderEntry, _ e: FolderEntry) -> Bool {
+        old.kind == e.kind && old.value.count == 10 && FolderCheck.date(old.value) != nil && FolderCheck.time(e.value) != nil && e.value.hasPrefix(old.value)
+    }
     /// A day alone says nothing new about a booking that had a time on that day.
     static func held(_ old: String, _ new: String) -> String { new.count == 10 && old.hasPrefix(new) ? old : new }
     /// True when an appointment or deadline has the same kind, day, time and words: the same one, settled in code.

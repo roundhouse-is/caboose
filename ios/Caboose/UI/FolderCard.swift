@@ -86,10 +86,12 @@ enum FolderWords {
             return FolderState.shown(e)
         }
     }
-    /// The struck line under `e` for the entry `old` that it took the place of, or nil when that would only say again what `e` says.
-    static func struck(_ old: FolderEntry?, _ e: FolderEntry) -> String? { old.flatMap { new($0, e) } }
+    /// The struck line under `e` for the entry `old` that it took the place of, or nil when that would only say again what `e` says, as the same day without its time does.
+    static func struck(_ old: FolderEntry?, _ e: FolderEntry) -> String? { old.flatMap { FolderState.timed($0, e) ? nil : new($0, e) } }
     /// The "Now:" line under `e` for the entry `now` that took its place, or nil when that would only say again what `e` says.
     static func now(_ now: FolderEntry?, _ e: FolderEntry) -> String? { now.flatMap { new($0, e) } }
+    /// True when what `e` says no longer holds, since `now` took its place.
+    static func over(_ now: FolderEntry?, _ e: FolderEntry) -> Bool { now.map { new($0, e) != nil && e.kind != .step && !FolderState.timed(e, $0) } ?? false }
     /// What `x` says that `e` does not: the words of another step, else the day or amount.
     private static func new(_ x: FolderEntry, _ e: FolderEntry) -> String? {
         let s = x.kind == .step && !alike(x.words, e.words) ? x.words : value(x)
@@ -363,7 +365,7 @@ struct FolderCard: View {
                         let oldVal = r.oldEntries.first.map { let v = FolderWords.value($0); return v.isEmpty ? ($0.value.isEmpty ? $0.words : $0.value) : v } ?? ""
                         let newVal = { let v = FolderWords.value(target); return v.isEmpty ? (target.value.isEmpty ? target.words : target.value) : v }()
                         let named = { (v: String) in v == target.words ? v : "\(target.words) \(v)" }
-                        if !oldVal.isEmpty, oldVal != newVal { Changed(mark: "−", text: named(oldVal), color: Ink.redText, said: "Before: \(named(oldVal))", struck: true) }
+                        if let old = r.oldEntries.first, !oldVal.isEmpty, oldVal != newVal, !FolderState.timed(old, target) { Changed(mark: "−", text: named(oldVal), color: Ink.redText, said: "Before: \(named(oldVal))", struck: true) }
                         if !newVal.isEmpty { Changed(mark: "+", text: named(newVal), color: Ink.green, said: "Now: \(named(newVal))") }
                     }
                 case "remove":

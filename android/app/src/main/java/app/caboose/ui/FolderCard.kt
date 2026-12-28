@@ -117,10 +117,12 @@ object FolderWords {
                 FolderCheck.date(e.value)?.let { d -> HealthDates.brief(d) + (FolderCheck.time(e.value)?.let { t -> " at $t" } ?: "") } ?: FolderState.shown(e)
             } else FolderState.shown(e)
     }
-    /** The struck line under [e] for the entry [old] that it took the place of, or null when that would only say again what [e] says. */
-    fun struck(old: FolderEntry?, e: FolderEntry): String? = old?.let { new(it, e) }
+    /** The struck line under [e] for the entry [old] that it took the place of, or null when that would only say again what [e] says, as the same day without its time does. */
+    fun struck(old: FolderEntry?, e: FolderEntry): String? = old?.takeIf { !FolderState.timed(it, e) }?.let { new(it, e) }
     /** The "Now:" line under [e] for the entry [now] that took its place, or null when that would only say again what [e] says. */
     fun now(now: FolderEntry?, e: FolderEntry): String? = now?.let { new(it, e) }
+    /** True when what [e] says no longer holds, since [now] took its place. */
+    fun over(now: FolderEntry?, e: FolderEntry): Boolean = now != null && now(now, e) != null && e.kind != "step" && !FolderState.timed(e, now)
     /** What [x] says that [e] does not: the words of another step, else the day or amount. */
     private fun new(x: FolderEntry, e: FolderEntry): String? =
         (if (x.kind == "step" && !alike(x.words, e.words)) x.words else value(x)).takeIf { it.isNotBlank() && !alike(it, e.words) && !alike(it, value(e)) }
@@ -366,7 +368,7 @@ internal fun ReceiptPanel(f: Folder, r: FolderReceipt, all: List<FolderEntry>, h
                         val newShown = FolderWords.value(target).ifEmpty { target.value.ifEmpty { target.words } }
                         fun named(v: String) = if (v == target.words) v else "${target.words} $v"
                         // The marks say before and after, so colour is never the only sign.
-                        if (oldShown.isNotEmpty() && oldShown != newShown) Changed("−", named(oldShown), C.accentText, "Before: ${named(oldShown)}", struck = true)
+                        if (oldShown.isNotEmpty() && oldShown != newShown && !FolderState.timed(oldE!!, target)) Changed("−", named(oldShown), C.accentText, "Before: ${named(oldShown)}", struck = true)
                         if (newShown.isNotEmpty()) Changed("+", named(newShown), C.green, "Now: ${named(newShown)}")
                     }
                 }

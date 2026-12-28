@@ -25,7 +25,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** The booking of a card as the folder has it now. [moved]: a mail or the person gave it another time after the chat. */
+/** The booking of a card as the folder has it now. [moved]: a mail or the person gave it another day or time after the chat. A time for the same day is no move. */
 internal class BookingNow(val card: MomentCard.Card, val entry: FolderEntry, val from: FolderMail?, val moved: Boolean) {
     companion object {
         /**
@@ -40,7 +40,7 @@ internal class BookingNow(val card: MomentCard.Card, val entry: FolderEntry, val
             val said = cards.firstOrNull { c -> "${c.day}" == start.take(10) && start.drop(11).let { it == c.time.orEmpty() || it in c.times } }
             val end = cards.lastOrNull { it.role == "end" }?.takeIf { e -> said === e || said == null && "${e.day}" == start.take(10) && cards.none { it !== e && it.day == e.day } }
             val card = end ?: cards.firstOrNull { !it.closed && at < it.past } ?: cards.lastOrNull() ?: return null
-            return BookingNow(card, now, state.mail(now), now.id != was.id && said == null && !card.cancelled)
+            return BookingNow(card, now, state.mail(now), now.id != was.id && said == null && cards.none { "${it.day}" == start } && !card.cancelled)
         }
     }
 }

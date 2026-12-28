@@ -19,7 +19,7 @@ extension FolderTests {
             return i < ten.count && s(m, "place") == "in" ? row(i + 1, m) { $0.place = .inside; $0.read = true; $0.readAt = kept } : nil
         }
         var l: [FolderEntry] = [], n = 0
-        for m in mails.filter({ $0.place == .inside }).sorted(by: { $0.at < $1.at }) { l = FolderState.settle(l + (try entries(m.id, every[m.id - 1]).map { e in n += 1; var e = e; e.id = n; return e }), mails, zone: zone) }
+        for m in mails.filter({ $0.place == .inside }).sorted(by: { $0.at < $1.at }) { l = FolderState.settle(l + (try entries(m.id, every[m.id - 1]).map { e in n += 1; var e = e; e.id = n; return e }), mails, zone: zone) { a, b in c["same"] == nil ? nil : a.words == b.words } }
         return FolderState(mails, l, zone: zone)
     }
     private func seen(_ c: JSON) throws -> Date { try at(s(c, "seen").isEmpty ? "2027-01-01T12:00" : s(c, "seen")).date(zone) }

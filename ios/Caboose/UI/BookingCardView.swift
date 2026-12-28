@@ -1,7 +1,7 @@
 import PassKit
 import SwiftUI
 
-/// The booking of a card as the folder has it now. `moved`: a mail or the person gave it another time after the chat.
+/// The booking of a card as the folder has it now. `moved`: a mail or the person gave it another day or time after the chat. A time for the same day is no move.
 struct BookingNow {
     let card: MomentCard.Card, entry: FolderEntry, from: FolderMail?, moved: Bool
     /// `start`: the day and time that the row of the card had, as "2026-12-29T13:14". A row of the end of a rental or a stay shows that end,
@@ -17,7 +17,7 @@ struct BookingNow {
         let said = cards.firstIndex { $0.day.iso == day && (time == $0.time ?? "" || $0.times.contains(time)) }
         let end = cards.lastIndex { $0.role == "end" }.flatMap { e in said == e || said == nil && cards[e].day.iso == day && cards.filter { $0.day == cards[e].day }.count == 1 ? cards[e] : nil }
         guard let card = end ?? cards.first(where: { !$0.closed && at < $0.past }) ?? cards.last else { return nil }
-        return BookingNow(card: card, entry: now, from: state.mail(now), moved: now.id != was.id && said == nil && !card.cancelled)
+        return BookingNow(card: card, entry: now, from: state.mail(now), moved: now.id != was.id && said == nil && !cards.contains { $0.day.iso == start } && !card.cancelled)
     }
 }
 

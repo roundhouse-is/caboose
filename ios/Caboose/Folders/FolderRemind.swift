@@ -550,7 +550,7 @@ nonisolated struct FolderRemind: Sendable {
             switch e?.kind {
             case .step: return e.flatMap(FolderBill.of).flatMap(paperCame) ?? "Your turn: \(what)" + (last(e).map { ", by \($0.full)" } ?? "")
             case .money: return "New amount: \(e?.value ?? "")" + (what.isBlank ? "" : ", \(what)")
-            default: return "New date: \(e.map(FolderState.shown) ?? "")" + (what.isBlank ? "" : ", \(what)")
+            default: return "New \(e.flatMap { e in s.before(e).map { FolderState.timed($0, e) } } == true ? "time" : "date"): \(e.map(FolderState.shown) ?? "")" + (what.isBlank ? "" : ", \(what)")
             }
         }
     }

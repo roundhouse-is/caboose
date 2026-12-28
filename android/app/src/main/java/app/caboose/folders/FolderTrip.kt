@@ -256,15 +256,21 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
             return same(part.from, l.from.name.ifEmpty { l.from.code }) && same(part.to, l.to.name.ifEmpty { l.to.code })
         }
 
+        /** True when [old] names another day or another time than [new]. The same day that only got its time did not move. [day] stands for a [new] without one. */
+        private fun moved(old: String, new: String, day: LocalDate? = null): Boolean {
+            fun time(s: String) = FolderCheck.time(s) ?: clock(s)
+            val on = FolderCheck.date(new) ?: day
+            return FolderCheck.date(old)?.let { on != null && it != on } == true || time(old)?.let { it != time(new) } == true
+        }
+
         /** The journey, when at least two bookings that hold have a day and a place. With [least] 1 also a single one, to know when it is. */
         fun of(state: FolderState, home: ZoneId, least: Int = 2, doubts: Boolean = true): FolderTrip? {
             val stops = (if (doubts) state.planEntries else state.plans).mapNotNull { e ->
                 val steps = state.chain(e).runningFold(null as Pair<String, Leg>?) { old, n -> val l = Leg.of(n) ?: return@runningFold old; if (old == null) n.value to l else FolderState.held(old.first, n.value).let { it to old.second.with(l, Bookings.sameStart(it, old.first)) } }.filterNotNull()
                 val (start, leg) = steps.lastOrNull() ?: return@mapNotNull null
                 if (FolderCheck.date(start) == null || !leg.from.known && !leg.to.known && leg.name.isEmpty()) return@mapNotNull null
-                val chainBefore = steps.lastOrNull { it.first != start && (it.first.length > 10 || it.first.take(10) != start.take(10)) }?.first.orEmpty()
-                val before = chainBefore.ifEmpty { if (e.mine && !MissingTime.wrote(e) && e.was.isNotEmpty() && e.was != start && FolderCheck.date(e.was) != null) e.was else "" }
-                Stop(e, leg, start, before, steps.lastOrNull { it.second.end.isNotEmpty() && it.second.end != leg.end }?.second?.end.orEmpty(), steps.first().first, steps.firstOrNull { it.second.end.isNotEmpty() }?.second?.end.orEmpty())
+                val before = steps.lastOrNull { moved(it.first, start) }?.first ?: e.was.takeIf { e.mine && FolderCheck.date(it) != null && moved(it, start) }.orEmpty()
+                Stop(e, leg, start, before, steps.lastOrNull { moved(it.second.end, leg.end, FolderCheck.date(start)) }?.second?.end.orEmpty(), steps.first().first, steps.firstOrNull { it.second.end.isNotEmpty() }?.second?.end.orEmpty())
             }
             if (stops.size < least) return null
             val known = stops.flatMap { listOf(it.leg.from, it.leg.to) }.filter { it.zone.isNotEmpty() && it.name.isNotEmpty() }

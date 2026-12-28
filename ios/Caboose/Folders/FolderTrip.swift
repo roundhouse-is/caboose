@@ -364,6 +364,13 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         stops.allSatisfy { Leg.visits.contains($0.leg.type) && ($0.leg.end.isEmpty || $0.leg.end.prefix(10) == $0.start.prefix(10)) } && stops.count { !$0.entry.added && !$0.entry.said } < 2
     }
 
+    /// True when `old` names another day or another time than `new`. The same day that only got its time did not move. `day` stands for a `new` without one.
+    private static func moved(_ old: String, _ new: String, day: Day? = nil) -> Bool {
+        func time(_ s: String) -> Int? { FolderCheck.time(s).map { $0.hour * 60 + $0.minute } ?? clock(s) }
+        if let d = FolderCheck.date(old), let on = FolderCheck.date(new) ?? day, d != on { return true }
+        return time(old).map { $0 != time(new) } ?? false
+    }
+
     /// The journey, when at least two bookings that hold have a day and a place. With `least` 1 also a single one, to know when it is.
     static func of(_ state: FolderState, _ home: TimeZone, least: Int = 2, doubts: Bool = true) -> FolderTrip? {
         let stops = (doubts ? state.planEntries : state.plans).compactMap { e -> Stop? in
@@ -376,9 +383,8 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             }
             guard let last = steps.last, FolderCheck.date(last.0) != nil, last.1.from.known || last.1.to.known || !last.1.name.isEmpty else { return nil }
             let (start, leg) = last
-            let chainBefore = steps.last { $0.0 != start && ($0.0.count > 10 || $0.0.prefix(10) != start.prefix(10)) }?.0 ?? ""
-            let before = !chainBefore.isEmpty ? chainBefore : (e.mine && !MissingTime.wrote(e) && !(e.was ?? "").isEmpty && e.was != start && FolderCheck.date(e.was!) != nil ? (e.was ?? "") : "")
-            let endBefore = steps.last { !$0.1.end.isEmpty && $0.1.end != leg.end }?.1.end ?? ""
+            let before = steps.last { moved($0.0, start) }?.0 ?? e.was.flatMap { e.mine && FolderCheck.date($0) != nil && moved($0, start) ? $0 : nil } ?? ""
+            let endBefore = steps.last { moved($0.1.end, leg.end, day: FolderCheck.date(start)) }?.1.end ?? ""
             return Stop(entry: e, leg: leg, start: start, before: before, endBefore: endBefore, firstStart: steps[0].0, firstEnd: steps.first { !$0.1.end.isEmpty }?.1.end ?? "")
         }
         guard stops.count >= least else { return nil }
