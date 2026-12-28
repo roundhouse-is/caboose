@@ -54,6 +54,17 @@ struct ClockWordsTests {
             #expect(MovedTimes.misheard(c["asked"]?.text ?? "", c["found"]?.text ?? "") == c["told"]?.text, "\(c.encoded)")
         }
     }
+    /// `unsaid.json`: a field that a model fills in with nothing is the same as one that it left out.
+    @Test @MainActor func aFieldThatSaysNothingIsLeftOut() throws {
+        let v = try vectors("unsaid")
+        #expect(v["none"]?.count == EventPlan.none)
+        for c in try #require(v["cases"]?.items) {
+            let tool = c["tool"]?.text ?? "", got = Unsaid.drop(tool, c["given"]!)
+            #expect(got == c["left"] ?? c["given"]!, "\(c.encoded): \(got.encoded)")
+            // The call can be read then.
+            if tool == EventPlan.name { #expect(try EventPlan(try #require(Arguments(json: got))).events.map(\.reminder) == [c["reminder"]?.count], "\(c.encoded)") }
+        }
+    }
     @Test func theDayOfAnEventIsPutRightBeforeAnybodyIsAsked() throws {
         let v = try vectors("event-day")
         for c in try #require(v["cases"]?.items) {

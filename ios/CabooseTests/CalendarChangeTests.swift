@@ -321,7 +321,7 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
         web.set("/home/work/hair-1.ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:hair-1\r\nDTSTART;VALUE=DATE:20270111\r\nDTEND;VALUE=DATE:20270112\r\nSUMMARY:Haircut\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
         let day = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 11))!
         let there = try #require(await reach.all(day, day + 86_400).first { $0.title == "Haircut" })
-        let model = Halves(#"{"events":[{"title":"haircut","start":"2027-01-11T15:00","reminder":"1 hour"}]}"#)
+        let model = Halves(#"{"events":[{"title":"haircut","start":"2027-01-11T15:00","end":false,"location":"none","reminder":"1 hour"}]}"#)
         var asked: [String] = []
         var agent = Agent(backend: model, model: "", session: "s", budget: .of(window: 128_000), tools: Tools.all.filter { [EventPlan.name, CalendarChange.name].contains($0.name) },
                           context: { [desk] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendars: desk) }, level: { _ in .auto }, autoMode: { false }, ask: { asked.append($0.summary); return .once })

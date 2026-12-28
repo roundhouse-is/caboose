@@ -644,7 +644,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var gotPictures: List<KeptToolPicture> = emptyList()
             var ran: JsonObject? = null; var times = emptyMap<Int, Int>()
             val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g ->
-                app.caboose.calendar.EventDay.settle(def.name, EventZones.settle(def.name, g, { EventZones.texts(db, conversationId, log.now) }, zoned(usual)), saidLately(), sourced(), java.time.LocalDate.now())
+                app.caboose.calendar.EventDay.settle(def.name, EventZones.settle(def.name, Unsaid.drop(def.name, g), { EventZones.texts(db, conversationId, log.now) }, zoned(usual)), saidLately(), sourced(), java.time.LocalDate.now())
             }
             var answers = ""
             val attended = action != Action.Scheduled && action != Action.Background
@@ -1356,7 +1356,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
      */
     suspend fun once(def: ToolDef, step: ToolStep, chat: String, all: List<ToolDef>, auto: Boolean, voice: Boolean, emit: suspend (AgentEvent) -> Unit): Pair<ToolStep, String> {
         fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
-        val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g -> EventZones.settle(def.name, g, { EventZones.texts(db, chat) }, zoned(prefs.value)) } ?: return no(step.copy(status = "failed", result = "Bad arguments."))
+        val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g -> EventZones.settle(def.name, Unsaid.drop(def.name, g), { EventZones.texts(db, chat) }, zoned(prefs.value)) } ?: return no(step.copy(status = "failed", result = "Bad arguments."))
         ToolArgs.error(def, given)?.let { return no(step.copy(status = "failed", result = it)) }
         suspend fun pinned(g: JsonObject) = LinkFields.plain(def.name, CalendarChange.pin(ctx, def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended = true), attended = true).let { a -> ReminderChange.pin(ctx, def.name, a, db.dao().messagesOnce(chat), prefs.value) { _, _ -> null } }) { FoundLinks.inChat(db, chat, prefs.value.instructions) }
         var args = runCatching { pinned(given) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; if (it is NothingToDo) return step.copy(status = "done", result = it.message.orEmpty()) to it.message.orEmpty(); return no(step.copy(status = "failed", result = "${it.message}")) }

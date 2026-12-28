@@ -1,0 +1,19 @@
+{
+  "about": "What a model writes into a field that nobody spoke of. `left` is the call after that, and without it the call stays as it is. `reminder` is that of the event in minutes, where it has one: -1 is none. Both apps read this.",
+  "none": -1,
+  "cases": [
+    {"tool": "calendar_add", "given": {"events": [{"title": "Vet appointment", "start": "2027-01-01T16:45", "end": "2027-01-01T17:45", "location": "", "notes": "", "reminder": false, "hide_title": false}]}, "left": {"events": [{"title": "Vet appointment", "start": "2027-01-01T16:45", "end": "2027-01-01T17:45", "location": "", "notes": "", "hide_title": false}]}},
+    {"tool": "calendar_add", "given": {"calendar": false, "events": [{"title": "Vet appointment", "start": "2027-01-01T16:45", "end": null, "weekday": "null", "location": "None", "notes": false, "zone": "none", "reminder": null}]}, "left": {"events": [{"title": "Vet appointment", "start": "2027-01-01T16:45"}]}},
+    {"tool": "calendar_add", "given": {"calendar": "null", "events": [{"title": "Vet appointment", "start": "2027-01-01T16:45", "end": "false", "location": 0, "reminder": "false"}]}, "left": {"events": [{"title": "Vet appointment", "start": "2027-01-01T16:45"}]}},
+    {"tool": "calendar_add", "given": {"events": [{"title": "Haircut", "start": "2027-01-01", "end": 0, "reminder": 0}]}, "left": {"events": [{"title": "Haircut", "start": "2027-01-01"}]}},
+    {"tool": "calendar_add", "given": {"events": [{"title": "Haircut", "start": "2027-01-01T16:45", "reminder": 0}]}, "reminder": 0},
+    {"tool": "calendar_add", "given": {"events": [{"title": "None", "start": "2027-01-01T16:45", "reminder": "none"}]}, "reminder": -1},
+    {"tool": "calendar_add", "given": {"title": "Haircut", "start": "2027-01-01T16:45", "reminder": false}, "left": {"title": "Haircut", "start": "2027-01-01T16:45"}},
+    {"tool": "calendar_add", "given": {"events": [{"title": "Haircut", "start": "2027-01-01T16:45", "location": "None Street 4", "reminder": "1 hour"}]}, "reminder": 60},
+    {"tool": "calendar_change", "given": {"changes": [{"id": "huj40-86x6", "title": null, "start": "2027-01-01T15:00", "end": false, "location": "none", "notes": "null", "remove": false}]}, "left": {"changes": [{"id": "huj40-86x6", "start": "2027-01-01T15:00", "remove": false}]}},
+    {"tool": "reminder_add", "given": {"title": "Water the plants", "due": "null"}, "left": {"title": "Water the plants"}},
+    {"tool": "reminder_add", "given": {"title": "Water the plants", "due": false}, "left": {"title": "Water the plants"}},
+    {"tool": "reminder_add", "given": {"title": "Water the plants", "due": "2027-01-01T18:00"}},
+    {"tool": "email_search", "given": {"title": null, "notes": false}}
+  ]
+}

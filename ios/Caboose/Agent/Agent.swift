@@ -689,10 +689,11 @@ struct Agent {
     private static let ownDays: Set = [EventPlan.name, CalendarChange.name, CalendarRead.name, "reminder_add"]
     /// The call with the day of its event put right, see `EventDay`.
     private func planned(_ c: ToolCall, _ before: [Step]) -> ToolCall {
-        guard c.name == EventPlan.name || c.name == CalendarChange.name, let a = JSON.parse(c.arguments) else { return c }
+        guard let given = JSON.parse(c.arguments) else { return c }
+        let a = Unsaid.drop(c.name, given)
         let read = sentAlong || before.contains { $0.state == .done && !Self.ownDays.contains($0.tool) }
         let to = EventDay.settle(c.name, a, said: saidLately + [heard.isEmpty ? question : heard], sourced: read, today: today())
-        return to == a ? c : ToolCall(id: c.id, name: c.name, arguments: to.encoded, guardTool: c.guardTool)
+        return to == given ? c : ToolCall(id: c.id, name: c.name, arguments: to.encoded, guardTool: c.guardTool)
     }
     /// When the reminder or the one event of a call begins.
     private func begins(_ c: ToolCall) -> Moment? {
@@ -783,6 +784,7 @@ struct Agent {
         let toolPerm = Permission.strictest(level(tool), guardPerm)
         guard toolPerm != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
+        if let a = Arguments(json: Unsaid.drop(tool.name, args.json)), a.json != args.json { args = a; step.arguments = a.json.encoded }
         if let slip { end(.failed, slip); return "Error: \(slip)" }
         if let check = tool.check {
             do { try check(args) } catch {

@@ -242,7 +242,7 @@ class ReminderTurnTest {
         org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
         val phone = org.robolectric.Robolectric.setupContentProvider(app.caboose.calendar.PhoneCalendars::class.java)
         org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("com.android.calendar", phone); phone.calendar(1, "Family")
-        turn("Put a haircut in my calendar tomorrow", """add{"events":[{"title":"Haircut","start":"$tomorrow"}]}""", "It is in your calendar.")
+        turn("Put a haircut in my calendar tomorrow", """add{"events":[{"title":"Haircut","start":"$tomorrow","reminder":false,"zone":"none","location":null}]}""", "It is in your calendar.")
         // Live keeps the receipt first, then the words of the person, then the answer.
         db.dao().insert(Message(conversationId = CHAT, role = "system", content = made!!.text, createdAt = 1, kind = "events", made = made!!.made))
         turn("At three in the afternoon", """add{"events":[{"title":"haircut","start":"${tomorrow}T15:00","reminder":"1 hour"}]}""", "It is at three.")
