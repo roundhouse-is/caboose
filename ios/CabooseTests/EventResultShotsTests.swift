@@ -64,7 +64,8 @@ import Testing
             for (theme, style) in [("light", UIUserInterfaceStyle.light), ("dark", .dark)] {
                 for (size, type) in [("normal", DynamicTypeSize.large), ("largest", .accessibility5)] {
                     let view = EventResultView(group: g, desk: desk, auto: true, written: last, part: open.isEmpty ? "" : open == "3" ? "\(g.events[2].id)|" : "\(g.events[0].id)|\(open)")
-                    let host = UIHostingController(rootView: VStack { view }.padding(16).frame(maxWidth: .infinity, alignment: .top).background(Ink.ground).dynamicTypeSize(type).environment(app))
+                    // As in the chat, which scrolls: the card has the height that it wants, also while the window is still small.
+                    let host = UIHostingController(rootView: VStack { view.fixedSize(horizontal: false, vertical: true) }.padding(16).frame(maxWidth: .infinity, alignment: .top).background(Ink.ground).dynamicTypeSize(type).environment(app))
                     host.overrideUserInterfaceStyle = style; w.overrideUserInterfaceStyle = style
                     let width = scene.effectiveGeometry.coordinateSpace.bounds.width
                     host.safeAreaRegions = []

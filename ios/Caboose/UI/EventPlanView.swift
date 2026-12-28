@@ -300,7 +300,7 @@ struct EventLeaf: View {
                     .frame(width: wide).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(minHeight: 44).background(open ? Ink.raised : Ink.surface).clipShape(.rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(ink, lineWidth: 2) }.contentShape(.rect)
+            .frame(minHeight: 44).fixedSize(horizontal: false, vertical: true).background(open ? Ink.raised : Ink.surface).clipShape(.rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(ink, lineWidth: 2) }.contentShape(.rect)
         }
         .buttonStyle(.plain).allowsHitTesting(tap != nil).accessibilityRemoveTraits(tap == nil ? .isButton : [])
         .accessibilityLabel("Day, \(spoken)").accessibilityHint(tap == nil ? "" : "Changes it").accessibilityValue(open ? "Open" : "")

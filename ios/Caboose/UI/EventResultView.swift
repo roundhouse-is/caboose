@@ -237,10 +237,10 @@ struct EventResultView: View {
     }
     private func open(_ d: Date) { if let u = URL(string: "calshow:\(Int(d.timeIntervalSinceReferenceDate))") { openURL(u) } }
     private func held(_ people: Int) -> some View {
-        let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return l {
+        ActionPair {
             Button("Leave it") { desk.leave(group) }.buttonStyle(OutlineButton())
-            Button(people == 0 ? "Save" : "Save and tell \(people)") { desk.send(group) }.buttonStyle(OutlineButton(fill: true)).disabled(n.saving)
+        } main: {
+            Button(people == 0 ? "Save" : "Save and tell \(people)") { desk.send(group) }.buttonStyle(MainButton()).disabled(n.saving)
         }
         .padding(.bottom, 8)
     }
