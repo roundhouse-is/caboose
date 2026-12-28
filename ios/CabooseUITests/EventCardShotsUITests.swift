@@ -57,7 +57,9 @@ final class EventCardShotsUITests: ScreenTest {
         }
         ask(#"{"title":"Fair in Kornmark","start":"2028-03-04","end":"2028-03-05"}"#) {
             seen("Add this to your calendar?"); whole("whole-day")
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Day, '")).firstMatch.tap(); whole("one-day")
+            let day = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Day, '")).firstMatch
+            for _ in 0..<5 where !(day.exists && day.isHittable) { app.swipeDown() }
+            day.tap(); whole("one-day")
         }
         ask(#"\#(dentist),{"title":"Swimming","start":"2027-03-05T16:00","end":"2027-03-05T17:00","location":"Sports hall"},{"title":"Parents' evening","start":"2027-03-09T19:00","end":"2027-03-09T20:30","location":"Room 4, Elm School"}"#) {
             seen("Add 3 events to your calendar?")
