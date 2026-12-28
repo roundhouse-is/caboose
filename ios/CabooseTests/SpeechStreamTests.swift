@@ -130,6 +130,22 @@ import Testing
         try await yes(4.9); #expect(card.did == 0, "begun before its end")
         try await yes(5.3); #expect(card.did == 1, "after it")
     }
+    /// The cards of Live ask the same: a gap in the sound has no loudness, and is not its end.
+    @Test func theCardsOfLiveKnowASoundThatIsNotOver() async throws {
+        let (_, c) = try saved(try StandIn(.words("Yes."))), sinks = Sinks()
+        let speaker = Speaker(makeSink: { sinks.next() }), live = LiveModel(c, speaker: speaker), plays = { live.cards.asks.plays() }
+        await live.turn("Is it open?"); #expect(!plays())
+        let before = sinks.all.count, source = Parts(), stream = SpeechStream(rate: 24_000, next: { await source.next() }, cancel: {})
+        let play = Task { try await speaker.play(stream, speed: 1) }
+        await source.give(pcm(2_400)); try #require(await waitFor { sinks.all.count == before + 1 && sinks.all[before].scheduled.count == 1 })
+        sinks.all[before].head = 1_200
+        #expect(speaker.loud == nil && plays(), "nothing is heard now, and the sound is not over")
+        await source.give(nil); try await play.value; #expect(!plays())
+    }
+    private final class Sinks {
+        var all: [FakeSink] = []
+        func next() -> SpeechSink { all.append(FakeSink()); return all.last! }
+    }
     /// A sound that arrives part by part, as the test gives them, and ends with nil.
     private actor Parts {
         private var ready: [Data?] = [], waiting: CheckedContinuation<Data?, Never>?

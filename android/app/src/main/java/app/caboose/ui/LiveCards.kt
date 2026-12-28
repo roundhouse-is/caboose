@@ -67,7 +67,7 @@ data class LiveCard(val step: ToolStep, val gate: GateReq? = null, val events: M
 }
 
 /** The cards of one talk, for both ways of Live: what asks is asked aloud and answered by voice or by a tap, and what was done stays with its Undo. */
-internal class LiveCards(private val ctx: Context, private val prefs: Prefs, private val scope: CoroutineScope, private val db: () -> AppDb, private val chat: () -> String?, /** The loop makes a sound now. */ private val loop: () -> Boolean) {
+internal class LiveCards(private val ctx: Context, private val prefs: Prefs, private val scope: CoroutineScope, private val db: () -> AppDb, private val chat: () -> String?, /** The loop makes a sound now. */ internal val loop: () -> Boolean) {
     private val _list = MutableStateFlow<List<LiveCard>>(emptyList())
     val list: StateFlow<List<LiveCard>> = _list
     /** How the way of Live that runs now speaks, and how it answers something else meanwhile. */

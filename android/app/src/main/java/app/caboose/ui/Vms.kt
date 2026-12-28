@@ -1873,7 +1873,8 @@ internal fun micOf(p: LivePhase, muted: Boolean): Mic = when {
 }
 
 /** Live: hands-free turns. VAD ends each utterance, then STT, the agent, and streamed TTS sentence by sentence. */
-class LiveVm(app: Application) : AndroidViewModel(app) {
+class LiveVm internal constructor(app: Application, private val speaker: Speaker) : AndroidViewModel(app) {
+    constructor(app: Application) : this(app, Speaker())
     private val ctx = app
     val prefs = Prefs.get(app)
     private val saved = AppDb.get(app)
@@ -1882,7 +1883,6 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     val into = MutableStateFlow<TalkIn?>(null)
     private val dao get() = (into.value?.db ?: saved).dao()
     private val recorder = Recorder()
-    private val speaker = Speaker()
 
     val phase = MutableStateFlow(LivePhase.Idle)
     val muted = MutableStateFlow(false)
