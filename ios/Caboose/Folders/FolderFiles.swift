@@ -238,6 +238,16 @@ extension FolderWork {
         if new { save() }
     }
 
+    /// A trip has its papers looked at for codes when they come. In another folder only a paper with a flight is worth it: each is looked at once, after its words.
+    func passes(_ id: UUID) async {
+        guard let f = kept(id), !f.isBills, ![Folder.tripKind, Folder.healthKind].contains(f.kindName) else { return }
+        let with = Set(f.entries.filter { $0.kind == .plan && !$0.said && !$0.gone && Leg.of($0)?.type == Leg.flight }.map(\.mail))
+        for p in f.mails where with.contains(p.id) && p.isPaper && p.place == .inside && !BoardingCode.has(p) {
+            guard let file = p.file, !Task.isCancelled else { continue }
+            boarding(id, [p.id: await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file)])
+        }
+    }
+
     /// Looks for payment codes on the papers of Your bills, each once, on this iPhone. Also on those that were read before the app looked for them.
     func codes(_ id: UUID) async {
         guard let f = kept(id), f.isBills else { return }
@@ -557,7 +567,7 @@ extension FolderWork {
             guard ids.contains(o.id) else { return o }
             if o.added { return nil }
             var o = o
-            o.file = nil; o.text = ""; o.filed = at
+            o.file = nil; o.text = ""; o.codes = nil; o.filed = at
             return o
         }
         save()

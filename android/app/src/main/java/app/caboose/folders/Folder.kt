@@ -343,8 +343,8 @@ interface FolderDao {
     @Query("UPDATE folder_mails SET filesAt = :at WHERE id = :mail") suspend fun setFiles(mail: Long, at: Long)
     @Query("UPDATE folder_mails SET file = :file WHERE id = :paper") suspend fun setPaper(paper: Long, file: Long)
     @Query("UPDATE folder_mails SET codes = :codes WHERE id = :paper") suspend fun setCodes(paper: Long, codes: String)
-    /** The words of a paper. One without any has nothing to read, so it is done. */
-    @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END WHERE id = :paper") suspend fun setWords(paper: Long, text: String, at: Long, reader: String)
+    /** The words of a paper. One without any has nothing to read, so it is done, and its codes go too. */
+    @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, codes = CASE WHEN :text = '' THEN '' ELSE codes END, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END WHERE id = :paper") suspend fun setWords(paper: Long, text: String, at: Long, reader: String)
     /** The words and look of one paper row. One without words has nothing to read, so it is done. */
     @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END, photoKind = :kind, shows = :shows, lookedAt = :at, photoBy = CASE WHEN photoBy = 'old' THEN '' ELSE photoBy END WHERE id = :paper") suspend fun setLook(paper: Long, text: String, at: Long, reader: String, kind: String, shows: String)
     /** Marks an old paper picture as being looked at, before the request, so an app that ends there does not try it again. */

@@ -187,6 +187,33 @@ class PaperMovesTest {
         assertEquals(1, onPhone()); assertTrue(r.removedTo)
     }
 
+    /** The code of a pass is looked for in a folder that is no trip, and not in Your bills or a health folder. */
+    @Test fun aPassInAPlainFolderIsLookedAtForItsCode() = runBlocking {
+        val code = "M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100"
+        for ((kind, looks) in listOf("" to true, Folder.BILLS to false, Folder.HEALTH to false)) {
+            val f = dao.insert(Folder(name = "Papers", state = Folder.KEPT, createdAt = 1, kind = kind))
+            val p = dao.insertMail(FolderPapers.added(f, FolderMail.SHARED, "pass.pkpass", 1, "NV 210").copy(readAt = 1, filesAt = 1))
+            val row = FolderFile(folderId = f, mailId = p, name = "pass.pkpass", mime = FolderFile.PASS, size = 4); val file = row.copy(id = dao.insertFile(row)); dao.setPaper(p, file.id)
+            java.util.zip.ZipOutputStream(FolderFiles.file(ctx, file).also { it.parentFile?.mkdirs() }.outputStream()).use { z ->
+                z.putNextEntry(java.util.zip.ZipEntry("pass.json")); z.write("""{"boardingPass":{},"barcodes":[{"format":"PKBarcodeFormatAztec","message":"$code"}]}""".toByteArray()); z.closeEntry()
+            }
+            FolderFiles.passes(ctx, f)
+            assertEquals("a paper without a flight is left", "", dao.mailsOf(listOf(p)).single().codes)
+            dao.insertEntries(listOf(FolderEntry(folderId = f, kind = Leg.KIND, words = "Flight", value = "2026-12-28", quote = "NV 210", source = FolderEntry.MAIL, sourceId = p, at = 1, plan = Leg(Leg.FLIGHT, "NV 210").text)))
+            FolderFiles.passes(ctx, f)
+            assertEquals(kind, looks, BoardingCode.has(dao.mailsOf(listOf(p)).single()))
+        }
+    }
+
+    @Test fun theCodesGoWithTheWords() = runBlocking {
+        val case = Case(doc["cases"]!!.jsonArray[0].jsonObject); case.start()
+        val p = dao.mailsOnce(case.here).first { it.isPaper }; dao.setWords(p.id, "BOARDING PASS", 1, ""); dao.setCodes(p.id, "[\"an invented code\"]")
+        dao.setWords(p.id, "BOARDING PASS NV 210", 1, "")
+        assertEquals("other words keep them", "[\"an invented code\"]", dao.mailsOf(listOf(p.id)).single().codes)
+        dao.setWords(p.id, "", 1, "")
+        assertEquals("", dao.mailsOf(listOf(p.id)).single().codes)
+    }
+
     @Test fun aLockedPdfThatAnEarlierVersionTriedIsNotShownAsNotLookedAt() {
         val row = FolderMail(folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "office@example.test", subject = "locked.pdf", at = 1, text = "", place = FolderMail.IN, paper = FolderMail.ATTACHED, file = 1)
         assertEquals("Not looked at yet.", FolderWords.paperText(row))

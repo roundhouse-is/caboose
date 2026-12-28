@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import Foundation
 import PDFKit
 import Testing
@@ -151,8 +152,28 @@ import UIKit
         #expect(f.entries.contains { $0.mail == p.id && $0.value == "2027-118" })
         let again = try await w.keepPapers(f.id)
         #expect(!again, "nothing is fetched twice")
+        f.mails = f.mails.map { m in var m = m; if m.id == p.id { m.codes = ["an invented code"] }; return m }
         w.decide(f, p.id, belongs: false); w.leftPapers(f)
+        #expect(f.mails.first { $0.id == p.id }.map { $0.codes == nil } == true, "the codes go with the words")
         #expect(!FileManager.default.fileExists(atPath: url.path) && !f.entries.contains { $0.mail == p.id } && f.mails.first { $0.id == p.id }?.file == nil)
+    }
+
+    /// The code of a pass is looked for in a folder that is no trip, and not in Your bills or a health folder.
+    @Test func aPassInAPlainFolderIsLookedAtForItsCode() async throws {
+        let aztec = try #require(CIFilter(name: "CIAztecCodeGenerator", parameters: ["inputMessage": Data("M1LIND/MARA           EAB12CD BERVIENV 0210 362Y012A0001 100".utf8)])?.outputImage).transformed(by: CGAffineTransform(scaleX: 12, y: 12))
+        let code = try #require(CIContext().createCGImage(aztec, from: aztec.extent)), size = CGSize(width: 900, height: 900)
+        let picture = UIGraphicsImageRenderer(size: size).pngData { c in UIColor.white.setFill(); c.fill(CGRect(origin: .zero, size: size)); UIImage(cgImage: code).draw(at: CGPoint(x: 200, y: 200)) }
+        for (kind, looks) in [("", true), (Folder.bills, false), (Folder.healthKind, false)] {
+            let (f, w, _, store) = try await folder()
+            f.kindName = kind
+            var p = FolderPapers.added(.shared, "pass.png", try FolderFiles.put(store, picture, "image/png"), now: .now, text: "NV 210")
+            p.id = f.numbered(); p.place = .inside; f.mails += [p]
+            await w.passes(f.id)
+            #expect(f.mails.first { $0.id == p.id }.map(BoardingCode.has) == false, "a paper without a flight is left")
+            f.entries += [FolderEntry(id: f.numbered(), kind: .plan, words: "Flight", value: "2026-12-28", quote: "NV 210", mail: p.id, at: .now, plan: Leg(type: Leg.flight, number: "NV 210").text)]
+            await w.passes(f.id)
+            #expect(f.mails.first { $0.id == p.id }.map(BoardingCode.has) == looks, "\(kind)")
+        }
     }
 
     @Test func aPaperOfThePersonIsKeptOnce() async throws {

@@ -253,6 +253,14 @@ object FolderFiles {
         for ((id, l) in found) if (l.isNotEmpty()) FolderWork.writing.withLock { dao.mailsOf(listOf(id)).firstOrNull()?.let { m -> BoardingCode.keep(m.codes, l.map { it.value })?.let { dao.setCodes(id, it) } } }
     }
 
+    /** A trip has its papers looked at for codes when they come. In another folder only a paper with a flight is worth it: each is looked at once, after its words. */
+    suspend fun passes(ctx: Context, id: Long) {
+        val dao = FolderDesk.dao(ctx); if (dao.one(id)?.kind.let { it == null || it == Folder.TRIP || it == Folder.BILLS || it == Folder.HEALTH }) return
+        val with = dao.entriesOnce(id).filter { it.kind == Leg.KIND && !it.gone && Leg.of(it)?.type == Leg.FLIGHT }.map { it.sourceId }.toSet(); if (with.isEmpty()) return
+        val files = dao.allFiles().associateBy { it.id }
+        for (p in dao.mailsOnce(id).filter { it.id in with && it.isPaper && it.place == FolderMail.IN && !BoardingCode.has(it) }) files[p.file]?.let { scanned(ctx, p.id, it) }
+    }
+
     /** The codes on the pages of [f], found on this phone with no server. A file that cannot be opened has none. */
     private suspend fun codesOf(ctx: Context, f: FolderFile): List<String> = withContext(Dispatchers.IO) {
         val job = coroutineContext

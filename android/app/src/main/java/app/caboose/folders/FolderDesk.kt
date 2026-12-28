@@ -520,6 +520,7 @@ object FolderDesk {
                     FolderFiles.keep(app, id) { said(FolderBusy(papers = it)) }
                     if (lost != null) throw lost
                     w.read(id) { done, of -> said(FolderBusy(done, of)) }
+                    FolderFiles.passes(app, id)
                     RentalDesk.look(app, w, id)
                     FolderFiling.soon(app)
                     if (dao(app).one(id)?.kind == Folder.BILLS) syncBillsReadStatus(app, id)

@@ -624,6 +624,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             do { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } } catch { try Task.checkCancellation(); away = error }
             if try await w.keepPapers(id, { busy[id] = Busy(papers: $0) }), away == nil { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } }
             if let away { throw away }
+            await w.passes(id)
             await RentalDesk.look(app, w, id)
             keepStop(id, fault, silent: w.silent.ids)
             left = fault.isEmpty ? nil : Busy(fault: fault, mail: true)
