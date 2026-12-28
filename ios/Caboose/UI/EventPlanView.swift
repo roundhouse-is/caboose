@@ -74,6 +74,12 @@ extension EventPlan {
     var yes: String {
         (!kept.isEmpty && kept.allSatisfy(\.fixed) ? "Change" : "Add") + (kept.count > 1 ? " \(kept.count) events" : "")
     }
+    /// Where only two lines have room: the question names the day and the start of the one new event. The rest follows below.
+    var brief: String {
+        guard steps.isEmpty, kept.count == 1, let e = kept.first, !e.waits, !e.fixed else { return title }
+        let first = day(of: e), last = date(e.span.end)
+        return "\(yes) \(name(first))" + (!e.span.allDay ? ", \(EventWords.clock(minute(e.span.start)))" : last == first ? ", all day" : " to \(name(last))") + "?"
+    }
     /// "14:30 to 15:30".
     func span(_ e: PlannedEvent) -> String {
         let last = date(e.span.end), one = last == day(of: e)

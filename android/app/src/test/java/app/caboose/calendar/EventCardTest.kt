@@ -1,5 +1,6 @@
 package app.caboose.calendar
 
+import app.caboose.ui.EventCardWords
 import app.caboose.net.RhException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
@@ -65,6 +66,21 @@ class EventCardTest {
         assertTrue(p.state.value.events[0].fixed); assertEquals("Shall I change it?", p.question())
         assertTrue(p.change(EventChange(by = 15)) is EventChanged.Refused)
         assertTrue(p.summary(), p.summary().contains("Hall")); assertNotNull(p.add())
+    }
+
+    /** The question where only two lines have room: with the day and the start when there is one new event, and as it is else. */
+    @Test fun theBriefQuestionNamesTheDay() = runBlocking {
+        fun card(events: String, into: String? = "Home") = EventCard(Json.parseToJsonElement("""{"events":$events}""").jsonObject, into, berlin, now) { there }
+        fun brief(c: EventCard) = EventCardWords.brief(c, c.state.value)
+        val one = """{"title":"Viewing","start":"2027-03-02T14:30"}"""
+        assertEquals("Add Tue 2 Mar, 14:30?", brief(card("[$one]"))); assertEquals("Open Tue 2 Mar, 14:30?", brief(card("[$one]", into = null)))
+        assertEquals("Add Sat 6 Mar, all day?", brief(card("""[{"title":"Fair","start":"2027-03-06"}]""")))
+        assertEquals("Add Sat 6 Mar to Mon 8 Mar?", brief(card("""[{"title":"Fair","start":"2027-03-06","end":"2027-03-08"}]""")))
+        assertEquals("Add Tue 2 Mar, 14:30 Lisbon time?", brief(card("""[{"title":"Viewing","start":"2027-03-02T14:30","zone":"Europe/Lisbon"}]""")))
+        assertEquals("Add Sun 2 Jan 2028, 14:30?", brief(card("""[{"title":"Viewing","start":"2028-01-02T14:30"}]""")))
+        val two = card("""[$one,{"title":"Fair","start":"2027-03-06"}]"""); assertEquals("Add 2 events to your calendar?", brief(two))
+        two.change(EventChange(1, out = true)); assertEquals("Add Tue 2 Mar, 14:30?", brief(two))
+        val there = card("""[{"title":"Choir","start":"2027-03-04T18:00","location":"Hall"}]"""); there.look(); assertEquals("Change this in your calendar?", brief(there))
     }
 
     /** What a CalDAV server states as the default of a calendar, and that our own alarm reads back as the same. */

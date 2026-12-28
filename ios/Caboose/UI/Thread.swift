@@ -191,21 +191,23 @@ struct ApprovalCard: View {
     /// A day has to be picked first.
     private var open: Bool { approval.open }
     private var low: Bool { fits && type.isAccessibilitySize }
+    /// All but the buttons scrolls. Where a password goes is read whole before it is typed.
+    private var rolls: Bool { low && approval.secret == nil }
     private var lasting: Bool { !open && !approval.once && approval.shown?.steps.isEmpty != true }
     /// What it is. A `title` takes the place of the plain words, and is not read out when `more` is.
     private func bar(_ title: String?, more: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label); if let plan = approval.shown { Text(plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else if let title { Text(title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityHidden(more) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
+        HStack(alignment: .firstTextBaseline, spacing: 10) { if !rolls { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label) }; if let plan = approval.shown { Text(rolls ? plan.brief : plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(rolls ? plan.brief : plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else if let title { Text(title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityHidden(more) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
             .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 10).background(Ink.amberFill)
     }
     private var always: some View { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) }
     var body: some View {
         let lines = approval.words.split(separator: "\n", maxSplits: 1).map(String.init)
-        // Large text leaves the words little room, so the bar says what the yes is for.
-        let title = low && approval.shown == nil && approval.secret == nil && MailTools.folded(approval.step.tool, approval.words) == nil ? lines.first.flatMap { $0.count <= 60 ? $0 : nil } : nil
+        // Large text leaves the words little room: then all but the buttons scrolls, and the bar says what the yes is for.
+        let title = low && approval.shown == nil && approval.secret == nil && MailTools.folded(approval.step.tool, approval.words) == nil ? lines.first : nil
         VStack(alignment: .leading, spacing: 0) {
-            if title == nil { bar(nil) }
+            if !rolls { bar(nil) }
             Scrolled(on: fits) { VStack(alignment: .leading, spacing: 0) {
-            if let title { bar(title, more: lines.count > 1) }
+            if rolls { bar(title, more: lines.count > 1) }
             if let plan = approval.shown {
                 EventPlanView(plan: plan, always: open || approval.once ? nil : approval.alwaysLabel) { answer(.always) }.id(ObjectIdentifier(plan))
             } else {
@@ -252,23 +254,26 @@ struct ApprovalCard: View {
     }
 }
 
-/// `content` in a scroll view that is no higher than it, or as it is. Where it does not fit, an arrow under it says so and goes there.
+/// `content` in a scroll view that is no higher than it, or as it is. Where it does not fit, an arrow under it says so and goes on by a page.
 private struct Scrolled<Content: View>: View {
     let on: Bool
     @ViewBuilder let content: Content
     @State private var position = ScrollPosition(edge: .top)
-    @State private var more = false
-    @State private var end = false
+    /// How much is hidden in all, how far it is scrolled, and the height that is seen.
+    @State private var hidden: CGFloat = 0
+    @State private var at: CGFloat = 0
+    @State private var page: CGFloat = 0
+    private var end: Bool { at >= hidden - 1 }
     var body: some View {
         if on {
             Snug {
                 ScrollView { content }.scrollPosition($position).scrollBounceBehavior(.basedOnSize).fades()
-                    .onScrollGeometryChange(for: [Bool].self) { g in
-                        [g.contentSize.height > g.containerSize.height + 1, g.contentOffset.y + g.containerSize.height >= g.contentSize.height - 1]
-                    } action: { _, now in more = now[0]; end = now[1] }
+                    .onScrollGeometryChange(for: [CGFloat].self) { g in
+                        [g.contentSize.height - g.containerSize.height, g.contentOffset.y, g.containerSize.height]
+                    } action: { _, now in hidden = now[0]; at = now[1]; page = now[2] }
                 ZStack {
-                    if more {
-                        Button { withAnimation { position.scrollTo(edge: end ? .top : .bottom) } } label: {
+                    if hidden > 1 {
+                        Button { withAnimation { position.scrollTo(y: end ? 0 : min(hidden, at + page * 0.75)) } } label: {
                             Image(systemName: end ? "chevron.up" : "chevron.down").font(.system(size: 20, weight: .bold)).foregroundStyle(Ink.amberText)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle().inset(by: -8))
                         }

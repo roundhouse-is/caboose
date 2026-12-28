@@ -235,10 +235,11 @@ fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: 
     // The heading and question must be in view whatever the window: the thread itself only scrolls to the top of its last item.
     val top = remember { BringIntoViewRequester() }
     if (stealFocus) InViewOnceTheKeyboardLeaves(top, rememberWin())
-    val always = gateAlwaysText(g); val low = fits && bigText()
+    val always = gateAlwaysText(g); val win = rememberWin()
+    // Large text and half a screen leave the words little room: then all but the buttons scrolls, and the bar says what the yes is for.
+    val low = fits && (bigText() || !win.short && win.heightDp < 560)
     val title = g.summary.substringBefore('\n')
-    // Large text leaves the words little room, so the bar says what the yes is for.
-    val named = low && g.card == null && g.secret == null && title.length <= 60
+    val rolls = low && g.secret == null; val named = rolls && g.card == null
     val picked = g.card?.state?.collectAsState()?.value
     val typed = g.secret?.text?.collectAsState()?.value
     val ready = (picked == null || picked.ready) && typed != ""
@@ -255,10 +256,11 @@ fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: 
         val room: @Composable ColumnScope.(on: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) -> Unit = { on, m, content ->
             if (on) ScrollsWithSign(m.weight(1f, fill = false), content) else Column(m, content = content)
         }
-        room(named, (if (stealFocus && g.secret == null) Modifier.bringIntoViewRequester(top) else Modifier).then(if (fits && !named) Modifier.weight(1f, fill = false) else Modifier)) {
-            Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Lamp(C.amber, pulse = true)
-                if (g.card != null && picked != null) Text(EventCardWords.title(g.card, picked), style = T.bold, color = C.text)
+        room(rolls, (if (stealFocus && g.secret == null) Modifier.bringIntoViewRequester(top) else Modifier).then(if (fits && !rolls) Modifier.weight(1f, fill = false) else Modifier)) {
+            Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = if (rolls) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // The words need its room.
+                if (!rolls) Lamp(C.amber, pulse = true)
+                if (g.card != null && picked != null) Text(if (rolls) EventCardWords.brief(g.card, picked) else EventCardWords.title(g.card, picked), style = T.bold, color = C.text)
                 else if (named) Text(title, style = T.bold, color = C.text)
                 else Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
             }
@@ -269,8 +271,8 @@ fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: 
                 val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.18f).coerceIn(96f, 140f).dp
                 Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())
             } else Modifier
-            if (g.card != null) room(fits && !named, Modifier) { EventCardBody(g.card, always.takeIf { ready }, onAlways) }
-            else room(fits && !named, Modifier) { Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
+            if (g.card != null) room(fits && !rolls, Modifier) { EventCardBody(g.card, always.takeIf { ready }, onAlways) }
+            else room(fits && !rolls, Modifier) { Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (rolls) 4.dp else 10.dp).then(body)) {
                 if (!named) Text(title, style = T.bold, color = C.text)
                 val tool = if (!events && !named && g.secret == null) gateToolLine(title, g.step.name) else null
                 val own: @Composable () -> Unit = { if (tool != null) Text(tool, style = T.small, color = C.text2) }

@@ -136,14 +136,14 @@ internal fun LiveStage(
 private val FADE = 28.dp
 private val SIGN = 28.dp
 
-/** [content] scrolls when it has less room than it needs. Then an arrow under it says that there is more, and goes there. */
+/** [content] scrolls when it has less room than it needs. Then an arrow under it says that there is more, and goes on by a page. */
 @Composable
 internal fun ScrollsWithSign(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState(); val scope = rememberCoroutineScope()
     Layout({
         Column(Modifier.fades(scroll).verticalScroll(scroll), content = content)
         val end = scroll.value >= scroll.maxValue
-        Box(Modifier.fillMaxWidth().height(SIGN).clickable(role = Role.Button) { scope.launch { scroll.animateScrollTo(if (end) 0 else scroll.maxValue) } }
+        Box(Modifier.fillMaxWidth().height(SIGN).clickable(role = Role.Button) { scope.launch { scroll.animateScrollTo(if (end) 0 else min(scroll.maxValue, scroll.value + scroll.viewportSize * 3 / 4)) } }
             .semantics { contentDescription = if (end) "Back to the top" else "More below" }, contentAlignment = Alignment.Center) {
             Icon(Ic.Down, null, Modifier.size(22.dp).rotate(if (end) 180f else 0f), tint = C.amber)
         }

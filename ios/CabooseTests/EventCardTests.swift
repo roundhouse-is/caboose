@@ -53,6 +53,19 @@ private final class EventCardBundle {}
             #expect(again.open == 0 && again.events.map(\.span) == p.kept.map(\.span) && again.events.map(\.title) == p.kept.map(\.title) && again.events.map(\.notes) == p.kept.map(\.notes), "\(say)")
         }
     }
+    /// The question where only two lines have room: with the day and the start when there is one new event, and as it is else.
+    @Test func theBriefQuestionNamesTheDay() throws {
+        let one = #"{"title":"Viewing","start":"2027-03-02T14:30"}"#
+        let p = try of("[\(one)]"), day = p.name("2027-03-02")
+        #expect(day.contains("2") && p.brief == "Add \(day), 14:30?")
+        #expect(try of(#"[{"title":"Fair","start":"2027-03-06"}]"#).brief == "Add \(p.name("2027-03-06")), all day?")
+        #expect(try of(#"[{"title":"Fair","start":"2027-03-06","end":"2027-03-08"}]"#).brief == "Add \(p.name("2027-03-06")) to \(p.name("2027-03-08"))?")
+        let two = try of("[\(one),{\"title\":\"Fair\",\"start\":\"2027-03-06\"}]")
+        #expect(two.brief == "Add 2 events to your calendar?")
+        two.change(EventChange(event: two.events[1].id, out: true)); #expect(two.brief == "Add \(day), 14:30?")
+        let waits = try of(#"[{"title":"Viewing","start":"2027-03-02T14:30","weekday":"Saturday"}]"#)
+        #expect(waits.open == 1 && waits.brief == "Add this to your calendar?")
+    }
     @Test func aYesCountsOnceAndOnlyForWhatWasHeard() throws {
         let p = try of(#"[{"title":"Dentist","start":"2027-03-05T10:00","end":"2027-03-05T11:00"}]"#), heard = p.revision
         p.change(EventChange(by: 60))

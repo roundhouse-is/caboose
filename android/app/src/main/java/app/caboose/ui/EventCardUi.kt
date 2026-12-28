@@ -64,6 +64,13 @@ object EventCardWords {
         return if (c.into == null) (if (n == 1) "Open this in your calendar app?" else "Open $n events in your calendar app?") else if (s.kept.isNotEmpty() && s.kept.all { it.fixed }) (if (n == 1) "Change this in your calendar?" else "Change $n events in your calendar?")
         else if (n == 1) "Add this to your calendar?" else if (n == 0) "Add events to your calendar?" else "Add $n events to your calendar?"
     }
+    /** Where only two lines have room: the question names the day and the start of the one new event. The rest follows below. */
+    fun brief(c: EventCard, s: EventCardState): String {
+        val e = s.kept.singleOrNull()?.takeIf { !it.open && !it.fixed }?.event ?: return title(c, s)
+        fun day(d: LocalDate) = EventCard.name(d, c.now, c.here)
+        val at = Instant.ofEpochMilli(e.begin); val abroad = e.zone.rules.getOffset(at) != c.here.rules.getOffset(at)
+        return "${yes(c, s)} ${day(e.first)}" + (if (!e.allDay) ", ${time(e.begin, e)}" + (if (abroad) " ${e.zone.id.substringAfterLast('/').replace('_', ' ')} time" else "") else if (e.last != e.first) " to ${day(e.last)}" else ", all day") + "?"
+    }
     fun yes(c: EventCard, s: EventCardState): String {
         val what = if (c.into == null) "Open" else if (s.kept.isNotEmpty() && s.kept.all { it.fixed }) "Change" else "Add"
         return if (s.kept.size < 2) what else "$what ${s.kept.size} events"
