@@ -25,7 +25,7 @@ struct BillCard: View {
         VStack(alignment: .leading, spacing: 0) {
             head
             VStack(alignment: .leading, spacing: 14) {
-                content
+                Rows(of: entry) { content }
                 if let fault { Text(fault).voice(.small, Ink.redText) }
             }
             .padding([.horizontal, .bottom], 14).padding(.top, 12).frame(maxWidth: .infinity, alignment: .leading)
@@ -62,7 +62,7 @@ struct BillCard: View {
             BillFields(bill: bill, store: chat.store, covered: app.asks(bill, in: chat.store, medical: medical), known: medical != nil, closed: live.closed)
             // A bill that went into Your bills by itself has its payee kept there, so it does not ask again.
             if bill.kind == .pay, BillsKeep.line(bill, temporary: chat.temporary, yours: app.folders.bills != nil) != .kept { keepQuestion }
-            next
+            Rows(of: entry) { next }
             yours
         }
     }

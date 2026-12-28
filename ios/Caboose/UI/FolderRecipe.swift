@@ -616,7 +616,7 @@ struct BillCasePage: View {
                             }
                             if BillsPage.asks(c), f.state == .kept {
                                 MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, covered: Set(view.medical.keys), paper: { ticket = $0 }, mail: { read($0, view) }) { said, undo in back = Back(said: said, undo: undo) } leave: { leave(f, $0, $1) } show: { reader.scrollTo($0) }.id(c.info.missing + [c.info.why])
-                            } else { page(f, c, view, state) { reader.scrollTo($0) } }
+                            } else { Rows(of: f) { page(f, c, view, state) { reader.scrollTo($0) } } }
                         } else {
                             Text("This bill is no longer in the folder.").voice(.body).fixedSize(horizontal: false, vertical: true)
                         }
