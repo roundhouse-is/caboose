@@ -1301,7 +1301,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val s = here()
         viewModelScope.launch {
             val said = app.caboose.agent.SelfHelpApp.undo(ctx, u)
-            if (said == null) { notice.tryEmit("That change cannot be taken back now."); return@launch }
+            if (said == null) { notice.tryEmit(app.caboose.cards.FactCards.SINCE); return@launch }
             val ended = step.copy(undo = "", result = said)
             if (m != null) {
                 val list = m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty().map { if (it.id == step.id) ended else it }

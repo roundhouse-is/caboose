@@ -68,9 +68,11 @@ internal object ReminderTaps {
         return c.copy(state = FactCard.OUT, due = r.at, was = 0, had = "", changedAt = now)
     }
 
-    /** Takes a new reminder out, and gives a changed one its earlier time and words. Null when it is not there any more, or when there is no way back. */
+    /** Takes a new reminder out, and gives a changed one its earlier time and words. Null when it is not there any more or is another one since, or when there is no way back. */
     suspend fun undo(ctx: Context, c: FactCard, now: Long): FactCard? {
         if (!FactCards.undoes(c, now)) return null
+        // A later card or the person gave it another time, which stays.
+        if (held(ctx, c)?.at != c.due) return null
         if (c.state != FactCard.CHANGED) return out(ctx, c, now)
         // Every reminder of this phone has a time.
         val r = held(ctx, c)?.takeIf { c.was > now } ?: return null
@@ -97,7 +99,7 @@ internal fun ReminderCard(c: FactCard, acts: CardActs) {
     val due = if (stands is Standing.Set) stands.at else c.due
     val state = when (stands) { Standing.Unread, Standing.Other -> ""; Standing.Out -> "Taken out"; Standing.Over -> "Over"; is Standing.Set -> if (c.state == FactCard.CHANGED || stands.at != c.due) "Changed" else "Set" }
     val at = FactCards.dueWords(due, LocalDateTime.now(), zone)
-    fun work(what: suspend (Long) -> FactCard?) {
+    fun work(none: String = FactCards.GONE, what: suspend (Long) -> FactCard?) {
         if (busy) return
         busy = true
         // It ends also when the card scrolls away, or the reminder would change and the card not know of it.
@@ -106,7 +108,7 @@ internal fun ReminderCard(c: FactCard, acts: CardActs) {
             val next = try { withContext(Dispatchers.IO) { what(now) } } catch (e: Exception) { busy = false; throw e }
             // Until the saved card is here, a second tap would do the same thing again.
             if (next == null || next == c) busy = false
-            if (next == null) acts.say(FactCards.GONE) else if (next != c) acts.change?.invoke(next)
+            if (next == null) acts.say(none) else if (next != c) acts.change?.invoke(next)
         }
     }
     Column(Modifier.testTag("card-reminder").cardBox().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -120,7 +122,7 @@ internal fun ReminderCard(c: FactCard, acts: CardActs) {
             is Standing.Set -> ButtonPair {
                 // What this card knows how to undo is only what it made itself.
                 if (stands.at == c.due) FactCards.back(c, System.currentTimeMillis()).let { w ->
-                    OutlineButton(w, spoken = "$w, ${c.title}") { work { now -> if (!FactCards.undoes(c, now)) { if (w == "Undo") { acts.say(FactCards.PAST); c } else ReminderTaps.out(ctx, c, now) } else ReminderTaps.undo(ctx, c, now) } }
+                    OutlineButton(w, spoken = "$w, ${c.title}") { work(FactCards.SINCE) { now -> if (!FactCards.undoes(c, now)) { if (w == "Undo") { acts.say(FactCards.PAST); c } else ReminderTaps.out(ctx, c, now) } else ReminderTaps.undo(ctx, c, now) } }
                 }
                 OutlineButton("Change the time", spoken = "Change the time, ${c.title}") { moving = true }
             }

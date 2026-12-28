@@ -203,8 +203,8 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
                     if (_list.value.any { it.id == o.call }) put(o.call) { x -> if (o.row == null) x?.copy(back = o.step.removeSuffix(".")) else x?.copy(events = o.row, facts = o.row.content) }
                 }
             }
-            c.step.undo.isNotEmpty() -> { said = SelfHelp.readUndo(c.step.undo)?.let { SelfHelpApp.undo(ctx, it) } ?: "That change cannot be taken back now."; out = !said.startsWith("That change"); if (out) said = BACK }
-            else -> { val now = ReminderTaps.undo(ctx, c.step.card!!, System.currentTimeMillis()); out = now != null; said = if (out) BACK else FactCards.GONE; if (now != null) put(id) { it?.copy(step = it.step.copy(card = now)) } }
+            c.step.undo.isNotEmpty() -> { out = SelfHelp.readUndo(c.step.undo)?.let { SelfHelpApp.undo(ctx, it) } != null; said = if (out) BACK else FactCards.SINCE }
+            else -> { val now = ReminderTaps.undo(ctx, c.step.card!!, System.currentTimeMillis()); out = now != null; said = if (out) BACK else FactCards.SINCE; if (now != null) put(id) { it?.copy(step = it.step.copy(card = now)) } }
         }
         if (out) put(id) { it?.copy(back = head) }
         return said

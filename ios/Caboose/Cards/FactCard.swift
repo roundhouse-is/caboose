@@ -64,6 +64,8 @@ nonisolated enum FactCards {
     /// Rows before "Show all", rows that are saved, and cards under one answer.
     static let few = 5, most = 60, cards = 3
     static let hidden = "An appointment", unlock = "Private, unlock to see it", gone = "This is not there any more."
+    /// For an Undo that finds something else than its card left.
+    static let since = "It was changed or removed since, so it stays as it is."
     static let past = "The earlier time is over, so the reminder stays as it is."
     private static let gap = 30 * 60.0
 

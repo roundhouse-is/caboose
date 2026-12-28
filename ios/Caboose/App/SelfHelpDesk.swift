@@ -315,7 +315,7 @@ extension AppModel {
         case "use_builtin_search":
             let was = settings.search
             settings.searchBy = ""; resetSearchStatus()
-            return was == .builtIn ? out("The built-in search was already in use.") : out("Built-in search in use. \(was.label) and its key stay saved.", SelfHelpUndo(action: "use_builtin_search", old: was.rawValue))
+            return was == .builtIn ? out("The built-in search was already in use.") : out("Built-in search in use. \(was.label) and its key stay saved.", SelfHelpUndo(action: "use_builtin_search", old: was.rawValue, now: SearchKind.builtIn.rawValue))
         case "check_search":
             let kind = settings.search
             if kind == .builtIn {
@@ -361,21 +361,21 @@ extension AppModel {
             if !SelfHelp.modelAllowed(model, candidates: candidates, personText: personText) { return out("Error: " + SelfHelp.refusal("use_model")) }
             let old = settings.pick(job).model
             choose(job, model, on: sv)
-            return out("\(job.title) now uses \(model).", SelfHelpUndo(action: "set_model", target: job.rawValue, old: old))
+            return out("\(job.title) now uses \(model).", SelfHelpUndo(action: "set_model", target: job.rawValue, old: old, now: settings.pick(job).words))
         case "switch_service":
             let parts = target.split(separator: ":", maxSplits: 1).map(String.init)
             guard let id = UUID(uuidString: parts.first ?? ""), let c = connections.all.first(where: { $0.id == id }) else { return out("Error: There is no such service.") }
             let on = parts.count > 1 ? parts[1] != "off" : true
             let old = c.on ? "on" : "off"
             connections.turn(c, on: on)
-            return out("\(c.name) is \(on ? "on" : "off").", SelfHelpUndo(action: "switch_service", target: c.id.uuidString, old: old))
+            return out("\(c.name) is \(on ? "on" : "off").", SelfHelpUndo(action: "switch_service", target: c.id.uuidString, old: old, now: on ? "on" : "off"))
         case "switch_mail":
             let parts = target.split(separator: ":", maxSplits: 1).map(String.init)
             guard let id = Int(parts.first ?? ""), let box = mail[id] else { return out("Error: There is no such mailbox.") }
             let on = parts.count > 1 ? parts[1] != "off" : true
             let old = "\(box.read ? 1 : 0)\(box.send ? 1 : 0)"
             mail.change(id) { $0.read = on; if !on { $0.send = false } }
-            return out("Mail is \(on ? "on" : "off").", SelfHelpUndo(action: "switch_mail", target: "\(id)", old: old))
+            return out("Mail is \(on ? "on" : "off").", SelfHelpUndo(action: "switch_mail", target: "\(id)", old: old, now: mail[id].map { "\($0.read ? 1 : 0)\($0.send ? 1 : 0)" }))
         case "allow_again":
             let names: [String]
             if let group = Self.sahHelpGroups().first(where: { $0.0 == target }) { names = group.1 } else { names = [target] }
@@ -400,24 +400,26 @@ extension AppModel {
         }
     }
 
-    /// Takes back one app_change. Returns what changed back in a sentence, or nil when it can no longer be done.
+    /// Takes back one app_change. Returns what changed back in a sentence, or nil when it can no longer be done, also when it was changed since.
     func selfHelpUndo(_ u: SelfHelpUndo) -> String? {
         if let said = NotForMeTool.undo(u, store.context) { return said }
         switch u.action {
         case "use_builtin_search":
+            // Every version of this change ends with the built-in search.
+            guard settings.search == .builtIn || settings.search.rawValue == u.old else { return nil }
             settings.searchBy = u.old; resetSearchStatus()
             return "\((SearchKind(rawValue: u.old) ?? .builtIn).label) is in use again."
         case "set_model":
-            guard let job = Job(rawValue: u.target) else { return nil }
+            guard let job = Job(rawValue: u.target), case let at = settings.pick(job), !u.over(at.words, before: JobPick(server: at.server, model: u.old).words) else { return nil }
             choose(job, u.old, on: settings.of(job))
             return "\(job.title) uses \(u.old.isEmpty ? "its usual model" : u.old) again."
         case "switch_service":
-            guard let id = UUID(uuidString: u.target), let c = connections.all.first(where: { $0.id == id }) else { return nil }
+            guard let id = UUID(uuidString: u.target), let c = connections.all.first(where: { $0.id == id }), !u.over(c.on ? "on" : "off") else { return nil }
             let on = u.old == "on"
             connections.turn(c, on: on)
             return "\(c.name) is back \(on ? "on" : "off")."
         case "switch_mail":
-            guard let id = Int(u.target), mail[id] != nil else { return nil }
+            guard let id = Int(u.target), let box = mail[id], !u.over("\(box.read ? 1 : 0)\(box.send ? 1 : 0)") else { return nil }
             let read = u.old.hasPrefix("1"), send = u.old.count > 1 && u.old.dropFirst().hasPrefix("1")
             mail.change(id) { $0.read = read; $0.send = send }
             return "Mail is back \(read ? "on" : "off")."
@@ -425,7 +427,7 @@ extension AppModel {
             let names: [String]
             if let group = Self.sahHelpGroups().first(where: { $0.0 == u.target }) { names = group.1 } else { names = [u.target] }
             let tools = (Tools.all + ComputerTools.all).filter { names.contains($0.name) }
-            guard !tools.isEmpty else { return nil }
+            guard !tools.isEmpty, tools.allSatisfy({ settings.level($0) != .auto }) else { return nil }
             for t in tools { settings.levels[t.name] = .off }
             return "\(u.target) is off again."
         case "turn_run_on":

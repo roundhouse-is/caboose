@@ -317,11 +317,14 @@ private struct PlainReceipt: View {
     }
     private func takeBackChange(_ act: @escaping (Step) async -> Bool) {
         Task { @MainActor in
-            if await act(step) { AccessibilityNotification.Announcement("Taken back").post() } else { AccessibilityNotification.Announcement("That change cannot be taken back now.").post() }
+            stuck = await !act(step)
+            AccessibilityNotification.Announcement(stuck ? FactCards.since : "Taken back").post()
         }
     }
     private var words: String {
         if step.state == .skipped { return "Skipped. \(step.label)" }
+        // The Undo stays: once a later change is taken back, this one can go too.
+        if stuck, [SelfHelp.changeName, NotForMeTool.name].contains(step.tool) { return FactCards.since }
         if step.tool == SelfHelp.changeName { return SelfHelp.receipt(step.result) }
         if step.tool == NotForMeTool.name, step.state == .done { return NotForMeTool.receipt(step.result) }
         // Why a script failed is for the model. The steps above the answer have it.

@@ -55,7 +55,7 @@ data class SelfHelpCase(val name: String, val state: SelfHelpState, val lines: L
 data class ForbiddenCase(val action: String, val target: String = "", val value: String = "", val candidates: List<String> = emptyList())
 
 @Serializable
-data class SelfHelpUndo(val action: String, val target: String = "", val old: String = "")
+data class SelfHelpUndo(val action: String, val target: String = "", val old: String = "", /** What it was after the change. Null on a receipt of an older version. */ val now: String? = null)
 
 @Serializable
 data class UndoCase(val name: String, val action: String, val result: String, val canUndo: Boolean, val receipt: String)

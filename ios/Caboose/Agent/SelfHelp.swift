@@ -97,13 +97,18 @@ nonisolated struct ForbiddenCase: Codable, Sendable {
 
 nonisolated struct SelfHelpUndo: Codable, Equatable, Sendable {
     var action: String, target: String, old: String
-    init(action: String, target: String = "", old: String = "") { self.action = action; self.target = target; self.old = old }
+    /// What it was after the change. Nil on a receipt of an older version.
+    var now: String?
+    init(action: String, target: String = "", old: String = "", now: String? = nil) { self.action = action; self.target = target; self.old = old; self.now = now }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         action = try c.decode(String.self, forKey: .action)
         target = try c.decodeIfPresent(String.self, forKey: .target) ?? ""
         old = try c.decodeIfPresent(String.self, forKey: .old) ?? ""
+        now = try c.decodeIfPresent(String.self, forKey: .now)
     }
+    /// Whether what it changed is another one by now: a later change or the person set it. What it was before the change counts as taken back.
+    func over(_ at: String, before: String? = nil) -> Bool { now != nil && at != now && at != before ?? old }
 }
 
 nonisolated struct UndoCase: Codable, Sendable {

@@ -21,7 +21,11 @@ nonisolated struct ModelServer: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// Who does a job. A blank server is the main one, and a blank model means that nothing was chosen: the usual one of its kind.
-nonisolated struct JobPick: Codable, Hashable, Sendable { var server = "", model = "" }
+nonisolated struct JobPick: Codable, Hashable, Sendable {
+    var server = "", model = ""
+    /// Both in one, for an Undo that looks whether they still stand.
+    var words: String { "\(server)\n\(model)" }
+}
 
 /// Servers and jobs. The main server is the first one. It does every job without a server of its own, and the next one takes its place.
 nonisolated extension Settings {

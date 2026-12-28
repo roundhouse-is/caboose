@@ -103,6 +103,37 @@ struct SelfHelpTests {
         }
     }
 
+    /// An older receipt does not write its old value over a later change, nor over what the person set.
+    @Test @MainActor func undoLeavesWhatWasChangedSince() async throws {
+        let app = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "undo-\(UUID().uuidString)")!)
+        func change(_ action: String, _ target: String, _ value: String = "") async throws -> SelfHelpUndo {
+            let a = try #require(Arguments("{\"action\":\"\(action)\",\"target\":\"\(target)\",\"value\":\"\(value)\"}")), r = await app.selfHelpChange(a, .null, personText: value)
+            return try #require(SelfHelp.readUndo(r.undo ?? ""), "\(r.text)")
+        }
+        func model() -> String { app.settings.pick(.chat).model }
+        app.choose(.chat, "piano")
+        let one = try await change("set_model", "chat", "violin"), two = try await change("set_model", "chat", "cello")
+        #expect(app.selfHelpUndo(one) == nil && model() == "cello")
+        #expect(app.selfHelpUndo(two) != nil && app.selfHelpUndo(one) != nil && model() == "piano")
+        let three = try await change("set_model", "chat", "viola")
+        app.choose(.chat, "flute")
+        #expect(app.selfHelpUndo(three) == nil && model() == "flute")
+
+        app.settings.searchBy = SearchKind.kagi.rawValue
+        let search = try await change("use_builtin_search", "")
+        app.settings.searchBy = SearchKind.brave.rawValue
+        #expect(app.selfHelpUndo(search) == nil && app.settings.search == .brave)
+        app.settings.searchBy = ""
+        #expect(app.selfHelpUndo(search) != nil && app.settings.search == .kagi)
+
+        app.settings.levels["weather"] = .off
+        let tool = try await change("allow_again", "weather")
+        app.settings.levels["weather"] = .auto
+        #expect(app.selfHelpUndo(tool) == nil && app.settings.levels["weather"] == .auto)
+        app.settings.levels["weather"] = .ask
+        #expect(app.selfHelpUndo(tool) != nil && app.settings.levels["weather"] == .off)
+    }
+
     @Test func undoReceiptsMatchTheSharedCases() throws {
         let v = try loadVectors()
         #expect(!v.undo.isEmpty)

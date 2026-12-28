@@ -53,19 +53,19 @@ struct ReminderCardView: View {
     }
     /// The earlier time can pass while the card is open. Then a tap on Undo takes nothing out.
     private func back(_ word: String) {
-        if FactCards.undoes(card, now: Date.now.ms) { work { try await ReminderTaps.undo(book, card) } }
+        if FactCards.undoes(card, now: Date.now.ms) { work(FactCards.since) { try await ReminderTaps.undo(book, card) } }
         else if word == "Undo" { fault = FactCards.past; looks += 1 }
         else { work { try await ReminderTaps.out(book, card) } }
     }
     private func look() async {
         do { stands = ReminderStands.of(card, try await book.find(card.ref), now: .now) } catch { stands = .unknown }
     }
-    private func work(_ what: @escaping () async throws -> FactCard?) {
+    private func work(_ none: String = FactCards.gone, _ what: @escaping () async throws -> FactCard?) {
         guard !busy else { return }
         busy = true; fault = ""
         Task {
             defer { busy = false }
-            do { if let c = try await what() { change(c) } else { fault = FactCards.gone } } catch { fault = error.told("It did not work.") }
+            do { if let c = try await what() { change(c) } else { fault = none } } catch { fault = error.told("It did not work.") }
             looks += 1
         }
     }

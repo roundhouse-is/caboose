@@ -86,9 +86,11 @@ nonisolated enum ReminderTaps {
         x.changedAt = now.ms; x.was = 0; x.had = ""; x.state = FactCard.out; x.due = r.due?.ms ?? 0
         return x
     }
-    /// Takes a new reminder out, and gives a changed one its earlier time and words. Nil also when there is no way back.
+    /// Takes a new reminder out, and gives a changed one its earlier time and words. Nil also when it is another one since, or when there is no way back.
     static func undo(_ b: ReminderBook, _ c: FactCard, now: Date = .now) async throws -> FactCard? {
         guard FactCards.undoes(c, now: now.ms) else { return nil }
+        // A later card or the person gave it another time, which stays.
+        guard let there = try await held(b, c), (there.due?.ms ?? 0) == c.due else { return nil }
         if c.state != FactCard.changed { return try await out(b, c, now: now) }
         guard let r = try await held(b, c) else { return nil }
         var x = c

@@ -395,6 +395,17 @@ class ReminderTurnTest {
         assertEquals(listOf(CAKE to at(17)), held())
     }
 
+    /** Two changes to one reminder: the older card does not write its time over the later one, nor over one that the person set. */
+    @Test fun undoOfAnOlderCardLeavesALaterTime() = runBlocking {
+        val taps = app.caboose.ui.ReminderTaps; val now = System.currentTimeMillis()
+        val card = say("Remind me tomorrow at 6 to take the cake out", CAKE, 18).single().card!!
+        val one = taps.move(ctx, card, at(17), now)!!; val two = taps.move(ctx, one, at(16), now)!!
+        assertEquals(null, taps.undo(ctx, one, now)); assertEquals(null, taps.undo(ctx, card, now)); assertEquals(listOf(CAKE to at(16)), held())
+        // From the last to the first each has its way back.
+        taps.undo(ctx, two, now)!!; taps.undo(ctx, one, now)!!; assertEquals(listOf(CAKE to at(18)), held())
+        taps.undo(ctx, card, now)!!; assertEquals(emptyList<Any>(), held())
+    }
+
     @Test fun aSmallModelThatThinksFirstHasRoomToAnswer() = runBlocking {
         say("Remind me tomorrow at 6 to take the cake out", CAKE, 18)
         corrects = null; small = "yes" to "no"

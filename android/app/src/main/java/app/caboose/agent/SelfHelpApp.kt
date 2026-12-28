@@ -397,7 +397,7 @@ object SelfHelpApp {
                 Prefs.get(ctx).update { it.copy(searchBy = "") }
                 SearchHub.reset()
                 done("search", if (was == SearchKind.BuiltIn) "The built-in search was already in use." else "Built-in search in use. ${was.label} and its key stay saved.",
-                    if (was == SearchKind.BuiltIn) null else SelfHelpUndo("use_builtin_search", old = was.id))
+                    if (was == SearchKind.BuiltIn) null else SelfHelpUndo("use_builtin_search", old = was.id, now = SearchKind.BuiltIn.id))
             }
             "check_search" -> {
                 val kind = s.searchKind
@@ -461,15 +461,16 @@ object SelfHelpApp {
                 if (!SelfHelp.modelAllowed(model, candidates, env.userText)) return "Error: " + SelfHelp.refusal("use_model")
                 val old = s.pick(job).model
                 Prefs.get(ctx).update { it.choose(job, model.trim()) }
-                done("models", "${job.title} now uses ${model.trim()}.", SelfHelpUndo("set_model", target = job.key, old = old))
+                done("models", "${job.title} now uses ${model.trim()}.", SelfHelpUndo("set_model", target = job.key, old = old, now = Prefs.get(ctx).value.pick(job).let { "${it.server}\n${it.model}" }))
             }
             "switch_service" -> {
                 val id = target.substringBefore(':'); val on = target.substringAfter(':', "on") != "off"
                 val sv = AppDb.get(ctx).dao().serversOnce().firstOrNull { it.id.toString() == id } ?: return "Error: There is no such service."
                 val old = (if (sv.enabled) "on" else "off") + ":" + sv.permission
-                AppDb.get(ctx).dao().update(sv.copy(enabled = on, permission = if (on && sv.permission == "off") "ask" else sv.permission))
+                val new = sv.copy(enabled = on, permission = if (on && sv.permission == "off") "ask" else sv.permission)
+                AppDb.get(ctx).dao().update(new)
                 ToolRegistry(ctx).forget(sv.id)
-                done("services", "${sv.name} is ${if (on) "on" else "off"}.", SelfHelpUndo("switch_service", target = sv.id.toString(), old = old))
+                done("services", "${sv.name} is ${if (on) "on" else "off"}.", SelfHelpUndo("switch_service", target = sv.id.toString(), old = old, now = (if (on) "on" else "off") + ":" + new.permission))
             }
             "switch_mail" -> {
                 val id = target.substringBefore(':'); val on = target.substringAfter(':', "on") != "off"
@@ -477,7 +478,7 @@ object SelfHelpApp {
                 val old = if (core.state() == MailState.Disabled) "off" else "on"
                 core.setState(if (on) MailState.Added else MailState.Disabled, System.currentTimeMillis())
                 MailHub.sync(ctx)
-                done("mail", "Mail is ${if (on) "on" else "off"}.", SelfHelpUndo("switch_mail", target = id, old = old))
+                done("mail", "Mail is ${if (on) "on" else "off"}.", SelfHelpUndo("switch_mail", target = id, old = old, now = if (on) "on" else "off"))
             }
             "allow_again" -> {
                 val group = toolGroups().firstOrNull { it.name == target }
@@ -507,23 +508,30 @@ object SelfHelpApp {
     }
     // ---- undo ----
 
-    /** Takes back one app_change. Returns what changed back in a sentence, or null when it can no longer be done. */
+    /** Whether what [u] changed is another one by now: a later change or the person set it. What it was before the change counts as taken back. */
+    private fun SelfHelpUndo.over(at: String, before: String = old) = now != null && at != now && at != before
+
+    /** Takes back one app_change. Returns what changed back in a sentence, or null when it can no longer be done, also when it was changed since. */
     suspend fun undo(ctx: Context, u: SelfHelpUndo): String? {
         app.caboose.notforme.NotForMeTool.undo(ctx, u)?.let { return it }
         return try {
         when (u.action) {
             "use_builtin_search" -> {
+                // Every version of this change ends with the built-in search.
+                if (u.copy(now = SearchKind.BuiltIn.id).over(Prefs.get(ctx).value.searchKind.id)) return null
                 Prefs.get(ctx).update { it.copy(searchBy = u.old) }
                 SearchHub.reset()
                 "${SearchKind.of(u.old).label} is in use again."
             }
             "set_model" -> {
-                val job = ModelJob.of(u.target) ?: return null
+                val job = ModelJob.of(u.target) ?: return null; val at = Prefs.get(ctx).value.pick(job)
+                if (u.over("${at.server}\n${at.model}", "${at.server}\n${u.old}")) return null
                 Prefs.get(ctx).update { it.choose(job, u.old, it.pick(job).server) }
                 "${job.title} uses ${u.old.ifBlank { "its usual model" }} again."
             }
             "switch_service" -> {
                 val sv = AppDb.get(ctx).dao().serversOnce().firstOrNull { it.id.toString() == u.target } ?: return null
+                if (u.over((if (sv.enabled) "on" else "off") + ":" + sv.permission)) return null
                 val parts = u.old.split(':')
                 val on = parts.getOrNull(0) == "on"; val perm = parts.getOrNull(1) ?: sv.permission
                 AppDb.get(ctx).dao().update(sv.copy(enabled = on, permission = perm))
@@ -532,6 +540,7 @@ object SelfHelpApp {
             }
             "switch_mail" -> {
                 val core = MailHub.accounts(ctx).get(u.target) ?: return null
+                if (u.over(if (core.state() == MailState.Disabled) "off" else "on")) return null
                 val on = u.old == "on"
                 core.setState(if (on) MailState.Added else MailState.Disabled, System.currentTimeMillis())
                 MailHub.sync(ctx)
@@ -540,7 +549,7 @@ object SelfHelpApp {
             "allow_again" -> {
                 val group = toolGroups().firstOrNull { it.name == u.target }
                 val names = if (group != null) group.tools.filter { n -> Builtins.all.any { it.name == n } } else listOf(u.target).filter { n -> Builtins.all.any { it.name == n } }
-                if (names.isEmpty()) return null
+                if (names.isEmpty() || names.any { ToolLevels.level(Prefs.get(ctx).value, it) !in setOf("ask", "off") }) return null
                 Prefs.get(ctx).update { st -> names.fold(st) { acc, n -> ToolLevels.set(acc, n, "off") } }
                 "${u.target} is off again."
             }

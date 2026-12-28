@@ -57,6 +57,8 @@ object FactCards {
     const val PRIVATE = "An appointment"
     const val UNLOCK = "Private, unlock to see it"
     const val GONE = "This is not there any more."
+    /** For an Undo that finds something else than its card left. */
+    const val SINCE = "It was changed or removed since, so it stays as it is."
     const val PAST = "The earlier time is over, so the reminder stays as it is."
     private const val GAP_MIN = 30L
 

@@ -97,6 +97,16 @@ struct ReminderCardTests {
         #expect(try await ReminderTaps.undo(book, moved) == nil)
         #expect(try await book.find(first.ref)?.due == at(17))
     }
+    /// Two changes to one reminder: the older card does not write its time over the later one, nor over one that the person set.
+    @Test func undoOfAnOlderCardLeavesALaterTime() async throws {
+        let first = try #require(try await say("Remind me tomorrow at 6 to take the cake out", cake, 18).steps[0].card)
+        let one = try #require(try await ReminderTaps.move(book, first, to: at(17))), two = try #require(try await ReminderTaps.move(book, one, to: at(16)))
+        #expect(try await ReminderTaps.undo(book, one) == nil); #expect(try await ReminderTaps.undo(book, first) == nil)
+        #expect(try await book.find(first.ref)?.due == at(16))
+        _ = try await ReminderTaps.undo(book, two); _ = try await ReminderTaps.undo(book, one)
+        #expect(try await book.find(first.ref)?.due == at(18))
+        _ = try await ReminderTaps.undo(book, first); #expect(try await book.find(first.ref) == nil)
+    }
     @Test func theTapsChangeTheReminder() async throws {
         let first = try #require(try await say("Remind me tomorrow at 6 to take the cake out", cake, 18).steps[0].card)
         let moved = try #require(try await ReminderTaps.move(book, first, to: at(17)))
