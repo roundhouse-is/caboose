@@ -293,7 +293,7 @@ object ActCheck {
     fun key(acts: List<Act>) = acts.joinToString("|") { it.title.lowercase() }
     /** Whether [message] says a day or a time itself. */
     fun names(message: String) = read(Source(MESSAGE, message)).let { it.days.isNotEmpty() || it.clocks.isNotEmpty() || inWords.containsMatchIn(it.rest) } || FolderDates.near(message).isNotEmpty() || FolderDates.bare(message).isNotEmpty()
-    /** Whether [answer], to which the person said yes, has the start of each act. */
+    /** Whether [answer], such as one that the person said yes to, has the start of each act. */
     fun agreed(acts: List<Act>, answer: String): Boolean = read(Source("", answer)).clocks.let { l -> l.isNotEmpty() && acts.all { a -> a.start != null && l.any { it.fits(mins(a.start)) } } }
 
     /** What the call sets, or null for a call of another kind. A zone, or an offset at a time, is the business of [app.caboose.calendar.EventZones]. */

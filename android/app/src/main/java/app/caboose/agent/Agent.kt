@@ -654,6 +654,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
         /** What does not fit in the acts of a call, see [ActCheck]. [back]: the call goes back to the model with these words, else the model stays with it. */
         private inner class Misfit(val wrong: ActCheck.Verdict.Wrong?, val acts: List<ActCheck.Act>, val back: String?)
+        /** Whether what was read, or the answer that the person said yes to, has the start of the call: then it is no guess. */
+        private suspend fun startNamed(def: ToolDef, args: JsonObject): Boolean {
+            val acts = ActCheck.acts(def.name, args) ?: return false
+            return (sources(OwnWords.now().ifEmpty { Outside.typed(userTexts.last()) }).map { it.text } + history.lastOrNull { it.role == "assistant" && it.kind == "text" }?.content.orEmpty()).any { ActCheck.agreed(acts, it) }
+        }
         private suspend fun misfit(def: ToolDef, args: JsonObject): Misfit? {
             val acts = ActCheck.acts(def.name, args) ?: return null
             if (userTexts.isEmpty()) return null
@@ -744,7 +749,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 val planned = if (userTexts.isEmpty()) null else if (def.name == app.caboose.remind.Reminders.NAME) app.caboose.remind.Reminders.due(args) else app.caboose.calendar.EventDay.of(def.name, args)
                 val otherDay = planned?.let { due ->
                     val now = java.time.LocalDateTime.now(); val words = if (OwnWords.now().isEmpty()) Outside.typed(userTexts.last()) else spokenWish()
-                    if (!timeless && app.caboose.calendar.EventDay.onlyNow(def.name, due, words, now)) {
+                    if (!timeless && app.caboose.calendar.EventDay.onlyNow(def.name, due, words, now) && !startNamed(def, args)) {
                         timeless = true
                         // Who only said hello is not asked for the time of an event.
                         val wanted = checkAsked(def, userTexts.last(), history, summarize(def.label, args), unrestrained, usual, s, session)

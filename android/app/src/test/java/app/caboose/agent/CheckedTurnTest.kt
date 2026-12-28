@@ -138,6 +138,16 @@ class CheckedTurnTest {
         add("16:00-17:00"); turn("Yes please"); assertEquals(listOf("Cello lesson $day 16:00 17:00"), there()); assertEquals(2, chats.size)
     }
 
+    /** The minute of the clock is a guess only where neither the paper nor the answer that the person said yes to has it. */
+    @Test fun aStartNearNowThatThePaperOrTheAnswerNamesIsNoGuess() = runBlocking {
+        val soon = java.time.LocalTime.now().withSecond(0).withNano(0).let { if (it.hour + it.minute == 0) it.plusMinutes(1) else it }
+        fun call(title: String) { calls += "calendar_add" to """{"events":[{"title":"$title","start":"${day}T$soon"}]}""" }
+        call("Cello lesson"); turn("Put the lesson in my calendar" + paper("Hello, there is an extra cello lesson on $said.\nMs Adler")); assertEquals(0, there().size); assertTrue("a guess" in chats.last().toString())
+        call("Cello lesson"); turn("Put the lesson in my calendar" + paper("Hello, the cello lesson on $said is at $soon.\nMs Adler")); assertEquals(chats.last().toString(), 1, there().size); assertEquals(4, chats.size)
+        db.dao().insert(Message(conversationId = "c", role = "assistant", content = "Choir is at $soon too. Shall I put it in?", createdAt = System.currentTimeMillis()))
+        call("Choir"); turn("Yes please"); assertEquals(chats.last().toString(), 2, there().size); assertEquals(6, chats.size)
+    }
+
     /** A step that went back is no act, so an answer that claims one is still found out. */
     @Test fun aStepThatWentBackIsNoAct() {
         val back = ToolStep("1", CalendarAdd.LABEL, status = "done", risk = "write", result = "Nothing was set yet. x", corrected = "x")

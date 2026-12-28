@@ -46,6 +46,7 @@ A turn sends at most 3 calls back, and each only once. A call that went back cou
 
 These are never held up:
 
+- A start near the minute of the clock that a source or the answer before names. Without one, and with no digit in the message, that minute counts as a guess, and the person is asked for the time
 - A yes to a time that the answer before had, such as "Shall I put in 16:00?"
 - A time that the person chose on a card
 - A message with a photo, whose words only the model has read. Only one thing that came several times is found there

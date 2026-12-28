@@ -326,11 +326,14 @@ nonisolated enum ActCheck {
         let r = read(Source(name: message, text: said))
         return !r.days.isEmpty || !r.clocks.isEmpty || inWords.hit(r.rest) || !FolderDates.near(said).isEmpty || !FolderDates.bare(said).isEmpty
     }
-    /// Whether `answer`, to which the person said yes, has the start of each act.
+    /// Whether `answer`, such as one that the person said yes to, has the start of each act.
     static func agreed(_ acts: [Act], _ answer: String) -> Bool {
         let l = read(Source(name: "", text: answer)).clocks
         return !l.isEmpty && acts.allSatisfy { a in a.start.map { s in l.contains { $0.fits(s) } } == true }
     }
+
+    /// `agreed` for any of the texts. They can be whole mails, so this is not on the main thread.
+    @concurrent static func named(_ acts: [Act], _ texts: [String]) async -> Bool { texts.contains { agreed(acts, $0) } }
 
     private static let offset = Finder(#"T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})""#)
     /// What the call sets, or nil for a call of another kind. An offset at a time is the business of `EventZones`.

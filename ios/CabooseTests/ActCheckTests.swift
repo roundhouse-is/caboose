@@ -80,13 +80,14 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
     private var lesson: String { "Hello, there is an extra cello lesson on \(said), 16:15 to 17:00, room 2.\nMs Adler" }
 
     /// Each message has a number: without one, a start that is the minute of the clock counts as a guess, and the test would fail at that time of day.
-    private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "") async throws -> Seen {
+    private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "", minute: Int? = nil) async throws -> Seen {
         let seen = Seen(), b = Calls(calls)
         // Stands in for the calendar: it keeps what would be written.
         let tool = Tool(name: EventPlan.name, label: "Add", icon: "calendar", description: "d", usual: .ask, parameters: []) { _, c in seen.misfit.append(c.misfit); return "Added." }
         var a = Agent(backend: b, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
                       level: { _ in .ask }, autoMode: { true }, ask: { seen.asked.append($0.summary); return .once })
         a.question = words; a.answerBefore = before
+        if let minute { a.minute = { minute } }
         a.sources = { _, _ in [ActCheck.Source(name: "The paper", text: paper)] }
         a.decide = { _, _, _ in seen.judged += 1; return .of(.obj(("fits", .obj(("probabilities", .obj(("right", .of(right)), ("wrong", .of(1 - right)))))))) }
         try await a.run([.object([.init("role", .string("user")), .init("content", .string(words))])]) { if case .steps(let s) = $0 { seen.steps = s } }
@@ -118,6 +119,16 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
         // It doubts: once more, and then the person has it.
         let three = try await turn("Add the practice for 1 singer", other, Array(repeating: add("17:40", title: "Choir practice"), count: 2), right: 0.1)
         #expect(three.judged == 1 && three.misfit.count == 1 && three.steps.map { $0.corrected != nil } == [true, false])
+    }
+    /// The minute of the clock is a guess only where neither the paper nor the answer that the person said yes to has it.
+    @Test func aStartNearNowThatThePaperOrTheAnswerNamesIsNoGuess() async throws {
+        func now(_ words: String, _ paper: String, before: String = "") async throws -> Seen { try await turn(words, paper, [add("13:47")], before: before, minute: 13 * 60 + 50) }
+        let named = try await now("Put the lesson in my calendar", "Hello, there is an extra cello lesson on \(said) at 13:47.\nMs Adler")
+        #expect(named.rounds == 2 && named.misfit == [nil], "\(named.told)")
+        let yes = try await now("Yes please", "", before: "It is at 13:47. Shall I put it in?")
+        #expect(yes.rounds == 2 && yes.misfit == [nil], "\(yes.told)")
+        let guess = try await now("Put the lesson in my calendar", "Hello, there is an extra cello lesson on \(said).\nMs Adler")
+        #expect(guess.misfit.isEmpty && guess.told == EventDay.noTime)
     }
     /// Whoever says yes to a time in the answer before has settled it, whatever the paper says.
     @Test func aYesSettlesTheTime() async throws {

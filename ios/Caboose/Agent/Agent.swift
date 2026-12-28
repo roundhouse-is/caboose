@@ -609,7 +609,7 @@ struct Agent {
                 }
                 var otherDay: DayWords.Said?
                 let words = heard.isEmpty ? Quote.split(question).typed : theirs, now = Moment(today(), minute())
-                if !timeless, let at = begins(c), EventDay.onlyNow(c.name, at, words, now) {
+                if !timeless, let at = begins(c), EventDay.onlyNow(c.name, at, words, now), await !startNamed(c, turn.calls) {
                     timeless = true
                     // Who only said hello is not asked for the time of an event.
                     var wanted = true
@@ -783,6 +783,12 @@ struct Agent {
 
     /// What does not fit in the acts of a call. `back`: the call goes back to the model with these words, else the model stays with it.
     private struct Misfit { var wrong: ActCheck.Wrong?, acts: [ActCheck.Act], back: String? }
+    /// Whether what was read, or the answer that the person said yes to, has the start of the call: then it is no guess.
+    private func startNamed(_ c: ToolCall, _ calls: [KeptCall]) async -> Bool {
+        guard let a = Arguments(c.arguments), let acts = ActCheck.acts(c.name, a) else { return false }
+        let words = heard.isEmpty ? Quote.split(question).typed : heard, from = await sources?(ActCheck.names(words), calls) ?? []
+        return await ActCheck.named(acts, from.map(\.text) + [answerBefore])
+    }
     private func misfit(_ tool: String, _ a: Arguments, _ calls: [KeptCall], _ checking: () -> Void) async -> Misfit? {
         guard let sources, let acts = ActCheck.acts(tool, a) else { return nil }
         let words = heard.isEmpty ? Quote.split(question).typed : heard, names = ActCheck.names(words)
