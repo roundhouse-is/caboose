@@ -162,7 +162,9 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
                 val words = try { WhoHears.hear(vm.prefs, wav(pcm, p)) {} } catch (e: CancellationException) { throw e } catch (e: Exception) { if (waits) asks.heard("", since); throw e }
                 // While a card waits its words are for the card, and the voice model never gets them.
                 if (waits || asks.open.value) { if (words.isNotBlank()) vm.heard.value = words; asks.heard(words, since); return Meant.NOTHING }
-                return RtMeant.ask(calls.mapNotNull { RtSetup.question(it.arguments) }.joinToString(" "), words, ::scores) { q, data, ms -> word("meant", q, data, ms) }
+                val what = RtMeant.ask(calls.mapNotNull { RtSetup.question(it.arguments) }.joinToString(" "), words, ::scores) { q, data, ms -> word("meant", q, data, ms) }
+                // What was changed already is told, and is what these words are about.
+                return if (what != Meant.NOTHING && LiveMore.acts(turnSteps.toList())) Meant.MORE else what
             }
         }
         val session = RtSession(route.server.url, route.server.key, route.model.id, p.config.copy(interrupt = call.headset), mic, sink, host,

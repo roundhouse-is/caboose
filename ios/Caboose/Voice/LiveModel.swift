@@ -108,6 +108,10 @@ nonisolated enum LiveBack {
     private var first: String?
     private var loop: Task<Void, Never>?
     private var ear: Task<Data?, Error>?
+    /// Words said while others were worked on.
+    @ObservationIgnored private lazy var more = LiveMore(meant: { [unowned self] in await chat.liveMeant($0, $1) }, acted: { [unowned self] in LiveMore.acts(chat.steps + (chat.finished == before ? [] : chat.entries.last?.steps ?? [])) })
+    /// How many turns the chat had finished when this one began.
+    @ObservationIgnored private var before = 0
     /// The model wrote its thinking as an answer once, so the voice waits for the whole answer from then on.
     private var thinksAloud = false
     /// What is heard now, the person or Caboose: the root mean square of the sound, 1 for full scale.
@@ -245,13 +249,20 @@ nonisolated enum LiveBack {
     }
 
     private func listen() async {
+        more.clear()
         while !Task.isCancelled {
             // After a call the microphone is closed until somebody wants it again.
             if !muted || note != Self.called {
                 do { try await microphone.open(); opened = true } catch { problem = error.told("The microphone is not available."); phase = .fault; return }
             }
-            if muted { phase = .idle; await turnedOn(); continue }
+            if muted, !more.waits { phase = .idle; await turnedOn(); continue }
             phase = .listening; show()
+            // What was said while other words were worked on comes first.
+            if let next = more.takeNext() {
+                phase = .thinking
+                let seen = await look.take()
+                await order(next, look: look.state.camera ? seen : nil); continue
+            }
             let wav: Data?
             let listening = Task { try await microphone.hear() }
             ear = listening
@@ -264,27 +275,48 @@ nonisolated enum LiveBack {
             phase = .thinking
             // Taken when the words end, so that it shows what they are about.
             let seen = await look.take()
-            do {
-                var instead = false
-                let text = try await chat.app.hear(wav) { instead = true }
-                guard !text.isEmpty else { look.sent(false); continue }
-                guard !Task.isCancelled else { return }
-                quiet.word = now()
-                if first != nil {
-                    if chat.app.speakers.first == .phone { chat.app.settings.phoneSpeaksTold = true }
-                    if chat.app.hearers.first == .phone || chat.app.hearers.first == .system { chat.app.settings.phoneHearsTold = true }
-                    first = nil
-                }
-                said = text; caption = ""; tookBack = nil; problem = nil; tell(nil)
-                if instead, !heardInstead { heardInstead = true; tell(Who.heardInstead) }
-                if let back = await cards.undoes(text) { look.sent(false); chat.kept(asked: text, said: back, steps: []); turns += 1; _ = await say(back); continue }
-                await turn(text, look: look.state.camera ? seen : nil)
-            } catch {
-                look.sent(false)
-                guard !Task.isCancelled else { return }
-                problem = error.told("Something went wrong. Try again.")
-                try? await Task.sleep(for: Self.afterProblem)
+            await order(wav: wav, look: look.state.camera ? seen : nil)
+        }
+    }
+
+    /// One order of the person, with what they still say while it is written down and worked on. `next`: it is written down already.
+    private func order(_ next: String? = nil, wav: Data? = nil, look seen: Data?) async {
+        // It hears the answers to cards, and what is still said: somebody who goes on after a pause is heard from the first word.
+        let listening = Task { await answers(more) }
+        defer { listening.cancel() }
+        await more.run({
+            var text = next ?? ""
+            if let wav { text = await written(wav) }
+            if text.isEmpty { look.sent(false) } else { said = text; caption = ""; tookBack = nil; problem = nil }
+            return text
+        }, stop: { [unowned self] in hush?(); chat.stop() }) { words, again in
+            if again { said = words; caption = "" } else if let back = await cards.undoes(words) {
+                look.sent(false); chat.kept(asked: words, said: back, steps: []); turns += 1
+                await more.sounds(); cards.asks.wake()
+                _ = await say(back); return
             }
+            await turn(words, look: seen, again: again)
+        }
+    }
+    private func written(_ wav: Data) async -> String {
+        do {
+            var instead = false
+            let text = try await chat.app.hear(wav) { instead = true }
+            guard !text.isEmpty, !Task.isCancelled else { return "" }
+            quiet.word = now()
+            if first != nil {
+                if chat.app.speakers.first == .phone { chat.app.settings.phoneSpeaksTold = true }
+                if chat.app.hearers.first == .phone || chat.app.hearers.first == .system { chat.app.settings.phoneHearsTold = true }
+                first = nil
+            }
+            tell(nil)
+            if instead, !heardInstead { heardInstead = true; tell(Who.heardInstead) }
+            return text
+        } catch {
+            guard !Task.isCancelled else { return "" }
+            problem = error.told("Something went wrong. Try again.")
+            try? await Task.sleep(for: Self.afterProblem)
+            return ""
         }
     }
 
@@ -317,24 +349,25 @@ nonisolated enum LiveBack {
     }
 
     /// Listens while a card waits, and gives what it hears to the card first. There is no echo cancelling here, so it never listens while the
-    /// app itself speaks. Runs until it is cancelled.
-    func answers() async {
+    /// app itself speaks. Runs until it is cancelled. `more`: it listens until the answer sounds too, and gets what is for no card.
+    func answers(_ more: LiveMore? = nil) async {
         let asks = cards.asks
         // In the order in which they were said, while the next words are already recorded.
         var order: Task<Void, Never>?
         while !Task.isCancelled {
-            await asks.wait { asks.open && !asks.sounding && !muted }
+            let on = { asks.open || more?.sounded == false }
+            await asks.wait { on() && (asks.open || more?.closed != true) && !asks.sounding && !self.muted }
             guard !Task.isCancelled else { return }
             do { try await microphone.open() } catch { problem = error.told("The microphone is not available."); return }
-            phase = .listening
-            var since: ContinuousClock.Instant?
-            let hearing = Task { try await microphone.hear { since = .now; asks.began() } }
+            if asks.open { phase = .listening }
+            var since: ContinuousClock.Instant?, card = false
+            let hearing = Task { try await microphone.hear { since = .now; more?.began(); card = asks.open; if card { asks.began() } } enough: { more?.closed == true && !asks.open } }
             ear = hearing
             // The microphone shuts as soon as the app speaks, the card is answered or somebody mutes it.
-            let shut = Task { await asks.wait { !asks.open || asks.sounding || self.muted }; if !Task.isCancelled { hearing.cancel() } }
+            let shut = Task { await asks.wait { !on() || asks.sounding || self.muted }; if !Task.isCancelled { hearing.cancel() } }
             let wav = try? await withTaskCancellationHandler { try await hearing.value } onCancel: { hearing.cancel() }
             shut.cancel()
-            guard let wav, let start = since, !muted else { if let since { asks.heard("", since: since) }; continue }
+            guard let wav, let start = since, !muted else { if let since { if card { asks.heard("", since: since) }; await more?.heard("") }; continue }
             quiet.word = now()
             let before = order
             order = Task {
@@ -342,7 +375,11 @@ nonisolated enum LiveBack {
                 var words = ""
                 do { words = try await chat.app.hear(wav) {} } catch { problem = error.told("Something went wrong. Try again.") }
                 if !words.isBlank { problem = nil; said = words; tookBack = nil }
-                asks.heard(words, since: start)
+                // The card may have been answered since, by the first of these words or by a tap.
+                let open = asks.open
+                if open, !card { asks.began() }
+                if open || more == nil { asks.heard(words, since: start) } else if card { asks.heard("", since: start) }
+                await more?.heard(open ? "" : words)
             }
         }
     }
@@ -371,12 +408,15 @@ nonisolated enum LiveBack {
     }
 
     /// Speaks sentence by sentence while the answer is still coming.
-    func turn(_ text: String, look seen: Data? = nil) async {
+    func turn(_ text: String, look seen: Data? = nil, again: Bool = false) async {
         let name = chat.app.voice, own = chat.app.phone.own
         let language = LanguageSoFar { PhoneVoices.language(of: $0, question: text, own: own) }
         let voice = LiveVoice(chat.app.voiceStreamMaker(language.of) { [unowned self] in if !stepped { stepped = true; tell(Who.steppedIn) } }, words: {
             Speakable.Stream(before: text) { LocalNumbers.of(PhoneVoices.tell($0, own: own), own: own) }
         }, play: { [unowned self] words, sound in
+            // Not into the middle of what the person says.
+            if cards.asks.open { await more.pause() } else { await more.sounds(); cards.asks.wake() }
+            try Task.checkCancellation()
             try await alone { try await self.speaker.play(sound, speed: self.chat.app.settings.speed) { self.phase = .speaking; self.caption = words } }
         }, failed: { [unowned self] in caption = ""; problem = Speech.why($0, voice: name) }, close: { $0.cancel() })
         voice.patient = thinksAloud
@@ -395,14 +435,14 @@ nonisolated enum LiveBack {
         // The question comes after what is said already, not in the middle of it.
         asks.say = { [unowned self] in await voice.drain(); return await say($0) }
         asks.aside = { [unowned self] in let words = await cards.answer($0, live: self); _ = await say(words) }
-        let listening = Task { await answers() }
-        defer { listening.cancel() }
-        chat.submit(text, waits: false, look: seen, spoken: true)
-        turns += 1
+        before = chat.finished
+        if again { chat.again(text, look: seen) } else { chat.submit(text, waits: false, look: seen, spoken: true); turns += 1 }
         await withTaskCancellationHandler {
             await chat.wait()
             chat.heard = nil; chat.unheard = nil; chat.waits = nil; chat.reached = nil
             look.sent(false)
+            // It begins again with more words, and nobody heard the start.
+            if more.joins { return voice.stop() }
             if let last = chat.entries.last, last.kind == .fault {
                 problem = last.text
                 // Cut off before it was checked, so it can say that something is done that is not.

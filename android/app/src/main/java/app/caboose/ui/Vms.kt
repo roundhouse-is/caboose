@@ -1915,10 +1915,12 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     /** The card of a folder that the last turn made. It is in the chat too. */
     val folder = MutableStateFlow<Message?>(null)
     private val answering = MutableStateFlow(false)
+    /** The microphone is open while the person's words are worked on, for what they still say. */
+    private val hearsOn = MutableStateFlow(false)
     /** The chat of this session, once it has one. */
     val chat get() = convId
-    /** The recorder is open only while listening, so every other phase is off. */
-    val mic: Flow<Mic> = combine(phase, muted) { p, m -> micOf(p, m) }
+    /** The recorder is open while listening and while [hearsOn], and else off. */
+    val mic: Flow<Mic> = combine(phase, muted, hearsOn) { p, m, h -> micOf(if (h) LivePhase.Listening else p, m) }
     /** The loudness of a realtime session, whose microphone and player are its own. */
     @Volatile private var rtLoud: (() -> Float)? = null
     /** What is heard now, the person or Caboose: the root mean square of the sound, 1 for full scale. */
@@ -2012,7 +2014,9 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     /** An answer to something else can still be spoken when a tap lets the first one go on. */
     private val oneVoice = kotlinx.coroutines.sync.Mutex()
     /** The cards hear when it ended, whoever spoke: words that began before that may be the app's own. */
-    private suspend fun aloud(words: String, sound: app.caboose.audio.PcmStream) = oneVoice.withLock {
+    private suspend fun aloud(words: String, sound: app.caboose.audio.PcmStream, answer: LiveMore? = null) = oneVoice.withLock {
+        // Not into the middle of what the person says.
+        if (answer != null) if (cards.asks.open.value) answer.pause() else answer.sounds()
         try { speaker.play(sound, prefs.value.ttsSpeed) { phase.value = LivePhase.Speaking; saying.value = words } } finally { cards.asks.sounded() }
     }
     /** Says [words] of the app itself, and returns true when they were heard to their end. */
@@ -2030,32 +2034,43 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
 
     /**
      * Listens while a card waits, and gives what it hears to the card first. The phone has no echo cancelling here, so it never listens while
-     * the app itself speaks. Runs until it is cancelled.
+     * the app itself speaks. Runs until it is cancelled. [more]: it listens until the answer sounds too, and gets what is for no card.
      */
-    internal suspend fun answers() = coroutineScope {
+    internal suspend fun answers(more: LiveMore? = null) = coroutineScope {
         // In the order in which they were said, while the next words are already recorded.
         val order = kotlinx.coroutines.sync.Mutex()
         while (true) {
             val asks = cards.asks
-            asks.open.first { it }; asks.silent()
-            if (muted.value) { phase.value = LivePhase.Idle; muted.first { !it }; continue }
-            phase.value = LivePhase.Listening
-            fun off() = muted.value || asks.sounding || !asks.open.value
+            fun on() = asks.open.value || more?.sounded?.value == false
+            if (more == null) asks.open.first { it } else combine(asks.open, more.sounded, more.closed) { open, sounds, closed -> open || !sounds && !closed }.first { it }
+            asks.silent()
+            if (muted.value) { if (asks.open.value) phase.value = LivePhase.Idle; muted.first { !it }; continue }
+            if (asks.open.value) phase.value = LivePhase.Listening
+            fun off() = muted.value || asks.sounding || !on()
             if (WhoHears.usesLiveSystem(prefs.value)) {
+                // This one tells the start of words to nobody, so an answer could not wait for their end.
+                if (!asks.open.value) { asks.open.first { it }; continue }
                 val since = asks.now(); val words = try { SystemEar.listen(60_000) { off() } } catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("Caboose could not make out the words. Say it again."); delay(SAY_AGAIN_MS); error.value = ""; continue }
                 // Android does not say when the words began. The microphone was shut until the question was out.
                 if (words.isNotBlank() && !muted.value) { asks.began(); heard.value = words; asks.heard(words, since + app.caboose.realtime.RtWire.ECHO_MS + 1) }
                 continue
             }
-            var since = 0L; var spoke = false
-            val wav = try { recorder.record(vad = true, began = { since = asks.now(); spoke = true; asks.began() }) { off() } }
-                catch (e: CancellationException) { throw e } catch (e: Exception) { if (spoke) asks.heard("", since); error.value = e.told("The microphone is not available."); delay(SAY_AGAIN_MS); error.value = ""; continue }
-            if (wav == null || muted.value) { if (spoke) asks.heard("", since); continue }
+            var since = 0L; var spoke = false; var card = false
+            suspend fun none() { if (card) asks.heard("", since); if (spoke) more?.heard("") }
+            hearsOn.value = true
+            val wav = try { recorder.record(vad = true, began = { since = asks.now(); spoke = true; more?.began(); card = asks.open.value; if (card) asks.began() }, enough = { more?.closed?.value == true && !asks.open.value }) { off() } }
+                catch (e: CancellationException) { throw e } catch (e: Exception) { none(); error.value = e.told("The microphone is not available."); delay(SAY_AGAIN_MS); error.value = ""; continue }
+                finally { hearsOn.value = false }
+            if (wav == null || muted.value) { none(); continue }
             val start = since
             launch(start = CoroutineStart.UNDISPATCHED) { order.lock(); try {
                 val words = try { WhoHears.hear(prefs, wav) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } } } catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("Caboose could not make out the words. Say it again."); "" }
                 if (words.isNotBlank()) { error.value = ""; heard.value = words }
-                asks.heard(words, start)
+                // The card may have been answered since, by the first of these words or by a tap.
+                val open = asks.open.value
+                if (open && !card) asks.began()
+                if (open || more == null) asks.heard(words, start) else if (card) asks.heard("", start)
+                more?.heard(if (open) "" else words)
             } finally { order.unlock() } }
         }
     }
@@ -2072,39 +2087,45 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
         return id
     }
 
+    /** Words said while others were worked on. */
+    private val more = LiveMore({ asked, words -> meant(asked, words) }) { LiveMore.acts(steps.value) }
+    private suspend fun meant(asked: String, words: String): app.caboose.realtime.Meant = app.caboose.realtime.RtMeant.ask(asked, words,
+        { q, state, ms -> Decide.of(prefs.value).scores(q, state, ms, "interactive") }) { q, data, ms -> prefs.value.let { s -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, s, "").model, q, data, ms, "live.meant", "interactive") } }
+
     private suspend fun runLoop() {
+        more.clear()
         if (WhoHears.now(prefs.value).firstOrNull() == Who.Phone) PhoneEar.hold(true)
         try {
             // A long chat is made shorter while the user is still speaking, and not after it, when they wait for the voice.
             val ready = into.value?.let { t -> t.turn.chat?.let { id -> CoroutineScope(currentCoroutineContext()).launch { t.turn.job?.join(); runCatching { t.agent.prepare(id, Action.Live) }; warm() } } }
             if (ready == null) warm()
             while (currentCoroutineContext().isActive) {
-                if (muted.value) { phase.value = LivePhase.Idle; muted.first { !it } }
-                phase.value = LivePhase.Listening
+                val next = more.next()
+                if (next == null && muted.value) { phase.value = LivePhase.Idle; muted.first { !it } }
+                phase.value = if (next == null) LivePhase.Listening else LivePhase.Thinking
                 val liveSystem = WhoHears.usesLiveSystem(prefs.value)
                 // Taken at the end of speech, before transcription, so the frame matches what was said.
                 var frame: ByteArray? = null
-                val text = try {
-                    if (liveSystem) {
-                        val heard = SystemEar.listen(60_000) { muted.value }
-                        frame = look.takeForTurn()
-                        heard
-                    } else {
-                        val wav = recorder.record(vad = true, muted = { muted.value })
-                        if (wav == null) continue
-                        phase.value = LivePhase.Thinking
-                        frame = look.takeForTurn()
-                        WhoHears.hear(prefs, wav) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } }
-                    }
-                } catch (e: CancellationException) { throw e } catch (e: Exception) { look.finishSend(false); error.value = e.told("Caboose could not make out the words. Say it again."); delay(SAY_AGAIN_MS); error.value = ""; continue }
-                if (muted.value) { look.finishSend(false); continue }
+                if (next != null) frame = look.takeForTurn()
+                suspend fun lost(e: Exception) { look.finishSend(false); error.value = e.told("Caboose could not make out the words. Say it again."); delay(SAY_AGAIN_MS); error.value = "" }
+                var wav: ByteArray? = null
+                var text = next
+                if (next == null) try {
+                    if (liveSystem) { text = SystemEar.listen(60_000) { muted.value }; frame = look.takeForTurn() }
+                    else { wav = recorder.record(vad = true, muted = { muted.value }) ?: continue; phase.value = LivePhase.Thinking; frame = look.takeForTurn() }
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { lost(e); continue }
                 if (liveSystem) phase.value = LivePhase.Thinking
-                if (text.isBlank()) { look.finishSend(false); continue }
-                heard.value = text; said.value = ""; saying.value = ""; tookBack.value = ""; error.value = ""; steps.value = emptyList(); folder.value = null
-                ready?.join()
-                val back = cards.undoes(text)
-                if (back != null) { undone(text, back); continue }
-                asking { turn(text, frame) }
+                var row = 0L
+                // The microphone opens again at once: somebody who goes on after a pause is heard from the first word.
+                asking { more.run({
+                    val words = text ?: try { WhoHears.hear(prefs, wav!!) { if (!earStepped) { earStepped = true; wait.value = WhoHears.STEPPED_IN } } } catch (e: CancellationException) { throw e } catch (e: Exception) { lost(e); "" }
+                    if (words.isBlank() || next == null && muted.value) { look.finishSend(false); "" }
+                    else { heard.value = words; said.value = ""; saying.value = ""; tookBack.value = ""; error.value = ""; steps.value = emptyList(); folder.value = null; words }
+                }) { words, again ->
+                    if (again) { heard.value = words; steps.value = emptyList() } else ready?.join()
+                    val back = if (again) null else cards.undoes(words)
+                    if (back != null) { more.sounds(); undone(words, back) } else turn(words, frame, row = row) { row = it }
+                } }
             }
         } finally { PhoneEar.hold(false); if (phase.value != LivePhase.Error) phase.value = LivePhase.Idle }
     }
@@ -2113,7 +2134,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     private suspend fun asking(turn: suspend () -> Unit) = coroutineScope {
         cards.mouth = ::tell; cards.aside = { words -> turn(words, null, beside = true) }
         val calls = launch { app.caboose.audio.PhoneCall.on(ctx).collect { if (it) cards.asks.lost() else cards.asks.back() } }
-        val ear = launch { answers() }
+        val ear = launch { answers(more) }
         try { turn() } finally { ear.cancel(); calls.cancel() }
     }
     /** What was said and answered without a turn of the chat model is in the chat too. */
@@ -2123,13 +2144,15 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
         tell(answer)
     }
 
-    /** [beside]: it is answered while a card of another turn waits. */
-    private suspend fun turn(text: String, frame: ByteArray?, beside: Boolean = false) = coroutineScope {
+    /** [beside]: it is answered while a card of another turn waits. [row]: the person's words are in the chat already, and [text] is all of them now. */
+    private suspend fun turn(text: String, frame: ByteArray?, beside: Boolean = false, row: Long = 0, kept: (Long) -> Unit = {}) = coroutineScope {
         val now = System.currentTimeMillis(); val here = into.value; val dao = dao
         val id = convId ?: UUID.randomUUID().toString().also { convId = it; dao.upsert(Conversation(it, chatTitle(text), now, now)); here?.began?.invoke(it) }
         // The frame itself is never stored: the thread keeps a text marker and the frame stays in memory for this request.
-        dao.insert(Message(conversationId = id, role = "user", content = Look.stored(text, frame != null), createdAt = now))
-        savedTurns++
+        val words = Look.stored(text, frame != null)
+        val old = if (row > 0) dao.message(row) else null
+        // An answer that was whole and waited with its sound is in the chat already. The new one takes its place.
+        if (old != null) { LiveMore.stale(dao.messagesOnce(id), row).forEach { dao.deleteMessage(it.id) }; dao.update(old.copy(content = words)) } else { kept(dao.insert(Message(conversationId = id, role = "user", content = words, createdAt = now))); savedTurns++ }
         val history = dao.messagesOnce(id)
         val lastUser = frame?.let { userImageMessage(text, Base64.encodeToString(it, Base64.NO_WRAP)) }
         var sentFrame = false
@@ -2144,7 +2167,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
         val full = StringBuilder(); answering.value = true
         val language = LanguageSoFar { IcuNumbers.language(ctx, it, text) }
         val voice = LiveVoice(this, { Speakable.Stream(text) { IcuNumbers.of(ctx, it) } }, WhoSpeaks.streamMaker(prefs, language::of) { e -> if (e is Unreachable) GatewayLink.down(e); if (!stepped) { stepped = true; wait.value = WhoSpeaks.STEPPED_IN } },
-            play = { words, sound -> aloud(words, sound) },
+            play = { words, sound -> aloud(words, sound, more.takeIf { !beside }) },
             failed = { if (fault == null) error.value = ReadAloud.why(it, prefs.value.ttsVoice) },
             close = { it.close() })
         voice.patient = thinksAloud
@@ -2188,11 +2211,14 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
             look.finishSend(false); loading.cancel(); waits.over()
             // Before the speech ends, and whatever ends the turn: an answer that was cut short by End is kept.
             withContext(NonCancellable) {
-                if (full.isNotBlank()) {
+                // Nobody heard the start of an answer that begins again with more words.
+                val unheard = !beside && more.joins
+                if (full.isNotBlank() && !unheard) {
                     val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = full.toString().trim(), createdAt = System.currentTimeMillis(),
                         toolJson = SavedSteps.encode(this@LiveVm.cards.now(steps.value)), model = served))
                     if (here?.turn?.temporary != true) seenAnswer(id, answerId)
                 }
+                if (unheard) { cards.clear(); docs.clear(); folders.clear() }
                 cards.forEach { dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
                 docs.forEach { dao.insert(it.row(id, System.currentTimeMillis())) }
                 folders.filter { folder.value == null }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { dao.insert(it) } }

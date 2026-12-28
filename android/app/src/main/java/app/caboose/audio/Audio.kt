@@ -44,12 +44,13 @@ class Recorder {
 
     /**
      * Records 16 kHz mono PCM and returns a WAV, or null if nothing was said.
-     * With [vad] it ends on silence after speech; otherwise it ends when [stop] completes. It ends at once when [muted] turns true.
+     * With [vad] it ends on silence after speech. It ends when [stop] completes or [enough] turns true, with what was said until then, and
+     * with nothing when [muted] turns true.
      */
-    suspend fun record(vad: Boolean, stop: CompletableDeferred<Unit>? = null, maxSeconds: Int = 60, began: () -> Unit = {}, muted: () -> Boolean = { false }): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun record(vad: Boolean, stop: CompletableDeferred<Unit>? = null, maxSeconds: Int = 60, began: () -> Unit = {}, enough: () -> Boolean = { false }, muted: () -> Boolean = { false }): ByteArray? = withContext(Dispatchers.IO) {
         val pcm = try {
             MicIn.open(REC_RATE, MediaRecorder.AudioSource.VOICE_RECOGNITION, 8192).use { mic ->
-                capture({ mic.read(it, 0, it.size) }, { isActive }, muted, vad, { stop?.isCompleted == true }, maxSeconds, began) { level.value = it }
+                capture({ mic.read(it, 0, it.size) }, { isActive }, muted, vad, { stop?.isCompleted == true || enough() }, maxSeconds, began) { level.value = it }
             }
         } finally {
             level.value = 0f

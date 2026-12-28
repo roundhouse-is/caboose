@@ -29,7 +29,8 @@ internal fun capture(
             val before = ear.spoke; ear.hear(l); if (ear.spoke && !before) began()
             if (ear.spoke && ear.quietMs >= 1100) break
             if (!ear.spoke && totalMs > 12000) return null
-        } else if (stopped()) break
+        }
+        if (stopped()) break
         if (totalMs >= maxSeconds * 1000) break
     }
     return if (vad && !ear.spoke) null else out.toByteArray()

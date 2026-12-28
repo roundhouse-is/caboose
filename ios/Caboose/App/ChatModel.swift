@@ -412,8 +412,14 @@ import SwiftData
         try? store.context.save()
     }
 
+    /// The person went on speaking in Live: `text` is all their words now, and what was made for the first of them goes.
+    func again(_ text: String, look: Data?) {
+        guard let e = entries.last(where: { $0.role == .user }) else { return submit(text, waits: false, look: look, spoken: true) }
+        e.text = LiveLook.stored(text, look != nil); seeing = look
+        regenerate(spoken: true)
+    }
     /// Drops everything after the newest question and answers it again.
-    func regenerate() {
+    func regenerate(spoken: Bool = false) {
         // One that was added is asked for again in its place. The answer above it stays.
         if let e = entries.last, let another = e.another { return ask(another: another, on: e.place) }
         guard !busy, let at = entries.lastIndex(where: { $0.role == .user }) else { return }
@@ -443,7 +449,7 @@ import SwiftData
         app.research.drop(old); app.audio.drop(old); store.delete(old)
         try? store.context.save()
         if let question { return research(question) }
-        start(drew ? .image : entries[at].search ? .search : .text, again: written)
+        start(drew ? .image : entries[at].search ? .search : .text, wishes: !spoken || run != nil, again: written, spoken: spoken)
     }
 
     /// An answer that is made anew has not heard how these ended.

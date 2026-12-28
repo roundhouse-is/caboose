@@ -29,6 +29,16 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         return (LiveModel(c, look: LookSession(e, now: { t.now }, may: { .yes }, ask: { true }), speaker: Speaker(makeSink: { NoSound() }), now: { t.now }), e, t)
     }
 
+    /// The words after a pause are in the person's one message, and what was answered to the first ones alone is gone.
+    @Test func wordsAfterAPauseAreInTheSameMessage() async throws {
+        let s = try StandIn(.words("Lunch is on Thursday."), .words("Lunch is on Friday.")), (_, c) = try saved(s)
+        c.submit("Add lunch on Thursday.", waits: false, spoken: true); await c.wait()
+        c.again("Add lunch on Thursday. No, Friday.", look: nil); await c.wait()
+        #expect(c.entries.map(\.text) == ["Add lunch on Thursday. No, Friday.", "Lunch is on Friday."])
+        #expect(s.chats.count == 2 && s.chats[1].body.contains("No, Friday."))
+        #expect(!s.chats[1].body.contains("Lunch is on Thursday."))
+    }
+
     @Test func leavingStopsTheCameraAndNotTheMicrophone() throws {
         let (_, c) = try saved(try StandIn()), (l, e, _) = live(c)
         l.look.toggle(); l.look.look(); l.left()

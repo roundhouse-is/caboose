@@ -328,17 +328,16 @@ import os
                 return tell()
             }
             guard let said = heard else { return }
-            let meant = await RealtimeMeant.ask(asked, said) { await app.decide($0, $1, seconds: $2) } word: { await word($0, $1, $2) }
+            var meant = await chat.liveMeant(asked, said)
+            // What was changed already is told, and is what these words are about.
+            if meant != .nothing, LiveMore.acts(steps + chat.steps) { meant = .more }
             guard self.socket === socket else { return }
             _ = talk?.take(.played(ms: audio.playedMs))
             apply(talk?.take(.weighed(of: of, meant)) ?? [])
             tell()
         }
     }
-    private func word(_ question: String, _ data: String, _ seconds: Double) async -> DecideWord? {
-        let chats = app.settings.of(.chat)
-        return await app.client(chats).decideWord(app.states[chats.url].list?.helper ?? app.model(.chat), question: question, data: data, seconds: seconds)
-    }
+    private func word(_ question: String, _ data: String, _ seconds: Double) async -> DecideWord? { await chat.liveWord(question, data, seconds) }
 
     private func judge(_ of: Int, _ person: String, _ answer: String) {
         guard let socket else { return }

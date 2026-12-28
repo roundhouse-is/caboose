@@ -149,8 +149,8 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil
     }
 
-    /// One thing somebody said, as WAV. Nil when nothing was said for a while.
-    func hear(began: () -> Void = {}) async throws -> Data? {
+    /// One thing somebody said, as WAV. Nil when nothing was said for a while. `enough` ends it with what was said until then.
+    func hear(began: () -> Void = {}, enough: () -> Bool = { false }) async throws -> Data? {
         #if DEBUG
         if Debug.speaksForMicrophone { let words = try await Debug.hear(); began(); return words }
         #endif
@@ -168,7 +168,7 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
                 ear.hear(l)
                 if ear.spoke, !before { began() }
             }
-            if ear.spoke, ear.quiet >= 1.1 { break }
+            if ear.spoke && ear.quiet >= 1.1 || enough() { break }
             let seconds = Double(pcm.count) / (Wave.rate * 2)
             if !ear.spoke, seconds > 12 { return nil }
             if seconds > 60 { break }

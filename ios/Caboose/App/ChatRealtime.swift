@@ -73,6 +73,15 @@ extension ChatModel {
         return left.isBlank ? said : left
     }
 
+    /// What the person meant with `said`, spoken while `asked` was worked on. Both ways of Live ask it here.
+    func liveMeant(_ asked: String, _ said: String) async -> Meant {
+        await RealtimeMeant.ask(asked, said) { await app.decide($0, $1, seconds: $2) } word: { await liveWord($0, $1, $2) }
+    }
+    func liveWord(_ question: String, _ data: String, _ seconds: Double) async -> DecideWord? {
+        let chats = app.settings.of(.chat)
+        return await app.client(chats).decideWord(app.states[chats.url].list?.helper ?? app.model(.chat), question: question, data: data, seconds: seconds)
+    }
+
     /// Writes one turn of the session into the chat. The first one makes the chat, with the prompt the session was sent. Returns the
     /// person's words, for words that are written down only after it. One turn at a time, see `RealtimeVoice.save`.
     @discardableResult func realtimeKeep(_ t: RealtimeTalk.Turn, steps: [Step], _ setup: RealtimeSetup) async -> Entry? {
