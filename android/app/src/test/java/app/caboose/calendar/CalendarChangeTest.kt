@@ -62,7 +62,7 @@ class CalendarChangeTest {
     private suspend fun back(): String { val made = CalendarAdd.written(shown!!.made); return CalendarAdd.undone(made, CalendarAdd.takeOut(app, shown!!.made)!!) }
     private fun why(a: JsonObject) = assertThrows(RhException::class.java) { runBlocking { CalendarChange.pin(app, CalendarChange.NAME, a, attended = true) } }.message!!
     private fun choir() = phone.event(1, "Choir", ms("2027-01-04T19:00"), ms("2027-01-04T20:30"), "dtend" to null, "duration" to "P5400S", "rrule" to "FREQ=WEEKLY;COUNT=20")
-    private fun days() = CalendarRead.occurrences(app, TimeWindow(java.time.LocalDate.parse("2027-01-01").atStartOfDay(zone), java.time.LocalDate.parse("2027-02-01").atStartOfDay(zone)), CalendarRead.calendars(app)).filter { it.begin < ms("2027-02-01T00:00") }.map { "${it.title} ${java.time.Instant.ofEpochMilli(it.begin).atZone(zone).toLocalDateTime()}" + if (it.place.isEmpty()) "" else " ${it.place}" }
+    private fun days(from: String = "2027-01-01", to: String = "2027-02-01") = CalendarRead.occurrences(app, TimeWindow(java.time.LocalDate.parse(from).atStartOfDay(zone), java.time.LocalDate.parse(to).atStartOfDay(zone)), CalendarRead.calendars(app)).filter { it.begin < ms("${to}T00:00") }.map { "${it.title} ${java.time.Instant.ofEpochMilli(it.begin).atZone(zone).toLocalDateTime()}" + if (it.place.isEmpty()) "" else " ${it.place}" }
 
     @Test fun theSameEventWithAMadeUpZoneIsNoSecondOne() = runBlocking {
         phone.event(1, "Dentist", ms("2027-01-07T15:00"), ms("2027-01-07T16:00"))
@@ -189,27 +189,28 @@ class CalendarChangeTest {
         assertEquals("Already in the calendar, so nothing was added: Dentist.", e.message)
     }
 
+    /** Years ahead, as an event that is over says so on the card. */
     @Test fun addingWhatIsThereWithAPlaceChangesIt() = runBlocking {
-        phone.event(1, "Dentist", ms("2027-01-07T15:00"), ms("2027-01-07T15:45"))
-        val a = CalendarAdd.pin(app, CalendarAdd.NAME, args("""{"events":[{"title":"Dentist","start":"2027-01-07T15:00","location":"Hafenstraße 3"},{"title":"Swimming","start":"2027-01-08T10:00"}]}"""), true)
+        phone.event(1, "Dentist", ms("2038-01-07T15:00"), ms("2038-01-07T15:45"))
+        val a = CalendarAdd.pin(app, CalendarAdd.NAME, args("""{"events":[{"title":"Dentist","start":"2038-01-07T15:00","location":"Hafenstraße 3"},{"title":"Swimming","start":"2038-01-08T10:00"}]}"""), true)
         assertEquals("""
             Add "Swimming" to Family and change 1 that is there?
 
             Dentist
-            Thu 7 Jan 2027, 15:00 to 15:45
+            Thu 7 Jan 2038, 15:00 to 15:45
             New place: Hafenstraße 3
 
             Swimming
-            Fri 8 Jan 2027, 10:00 to 11:00
+            Fri 8 Jan 2038, 10:00 to 11:00
             No end is given, so it is 1 hour.
             No place is given.
         """.trimIndent(), CalendarAdd.summary(app, a))
         val said = CalendarAdd.run(a, env)
         assertTrue(said, said.startsWith("Added 1 event to Family and changed 1.\n") && "Without a place: Swimming." in said)
-        assertEquals(listOf("Dentist 2027-01-07T15:00 Hafenstraße 3", "Swimming 2027-01-08T10:00"), days())
+        assertEquals(listOf("Dentist 2038-01-07T15:00 Hafenstraße 3", "Swimming 2038-01-08T10:00"), days("2038-01-01", "2038-02-01"))
         assertEquals("Added 1 event to Family and changed 1", CalendarAdd.added(said))
-        assertEquals("the id of a new event is the one that reading gives", id("Swimming"), Regex("Swimming.*\\{id: ([^}]*)\\}").find(said)!!.groupValues[1])
-        back(); assertEquals(listOf("Dentist 2027-01-07T15:00"), days())
+        assertEquals("the id of a new event is the one that reading gives", id("Swimming", "2038-01-01", "2038-02-01"), Regex("Swimming.*\\{id: ([^}]*)\\}").find(said)!!.groupValues[1])
+        back(); assertEquals(listOf("Dentist 2038-01-07T15:00"), days("2038-01-01", "2038-02-01"))
     }
 
     /** The reminder that the person asked for, in the chat or on the card, is written, and one that nobody asked for is not made up. */
