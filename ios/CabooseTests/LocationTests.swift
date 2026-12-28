@@ -87,6 +87,28 @@ import Testing
         #expect(try await read(elsewhere: true).hasPrefix("Here: "), "once iOS said yes, nothing is in the way")
         #expect(WhereTool.elsewhere(.of(.obj(("here", .obj(("noul", .number("0.1"))))))) && !WhereTool.elsewhere(.missing) && !WhereTool.elsewhere(.of(.obj(("here", .obj(("noul", .number("0.5"))))))))
     }
+    /// Red while no decision model meant that iOS asks.
+    @Test func theChatModelMaySayThatAMessageNamesItsTown() async throws {
+        var asked = 0
+        func says(_ word: Bool?, _ said: Scored = .missing, allowed: Bool = false) async -> Bool { await WhereTool.elsewhere(said, allowed: allowed) { asked += 1; return word } }
+        #expect(await says(false)); #expect(await !says(true)); #expect(await !says(nil)); #expect(asked == 3)
+        #expect(await !says(false, allowed: true)); #expect(await !says(false, .of(.obj(("here", .obj(("noul", .number("0.9")))))))); #expect(asked == 3)
+        let s = try StandIn(.call(WhereTool.name, "{}"), .words("no"), .words("It rains in Porto.")), (a, c) = try saved(s)
+        a.position = at(allowed: false); a.position.now = { Issue.record("iOS asked"); throw WhereTool.missing }
+        c.submit("Will it rain in Porto?"); await c.wait()
+        #expect(s.chats[1].body.contains("message: Will it rain in Porto?") && s.chats[2].body.contains("Position not read"))
+    }
+    /// Red while the answer in Live waited for the tap on the question of iOS.
+    @Test func liveDoesNotWaitForTheQuestion() async throws {
+        let s = try StandIn(.call(WhereTool.name, "{}"), .words("yes"), .words("There is a question on the phone.")), (a, c) = try saved(s)
+        var asked = 0
+        a.position = at(allowed: false); a.position.undecided = { true }; a.position.shown = { true }; a.position.ask = { asked += 1 }
+        a.position.now = { Issue.record("Live waited"); throw WhereTool.missing }
+        c.submit("Where am I?", spoken: true); await c.wait()
+        #expect(asked == 1 && s.chats.last?.body.contains("Say so aloud in one sentence") == true)
+        var p = at(allowed: false); p.undecided = { true }; p.shown = { true }; p.ask = { asked += 1 }
+        try p.ready(voice: false); p.undecided = { false }; try p.ready(voice: true); #expect(asked == 1)
+    }
     /// The model reads it once, and neither the chat nor the next turn has it.
     @Test func whereTheUserIsDoesNotStay() async throws {
         let s = try StandIn(.call(WhereTool.name, "{}"), .words("You are in Zurich."), .words("Yes.")), (a, c) = try saved(s)

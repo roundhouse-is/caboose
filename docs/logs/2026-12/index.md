@@ -229,3 +229,4 @@ Entries from December 2026.
 - [An event is put right on the card before it is added](27-put-an-event-right-before-adding.md)
 - [The bars of Live follow the voice](28-the-bars-of-live-follow-the-voice.md)
 - [Not a bill, on the card too](28-not-a-bill-on-the-card.md)
+- [Live does not wait for a question about your place](28-live-does-not-wait-for-the-place.md)

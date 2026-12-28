@@ -119,6 +119,7 @@ enum NearTool {
         guard !to.isEmpty else { throw ToolFault("Give to: the place the user is going to.") }
         // A trip can start indoors, where there is no position. Every other reason is one that iOS would not tell the person either.
         var here: Position.Got?
+        try c.position.ready(voice: c.voice)
         do { here = try await c.position.now() } catch let f as ToolFault where f.errorDescription == WhereTool.none.errorDescription {}
         guard c.near.phone.location() == .exact else { throw approximate }
         if await !c.near.phone.mayNotify() { await c.near.phone.askToNotify() }

@@ -160,7 +160,7 @@ object WeatherTool {
             // A call the app made by itself has no place, also when the message names one.
             // Asked also with the position allowed: a town in the message wins over where the phone is.
             if (app.caboose.place.PlaceTools.elsewhere(env, always = true)) throw RhException("Position not read: the message names the place. Call weather again with place: that town or area.")
-            LocationAccess.ready(env.ctx, env.attended)
+            LocationAccess.ready(env.ctx, env.attended, env.voice, env.userText)
             Position.last(env.ctx, false)?.takeIf { it.ageMs <= FRESH_MS }?.let { return it.spot }
             env.progress("Finding your position")
             return (Position.now(env.ctx, precise = false) ?: Position.last(env.ctx, false))?.spot

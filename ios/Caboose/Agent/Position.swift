@@ -8,6 +8,14 @@ struct Position {
     var allowed: () -> Bool = { [.authorizedWhenInUse, .authorizedAlways].contains(CLLocationManager().authorizationStatus) }
     /// Whether iOS would ask the person now.
     var undecided: () -> Bool = { CLLocationManager().authorizationStatus == .notDetermined }
+    /// Puts the question of iOS on the screen and does not wait for the answer.
+    var ask: () -> Void = { asker.requestWhenInUseAuthorization() }
+    private static let asker = CLLocationManager()
+    /// In Live nobody may be looking at the phone: iOS asks, and the answer goes on without the position.
+    func ready(voice: Bool) throws {
+        guard voice, undecided(), shown() else { return }
+        ask(); throw WhereTool.asked
+    }
     var now: () async throws -> Got = { try await Looking().run() }
     /// Nil when iOS could not look the address up.
     var place: (Spot) async -> Place? = { s in await first(within: .seconds(5)) { await Lookup.place(s) } ?? nil }
@@ -41,6 +49,7 @@ struct Position {
 enum WhereTool {
     nonisolated static let name = "location_read"
     static let missing = ToolFault("Location not read. iOS does not let Caboose see it. Allow it in the Settings app under Caboose, Location.", settings: true)
+    static let asked = ToolFault("Not done yet. A question that the user has to answer is now on the screen of the phone. Say so aloud in one sentence, and that they can ask again after it. For something about a place, also say that they can name the town instead. Answer the rest without it, and do not call this again now.")
     static let switchedOff = ToolFault("Location not read. Location Services are off on this iPhone. The user can turn them on in the Settings app under Privacy & Security and ask again.")
     static let notShown = ToolFault("Location not read. iOS gives it only while Caboose is on the screen. Open Caboose and ask again.")
     static let none = ToolFault("No position after \(Int(Looking.limit)) seconds, and the phone has no earlier one. This is common indoors. Ask the user to go near a window or outside and try again, or to say where they are.")
@@ -58,7 +67,7 @@ enum WhereTool {
     }
 
     /// `elsewhere` says whether the message is about a place that it names.
-    static func read(_ to: String, from: String, _ p: Position, elsewhere: () async -> Bool, draw: (FactCard) -> Void = { _ in }) async throws -> String {
+    static func read(_ to: String, from: String, _ p: Position, voice: Bool = false, elsewhere: () async -> Bool, draw: (FactCard) -> Void = { _ in }) async throws -> String {
         func there(_ near: Spot) async throws -> Target {
             let t = try await target(to, near: near, p)
             if let c = card(to, t) { draw(c) }
@@ -71,6 +80,7 @@ enum WhereTool {
         }
         // Models read the position for "the weather tomorrow in Vienna" as well, and then iOS asks the person for it.
         if !p.allowed(), await elsewhere() { return named }
+        try p.ready(voice: voice)
         let got = try await p.now(), here = PlaceText.here(got.at, await p.place(got.at.spot), precise: got.precise, late: got.late)
         if to.isEmpty { return here }
         // The position is already there, so a place that is not found must not lose it.
@@ -83,9 +93,19 @@ enum WhereTool {
         return t
     }
 
-    /// For the decision model, before iOS asks the person. Only a clear no counts: without a decision model iOS asks.
+    /// For the decision model, before iOS asks the person. Only a clear no counts.
     static let needed = Question(name: "here", words: "Does the answer to the message depend on where the person is at this moment? It does when they ask about here or near them, or how far something is from them, or agree to have their position read, or ask about weather, shops or departures without naming a place. It does not when the message names the town, area or address that it is about.")
     static func elsewhere(_ said: Scored) -> Bool { (said.chance(needed.name) ?? 1) < 0.2 }
+    /// iOS would ask now, so the chat model may say it where no decision model did: `word` puts the question to it.
+    static func elsewhere(_ said: Scored, allowed: Bool, word: () async -> Bool?) async -> Bool {
+        if case .of = said { return elsewhere(said) }
+        return allowed ? false : await word() == false
+    }
+    /// Shorter where somebody listens to the silence.
+    static func wordSeconds(spoken: Bool) -> Double { spoken ? 1.5 : 4 }
+    static func data(_ message: String, before: String?) -> String {
+        ((before.map { ["what the assistant said before: \($0.suffix(500))"] } ?? []) + ["message: \(message.prefix(1_500))"]).joined(separator: "\n")
+    }
     static func state(_ message: String, before: String?) -> JSON {
         .object((before.map { [.init("what the assistant said before", .string(String($0.suffix(500))))] } ?? []) + [.init("message", .string(String(message.prefix(1_500))))])
     }

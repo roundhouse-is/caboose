@@ -81,6 +81,7 @@ enum WeatherTool {
             // As for location_read: a message that names its place needs no question from iOS.
             // A message that names its town is about that town, also when the position may be read.
             if await c.elsewhere() { throw ToolFault(named) }
+            try c.position.ready(voice: c.voice)
             let got = try await c.position.rough()
             let found = await c.position.townAt(got.at.spot)
             // The person is there, so the phone's own clock is the place's.

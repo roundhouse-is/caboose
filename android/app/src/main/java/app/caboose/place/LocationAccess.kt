@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -62,11 +61,13 @@ object LocationAccess {
     const val NOT_SHOWN = "Location not read. Android gives it only while Caboose is on the screen, or while it follows a trip. Open Caboose and ask again."
     const val APPROXIMATE = "Not started. Following needs the exact location and Android gives only the approximate one. The user can allow it on the Tools tab: Location, under Android access."
     const val NO_NOTICES = "Not started. Caboose may not show notifications, so it could neither show the trip nor tell the user. The user can allow them in the app settings of Android."
-    /** A model that asks twice in one answer must not bring the question back right after a no. */
-    private const val QUIET_MS = 30_000L
+    /** In Live nobody may be looking at the phone. The question stays on the screen and the answer goes on without it. */
+    const val ASKED = "Not done yet. A question that the user has to answer is now on the screen of the phone. Say so aloud in one sentence, and that they can ask again after it. For something about a place, also say that they can name the town instead. Answer the rest without it, and do not call this again now."
     private val one = Mutex()
     @Volatile internal var waiting: CompletableDeferred<Boolean>? = null
-    private val refused = java.util.concurrent.ConcurrentHashMap<Need, Long>()
+    /** The words of the message in whose answer the person said no. A model that asks twice in one answer must not bring the question back, and the next message may. */
+    private val refused = java.util.concurrent.ConcurrentHashMap<Need, String>()
+    private fun saidNo(need: Need, turn: String) = turn.isNotEmpty() && refused[need] === turn
 
     private fun granted(ctx: Context, p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
     fun precise(ctx: Context) = granted(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -75,26 +76,38 @@ object LocationAccess {
     fun shown() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     /** Returns when the position may be read, after asking if somebody is there. Otherwise it fails with what is in the way. */
-    suspend fun ready(ctx: Context, attended: Boolean) {
-        if (!ensure(ctx, Need.Position, attended)) throw RhException(MISSING)
-        if (!ensure(ctx, Need.Switch, attended)) throw RhException(SWITCHED_OFF)
+    suspend fun ready(ctx: Context, attended: Boolean, voice: Boolean, turn: String = "") {
+        if (!ensure(ctx, Need.Position, attended, voice, turn)) throw RhException(MISSING)
+        if (!ensure(ctx, Need.Switch, attended, voice, turn)) throw RhException(SWITCHED_OFF)
         // Android would let the request run into the time limit without a word.
         // Only a trip that the person asked for in a chat counts. The way after Directions stays on the phone.
         if (!withContext(Dispatchers.Main) { shown() } && TripFollow.trip.value.let { it == null || it.booking != null }) throw RhException(NOT_SHOWN)
     }
 
-    suspend fun ensure(ctx: Context, need: Need, attended: Boolean): Boolean {
+    /** [turn]: the words of the message that is answered, as [app.caboose.agent.ToolEnv.userText] holds them. [voice]: the answer is spoken, so this does not wait for the person: it fails with [ASKED] while the question is on the screen. */
+    suspend fun ensure(ctx: Context, need: Need, attended: Boolean, voice: Boolean, turn: String = ""): Boolean {
         if (need.met(ctx)) return true
         if (!attended) return false
+        if (voice) { if (withContext(Dispatchers.Main) { raise(ctx, need, turn) }) throw RhException(ASKED) else return false }
         return one.withLock {
             if (need.met(ctx)) return@withLock true
-            if (refused[need]?.let { SystemClock.elapsedRealtime() - it < QUIET_MS } == true) return@withLock false
+            if (saidNo(need, turn)) return@withLock false
             val d = CompletableDeferred<Boolean>()
             try {
                 val asked = withContext(Dispatchers.Main) { shown().also { if (it) { waiting = d; show(ctx, need) } } }
-                asked && d.await().also { if (!it) refused[need] = SystemClock.elapsedRealtime() }
+                asked && d.await().also { if (!it) refused[need] = turn }
             } finally { d.complete(false); waiting = null }
         }
+    }
+
+    /** Whether the question is on the screen now, put there if it was not and there was no refusal just now. */
+    private fun raise(ctx: Context, need: Need, turn: String): Boolean {
+        if (waiting?.isActive == true) return true
+        if (!shown() || saidNo(need, turn)) return false
+        val d = CompletableDeferred<Boolean>()
+        d.invokeOnCompletion { if (waiting === d) waiting = null; if (it != null || !d.getCompleted()) refused[need] = turn }
+        waiting = d; show(ctx, need)
+        return true
     }
 
     /** The question by itself, for a tap on Allow. */
