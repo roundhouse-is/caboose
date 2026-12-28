@@ -22,7 +22,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,7 +46,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.caboose.LiveService
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderTool
@@ -55,6 +53,7 @@ import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthWords
 import app.caboose.folders.PrivateNotes
 import app.caboose.surfaces.Links
+import app.caboose.surfaces.LiveBus
 import app.caboose.surfaces.Place
 import app.caboose.agent.PartWords
 import app.caboose.agent.ToolNames
@@ -247,7 +246,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     fun begin() {
         needs = ServerLogic.liveNeeds(vm.prefs.value, GatewayLink.all.value)
         if (needs.isNotEmpty()) return
-        ContextCompat.startForegroundService(ctx, Intent(ctx, LiveService::class.java)); vm.start()
+        LiveBus.start(ctx); vm.start()
     }
     var asked by remember { mutableStateOf(false) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->

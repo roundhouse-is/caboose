@@ -5,6 +5,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import app.caboose.LiveService
 import app.caboose.R
 import app.caboose.work.Notif
@@ -46,6 +47,15 @@ object LiveBus {
             .setContentIntent(Links.app(ctx, NOTIF_ID))
             .addAction(0, if (muted) "Unmute" else "Mute", act(ACTION_MUTE, 1)).addAction(0, "End", act(ACTION_END, 2)).build()
     }
+
+    /** The service was asked for and has not yet come to the front. Android ends the app when it is stopped before that. */
+    private var coming = false
+    private var wanted = false
+    fun start(ctx: Context) { wanted = true; coming = true; ContextCompat.startForegroundService(ctx, Intent(ctx, LiveService::class.java)) }
+    /** A service that is still coming stops itself in [front]. */
+    fun stop(ctx: Context) { wanted = false; if (!coming) ctx.stopService(Intent(ctx, LiveService::class.java)) }
+    /** The service is in the front. Returns whether Live still goes on. */
+    fun front(): Boolean { coming = false; return wanted }
 
     /** Re-posts the notification when the state of the microphone changes. Cancel the returned job when the service stops. */
     fun watch(service: Service): Job = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {

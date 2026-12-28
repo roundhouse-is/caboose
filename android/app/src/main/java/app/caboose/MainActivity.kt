@@ -176,6 +176,7 @@ class LiveService : Service() {
         LiveBus.startedAt = System.currentTimeMillis()
         val n = LiveBus.build(this, LiveBus.mic.value)
         if (Build.VERSION.SDK_INT >= 29) startForeground(LiveBus.NOTIF_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(LiveBus.NOTIF_ID, n)
+        if (!LiveBus.front()) { stopSelf(startId); return START_NOT_STICKY }
         watch?.cancel(); watch = LiveBus.watch(this)
         return START_NOT_STICKY
     }

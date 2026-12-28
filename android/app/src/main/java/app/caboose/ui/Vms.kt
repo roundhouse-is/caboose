@@ -1934,7 +1934,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
     suspend fun answeredBy(): String? = (convId ?: into.value?.turn?.chat)?.let { dao.lastModel(it) }
 
     /** The next session is a new chat, unless [about] says otherwise. */
-    fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; cards.end(convId, into.value?.db ?: saved); convId = null; pendingId = null; realtimeModel.value = ""; into.value = null; savedTurns = 0; ctx.stopService(android.content.Intent(ctx, app.caboose.LiveService::class.java)) }
+    fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; cards.end(convId, into.value?.db ?: saved); convId = null; pendingId = null; realtimeModel.value = ""; into.value = null; savedTurns = 0; app.caboose.surfaces.LiveBus.stop(ctx) }
     /** A spoken answer was heard, so its saved chat needs no dot. */
     internal fun seenAnswer(chat: String, answerId: Long) {
         if (answerId <= 0) return
