@@ -76,6 +76,9 @@ What was offered is kept as hashes of the Message-IDs and the number in the pref
 - A question about a friend does not name the folder Your people either. A message that has a name of it as a name, with a capital and not only because a sentence begins, brings the lines of those people alone (`FolderAsk.named`), and nobody else's. "Will it rain" and "in May" name nobody, and a family name alone counts only after a title, since Koch and Keller are German words. For all else, such as "my niece", the first message of a chat says once that the folder is there (`People.hint`).
 - When a chat is opened for a folder (`about`), `FolderTail` appends one fixed tail line naming the folder (`The user is in a chat about this folder. This trip, this folder and here mean it.`) to the newest user message only so the system prompt prefix stays byte-stable across turns. The line gives no id: the `folder` tool takes the folder of the chat when the call names none, or a name that fits no folder, so the model never has to name it.
 - A temporary chat, a scheduled run and a chat with the tool switched off never get one.
+- When the message came with a picture, one more line tells the model to put it into the folder first when it belongs there, such as a boarding pass (`ChatPictures.TAIL`), and to say that the folder has it only after that.
+
+A picture in a chat has no name. So `add` with a paper that is no attached file and no document of the Library means the picture of one of the last three messages of the person, whatever the model calls it. `start` puts the picture of the newest message into the folder that is there already. For a new folder the card says that the picture goes in too, and **Keep this folder** puts it in.
 
 ### In Live
 

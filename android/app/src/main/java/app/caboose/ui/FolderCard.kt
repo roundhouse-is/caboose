@@ -269,8 +269,11 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPerson: (Long) -> Unit =
             }
             if (mails.isEmpty()) Text("No mail about it was found yet.", style = T.small, color = C.text)
             Text("Caboose keeps copies of these mails on this phone, and your server reads the ticked ones. Caboose looks for new mails in the background, about every 15 minutes. Those that fit are copied and read too, until you close or delete the folder. PDF files, pictures and tickets in these mails are kept too. The phone reads the words in them, and your server reads those words. Deleting the folder also deletes the copies.", style = T.small, color = C.text2)
+            val pictures by produceState(emptyList<java.io.File>(), id) { value = withContext(Dispatchers.IO) { ChatPictures.offered(ctx, f) } }
+            if (pictures.isNotEmpty()) Text(if (pictures.size == 1) "The picture you sent goes in too." else "The pictures you sent go in too.", style = T.small, color = C.text)
             PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty() || entries.any { it.id !in without }) {
-                FolderDesk.word(ctx, id) { it.keep(id, ticked, without.toSet()) }
+                val sent = pictures; val far = ctx.applicationContext
+                FolderDesk.word(ctx, id) { it.keep(id, ticked, without.toSet()); ChatPictures.bring(far, id, sent) }
                 onPage(id)
             }
         }

@@ -549,26 +549,28 @@ object FolderTool {
         val matchingFile = msgs.firstNotNullOfOrNull { m ->
             val refs = DocMessage.refs(m.content).filter { query in it.name.lowercase() || query in it.id.lowercase() }
             refs.firstNotNullOfOrNull { r -> Originals.of(ctx, env.tempDir, r.id)?.let { r.name to it } }
-                ?: m.mediaPath?.takeIf { m.kind == "image" }?.let { p ->
-                    val name = p.substringAfterLast('/')
-                    if (query in name.lowercase() || query in "photo picture receipt image") {
-                        (Originals.of(ctx, env.tempDir, name) ?: File(p).takeIf(File::isFile))?.let { paperArg to it }
-                    } else null
-                }
         }
+        val chat = msgs.asReversed(); val now = ChatPictures.newest(chat).isNotEmpty()
+        val pictures = ChatPictures.files(ctx, env.tempDir, ChatPictures.meant(paperArg, chat))
         val beforeMailIds = work.dao.mailsOnce(f.id).map { it.id }.toSet()
-        if (matchingFile != null) {
+        // "picture" is what the app itself calls the one that was sent, and no document whose name has that word.
+        if (pictures.isNotEmpty() && ChatPictures.title(paperArg).isEmpty() && (now || matchingFile == null)) FolderFiles.add(ctx, f.id, FolderMail.SHARED, pictures.map(Uri::fromFile))
+        else if (matchingFile != null) {
             FolderFiles.add(ctx, f.id, FolderMail.SHARED, listOf(Uri.fromFile(matchingFile.second)), matchingFile.first)
         } else {
             val docs = AppDb.get(ctx).documents()
             val allDocs = docs.allOnce().let { l -> HealthChats.shut(ctx, l.map { it.conversationId }.distinct()).let { locked -> l.filter { it.conversationId !in locked } } }
                 // One from a chat on private notes is for that chat alone.
                 .filter { it.conversationId == env.chat || PrivateNotes.of(ctx, it.conversationId) == 0L }
-            val doc = allDocs.firstOrNull { it.name.nfc().equals(paperArg.trim().nfc(), true) } ?: allDocs.firstOrNull { query.nfc() in it.name.nfc().lowercase() }
-                ?: return "No file or Library document named \"$paperArg\" was found."
-            val ver = docs.newest(doc.id) ?: return "The document \"${doc.name}\" has no text."
-            val thing = FolderThing.document(doc.name, doc.kind, ver.text)
-            FolderDesk.bring(ctx, f.id, thing)?.let { return it }
+            val doc = allDocs.firstOrNull { it.name.nfc().equals(paperArg.trim().nfc(), true) } ?: allDocs.firstOrNull { query.nfc() in it.name.nfc().lowercase() }.takeIf { pictures.isEmpty() || !now }
+            if (doc == null) {
+                if (pictures.isEmpty()) return "No file or Library document named \"$paperArg\" was found."
+                FolderFiles.add(ctx, f.id, FolderMail.SHARED, pictures.map(Uri::fromFile), ChatPictures.title(paperArg))
+            } else {
+                val ver = docs.newest(doc.id) ?: return "The document \"${doc.name}\" has no text."
+                val thing = FolderThing.document(doc.name, doc.kind, ver.text)
+                FolderDesk.bring(ctx, f.id, thing)?.let { return it }
+            }
         }
         val newPapers = work.dao.mailsOnce(f.id).filter { it.id !in beforeMailIds }
         var reading = false
@@ -954,13 +956,16 @@ object FolderTool {
             catch (e: MailToolException) { work.named(name) ?: throw RhException(e.message.orEmpty()) } catch (e: MailException) { work.named(name) ?: throw RhException(e.message.orEmpty()) }
         val id = found ?: work.named(name) ?: return "No mail about this was found, and no folder was made." + StepText.forModel("Ask the user for the sender or a number, or try other words.")
         val w = work.whole(id) ?: throw RhException("The folder is no longer there."); val f = w.folder
-        // Models start a folder now and then when the person only tells what happened in one. What they said must not get lost.
-        if (f.state == Folder.KEPT) chat.lastOrNull { it.mine }?.let { work.tell(f.id, it) }?.let { noted(f, it, env) }?.let { return it }
+        val pictures = if (chat.isEmpty()) emptyList() else ChatPictures.newest(env.db.dao().messagesOnce(env.chat))
+        // Models start a folder now and then when the person only tells what happened in one. What they said, or the picture with it, must not get lost.
+        val put = if (f.state == Folder.KEPT && !f.isPeople && pictures.isNotEmpty()) try { addPaper(f, ChatPictures.NAME, work, env) } catch (e: PaperFault) { e.message } else null
+        if (f.state == Folder.KEPT) chat.lastOrNull { it.mine }?.let { work.tell(f.id, it) }?.let { noted(f, it, env) }?.let { return listOfNotNull(put, it).joinToString("\n") }
+        if (put != null) return put
         env.show(AgentEvent.Offer(card(f)))
         // The model gives the name it was told, so the user hears which folder this is.
         if (f.state != Folder.OFFER) return "The user already has a folder for this matter, called ${f.shown}, so no second one was made. " +
             (if (f.state == Folder.CLOSED) "It is closed, and Open again on its page makes it look for new mails. " else "It looks for new mails when it is opened. ") + "It is ${at(env)} and opens with a tap. Say no more than that in one short sentence."
         val n = w.state.inside.size
-        return "A card with ${if (n == 0 && w.entries.isNotEmpty()) "what the user said, and no mail," else if (n == 1) "1 mail" else "$n mails"} is ${if (env.voice) "in the chat, where the user picks the mails. That cannot be done by voice" else "on the screen"}. Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."
+        return "A card with ${if (n == 0 && w.entries.isNotEmpty()) "what the user said, and no mail," else if (n == 1) "1 mail" else "$n mails"} is ${if (env.voice) "in the chat, where the user picks the mails. That cannot be done by voice" else "on the screen"}. Nothing is kept yet: the user looks at it and taps Keep this folder. ${if (pictures.isEmpty()) "" else "The picture of their message goes in then too, and is not in it before. "}Say no more than that in one short sentence."
     }
 }

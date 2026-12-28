@@ -401,6 +401,14 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         read(f.id)
         return nil
     }
+    /// Puts `pictures` into the kept folder `f` as one paper called `title`. Gives why it could not, or nil.
+    @discardableResult func bring(_ f: Folder, pictures: [Entry], title: String = "") async -> String? {
+        let all = pictures.compactMap { $0.file.flatMap { try? Data(contentsOf: app.store.media.appending(path: $0)) } }
+        guard !all.isEmpty else { return "This picture is not on this iPhone any more." }
+        do { try await work.addPaper(f.id, .shared, all, name: title) } catch { return app.told(error, "The paper could not be kept.") }
+        read(f.id)
+        return nil
+    }
     /// Puts the paper of a bill card into `f` and reads it. Gives the row of the paper there, for Undo.
     func keepBill(_ f: Folder, _ pdf: Data?, text: String, name: String) throws -> Int {
         let paper = try work.addBill(f.id, pdf, text: text, name: name)

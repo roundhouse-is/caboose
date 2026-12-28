@@ -52,6 +52,8 @@ enum FolderTool {
         var about: UUID? = nil
         var voice = false
         var addPaper: ((Folder, String) async throws -> Bool)? = nil
+        /// How many pictures the newest message of the person came with.
+        var pictures: () -> Int = { 0 }
         var toolChanges: (Folder, Bool) -> Bool = { _, _ in true }
         /// What the chat may read of the private notes, see `PrivateNotes`.
         var privates: (Folder) -> [String] = { _ in [] }
@@ -881,15 +883,22 @@ enum FolderTool {
             if found == nil { throw e }
         }
         guard let id = (found ?? work.named(name))?.id else { return none }
-        if desk.folder(id)?.state == .kept, let last = chat.last(where: \.mine), let told = try await work.tell(id, last), let said = noted(id, told, c, desk) { return said }
+        let pictured = c.keeps && c.pictures() > 0
+        // The picture that came with it goes in, as what the person said does.
+        var put: String?
+        if pictured, let f = desk.folder(id), f.state == .kept, !f.isPeople {
+            do { put = try await addPaper(f, ChatPictures.name, c, desk) } catch let e as ToolFault { put = e.localizedDescription }
+        }
+        if desk.folder(id)?.state == .kept, let last = chat.last(where: \.mine), let told = try await work.tell(id, last), let said = noted(id, told, c, desk) { return [put, said].compactMap(\.self).joined(separator: "\n") }
+        if let put { return put }
         guard let f = desk.folder(id) else { throw gone }
         c.show(FolderSlip(id))
-        return f.state == .offer ? offered(f.inside, said: !f.entries.isEmpty, voice: c.voice) : there(f, c.at)
+        return f.state == .offer ? offered(f.inside, said: !f.entries.isEmpty, voice: c.voice, picture: pictured) : there(f, c.at)
     }
 
     static let none = "No mail about this was found, and no folder was made." + StepText.forModel("Ask the user for the sender or a number, or try other words.")
-    static func offered(_ n: Int, said: Bool, voice: Bool = false) -> String {
-        "A card with \(n == 0 && said ? "what the user said, and no mail," : n == 1 ? "1 mail" : "\(n) mails") is \(voice ? "in the chat, where the user picks the mails. That cannot be done by voice" : "on the screen"). Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."
+    static func offered(_ n: Int, said: Bool, voice: Bool = false, picture: Bool = false) -> String {
+        "A card with \(n == 0 && said ? "what the user said, and no mail," : n == 1 ? "1 mail" : "\(n) mails") is \(voice ? "in the chat, where the user picks the mails. That cannot be done by voice" : "on the screen"). Nothing is kept yet: the user looks at it and taps Keep this folder. \(picture ? "The picture of their message goes in then too, and is not in it before. " : "")Say no more than that in one short sentence."
     }
     /// The model gives the name it was told, so the person hears which folder this is.
     static func there(_ f: Folder, _ at: String = "on the screen") -> String {

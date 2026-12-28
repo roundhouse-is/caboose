@@ -244,3 +244,4 @@ Entries from December 2026.
 - [The iPhone tests of a release can run on a rented Mac](28-iphone-tests-on-rented-macs.md)
 - [New files at the computer are found](28-new-files-at-the-computer-are-found.md)
 - [Your websites at the computer, on the phone](28-websites-of-the-computer.md)
+- [The day of the visit](28-the-day-of-the-visit.md)

@@ -14,7 +14,8 @@ import app.caboose.ui.FolderWords
  * The cards of the folders that a message is about, for the tail of that message. So a question about a folder is answered without a call
  * first, also by a model that calls no tools. Nothing of it is ever in front of the prompt.
  */
-class FolderTail internal constructor(private val cards: List<Card>, internal val active: String? = null, private val exchange: Boolean = false, /** The name of the folder about the user's own health, where the chat can read it. */ private val health: String? = null, /** The name of Your people, for the same. */ private val people: String? = null) {
+class FolderTail internal constructor(private val cards: List<Card>, internal val active: String? = null, private val exchange: Boolean = false, /** The name of the folder about the user's own health, where the chat can read it. */ private val health: String? = null, /** The name of Your people, for the same. */ private val people: String? = null,
+    /** The message came with a picture, and the chat can put it into a folder. */ private val picture: Boolean = false) {
     /** [body] is all that decides whether the folder changed. [head] has the time of the last look, which moves by itself. */
     internal class Card(val w: FolderWhole, val why: Why, val head: String, val body: String)
     /** Why a folder is meant. [Person]: the message names somebody of Your people. [Shown]: only an earlier message of the chat had its card. */
@@ -38,6 +39,7 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
         // No id: the folder tool takes this folder by itself, and an id the model has is an id it may write into the answer.
         if (active != null) append(if (exchange) "\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it.]"
             else "\n\n[The user is in a chat about this folder. This trip, this folder and here mean it.]")
+        if (picture && meant) append(ChatPictures.TAIL)
         // Once in what the model sees, and not beside the folder itself.
         if (health != null && active == null) HealthFacts.hint(health).let { h -> if (cards.none { it.why != Why.Shown && it.w.folder.kind == Folder.HEALTH } && tails.none { h in it }) append(h) }
         if (people != null && active == null) People.hint(people).let { h -> if (cards.none { it.why != Why.Shown && it.w.folder.isPeople } && tails.none { h in it }) append(h) }
@@ -97,7 +99,8 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
                 if (y == Why.Named && msgs.none { it.kind == FolderTool.KIND && FolderTool.of(it.content, w.folder) }) emit(AgentEvent.Offer(FolderTool.card(w.folder), late = true))
                 card(if (looks) work.whole(id) ?: w else w, y, news, window, tool, if (y == Why.Chat) working(chats, id, chat) else "", if (y == Why.Chat) FolderTool.person(own) else 0, text, if (y == Why.Person) persons.getValue(id) else emptyList(), if (y == Why.Chat) PrivateNotes.forChat(ctx, chat) else emptyList(), noted).also { if (y != Why.Shown) MailTaint.note(it.body) }
             }, active, exchange = asked != 0L, health = if (tool) HealthFacts.own(all)?.folder?.shown else null,
-                people = if (tool) all.firstOrNull { it.folder.isPeople && it.folder.state == Folder.KEPT && it.entries.isNotEmpty() }?.folder?.shown else null)
+                people = if (tool) all.firstOrNull { it.folder.isPeople && it.folder.state == Folder.KEPT && it.entries.isNotEmpty() }?.folder?.shown else null,
+                picture = tool && first.any { it.folder.state == Folder.KEPT && !it.folder.isPeople } && ChatPictures.newest(msgs).isNotEmpty())
         }
     }
 }

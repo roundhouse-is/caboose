@@ -94,6 +94,8 @@ struct FolderTail {
     var health: String? = nil
     /// The name of Your people, for the same.
     var people: String? = nil
+    /// The message came with a picture, and the chat can put it into a folder.
+    var picture = false
     static let none = FolderTail(cards: [])
     private static let most = 2
     /// Fixed guidance at the tail for every folder: name the source, never show an email, and never turn a missing fact into a "no".
@@ -110,7 +112,7 @@ struct FolderTail {
             if c.why == .person, let last, c.body.replacingOccurrences(of: FolderAsk.only, with: "").split(separator: "\n").allSatisfy({ last.contains($0) }) { return nil }
             let say = c.why == .person ? "The message may be about somebody in this folder of the user." : last != nil ? "This folder of the user has changed since its card above." : c.why == .chat ? "The user is asking about this folder of theirs." : "The message may be about this folder of the user."
             return "\n\n[\(say) \(c.head)]\n\(c.body)"
-        }.joined()
+        }.joined() + (picture && cards.contains { $0.why == .chat || $0.why == .named } ? ChatPictures.tail : "")
         // No id: the folder tool takes this folder by itself, and an id the model has is an id it may write into the answer.
         if active != nil {
             return joined + (exchange ? "\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it.]"

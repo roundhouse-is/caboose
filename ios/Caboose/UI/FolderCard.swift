@@ -273,6 +273,8 @@ struct FolderCard: View {
     /// The mails whose tick the person has changed, and what they said and do not want in it.
     @State private var turned: Set<Int> = []
     @State private var without: Set<Int> = []
+    /// How many pictures of the person's message go in with Keep.
+    @State private var pictures = 0
     @State private var showCalendar = false
     private let slip: FolderSlip?, noted: Set<Int>, undo: () -> Void
     /// The sheet of a question on the folder's own page, where a row that leads to the folder would lead nowhere.
@@ -306,6 +308,7 @@ struct FolderCard: View {
     private func show() {
         let offered = folder?.state == .offer
         mails = offered ? folder?.mails ?? [] : []
+        pictures = offered ? folder.map { ChatPictures.offered(app.store, $0).count } ?? 0 : 0
         said = offered || !noted.isEmpty ? (folder?.entries ?? []).filter { ($0.said || slip?.receipt != nil) && !$0.gone && (noted.isEmpty || noted.contains($0.id)) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } : []
     }
 
@@ -424,6 +427,7 @@ struct FolderCard: View {
                 if !said.isEmpty { Stencil("What you said", Ink.soft).padding(.top, 4).accessibilityAddTraits(.isHeader); ticks(said, first: 3) { e in tick(!without.contains(e.id), { without.formSymmetricDifference([e.id]) }) { SaidLines(entry: e) } } }
                 if mails.isEmpty { Text("No mail about it was found yet.").voice(.small) }
                 Text(FolderWords.consent).voice(.small, Ink.soft)
+                if pictures > 0 { Text(pictures == 1 ? "The picture you sent goes in too." : "The pictures you sent go in too.").voice(.small) }
                 Button("Keep this folder") { keep(f) }.buttonStyle(MainButton()).disabled(kept.isEmpty && said.allSatisfy { without.contains($0.id) })
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -469,7 +473,9 @@ struct FolderCard: View {
         .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isToggle).accessibilityValue(on ? "On" : "Off")
     }
     private func keep(_ f: Folder) {
+        let sent = ChatPictures.offered(app.store, f)
         app.folders.keep(f, kept, without: without)
+        if !sent.isEmpty { Task { await app.folders.bring(f, pictures: sent) } }
         router.path.append(.folder(f.id))
     }
 }
