@@ -172,6 +172,11 @@ object DoneCheck {
     /** What was said just before the message: "yes, please" alone does not say what is wanted. */
     fun before(user: String, assistant: String) = if (assistant.isBlank()) "" else "User: ${user.trim().take(500)}\nAssistant: ${assistant.trim().take(500)}"
     fun state(message: String, answer: String, earlier: String = "", before: String = ""): JsonObject = buildJsonObject { if (before.isNotEmpty()) put("before", before); if (earlier.isNotEmpty()) put("earlier", earlier); put("message", message.trim().take(1_500)); put("answer", answer.trim()) }
+    /** The [own] words of a spoken turn, with those before them that nobody answered: "At three in the afternoon" alone asks for nothing. */
+    fun wish(before: List<app.caboose.data.Message>, own: String): String =
+        (open(before).map { it.content.trim() }.filter { it.isNotEmpty() && it != LiveText.NO_TRANSCRIPT && it != own.trim() } + own.trim()).joinToString("\n")
+    /** The messages at the end of [before] that got no answer. A card or a receipt is none. */
+    fun open(before: List<app.caboose.data.Message>) = before.filter { it.kind == "text" && it.role != "system" }.takeLastWhile { it.role == "user" }
     /** The question about the message alone, which can be asked before there is an answer. */
     fun wish(): JsonObject = buildJsonObject { put("wants", Decide.choice(WANTS, WANTS_OPTIONS)) }
     /** The person wants words and nothing done, so an answer can be spoken while it still comes. */

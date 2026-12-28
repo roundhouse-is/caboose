@@ -60,9 +60,8 @@ sequenceDiagram
   participant S as Server
   P->>S: GET /v1/realtime?model=id, Authorization: Bearer key
   S-->>P: session.created
-  P->>S: session.update (instructions, tools, PCM16 in and out, server VAD: 500 ms, no answer of its own)
+  P->>S: session.update (instructions with the chat's history, tools, PCM16 in and out, server VAD: 500 ms, no answer of its own)
   S-->>P: session.updated
-  P->>S: conversation.item.create: the chat's history
   loop Live is on and not muted
     P->>S: input_audio_buffer.append (40 ms of PCM16, 24 kHz)
   end
@@ -128,7 +127,9 @@ Both apps talked with the real llama.cpp server (build b13712, LFM3-Audio 2B in 
 | Tap to speak over | Over the loudspeaker, a tap on the circle, or on **Speak over the answer** under it, stops the answer as above: truncate, and cancel while it is still made. It is the same input, `Interrupt`, in `RtTalk` |
 | Mute | Nothing is sent. The socket stays |
 | Captions | In a chat on a locked [health folder](../design/health-folder.md) one line stands in their place and the talk goes on. The answer from the output transcript, the person's words from the input transcript. The last words stay until the next turn has some. While a call of `ask` runs, the words it was made for stay as the question (`RtTalk.question`), and words said meanwhile show when they are answered |
-| Calls in the words | A model may write a call into its output transcript as well as, or instead of, making it: `<tool_call>`, `<function=...>` or DSML blocks. `TextCalls.lift` takes them out of the captions and the saved answer, also a block that is still being written. At `response.done` a written call that the turn did not also make, with the same name and arguments, is a call of the turn as one made through the tool interface is: `ask` runs, any other name gets the line that `ask` is the only tool, and the guards below count it. It goes back as a `function_call` item made by the app, then its output, so the model sees a call and its answer. Markup is never shown |
+| Calls in the words | A model may write a call into its output transcript as well as, or instead of, making it: `<tool_call>`, `<function=...>` or DSML blocks. `TextCalls.lift` takes them out of the captions and the saved answer, also a block that is still being written. At `response.done` a written call that the turn did not also make, with the same name and arguments, is a call of the turn as one made through the tool interface is: `ask` runs, any other name gets the line that `ask` is the only tool, and the guards below count it. Its result goes back as the user's text (`RtWire.found`), never as a `function_call` item: some servers refuse that with "only user messages and function call outputs are supported", and the model then had no result. Markup is never shown |
+| No words at the end | A turn that ends without a word, such as an answer that is only a written call, left the person waiting on Thinking for good. The app then says the last result of `ask` with its own voice, or "I could not answer that. Please say it again." (`RtOut.Say`), and saves it as the answer. Not where the person called the answer off, spoke over it or speaks now, and not after an answer with sound that has no transcript |
+| An error during a turn | It does not say what it answers, so the answer may still come. If none has begun 4 s later (`LOST_MS`), the turn ends in the same words of the app and counts as a lost answer. The second in a row ends the session, and the loop goes on |
 | Phases | Listening while the session waits, Thinking from the end of speech to the first sound and while a tool runs, Speaking while sound plays |
 
 ## Tools and the gate
@@ -182,12 +183,12 @@ For a server that hears the turns, the phone hears quieter words during a look-u
 
 ### A promise without a call
 
-Small voice models often say "Let me check your calendar" and call nothing. So each answer without a call is judged while its sound plays (`RtOwes`, `RealtimeOwes`): does it still owe the person a look-up or an action? A second question asks whether the answer waits for the person, such as "Which Anna?" or "Shall I send it?": then it owes nothing. Only a yes to the first and a clear no to the second count. The [decision model](model-routing.md) says both at once, or the chat model where there is none, one after the other. They get the person's words where those are written down, and wait for them where the server writes them. There is no word list, and no model is told apart by its name.
+Small voice models often say "Let me check your calendar" and call nothing. So each answer without a call is judged while its sound plays (`RtOwes`, `RealtimeOwes`): does it still owe the person a look-up or an action? A second question asks whether the answer waits for the person, such as "Which Anna?" or "Shall I send it?": then it owes nothing. Only a yes to the first and a clear no to the second count. A third question asks whether the answer says that something was just done, such as "Your haircut is scheduled". Nothing ran, so it is not true, and the call is made too. The [decision model](model-routing.md) says both at once, or the chat model where there is none, one after the other. They get the person's words where those are written down, and wait for them where the server writes them. There is no word list, and no model is told apart by its name.
 
 | Judged | What follows |
 |---|---|
 | It owes nothing, or no judgement came in 3 s (5 s from the chat model) | Nothing. The turn is saved as it is |
-| It owes a look-up | The model is told in one user text item to call `ask` now, then `response.create` goes with `tool_choice: required` and text alone. That answer has no sound, and its words are dropped. The call runs like any other `ask`, with the same gate, and its result is spoken after the promise, in the same turn. Meanwhile Live shows Thinking and the steps |
+| It owes a look-up, or says that something was done | The model is told in one user text item to call `ask` now, then `response.create` goes with `tool_choice: required` and text alone. That answer has no sound, and its words are dropped. The call runs like any other `ask`, with the same gate, and its result is spoken after the promise, in the same turn. Meanwhile Live shows Thinking and the steps |
 | The person speaks or taps first, also after the sound has ended | The turn is saved, a call that has not begun is dropped, and the new words are answered |
 | The result says nearly the same, in the same words, as the answer the person heard | It is not said again |
 | The server refuses to be told to call | The turn is saved, and nothing is judged for the rest of the session. After an error that passes, such as a busy server, the next answer is judged again |
@@ -209,7 +210,9 @@ Measured with the real llama.cpp server and LFM3-Audio 2B in Q4_K_M, with a smal
 
 The person's words were not written down there. With the first question alone 52 of 58 look-ups came through, but nearly every question back was taken for a promise. On written examples that the wording was not made with, 8 of 12 promises were found, and of 14 questions back 0 were taken for one with the person's words and 1 without. What is lost most is an answer that only repeats the request as a question.
 
-The judgement took 112 ms at the median and the call 143 ms, which the sound of the answer mostly covers. A plain question that is sent on costs one more answer of the chat model. Most of those had only been said back to the person. An answer that states an invented fact, such as weather that nobody looked up, is not caught. A decision model was not measured here.
+The judgement took 112 ms at the median and the call 143 ms, which the sound of the answer mostly covers. A plain question that is sent on costs one more answer of the chat model. Most of those had only been said back to the person. An answer that states an invented fact, such as weather that nobody looked up, is not caught.
+
+With a decision model, on 28 written examples of which 11 owe something: the first two questions alone found 1 of 9 answers that say something was done. With the third all 11 were found, and 1 of 17 others was sent on, "Yes, it is on Thursday at three", which the chat model then looks up.
 
 A computer that holds one model at a time was tried with the router of llama.cpp and a limit of one model. While the session is open the chat model is not loaded and its request waits, so the voice model is not pushed out. The judgement gives up after 5 s, the turn is saved then, and the talk goes on. An `ask` cannot be answered there either. Other servers, such as Ollama, were not tried.
 

@@ -171,6 +171,12 @@ nonisolated enum DoneCheck {
         func cut(_ t: String) -> String { String(t.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)) }
         return assistant.isBlank ? "" : "User: \(cut(user))\nAssistant: \(cut(assistant))"
     }
+    /// What the person said and nobody answered yet, with their `own` words: "At three in the afternoon" alone asks for nothing. In a turn of Live the
+    /// last message is what the voice model made of them, often a question back, and of that nobody could tell that something is to be done.
+    static func wish(_ open: [String], _ own: String) -> String {
+        let own = own.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (open.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && $0 != LiveText.noTranscript && $0 != own } + [own]).joined(separator: "\n")
+    }
     static func state(_ message: String, _ answer: String, earlier: String = "", before: String = "") -> JSON {
         .object((before.isEmpty ? [] : [JSON.Field("before", .string(before))]) + (earlier.isEmpty ? [] : [JSON.Field("earlier", .string(earlier))]) + [JSON.Field("message", .string(String(message.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1_500)))), JSON.Field("answer", .string(answer.trimmingCharacters(in: .whitespacesAndNewlines)))])
     }

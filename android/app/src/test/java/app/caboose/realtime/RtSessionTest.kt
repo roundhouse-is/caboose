@@ -93,9 +93,11 @@ class RtSessionTest {
         override suspend fun reheard(key: String, user: String) { reheard += key to user }
         override fun changed(talk: RtTalk, playing: Boolean) { seen(talk) }
         override fun muted() = false
+        val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+        override fun say(words: String) { said += words }
     }
     private val config = RtConfig("You are Caboose.", JsonArray(emptyList()), listOf("user" to "Hi", "assistant" to "Hello."), maxRounds = 3, transcribe = "whisper-1")
-    private fun session(s: RealtimeStandIn, host: RtHost, sink: RtSink = Sink(), openMs: Long = RtSession.OPEN_MS, source: RtSource = Source()) = RtSession(s.url, "rh-test", "lfm3-audio-2b", config, source, sink, host, openMs = openMs)
+    private fun session(s: RealtimeStandIn, host: RtHost, sink: RtSink = Sink(), openMs: Long = RtSession.OPEN_MS, source: RtSource = Source(), lostMs: Long = app.caboose.realtime.RtWire.LOST_MS) = RtSession(s.url, "rh-test", "lfm3-audio-2b", config, source, sink, host, openMs = openMs, lostMs = lostMs)
 
     @Test fun aSpokenTurnIsAnsweredPlayedAndSaved() = runBlocking {
         val s = stand { type, _, ws ->
@@ -113,9 +115,26 @@ class RtSessionTest {
         val req = s.server.takeRequest()
         assertEquals("/v1/realtime?model=lfm3-audio-2b", req.path)
         assertEquals("Bearer rh-test", req.getHeader("Authorization"))
-        assertEquals(listOf("session.update", "conversation.item.create", "conversation.item.create", "conversation.item.create"), s.types().take(4))
+        assertEquals(listOf("session.update", "conversation.item.create"), s.types().take(2))
         assertEquals("whisper-1", s.got[0]["session"]!!.jsonObject["audio"]!!.jsonObject["input"]!!.jsonObject["transcription"]!!.jsonObject["model"]!!.jsonPrimitive.content)
         assertTrue(s.parts >= 1)
+    }
+
+    /** The screen stayed on "Thinking" for good: the server refused the answer, and nothing followed. */
+    @Test fun anErrorInPlaceOfTheAnswerEndsInAPlainSentence() = runBlocking {
+        val s = stand { type, _, ws ->
+            when (type) {
+                "session.update" -> ws.send(RealtimeStandIn.ev("session.updated") { putJsonObject("session") { putJsonObject("audio") { putJsonObject("input") { putJsonObject("turn_detection") { put("type", "server_vad"); put("create_response", false) } } } } })
+                "input_audio_buffer.append" -> if (parts == 1) for (t in listOf("speech_started", "speech_stopped", "committed")) ws.send(RealtimeStandIn.ev("input_audio_buffer.$t") { put("item_id", "u1") })
+                "response.create" -> ws.send(RealtimeStandIn.ev("error") { putJsonObject("error") { put("type", "invalid_request_error"); put("message", "only user messages and function call outputs are supported") } })
+            }
+        }
+        val host = Host()
+        val job = async(Dispatchers.IO) { session(s, host, lostMs = 50).run() }
+        val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
+        job.cancel()
+        assertEquals(RtTurn(RtTalk.SPOKEN, RtWire.LOST, emptyList(), false, "u1", app = true), turn)
+        assertEquals(listOf(RtWire.LOST), host.said.toList())
     }
 
     @Test fun aServerThatWaitsToBeAskedIsAskedAfterTheTailAndALateTranscriptReachesTheSavedTurn() = runBlocking {
@@ -139,8 +158,8 @@ class RtSessionTest {
         job.cancel()
         assertEquals(RtTurn(RtTalk.SPOKEN, "Yes.", emptyList(), false, "u1"), turn)
         assertEquals("u1" to "Is it on?", late)
-        // The history, then no tail, since it failed, and the answer.
-        assertEquals(listOf("session.update", "conversation.item.create", "conversation.item.create", "response.create"), s.types())
+        // No tail, since it failed, and the answer.
+        assertEquals(listOf("session.update", "response.create"), s.types())
     }
 
     @Test fun aCallOnAFragmentIsNotRunAndNothingLeavesThePhone() = runBlocking {

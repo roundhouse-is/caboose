@@ -1,5 +1,6 @@
 {
  "about": "The OpenAI GA realtime events that Live sends and reads, for both apps. Written from OpenAI's realtime reference and the Roundhouse gateway's realtime handler as of 2026-12-16, not recorded from a server. The audio is silence: at the rate 1000 of these cases, 20 bytes are 10 ms. A session asks for each answer itself where the server says it waits to be asked (create_response false): the tail goes in after the person's words, then response.create. The guard cases give each part of 40 ms as the microphone's and the answer's level in dBFS, n times; sent is what goes for each part, r a heard part, s silence in its place, | after each part; signals are what the guard decided and at which part, counted from 0. A talk event guard is open, confirm or quiet: the guard let sound through over the answer, heard the person, or closed again. The echo cases give the words heard, the answer and the character its sound had reached; the heard cases also whether the guard let sound through over the answer, and what the words are taken for. The probe cases give a WebSocket upgrade answer for the server endpoint and for one model: upgraded, status, said body, timed out or session_created, and the answer yes, no, refused or unknown. The probe order cases list models with id, kind and audio (a stated audio modality), and the order they are probed in: audio first, then names only to order the rest, original order within a rank. The probe path cases turn a chat path into its realtime path.",
+ "lost": {"words": "I could not answer that. Please say it again.", "ms": 4000},
  "talks": [
   {
    "name": "opens, sends the history and asks for the tail",
@@ -45,7 +46,7 @@
      "type": "session.update",
      "session": {
       "type": "realtime",
-      "instructions": "You are Caboose.",
+      "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.",
       "output_modalities": [
        "audio"
       ],
@@ -68,32 +69,6 @@
         }
        }
       }
-     }
-    },
-    {
-     "type": "conversation.item.create",
-     "item": {
-      "type": "message",
-      "role": "user",
-      "content": [
-       {
-        "type": "input_text",
-        "text": "Hi"
-       }
-      ]
-     }
-    },
-    {
-     "type": "conversation.item.create",
-     "item": {
-      "type": "message",
-      "role": "assistant",
-      "content": [
-       {
-        "type": "output_text",
-        "text": "Hello."
-       }
-      ]
      }
     },
     {
@@ -4033,7 +4008,7 @@
    ]
   },
   {
-   "name": "a call written into the words is run, goes back as a call, and is not in the saved answer",
+   "name": "a call written into the words is run, its result goes back as text, and it is not in the saved answer",
    "config": {
     "instructions": "You are Caboose.",
     "tools": [
@@ -4288,18 +4263,14 @@
     {
      "type": "conversation.item.create",
      "item": {
-      "type": "function_call",
-      "call_id": "call_text_1",
-      "name": "memory_save",
-      "arguments": "{\"text\":\"My sister's name is Ilsvarg\"}"
-     }
-    },
-    {
-     "type": "conversation.item.create",
-     "item": {
-      "type": "function_call_output",
-      "call_id": "call_text_1",
-      "output": "Remembered."
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[From the app, not the user: this is what ask found. Remembered.]"
+       }
+      ]
      }
     },
     {
@@ -4659,18 +4630,14 @@
     {
      "type": "conversation.item.create",
      "item": {
-      "type": "function_call",
-      "call_id": "call_text_1",
-      "name": "memory_save",
-      "arguments": "{\"text\":\"My sister's name is Ilsvarg\"}"
-     }
-    },
-    {
-     "type": "conversation.item.create",
-     "item": {
-      "type": "function_call_output",
-      "call_id": "call_text_1",
-      "output": "Remembered."
+      "type": "message",
+      "role": "user",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "[From the app, not the user: this is what ask found. Remembered.]"
+       }
+      ]
      }
     },
     {
@@ -12611,8 +12578,8 @@
    "sent": [
     {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}
    ],
-   "effects": ["ready", "tail", "turn", "tail"],
-   "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}],
+   "effects": ["ready", "tail", "say I could not answer that. Please say it again.", "turn", "tail"],
+   "turns": [{"user": "Hello", "assistant": "I could not answer that. Please say it again.", "calls": [], "cut": false, "app": true}],
    "lost": "server_error"
   },
   {
@@ -12634,8 +12601,8 @@
    "sent": [
     {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}
    ],
-   "effects": ["ready", "tail", "turn", "tail"],
-   "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}],
+   "effects": ["ready", "tail", "say I could not answer that. Please say it again.", "turn", "tail"],
+   "turns": [{"user": "Hello", "assistant": "I could not answer that. Please say it again.", "calls": [], "cut": false, "app": true}],
    "lost": ""
   },
   {
@@ -12661,8 +12628,8 @@
    "sent": [
     {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}
    ],
-   "effects": ["ready", "tail", "turn", "tail", "play 20", "turn", "tail", "failed rate_limit_exceeded"],
-   "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}, {"user": "Again", "assistant": "Yes", "calls": [], "cut": false}],
+   "effects": ["ready", "tail", "say I could not answer that. Please say it again.", "turn", "tail", "play 20", "turn", "tail", "failed rate_limit_exceeded"],
+   "turns": [{"user": "Hello", "assistant": "I could not answer that. Please say it again.", "calls": [], "cut": false, "app": true}, {"user": "Again", "assistant": "Yes", "calls": [], "cut": false}],
    "lost": "rate_limit_exceeded"
   },
   {
@@ -12691,8 +12658,8 @@
    "sent": [
     {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}
    ],
-   "effects": ["ready", "tail", "turn", "tail", "turn", "tail", "turn", "tail"],
-   "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}, {"user": "Again", "assistant": "Hi.", "calls": [], "cut": false}, {"user": "More", "assistant": "", "calls": [], "cut": false}],
+   "effects": ["ready", "tail", "say I could not answer that. Please say it again.", "turn", "tail", "turn", "tail", "say I could not answer that. Please say it again.", "turn", "tail"],
+   "turns": [{"user": "Hello", "assistant": "I could not answer that. Please say it again.", "calls": [], "cut": false, "app": true}, {"user": "Again", "assistant": "Hi.", "calls": [], "cut": false}, {"user": "More", "assistant": "I could not answer that. Please say it again.", "calls": [], "cut": false, "app": true}],
    "lost": "rate_limit_exceeded"
   },
   {
@@ -13052,7 +13019,8 @@
     {"sound": 60},
     {"ended": true},
     {"results": [{"call_id": "c1", "output": "10:00"}]},
-    {"server": {"type": "error", "error": {"type": "server_error", "code": "busy", "message": "not now"}}}
+    {"server": {"type": "error", "error": {"type": "server_error", "code": "busy", "message": "not now"}}},
+    {"unanswered": 1}
    ],
    "sent": [
     {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "transcribe"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "clock", "description": "The time in a place.", "parameters": {"type": "object", "properties": {"zone": {"type": "string"}}, "required": ["zone"]}}], "tool_choice": "auto"}},
@@ -13060,7 +13028,7 @@
     {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "10:00"}},
     {"type": "response.create"}
    ],
-   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "turn", "sound 60", "sound 1000"],
+   "effects": ["ready", "tail", "calls clock", "weigh 1 clock 60", "wait 1", "turn", "sound 60", "sound 1000"],
    "turns": [{"user": "Time in Tokyo?", "assistant": "", "calls": [{"call_id": "c1", "name": "clock", "arguments": "{\"zone\":\"Asia/Tokyo\"}", "output": "10:00"}], "cut": false, "key": "u1"}],
    "lost": "busy"
   },
@@ -13467,7 +13435,227 @@
    ],
    "effects": ["ready", "tail", "calls clock", "calls clock"],
    "turns": []
-  }
+  },
+  {"name": "an answer that is only calls, made and then written, ends with the known answer in the voice of the app",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "history": [], "rate": 1000, "max_rounds": 5, "transcribe": null},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Put a haircut in my calendar on Thursday at three."}},
+    {"tail": "Now: 10:00."},
+    {"server": {"type": "response.created", "response": {"id": "r1", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}"}]}}},
+    {"results": [{"call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "function_call", "id": "fc2", "call_id": "c2", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}"}]}}},
+    {"server": {"type": "response.created", "response": {"id": "r3", "status": "in_progress"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r3", "item": {"id": "i3", "type": "message", "role": "assistant"}}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r3", "item_id": "i3", "delta": "<tool_call>\n<function=ask>\n<parameter=question>\nPlease confirm the time of the haircut.\n</parameter>\n</function>\n</tool_call>"}},
+    {"server": {"type": "response.done", "response": {"id": "r3", "status": "completed", "output": [{"type": "message", "id": "i3", "role": "assistant"}]}}}],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "tool_choice": "auto"}},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Now: 10:00."}]}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c2", "output": "Not run again: the user said nothing new. Call no tool now. If you have not said it yet, say this answer in a few words: On Thursday, 31 December at 15:00?"}},
+    {"type": "response.create", "response": {"tool_choice": "none"}}],
+   "effects": ["ready", "tail", "calls ask", "say On Thursday, 31 December at 15:00?", "turn"],
+   "turns": [{"user": "Put a haircut in my calendar on Thursday at three.", "assistant": "On Thursday, 31 December at 15:00?", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}", "output": "On Thursday, 31 December at 15:00?"}], "cut": false, "key": "u1", "app": true}]},
+  {"name": "the sound of a call that was written is no answer either",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "history": [], "rate": 1000, "max_rounds": 5, "transcribe": null},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Put a haircut in my calendar on Thursday at three."}},
+    {"tail": "Now: 10:00."},
+    {"server": {"type": "response.created", "response": {"id": "r1", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}"}]}}},
+    {"results": [{"call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "function_call", "id": "fc2", "call_id": "c2", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}"}]}}},
+    {"server": {"type": "response.created", "response": {"id": "r3", "status": "in_progress"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r3", "item": {"id": "i3", "type": "message", "role": "assistant"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r3", "item_id": "i3", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r3", "item_id": "i3", "delta": "<tool_call>\n<function=ask>\n<parameter=question>\nPlease confirm the time of the haircut.\n</parameter>\n</function>\n</tool_call>"}},
+    {"server": {"type": "response.done", "response": {"id": "r3", "status": "completed", "output": [{"type": "message", "id": "i3", "role": "assistant"}]}}},
+    {"played_all": true}],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "tool_choice": "auto"}},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Now: 10:00."}]}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c2", "output": "Not run again: the user said nothing new. Call no tool now. If you have not said it yet, say this answer in a few words: On Thursday, 31 December at 15:00?"}},
+    {"type": "response.create", "response": {"tool_choice": "none"}}],
+   "effects": ["ready", "tail", "calls ask", "play 20", "say On Thursday, 31 December at 15:00?", "turn"],
+   "turns": [{"user": "Put a haircut in my calendar on Thursday at three.", "assistant": "On Thursday, 31 December at 15:00?", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}", "output": "On Thursday, 31 December at 15:00?"}], "cut": false, "key": "u1", "app": true}]},
+  {"name": "an answer without a word after a result is said by the app, and a tap stops it",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "history": [], "rate": 1000, "max_rounds": 5, "transcribe": null},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Put a haircut in my calendar on Thursday at three."}},
+    {"tail": "Now: 10:00."},
+    {"server": {"type": "response.created", "response": {"id": "r1", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}"}]}}},
+    {"results": [{"call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": []}}},
+    {"interrupt": true}],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "tool_choice": "auto"}},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Now: 10:00."}]}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}},
+    {"type": "response.create"}],
+   "effects": ["ready", "tail", "calls ask", "say On Thursday, 31 December at 15:00?", "turn", "stop"],
+   "turns": [{"user": "Put a haircut in my calendar on Thursday at three.", "assistant": "On Thursday, 31 December at 15:00?", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}", "output": "On Thursday, 31 December at 15:00?"}], "cut": false, "key": "u1", "app": true}]},
+  {"name": "an answer without a word and without a result is owned to",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "history": [], "rate": 1000, "max_rounds": 5, "transcribe": null},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Which is heavier, oak or pine?"}},
+    {"tail": "Now: 10:00."},
+    {"server": {"type": "response.created", "response": {"id": "r1", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": []}}}],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "tool_choice": "auto"}},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Now: 10:00."}]}},
+    {"type": "response.create"}],
+   "effects": ["ready", "tail", "say I could not answer that. Please say it again.", "turn"],
+   "turns": [{"user": "Which is heavier, oak or pine?", "assistant": "I could not answer that. Please say it again.", "calls": [], "cut": false, "key": "u1", "app": true}]},
+  {"name": "an error where an answer is awaited and does not come ends in a plain sentence",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "history": [], "rate": 1000, "max_rounds": 5, "transcribe": null},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Which is heavier, oak or pine?"}},
+    {"tail": "Now: 10:00."},
+    {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": null, "message": "response.create: refused"}}},
+    {"unanswered": 1}],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "tool_choice": "auto"}},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Now: 10:00."}]}},
+    {"type": "response.create"}],
+   "effects": ["ready", "tail", "wait 1", "say I could not answer that. Please say it again.", "turn"],
+   "turns": [{"user": "Which is heavier, oak or pine?", "assistant": "I could not answer that. Please say it again.", "calls": [], "cut": false, "key": "u1", "app": true}]},
+  {"name": "an error before the answer to the guard ends in the known answer",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "history": [], "rate": 1000, "max_rounds": 5, "transcribe": null},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Put a haircut in my calendar on Thursday at three."}},
+    {"tail": "Now: 10:00."},
+    {"server": {"type": "response.created", "response": {"id": "r1", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}"}]}}},
+    {"results": [{"call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "function_call", "id": "fc2", "call_id": "c2", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}"}]}}},
+    {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": null, "message": "response.create: refused"}}},
+    {"unanswered": 1}],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "tool_choice": "auto"}},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Now: 10:00."}]}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c2", "output": "Not run again: the user said nothing new. Call no tool now. If you have not said it yet, say this answer in a few words: On Thursday, 31 December at 15:00?"}},
+    {"type": "response.create", "response": {"tool_choice": "none"}}],
+   "effects": ["ready", "tail", "calls ask", "wait 1", "say On Thursday, 31 December at 15:00?", "turn"],
+   "turns": [{"user": "Put a haircut in my calendar on Thursday at three.", "assistant": "On Thursday, 31 December at 15:00?", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}", "output": "On Thursday, 31 December at 15:00?"}], "cut": false, "key": "u1", "app": true}]},
+  {"name": "an error for something before the answer changes nothing where the answer comes",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "history": [], "rate": 1000, "max_rounds": 5, "transcribe": null},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Put a haircut in my calendar on Thursday at three."}},
+    {"tail": "Now: 10:00."},
+    {"server": {"type": "response.created", "response": {"id": "r1", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}"}]}}},
+    {"results": [{"call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}]},
+    {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": null, "message": "conversation.item.create: refused"}}},
+    {"server": {"type": "response.created", "response": {"id": "r2", "status": "in_progress"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message", "role": "assistant"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "Shall I add it?"}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": [{"type": "message", "id": "i2", "role": "assistant"}]}}},
+    {"unanswered": 1},
+    {"played_all": true}],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "tool_choice": "auto"}},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Now: 10:00."}]}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}},
+    {"type": "response.create"}],
+   "effects": ["ready", "tail", "calls ask", "wait 1", "play 20", "turn"],
+   "turns": [{"user": "Put a haircut in my calendar on Thursday at three.", "assistant": "Shall I add it?", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}", "output": "On Thursday, 31 December at 15:00?"}], "cut": false, "key": "u1"}]},
+  {"name": "an answer that stops with an error in the middle ends in a plain sentence",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "history": [], "rate": 1000, "max_rounds": 5, "transcribe": null},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Which is heavier, oak or pine?"}},
+    {"tail": "Now: 10:00."},
+    {"server": {"type": "response.created", "response": {"id": "r1", "status": "in_progress"}}},
+    {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": null, "message": "the model failed"}}},
+    {"unanswered": 1}],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "tool_choice": "auto"}},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Now: 10:00."}]}},
+    {"type": "response.create"}],
+   "effects": ["ready", "tail", "wait 1", "say I could not answer that. Please say it again.", "turn"],
+   "turns": [{"user": "Which is heavier, oak or pine?", "assistant": "I could not answer that. Please say it again.", "calls": [], "cut": false, "key": "u1", "app": true}]},
+  {"name": "an answer the person speaks over needs no words of the app",
+   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "history": [], "rate": 1000, "max_rounds": 5, "transcribe": null},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"turn_detection": {"create_response": false}}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.speech_stopped", "item_id": "u1", "audio_end_ms": 900}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Put a haircut in my calendar on Thursday at three."}},
+    {"tail": "Now: 10:00."},
+    {"server": {"type": "response.created", "response": {"id": "r1", "status": "in_progress"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "completed", "output": [{"type": "function_call", "id": "fc1", "call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}"}]}}},
+    {"results": [{"call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}]},
+    {"server": {"type": "response.created", "response": {"id": "r2", "status": "in_progress"}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u2", "audio_start_ms": 0}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "cancelled", "output": []}}}],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask", "description": "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.", "parameters": {"type": "object", "properties": {"question": {"type": "string", "description": "The whole question, with what the user said that it needs"}}, "required": ["question"]}}], "tool_choice": "auto"}},
+    {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Now: 10:00."}]}},
+    {"type": "response.create"},
+    {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "On Thursday, 31 December at 15:00?"}},
+    {"type": "response.create"},
+    {"type": "response.cancel"}],
+   "effects": ["ready", "tail", "calls ask", "stop", "turn"],
+   "turns": [{"user": "Put a haircut in my calendar on Thursday at three.", "assistant": "", "calls": [{"call_id": "c1", "name": "ask", "arguments": "{\"question\": \"Add a haircut on Thursday at three.\"}", "output": "On Thursday, 31 December at 15:00?"}], "cut": true, "key": "u1"}]}
  ],
  "own": {
   "about": "A server that states turn_detection null, as llama.cpp does: the phone finds the end of speech. Each talk starts with open, whose sent and effects are opened, unless it has an open of its own; then its sent and effects are for all of it. spoke, sound (bytes) and ended are what the ear of the phone tells, see the ear cases.",
@@ -13479,8 +13667,63 @@
   ],
   "opened": {
    "sent": [
-    { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 }, "turn_detection": { "type": "server_vad", "silence_duration_ms": 500, "create_response": false }, "transcription": { "model": "whisper-1" } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } },
-    { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.", "output_modalities": ["text", "audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } }
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.",
+      "output_modalities": [
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        },
+        "turn_detection": {
+         "type": "server_vad",
+         "silence_duration_ms": 500,
+         "create_response": false
+        },
+        "transcription": {
+         "model": "whisper-1"
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.",
+      "output_modalities": [
+       "text",
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
+    }
    ],
    "effects": ["ready"]
   },
@@ -13843,7 +14086,38 @@
     ],
     "events": [],
     "sent": [
-     { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 }, "turn_detection": { "type": "server_vad", "silence_duration_ms": 500, "create_response": false }, "transcription": { "model": "whisper-1" } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } }
+     {
+      "type": "session.update",
+      "session": {
+       "type": "realtime",
+       "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.",
+       "output_modalities": [
+        "audio"
+       ],
+       "audio": {
+        "input": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         },
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         },
+         "transcription": {
+          "model": "whisper-1"
+         }
+        },
+        "output": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         }
+        }
+       }
+      }
+     }
     ],
     "effects": ["failed no_sound_out"], "turns": []
    },
@@ -13863,10 +14137,98 @@
      { "server": { "type": "response.output_audio.delta", "response_id": "r1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } }
     ],
     "sent": [
-     { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 }, "turn_detection": { "type": "server_vad", "silence_duration_ms": 500, "create_response": false }, "transcription": { "model": "whisper-1" } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } },
-     { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.", "output_modalities": ["text", "audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } },
-     { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.", "output_modalities": ["audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } },
-     { "type": "input_audio_buffer.commit" }, { "type": "response.create", "response": { "output_modalities": ["audio"] } }
+     {
+      "type": "session.update",
+      "session": {
+       "type": "realtime",
+       "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.",
+       "output_modalities": [
+        "audio"
+       ],
+       "audio": {
+        "input": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         },
+         "turn_detection": {
+          "type": "server_vad",
+          "silence_duration_ms": 500,
+          "create_response": false
+         },
+         "transcription": {
+          "model": "whisper-1"
+         }
+        },
+        "output": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         }
+        }
+       }
+      }
+     },
+     {
+      "type": "session.update",
+      "session": {
+       "type": "realtime",
+       "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.",
+       "output_modalities": [
+        "text",
+        "audio"
+       ],
+       "audio": {
+        "input": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         }
+        },
+        "output": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         }
+        }
+       }
+      }
+     },
+     {
+      "type": "session.update",
+      "session": {
+       "type": "realtime",
+       "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.",
+       "output_modalities": [
+        "audio"
+       ],
+       "audio": {
+        "input": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         }
+        },
+        "output": {
+         "format": {
+          "type": "audio/pcm",
+          "rate": 1000
+         }
+        }
+       }
+      }
+     },
+     {
+      "type": "input_audio_buffer.commit"
+     },
+     {
+      "type": "response.create",
+      "response": {
+       "output_modalities": [
+        "audio"
+       ]
+      }
+     }
     ],
     "effects": ["ready", "sound 40", "write u1 40", "tail", "play 40"], "turns": []
    },
@@ -13893,8 +14255,8 @@
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"}
     ],
-    "effects": ["sound 40", "write u1 40", "tail", "turn", "sound 40", "write u2 40", "tail", "turn", "failed rate_limit_exceeded"],
-    "turns": [{"user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u1"}, {"user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u2"}],
+    "effects": ["sound 40", "write u1 40", "tail", "say I could not answer that. Please say it again.", "turn", "sound 40", "write u2 40", "tail", "stop", "turn", "failed rate_limit_exceeded"],
+    "turns": [{"user": "[Spoken]", "assistant": "I could not answer that. Please say it again.", "calls": [], "cut": false, "key": "u1", "app": true}, {"user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u2"}],
     "lost": "rate_limit_exceeded"
    },
    {
@@ -14151,9 +14513,10 @@
   "about": "An answer without a call is judged by question: does it only promise a look-up? of is the number of the judgement, owes what was said. Then the app asks for the call that was left out. The talks run like those of own, with the tool ask.",
   "question": "This is what a voice assistant said to a person, and it did nothing else. Does it still owe the person a look-up or an action, such as in their calendar, mail, messages, alarms or on the web? It does also when it says that it cannot do it, or only says the person's request or question back.",
   "waits": "What kind of sentence is this? Answer yes when the assistant asks the person for a choice, a missing detail or permission, such as \"Which one?\", \"At what time?\" or \"Shall I send it?\". Answer no when it repeats a question about facts, such as \"What is on your calendar?\", \"Do you have new mail?\" or \"When does it open?\", and when it says what it does or cannot do.",
+  "claims": "Does the assistant say that it has just done something for the person, such as set, added, moved, deleted or sent something?",
   "config": {"instructions": "You are Caboose.", "tools": [{"type": "function", "name": "ask"}], "history": [{"role": "user", "text": "Hi"}, {"role": "assistant", "text": "Hello."}], "rate": 1000, "max_rounds": 3, "transcribe": "whisper-1"},
   "open": [{"server": {"type": "session.created", "session": {"id": "s1", "audio": {"input": {"turn_detection": null}}}}}, {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": null}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}}, {"server": {"type": "session.updated", "session": {"id": "s1", "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": null}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}}],
-  "opened": {"sent": [{"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "whisper-1"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask"}], "tool_choice": "auto"}}, {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.", "output_modalities": ["text", "audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask"}], "tool_choice": "auto"}}], "effects": ["ready"]},
+  "opened": {"sent": [{"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}, "transcription": {"model": "whisper-1"}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask"}], "tool_choice": "auto"}}, {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.", "output_modalities": ["text", "audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}, "tools": [{"type": "function", "name": "ask"}], "tool_choice": "auto"}}], "effects": ["ready"]},
   "talks": [
    {
     "name": "a promise without a call gets the call while its sound still plays; the words of the call are not heard",
@@ -14185,7 +14548,7 @@
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
      {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "Choir at 18:00."}},
      {"type": "response.create"}
@@ -14321,7 +14684,7 @@
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"}
@@ -14353,7 +14716,7 @@
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}}
     ],
     "effects": ["sound 40", "write u1 40", "tail", "play 20", "judge 1: Let me check, Müller.", "turn"],
@@ -14381,7 +14744,7 @@
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
      {"type": "conversation.item.truncate", "item_id": "i1", "content_index": 0, "audio_end_ms": 10},
      {"type": "response.cancel"}
@@ -14422,7 +14785,7 @@
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
      {"type": "input_audio_buffer.commit"},
      {"type": "response.cancel"},
@@ -14463,7 +14826,7 @@
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"}
@@ -14493,7 +14856,7 @@
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
      {"type": "response.cancel"}
     ],
@@ -14522,7 +14885,7 @@
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
      {"type": "response.cancel"}
     ],
@@ -14551,7 +14914,7 @@
     "sent": [
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
      {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c1", "output": "A spider has eight legs"}}
     ],
@@ -14723,7 +15086,7 @@
      {"type": "response.create"},
      {"type": "input_audio_buffer.commit"},
      {"type": "response.create"},
-     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"}]}},
+     {"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"}]}},
      {"type": "response.create", "response": {"tool_choice": "required", "output_modalities": ["text"]}},
      {"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": "c3", "output": "Choir at 18:00."}},
      {"type": "response.create"},

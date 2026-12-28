@@ -215,6 +215,21 @@ struct AgentLoopTests {
         let right = try await setting("Remind me tomorrow at 6 of the cake", [due("18:00"), said("It is set.")], auto: true)
         #expect(right.ran == ["2026-12-27T18:00"] && right.asked == 0)
     }
+    /// The voice model made a question back of the second half, and "It is set." was spoken with nothing set: nobody had looked at what the person said.
+    @Test func aSecondHalfIsJudgedWithTheFirst() async throws {
+        let s = Script([said("It is set."), said("It is set.")])
+        let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Reminds.", usual: .ask, parameters: []) { _, _ in "Set." }
+        var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                      level: { _ in .auto }, autoMode: { false }, ask: { _ in .no })
+        a.question = "What time would you like?"; a.spoken = true; a.wish = "Remind me tomorrow to take the cake out.\nAt 6 in the evening."
+        a.decide = { _, state, _ in
+            let act = state["message"]?.text?.hasPrefix("Remind me") == true ? 0.9 : 0.1
+            return .of(JSON.parse(#"{"wants":{"probabilities":{"act":\#(act),"words":\#(1 - act)}},"says":{"probabilities":{"done":0.9,"open":0.1}}}"#) ?? .null)
+        }
+        var text = ""
+        try await a.run([Prompt.message(.user, a.question)]) { if case .text(let t) = $0 { text += t } else if case .unsay = $0 { text = "" } }
+        #expect(text == DoneCheck.plain && s.requests.count == 2, "\(text)")
+    }
     @Test func anAnswerThatSaysItIsSetWithoutACallGoesBackOnce() async throws {
         let r = try await setting("Remind me tomorrow at 6", [said("I have set the reminder."), due("18:00"), said("Done.")], claims: true)
         #expect(r.ran == ["2026-12-27T18:00"] && r.words == "Done.", "\(r)")

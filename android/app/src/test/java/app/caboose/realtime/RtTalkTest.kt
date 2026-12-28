@@ -36,6 +36,7 @@ class RtTalkTest {
         "ended" in e -> RtIn.Ended(e["ended"]!!.jsonPrimitive.boolean)
         "owes" in e -> RtIn.Owes(e["of"]!!.jsonPrimitive.int, e["owes"]!!.jsonPrimitive.boolean)
         "weighed" in e -> RtIn.Weighed(e["weighed"]!!.jsonPrimitive.int, Meant.valueOf(e.s("meant").uppercase()))
+        "unanswered" in e -> RtIn.Unanswered(e["unanswered"]!!.jsonPrimitive.int)
         "results" in e -> RtIn.Results(e["results"]!!.jsonArray.map { it.jsonObject.let { r -> r.s("call_id") to r.s("output") } })
         else -> RtIn.Tail(e.s("tail"))
     }
@@ -43,14 +44,18 @@ class RtTalkTest {
     private fun turnJson(t: RtTurn) = buildJsonObject {
         put("user", t.user); put("assistant", t.assistant)
         putJsonArray("calls") { t.calls.forEach { c -> addJsonObject { put("call_id", c.callId); put("name", c.name); put("arguments", c.arguments); put("output", c.output); if (c.written) put("written", true) } } }
-        put("cut", t.cut); put("key", t.key)
+        put("cut", t.cut); put("key", t.key); if (t.app) put("app", true)
     }
     /** The key of a turn is held to the case only where the case states it. */
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(82, each("talks").size)
+        assertEquals(91, each("talks").size)
         each("talks").forEach(::holds)
+    }
+
+    @Test fun whatTheAppSaysForALostAnswerIsTheSameOnBothPhones() = cases["lost"]!!.jsonObject.let {
+        assertEquals(it.s("words"), RtWire.LOST); assertEquals(it["ms"]!!.jsonPrimitive.long, RtWire.LOST_MS)
     }
 
     @Test fun severalQuestionsAreAskedInOneCall() = assertEquals("""{"question":"Time in Tokyo? And \"Lima\"?"}""", RtWire.together(listOf("Time in Tokyo?", "And \"Lima\"?")))
@@ -65,6 +70,7 @@ class RtTalkTest {
         turnless("owes", 15)
         assertEquals(cases["owes"]!!.jsonObject.s("question"), RtOwes.QUESTION)
         assertEquals(cases["owes"]!!.jsonObject.s("waits"), RtOwes.WAITS)
+        assertEquals(cases["owes"]!!.jsonObject.s("claims"), RtOwes.CLAIMS)
     }
 
     private fun turnless(set: String, n: Int) {
@@ -125,6 +131,8 @@ class RtTalkTest {
             is RtOut.Judge -> effects += "judge ${o.of}: ${o.answer}"
             is RtOut.Weigh -> effects += "weigh ${o.of} ${o.calls.joinToString(",") { it.name }} ${o.pcm.size}"
             RtOut.Halt -> effects += "halt"
+            is RtOut.Say -> effects += "say ${o.words}"
+            is RtOut.Wait -> effects += "wait ${o.of}"
         }
         assertEquals(name, case["sent"]!!.jsonArray.toList(), sent)
         if ("lost" in case) assertEquals(name, case.s("lost"), talk.lost)
@@ -312,7 +320,7 @@ class RtTalkTest {
         assertTrue(c.instructions.startsWith(frozen + "\n\n"))
         assertTrue(c.instructions.endsWith(LiveText.INSTRUCTIONS))
         val sent = RtWire.sessionUpdate(c)["session"]!!.jsonObject["instructions"]!!.jsonPrimitive.content
-        assertEquals(c.instructions, sent)
+        assertEquals(c.instructions + LiveText.earlier(c.history), sent)
     }
 
     @Test fun everySessionHasAskAloneWhateverTheWindow() {

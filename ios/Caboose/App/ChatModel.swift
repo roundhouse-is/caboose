@@ -1081,7 +1081,9 @@ import SwiftData
             agent.doneBefore = ([DoneCheck.earlier(above.flatMap(\.steps))] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
             agent.mayLook = folders.isEmpty && seeing == nil && !DoneCheck.looked(above.last { $0.role == .assistant }?.steps ?? []) && entries[...at].filter { $0.role == .user }.suffix(2).allSatisfy { $0.kind != .photo && $0.files.isEmpty }
             agent.language = { [own = app.phone.own] in PhoneVoices.tell($0, own: own) ?? "en" }
-            agent.saidBefore = DoneCheck.before(entries[..<begun.at].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", entries[..<begun.at].last { $0.role == .assistant && !$0.text.isEmpty }?.text ?? "")
+            let talked = entries[..<at].filter { ($0.role == .user || $0.role == .assistant) && !$0.text.isBlank }, open: [Entry] = spokenTurn && !own.isEmpty ? talked.reversed().prefix { $0.role == .user }.reversed() : []
+            if spokenTurn, !own.isEmpty { agent.wish = DoneCheck.wish(open.map(\.text), own) }
+            agent.saidBefore = DoneCheck.before(entries[..<(open.first.flatMap { o in entries.firstIndex { $0 === o } } ?? begun.at)].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", entries[..<begun.at].last { $0.role == .assistant && !$0.text.isEmpty }?.text ?? "")
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
             agent.keptBefore = entries.contains { $0.kind == .memory }
             agent.unseenBefore = entries[..<at].contains { $0.role == .assistant && $0.text.contains(AskedTime.unseen) }

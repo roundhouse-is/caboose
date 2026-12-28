@@ -52,6 +52,13 @@ struct ClockWordsTests {
             #expect(ClockWords.at(c["args"]!) == (at.isEmpty ? nil : minutes(at)), "\(c.encoded)")
         }
     }
+    /// In Live the last message is the voice model's, so the check goes by what the person said.
+    @Test func aSpokenWishIsAllThatNobodyAnswered() throws {
+        for c in try #require(try vectors("done-check")["spokenWish"]?.items) {
+            let open = (c["before"]?.items ?? []).compactMap(\.items).reversed().prefix { $0[0].text == "user" }.reversed().map { $0[1].text ?? "" }
+            #expect(DoneCheck.wish(open, c["own"]?.text ?? "") == c["wish"]?.text, "\(c["name"]?.text ?? "")")
+        }
+    }
     @Test func anAnswerThatSaysItIsDone() throws {
         let v = try vectors("done-check")
         func options(_ q: Question) -> JSON { .object(q.options.map { JSON.Field($0.0, .string($0.1)) }) }

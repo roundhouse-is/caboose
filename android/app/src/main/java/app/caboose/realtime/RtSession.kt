@@ -47,6 +47,8 @@ interface RtHost {
     /** The talk changed: captions and phases are read from it. */
     fun changed(talk: RtTalk, playing: Boolean)
     fun muted(): Boolean
+    /** The app says [words] itself, where the model said none. Returns at once. */
+    fun say(words: String) {}
     /** The words of [pcm], at the rate of the session, where the phone writes them down by itself and the server does not. Empty for none. */
     suspend fun write(pcm: ByteArray): String = ""
     /** Whether the server says that the model of the session is not loaded yet, see [RtProbe.loads]. */
@@ -76,7 +78,7 @@ class RtSession(
     private val url: String, private val key: String, private val model: String, private val config: RtConfig,
     private val source: RtSource, private val sink: RtSink, private val host: RtHost,
     private val client: OkHttpClient = CLIENT, private val openMs: Long = OPEN_MS, private val path: String = RtWire.PATH,
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }, private val lostMs: Long = RtWire.LOST_MS,
 ) {
     private sealed interface Box {
         data class In(val input: RtIn) : Box
@@ -216,6 +218,8 @@ class RtSession(
                     RtOut.Stop -> { sink.stop(); log.event("stop") }
                     is RtOut.Duck -> { sink.duck(o.on); log.event(if (o.on) "duck" else "restore") }
                     is RtOut.Calls -> running = launch { inbox.send(Box.In(RtIn.Results(host.run(o.calls)))) }
+                    is RtOut.Say -> host.say(o.words)
+                    is RtOut.Wait -> launch { delay(lostMs); inbox.send(Box.In(RtIn.Unanswered(o.of))) }
                     RtOut.Halt -> running?.cancel()
                     is RtOut.Weigh -> launch {
                         val meant = try { host.meant(o.calls, o.pcm) } catch (e: CancellationException) { throw e } catch (e: Exception) { Meant.MORE }

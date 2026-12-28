@@ -147,8 +147,12 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         #expect(await owes(chance(0.7, 0.1))); #expect(await !owes(chance(0.3, 0.1))); #expect(await !owes(.silent))
         // A question that waits for the person owes nothing.
         #expect(await !owes(chance(0.9, 0.8))); #expect(await !owes(chance(0.9, nil)))
-        #expect(await owes(.missing, .yes, .no)); #expect(await !owes(.missing, .unsure)); #expect(await !owes(.unread, nil))
-        #expect(await !owes(.missing, .yes, .yes)); #expect(await !owes(.missing, .yes, .unsure)); #expect(await !owes(.missing, .yes, nil))
+        #expect(await owes(.missing, .yes, .no)); #expect(await !owes(.missing, .unsure, .no)); #expect(await !owes(.unread, nil, nil))
+        #expect(await !owes(.missing, .yes, .yes, .no)); #expect(await !owes(.missing, .yes, .unsure, nil)); #expect(await !owes(.missing, .yes, nil, .unsure))
+        // "Your haircut is scheduled" with no call: nothing of it is true, whether it also promises something or not.
+        func claimed(_ owes: Double, _ waits: Double, _ claims: Double) -> Scored { .of(JSON.parse(#"{"owes":{"noul":\#(owes)},"waits":{"noul":\#(waits)},"claims":{"noul":\#(claims)}}"#) ?? .null) }
+        #expect(await owes(claimed(0.1, 0.3, 0.9))); #expect(await owes(claimed(0.1, 0.9, 0.6))); #expect(await !owes(claimed(0.1, 0.3, 0.3)))
+        #expect(await owes(.missing, .no, .yes)); #expect(await !owes(.missing, .no, .no))
         #expect(states.last == #"{"assistant":"Let me check, Müller."}"#)
         _ = await owes(.silent, person: "Ist das Café offen?")
         #expect(states.last == #"{"person":"Ist das Café offen?","assistant":"Let me check, Müller."}"#)

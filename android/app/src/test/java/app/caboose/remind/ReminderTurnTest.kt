@@ -301,7 +301,18 @@ class ReminderTurnTest {
         val sent = chats.first { "tools" in it }["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
         assertTrue(sent, sent.startsWith("Remind me tomorrow at quarter past six to take the cake out.\n\n[That is what the person said") && "at 18:45" in sent)
         assertEquals("18:15", java.time.Instant.ofEpochMilli(held().single().second).atZone(ZoneId.systemDefault()).toLocalTime().toString())
-        assertTrue("$states", states.isNotEmpty() && states.none { "quarter past six" in it })
+        // Only the check of the answer has the words that were heard.
+        assertTrue("$states", states.isNotEmpty() && states.all { "quarter past six" in it && "18:45" !in it })
+    }
+
+    /** The voice model made a question back of the second half, and "It is set." was spoken with nothing set: nobody had looked at what the person said. */
+    @Test fun aSecondHalfIsJudgedWithTheFirst() = runBlocking {
+        claims = true; plain = true
+        val said = kotlinx.coroutines.withContext(app.caboose.agent.OwnWords("At 6 in the evening.")) {
+            spoken("What time would you like to be reminded?", "It is set.", "It is set.", before = listOf(Message(conversationId = CHAT, role = "user", content = "Remind me tomorrow to take the cake out.", createdAt = 1)))
+        }
+        assertEquals(app.caboose.agent.DoneCheck.PLAIN to true, said)
+        assertTrue("$states", states.isNotEmpty() && states.all { "Remind me tomorrow to take the cake out.\\nAt 6 in the evening." in it && "What time" !in it })
     }
 
     /** A realtime voice model has its own words for what was set, so no round of the chat model goes by only for them. */

@@ -93,7 +93,7 @@ extension ChatModel {
         if !t.assistant.isEmpty || !steps.isEmpty {
             // It was only heard so far. Its links are judged like those of a written answer, before it is saved.
             // What the chat model answered is judged already, by what its tools said.
-            let said = await AnswerLinks.of(t.assistant) { await self.foundLinks(now: steps, read: done.compactMap(\.output)) }
+            let said = await AnswerLinks.of(t.app ? Self.aloud(t.assistant, steps) : t.assistant) { await self.foundLinks(now: steps, read: done.compactMap(\.output)) }
             let e = Entry(order: 0, role: .assistant, text: said)
             e.steps = steps; e.model = setup.model; e.asked = setup.model
             add(e)

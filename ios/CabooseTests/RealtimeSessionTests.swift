@@ -45,7 +45,7 @@ import Testing
         let t = try #require(turns.first)
         #expect(t.user == "What time is it in Tokyo?" && t.assistant == "It is ten in Tokyo." && !t.cut)
         #expect(t.calls.map(\.name) == ["clock"] && t.calls.first?.output == "10:00" && t.calls.first?.arguments == #"{"zone":"Asia/Tokyo"}"#)
-        #expect(talks.events.prefix(5) == ["session.update", "conversation.item.create", "conversation.item.create", "conversation.item.create", "input_audio_buffer.append"])
+        #expect(talks.events.prefix(3) == ["session.update", "conversation.item.create", "input_audio_buffer.append"])
         // The result goes in as an item before the next answer is asked for.
         let e = talks.events, asked = try #require(e.lastIndex(of: "response.create"))
         #expect(e[asked - 1] == "conversation.item.create")

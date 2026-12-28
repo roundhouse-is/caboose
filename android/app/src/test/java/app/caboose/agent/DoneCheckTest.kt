@@ -44,6 +44,12 @@ class DoneCheckTest {
         for (none in listOf(Scored.Silent, Scored.Missing)) assertFalse("nobody said that nothing else is wanted", DoneCheck.nothingElse(none))
     }
 
+    /** In Live the last message is the voice model's, so the check goes by what the person said. */
+    @Test fun aSpokenWishIsAllThatNobodyAnswered() {
+        for (c in v["spokenWish"]!!.jsonArray.map { it.jsonObject }) assertEquals("${c["name"]}", c["wish"]!!.jsonPrimitive.content,
+            DoneCheck.wish(c["before"]!!.jsonArray.map { it.jsonArray }.map { app.caboose.data.Message(conversationId = "c", role = it[0].jsonPrimitive.content, content = it[1].jsonPrimitive.content, createdAt = 1) }, c["own"]!!.jsonPrimitive.content))
+    }
+
     @Test fun aNoCountsUntilTheSameToolRan() {
         fun step(n: String, s: String, a: String = "{}", risk: String = "write") = ToolStep("i", n, args = a, status = s, risk = risk)
         val no = step("calendar.add", "denied").copy(result = Answer.No.line)

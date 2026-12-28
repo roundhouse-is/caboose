@@ -159,6 +159,8 @@ import os
         asks.say = { [weak self] in await self?.say($0) ?? false }
         asks.aside = { [weak self, unowned live] in let words = await live.cards.answer($0, live: live); _ = await self?.say(words) }
     }
+    /// The app says something in the place of the model, see `Effect.say`.
+    @ObservationIgnored private var own: Task<Void, Never>?
     private func out() { asks?.sounded(); told?.resume(returning: true); told = nil }
     /// Says `words` with the voice of the iPhone or the server. True when they were heard to their end.
     private func say(_ words: String) async -> Bool {
@@ -230,7 +232,7 @@ import os
         defer {
             // What was answered so far is kept, also when End or back cut it short.
             keepNow(); show.loads(false)
-            bound.cancel(); box.finish(); writing.cancel(); socket.close(); audio.stop(); self.socket = nil; outbox = nil
+            own?.cancel(); bound.cancel(); box.finish(); writing.cancel(); socket.close(); audio.stop(); self.socket = nil; outbox = nil
         }
         do {
             for try await e in arriving {
@@ -277,7 +279,7 @@ import os
                 }
             case .play(let pcm):
                 audio.play(pcm)
-            case .stop: audio.stop(); event("stop")
+            case .stop: own?.cancel(); own = nil; audio.stop(); event("stop")
             case .duck(let on): audio.duck(on); event(on ? "duck" : "restore")
             case .calls(let calls): last = Task { await run(calls) }
             case .turn(let t):
@@ -293,6 +295,13 @@ import os
             case .write(let id, let pcm): write(id, pcm)
             case .judge(let of, let person, let answer): judge(of, person, answer)
             case .weigh(let of, let calls, let pcm): weigh(of, calls, pcm)
+            case .say(let words): own?.cancel(); own = Task { [words = ChatModel.aloud(words, steps)] in _ = await say(words) }
+            case .wait(let of): Task { [socket] in
+                try? await Task.sleep(for: .seconds(Realtime.lostWait))
+                guard let socket, self.socket === socket else { return }
+                apply(talk?.take(.unanswered(of: of)) ?? [])
+                tell()
+            }
             case .halt: halted += 1; last = nil; chat.stop()
             }
         }

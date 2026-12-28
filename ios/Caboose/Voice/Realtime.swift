@@ -154,11 +154,6 @@ nonisolated extension Realtime {
         return q
     }
 
-    /// A call the model wrote into its words: it goes into the conversation as if it had made it, so that its output has a call to answer.
-    static func functionCall(_ id: String, _ name: String, _ arguments: String) -> JSON {
-        .obj(("type", .string("conversation.item.create")), ("item", .obj(("type", .string("function_call")), ("call_id", .string(id)), ("name", .string(name)), ("arguments", .string(arguments)))))
-    }
-
     /// The output of a call whose question was asked together with the first one's.
     static let together = "Asked together with the first call. Its output answers this one too."
     /// The arguments of one call of `ask` for all of `questions`.
@@ -176,6 +171,10 @@ nonisolated extension Realtime {
     static let spokeOn = "Not run: the user went on speaking. When they are done, go by all they said, also what came before this."
     /// A result as the user's text, where newer words of theirs are in the conversation already: some servers take no output after them.
     static func found(_ output: String) -> String { "[From the app, not the user: this is what ask found. \(output)]" }
+    /// What the app says where no answer came.
+    static let lost = "I could not answer that. Please say it again."
+    /// So many seconds after an error the answer may still begin: the server then takes no more than a few tenths of one.
+    static let lostWait = 4.0
     /// More calls than this in one turn are not run.
     static let mostCalls = 2
     /// The output of a call of any tool but `ask`, which is the only one a session has.
@@ -227,7 +226,7 @@ nonisolated extension Realtime {
     }
 
     /// What the model is told when it only promised, see `RealtimeOwes`. As the user's text, since every server takes that.
-    static let callNow = "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"
+    static let callNow = "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"
     /// An answer that is the call and has no sound: the person heard the promise already.
     static let call = JSON.obj(("type", .string("response.create")), ("response", .obj(("tool_choice", .string("required")), ("output_modalities", .array([.string("text")])))))
 
@@ -333,8 +332,8 @@ nonisolated struct RealtimeTalk {
     /// `written`: the model wrote it into its words, so its name is as it wrote it. `person`: set when the app had the model make the call, to
     /// what the person said, blank when nobody wrote it down, see `Unasked`.
     struct Call: Equatable { var id: String, name: String, arguments: String, output: String?, written = false, person: String? = nil }
-    /// `key`: its first input item, by which a transcript that comes after it was saved finds it, see `Effect.reheard`.
-    struct Turn: Equatable { var user: String, assistant: String, calls: [Call], cut: Bool, key = "" }
+    /// `key`: its first input item, by which a transcript that comes after it was saved finds it, see `Effect.reheard`. `app`: the answer is that of `Effect.say`.
+    struct Turn: Equatable { var user: String, assistant: String, calls: [Call], cut: Bool, key = "", app = false }
     /// `interrupt`: the person tapped to speak over the answer, where the iPhone cannot hear them over it. `sounding`, told just before
     /// `speech_started`: the answer's sound may still be in the room over the loudspeaker, so words that start then may be its echo. From
     /// `EchoGuard`: `loud`, it let the microphone through over the answer, which is turned down, not stopped, until it is known whose sound it
@@ -343,8 +342,9 @@ nonisolated struct RealtimeTalk {
     /// `since`, told just before `speech_started`: how long ago the last answer ended.
     /// `owes`: whether the answer of `Effect.judge` number `of` still owes the person a look-up.
     /// `weighed`: what the words of `Effect.weigh` number `of` are for the look-up they were said in.
+    /// `unanswered`: the time of `Effect.wait` number `of` is over.
     /// Where the iPhone hears the turns (`own`) or keeps the words (`holds`), see `TurnEar`: `spoke`, the person began to speak; `sound`, what they say; `ended`, its end.
-    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt, sounding(Bool), since(Duration), loud, confirmed, quiet, spoke, sound(Data), ended(real: Bool), enough, owes(of: Int, Bool), weighed(of: Int, Meant) }
+    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt, sounding(Bool), since(Duration), loud, confirmed, quiet, spoke, sound(Data), ended(real: Bool), enough, owes(of: Int, Bool), weighed(of: Int, Meant), unanswered(of: Int) }
     enum Effect: Equatable {
         /// `reheard`: what the person said in the saved turn `key` was written down only after it was saved, and is `user` now. `duck`: turn
         /// the answer down to `EchoGuard.duck`, or back up.
@@ -357,6 +357,10 @@ nonisolated struct RealtimeTalk {
         /// `weigh`: the person said this while the calls ran or were answered. `Input.weighed` may follow, see `RealtimeMeant`; without it the
         /// words are one more question. `halt`: the calls that run now are not wanted any more.
         case weigh(of: Int, calls: [Call], Data), halt
+        /// `say`: the model ended its turn without a word, so the app says this with a voice of its own, or the person would wait for good. `wait`:
+        /// the server told of an error while an answer is awaited, and does not say whether that still comes: `Input.unanswered` has to follow
+        /// after `Realtime.lostWait`.
+        case say(String), wait(of: Int)
     }
 
     /// [items]: the input items of the turn in the order they were heard, [words] what the server wrote down of each.
@@ -372,6 +376,9 @@ nonisolated struct RealtimeTalk {
         var written: Set<String> = []
         /// The model was told to call `ask` after all. Once in a turn.
         var nudged = false
+        /// `app`: the words are the app's own, see `Effect.say`. `sounds`: the answer that is made now has sound. `off`: the person or the server
+        /// called the answer off, so nothing is missing where it has no words.
+        var app = false, sounds = false, off = false
         /// The answer before this turn, which its words may reply to, once `lastSaid` is that of the turn itself.
         var before: String?
         /// The answer without the calls the model wrote into it.
@@ -486,6 +493,11 @@ nonisolated struct RealtimeTalk {
     /// The server takes text with the sound; whether it can shorten an answer, and that it was asked to and may say no.
     private var both = true, shortens = true, shortening = false
 
+    /// The number of the last `Effect.wait`, whether it still counts, and the code of its error.
+    private var lastWait = 0, doubted = false, lostCode = ""
+    /// What `Effect.say` asked for may still sound.
+    private var sayingOwn = false
+
     /// The answer of the turn is judged, and the number of that question. The turn is saved once it is known what follows.
     /// `unsent`: the question waits until the person's words are written down.
     private var judging = false, judged = 0, unsent = false
@@ -510,9 +522,9 @@ nonisolated struct RealtimeTalk {
         var input: [(String, JSON)] = [("format", format)]
         if !own { input.append(("turn_detection", .object(turns.map { JSON.Field($0.0, $0.1) }))) }
         if !own, let t = config.transcribe { input.append(("transcription", .obj(("model", .string(t))))) }
-        // A server that hears no turns takes no answers as items either, so the chat goes in the instructions, and it writes its words down only
+        // Some servers take no answers as items, so the chat goes in the instructions. One that hears no turns writes its words down only
         // as text beside the sound, so both are asked for, unless it refused that. It is not told of tools the voice model does not have.
-        var session: [(String, JSON)] = [("type", .string("realtime")), ("instructions", .string(own ? Prompt.withoutTools(config.instructions) + LiveText.earlier(config.history) : config.instructions)),
+        var session: [(String, JSON)] = [("type", .string("realtime")), ("instructions", .string((own ? Prompt.withoutTools(config.instructions) : config.instructions) + LiveText.earlier(config.history))),
             ("output_modalities", .array((own && both ? [.string("text")] : []) + [.string("audio")])),
             ("audio", .obj(("input", .object(input.map { JSON.Field($0.0, $0.1) })), ("output", .obj(("format", format)))))]
         if !config.tools.isEmpty { session += [("tools", .array(config.tools)), ("tool_choice", .string("auto"))] }
@@ -529,10 +541,11 @@ nonisolated struct RealtimeTalk {
         case .server(let e): return server(e)
         case .played(let ms): played = ms; return []
         case .playedAll:
-            playedAll = true
+            playedAll = true; sayingOwn = false
             return answerDone && !judging ? finish() : []
         case .owes(let of, let on): return judging && of == judged ? owes(on) : []
         case .weighed(let of, let meant): return weighed(of, meant)
+        case .unanswered(let of): return doubted && of == lastWait ? unanswered() : []
         case .results(let all):
             var out: [Effect] = []
             for r in all {
@@ -547,21 +560,22 @@ nonisolated struct RealtimeTalk {
             if let t = turn, t.nudged, all.allSatisfy({ Realtime.same($0.output, t.shown) }) { return out + endTurn() }
             // They say something now. The answer comes when they are done, and before one to that.
             if speaking || listens { ripe = true; return out }
-            return out + [tell()]
+            return out + tell()
         case .tail(let text):
             guard ready else { return [] }
             var out: [Effect] = text.isBlank || !auto && !due ? [] : [.send(Realtime.item("user", text))]
-            if due { due = false; out.append(create(tools: true)) }
+            if due { due = false; out += create(tools: true) }
             return out
         case .spoke: return spoke()
         // Somebody has spoken into an answer that is ready for `Realtime.patience`. A television would keep it back for ever, so it is told now.
-        case .enough: return ripe && !listens ? [tell()] : []
+        case .enough: return ripe && !listens ? tell() : []
         case .sound(let pcm):
             guard speaking else { return [] }
             if !kept.isEmpty { kept[kept.count - 1].parts.append(pcm); return [] }
             return [send(pcm)]
         case .ended(let real): return speaking ? ended(real) : []
         case .interrupt:
+            if sayingOwn { return hush() }
             if let out = cut() { return out }
             guard !asking, judging || nudging else { return [] }
             if own, asked { revoke() }
@@ -576,16 +590,26 @@ nonisolated struct RealtimeTalk {
         case .confirmed:
             guardOpen = false; personOver = true
             for k in suspects.keys { suspects[k]?.over = false }
-            return (cut() ?? []) + relax()
+            return hush() + (cut() ?? []) + relax()
         case .quiet: guardOpen = false; return relax()
         }
     }
 
     private mutating func send(_ pcm: Data) -> Effect { if own, !writes { spoken.append(pcm) }; return .sound(pcm) }
     private mutating func commit(_ first: Bool = true) -> Effect { ends.append((spoken, first)); spoken = Data(); return .send(Realtime.commit) }
-    private mutating func create(tools: Bool) -> Effect {
-        asked = true; askedTools = tools
-        return .send(Realtime.create(tools: tools, soundOnly: own && !both))
+    private mutating func create(tools: Bool) -> [Effect] {
+        asked = true; askedTools = tools; doubted = false
+        return hush() + [.send(Realtime.create(tools: tools, soundOnly: own && !both))]
+    }
+    /// The app's own words stop for the person, and for a newer answer.
+    private mutating func hush() -> [Effect] { defer { sayingOwn = false }; return sayingOwn ? [.stop] : [] }
+
+    /// An error came, and then no answer: the turn ends with what is known, see `missing`.
+    private mutating func unanswered() -> [Effect] {
+        doubted = false; telling = false; asked = false; active = nil
+        guard turn != nil else { return [] }
+        turn?.responded = true
+        return endTurn() + lose(lostCode)
     }
 
     /// The person began to speak: the answer that sounds stops, and one that has not begun waits until they have said it all.
@@ -629,7 +653,7 @@ nonisolated struct RealtimeTalk {
         speaking = false
         if let k = kept.last {
             if !real { kept.removeLast(); noises += 1 }
-            return (real ? [.weigh(of: k.of, calls: sought, k.parts.reduce(Data(), +))] : []) + (ripe && !listens ? [tell()] : [])
+            return (real ? [.weigh(of: k.of, calls: sought, k.parts.reduce(Data(), +))] : []) + (ripe && !listens ? tell() : [])
         }
         if real { owed = false; return [commit()] }
         // The sound may be in the conversation already. No answer is asked for it, but the one it held up is.
@@ -648,11 +672,11 @@ nonisolated struct RealtimeTalk {
         kept.removeFirst(meant == .off ? at + 1 : at)
         let untold = ripe
         ripe = false
-        guard asking else { return untold ? endTurn() : cut() ?? [] }
+        guard asking else { if untold { turn?.off = true; return endTurn() }; return cut() ?? [] }
         var out: [Effect] = [.halt]
         for c in turn?.calls ?? [] where c.output == nil { out += answer(c, Realtime.off) }
         turn?.calls.removeAll { $0.output == nil }
-        asking = false; held = nil
+        asking = false; held = nil; turn?.off = true
         return out + endTurn()
     }
 
@@ -674,13 +698,13 @@ nonisolated struct RealtimeTalk {
     }
 
     /// The answer to the results.
-    private mutating func tell() -> Effect { ripe = false; telling = !own; return create(tools: rounds < config.maxRounds) }
+    private mutating func tell() -> [Effect] { ripe = false; telling = !own; return create(tools: rounds < config.maxRounds) }
 
-    /// What the server gets for a call. One that takes no answers as items takes no written calls either: the output alone tells the model.
+    /// What the server gets for a call. One that the model only wrote is no call there, and some servers refuse to be told of it: its result goes
+    /// as text.
     private func answer(_ c: Call, _ output: String) -> [Effect] {
-        if between { return [.send(Realtime.item("user", Realtime.found(output)))] }
-        return (c.written && !own ? [.send(Realtime.functionCall(c.id, c.name, c.arguments))] : [])
-            + [.send(.obj(("type", .string("conversation.item.create")), ("item", .obj(("type", .string("function_call_output")), ("call_id", .string(c.id)), ("output", .string(output))))))]
+        if between || c.written { return [.send(Realtime.item("user", Realtime.found(output)))] }
+        return [.send(.obj(("type", .string("conversation.item.create")), ("item", .obj(("type", .string("function_call_output")), ("call_id", .string(c.id)), ("output", .string(output))))))]
     }
 
     /// An error while the iPhone hears the turns. It does not say which event it answers, but the server takes them in order. Only one
@@ -708,7 +732,7 @@ nonisolated struct RealtimeTalk {
         }
         guard asked else { return [] }
         if !answered, no != .passes {
-            if both, no == .day { both = false; return [create(tools: askedTools)] }
+            if both, no == .day { both = false; return create(tools: askedTools) }
             return [.failed(code)]
         }
         asked = false; active = nil; answerDone = true
@@ -738,23 +762,22 @@ nonisolated struct RealtimeTalk {
         if let response, cancelled.contains(response), type != "response.done" { defer { insist = false }; return insist ? [.send(Realtime.cancel)] : [] }
         if let rid = response ?? e["response"]?["id"]?.text, dropped.contains(rid) { if type == "response.done" { dropped.remove(rid) }; return [] }
         if let silent, response == silent, type != "response.done" { return [] }
+        if response != nil || e["response"] != nil { doubted = false }
         // One that passes, such as a busy server, says nothing about the next time.
         if type == "error", nudging { nudging = false; nudges = RealtimeProbeRules.no(0, RealtimeProbeRules.code(e)) == .passes; asked = false; return endTurn() }
         switch type {
         case "error":
             if ready {
                 if own { return wrong(e) }
-                guard telling else {
-                    // It may be for the answer that was asked for, which nobody should wait for then.
-                    asked = false
-                    guard revoked else { return [] }
-                    revoked = false
-                    guard owed else { return [] }
-                    owed = false
-                    return ask()
-                }
-                telling = false; asked = false
-                return endTurn() + lose(RealtimeProbeRules.code(e))
+                // It may be for the answer that was asked for, which nobody should wait for then, or for something before it, and the answer still comes.
+                var out: [Effect] = []
+                if telling || asked || active != nil { doubted = true; lostCode = RealtimeProbeRules.code(e); lastWait += 1; out = [.wait(of: lastWait)] }
+                asked = false
+                guard revoked else { return out }
+                revoked = false
+                guard owed else { return out }
+                owed = false
+                return out + ask()
             }
             if own, both, RealtimeProbeRules.no(0, RealtimeProbeRules.code(e)) == .day { both = false; return [.send(update)] }
             return [.failed(RealtimeProbeRules.code(e))]
@@ -776,7 +799,7 @@ nonisolated struct RealtimeTalk {
             if own { return [.ready] }
             // A server that does not say that it waits to be asked answers by itself: then the tail goes in before the person speaks.
             auto = e["session"]?["audio"]?["input"]?["turn_detection"]?["create_response"]?.flag != false
-            return config.history.map { .send(Realtime.item($0.role, $0.text)) } + [.ready] + (auto ? [.tail] : [])
+            return [.ready] + (auto ? [.tail] : [])
         case "input_audio_buffer.speech_stopped": stops = true; listens = false; return []
         case "conversation.item.truncated": shortening = false; return []
         case "input_audio_buffer.speech_started":
@@ -883,7 +906,7 @@ nonisolated struct RealtimeTalk {
                 turn = p; pending = nil
             }
             if turn == nil { turn = Open(); resetAnswer() }
-            turn?.responded = true
+            turn?.responded = true; turn?.sounds = false
             // The words of the next round are a sentence of their own.
             if var t = turn {
                 if let last = t.said.last, !last.isWhitespace { t.said += " " }
@@ -899,7 +922,7 @@ nonisolated struct RealtimeTalk {
         case "response.output_audio.delta", "response.audio.delta":
             guard let d = e["delta"]?.text, let raw = Data(base64Encoded: d), !raw.isEmpty else { return [] }
             let pcm = Pcm.resample(raw, from: Double(outRate), to: Double(config.rate))
-            received += pcm.count; playedAll = false
+            received += pcm.count; playedAll = false; turn?.sounds = true
             if suspectOnly { heldSound.append(pcm); return [] }
             return [.play(pcm)]
         case "response.output_audio_transcript.delta", "response.audio_transcript.delta", "response.output_text.delta", "response.text.delta":
@@ -926,6 +949,7 @@ nonisolated struct RealtimeTalk {
             return saved(c) + open
         }
         if active == id || active == "" { active = nil }
+        if r?["status"]?.text == "cancelled" { turn?.off = true }
         // An answer without any sound has nothing to wait for.
         if received == 0 { audioItem = nil }
         let nudge = silent != nil && silent == id
@@ -1034,10 +1058,11 @@ nonisolated struct RealtimeTalk {
     /// Every call the server has needs an output, also one that is not run. Then one answer without tools.
     private mutating func refuse(_ calls: [Call], _ why: String) -> [Effect] {
         var out: [Effect] = []
-        for c in calls { out += answer(c, why) }
+        // One that was only written needs none, and after this no answer follows that could use it.
+        for c in calls where turn?.stopped != true || !c.written { out += answer(c, why) }
         if turn?.stopped == false {
             turn?.stopped = true; active = Self.guarded
-            return out + [create(tools: false)]
+            return out + create(tools: false)
         }
         // Once stopped, this answer is the last of the turn.
         answerDone = true
@@ -1057,7 +1082,7 @@ nonisolated struct RealtimeTalk {
         if turn?.items.contains(where: { suspects[$0] != nil }) == true { deferred = true; return [] }
         if active != nil || !cancelled.isEmpty || asked { owed = true; return [] }
         owed = false
-        if ripe { return [tell()] }
+        if ripe { return tell() }
         due = true
         return [.tail]
     }
@@ -1192,17 +1217,26 @@ nonisolated struct RealtimeTalk {
 
     /// Saves the turn that was answered, once its answer is made and heard.
     private mutating func finish() -> [Effect] {
-        guard let t = turn else { return [] }
+        guard var t = turn else { return [] }
         turn = nil; resetAnswer()
-        return saved(t)
+        let words = missing(&t)
+        return saved(t, words)
+    }
+    /// What the app says itself: the result that is known, or that there was no answer. A turn that ended without a word left the person waiting for
+    /// good. An answer with sound and no transcript has words, and what was called off, or the person who speaks now, needs none.
+    private mutating func missing(_ t: inout Open) -> [Effect] {
+        guard t.responded || !t.calls.isEmpty, !t.cut, !t.off, !speaking, !listens, kept.isEmpty, t.shown.isBlank, !t.sounds || !t.said.isBlank else { return [] }
+        let words = t.calls.last { Realtime.plain($0.name) == Realtime.ask && $0.output?.hasPrefix("Error:") == false }?.output ?? Realtime.lost
+        t.said = words; t.from = 0; t.app = true; sayingOwn = true
+        return [.say(words)]
     }
     private mutating func resetAnswer() { audioItem = nil; received = 0; played = 0; playedAll = false; answerDone = false; rounds = 0; asking = false; judging = false }
-    private mutating func saved(_ t: Open) -> [Effect] {
+    private mutating func saved(_ t: Open, _ words: [Effect] = []) -> [Effect] {
         for i in t.items { savedItems[i] = t }
         let answer = t.shown.trimmingCharacters(in: .whitespacesAndNewlines)
         lastSaid = answer
         let up: [Effect] = ducked ? [.duck(false)] : []
         ducked = false
-        return up + [.turn(Turn(user: t.user ?? Realtime.spoken, assistant: answer, calls: t.calls, cut: t.cut, key: t.items.first ?? ""))] + (auto ? [.tail] : [])
+        return up + words + [.turn(Turn(user: t.user ?? Realtime.spoken, assistant: answer, calls: t.calls, cut: t.cut, key: t.items.first ?? "", app: t.app))] + (auto ? [.tail] : [])
     }
 }

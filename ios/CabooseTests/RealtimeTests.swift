@@ -28,6 +28,7 @@ struct RealtimeTests {
         if e["played_all"] != nil { return .playedAll }
         if let on = e["owes"]?.flag { return .owes(of: e["of"]?.count ?? 0, on) }
         if let of = e["weighed"]?.count { return (e["meant"]?.text).flatMap(Meant.init).map { .weighed(of: of, $0) } }
+        if let of = e["unanswered"]?.count { return .unanswered(of: of) }
         if let r = e["results"]?.items { return .results(r.map { ($0["call_id"]?.text ?? "", $0["output"]?.text ?? "") }) }
         if let t = e["tail"]?.text { return .tail(t) }
         if e["interrupt"] != nil { return .interrupt }
@@ -57,12 +58,17 @@ struct RealtimeTests {
         case .judge(let of, _, let answer): "judge \(of): \(answer)"
         case .weigh(let of, let calls, let d): "weigh \(of) \(calls.map(\.name).joined(separator: ",")) \(d.count)"
         case .halt: "halt"
+        case .say(let words): "say \(words)"
+        case .wait(let of): "wait \(of)"
         }
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 82)
+        #expect(each("talks").count == 91)
         for c in each("talks") { try holds(c) }
+    }
+    @Test func whatTheAppSaysForALostAnswerIsTheSameOnBothPhones() {
+        #expect(cases["lost"]?["words"]?.text == Realtime.lost && cases["lost"]?["ms"]?.count == Int(Realtime.lostWait * 1_000))
     }
     @Test func severalQuestionsAreAskedInOneCall() {
         #expect(Realtime.together(["Time in Tokyo?", "And \"Lima\"?"]) == #"{"question":"Time in Tokyo? And \"Lima\"?"}"#)
@@ -76,6 +82,7 @@ struct RealtimeTests {
         try turnless("owes", 15)
         #expect(cases["owes"]?["question"]?.text == RealtimeOwes.question.words)
         #expect(cases["owes"]?["waits"]?.text == RealtimeOwes.waits.words)
+        #expect(cases["owes"]?["claims"]?.text == RealtimeOwes.claims.words)
     }
     /// What an answer is judged by, and what a call of the app carries, where the server writes the person's words down after the answer.
     @Test func aPromiseIsJudgedWithWhatThePersonSaidAndAYesToAQuestionRunsItsCall() throws {
@@ -209,7 +216,7 @@ struct RealtimeTests {
         let want = (c["turns"]?.items ?? []).map { t in
             RealtimeTalk.Turn(user: t["user"]?.text ?? "", assistant: t["assistant"]?.text ?? "", calls: (t["calls"]?.items ?? []).map {
                 RealtimeTalk.Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "", output: $0["output"]?.text, written: $0["written"]?.flag ?? false)
-            }, cut: t["cut"]?.flag ?? false, key: t["key"]?.text ?? "")
+            }, cut: t["cut"]?.flag ?? false, key: t["key"]?.text ?? "", app: t["app"]?.flag ?? false)
         }
         // The key of a turn is held to the case only where the case states it.
         let keyed = (c["turns"]?.items ?? []).map { $0["key"] != nil }

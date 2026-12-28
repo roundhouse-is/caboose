@@ -238,3 +238,4 @@ Entries from December 2026.
 - [Changes go to the model for changes](28-changes-go-to-the-model-for-changes.md)
 - [A picture is changed with a second one](28-a-picture-with-a-second-one.md)
 - [Undo in any order](28-undo-in-any-order.md)
+- [Live never ends without a word](28-live-never-ends-without-a-word.md)

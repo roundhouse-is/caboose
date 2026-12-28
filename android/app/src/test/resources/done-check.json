@@ -176,5 +176,11 @@
   "refusedTools": [
     {"tool": "calendar_add", "counts": true},
     {"note": "a sum can be right without the code for it", "tool": "code_run", "counts": false}
+  ],
+  "spokenWish": [
+    {"name": "a second half goes with the first", "before": [["user", "Put a haircut in my calendar on Thursday."]], "own": "At three in the afternoon.", "wish": "Put a haircut in my calendar on Thursday.\nAt three in the afternoon."},
+    {"name": "what was answered is over", "before": [["user", "Add choir on Monday."], ["assistant", "At what time?"]], "own": "At seven.", "wish": "At seven."},
+    {"name": "words that nobody wrote down", "before": [["user", "[Spoken]"]], "own": "At seven.", "wish": "At seven."},
+    {"name": "the same words are said once", "before": [["user", "Call Nadia at ten."]], "own": "Call Nadia at ten.", "wish": "Call Nadia at ten."}
   ]
 }

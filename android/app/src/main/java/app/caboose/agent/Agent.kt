@@ -332,7 +332,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private val onward by lazy { GoOn.begun(history) }
         private val questionAt by lazy { history.take(onward.at + 1).count { it.role == "user" } - 1 }
         private val stepsBefore by lazy { history.flatMap { m -> m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty() } }
-        private val saidBefore by lazy { DoneCheck.before(userTexts.getOrNull(questionAt - 1).orEmpty(), history.take(onward.at.coerceAtLeast(0)).lastOrNull { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() }?.content.orEmpty()) }
+        private val saidBefore by lazy { DoneCheck.before(userTexts.getOrNull(questionAt - 1 - if (spoken) DoneCheck.open(history.dropLast(1)).size else 0).orEmpty(), history.take(onward.at.coerceAtLeast(0)).lastOrNull { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() }?.content.orEmpty()) }
         private val changedBefore by lazy { DoneCheck.changed(stepsBefore) }
         /** A card, a picture or the like came, see [RunCheck.shows]. */
         private var drew = false
@@ -563,11 +563,18 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             said.add(t).let { if (it.isNotEmpty()) emit(AgentEvent.Text(it)) }
         }
         private var asking: kotlinx.coroutines.CoroutineScope? = null
+        /**
+         * What the person said and nobody answered yet. In a turn of Live the last message is what the voice model made of their words, often a
+         * question back such as "What time would you like?", and of that nobody could tell that something is to be done.
+         */
+        private suspend fun spokenWish(): String = OwnWords.now().let { own ->
+            if (own.isEmpty()) userTexts.lastOrNull().orEmpty() else DoneCheck.wish(history.dropLast(1), own)
+        }
         private suspend fun hold(on: Boolean) { if (held != on) { held = on; emit(AgentEvent.Hold(on)) } }
         private suspend fun wished() { wish?.let { if (it.isCompleted) { wish = null; val act = it.await(); onlyWords = act == false; untold = act == null } } }
         /** Whether something is to be done outside of this chat. Null when nobody could tell in time. */
         private suspend fun wants(): Boolean? = Decide.of(usual).let { d ->
-            val state = DoneCheck.state(userTexts.lastOrNull().orEmpty(), "", before = saidBefore)
+            val state = DoneCheck.state(spokenWish(), "", before = saidBefore)
             when (val r = d.scores(DoneCheck.wish(), state, DoneCheck.SPOKEN_WAIT_MS, "interactive")) {
                 is Scored.Of -> !DoneCheck.onlyWords(r)
                 Scored.Missing -> yes(d.word(useModel, DoneCheck.WISH, state.toString(), DoneCheck.SPOKEN_WAIT_MS, "$session.done", "interactive"))
@@ -1069,7 +1076,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         /** Whether [answer] says that something is done, in a turn in which nothing was. */
         private suspend fun falsely(answer: String): Boolean = coroutineScope {
-            val said = userTexts.lastOrNull().orEmpty(); val earlier = if (changedBefore) DoneCheck.earlier(stepsBefore) else ""
+            val said = spokenWish(); val earlier = if (changedBefore) DoneCheck.earlier(stepsBefore) else ""
             if (changedBefore && earlier.isEmpty()) return@coroutineScope false
             suspend fun scores(ms: Long) = Decide.of(usual).scores(DoneCheck.questions(changedBefore), DoneCheck.state(said, answer, earlier, saidBefore), ms, "interactive")
             if (!spoken) return@coroutineScope DoneCheck.claims(scores(DoneCheck.WAIT_MS))

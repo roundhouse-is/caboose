@@ -137,6 +137,8 @@ struct Agent {
     var begun: GoOn.Begun?
     /// The words just before the message, see `DoneCheck.before`.
     var saidBefore = ""
+    /// What the person said themselves where the answer is spoken, see `DoneCheck.wish`. Empty: the message has their words.
+    var wish = ""
     /// The answer is spoken, so what is not true is not said first and put right after.
     var spoken = false
     /// The answer goes to the voice model of a realtime session, which says it in its own words.
@@ -225,7 +227,7 @@ struct Agent {
         func hold(_ on: Bool) { if wish.open != on { wish.open = on; emit(.hold(on)) } }
         if spoken, !spec.isEmpty || inWords {
             hold(true)
-            wish.task = Task { [decide, word, question, saidBefore] in
+            wish.task = Task { [decide, word, question = theirs, saidBefore] in
                 let state = DoneCheck.state(question, "", before: saidBefore), s = await decide([DoneCheck.wants], state, DoneCheck.spokenSeconds)
                 let act: Bool? = if case .of = s { !DoneCheck.onlyWords(s) } else if s == .missing { await word(DoneCheck.wish, state.encoded, DoneCheck.spokenSeconds) } else { nil }
                 if !Task.isCancelled { wish.act = act; wish.told = true; wish.settled?() }
@@ -649,6 +651,7 @@ struct Agent {
     /// What the decision model said of the message, and whether the voice waits for it.
     @MainActor private final class Wish { var task: Task<Void, Never>?, open = false, no = false, told = false, act: Bool?, settled: (() -> Void)? }
 
+    private var theirs: String { wish.isEmpty ? question : wish }
     /// Whether `answer` says that something is done, in a turn in which nothing was.
     private func falsely(_ answer: String) async -> Bool {
         if !spoken { return DoneCheck.claims(await decide([DoneCheck.wants, DoneCheck.says], DoneCheck.state(question, answer, before: saidBefore), DoneCheck.seconds)) }
@@ -656,13 +659,13 @@ struct Agent {
         // Nobody can read a spoken answer again. So where no decision model answers in time, the chat model is asked as well, and the first of them that knows it says it.
         let first = FirstAnswer(changedBefore ? 1 : 2), nap = Task { try? await Task.sleep(for: .seconds(DoneCheck.wordAfter)) }
         first.tasks = [Task {
-            let s = await decide([DoneCheck.wants, changedBefore ? DoneCheck.saysAfter : DoneCheck.says], DoneCheck.state(question, answer, earlier: changedBefore ? doneBefore : "", before: saidBefore), DoneCheck.spokenSeconds)
+            let s = await decide([DoneCheck.wants, changedBefore ? DoneCheck.saysAfter : DoneCheck.says], DoneCheck.state(theirs, answer, earlier: changedBefore ? doneBefore : "", before: saidBefore), DoneCheck.spokenSeconds)
             if case .of = s { first.says(DoneCheck.claims(s)) } else { nap.cancel(); first.says(nil) }
         }]
         if !changedBefore {
             first.tasks.append(Task {
                 await nap.value
-                if !Task.isCancelled { first.says(await word(DoneCheck.word, DoneCheck.state(question, answer, before: saidBefore).encoded, DoneCheck.spokenSeconds)) }
+                if !Task.isCancelled { first.says(await word(DoneCheck.word, DoneCheck.state(theirs, answer, before: saidBefore).encoded, DoneCheck.spokenSeconds)) }
             })
         }
         defer { nap.cancel(); first.tasks.forEach { $0.cancel() } }

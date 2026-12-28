@@ -124,11 +124,15 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val player = RtPlayer()
         /** Set while the app says something of its own through the player of the session, so that the guard knows the sound. */
         val told = java.util.concurrent.atomic.AtomicReference<CompletableDeferred<Unit>?>()
+        /** The app says something in the place of the model, see [RtOut.Say]. */
+        var own: Job? = null
         val sink = object : RtSink by player {
+            override fun stop() { own?.cancel(); own = null; player.stop() }
             override var drained: () -> Unit = {}
                 set(value) { field = value; player.drained = { value(); told.getAndSet(null)?.complete(Unit); vm.cards.asks.sounded() } }
         }
         val say: suspend (String) -> Boolean = { words -> speak(words, player, told, p.config.rate) }
+        val voice = say
         vm.cards.mouth = say; vm.cards.aside = { words -> beside(words, say) }; vm.cards.session = { player.playing }
         var spoke = false; var noises = 0; var counted = false
         vm.waits.starts()
@@ -145,6 +149,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
                 noises = talk.noises
                 show(talk, playing); vm.speakOver.value = current?.takeIf { it.tapToSpeak }?.let { it::interrupt } }
             override fun muted() = vm.muted.value
+            override fun say(words: String) { val aloud = RtSetup.aloud(words, turnSteps.toList()); own?.cancel(); own = launch { voice(aloud) } }
             override suspend fun loads() = RtProbe.loads(app.caboose.net.Rh(route.server).page(), route.model.id)
             // Only Parakeet, where it is the one that hears today: the sound stays on this phone.
             override suspend fun write(pcm: ByteArray): String = if (WhoHears.now(vm.prefs.value).firstOrNull() != Who.Phone) "" else
@@ -246,7 +251,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val row = dao.insert(Message(conversationId = id, role = "user", content = t.user, createdAt = now))
         if (t.key.isNotEmpty()) userRows[t.key] = row
         if (t.assistant.isNotBlank()) {
-            val said = AnswerLinks.of(t.assistant) { FoundLinks.inChat(db, id, vm.prefs.value.instructions, turnSteps.toList(), read = answers.toList()) }
+            val said = AnswerLinks.of(if (t.app) RtSetup.aloud(t.assistant, turnSteps.toList()) else t.assistant) { FoundLinks.inChat(db, id, vm.prefs.value.instructions, turnSteps.toList(), read = answers.toList()) }
             val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = said, createdAt = now, toolJson = SavedSteps.encode(vm.cards.now(turnSteps.toList()))))
             if (!temporary) vm.seenAnswer(id, answerId)
         }

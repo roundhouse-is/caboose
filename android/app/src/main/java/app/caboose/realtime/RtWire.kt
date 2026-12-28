@@ -48,7 +48,7 @@ object RtWire {
         put("type", "session.update")
         putJsonObject("session") {
             put("type", "realtime")
-            put("instructions", if (own) app.caboose.agent.ContextEngine.withoutTools(c.instructions) + app.caboose.agent.LiveText.earlier(c.history) else c.instructions)
+            put("instructions", (if (own) app.caboose.agent.ContextEngine.withoutTools(c.instructions) else c.instructions) + app.caboose.agent.LiveText.earlier(c.history))
             putJsonArray("output_modalities") { if (own && text) add("text"); add("audio") }
             putJsonObject("audio") {
                 putJsonObject("input") {
@@ -75,12 +75,6 @@ object RtWire {
         }
     }
 
-    /** A call the model wrote into its words: it goes into the conversation as if it had made it, so that its output has a call to answer. */
-    fun functionCall(callId: String, name: String, arguments: String): JsonObject = buildJsonObject {
-        put("type", "conversation.item.create")
-        putJsonObject("item") { put("type", "function_call"); put("call_id", callId); put("name", name); put("arguments", arguments) }
-    }
-
     /** The output of a call whose question was asked together with the first one's. */
     const val TOGETHER = "Asked together with the first call. Its output answers this one too."
     /** The arguments of one call of [ASK] for all of [questions]. */
@@ -102,6 +96,10 @@ object RtWire {
     const val SPOKE_ON = "Not run: the user went on speaking. When they are done, go by all they said, also what came before this."
     /** A result as the user's text, where newer words of theirs are in the conversation already: some servers take no output after them. */
     fun found(output: String) = "[From the app, not the user: this is what ask found. $output]"
+    /** What the app says where no answer came. */
+    const val LOST = "I could not answer that. Please say it again."
+    /** So long after an error the answer may still begin: the server then takes no more than a few tenths of a second. */
+    const val LOST_MS = 4_000L
     /** Fewer words than this are a fragment: a filler or a sound, never a request to act on, but see [acts]. */
     const val LEAST_WORDS = 2
     /** As many letters as this are a request in a script that puts no space between words. Fillers there have up to three. */
@@ -156,7 +154,7 @@ object RtWire {
     }
 
     /** What the model is told when it only promised, see [RtOwes]. As the user's text, since every server takes that. */
-    const val CALL_NOW = "[From the app, not the user: that was not looked up. Call ask now, with the whole request the user just made, in their words.]"
+    const val CALL_NOW = "[From the app, not the user: that was not looked up or done. Call ask now, with the whole request the user just made, in their words.]"
     /** An answer that is the call and has no sound: the person heard the promise already. */
     fun callNow(): JsonObject = buildJsonObject {
         put("type", "response.create")
