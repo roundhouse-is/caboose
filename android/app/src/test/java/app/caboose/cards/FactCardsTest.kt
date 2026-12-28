@@ -52,11 +52,19 @@ class FactCardsTest {
         assertEquals(n, c.s("head"), FactCards.head(card, now)); assertEquals(n, c.s("asOf"), FactCards.asOf(card, now, zone))
         c.maybe("sentence")?.let { assertEquals(n, it, FactCards.sentence(card, now, zone)) }
         c.maybe("due")?.let { assertEquals(n, it, FactCards.dueWords(card.due, now, zone)) }
+        c.list("days")?.let { assertEquals(n, it, card.rows.map { r -> FactCards.dayHead(r, card, now.toLocalDate()) }) }
         c.list("times")?.let { assertEquals(n, it, card.rows.map(FactCards::times)) }
         c.list("lines")?.let { assertEquals(n, it, FactCards.lines(card, now, zone)) }
         c.maybe("aloud")?.let { assertEquals(n, it, FactCards.aloud(listOf(card))) }
         c.maybe("search")?.let { assertEquals(n, it, FactCards.words(card, false)) }
     }
+
+    @Test fun whatWasTakenOutSinceSaysSo() = cases("gone").forEach { c ->
+        val gone = c["gone"]!!.jsonArray.map { it.jsonObject }.map { FactCards.Gone(it.maybe("ref").orEmpty(), it.s("title"), it.s("start")) }; val rows = FactCards.marked(c.card(), gone).rows
+        assertEquals(c.s("name"), c["marked"]!!.jsonArray.map { it.jsonPrimitive.int }, rows.indices.filter { rows[it].sub == FactCards.OUT }); assertEquals(c.s("name"), rows.filter { it.sub == FactCards.OUT }, rows.filter { it.free })
+    }
+
+    @Test fun aLongListSaysHowManyMoreThereAre() { assertEquals("Show 8 more", FactCards.moreWords(8)) }
 
     @Test fun aMailSaysWhoAndWhen() = cases("bylines").forEach { c -> assertEquals(c.s("name"), c.list("bylines"), c.card().rows.map { FactCards.byline(it, LocalDate.parse(c.s("today"))) }) }
 

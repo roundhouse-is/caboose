@@ -76,8 +76,8 @@ import Testing
     }
     @Test func itStandsInTheTailOfTheMessage() throws {
         let at = try Date("2026-12-26T13:37:00Z", strategy: .iso8601), zone = TimeZone(identifier: "Europe/Vienna")!, here = "The phone is in or near Selvhaven, Norway (just now)."
-        #expect(Prompt.tail("hi", system: "", memories: [], now: at, zone: zone, here: here).contains("Fri 1 Jan. \(here) Write "))
-        #expect(Realtime.tail(now: at, zone: zone, here: here).hasSuffix("Fri 1 Jan. \(here)]"))
+        #expect(Prompt.tail("hi", system: "", memories: [], now: at, zone: zone, here: here).contains("Fri 1 Jan 2027. \(here) Write "))
+        #expect(Realtime.tail(now: at, zone: zone, here: here).hasSuffix("Fri 1 Jan 2027. \(here)]"))
         #expect(!Prompt.tail("hi", system: "", memories: [], now: at, zone: zone).contains("The phone is in"))
     }
 }

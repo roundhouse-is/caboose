@@ -40,6 +40,7 @@ struct FactCardsTests {
             #expect(FactCards.asOf(x, now: at, zone: zone) == c["asOf"]?.text, "\(n)")
             if let w = c["sentence"]?.text { #expect(FactCards.sentence(x, now: at, zone: zone) == w, "\(n)") }
             if let w = c["due"]?.text { #expect(FactCards.dueWords(x.due, now: at, zone: zone) == w, "\(n)") }
+            if let w = list(c["days"]) { #expect(x.rows.map { FactCards.dayHead($0, x, now: at, zone: zone) } == w, "\(n)") }
             if let w = list(c["times"]) { #expect(x.rows.map(FactCards.times) == w, "\(n)") }
             if let w = list(c["lines"]) { #expect(FactCards.lines(x, now: at, zone: zone) == w, "\(n)") }
             if let w = c["aloud"]?.text { #expect(FactCards.aloud([x]) == w, "\(n)") }
@@ -48,6 +49,13 @@ struct FactCardsTests {
     }
     @Test func theButtonSaysWhatItDoes() throws {
         for c in try cases("back") { #expect(FactCards.back(try card(c["card"]), now: Int64(c["now"]?.double ?? 0)) == c["word"]?.text, "\(c["name"]?.text ?? "")") }
+    }
+    @Test func whatWasTakenOutSinceSaysSo() throws {
+        for c in try cases("gone") {
+            let gone = (c["gone"]?.items ?? []).map { FactCards.Gone(ref: $0["ref"]?.text ?? "", title: $0["title"]?.text ?? "", start: $0["start"]?.text ?? "") }, rows = FactCards.marked(try card(c["card"]), gone).rows
+            #expect(rows.indices.filter { rows[$0].sub == FactCards.takenOut && rows[$0].free } == c["marked"]?.items?.compactMap(\.count), "\(c["name"]?.text ?? "")")
+        }
+        #expect(FactCards.moreWords(8) == "Show 8 more")
     }
     @Test func aMailSaysWhoAndWhen() throws {
         for c in try cases("bylines") {

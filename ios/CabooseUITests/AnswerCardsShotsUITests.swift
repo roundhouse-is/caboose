@@ -9,7 +9,7 @@ final class AnswerCardsShotsUITests: ScreenTest {
         a.name = name; a.lifetime = .keepAlways
         add(a)
     }
-    private static let all = ["reminder", "reminder-changed", "reminder-long", "reminder-out", "day", "day-one", "day-forty", "day-old", "booking", "booking-moved", "booking-cancelled", "contact", "contacts", "place", "several"]
+    private static let all = ["reminder", "reminder-changed", "reminder-long", "reminder-out", "day", "day-one", "day-lessons", "day-forty", "day-old", "booking", "booking-moved", "booking-cancelled", "contact", "contacts", "place", "several"]
     /// The simulator can miss a change of its look, and then a picture would have the wrong name.
     private func isDark() -> Bool {
         var p = [UInt8](repeating: 0, count: 4)
@@ -53,6 +53,18 @@ final class AnswerCardsShotsUITests: ScreenTest {
     func testOffers() {
         pictures("normal", "UICTContentSizeCategoryL", ["memory", "memory-long"])
         pictures("largest", "UICTContentSizeCategoryAccessibilityXXXL", ["memory", "memory-long"])
+    }
+    /// A long list over New Year, with what was taken out since.
+    func testLessons() {
+        for (size, type) in [("normal", "UICTContentSizeCategoryL"), ("largest", "UICTContentSizeCategoryAccessibilityXXXL")] {
+            pictures(size, type, ["day-lessons"])
+            let more = app.buttons["Show 8 more"].firstMatch
+            for _ in 0..<8 where !more.isHittable { app.swipeUp() }
+            more.tap()
+            let all = app.buttons["Open the calendar"].firstMatch
+            for _ in 0..<12 where !all.isHittable { app.swipeUp() }
+            XCTAssertTrue(all.isHittable, size); shot("iphone-day-lessons-all-\(size)")
+        }
     }
     func testNormal() { pictures("normal", "UICTContentSizeCategoryL") }
     func testLargest() { pictures("largest", "UICTContentSizeCategoryAccessibilityXXXL") }

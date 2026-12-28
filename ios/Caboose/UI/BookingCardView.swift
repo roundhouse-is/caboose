@@ -44,7 +44,7 @@ struct BookingCardView: View {
 
     /// The folder or the booking is gone: the words that were saved, which open nothing.
     @ViewBuilder private var saved: some View {
-        if let r = card.rows.first { FactFrame(card: card, open: open) { CardRow(time: [FactCards.dayHead(r), FactCards.times(r)].filter { !$0.isEmpty }.joined(separator: ", "), text: r.text, sub: r.sub) } }
+        if let r = card.rows.first { FactFrame(card: card, open: open) { CardRow(time: [FactCards.dayHead(r, card, now: .now, zone: .current), FactCards.times(r)].filter { !$0.isEmpty }.joined(separator: ", "), text: r.text, sub: r.sub) } }
     }
 
     /// Nobody knows yet what this one is, so the card asks what the trip page asks. The answer is given there.

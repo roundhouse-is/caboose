@@ -37,6 +37,7 @@ import app.caboose.agent.MemoryOffer
 import app.caboose.agent.ToolStep
 import app.caboose.calendar.AskedTime
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.UndoChain
 import app.caboose.calendar.Written
 import app.caboose.cards.FactCard
 import app.caboose.cards.FactCards
@@ -109,10 +110,11 @@ class AnswerCardsUiTest {
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun answer(asked: String, said: String, vararg steps: ToolStep) = runBlocking {
+    private fun answer(asked: String, said: String, vararg steps: ToolStep, /** What a tool did, between the two. */ act: Message? = null) = runBlocking {
         val d = AppDb.get(app).dao(); d.clearMessages(); d.clearConversations()
         d.upsert(Conversation(CHAT, "Tuesday", now - 60_000, now))
         d.insert(Message(conversationId = CHAT, role = "user", content = asked, createdAt = now - 50_000))
+        act?.let { d.insert(it) }
         d.insert(Message(conversationId = CHAT, role = "assistant", content = said, createdAt = now - 40_000, toolJson = SavedSteps.encode(steps.toList())))
         Prefs.get(app).update { it.copy(servers = emptyList(), jobs = emptyMap(), onboarded = true, theme = "light", connectedLine = false) }
     }
@@ -318,6 +320,28 @@ class AnswerCardsUiTest {
         page.onAllNodes(hasText("Change the time")).onFirst().performScrollTo().performClick(); waits("Change it")
         for (t in listOf("light", "dark")) { page.runOnIdle { theme = t }; shot("android-reminder-sheet-$t-$size") }
     }
+    /** Lessons over New Year, more than the card has. Two of them were taken out since. */
+    private fun lessons(scale: Float, size: String) {
+        fontScale(scale); theme = "light"
+        val from = LocalDate.of(2026, 12, 28)
+        val c = FactCard(FactCard.DAY, at = now, first = "$from", last = "${from.plusDays(12)}", whole = true, more = 4, rows = List(13) { i ->
+            val d = from.plusDays(i.toLong()); FactRow(if (i % 2 == 0) "Piano lesson" else "Choir practice", if (i % 2 == 0) "Music school, room 4" else "", "${d}T17:00", "${d}T17:45", kind = "event", ref = "${900_000 + i}") })
+        val said = "Lessons until 9 January, and two are out."
+        val out = UndoChain.encode(listOf(2, 3).map { i -> Written(id = 900_000L + i, title = c.rows[i].text, begin = ms(from.plusDays(i.toLong()), 17), how = Written.OUT) })
+        answer("What about it?", said, step("calendar.read", c), ToolStep("s2", "calendar.change", "{}", "done", "", 300),
+            act = Message(conversationId = CHAT, role = "system", kind = CalendarAdd.KIND, content = "Took 2 events out of the calendar.", made = out, createdAt = now - 45_000))
+        open(said)
+        waits("2 steps")
+        page.onNodeWithText("28 Dec 2026 to 9 Jan 2027, 17 entries", useUnmergedTree = true).performScrollTo()
+        for (t in listOf("light", "dark")) { page.runOnIdle { theme = t }; shot("android-lessons-$t-$size") }
+        page.onNodeWithText("Show 8 more").performScrollTo()
+        for (t in listOf("light", "dark")) { page.runOnIdle { theme = t }; shot("android-lessons-more-$t-$size") }
+        assertEquals(2, page.onAllNodes(hasText("Taken out", substring = true) or hasContentDescription("Taken out", substring = true)).fetchSemanticsNodes().size)
+        page.onNodeWithText("Show 8 more").performClick(); page.onNodeWithText("Open the calendar").performScrollTo()
+        page.onNodeWithContentDescription("To the newest message").performClick(); page.onNodeWithText("Open the calendar").assertIsDisplayed(); shot("android-lessons-all-dark-$size")
+    }
+    @Test fun lessonsNormal() = lessons(1f, "normal")
+    @Test fun lessonsLargest() = lessons(2f, "largest")
     @Test fun shotsNormal() = pictures(1f, "normal")
     @Test fun shotsLargest() = pictures(2f, "largest")
 

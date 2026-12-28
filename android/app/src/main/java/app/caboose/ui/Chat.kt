@@ -70,6 +70,7 @@ import app.caboose.agent.GateRule
 import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.CalendarChange
+import app.caboose.calendar.UndoChain
 import app.caboose.cards.CardsAside
 import app.caboose.cards.FactCard
 import app.caboose.calendar.EventCard
@@ -374,7 +375,8 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
     var open by remember { mutableStateOf(startOpen) }
     val panel = LocalPanel.current
     val names = rememberIdNames("", steps)
-    val total = steps.sumOf { it.ms }
+    // The time of the tools alone. For several it reads like that of the whole answer, which is mostly the model, so each has its own in the list.
+    val time = steps.singleOrNull()?.let { took(it.ms) }
     val quiet = remember(steps, live) { JobTold.quiet(steps.map { it.name to it.status }, live) }
     val failed = steps.withIndex().count { (i, it) -> i !in quiet && it.status == "failed" || it.readPage?.failed == true }
     val lamp = when { steps.any { it.status == "running" || it.status == "waiting" || it.status == CutStep.UNSURE } -> C.amber; quiet.size == steps.size -> C.text3; failed == steps.size -> C.accent; steps.all { it.status == "denied" } -> C.text3; else -> C.green }
@@ -382,7 +384,7 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
         Row(Modifier.heightIn(min = 48.dp).focusRing().clickable { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Lamp(lamp, pulse = steps.any { it.status == "running" || it.status == "waiting" })
             Text(if (steps.size == 1) stepTitle(steps[0]) ?: ToolNames.full(steps[0].name) else "${steps.size} steps" + if (failed > 0) ", $failed failed" else "", style = T.small, color = C.text2, modifier = Modifier.weight(1f, fill = false))
-            Text(listOfNotNull(if (live) null else took(total), if (open) "hide" else "show").joinToString("  "), style = T.small, color = C.text3)
+            Text(listOfNotNull(if (live) null else time, if (open) "hide" else "show").joinToString("  "), style = T.small, color = C.text3)
         }
         AnimatedVisibility(open) {
             Track(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
@@ -1153,7 +1155,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             }
         } else if (foot >= 0) {
             val activeFolder = if (temporary) null else activeChatFolder(ctx, convId, about, messages)
-            LazyColumn(Modifier.fillMaxSize().then(steady.thread()).nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + under), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            val gone = remember(messages) { UndoChain.gone(messages) }
+            CompositionLocalProvider(LocalGone provides gone) { LazyColumn(Modifier.fillMaxSize().then(steady.thread()).nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + under), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 val under = CalendarAdd.placed(messages)
                 if (sheet != null && folded != null && folded != convId) item("folded") { folded?.let { FoldedLine(it) { id -> sheet.onOpen(id) } } }
                 items(messages, key = { it.id }) { m ->
@@ -1280,7 +1283,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         }
                     }
                 }
-            }
+            } }
         }
         } }
         // A waiting approval needs its words. The way down stands clear of the box and of a passing message.

@@ -66,7 +66,7 @@ internal fun BookingCard(c: FactCard, open: Boolean, acts: CardActs) {
     }
     if (booking == null) {
         // Not known yet, or gone: the words that were saved, which open nothing.
-        CardFrame(c.copy(title = row.text), open) { CardRow(listOf(FactCards.dayHead(row), FactCards.times(row)).filter { it.isNotEmpty() }.joinToString(", "), row.text, row.sub, onClick = null) }
+        CardFrame(c.copy(title = row.text), open) { CardRow(listOf(FactCards.dayHead(row, c, java.time.LocalDate.now()), FactCards.times(row)).filter { it.isNotEmpty() }.joinToString(", "), row.text, row.sub, onClick = null) }
         return
     }
     val go = { e: Long -> Links.wanted.value = Place.Folder(id, FolderSpot.entry(e)) }

@@ -102,8 +102,8 @@ class TownNowTest {
     }
     @Test fun itStandsInTheTailOfTheMessage() {
         val at = ZonedDateTime.parse("2026-12-26T14:37+01:00[Europe/Vienna]"); val here = "The phone is in or near Selvhaven, Norway (just now)."
-        assertTrue(buildTail("hi", "sys", emptyList(), at, here = here).contains("Fri 1 Jan. $here Write "))
-        assertTrue(RtSetup.tail(at, here).endsWith("Fri 1 Jan. $here]"))
+        assertTrue(buildTail("hi", "sys", emptyList(), at, here = here).contains("Fri 1 Jan 2027. $here Write "))
+        assertTrue(RtSetup.tail(at, here).endsWith("Fri 1 Jan 2027. $here]"))
         assertFalse(buildTail("hi", "sys", emptyList(), at).contains("The phone is in"))
     }
 }

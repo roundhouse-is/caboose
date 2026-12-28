@@ -645,8 +645,9 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         let t = turn(true)
         try t.choir()
         try await t.add(Self.lessons); try await t.out("Lesson 2", "Lesson 3")
-        try await t.undo(1); #expect(t.steps[1].result == "2 events are back in your calendar")
-        try await t.undo(0); #expect(t.steps[0].result == EventPlan.out)
+        #expect(EventChain.gone(t.steps).map(\.title) == ["Lesson 2 \(t.tag)", "Lesson 3 \(t.tag)"])
+        try await t.undo(1); #expect(t.steps[1].result == "2 events are back in your calendar" && EventChain.gone(t.steps).isEmpty)
+        try await t.undo(0); #expect(t.steps[0].result == EventPlan.out && EventChain.gone(t.steps).count == 3)
         // A step that also has an event of its own keeps that one.
         t.steps = []
         try await t.add(["Lesson 1"]); try await t.change(("Lesson 1", #""start":"17:00""#), ("Choir", #""remove":true"#))

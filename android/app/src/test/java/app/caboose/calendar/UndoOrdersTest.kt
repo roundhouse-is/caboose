@@ -166,6 +166,19 @@ class UndoOrdersTest {
         assertEquals("This change is taken back.", undoEvents(app, dao, c[1])!!.said); assertEquals("Your calendar is as it was before.", undoEvents(app, dao, c[0])!!.said)
     }
 
+    /** For the lists that were read before: what is out now, and nothing of what came back. */
+    @Test fun aListKnowsWhatIsOutNow() = runBlocking {
+        suspend fun gone() = UndoChain.gone(dao.messagesOnce("c")).map { it.title }.distinct().sorted()
+        for (w in listOf(Where.Phone, Where.Account)) {
+            start(w); add(3); assertEquals("$w", emptyList<String>(), gone())
+            out("Lesson 2", "Lesson 3"); assertEquals("$w", listOf("Lesson 2", "Lesson 3"), gone())
+            undoEvents(app, dao, cards()[1]); assertEquals("$w", emptyList<String>(), gone())
+            undoEvents(app, dao, cards()[0]); assertEquals("$w", listOf("Lesson 1", "Lesson 2", "Lesson 3"), gone())
+            // Added again since. On the phone it has another number, so the row of the first one is still of an event that is out.
+            add(1); assertEquals("$w", listOf("Lesson 2", "Lesson 3"), gone() - if (w == Where.Phone) setOf("Lesson 1") else emptySet())
+        }
+    }
+
     /** The card of an account that cannot be reached keeps its Undo, and the next try ends what is left. */
     @Test fun aServerThatIsAwayForAMomentLosesNothing() = runBlocking {
         for (order in orders(3)) for (good in 0..2) {

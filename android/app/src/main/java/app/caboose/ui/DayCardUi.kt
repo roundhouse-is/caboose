@@ -45,6 +45,12 @@ internal object CardTargets {
 
     private fun uri(id: Long) = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id)
 
+    /** The calendar app at the [day]. */
+    fun calendar(ctx: Context, day: String): Boolean {
+        val at = runCatching { LocalDate.parse(day).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrElse { System.currentTimeMillis() }
+        return ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build(), at)), false)
+    }
+
     /** A folder asks for its lock itself. Nothing of what it opens comes back to the chat. */
     fun open(ctx: Context, r: FactRow): Boolean {
         val folder = r.folder.toLongOrNull(); val id = r.ref.toLongOrNull()
@@ -64,8 +70,11 @@ internal fun DayRows(c: FactCard, acts: CardActs) {
     val free = remember(c) { FactCards.free(c, now, ZoneId.systemDefault()).associateBy { it.after } }
     val there by produceState(emptySet<Int>(), c) { value = c.rows.indices.filter { CardTargets.there(ctx, c.rows[it]) }.toSet() }
     val many = c.first != c.last
-    Few(c, c.rows) { i, r ->
-        if (many && (i == 0 || c.rows[i - 1].start.take(10) != r.start.take(10))) { Rule(); Text(FactCards.dayHead(r), style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp)) }
+    Few(c, c.rows, more = {
+        // Those that the card does not have are after its last row.
+        TextAction("Open the calendar", C.text) { if (!CardTargets.calendar(ctx, c.rows.last().start.take(10))) acts.say("No calendar app opened.") }
+    }) { i, r ->
+        if (many && (i == 0 || c.rows[i - 1].start.take(10) != r.start.take(10))) { Rule(); Text(FactCards.dayHead(r, c, now.toLocalDate()), style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp)) }
         val private = r.kind == "private"
         CardRow(FactCards.times(r), r.text, if (private && i in there) FactCards.UNLOCK else r.sub, onClick = if (i !in there) null else ({
             scope.launch { if (!CardTargets.there(ctx, r) || !CardTargets.open(ctx, r)) acts.say(FactCards.GONE) }

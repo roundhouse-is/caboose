@@ -90,7 +90,9 @@ Many entries have no end: an appointment from a mail or a letter never has one, 
 | Several kinds | Each is one line that opens. Weather and reminders stay open |
 | The answer names every row with its own time | Code compares the words and times and folds the card to one line. With a time that is missing, wrong or not understood it stays open, and so does a card of several days where a date is missing |
 | More than three | Three are drawn: reminders and weather first, then the last lookups |
-| Long lists | Five rows, then "Show all 14" |
+| Long lists | Five rows, then "Show 9 more". Of more than 60 the card says how many it does not have, and **Open the calendar** goes to the last day it shows |
+| The year | In the heading when it is not the current one, and in the heading and at every day when the range has days of two years |
+| Taken out since | An event that the chat took out of the calendar after the list was read keeps its row, which says "Taken out". After Undo the mark is gone |
 | Nothing found, or no permission | No card. The answer says so |
 | Copy, share, PDF | The rows go along as plain lines, for weather too |
 | Reading aloud | The answer, then up to five rows, then how many more |

@@ -69,6 +69,14 @@ extension Debug {
             }
             return c
         }
+        /// Lessons over New Year, more than the card has. Two of them were taken out since.
+        func lessons() -> [Step] {
+            var c = FactCard(FactCard.day), out = Step(id: "seed-out", tool: CalendarChange.name, arguments: "{}", state: .done, result: "Took 2 events out of the calendar.\n- Piano lesson\n- Choir practice", seconds: 0.3)
+            c.first = "2026-12-28"; c.last = "2027-01-09"; c.whole = true; c.more = 4
+            c.rows = (0..<13).map { i in FactRow(i % 2 == 0 ? "Piano lesson" : "Choir practice", sub: i % 2 == 0 ? "Music school, room 4" : "", start: "\(Day("2026-12-28")!.plus(days: i).iso)T17:00", end: "\(Day("2026-12-28")!.plus(days: i).iso)T17:45", ref: "lesson-\(i)") }
+            out.undo = CalendarChange.encoded([2, 3].map { EventBack(how: .out, id: "lesson-\($0)", title: c.rows[$0].text, begin: When.date(c.rows[$0].start, zone: zone)!) })
+            return [step("calendar_read", c), out]
+        }
         func contacts(_ rows: [FactRow]) -> FactCard { var c = FactCard(FactCard.contacts); c.rows = rows; return c }
         let nadia = FactRow("Nadia Brandt", kind: "contact", values: [FactValue(kind: "phone", text: "+41 79 555 01 20", label: "mobile"),
             FactValue(kind: "mail", text: "nadia.brandt-hollingsworth@longcompanyname.example", label: "work"), FactValue(kind: "address", text: "7 Lake Street, 8000 Zurich", label: "home")])
@@ -86,6 +94,7 @@ extension Debug {
             (said, steps) = ("Set for tomorrow.", [step("reminder_add", c)])
         case "day": (said, steps) = ("The dentist in the morning, and Choir in the evening.", [step("calendar_read", dayCard())])
         case "day-one": (said, steps) = ("Only the dentist.", [step("calendar_read", dayCard(1))])
+        case "day-lessons": (said, steps) = ("Lessons until 9 January, and two are out.", lessons())
         case "day-forty": (said, steps) = ("A full week.", [step("calendar_read", forty())])
         case "day-old": var c = dayCard(); c.at -= 5 * 86_400_000; (said, steps) = ("Two things then.", [step("calendar_read", c)])
         case "booking": (said, steps) = ("Your ferry leaves at 08:15.", [step("calendar_read", trip(moved: false))])

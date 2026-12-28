@@ -142,4 +142,25 @@ import Foundation
         l[head] = CalendarChange.done(left.count { $0.how == .changed }, out: left.count { $0.how != .changed }) + "."
         return l.joined(separator: "\n")
     }
+
+    // MARK: Lists from before
+
+    /// The events that the steps took out and that are still out, for the lists that were read before.
+    static func gone(_ steps: [Step], _ zone: TimeZone = .current) -> [FactCards.Gone] {
+        var out: [FactCards.Gone] = [], there = Set<String>(), refs = Set<String>()
+        func add(_ title: String, _ begin: Date, ref: String = "") {
+            let start = FactCards.iso(begin, zone)
+            // A whole day begins at midnight here.
+            out += [start].map { FactCards.Gone(ref: ref, title: Moments.flat(title), start: $0) } + (start.hasSuffix("T00:00") ? [FactCards.Gone(ref: ref, title: Moments.flat(title), start: String(start.prefix(10)))] : [])
+        }
+        for s in steps where s.state == .done {
+            for b in CalendarChange.decoded(s.undo) where b.how == .out || b.how == .hidden { add(b.title, b.begin, ref: b.how == .out ? b.id : ""); if b.how == .out { refs.insert(b.href.isEmpty ? b.id : "caldav:\(b.account):\(b.href)") } }
+            guard s.tool == EventPlan.name, let plan = Arguments(s.arguments).flatMap({ try? EventPlan($0).events }) else { continue }
+            if s.events?.isEmpty == true, s.result.hasPrefix(EventPlan.out) { for p in plan where !s.result.dropFirst(EventPlan.out.count).contains(p.title) { add(p.title, p.span.start) } }
+            else if let ids = s.events, ids.count == plan.count { for (id, p) in zip(ids, plan) { there.insert("\(id)\n\(Moments.flat(p.title)) \(FactCards.iso(p.span.start, zone).prefix(16))") } }
+        }
+        // It was added again since, under another name.
+        let again = Set(there.filter { t in !refs.contains(String(t.prefix { $0 != "\n" })) }.map { String($0.drop { $0 != "\n" }.dropFirst()) })
+        return out.filter { !$0.ref.isEmpty || !again.contains("\($0.title) \($0.start)") }
+    }
 }

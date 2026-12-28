@@ -1,9 +1,14 @@
 package app.caboose.calendar
 
 import android.content.Context
+import app.caboose.cards.FactCards
 import app.caboose.data.Message
 import app.caboose.net.Json
 import kotlinx.serialization.encodeToString
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /** What an Undo made of the events that others name too: the new number of one that was put back, and the ETag of our last write. */
 class Versions {
@@ -59,6 +64,20 @@ class UndoChain private constructor(private val card: Message, private val acts:
         fun of(rows: List<Message>, m: Message, given: Set<String>) = UndoChain(m, rows.filter { it.kind == CalendarAdd.KIND }.sortedBy { it.id }.flatMap { r -> CalendarAdd.written(r.made).map { Act(r, it) } },
             CalendarAdd.written(m.made).filter { CalendarAdd.unproven(it, given) }.map { it.key }.toSet(),
             rows.filter { it.kind == CalendarAdd.OUT && it.id < m.id && CalendarAdd.LEFT in it.content }.map { it.content.substringAfter(CalendarAdd.LEFT) })
+
+        /** The events that the chat [rows] took out and that are still out, for the lists that were read before. */
+        fun gone(rows: List<Message>, zone: ZoneId = ZoneId.systemDefault()): List<FactCards.Gone> {
+            val acts = rows.filter { it.kind == CalendarAdd.KIND }.flatMap { CalendarAdd.written(it.made) }
+            val out = acts.filter { it.how == Written.OUT || it.how == Written.HIDDEN } + rows.filter { it.kind == CalendarAdd.OUT }.flatMap { CalendarAdd.written(it.made) }
+            if (out.isEmpty()) return emptyList()
+            val there = acts.filter { a -> a.how.isEmpty() && out.none { it.key == a.key } }.map { it.title to it.begin }.toSet()
+            return out.filter { it.id != 0L || (it.title to it.begin) !in there }.flatMap { w ->
+                val at = Instant.ofEpochMilli(w.begin)
+                // One day of a series has a number of its own here, and the list has that of the series. A whole day begins at midnight UTC.
+                val ref = if (w.id == 0L || w.how == Written.HIDDEN) "" else "${w.id}"; val title = Moments.flat(w.title)
+                listOfNotNull(at.atZone(zone).toLocalDateTime().toString().take(16), at.atZone(ZoneOffset.UTC).toLocalDateTime().takeIf { it.toLocalTime() == LocalTime.MIDNIGHT }?.toLocalDate()?.toString()).map { FactCards.Gone(ref, title, it) }
+            }
+        }
 
         /** The words of a card when only [left] of its events are still its own: the lines of the others go. */
         fun content(row: Message, left: List<Written>): String {

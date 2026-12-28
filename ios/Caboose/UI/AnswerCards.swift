@@ -9,11 +9,11 @@ struct AnswerCards: View {
 
     var body: some View {
         // The lock can be switched on while the chat is open.
-        let locked = app.lock.shutNow
+        let locked = app.lock.shutNow, gone = steps.contains { $0.card?.kind == FactCard.day } ? EventChain.gone(chat.entries.flatMap(\.steps)) : []
         ForEach(CardsAside.placed(steps, said)) { p in
             let at = Int(p.id) ?? 0, s = steps[at]
             Group {
-                if let c = s.card.map({ FactCards.seen($0, locked: locked) }) {
+                if let c = s.card.map({ FactCards.seen(FactCards.marked($0, gone), locked: locked) }) {
                     switch c.kind {
                     case FactCard.reminder: ReminderCardView(card: c, book: app.reminders) { change(at, $0) }
                     case FactCard.watch: WatchCardView(card: c) { change(at, $0) }
@@ -101,18 +101,24 @@ struct CardRow: View {
 /// The first rows, and all of them on a tap.
 struct Few<Row: View>: View {
     let card: FactCard
+    /// The way to those that the card does not have.
+    var more: (() -> Void)?
     @ViewBuilder let row: (Int, FactRow) -> Row
     @State private var whole = false
+    @Environment(\.dynamicTypeSize) private var type
+    /// Large words fill the height of a button and would touch the lines of the card.
+    private var air: CGFloat { type.isAccessibilitySize ? 8 : 0 }
     var body: some View {
         // One row more takes no more room than the button.
         let all = whole || card.rows.count <= FactCards.few + 1
         ForEach(Array((all ? card.rows : Array(card.rows.prefix(FactCards.few))).enumerated()), id: \.offset) { row($0.offset, $0.element) }
         if !all {
             CardRule()
-            Button("Show all \(card.rows.count)") { whole = true }.buttonStyle(WordButton(color: Ink.text)).padding(.horizontal, 14)
+            Button(FactCards.moreWords(card.rows.count - FactCards.few)) { whole = true }.buttonStyle(WordButton(color: Ink.text)).padding(.horizontal, 14).padding(.vertical, air)
         } else if card.more > 0 {
             CardRule()
             Text("\(card.more) more are not shown.").voice(.small, Ink.soft).padding(.horizontal, 14).padding(.vertical, 10)
+            if let more { Button("Open the calendar", action: more).buttonStyle(WordButton(color: Ink.text)).padding(.horizontal, 14).padding(.bottom, air) }
         }
     }
 }

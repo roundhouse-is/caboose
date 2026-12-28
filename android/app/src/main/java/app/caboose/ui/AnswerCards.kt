@@ -31,14 +31,18 @@ import java.time.ZoneId
 /** What a card can do on its place. [say] is a passing message, [ask] puts words above the text box, and [change] keeps a card that the person changed. It is null while the answer is still written. */
 internal class CardActs(val say: (String) -> Unit, val ask: (String) -> Unit, val change: ((FactCard) -> Unit)?, /** The answer above the card. */ val said: String = "", /** Opens a mail, null where none can be opened. */ val mail: ((FactRow) -> Unit)? = null)
 
+/** The events that the open chat took out of the calendar, which a list from before still has. */
+internal val LocalGone = androidx.compose.runtime.compositionLocalOf<List<FactCards.Gone>> { emptyList() }
+
 /** The cards that the app draws from what the tools of an answer returned, in the order of [placed]. See docs/design/answer-cards.md. */
 @Composable
 internal fun AnswerCards(steps: List<ToolStep>, placed: List<FactCards.Placed>, live: Boolean = false, say: (String) -> Unit, onAsk: (String) -> Unit, said: String = "", onMail: ((FactRow) -> Unit)? = null, onChange: ((Int, FactCard) -> Unit)? = null) {
     val ctx = LocalContext.current
     // The lock can be switched on while the chat is open.
     val locked = AppLock.revision.let { AppLock.applies(ctx) }
+    val gone = LocalGone.current
     placed.forEach { p -> key(p.id) {
-        val at = p.id.toInt(); val s = steps.getOrNull(at); val c = remember(s?.card, locked) { s?.card?.let { FactCards.seen(it, locked) } }
+        val at = p.id.toInt(); val s = steps.getOrNull(at); val c = remember(s?.card, locked, gone) { s?.card?.let { FactCards.seen(FactCards.marked(it, gone), locked) } }
         val acts = CardActs(say, onAsk, onChange?.let { f -> { x -> f(at, x) } }, said, onMail)
         if (c == null) s?.weather?.let { WeatherCardView(it, steps, live = live) } else FactCardView(c, p.open, acts)
     } }
@@ -101,9 +105,9 @@ private val TIME = 104.dp
 
 /** The first rows, and all of them on a tap. */
 @Composable
-internal fun <X> Few(c: FactCard, all: List<X>, row: @Composable (Int, X) -> Unit) {
+internal fun <X> Few(c: FactCard, all: List<X>, /** The way to those that the card does not have. */ more: (@Composable () -> Unit)? = null, row: @Composable (Int, X) -> Unit) {
     var whole by rememberSaveable(c.at) { mutableStateOf(false) }
     (if (whole || all.size <= FactCards.FEW + 1) all else all.take(FactCards.FEW)).forEachIndexed { i, x -> row(i, x) }
-    if (!whole && all.size > FactCards.FEW + 1) { Rule(); Box(Modifier.padding(horizontal = 6.dp)) { TextAction("Show all ${all.size}", C.text) { whole = true } } }
-    if ((whole || all.size <= FactCards.FEW + 1) && c.more > 0) { Rule(); Text("${c.more} more are not shown.", style = T.small, color = C.text2, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) }
+    if (!whole && all.size > FactCards.FEW + 1) { Rule(); Box(Modifier.padding(horizontal = 6.dp)) { TextAction(FactCards.moreWords(all.size - FactCards.FEW), C.text) { whole = true } } }
+    if ((whole || all.size <= FactCards.FEW + 1) && c.more > 0) { Rule(); Text("${c.more} more are not shown.", style = T.small, color = C.text2, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)); more?.let { Box(Modifier.padding(horizontal = 6.dp)) { it() } } }
 }

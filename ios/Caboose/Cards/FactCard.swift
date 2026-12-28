@@ -73,7 +73,7 @@ nonisolated enum FactCards {
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .gmt; f.dateFormat = pattern
         return f
     }
-    private static let formats = ["EEE d MMM", "EEE d MMM yyyy", "d MMM", "d MMM yyyy", "EEEE d MMMM", "HH:mm", "yyyy-MM-dd", "yyyy-MM-dd'T'HH:mm"].reduce(into: [String: DateFormatter]()) { $0[$1] = format($1) }
+    private static let formats = ["EEE d MMM", "EEE d MMM yyyy", "d MMM", "d MMM yyyy", "EEEE d MMMM", "EEEE d MMMM yyyy", "HH:mm", "yyyy-MM-dd", "yyyy-MM-dd'T'HH:mm"].reduce(into: [String: DateFormatter]()) { $0[$1] = format($1) }
     private static func say(_ pattern: String, _ d: Date) -> String { formats[pattern]!.string(from: d) }
     private static func day(_ s: String) -> Date? { s.count < 10 ? nil : formats["yyyy-MM-dd"]!.date(from: String(s.prefix(10))) }
     private static func point(_ s: String) -> Date? { s.count < 16 ? nil : formats["yyyy-MM-dd'T'HH:mm"]!.date(from: String(s.prefix(16))) }
@@ -126,12 +126,33 @@ nonisolated enum FactCards {
     static func times(_ r: FactRow) -> String {
         guard let a = day(r.start) else { return "" }
         let b = day(r.end) ?? a
-        guard let t = point(r.start) else { return b > a ? "All day until \(say("EEE d MMM", b))" : "All day" }
+        guard let t = point(r.start) else { return b > a ? "All day until \(dayWords(b, a))" : "All day" }
         guard let u = point(r.end) else { return clock(t) }
-        return b > a ? "\(clock(t)) to \(say("EEE d MMM", b)), \(clock(u))" : "\(clock(t)) to \(clock(u))"
+        return b > a ? "\(clock(t)) to \(dayWords(b, a)), \(clock(u))" : "\(clock(t)) to \(clock(u))"
     }
-    /// The day of a row, for the small head over the rows of a day in a card of several.
-    static func dayHead(_ r: FactRow) -> String { day(r.start).map { say("EEE d MMM", $0) } ?? "" }
+    /// The day of a row of `c`, for the small head over the rows of a day in a card of several. It has its year when the card has two of them, or
+    /// when it is not that of `now`.
+    static func dayHead(_ r: FactRow, _ c: FactCard, now: Date, zone: TimeZone) -> String { day(r.start).map { dayWords($0, years(c) ? nil : local(now, zone)) } ?? "" }
+    /// Whether the days of `c` are of more than one year.
+    private static func years(_ c: FactCard) -> Bool { c.first.prefix(4) != c.last.prefix(4) }
+    /// From one day to another in the form `f`: the year once at the end when both have the same, and none when it is that of `today`.
+    private static func span(_ a: Date, _ b: Date, _ today: Date?, _ f: String) -> String {
+        let one = year(a) == year(b), end = say(one && today.map { year($0) == year(b) } == true ? f : f + " yyyy", b)
+        return same(a, b) ? end : "\(say(one ? f : f + " yyyy", a)) to \(end)"
+    }
+    /// The button below the first rows.
+    static func moreWords(_ n: Int) -> String { "Show \(n) more" }
+
+    /// An event that this chat took out of the calendar. `ref` is its name on this iPhone, empty for one of an account.
+    struct Gone: Equatable { var ref: String, title: String, start: String }
+    static let takenOut = "Taken out"
+    /// The list `c` with the events of `gone` marked: it was read before they went.
+    static func marked(_ c: FactCard, _ gone: [Gone]) -> FactCard {
+        guard c.kind == FactCard.day, !gone.isEmpty else { return c }
+        var x = c
+        for (i, r) in c.rows.enumerated() where r.kind == "event" && gone.contains(where: { $0.ref.isEmpty || r.ref.isEmpty ? $0.title == r.text && $0.start == r.start : $0.ref == r.ref }) { x.rows[i].sub = takenOut; x.rows[i].free = true }
+        return x
+    }
 
     /// Who wrote a mail and on which day: "Harbour Ferries, Wed 23 Dec".
     static func byline(_ r: FactRow, now: Date?, zone: TimeZone) -> String {
@@ -160,7 +181,7 @@ nonisolated enum FactCards {
         switch c.kind {
         case FactCard.day:
             let a = day(c.first) ?? today ?? .distantPast, b = day(c.last) ?? a
-            let span = same(a, b) ? dayWords(a, today) : "\(say("d MMM", a)) to \(say(today.map { year($0) == year(b) } == true ? "d MMM" : "d MMM yyyy", b))"
+            let span = same(a, b) ? dayWords(a, today) : span(a, b, today, "d MMM")
             return "\(span), \(entries(c))"
         case FactCard.contacts: return "Contacts, " + (c.rows.count + c.more == 1 ? c.rows.first?.text ?? "" : "\(c.rows.count + c.more) found")
         case FactCard.place: return "Place, \(c.title)"
@@ -307,9 +328,9 @@ nonisolated enum FactCards {
 
     // MARK: Outside the screen
 
-    private static func line(_ r: FactRow, many: Bool) -> String {
+    private static func line(_ r: FactRow, many: Bool, years: Bool = false) -> String {
         if r.kind == "mail" { return [r.text, byline(r, now: nil, zone: .gmt)].filter { !$0.isBlank }.joined(separator: ", ") }
-        let d = many ? day(r.start).map { say("EEE d MMM", $0) + ", " } ?? "" : "", t = times(r)
+        let d = many ? day(r.start).map { say(years ? "EEE d MMM yyyy" : "EEE d MMM", $0) + ", " } ?? "" : "", t = times(r)
         return d + (t.isEmpty ? "" : "\(t): ") + [r.text, r.sub].filter { !$0.isBlank }.joined(separator: ", ")
             + (r.values.isEmpty ? "" : ": " + r.values.map { $0.text + ($0.label.isBlank ? "" : " (\($0.label))") }.joined(separator: ", "))
     }
@@ -322,7 +343,7 @@ nonisolated enum FactCards {
         case FactCard.place: [[c.title, c.sub].filter { !$0.isBlank }.joined(separator: ", ")]
         case FactCard.contacts: c.rows.map { line($0, many: false) }
         case FactCard.booking: [[day(c.first).map { say("EEE d MMM yyyy", $0) } ?? "", c.rows.first.map { line($0, many: false) } ?? c.title].filter { !$0.isBlank }.joined(separator: ", ")]
-        default: [head(c, nil)] + c.rows.map { "- " + line($0, many: c.first != c.last) } + (c.more > 0 ? ["- And \(c.more) more"] : [])
+        default: [head(c, nil)] + c.rows.map { "- " + line($0, many: c.first != c.last, years: years(c)) } + (c.more > 0 ? ["- And \(c.more) more"] : [])
         }
         let d = local(Date(ms: c.at), zone)
         return l + (c.lookup && c.at > 0 && !same(d, local(now, zone)) ? ["As of \(dayWords(d, nil))"] : [])
@@ -331,7 +352,7 @@ nonisolated enum FactCards {
     /// What reading aloud says after the answer: the rows of the open lookups, `few` at most, and how many more.
     static func aloud(_ open: [FactCard]) -> String {
         let lists = open.filter { $0.kind == FactCard.day || $0.kind == FactCard.contacts || $0.kind == FactCard.mails }
-        let rows = lists.flatMap { c in c.rows.map { $0.values.isEmpty ? line($0, many: c.first != c.last) : $0.text } }
+        let rows = lists.flatMap { c in c.rows.map { $0.values.isEmpty ? line($0, many: c.first != c.last, years: years(c)) : $0.text } }
         let left = max(0, rows.count - few) + lists.reduce(0) { $0 + $1.more }
         return (rows.prefix(few) + (left > 0 ? ["And \(left) more"] : [])).map { s in String(s.reversed().drop { $0 == "." }.reversed()) + "." }.joined(separator: " ")
     }
@@ -339,7 +360,7 @@ nonisolated enum FactCards {
     /// The one sentence of a screen reader before the rows.
     static func sentence(_ c: FactCard, now: Date, zone: TimeZone) -> String {
         let h: String = if c.kind == FactCard.day, let a = day(c.first), let b = day(c.last) {
-            (same(a, b) ? say("EEEE d MMMM", a) : "\(say("EEEE d MMMM", a)) to \(say("EEEE d MMMM", b))") + ", " + entries(c)
+            span(a, b, local(now, zone), "EEEE d MMMM") + ", " + entries(c)
         } else { head(c, now: now, zone: zone) }
         let of = asOf(c, now: now, zone: zone)
         return h + (of.isEmpty ? "." : ". \(of).")

@@ -61,7 +61,7 @@ object FactCards {
     private const val GAP_MIN = 30L
 
     private fun f(p: String) = DateTimeFormatter.ofPattern(p, Locale.ENGLISH)
-    private val short = f("EEE d MMM"); private val shortYear = f("EEE d MMM yyyy"); private val bare = f("d MMM"); private val said = f("EEEE d MMMM"); private val hours = f("HH:mm")
+    private val short = f("EEE d MMM"); private val shortYear = f("EEE d MMM yyyy"); private val bare = f("d MMM"); private val bareYear = f("d MMM yyyy"); private val said = f("EEEE d MMMM"); private val saidYear = f("EEEE d MMMM yyyy"); private val hours = f("HH:mm")
 
     private fun day(s: String): LocalDate? = runCatching { LocalDate.parse(s.take(10)) }.getOrNull()
     internal fun time(s: String): LocalTime? = if (s.length < 16) null else runCatching { LocalTime.parse(s.substring(11, 16)) }.getOrNull()
@@ -106,9 +106,9 @@ object FactCards {
     fun times(r: FactRow): String {
         val a = day(r.start) ?: return ""; val b = day(r.end) ?: a; val t = time(r.start); val u = time(r.end)
         return when {
-            t == null -> if (b > a) "All day until ${short.format(b)}" else "All day"
+            t == null -> if (b > a) "All day until ${dayWords(b, a)}" else "All day"
             u == null -> clock(t)
-            b > a -> "${clock(t)} to ${short.format(b)}, ${clock(u)}"
+            b > a -> "${clock(t)} to ${dayWords(b, a)}, ${clock(u)}"
             else -> "${clock(t)} to ${clock(u)}"
         }
     }
@@ -118,8 +118,26 @@ object FactCards {
     /** The rows of a card in their order. Of many mails those that the answer [said] names come first, so that none of them is behind "Show all". */
     fun ordered(c: FactCard, said: String): List<FactRow> = if (c.kind != FactCard.MAILS || c.rows.size <= FEW + 1) c.rows else c.rows.sortedBy { !named(it, said) }
 
-    /** The day of a row, for the small head over the rows of a day in a card of several. */
-    fun dayHead(r: FactRow): String = day(r.start)?.let(short::format).orEmpty()
+    /** The day of a row of [c], for the small head over the rows of a day in a card of several. It has its year when the card has two of them, or when it is not that of [today]. */
+    fun dayHead(r: FactRow, c: FactCard, today: LocalDate): String = day(r.start)?.let { if (years(c)) shortYear.format(it) else dayWords(it, today) }.orEmpty()
+    /** Whether the days of [c] are of more than one year. */
+    private fun years(c: FactCard) = c.first.take(4) != c.last.take(4)
+    /** From one day to another, with [plain] or, for the year, [full]: once at the end when both have the same, and none when it is that of [today]. */
+    private fun span(a: LocalDate, b: LocalDate, today: LocalDate, plain: DateTimeFormatter, full: DateTimeFormatter): String {
+        val end = (if (b.year == today.year && a.year == b.year) plain else full).format(b)
+        return if (a == b) end else "${(if (a.year == b.year) plain else full).format(a)} to $end"
+    }
+    /** The button below the first rows. */
+    fun moreWords(n: Int) = "Show $n more"
+
+    /** An event that this chat took out of the calendar. [ref] is its number on this phone, blank for one of an account. */
+    data class Gone(val ref: String, val title: String, val start: String)
+    const val OUT = "Taken out"
+    /** The list [c] with the events of [gone] marked: it was read before they went. */
+    fun marked(c: FactCard, gone: List<Gone>): FactCard = if (c.kind != FactCard.DAY || gone.isEmpty()) c else c.copy(rows = c.rows.map { r ->
+        val out = r.kind == "event" && gone.any { g -> if (g.ref.isNotEmpty() && r.ref.isNotEmpty()) g.ref == r.ref else g.title == r.text && g.start == r.start }
+        if (out) r.copy(sub = OUT, free = true) else r
+    })
 
     /** The row as the lock lets it be seen. A row that was saved as private stays so. */
     fun seen(r: FactRow, locked: Boolean): FactRow = if (r.kind == "private" || r.health && locked) r.copy(kind = "private", text = PRIVATE, sub = "", end = "", values = emptyList()) else r
@@ -133,7 +151,7 @@ object FactCards {
         return when (c.kind) {
             FactCard.DAY -> {
                 val a = day(c.first) ?: today; val b = day(c.last) ?: a
-                (if (a == b) dayWords(a, today) else "${bare.format(a)} to ${(if (b.year == today.year) bare else f("d MMM yyyy")).format(b)}") + ", " + count(c.rows.size + c.more, "entry", "entries")
+                (if (a == b) dayWords(a, today) else span(a, b, today, bare, bareYear)) + ", " + count(c.rows.size + c.more, "entry", "entries")
             }
             FactCard.CONTACTS -> "Contacts, " + if (c.rows.size + c.more == 1) c.rows.first().text else "${c.rows.size + c.more} found"
             FactCard.PLACE -> "Place, ${c.title}"
@@ -248,9 +266,9 @@ object FactCards {
     // ---- outside the screen ----
 
     private fun value(v: FactValue) = v.text + if (v.label.isBlank()) "" else " (${v.label})"
-    private fun line(r: FactRow, many: Boolean): String {
+    private fun line(r: FactRow, many: Boolean, year: Boolean = false): String {
         if (r.kind == "mail") return listOf(r.text, byline(r, LocalDate.of(1, 1, 1))).filter { it.isNotBlank() }.joinToString(", ")
-        val d = if (many) day(r.start)?.let { short.format(it) + ", " }.orEmpty() else ""; val t = times(r)
+        val d = if (many) day(r.start)?.let { (if (year) shortYear else short).format(it) + ", " }.orEmpty() else ""; val t = times(r)
         return d + (if (t.isEmpty()) "" else "$t: ") + (listOf(r.text, r.sub).filter { it.isNotBlank() } ).joinToString(", ") + if (r.values.isEmpty()) "" else ": " + r.values.joinToString(", ", transform = ::value)
     }
 
@@ -265,7 +283,7 @@ object FactCards {
             FactCard.PLACE -> listOf(listOf(c.title, c.sub).filter { it.isNotBlank() }.joinToString(", "))
             FactCard.CONTACTS -> c.rows.map { line(it, false) }
             FactCard.BOOKING -> listOf(listOf(day(c.first)?.let { shortYear.format(it) }.orEmpty(), c.rows.firstOrNull()?.let { line(it, false) } ?: c.title).filter { it.isNotBlank() }.joinToString(", "))
-            else -> listOf(head(c, far)) + c.rows.map { "- " + line(it, c.first != c.last) } + if (c.more > 0) listOf("- And ${c.more} more") else emptyList()
+            else -> listOf(head(c, far)) + c.rows.map { "- " + line(it, c.first != c.last, years(c)) } + if (c.more > 0) listOf("- And ${c.more} more") else emptyList()
         }
         return l + old
     }
@@ -273,7 +291,7 @@ object FactCards {
     /** What reading aloud says after the answer: the rows of the open lookups, [FEW] at most, and how many more. */
     fun aloud(open: List<FactCard>): String {
         val lists = open.filter { it.kind == FactCard.DAY || it.kind == FactCard.CONTACTS || it.kind == FactCard.MAILS }
-        val rows = lists.flatMap { c -> c.rows.map { r -> if (r.values.isNotEmpty()) r.text else line(r, c.first != c.last) } }
+        val rows = lists.flatMap { c -> c.rows.map { r -> if (r.values.isNotEmpty()) r.text else line(r, c.first != c.last, years(c)) } }
         val left = (rows.size - FEW).coerceAtLeast(0) + lists.sumOf { it.more }
         return (rows.take(FEW) + if (left > 0) listOf("And $left more") else emptyList()).joinToString(" ") { it.trimEnd('.') + "." }
     }
@@ -281,7 +299,7 @@ object FactCards {
     /** The one sentence of a screen reader before the rows. */
     fun sentence(c: FactCard, now: LocalDateTime, zone: ZoneId): String {
         val a = day(c.first); val b = day(c.last) ?: a
-        val h = if (c.kind == FactCard.DAY && a != null && b != null) (if (a == b) said.format(a) else "${said.format(a)} to ${said.format(b)}") + ", " + count(c.rows.size + c.more, "entry", "entries") else head(c, now)
+        val h = if (c.kind == FactCard.DAY && a != null && b != null) span(a, b, now.toLocalDate(), said, saidYear) + ", " + count(c.rows.size + c.more, "entry", "entries") else head(c, now)
         return h + asOf(c, now, zone).let { if (it.isEmpty()) "." else ". $it." }
     }
 

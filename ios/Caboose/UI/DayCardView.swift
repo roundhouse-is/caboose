@@ -51,16 +51,18 @@ struct DayRows: View {
     let card: FactCard, chat: ChatModel
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
+    @Environment(\.openURL) private var openURL
     @State private var there = Set<Int>()
     @State private var event: ShownEvent?
     @State private var gone = false
     var body: some View {
         let free = FactCards.free(card, now: .now, zone: .current)
         VStack(alignment: .leading, spacing: 0) {
-            Few(card: card) { i, r in
+            // Those that the card does not have are after its last row.
+            Few(card: card, more: { if let d = When.date(card.rows.last.map { String($0.start.prefix(10)) } ?? ""), let u = URL(string: "calshow:\(Int(d.timeIntervalSinceReferenceDate))") { openURL(u) } }) { i, r in
                 if card.first != card.last, i == 0 || card.rows[i - 1].start.prefix(10) != r.start.prefix(10) {
                     CardRule()
-                    Text(FactCards.dayHead(r)).voice(.smallStrong, Ink.soft).padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 4)
+                    Text(FactCards.dayHead(r, card, now: .now, zone: .current)).voice(.smallStrong, Ink.soft).padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 4)
                 }
                 CardRow(time: FactCards.times(r), text: r.text, sub: r.kind == "private" && there.contains(i) ? FactCards.unlock : r.sub, tap: there.contains(i) ? { open(r) } : nil)
                 if let f = free.first(where: { $0.after == i }) {
