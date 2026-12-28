@@ -1,0 +1,28 @@
+{
+ "about": "The day of an event in a call, against what the person said, before anybody is asked. today is Mon 28 Dec 2026. given is one event of the call, and settled is what becomes of it; without it the event stays. Both apps read this.",
+ "today": "2026-12-28",
+ "cases": [
+  {"name": "the old year for a day of January", "said": ["Schedule a car inspection on the fifth at nine."], "given": {"title": "Car inspection", "start": "2026-01-05T09:00"}, "settled": {"title": "Car inspection", "start": "2027-01-05T09:00"}},
+  {"name": "the old year, the end and a reminder go along", "said": ["Put a train in my calendar on Sunday at six."], "given": {"title": "Train", "start": "2026-01-03T06:00:00", "end": "2026-01-03T08:00:00", "weekday": "Sunday", "reminder": "2026-01-03T05:00"}, "settled": {"title": "Train", "start": "2027-01-03T06:00:00", "end": "2027-01-03T08:00:00", "weekday": "Sunday", "reminder": "2027-01-03T05:00"}},
+  {"name": "the weekday was right and the date was looked up in the old year", "said": ["Put a vet appointment in my calendar on Friday.", "At quarter to five."], "given": {"title": "Vet", "start": "2026-01-02T16:45", "weekday": "Friday"}, "settled": {"title": "Vet", "start": "2027-01-01T16:45", "weekday": "Friday"}},
+  {"name": "a whole day over the turn of the year", "said": ["Wir sind am Samstag weg."], "given": {"title": "Weg", "start": "2026-01-02", "end": "2026-01-03", "weekday": "Samstag"}, "settled": {"title": "Weg", "start": "2027-01-02", "end": "2027-01-03", "weekday": "Samstag"}},
+  {"name": "a weekday that nobody said", "said": ["Schedule a car inspection on the fifth at nine."], "given": {"title": "Car inspection", "start": "2027-01-05T09:00", "weekday": "Monday"}, "settled": {"title": "Car inspection", "start": "2027-01-05T09:00"}},
+  {"name": "a weekday that was said and does not fit is for the card", "said": ["Dentist on Friday the fifth at nine."], "given": {"title": "Dentist", "start": "2027-01-05T09:00", "weekday": "Friday"}},
+  {"name": "the person names the year", "said": ["Note that I was at the doctor on 5 January 2026 at nine."], "given": {"title": "Doctor", "start": "2026-01-05T09:00"}},
+  {"name": "last week", "said": ["Note the haircut of last Monday at nine."], "given": {"title": "Haircut", "start": "2026-12-21T09:00"}},
+  {"name": "a mail was read for it", "said": ["Add the event from the mail."], "sourced": true, "given": {"title": "Fair", "start": "2026-01-05T09:00", "weekday": "Monday"}},
+  {"name": "a change to a day of January", "tool": "calendar_change", "said": ["Move the haircut to Saturday."], "given": {"id": "a1b2", "start": "2026-01-02T10:00"}, "settled": {"id": "a1b2", "start": "2027-01-02T10:00"}},
+  {"name": "a change that names no day", "tool": "calendar_change", "said": ["Take it out."], "given": {"id": "a1b2", "remove": true}},
+  {"name": "words in place of a date", "said": ["Add lunch."], "given": {"title": "Lunch", "start": "tomorrow"}}
+ ],
+ "clock": [
+  {"now": "13:50", "at": "2026-12-28T13:50", "say": "Put a dentist appointment in my calendar.", "only": true},
+  {"now": "13:26", "at": "2027-01-12T00:00", "say": "Add a parents' evening on the twelfth of January.", "only": true},
+  {"now": "13:26", "at": "2026-12-31T00:00", "say": "Add the fireworks on Thursday at midnight.", "only": false},
+  {"now": "13:26", "at": "2026-12-29T13:26", "say": "Add lunch with Mara tomorrow.", "only": true},
+  {"now": "13:29", "at": "2026-12-28T13:26", "say": "Put a dentist appointment in my calendar.", "only": true},
+  {"now": "13:26", "at": "2026-12-29T13:26", "say": "Add lunch with Mara tomorrow at 13:26.", "only": false},
+  {"now": "13:26", "at": "2026-12-29T13:30", "say": "Add lunch with Mara tomorrow at half past one.", "only": false},
+  {"now": "13:26", "at": "2026-12-29T19:12", "say": "Add lunch with Mara tomorrow.", "only": false}
+ ]
+}

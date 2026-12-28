@@ -66,6 +66,21 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
     }
 }
 
+/// Asks for one new event, then answers with the result it was given.
+private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
+    private let lock = NSLock(), call: String
+    private var last = ""
+    init(_ call: String) { self.call = call }
+    /// What the tool said to the model.
+    var told: String { lock.withLock { last } }
+    func chat(_ r: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
+        AsyncThrowingStream { c in
+            if let m = r.messages.last(where: { $0["role"]?.text == "tool" }) { lock.withLock { last = m["content"]?.text ?? "" }; c.yield(.text("It is at three.")) } else { c.yield(.calls([ToolCall(id: "c1", name: EventPlan.name, arguments: call)])) }
+            c.yield(.done(finish: "stop", model: nil)); c.finish()
+        }
+    }
+}
+
 /// Changing, moving and taking out, with the cases that both apps share and with the way back.
 @Suite(.serialized) @MainActor struct CalendarChangeTests {
     private let web = DavWeb.self, mail: Mailboxes, desk: CalendarDesk
@@ -104,6 +119,15 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
             #expect(id == c["id"]?.text && EventId.begin(id) == ms(c["start"]?.text ?? ""))
         }
         #expect(EventId.begin("choir-1@example.test") == nil && EventId.begin("2027-01-12-Nele") == nil)
+    }
+
+    /// Red while a second half after a pause put a second event beside the one of the first half.
+    @Test func whatCabooseHasJustPutInIsMeantAgain() throws {
+        for c in try cases("corrects") {
+            let there = try #require(c["there"]?.items).enumerated().map { i, e in var o = try #require(event(e)); o.uid = "e\(i)@example.test"; return o }
+            let made = Set(try #require(c["made"]?.items).compactMap(\.count).map { EventId.of(there[$0]) }), n = try #require(event(c["new"]))
+            #expect(EventEdits.corrects(n.title, n.begin..<n.end, allDay: n.allDay, there, made: made, berlin) == c["is"]?.count.map { there[$0] }, "\(c["say"]?.text ?? "")")
+        }
     }
 
     @Test func anEventOfTheSameDayWithSuchANameIsTheOneThatIsMeant() throws {
@@ -290,6 +314,22 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         }
         let (asked, _) = try await perform(.no, auto: true)
         #expect(asked.isEmpty && now != rich, "auto mode is the person's yes to all")
+    }
+
+    /// "Put a haircut in my calendar on Monday", a pause, "At three": it was a second event beside the one for all day.
+    @Test func aSecondHalfChangesTheEventOfTheFirst() async throws {
+        web.set("/home/work/hair-1.ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:hair-1\r\nDTSTART;VALUE=DATE:20270111\r\nDTEND;VALUE=DATE:20270112\r\nSUMMARY:Haircut\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+        let day = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 11))!
+        let there = try #require(await reach.all(day, day + 86_400).first { $0.title == "Haircut" })
+        let model = Halves(#"{"events":[{"title":"haircut","start":"2027-01-11T15:00","reminder":"1 hour"}]}"#)
+        var asked: [String] = []
+        var agent = Agent(backend: model, model: "", session: "s", budget: .of(window: 128_000), tools: Tools.all.filter { [EventPlan.name, CalendarChange.name].contains($0.name) },
+                          context: { [desk] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendars: desk) }, level: { _ in .auto }, autoMode: { false }, ask: { asked.append($0.summary); return .once })
+        agent.justBefore = [Step(id: "c0", tool: EventPlan.name, arguments: "", state: .done, result: "Added 1 event to Work.\n- Haircut, Mon 11 Jan 2027, all day {id: \(EventId.of(there))}")]
+        try await agent.run([Prompt.message(.user, "At three in the afternoon")]) { _ in }
+        let left = web.events.values.filter { $0.contains("haircut") || $0.contains("Haircut") }
+        #expect(left.count == 1 && left[0].contains("T") && !left[0].contains("VALUE=DATE:20270111"), "\(left)")
+        #expect(asked.count <= 1 && model.told.contains("Changed 1 event.") && model.told.contains("No reminder was set with it"), "\(asked) \(model.told)")
     }
 
     // MARK: The time zone

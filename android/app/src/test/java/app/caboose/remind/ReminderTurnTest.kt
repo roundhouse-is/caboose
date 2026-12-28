@@ -71,10 +71,16 @@ class ReminderTurnTest {
     private val turn = ArrayDeque<String>()
     /** The decision model says that an answer claims something was done. */
     @Volatile private var claims = false
+    /** It says of a claim that this speaks of what was done before. */
+    @Volatile private var old = false
     /** Only an answer with these words claims it. */
     @Volatile private var lie = ""
     /** What the person says to a card. */
     private var yes = true
+    /** The last receipt of the calendar. */
+    private var made: AgentEvent.Events? = null
+    /** The hour that the person changes the card to before the yes. */
+    private var onCard: String? = null
     /** The decision model says no to all it is asked besides, such as whether a report is wanted. */
     @Volatile private var plain = false
     private val gates = mutableListOf<String>()
@@ -91,14 +97,14 @@ class ReminderTurnTest {
                     "/v1/chat/completions" -> { chats += body; val last = body["messages"]!!.jsonArray.last().jsonObject; val said = last["content"].toString()
 
                         when {
-                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("?")) sse("""{"tool_calls":[{"index":0,"id":"r${chats.size}","type":"function","function":{"name":"calendar_read","arguments":${Json.encodeToString("""{"from":"${a.drop(1)}","to":"${a.drop(1)}"}""")}}}]}""", "tool_calls") else if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T") || a.startsWith("+")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"${if (a.startsWith("+")) tomorrow.plusDays(1) else tomorrow}${a.removePrefix("+")}"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
+                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("?")) sse("""{"tool_calls":[{"index":0,"id":"r${chats.size}","type":"function","function":{"name":"calendar_read","arguments":${Json.encodeToString("""{"from":"${a.drop(1)}","to":"${a.drop(1)}"}""")}}}]}""", "tool_calls") else if (a.startsWith("add{")) sse("""{"tool_calls":[{"index":0,"id":"a${chats.size}","type":"function","function":{"name":"calendar_add","arguments":${Json.encodeToString(a.drop(3))}}}]}""", "tool_calls") else if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T") || a.startsWith("+")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"${if (a.startsWith("+")) tomorrow.plusDays(1) else tomorrow}${a.removePrefix("+")}"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
                             last["role"]!!.jsonPrimitive.content == "tool" -> sse("""{"content":"Done."}""", "stop")
                             // It thinks before it answers, so a few tokens are not enough.
                             "Question: " in said && small != null -> if (body["max_tokens"]!!.jsonPrimitive.int < 500) sse("""{"reasoning":"Let me see."}""", "length") else sse("""{"content":"${if ("one more reminder" in said) small!!.second else small!!.first}"}""", "stop")
                             else -> sse("""{"tool_calls":[${calls.removeFirst().mapIndexed { i, a -> """{"index":$i,"id":"c${chats.size}-$i","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString(a)}}}""" }.joinToString(",")}]}""", "tool_calls")
                         }
                     }
-                    "/v1/systemone" -> { if (body["questions"]?.jsonObject?.containsKey("wants") == true) states += body["state"].toString(); corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "kind") put("probabilities", buildJsonObject { put("nothing", if (plain) 0.95 else 0.05) }) else if (k == "who" || k == "asks") put("probabilities", buildJsonObject { put(if (k == "who") "me" else "act", 0.8) }) else if (k == "tells") put("probabilities", buildJsonObject { put(if (claims && lie in body.toString()) "done" else "none", 0.8) }) else if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(missing) }
+                    "/v1/systemone" -> { if (body["questions"]?.jsonObject?.containsKey("wants") == true) states += body["state"].toString(); corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "kind") put("probabilities", buildJsonObject { put("nothing", if (plain) 0.95 else 0.05) }) else if (k == "who" || k == "asks") put("probabilities", buildJsonObject { put(if (k == "who") "me" else "act", 0.8) }) else if (k == "tells") put("probabilities", buildJsonObject { put(if (claims && lie in body.toString()) "done" else "none", 0.8) }) else if (k == "says" && old) put("probabilities", buildJsonObject { put("done", 0.3); put("earlier", 0.6); put("open", 0.1) }) else if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(missing) }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -149,6 +155,17 @@ class ReminderTurnTest {
         assertEquals(listOf(CAKE to at(17)), held())
     }
 
+    /** "Remind me at six" was set as "Reminder", and "to pack the train tickets", a pause later, was a second one. */
+    @Test fun aReminderWithoutANameGetsTheOneSaidAfterIt() = runBlocking {
+        corrects = 0.05
+        val first = say("Remind me tomorrow at 6 in the evening.", "Reminder", 18)
+        assertTrue(app.caboose.calendar.CalendarAdd.did(first).startsWith("- Reminder set for "))
+        say("To pack the train tickets.", "Pack the train tickets", 18)
+        assertEquals(listOf("Pack the train tickets" to at(18)), held())
+        say("And at 7 to call Nadia", "Call Nadia", 19)
+        assertEquals(2, held().size)
+    }
+
     /** Both calls could be taken for the correction of the one that is set. It is moved once, and the other one is new. */
     @Test fun twoRemindersOfOneTurnNeverTakeTheSamePlace() = runBlocking {
         say("Remind me tomorrow at 6 to take the cake out", CAKE, 18)
@@ -172,7 +189,8 @@ class ReminderTurnTest {
             when (e) {
                 is AgentEvent.Text -> text.append(e.delta)
                 is AgentEvent.Unsay -> e.from(text)
-                is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(yes) }
+                is AgentEvent.Events -> made = e
+                is AgentEvent.Gate -> { gates += e.summary; onCard?.let { h -> assertEquals(null, e.call!!.change(JsonObject(e.call!!.state.value.given + ("due" to kotlinx.serialization.json.JsonPrimitive("${tomorrow}T$h"))))) }; e.decide.complete(yes) }
                 else -> {}
             }
         }
@@ -184,6 +202,40 @@ class ReminderTurnTest {
         assertEquals(1, gates.size); assertTrue(gates[0], "19:30" in gates[0])
         assertEquals(1, held().size)
         assertTrue(chats[1]["messages"]!!.jsonArray.last().toString(), "Not set yet: the user wrote" in chats[1]["messages"]!!.jsonArray.last().toString())
+    }
+
+    /** Red while the answer kept the hour of the model's own call, which the person had changed on the card. */
+    @Test fun anAnswerSaysTheTimeThatTheCardWasChangedTo() = runBlocking {
+        onCard = "19:30"
+        assertEquals("I will remind you at 7:30 PM.", turn("Remind me tomorrow at 6 to take the cake out", "T18:00", "I will remind you at 6 PM."))
+        assertEquals(listOf(at(19) + 1_800_000), held().map { it.second })
+    }
+
+    /** A model gives midnight, or the minute of the clock, when nobody said a time. */
+    @Test fun anEventWithoutATimeIsAskedForIt() = runBlocking {
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
+        val phone = org.robolectric.Robolectric.setupContentProvider(app.caboose.calendar.PhoneCalendars::class.java)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("com.android.calendar", phone); phone.calendar(1, "Family")
+        assertEquals("At what time?", turn("Put lunch with Mara in my calendar tomorrow", """add{"events":[{"title":"Lunch with Mara","start":"${tomorrow}T00:00"}]}""", "At what time?"))
+        assertEquals(emptyList<String>(), gates)
+        assertTrue(chats[1]["messages"]!!.jsonArray.last().toString(), "the user named no time" in chats[1]["messages"]!!.jsonArray.last().toString())
+    }
+
+    /** "Put a haircut in my calendar on Thursday", a pause, "At three": it stood there twice, once for the whole day. */
+    @Test fun aSecondHalfChangesTheEventOfTheFirst() = runBlocking {
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
+        val phone = org.robolectric.Robolectric.setupContentProvider(app.caboose.calendar.PhoneCalendars::class.java)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("com.android.calendar", phone); phone.calendar(1, "Family")
+        turn("Put a haircut in my calendar tomorrow", """add{"events":[{"title":"Haircut","start":"$tomorrow"}]}""", "It is in your calendar.")
+        // Live keeps the receipt first, then the words of the person, then the answer.
+        db.dao().insert(Message(conversationId = CHAT, role = "system", content = made!!.text, createdAt = 1, kind = "events", made = made!!.made))
+        turn("At three in the afternoon", """add{"events":[{"title":"haircut","start":"${tomorrow}T15:00","reminder":"1 hour"}]}""", "It is at three.")
+        assertEquals(listOf(listOf("Haircut", "${at(15)}", "${at(16)}", "0")), phone.rows("title", "dtstart", "dtend", "allDay"))
+        assertEquals(2, gates.size); assertTrue(gates[1], gates[1].startsWith("Change \"Haircut\" in Family?"))
+        val told = chats.last()["messages"]!!.jsonArray.last().toString(); assertTrue(told, "Changed 1 event." in told && "No reminder was set with it" in told)
+        // Who asks for another time later on the same day gets a second one.
+        turn("And one at six", """add{"events":[{"title":"Haircut","start":"${tomorrow}T18:00"}]}""", """add{"events":[{"title":"Haircut","start":"${tomorrow}T18:00"}]}""", "Added.")
+        assertEquals(2, phone.rows("title").size)
     }
 
     @Test fun aModelThatStaysWithItsTimeIsBelieved() = runBlocking {
@@ -301,6 +353,7 @@ class ReminderTurnTest {
         val sent = chats.first { "tools" in it }["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
         assertTrue(sent, sent.startsWith("Remind me tomorrow at quarter past six to take the cake out.\n\n[That is what the person said") && "at 18:45" in sent)
         assertEquals("18:15", java.time.Instant.ofEpochMilli(held().single().second).atZone(ZoneId.systemDefault()).toLocalTime().toString())
+        assertTrue(sent, "It goes on from their message before" !in sent)
         // Only the check of the answer has the words that were heard.
         assertTrue("$states", states.isNotEmpty() && states.all { "quarter past six" in it && "18:45" !in it })
     }
@@ -349,6 +402,38 @@ class ReminderTurnTest {
             when (e) { is AgentEvent.Text -> text.append(e.delta); is AgentEvent.Unsay -> { assertTrue("nothing of it was spoken", held); e.from(text) }; is AgentEvent.Hold -> held = e.on; is AgentEvent.Gate -> { gates += e.summary; e.decide.complete(yes) }; else -> {} }
         }
         return text.toString() to held
+    }
+
+    private fun did(result: String) = Message(conversationId = CHAT, role = "assistant", content = "It is set.", createdAt = 2, toolJson = Json.encodeToString(listOf(app.caboose.agent.ToolStep("s", "calendar.add", status = "done", risk = "write", result = result))))
+
+    /** The model did not see what the event before was called, and made up an id or asked again. */
+    @Test fun aSecondHalfComesWithTheEventOfTheFirst() = runBlocking {
+        plain = true
+        val first = Message(conversationId = CHAT, role = "user", content = "Put a haircut in my calendar on Thursday.", createdAt = 1)
+        kotlinx.coroutines.withContext(app.caboose.agent.OwnWords("At three in the afternoon.")) {
+            spoken("Update the haircut to 3 PM", "At what time?", "At what time?", before = listOf(first, did("Added 1 event to Family.\n- Haircut, Thu 31 Dec 2026, all day {id: huj40-86x6}\nThe user sees an Undo button for this.")))
+        }
+        val sent = chats.first { "tools" in it }["messages"]!!.jsonArray.last().jsonObject["content"]!!.jsonPrimitive.content
+        assertTrue(sent, "[Your answer before this did:\n- Haircut, Thu 31 Dec 2026, all day {id: huj40-86x6}\nWhen they go on" in sent)
+    }
+
+    /** One order in ten met a model that thought aloud without end. The next try with the same words set it. */
+    @Test fun aModelThatGoesRoundInCirclesIsAskedOnceMore() = runBlocking {
+        plain = true; val circles = "I think of a reminder. ".repeat(300)
+        val said = kotlinx.coroutines.withContext(app.caboose.agent.OwnWords("")) { spoken("Remind me tomorrow at 6 in the evening to take the cake out", circles, "T18:00", "It is set.") }.first
+        assertTrue(said, said.startsWith("Reminder set for ") && "I think" !in said); assertEquals(1, held().size); turn.clear(); chats.clear()
+        val e = runCatching { kotlinx.coroutines.withContext(app.caboose.agent.OwnWords("")) { spoken("And at 7 to eat it", circles, circles) } }
+        assertEquals(app.caboose.agent.LiveText.TOO_LONG, e.exceptionOrNull()?.message)
+    }
+
+    /** "I changed the event to 8:30", with nothing changed, passed as talk of the event at 12:00. */
+    @Test fun anotherTimeThanTheOneThatStandsIsAClaim() = runBlocking {
+        claims = true; old = true; plain = true
+        val before = listOf(Message(conversationId = CHAT, role = "user", content = "Add a call with Jonas on Saturday.", createdAt = 1), did("Added 1 event to Family.\n- Call with Jonas, Sat 2 Jan 2027, 12:00 to 13:00 {id: huj40-86x6}"))
+        assertEquals("It is at 12:00.", spoken("When is the call with Jonas?", "It is at 12:00.", before = before).first)
+        chats.clear()
+        val said = spoken("At half past eight", "I changed the event to 8:30 AM.", "I changed the event to 8:30 AM.", before = before)
+        assertEquals(app.caboose.agent.DoneCheck.PLAIN to true, said); assertEquals(2, chats.count { "tools" in it })
     }
 
     /** "It is already set" is true when an earlier answer set it. Sent back, a model set it a second time. */

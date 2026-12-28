@@ -25,6 +25,22 @@ class EventVoiceTest {
         assertNull("the yes was for three o'clock", c.add(0)); assertNotNull(c.add(1))
     }
 
+    @Test fun `a start with its distance beside it is only the start`() = runBlocking {
+        val c = card("[$dentist]"); c.change(EventChange.of(CardChange.parse("""{"start":"10:00","by":-300}""")!!))
+        assertEquals(LocalDateTime.parse("2027-03-05T10:00").atZone(here).toInstant().toEpochMilli(), c.state.value.events.single().event.begin)
+    }
+
+    /** "On Friday at ten", said on a Monday to a card, moved the event to the Thursday before. */
+    @Test fun `a change goes to the day that was said`() {
+        val v = Json.parseToJsonElement(javaClass.getResource("/day-words.json")!!.readText()).jsonObject
+        for (c in v["changes"]!!.jsonArray.map { it.jsonObject }) {
+            val now = LocalDateTime.parse(c["today"]!!.jsonPrimitive.content + "T13:30")
+            assertEquals("$c", (c["dated"] ?: c["made"])!!.jsonObject, CardChange.dated(c["made"]!!.jsonObject, c["say"]!!.jsonPrimitive.content, c["was"]?.jsonObject, now))
+        }
+        val days = CardChange.eventState("", "", listOf("Dentist"), "", LocalDateTime.parse("2026-12-28T13:30").atZone(here))["next_days"]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertEquals("Friday 2027-01-01", days[3])
+    }
+
     @Test fun `several events are one question`() = runBlocking {
         val c = card("[$dentist,${dentist.replace("Dentist", "Choir")}]"); c.look()
         val a = SpokenCard.event("a", 0, c); assertEquals("Shall I add them?", a.short); assertEquals("the 2 events", a.name); assertTrue(a.light); assertTrue(a.say, a.say.startsWith("2 events: "))

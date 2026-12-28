@@ -18,7 +18,7 @@ Code: `calendar/CalendarAdd.kt` and `calendar/CalendarChange.kt`, with the rules
 |---|---|
 | `pin`, before the card | Asks for `WRITE_CALENDAR` with its reason, when it is missing and somebody is there. Settles the calendar and puts it in the arguments, so the card and the write use the same one |
 | The card | Title, time, place, note, what is at the same time, what is doubtful, and the reminder. Each can be put right there, see [the card](#the-card) |
-| `run` | One batch: all events or none. An event that is there with the same name and start takes the new place, end or notes, see [change](#change-move-and-take-out). With nothing new it is left out |
+| `run` | One batch: all events or none. An event that is there with the same name and start takes the new place, end or notes, see [change](#change-move-and-take-out). With nothing new it is left out. One event with the name and the day of one that Caboose made in this turn or the one before, which was for all day or at an overlapping time, becomes a change of that one, see `EventEdits.corrects` |
 | Row in the chat | A message of the kind `events` holds the ids. It carries **Undo**, **Also add to ...** when added inside a folder chat that it fits, and is not sent to the model |
 
 A "Not now" to the app's own question holds until the app starts again. Without the permission the calendar app opens for each event, one at a time, and the result says that nothing is saved yet.
@@ -29,7 +29,7 @@ A mail search gives the model a part of each mail, and an address in a signature
 
 The same way, a new event with the name of another on that day is answered once with that event and its id (`first`, `EventEdits.kin`): "choir starts at 20:00 on Monday" means the choir that is there. A call that is answered so gets steps of its own, so that the turn does not end on them. A time zone that nobody named is dropped before that, see [days and time zones](#days-and-time-zones).
 
-The card says what the source left open: "1 hour is assumed" under the time, and **Add a place**. The answer offers to add a place that is still missing.
+The card says what the source left open: "1 hour is assumed" under the time, and **Add a place**. The answer does not ask for either of them.
 
 A map link as the place is settled in code before the card: its words take its place, see [page reading](page-reading.md#map-links). A model does not have to open it.
 

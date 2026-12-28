@@ -41,6 +41,13 @@ class EventEditTest {
         }
     }
 
+    /** Red while a second half after a pause put a second event beside the one of the first half. */
+    @Test fun whatCabooseHasJustPutInIsMeantAgain() {
+        for (c in cases("corrects")) { val there = c["there"]!!.jsonArray.mapIndexed { i, e -> event(e)!!.copy(uid = "e$i@example.test") }
+            val made = c["made"]!!.jsonArray.map { EventId.of(there[it.jsonPrimitive.int]) }.toSet()
+            assertEquals(c.s("say"), c["is"]?.let { there[it.jsonPrimitive.int] }, EventEdits.corrects(CalendarAdd.events(c["new"]!!.jsonObject, here).single(), there, made, here)) }
+    }
+
     @Test fun theSameEventAgainIsAChangeWhenItSaysSomethingNew() {
         for (c in cases("again")) {
             val e = CalendarAdd.events(c["new"]!!.jsonObject, here).single(); val was = event(c["was"])!!

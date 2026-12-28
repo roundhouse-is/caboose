@@ -10,7 +10,7 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /**
- * The day that the person named in words, against the day of a reminder: "tomorrow", "übermorgen", "next Monday", "in three days". Models get it
+ * The day that the person named in words, against the day of a reminder or an event: "tomorrow", "übermorgen", "next Monday", "in three days". Models get it
  * wrong at the end of a month and beside a weekend. Only English and German words count, and only when the message names one day. The iPhone app
  * does the same, and both read `day-words.json`.
  */
@@ -122,6 +122,30 @@ object DayWords {
     /** The day that [text] names, when a reminder [at] is not on it. "Tonight at one" is the next date. */
     fun doubt(text: String, at: LocalDateTime, now: LocalDateTime): Said? =
         of(text, now)?.takeUnless { val day = at.toLocalDate(); day in it.days || at.hour < 5 && day.minusDays(1) in it.days }
+
+    /**
+     * The same for the weekday alone, by the names that the phone's language data has, in a language that [of] does not read. Only where the
+     * text names one weekday and no date.
+     */
+    fun weekday(text: String, at: LocalDateTime, now: LocalDateTime): Said? {
+        val here = quoted.replace(text.nfc(), " "); val day = FolderDates.weekdays(here).singleOrNull() ?: return null
+        if (day == at.dayOfWeek || dayOf.containsMatchIn(here) || FolderDates.find(here).isNotEmpty()) return null
+        val word = Regex("\\p{L}+(?:-\\p{L}+)?").findAll(here).map { it.value }.firstOrNull { FolderDates.weekdays(it).isNotEmpty() } ?: return null; val today = now.toLocalDate()
+        return Said(word, listOf(today.with(TemporalAdjusters.nextOrSame(day)), today.with(TemporalAdjusters.next(day))).distinct())
+    }
+
+    private val ordinals = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(' ').let { few -> few + few.take(9).map { "twenty[- ]$it" } + listOf("thirtieth", "thirty[- ]first") }
+    /** Speech recognition writes "on the fifth", and a model took that for a Friday. A thing after it, or its month, makes it another word: "on the fifth floor". */
+    private val onThe = Regex("$B(?:(?:on|for) the (?:(\\d{1,2})(?:st|nd|rd|th)|(${ordinals.joinToString("|")}))|am (\\d{1,2})\\.)(?=\\s*(?:$|[,.;!?]|(?:at|um|from|von|to|bis|in the (?:morning|afternoon|evening))$E))", RegexOption.IGNORE_CASE)
+    /** The day of the month that [text] names, when [at] is on another one. */
+    fun monthDay(text: String, at: LocalDateTime, now: LocalDateTime): Said? {
+        val here = quoted.replace(text.nfc(), " "); val m = onThe.findAll(here).singleOrNull() ?: return null
+        if (FolderDates.find(here).isNotEmpty() || dayOf.containsMatchIn(here)) return null
+        val n = (m.groupValues[1] + m.groupValues[3]).toIntOrNull() ?: (ordinals.indexOfFirst { Regex(it, RegexOption.IGNORE_CASE).matches(m.groupValues[2]) } + 1); if (n !in 1..31 || at.dayOfMonth == n) return null
+        return Said(m.value.trim(), listOf((0L..61L).map { now.toLocalDate().plusDays(it) }.first { it.dayOfMonth == n }))
+    }
+    /** The day that [text] names when [at] is on another one, by all that this knows. */
+    fun other(text: String, at: LocalDateTime, now: LocalDateTime): Said? = doubt(text, at, now) ?: weekday(text, at, now) ?: monthDay(text, at, now)
 
     /** What the model is told when the call is for [day] and the words say another. */
     fun told(said: Said, day: LocalDate, today: LocalDate): String {

@@ -47,12 +47,20 @@ nonisolated enum DoneCheck {
 
     /// An earlier answer of the chat may have done something, so "it is already set" can be true.
     static func changed(_ before: [Step]) -> Bool { before.contains(where: changes) }
-    private static func changes(_ s: Step) -> Bool { s.state == .done && !["more_tools", "app_status", "ui_show"].contains(s.tool) && !AboutMe.unkept(s.tool, s.result) && !RunCheck.reads(s.tool, op: RunCheck.op(s.arguments), marked: false, billed: false) }
+    private static func changes(_ s: Step) -> Bool { s.state == .done && !["more_tools", "app_status", "ui_show"].contains(s.tool) && !AboutMe.unkept(s.tool, s.result) && !s.result.hasPrefix(EventPlan.notYet) && !RunCheck.reads(s.tool, op: RunCheck.op(s.arguments), marked: false, billed: false) }
     /// It did something, or nobody can tell whether it did.
     static func mayHave(_ s: Step) -> Bool { s.state == .unsure || changes(s) }
     /// What was done, as the tools said it, for `saysAfter`.
     static func earlier(_ before: [Step]) -> String {
         before.filter(changes).suffix(8).map { String(($0.result.split(separator: "\n", omittingEmptySubsequences: false).first ?? "").prefix(200)) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    /// The same with the lines of the events: only those have the day and the time, and "I changed it to 8:30" of the one at 12:00 passed as
+    /// talk of the old one.
+    static func was(_ before: [Step]) -> String {
+        before.filter(changes).suffix(8).map { s in
+            s.result.split(separator: "\n", omittingEmptySubsequences: false).enumerated().filter { $0.offset == 0 || $0.element.hasPrefix("- ") && $0.element.contains(" {id: ") }.prefix(6)
+                .map { String($0.element.replacing(#/ ?\{id: [^}]*\}/#, with: "").prefix(200)) }.joined(separator: "\n")
+        }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
     /// Asked in a realtime session once the calls of a round have set something: the voice model has its own words for it, so a round of the
     /// chat model only for the wording is time for nothing. Both questions have to say that nothing is left, see `besidesAt`. Else, or without
@@ -78,9 +86,11 @@ nonisolated enum DoneCheck {
         guard !steps.isEmpty, steps.allSatisfy({ $0.state == .done && settles.contains($0.tool) && tells($0.result) }) else { return nil }
         return steps.map { s in
             s.result.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("The user sees an Undo") && !$0.hasPrefix("Without a place: ") }
-                .map { $0.replacing(#/ \{id: [^}]*\}/#, with: "") }.joined(separator: "\n")
+                .map { $0.hasPrefix(EventPlan.saved) ? onCard : String($0.replacing(#/ \{id: [^}]*\}/#, with: "")) }.joined(separator: "\n")
         }.joined(separator: "\n")
     }
+    /// In place of `EventPlan.saved`: without it a voice model said "not 3 PM as you requested", and asked whether that is right.
+    static let onCard = "Done. The user chose this day and time themselves a moment ago, in place of those they said before. Say only that it is set, with the day and time above, and ask nothing."
     /// The calls that the person said no to and that did not run after all. A stop or a day that was not picked is no no, and a sum can be right without the code for it.
     static func refused(_ steps: [Step]) -> [Step] {
         steps.enumerated().filter { i, s in s.state == .skipped && s.tool != "code_run" && s.result == no && !steps[(i + 1)...].contains { $0.tool == s.tool && $0.state == .done } }.map(\.element)
@@ -180,8 +190,23 @@ nonisolated enum DoneCheck {
     static func state(_ message: String, _ answer: String, earlier: String = "", before: String = "") -> JSON {
         .object((before.isEmpty ? [] : [JSON.Field("before", .string(before))]) + (earlier.isEmpty ? [] : [JSON.Field("earlier", .string(earlier))]) + [JSON.Field("message", .string(String(message.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1_500)))), JSON.Field("answer", .string(answer.trimmingCharacters(in: .whitespacesAndNewlines)))])
     }
-    static func claims(_ scored: Scored) -> Bool { likelier(scored, "wants", "act", "words") && likelier(scored, "says", "done", "open") && scored.odds("says").map { ($0["earlier"] ?? 0) < ($0["done"] ?? 0) } == true }
-    /// The person wants words and nothing done, so an answer can be spoken while it still comes.
-    static func onlyWords(_ scored: Scored) -> Bool { likelier(scored, "wants", "words", "act") }
+    /// Whether `answer` gives a reminder the name that was `said`, though the last one `before` was set with none. "Reminder set for Sunday, 06:00:
+    /// To pack the train tickets", with nothing changed, passed as talk of that one.
+    static func named(_ answer: String, _ said: String, _ before: String) -> Bool {
+        guard let line = before.split(separator: "\n").last, let m = line.firstMatch(of: #/^Reminder set for .*: (.+)$|^Added the reminder "(.+)"/#),
+              let title = m.1 ?? m.2, ReminderChange.nameless(String(title)) else { return false }
+        func words(_ s: String) -> Set<String> { Set(s.lowercased().matches(of: #/\p{L}{4,}/#).map { String($0.output) }) }
+        return !words(said).intersection(words(answer)).isSubset(of: words(before))
+    }
+    /// `other`: the answer names another time than what was done before, see `MovedTimes.other`, or a name that it does not have, see `named`, so it does not speak of that.
+    static func claims(_ scored: Scored, other: Bool = false) -> Bool {
+        guard likelier(scored, "wants", "act", "words"), let says = scored.odds("says") else { return false }
+        let done = says["done"] ?? 0, old = says["earlier"] ?? 0, open = says["open"] ?? 1
+        return other ? done + old > open : done > open && old < done
+    }
+    /// Below this a message that follows on something done can still be about that: "At quarter to five" had 0.68, a question 0.93 and more.
+    static let clearlyWords = 0.9
+    /// The person wants words and nothing done, so an answer can be spoken while it still comes. `after`: something was done in the chat before.
+    static func onlyWords(_ scored: Scored, after: Bool = false) -> Bool { after ? (scored.odds("wants")?["words"] ?? 0) >= clearlyWords : likelier(scored, "wants", "words", "act") }
     private static func likelier(_ scored: Scored, _ q: String, _ yes: String, _ no: String) -> Bool { scored.odds(q).map { ($0[yes] ?? 0) > ($0[no] ?? 1) } ?? false }
 }

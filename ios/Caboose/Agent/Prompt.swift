@@ -194,7 +194,7 @@ nonisolated enum Prompt {
     static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, shift: Bool = true, spoken: Bool = false, phone: SearchWhere? = nil, here: String = "", run: Bool = false, most: Int = 3, note: String = "") -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, "EEE d MMM", zone) }.enumerated().map { ($0 == 1 ? "the day after tomorrow " : "") + $1 }.joined(separator: ", ")
+        let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, calendar.component(.year, from: $0) == calendar.component(.year, from: now) ? "EEE d MMM" : "EEE d MMM yyyy", zone) }.enumerated().map { ($0 == 1 ? "the day after tomorrow " : "") + $1 }.joined(separator: ", ")
         var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(clock(now, zone, shift: shift)). Next days: tomorrow \(days)."]
         // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
         if let phone, case let line = SearchWhere.line(phone), !line.isEmpty { parts.append(line) }

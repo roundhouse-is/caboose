@@ -33,14 +33,14 @@
    "changes": [{"by": 30, "said": "Moved to 15:00."}, {"by": 60, "said": "Moved to 16:00."}],
    "want": [{"title": "Viewing the flat", "start": "2027-03-04T16:00"}],
    "spoken": "Viewing the flat, Thursday 4 March, 16:00, for 1 hour, which is assumed. Shall I add it?",
-   "told": "The user changed this on the card before it was saved, so it differs from the call: the time of \"Viewing the flat\"."
+   "told": "Saved as it stands above, not as in the call, since the user changed this on the card: the time of \"Viewing the flat\"."
   },
   {
    "say": "Another day keeps the time and the length",
    "events": [{"title": "Dentist", "start": "2027-03-04T08:40", "end": "2027-03-04T09:30"}],
    "changes": [{"day": "2027-03-12", "said": "Moved to Friday 12 March, 08:40."}],
    "want": [{"title": "Dentist", "start": "2027-03-12T08:40", "end": "2027-03-12T09:30"}],
-   "told": "The user changed this on the card before it was saved, so it differs from the call: the time of \"Dentist\"."
+   "told": "Saved as it stands above, not as in the call, since the user changed this on the card: the time of \"Dentist\"."
   },
   {
    "say": "A start of its own moves the end along, and a length ends the guess",
@@ -72,7 +72,7 @@
    "events": [{"title": "Appointment", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Bring the card"}],
    "changes": [{"title": "  Café Müller,\n東京 ", "said": "Now called \"Café Müller, 東京\"."}, {"title": "  ", "no": "An event needs a title."}, {"place": "Straße 5", "said": "The place is Straße 5."}],
    "want": [{"title": "Café Müller, 東京", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "location": "Straße 5", "notes": "Bring the card"}],
-   "told": "The user changed this on the card before it was saved, so it differs from the call: the title and the place of \"Café Müller, 東京\"."
+   "told": "Saved as it stands above, not as in the call, since the user changed this on the card: the title and the place of \"Café Müller, 東京\"."
   },
   {
    "say": "A place is taken away",
@@ -116,7 +116,7 @@
    "changes": [{"reminder": 60, "said": "Reminder: 1 hour before."}],
    "reminder": "1 hour before",
    "want": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "reminder": 60}],
-   "told": "The user changed this on the card before it was saved, so it differs from the call: the reminder of \"Dentist\"."
+   "told": "Saved as it stands above, not as in the call, since the user changed this on the card: the reminder of \"Dentist\"."
   },
   {
    "say": "No reminder is a choice too",
@@ -177,7 +177,7 @@
    "changes": [{"reminder": "own", "said": "Reminder: 30 min before."}],
    "reminder": "30 min before",
    "want": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}],
-   "told": "The user changed this on the card before it was saved, so it differs from the call: the reminder of \"Dentist\"."
+   "told": "Saved as it stands above, not as in the call, since the user changed this on the card: the reminder of \"Dentist\"."
   },
   {
    "say": "Private, as the person said in the chat",
@@ -192,7 +192,7 @@
    "events": [{"title": "Dentist, Dr Miller", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Upper left", "hide_title": true}],
    "changes": [{"private": false, "said": "Not private: it is called \"Dentist, Dr Miller\"."}],
    "want": [{"title": "Dentist, Dr Miller", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Upper left"}],
-   "told": "The user changed this on the card before it was saved, so it differs from the call: the private setting of \"Dentist, Dr Miller\"."
+   "told": "Saved as it stands above, not as in the call, since the user changed this on the card: the private setting of \"Dentist, Dr Miller\"."
   },
   {
    "say": "The hour that the clocks skip in March is the next one, and the length stays",
@@ -253,7 +253,7 @@
    "changes": [{"event": 1, "out": true, "said": "\"Long rehearsal\" is left out."}, {"event": 2, "by": 60, "said": "\"Concert\": Moved to 18:00."}, {"by": 15, "no": "Which of the 3 events?"}, {"event": 7, "by": 15, "no": "There are only 3 events."}],
    "want": [{"title": "Rehearsal", "start": "2027-03-12T18:00", "end": "2027-03-12T20:00"}, {"title": "Concert", "start": "2027-03-14T18:00"}],
    "spoken": "2 events: Rehearsal, Friday 12 March, 18:00; Concert, Sunday 14 March, 18:00. Shall I add them?",
-   "told": "The user changed this on the card before it was saved, so it differs from the call: the time of \"Concert\". Left out by the user, so do not add it again unasked: \"Long rehearsal\"."
+   "told": "Saved as it stands above, not as in the call, since the user changed this on the card: the time of \"Concert\". Left out by the user, so do not add it again unasked: \"Long rehearsal\"."
   },
   {
    "say": "A place and a reminder for all of them",

@@ -22,4 +22,13 @@ class DueDayTest {
             assertEquals("$c", c["fixed"]?.jsonPrimitive?.content, got)
         }
     }
+
+    /** Red while the answer had the time of the call, and the card had been changed. */
+    @Test fun theTimesOfAnAnswerAreThoseOfTheCard() {
+        val v = Json.parseToJsonElement(javaClass.getResource("/moved-times.json")!!.readText()).jsonObject
+        for (c in v["cases"]!!.jsonArray.map { it.jsonObject })
+            assertEquals("$c", c["fixed"]?.jsonPrimitive?.content, MovedTimes.fix(c["answer"]!!.jsonPrimitive.content, MovedTimes.of(c["call"]!!.jsonObject, c["ran"]!!.jsonObject)))
+        for (c in v["misheard"]!!.jsonArray.map { it.jsonObject })
+            assertEquals("$c", c["told"]?.jsonPrimitive?.content, MovedTimes.misheard(c["asked"]!!.jsonPrimitive.content, c["found"]!!.jsonPrimitive.content))
+    }
 }

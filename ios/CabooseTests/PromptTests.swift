@@ -74,10 +74,10 @@ struct PromptTests {
 
     @Test(arguments: ["hi", "When is the next train to Bern", "Wann geht der n\u{e4}chste Zug nach Bern", "\u{6b21}\u{306e}\u{96fb}\u{8eca}\u{306f}"])
     func everyMessageHasTheTimeInAnyLanguage(_ text: String) {
-        #expect(Prompt.tail(text, system: "", memories: [], now: friday + 18 * 86_400, zone: gmt).hasPrefix("\n\n[Background, do not mention unless asked. Now: Tue 29 Dec 2026, 10:00 Z. Next days: tomorrow Wed 30 Dec, the day after tomorrow Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan. Write"))
+        #expect(Prompt.tail(text, system: "", memories: [], now: friday + 18 * 86_400, zone: gmt).hasPrefix("\n\n[Background, do not mention unless asked. Now: Tue 29 Dec 2026, 10:00 Z. Next days: tomorrow Wed 30 Dec, the day after tomorrow Thu 31 Dec, Fri 1 Jan 2027, Sat 2 Jan 2027, Sun 3 Jan 2027, Mon 4 Jan 2027. Write"))
     }
     /// Late in the evening, east of UTC, and over both changes of the clocks, one of them at midnight. Android has the same cases.
-    @Test(arguments: [("Pacific/Kiritimati", "2026-12-30T10:30:00Z", "Fri 1 Jan, the day after tomorrow Sat 2 Jan, Sun 3 Jan"),
+    @Test(arguments: [("Pacific/Kiritimati", "2026-12-30T10:30:00Z", "Fri 1 Jan 2027, the day after tomorrow Sat 2 Jan 2027, Sun 3 Jan 2027"),
                       ("Europe/Vienna", "2027-03-26T22:59:00Z", "Sat 27 Mar, the day after tomorrow Sun 28 Mar, Mon 29 Mar"),
                       ("Europe/Vienna", "2026-10-24T21:30:00Z", "Sun 25 Oct, the day after tomorrow Mon 26 Oct, Tue 27 Oct"),
                       ("Africa/Cairo", "2026-04-22T22:10:00Z", "Fri 24 Apr, the day after tomorrow Sat 25 Apr, Sun 26 Apr")])
@@ -113,10 +113,11 @@ struct PromptTests {
         #expect(live["loading"]?["voice"]?.text == LiveText.loadsVoice && live["loading"]?["chat"]?.text == LiveText.loadsChat)
         #expect(LiveText.tail == live["tail"]?.text)
         #expect(LiveText.instructions == live["instructions"]?.text)
+        #expect(LiveText.tooLong == live["tooLong"]?.text)
         #expect(LiveText.noTranscript == live["placeholder"]?.text)
         #expect(LiveText.spokenTurn == live["spoken"]?.text)
         for c in try #require(live["asked"]?.items) {
-            #expect(LiveText.asked(c["question"]?.text ?? "", c["heard"]?.text ?? "") == c["text"]?.text)
+            #expect(LiveText.asked(c["question"]?.text ?? "", c["heard"]?.text ?? "", goesOn: c["goes_on"] != nil, done: c["did"]?.text ?? "") == c["text"]?.text)
         }
     }
 

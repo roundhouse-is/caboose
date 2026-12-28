@@ -34,6 +34,18 @@
   {"say": "Another day", "title": "Choir", "start": "2027-01-12T19:00", "there": [{"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}]},
   {"say": "Other words", "title": "Dentist for Nele", "start": "2027-01-11T09:00", "there": [{"title": "Dentist for Tomás", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}, {"title": "東京", "start": "2027-01-11T08:00", "end": "2027-01-11T08:30"}]}
  ],
+ "corrects": [
+  {"say": "The whole day, then a time after a pause", "new": {"title": "haircut", "start": "2026-12-31T15:00", "end": "2026-12-31T16:00"}, "there": [{"title": "Haircut", "start": "2026-12-31", "end": "2026-12-31"}], "made": [0], "is": 0},
+  {"say": "A time that was made up, then another that takes some of the same time", "new": {"title": "Haircut", "start": "2026-12-31T12:00", "end": "2026-12-31T13:00"}, "there": [{"title": "Haircut", "start": "2026-12-31T12:30", "end": "2026-12-31T13:30"}], "made": [0], "is": 0},
+  {"say": "Another time of the day can be another one", "new": {"title": "Haircut", "start": "2026-12-31T17:00", "end": "2026-12-31T18:00"}, "there": [{"title": "Haircut", "start": "2026-12-31T09:00", "end": "2026-12-31T10:00"}], "made": [0]},
+  {"say": "One that Caboose did not put in", "new": {"title": "haircut", "start": "2026-12-31T15:00", "end": "2026-12-31T16:00"}, "there": [{"title": "Haircut", "start": "2026-12-31", "end": "2026-12-31"}], "made": []},
+  {"say": "Another name", "new": {"title": "Haircut for Leo", "start": "2026-12-31T15:00", "end": "2026-12-31T16:00"}, "there": [{"title": "Haircut", "start": "2026-12-31", "end": "2026-12-31"}], "made": [0]},
+  {"say": "Another day", "new": {"title": "Haircut", "start": "2027-01-01T15:00", "end": "2027-01-01T16:00"}, "there": [{"title": "Haircut", "start": "2026-12-31", "end": "2026-12-31"}], "made": [0]},
+  {"say": "Several days stay", "new": {"title": "haircut", "start": "2026-12-31T15:00", "end": "2026-12-31T16:00"}, "there": [{"title": "Haircut", "start": "2026-12-30", "end": "2027-01-01"}], "made": [0]},
+  {"say": "The very same is there already", "new": {"title": "haircut", "start": "2026-12-31T15:00", "end": "2026-12-31T16:00"}, "there": [{"title": "haircut", "start": "2026-12-31T15:00", "end": "2026-12-31T16:00"}], "made": [0]},
+  {"say": "Two of them, so nobody can tell", "new": {"title": "haircut", "start": "2026-12-31T15:00", "end": "2026-12-31T16:00"}, "there": [{"title": "Haircut", "start": "2026-12-31", "end": "2026-12-31"}, {"title": "Haircut", "start": "2026-12-31T15:30", "end": "2026-12-31T16:30"}], "made": [0, 1]},
+  {"say": "A whole day takes no time away", "new": {"title": "Haircut", "start": "2026-12-31", "end": "2026-12-31"}, "there": [{"title": "Haircut", "start": "2026-12-31T15:00", "end": "2026-12-31T16:00"}], "made": [0]}
+ ],
  "after": [
   {"say": "An end at the start is none", "was": {"title": "Choir", "start": "2027-01-11T19:00", "end": "2027-01-11T20:30"}, "edit": {"start": "2027-01-11T20:00", "end": "2027-01-11T20:00"}, "now": {"title": "Choir", "start": "2027-01-11T20:00", "end": "2027-01-11T21:30"}},
   {"say": "Midnight to midnight is a day without a time", "was": {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00"}, "edit": {"start": "2027-01-14T00:00", "end": "2027-01-14T00:00", "location": "Room Birke"}, "now": {"title": "Planning", "start": "2027-01-14T11:00", "end": "2027-01-14T12:00", "place": "Room Birke"}},

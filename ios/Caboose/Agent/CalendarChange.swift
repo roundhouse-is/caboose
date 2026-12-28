@@ -201,7 +201,7 @@ enum CalendarChange {
         if !steps.isEmpty { c.setUndo(encoded(changed.back)); said.append(told(steps, changed.ids)) } else { said.append("The user sees an Undo button for this.") }
         if !left.isEmpty { said.append("Not added again, because it was there: \(left.map(\.title).joined(separator: ", ")).") }
         let bare = new.filter { $0.place.isEmpty && !$0.span.allDay }
-        if !bare.isEmpty { said.append("Without a place: \(bare.map(\.title).joined(separator: ", ")). If the source has one, add it with \(name). If not, say so in one short line and offer to add it.") }
+        if !bare.isEmpty { said.append("Without a place: \(bare.map(\.title).joined(separator: ", ")). If the source has one, add it with \(name). Else do not speak of it.") }
         return said.joined(separator: "\n")
     }
 

@@ -140,6 +140,8 @@ nonisolated enum ReminderChange {
         return steps.suffix(answers).reversed().flatMap { $0.compactMap(\.card) }.filter { !$0.lookup && had.insert($0.kind + $0.ref).inserted }
     }
 
+    /// What models write for a reminder when nobody said what of.
+    static func nameless(_ title: String) -> Bool { ["reminder", "a reminder", "remind me"].contains(title.trimmingCharacters(in: CharacterSet(charactersIn: " .")).lowercased()) }
     static func corrects(_ r: PlainReminder) -> String {
         "A reminder \"\(r.title)\" is set for \(ReminderBook.words(r.due)). Is the message a correction of that reminder, such as \"no, at 5\" or \"I meant Sunday\", so that the reminder at the old time is wrong now and has to go?"
     }
@@ -160,6 +162,8 @@ nonisolated enum ReminderChange {
         var held: [PlainReminder] = []
         for c in cards where !taken.contains(c.ref) { if let r = try? await book.find(c.ref), r.title == c.title, !r.done, r.due.map({ $0 > now }) ?? true { held.append(r) } }
         if held.isEmpty { return nil }
+        // "Remind me on Sunday at six", and a pause later "to pack the train tickets": the first has no name but the word itself.
+        if !nameless(a.text("title")), let due = When.date(a.text("due")), let r = held.first(where: { nameless($0.title) && $0.due == due }) { return r }
         let state = JSON.object((before.isBlank ? [] : [.init("what the assistant said before", .string(String(before.suffix(500))))])
             + [.init("message", .string(String(message.prefix(1_500)))), .init("new reminder", .string("\(a.text("title")), \(ReminderBook.words(When.date(a.text("due"))))"))])
         let said = await decide(held.enumerated().flatMap { [Question(name: "moves\($0.offset)", words: corrects($0.element)), Question(name: "more\($0.offset)", words: adds($0.element))] }, state, seconds)

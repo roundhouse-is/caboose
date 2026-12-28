@@ -61,7 +61,7 @@ object DoneCheck {
 
     /** An earlier answer of the chat may have done something, so "it is already set" can be true. */
     fun changed(before: List<ToolStep>) = before.any(::acted)
-    private fun acted(s: ToolStep) = s.status == "done" && s.risk != "read" && !AboutMe.unkept(s.name, s.result) && !(s.name == "folder" && RunCheck.op(s.args) == "read")
+    private fun acted(s: ToolStep) = s.status == "done" && s.risk != "read" && !AboutMe.unkept(s.name, s.result) && !s.result.startsWith(app.caboose.calendar.CalendarAdd.NOT_YET) && !(s.name == "folder" && RunCheck.op(s.args) == "read")
     /** It did something, or nobody can tell whether it did. */
     fun mayHave(s: ToolStep) = s.status == CutStep.UNSURE || acted(s)
     private val end = Regex("[.!?:]\\s|\\n")
@@ -70,6 +70,8 @@ object DoneCheck {
     fun fits(answer: String) = answer.trim().length <= LONG
     /** What was done, as the tools said it, for [SAYS_AFTER]. */
     fun earlier(before: List<ToolStep>) = before.filter(::acted).takeLast(8).joinToString("\n") { it.result.lineSequence().firstOrNull().orEmpty().take(200) }.trim()
+    /** The same with the lines of the events: only those have the day and the time, and "I changed it to 8:30" of the one at 12:00 passed as talk of the old one. */
+    fun was(before: List<ToolStep>) = before.filter(::acted).takeLast(8).joinToString("\n") { s -> s.result.lines().filterIndexed { i, l -> i == 0 || l.startsWith("- ") && id.containsMatchIn(l) }.take(6).joinToString("\n") { it.replace(id, "").take(200) } }.trim()
     /**
      * Asked in a realtime session once the calls of a round have set something: the voice model has its own words for it, so a round of the
      * chat model only for the wording is time for nothing. Both questions have to say that nothing is left, see [BESIDES_AT]. Else, or without an
@@ -89,10 +91,12 @@ object DoneCheck {
     private val settles = setOf("calendar.add", "calendar.change", "reminder.add")
     /** How a result begins that says so. "I could not confirm it", or that all of it was there, is for the chat model. */
     private val set = Regex("(?:(?:Added|Changed|Took) \\d+ events?|Reminder set for|Reminder changed from)\\b.*")
+    /** In place of [EventCard.SAVED][app.caboose.calendar.EventCard.SAVED]: without it a voice model said "not 3 PM as you requested", and asked whether that is right. */
+    const val ON_CARD = "Done. The user chose this day and time themselves a moment ago, in place of those they said before. Say only that it is set, with the day and time above, and ask nothing."
     private val id = Regex(" \\{id: [^}]*\\}")
     /** What [steps] did, for a voice model to say: their results without what is only for the chat model. Null when a step is of another kind or did not end well. */
     fun aloud(steps: List<ToolStep>): String? = steps.takeIf { l -> l.isNotEmpty() && l.all { it.status == "done" && it.name in settles && set.matches(it.result.lineSequence().first()) } }
-        ?.joinToString("\n") { s -> s.result.lines().filterNot { it.startsWith("The user sees an Undo") || it.startsWith("Without a place: ") }.joinToString("\n") { it.replace(id, "") } }
+        ?.joinToString("\n") { s -> s.result.lines().filterNot { it.startsWith("The user sees an Undo") || it.startsWith("Without a place: ") }.joinToString("\n") { if (it.startsWith(app.caboose.calendar.EventCard.SAVED)) ON_CARD else it.replace(id, "") } }
     fun questions(after: Boolean = false): JsonObject = buildJsonObject { put("wants", Decide.choice(WANTS, WANTS_OPTIONS)); put("says", if (after) Decide.choice(SAYS_AFTER, SAYS_AFTER_OPTIONS) else Decide.choice(SAYS, SAYS_OPTIONS)) }
     // In a written chat, where the answer stands there already and may be long.
     /** Asked of the message alone: with the answer beside it, a small decision model takes the answer for what was looked up. */
@@ -179,8 +183,10 @@ object DoneCheck {
     fun open(before: List<app.caboose.data.Message>) = before.filter { it.kind == "text" && it.role != "system" }.takeLastWhile { it.role == "user" }
     /** The question about the message alone, which can be asked before there is an answer. */
     fun wish(): JsonObject = buildJsonObject { put("wants", Decide.choice(WANTS, WANTS_OPTIONS)) }
-    /** The person wants words and nothing done, so an answer can be spoken while it still comes. */
-    fun onlyWords(scored: Scored) = likelier(scored, "wants", "words", "act")
+    /** Below this a message that follows on something done can still be about that: "At quarter to five" had 0.68, a question 0.93 and more. */
+    const val CLEARLY_WORDS = 0.9
+    /** The person wants words and nothing done, so an answer can be spoken while it still comes. [after]: something was done in the chat before. */
+    fun onlyWords(scored: Scored, after: Boolean = false) = if (after) ((scored as? Scored.Of)?.odds("wants")?.get("words") ?: 0.0) >= CLEARLY_WORDS else likelier(scored, "wants", "words", "act")
     /** The calls that the person said no to and that did not run after all. A card that nobody answered is no no, and a sum can be right without the code for it. */
     fun refused(steps: List<ToolStep>) = steps.filterIndexed { i, s -> s.status == "denied" && StepWords.name(s.name) != "code_run" && s.result == Answer.No.line && steps.drop(i + 1).none { it.name == s.name && it.status == "done" } }
     fun refusedQuestions(): JsonObject = buildJsonObject { put("says", Decide.choice(REFUSED, REFUSED_OPTIONS)) }
@@ -189,8 +195,19 @@ object DoneCheck {
     /** Null when no decision model gave an answer to it. */
     fun saysDone(scored: Scored): Boolean? = (scored as? Scored.Of)?.odds("says")?.let { (it["done"] ?: 0.0) > (it["open"] ?: 1.0) }
     private fun likelier(scored: Scored, q: String, yes: String, no: String) = (scored as? Scored.Of)?.odds(q)?.let { (it[yes] ?: 0.0) > (it[no] ?: 1.0) } == true
-    fun claims(scored: Scored): Boolean {
+    /**
+     * Whether [answer] gives a reminder the name that was [said], though the last one [before] was set with none. "Reminder set for Sunday, 06:00: To
+     * pack the train tickets", with nothing changed, passed as talk of that one.
+     */
+    fun named(answer: String, said: String, before: String): Boolean {
+        val title = unnamed.find(before.trimEnd().substringAfterLast('\n'))?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() } ?: return false
+        return app.caboose.remind.ReminderChange.nameless(title) && (words(said) intersect words(answer)).any { it !in words(before) }
+    }
+    private val unnamed = Regex("^Reminder set for .*: (.+)$|^Added the reminder \"(.+)\"")
+    private fun words(s: String) = Regex("\\p{L}{4,}").findAll(s.lowercase()).map { it.value }.toSet()
+    /** [other]: the answer names another time than what was done before, see [MovedTimes.other], or a name that it does not have, see [named], so it does not speak of that. */
+    fun claims(scored: Scored, other: Boolean = false): Boolean {
         fun likelier(q: String, yes: String, no: String) = likelier(scored, q, yes, no)
-        return likelier("wants", "act", "words") && likelier("says", "done", "open") && ((scored as Scored.Of).odds("says")!!.let { (it["earlier"] ?: 0.0) < it.getValue("done") })
+        return likelier("wants", "act", "words") && (scored as Scored.Of).odds("says")?.let { val done = it["done"] ?: 0.0; val old = it["earlier"] ?: 0.0; if (other) done + old > (it["open"] ?: 1.0) else done > (it["open"] ?: 1.0) && old < done } == true
     }
 }

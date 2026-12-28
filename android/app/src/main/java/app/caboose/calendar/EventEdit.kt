@@ -57,6 +57,18 @@ object EventEdits {
         return if (all.any { it.begin == begin }) null else all.firstOrNull()
     }
 
+    /**
+     * The event of [there] that a call for [e] means again, among those that Caboose has just [made] itself: the same title on the same day, where
+     * the first one was for the whole day or takes some of the same time. After "Put a haircut in my calendar on Thursday" and a pause, "At three"
+     * made a second one beside the first. Who moved or renamed it since gave it another name, so it is not found here.
+     */
+    fun corrects(e: NewEvent, there: List<Occurrence>, made: Set<String>, zone: ZoneId): Occurrence? {
+        if (e.allDay || names(e.title).isEmpty()) return null
+        val day = Instant.ofEpochMilli(e.begin).atZone(zone).toLocalDate()
+        return there.filter { o -> EventId.of(o) in made && names(o.title) == names(e.title) && !(o.begin == e.begin && !o.allDay) &&
+            if (o.allDay) o.begin == utc(day) && o.end == utc(day.plusDays(1)) else o.begin < e.end && o.end > e.begin }.distinctBy { EventId.of(it) }.singleOrNull()
+    }
+
     fun of(a: JsonObject): List<EventEdit> {
         val all = (a["changes"] as? JsonArray)?.map { it as? JsonObject ?: throw RhException("Each change is an object with the id of an event.") } ?: listOf(a)
         if (all.isEmpty()) throw RhException("There is no change in the call.")

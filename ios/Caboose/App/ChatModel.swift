@@ -904,7 +904,10 @@ import SwiftData
             let own = LiveText.own == LiveText.noTranscript ? "" : LiveText.own.trimmingCharacters(in: .whitespacesAndNewlines)
             func front(_ photos: Bool, _ calls: Bool) -> [JSON] {
                 var turns = turns
-                if !own.isEmpty, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].text = LiveText.asked(turns[at].text, own) }
+                if !own.isEmpty, let at = turns.lastIndex(where: { $0.role == .user }) {
+                    let before = turns[..<at].reversed().prefix { $0.role == .user }.map(\.text)
+                    turns[at].text = LiveText.asked(turns[at].text, own, goesOn: DoneCheck.wish(before, own) != own, done: EventPlan.did(entries[..<at].last { $0.role == .assistant }?.steps ?? []))
+                }
                 if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
                 return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls, keepImages: photos) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
             }
@@ -1078,12 +1081,16 @@ import SwiftData
             let begun = GoOn.begun(entries, at: at, broken)
             agent.begun = begun.at == at ? nil : begun
             let above = entries[..<at], kept = spokenTurn ? [] : above.filter { $0.kind == .memory }.suffix(4).map { AboutMe.kept + $0.text.prefix(200) }
-            agent.doneBefore = ([DoneCheck.earlier(above.flatMap(\.steps))] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
+            agent.doneBefore = ([DoneCheck.was(above.flatMap(\.steps))] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
             agent.mayLook = folders.isEmpty && seeing == nil && !DoneCheck.looked(above.last { $0.role == .assistant }?.steps ?? []) && entries[...at].filter { $0.role == .user }.suffix(2).allSatisfy { $0.kind != .photo && $0.files.isEmpty }
             agent.language = { [own = app.phone.own] in PhoneVoices.tell($0, own: own) ?? "en" }
             let talked = entries[..<at].filter { ($0.role == .user || $0.role == .assistant) && !$0.text.isBlank }, open: [Entry] = spokenTurn && !own.isEmpty ? talked.reversed().prefix { $0.role == .user }.reversed() : []
             if spokenTurn, !own.isEmpty { agent.wish = DoneCheck.wish(open.map(\.text), own) }
             agent.saidBefore = DoneCheck.before(entries[..<(open.first.flatMap { o in entries.firstIndex { $0 === o } } ?? begun.at)].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", entries[..<begun.at].last { $0.role == .assistant && !$0.text.isEmpty }?.text ?? "")
+            agent.saidLately = entries[..<at].filter { $0.role == .user && !$0.text.isBlank && $0.text != LiveText.noTranscript }.suffix(2).map(\.text)
+            agent.justBefore = above.last { $0.role == .assistant }?.steps ?? []
+            agent.sentAlong = entries.indices.contains(at) && (entries[at].kind == .photo || !entries[at].files.isEmpty)
+            agent.asking = spokenTurn && !own.isEmpty
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
             agent.keptBefore = entries.contains { $0.kind == .memory }
             agent.unseenBefore = entries[..<at].contains { $0.role == .assistant && $0.text.contains(AskedTime.unseen) }

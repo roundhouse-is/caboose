@@ -45,6 +45,51 @@ struct ClockWordsTests {
             #expect(got == c["fixed"]?.text, "\(c.encoded): \(got ?? "nothing")")
         }
     }
+    @Test func theTimesOfAnAnswerAreThoseOfTheCard() throws {
+        for c in try #require(try vectors("moved-times")["cases"]?.items) {
+            let got = MovedTimes.fix(c["answer"]?.text ?? "", MovedTimes.of(c["call"]!, c["ran"]!))
+            #expect(got == c["fixed"]?.text, "\(c.encoded): \(got ?? "nothing")")
+        }
+        for c in try #require(try vectors("moved-times")["misheard"]?.items) {
+            #expect(MovedTimes.misheard(c["asked"]?.text ?? "", c["found"]?.text ?? "") == c["told"]?.text, "\(c.encoded)")
+        }
+    }
+    @Test func theDayOfAnEventIsPutRightBeforeAnybodyIsAsked() throws {
+        let v = try vectors("event-day")
+        for c in try #require(v["cases"]?.items) {
+            let tool = c["tool"]?.text ?? EventPlan.name, list = tool == EventPlan.name ? "events" : "changes"
+            let got = EventDay.settle(tool, .obj((list, .array([c["given"]!]))), said: (c["said"]?.items ?? []).compactMap(\.text), sourced: c["sourced"]?.flag == true, today: Day(v["today"]?.text ?? "")!)
+            #expect(got[list]?.items == [c["settled"] ?? c["given"]!], "\(c.encoded): \(got.encoded)")
+        }
+    }
+    /// "On Friday at ten", said on a Monday to a card, moved the event to the Thursday before.
+    @Test func aChangeOfACardGoesToTheDayThatWasSaid() throws {
+        for c in try #require(try vectors("day-words")["changes"]?.items) {
+            let made = c["made"]!, now = Moment(Day(c["today"]?.text ?? "")!, 810)
+            #expect(CardChange.dated(made, c["say"]?.text ?? "", was: c["was"], now: now) == c["dated"] ?? made, "\(c.encoded)")
+        }
+    }
+    @Test func aStartWithItsDistanceBesideItIsOnlyTheStart() throws {
+        let c = try EventChange(JSON.parse(#"{"start":"10:00","by":-300}"#)!)
+        #expect(c.start == 600 && c.by == nil)
+    }
+    /// "Lunch with Mara tomorrow" got the minute of the clock.
+    @Test func theTimeOfTheClockIsNoTimeOfAnEvent() throws {
+        for c in try #require(try vectors("event-day")["clock"]?.items) {
+            func m(_ s: Substring) -> Int { let p = s.split(separator: ":").compactMap { Int($0) }; return p[0] * 60 + p[1] }
+            let at = c["at"]?.text ?? "", got = EventDay.onlyNow(EventPlan.name, Moment(Day(String(at.prefix(10)))!, m(at.suffix(5))), c["say"]?.text ?? "", Moment(Day("2026-12-28")!, m((c["now"]?.text ?? "")[...])))
+            #expect(got == c["only"]?.flag, "\(c.encoded)")
+        }
+    }
+    /// The names of the days in other languages come from the phone's language data.
+    @Test func aWeekdayInAnotherLanguageIsHeldAgainstTheCall() throws {
+        for c in try #require(try vectors("day-words")["weekdays"]?.items) {
+            let today = Day(c["today"]?.text ?? "")!, at = EventDay.of(EventPlan.name, .obj(("start", c["call"]!)))!
+            let got = DayWords.other(c["say"]?.text ?? "", at, Moment(today, 600)).map { DayWords.told($0, at.day, today) }
+            guard let words = c["words"]?.text else { #expect(got == nil, "\(c.encoded)"); continue }
+            #expect(got?.contains("the user wrote \"\(words)\"") == true && got?.contains("so that is \(c["days"]?.text ?? ""), and") == true, "\(c.encoded): \(got ?? "nothing")")
+        }
+    }
     @Test func theTimeOfACallIsFoundInItsArguments() throws {
         let v = try vectors("clock-words")
         for c in try #require(v["calls"]?.items) {
@@ -82,11 +127,26 @@ struct ClockWordsTests {
         #expect(v["saysAfter"]?.text == DoneCheck.saysAfter.words && v["saysAfterOptions"] == options(DoneCheck.saysAfter))
         #expect(DoneCheck.state("Yes, please.", "Done.", before: DoneCheck.before("Eggs.", "Shall I set a timer?")).encoded == #"{"before":"User: Eggs.\nAssistant: Shall I set a timer?","message":"Yes, please.","answer":"Done."}"#)
         #expect(DoneCheck.begun("It is set. An") && !DoneCheck.begun("It is set.") && !DoneCheck.begun("At 6.30"))
+        // Red while "At half past eight", after an event, was taken for words, and "Changed 1 event" was said without a look at it.
+        #expect(v["clearlyWords"]?.double == DoneCheck.clearlyWords)
+        for c in try #require(v["onlyWords"]?.items) {
+            let p = try #require(c["words"]?.double), odds = JSON.obj(("words", .number("\(p)")), ("act", .number("\(1 - p)")))
+            #expect(DoneCheck.onlyWords(.of(.obj(("wants", .obj(("probabilities", odds))))), after: c["after"] != nil) == c["only"]?.flag, "\(c.encoded)")
+        }
+        // Red while "I changed the event to 8:30", after nothing was done, passed as talk of the event at 12:00.
+        for c in try #require(v["was"]?.items) {
+            let was = DoneCheck.was((c["steps"]?.items ?? []).map { Step(id: "s", tool: $0["tool"]?.text ?? "", arguments: "{}", state: .done, result: $0["result"]?.text ?? "") })
+            #expect(was == c["said"]?.text && MovedTimes.other(c["answer"]?.text ?? "", was) == c["other"]?.flag, "\(c.encoded)")
+        }
+        // Red while a reminder without a name was said to have one, with nothing changed.
+        for c in try #require(v["named"]?.items) {
+            #expect(DoneCheck.named(c["answer"]?.text ?? "", c["said"]?.text ?? "", c["before"]?.text ?? "") == c["named"]?.flag, "\(c.encoded)")
+        }
         for c in try #require(v["scores"]?.items) {
             func odds(_ yes: String, _ no: String) -> JSON { c[yes]?.double.map { .obj(("probabilities", .obj((yes, .number("\($0)")), (no, .number("\(1 - $0)"))))) } ?? .null }
             var says = odds("done", "open")
             if let d = c["done"]?.double, let e = c["earlier"]?.double { says = .obj(("probabilities", .obj(("done", .number("\(d)")), ("earlier", .number("\(e)")), ("open", .number("\(1 - d - e)"))))) }
-            #expect(DoneCheck.claims(.of(.obj(("wants", odds("act", "words")), ("says", says)))) == c["claims"]?.flag, "\(c.encoded)")
+            #expect(DoneCheck.claims(.of(.obj(("wants", odds("act", "words")), ("says", says))), other: MovedTimes.other(c["answer"]?.text ?? "", c["before"]?.text ?? "")) == c["claims"]?.flag, "\(c.encoded)")
         }
         #expect(!DoneCheck.claims(.missing) && !DoneCheck.claims(.silent) && !DoneCheck.fits(" ") && !DoneCheck.fits(String(repeating: "x", count: 601)))
     }

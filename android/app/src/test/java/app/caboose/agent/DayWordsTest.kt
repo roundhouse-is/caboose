@@ -26,6 +26,15 @@ class DayWordsTest {
         assertEquals(v.text("told"), DayWords.told(said, LocalDate.parse("2026-12-29"), today)); assertEquals(v.text("card"), DayWords.card(said))
     }
 
+    /** The names of the days in other languages come from the phone's language data. */
+    @Test fun aWeekdayInAnotherLanguageIsHeldAgainstTheCall() {
+        for (c in v["weekdays"]!!.jsonArray.map { it.jsonObject }) {
+            val today = LocalDate.parse(c.text("today")); val at = LocalDateTime.parse(c.text("call"))
+            val got = DayWords.other(c.text("say"), at, today.atTime(10, 0))
+            if (c.text("words").isEmpty()) assertEquals("$c", null, got) else { val told = DayWords.told(got!!, at.toLocalDate(), today); assertTrue(told, "the user wrote \"${c.text("words")}\"." in told && "so that is ${c.text("days")}, and" in told) }
+        }
+    }
+
     /** The first look at the calendar goes back when it leaves out the one day that the words name. */
     @Test fun aLookAtAnotherDayThanTheWordsGoesBack() {
         val today = LocalDate.parse("2026-12-27"); val told = ArrayList<String>()

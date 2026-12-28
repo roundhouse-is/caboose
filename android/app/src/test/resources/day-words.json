@@ -23,7 +23,28 @@
     {"say": "What is planned for tomorrow?", "from": "2026-12-29T00:00", "to": "2026-12-30T00:00", "back": true},
     {"say": "When is my next dentist appointment?", "from": "2026-12-27T00:00", "to": "2027-12-28T00:00"}
   ],
-  "card": "You wrote \"tomorrow\", which is Mon 28 Dec 2026.",
+  "changes": [
+  {"today": "2026-12-28", "say": "On Friday at 10.", "made": {"day": "2026-12-24", "start": "10:00"}, "dated": {"day": "2027-01-01", "start": "10:00"}},
+  {"today": "2026-12-28", "say": "On Friday at 10.", "made": {"day": "2027-01-01", "start": "10:00"}},
+  {"today": "2026-12-28", "say": "Vendredi à dix heures.", "made": {"day": "2026-12-31", "start": "10:00"}, "dated": {"day": "2027-01-01", "start": "10:00"}},
+  {"today": "2026-12-28", "say": "Tomorrow at noon.", "made": {"title": "Call the bank", "due": "2026-12-28T12:00"}, "was": {"title": "Call the bank", "due": "2026-12-28T18:00"}, "dated": {"title": "Call the bank", "due": "2026-12-29T12:00"}},
+  {"today": "2026-12-28", "say": "Make it eleven.", "made": {"start": "11:00"}},
+  {"today": "2026-12-28", "say": "The title is Friday lunch with Mara.", "made": {"title": "Friday lunch with Mara", "due": "2026-12-30T12:00"}, "was": {"title": "Lunch", "due": "2026-12-30T12:00"}}
+ ],
+ "weekdays": [
+  {"say": "Ajoute un rendez-vous chez le dentiste vendredi à dix heures.", "today": "2026-12-28", "call": "2027-01-02T10:00", "words": "vendredi", "days": "Fri 1 Jan 2027 (2027-01-01)"},
+  {"say": "Ajoute un rendez-vous chez le dentiste vendredi à dix heures.", "today": "2026-12-28", "call": "2027-01-08T10:00"},
+  {"say": "Aggiungi il parrucchiere giovedì alle tre.", "today": "2026-12-28", "call": "2026-12-30T15:00", "words": "giovedì", "days": "Thu 31 Dec 2026 (2026-12-31)"},
+  {"say": "Sposta il parrucchiere da giovedì a venerdì.", "today": "2026-12-28", "call": "2027-01-02T15:00"},
+  {"say": "Put the Friday report in my calendar at ten.", "today": "2026-12-28", "call": "2026-12-29T10:00"},
+  {"say": "Schedule a car inspection on the fifth. At nine in the morning.", "today": "2026-12-28", "call": "2027-01-01T09:00", "words": "on the fifth", "days": "Tue 5 Jan 2027 (2027-01-05)"},
+  {"say": "Schedule a car inspection on the 5th at nine.", "today": "2026-12-28", "call": "2027-01-05T09:00"},
+  {"say": "Add a call on the thirty-first at nine.", "today": "2026-12-28", "call": "2027-01-01T09:00", "words": "on the thirty-first", "days": "Thu 31 Dec 2026 (2026-12-31)"},
+  {"say": "Trag die Inspektion am 5. um neun ein.", "today": "2026-12-28", "call": "2027-01-01T09:00", "words": "am 5.", "days": "Tue 5 Jan 2027 (2027-01-05)"},
+  {"say": "Add the meeting on the fifth floor at nine.", "today": "2026-12-28", "call": "2026-12-29T09:00"},
+  {"say": "Add a parents' evening on the twelfth of January at seven.", "today": "2026-12-28", "call": "2027-01-13T19:00"}
+ ],
+ "card": "You wrote \"tomorrow\", which is Mon 28 Dec 2026.",
   "cases": [
     {"say": "Remind me tomorrow at 9 to take the bins out.", "today": "2026-12-27", "call": "2026-12-28T09:00"},
     {"say": "Remind me tomorrow at 9 to take the bins out.", "today": "2026-12-27", "call": "2026-12-29T09:00", "words": "tomorrow", "days": "Mon 28 Dec 2026 (2026-12-28)"},

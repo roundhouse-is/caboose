@@ -1,0 +1,56 @@
+package app.caboose.calendar
+
+import app.caboose.folders.FolderDates
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
+
+/**
+ * The day of an event in a call, looked at before anybody is asked. Around the turn of the year a model writes the old year, so the event is
+ * over, and beside a date it writes a weekday that nobody said, so the card asks which day is right. Both are put right here, without one more
+ * round of the model. The iPhone app does the same, and both read `event-day.json`.
+ */
+object EventDay {
+    /**
+     * Asked for an event without a time, a model takes the minute of the clock in its message, or midnight: "lunch tomorrow, 13:07". Nobody says such
+     * a minute without its digits, so [words] have none.
+     */
+    fun onlyNow(tool: String, at: LocalDateTime, words: String, now: LocalDateTime): Boolean = tool == CalendarAdd.NAME && words.none(Char::isDigit) &&
+        if (at.hour + at.minute == 0) !midnight.containsMatchIn(words) else Math.floorMod(java.time.Duration.between(at.toLocalTime(), now.toLocalTime()).toMinutes(), 1_440L) <= if (at.minute % 5 == 0) 2 else 10
+    private val midnight = Regex("midnight|mitternacht", RegexOption.IGNORE_CASE)
+    const val NO_TIME = "Not added yet: the user named no time, and the one in this call is a guess. Ask them for the time in one short question, or give the date alone when it is for the whole day."
+
+    private val date = Regex("^\\d{4}-\\d{2}-\\d{2}(?=$|[T ])")
+    private fun list(tool: String, a: JsonObject) = when (tool) { CalendarAdd.NAME -> a["events"]; CalendarChange.NAME -> a["changes"]; else -> null } as? JsonArray
+    private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+    private fun day(s: String) = date.find(s)?.let { runCatching { LocalDate.parse(it.value) }.getOrNull() }
+
+    /** [said]: what the person wrote lately. [sourced]: something was read or sent along for the event, whose own words count, so the call stays as it is. */
+    fun settle(tool: String, a: JsonObject, said: List<String>, sourced: Boolean, today: LocalDate): JsonObject {
+        val all = list(tool, a)?.takeUnless { sourced } ?: return a
+        val named = said.flatMap(FolderDates::weekdays).toSet()
+        return JsonObject(a + ((if (tool == CalendarAdd.NAME) "events" else "changes") to JsonArray(all.map { e -> (e as? JsonObject)?.let { one(it, said, named, today) } ?: e })))
+    }
+
+    private fun one(e: JsonObject, said: List<String>, named: Set<java.time.DayOfWeek>, today: LocalDate): JsonObject {
+        val want = CalendarAdd.weekday(e.word("weekday")).filter { it in named }
+        val out = if ("weekday" in e && want.isEmpty()) JsonObject(e - "weekday") else e
+        val d = day(e.word("start")) ?: return out; val next = d.plusYears(1)
+        // Nearer to today a year later: nobody plans what was months ago. Who names the year means it.
+        if (next.dayOfMonth != d.dayOfMonth || ChronoUnit.DAYS.between(today, next) >= ChronoUnit.DAYS.between(d, today) || said.any { Regex("(?<!\\d)${d.year}(?!\\d)").containsMatchIn(it) }) return out
+        // The weekday is what the person said, and the date is what the model made of it in the wrong year.
+        val right = if (want.isEmpty() || next.dayOfWeek in want) next else listOf(-1L, 1L, -2L, 2L, -3L, 3L).map(next::plusDays).firstOrNull { it.dayOfWeek in want && !it.isBefore(today) } ?: return out
+        val by = ChronoUnit.DAYS.between(d, right)
+        return JsonObject(out.mapValues { (k, v) -> if (k in MOVED) day(e.word(k))?.let { JsonPrimitive(it.plusDays(by).toString() + e.word(k).drop(10)) } ?: v else v })
+    }
+    private val MOVED = setOf("start", "end", CalendarAdd.REMINDER)
+
+    /** When the one event of the call begins, at noon for a whole day. Null for several, and for a change that leaves the day as it is. */
+    fun of(tool: String, a: JsonObject): LocalDateTime? = (list(tool, a)?.singleOrNull() as? JsonObject)?.word("start")?.let { s ->
+        day(s)?.let { d -> runCatching { LocalDateTime.parse(s.replace(' ', 'T').take(16)) }.getOrDefault(d.atTime(12, 0)) }
+    }
+}

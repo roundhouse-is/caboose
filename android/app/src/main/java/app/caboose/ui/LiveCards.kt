@@ -128,7 +128,7 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
             val made = CardChange.parse(word(s).rewrite(small(s), CardChange.EVENT, data.toString(), CardChange.WAIT_MS, "live.change", "interactive")) ?: return null
             // It may have been changed or answered by hand meanwhile.
             if (card.state.value.revision != seen) return null
-            val change = app.caboose.calendar.EventChange.of(made); told = card.state.value.revision + 1
+            val change = app.caboose.calendar.EventChange.of(CardChange.dated(made, words)); told = card.state.value.revision + 1
             val got = card.change(change) as? app.caboose.calendar.EventChanged.Taken
             if (got == null || got.said.isEmpty()) { told = -1; return null }
             moved = card.state.value.revision to got.said; card.look()
@@ -137,7 +137,7 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
         override suspend fun change(words: String): AskedCard? {
             g.card?.let { return changeEvent(it, words) }
             val call = g.call ?: return null; val def = call.def ?: return null; val now = call.state.value; val s = prefs.value
-            val made = CardChange.read(word(s).rewrite(small(s), CardChange.SYSTEM, CardChange.state(def, now.given, words).toString(), CardChange.WAIT_MS, "live.change", "interactive"), def, now.given) ?: return null
+            val made = CardChange.read(word(s).rewrite(small(s), CardChange.SYSTEM, CardChange.state(def, now.given, words).toString(), CardChange.WAIT_MS, "live.change", "interactive"), def, now.given)?.let { CardChange.dated(it, words, now.given) } ?: return null
             was = now
             return if (call.change(made) == null) asked() else null
         }

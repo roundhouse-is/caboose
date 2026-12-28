@@ -43,7 +43,9 @@ nonisolated struct EventChange: Equatable {
             guard d.count == 10, When.date(d, zone: .gmt) != nil else { throw ToolFault("I could not read the day \"\(d.prefix(40))\". Use 2027-03-05.") }
             day = d
         }
-        start = try time("start"); end = try time("end"); minutes = try number("minutes"); by = try number("by"); allDay = a["all_day"]?.flag
+        start = try time("start"); end = try time("end"); minutes = try number("minutes")
+        // A small model gave "10:00" and beside it how far that is from the old start, and both together made it four at night.
+        by = a["start"] == nil ? try number("by") : nil; allDay = a["all_day"]?.flag
         title = a["title"]?.word; place = a["place"]?.word; hidden = a["private"]?.flag; out = a["out"]?.flag
         if let w = a["reminder"]?.word {
             if w.contains(":") { remindAt = try time("reminder") } else if w == "own" { reminder = EventPlan.own } else {
@@ -266,7 +268,7 @@ extension EventPlan {
             let what = [!e.hidden && e.fullTitle != was.fullTitle ? "title" : "", e.span != was.span ? "time" : "", e.place != was.place ? "place" : "", e.reminder != was.reminder ? "reminder" : "", was.hidden && !e.hidden ? "private setting" : ""].filter { !$0.isEmpty }.map { "the \($0)" }
             return what.isEmpty ? nil : (what.count == 1 ? what[0] : what.dropLast().joined(separator: ", ") + " and " + what.last!) + " of \(EventWords.quoted(e.title))"
         }
-        if !changed.isEmpty { l.append("The user changed this on the card before it was saved, so it differs from the call: \(changed.joined(separator: "; ")).") }
+        if !changed.isEmpty { l.append("\(EventPlan.saved): \(changed.joined(separator: "; ")).") }
         let own = kept.filter { $0.hidden && given[$0.id]?.hidden != true }, before = kept.filter { $0.hidden && given[$0.id]?.hidden == true }, left = events.filter(\.out)
         if !own.isEmpty { l.append("The user made \(own.map { EventWords.quoted($0.title) }.joined(separator: ", ")) private: no kind and no reason in its title or notes. Keep that in later changes.") }
         if !before.isEmpty { l.append(Self.hides(before)) }

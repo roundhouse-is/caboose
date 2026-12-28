@@ -64,6 +64,15 @@ struct ReminderCardTests {
         for r in refs { if let x = try await book.find(r) { held[x.title] = x.due } }
         #expect(held == [cake: at(17), "Take the bread out": at(19)])
     }
+    /// "Remind me at six" was set as "Reminder", and "to pack the train tickets", a pause later, was a second one.
+    @Test func aReminderWithoutANameGetsTheOneSaidAfterIt() async throws {
+        let first = try await say("Remind me tomorrow at 6 in the evening.", "Reminder", 18), id = try #require(first.steps[0].card?.ref)
+        #expect(EventPlan.did(first.steps).hasPrefix("- Reminder \"Reminder\" for "))
+        let next = try await say("To pack the train tickets.", "Pack the train tickets", 18, after: [first.steps], corrects: 0.05)
+        #expect(next.steps[0].card?.ref == id && next.steps[0].card?.state == FactCard.changed)
+        #expect(try await book.find(id) == PlainReminder(id: id, title: "Pack the train tickets", due: at(18)))
+        #expect(try await say("And at 7 to call Nadia", "Call Nadia", 19, after: [first.steps], corrects: 0.05).steps[0].card?.ref != id)
+    }
     @Test func oneMoreReminderIsOneMore() async throws {
         let first = try await say("Remind me tomorrow at 6 to take the cake out", cake, 18), id = try #require(first.steps[0].card?.ref)
         let next = try await say("And at 5 to call Nadia", "Call Nadia", 17, after: [first.steps], corrects: 0.05)

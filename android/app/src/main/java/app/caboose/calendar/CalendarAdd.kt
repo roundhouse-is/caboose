@@ -12,11 +12,13 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Builtins
+import app.caboose.agent.LiveText
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.ToolStep
 import app.caboose.data.Prefs
 import app.caboose.mail.MailText
 import app.caboose.net.RhException
+import app.caboose.remind.Reminders
 import app.caboose.surfaces.PhoneStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -241,9 +243,36 @@ object CalendarAdd {
         }
     }
 
+    private val named = Regex("\\{id: ([^}]+)\\}")
+    /** The events that Caboose wrote in the [steps] of this turn, and before the newest message of [chat]. Live keeps the receipt of an event before the words that asked for it, so one message more is looked at. */
+    fun made(steps: List<ToolStep>, chat: List<app.caboose.data.Message>): Set<String> {
+        val before = chat.dropLastWhile { it.role != "user" }.dropLast(1); val from = before.withIndex().filter { it.value.role == "user" }.takeLast(2).firstOrNull()?.index ?: 0
+        val rows = before.drop(from).filter { it.kind == KIND }.flatMap { m -> runCatching { Json.decodeFromString<List<Written>>(m.made.orEmpty()) }.getOrDefault(emptyList()) }
+        return (steps.filter { it.status == "done" && (it.name == LABEL || it.name == CalendarChange.LABEL) && !it.result.startsWith(NOT_YET) }.flatMap { s -> named.findAll(s.result).map { it.groupValues[1] } } +
+            rows.map { w -> EventId.of(if (w.remoteHref.isEmpty()) "phone:${w.id}" else w.uid, w.title, w.begin) }).map(EventId::now).toSet()
+    }
+    /** The events that [steps] wrote, a line for each with the name that calendar_change takes. */
+    fun did(steps: List<ToolStep>): String = steps.filter { it.status == "done" && (it.name == LABEL || it.name == CalendarChange.LABEL) && !it.result.startsWith(NOT_YET) }.flatMap { s -> s.result.lines().filter { it.startsWith("- ") && named.containsMatchIn(it) } }
+        .plus(steps.filter { it.status == "done" && it.name == Reminders.LABEL }.map { "- " + it.result.lines().first() }.filter { it.startsWith("- " + LiveText.REMINDER) }).joinToString("\n")
+    /** A change sets no reminder, and small models ask for one that nobody named. */
+    const val NO_REMINDER = "\nNo reminder was set with it. Say so only when the user asked for one."
+    fun reminds(a: JsonObject) = runCatching { events(a).any { it.reminder != null } }.getOrDefault(false)
+    /** The change that the call [a] comes to when it is about an event that was [made] just now, see [EventEdits.corrects]. Null for any other. */
+    suspend fun corrects(ctx: Context, tool: String, a: JsonObject, made: Set<String>): JsonObject? {
+        if (tool != NAME || made.isEmpty()) return null
+        val e = runCatching { events(a).singleOrNull() }.getOrNull() ?: return null; val z = ZoneId.systemDefault()
+        val o = withContext(Dispatchers.IO) { val day = e.first.atStartOfDay(z).toInstant().toEpochMilli(); EventEdits.corrects(e, near(ctx, day, day + 24 * HOUR, farOf(ctx, listOf(e))), made, z) } ?: return null
+        fun at(ms: Long) = Instant.ofEpochMilli(ms).atZone(z).toLocalDateTime().toString()
+        return buildJsonObject { putJsonArray("changes") { addJsonObject {
+            put("id", EventId.of(o)); put("start", at(e.begin)); if (!e.assumed) put("end", at(e.end))
+            if (e.place.isNotEmpty()) put("location", e.place); if (e.notes.isNotEmpty()) put("notes", e.notes)
+        } } }
+    }
+
     /** What [first] asks for takes steps of its own: a look at a few mails, the call again and the answer. */
     fun rounds(tool: String, result: String, round: Int) = if (tool == NAME && result.startsWith(NOT_YET)) round + 5 else 0
-    private const val NOT_YET = "Nothing was added yet."
+    /** How a result begins that sends the call back: it is a step that is done, and no act. */
+    const val NOT_YET = "Nothing was added yet."
 
     /** A small model makes up a time zone. When the same event stands there at this clock time of the phone, it is that one, not a second one an hour beside it. */
     private suspend fun homed(ctx: Context, a: JsonObject): JsonObject {
@@ -383,7 +412,7 @@ object CalendarAdd {
         val bare = fresh.filter { it.place.isEmpty() && !it.allDay }
         return "$head.\n" + (fresh.zip(done).map { (e, w) -> "- ${e.title}, ${time(e, here)}${reminded(e)?.let { ". $it" }.orEmpty()} {id: ${EventId.of(if (w.remoteHref.isEmpty()) "phone:${w.id}" else w.uid, e.title, e.begin)}}" } + steps.zip(changed).map { (s, w) -> CalendarChange.told(s, w, here) }).joinToString("\n") +
             (if (left.isEmpty()) "" else "\nNot added again, because it was there: ${left.joinToString(", ") { it.title }}.") +
-            (if (bare.isEmpty()) "" else "\nWithout a place: ${bare.joinToString(", ") { it.title }}. If the source has one, add it with $CHANGE. If not, say so in one short line and offer to add it.") +
+            (if (bare.isEmpty()) "" else "\nWithout a place: ${bare.joinToString(", ") { it.title }}. If the source has one, add it with $CHANGE. Else do not speak of it.") +
             fresh.filter { it.private }.let { if (it.isEmpty()) "" else "\n${kept(it)}" } + "\nThe user sees an Undo button for this."
     }
     /** How the result begins when every event was there. */

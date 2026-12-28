@@ -239,3 +239,4 @@ Entries from December 2026.
 - [A picture is changed with a second one](28-a-picture-with-a-second-one.md)
 - [Undo in any order](28-undo-in-any-order.md)
 - [Live never ends without a word](28-live-never-ends-without-a-word.md)
+- [An event order gets its card at once](28-an-event-order-gets-its-card.md)

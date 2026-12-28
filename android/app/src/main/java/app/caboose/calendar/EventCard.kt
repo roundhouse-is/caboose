@@ -41,7 +41,8 @@ data class EventChange(
             fun yes(k: String) = (a[k] as? JsonPrimitive)?.booleanOrNull
             fun time(k: String) = word(k)?.trim()?.let { t -> runCatching { LocalTime.parse(if (t.indexOf(':') == 1) "0$t" else t) }.getOrElse { throw RhException("I could not read the time \"${t.take(40)}\". Use 14:30.") } }
             return EventChange(number("event"), word("day")?.trim()?.let { d -> runCatching { LocalDate.parse(d) }.getOrElse { throw RhException("I could not read the day \"${d.take(40)}\". Use 2027-03-05.") } },
-                time("start"), time("end"), number("minutes"), number("by"), yes("all_day"), word("title"), word("place"),
+                // A small model gave "10:00" and beside it how far that is from the old start, and both together made it four at night.
+                time("start"), time("end"), number("minutes"), number("by").takeIf { a["start"] == null }, yes("all_day"), word("title"), word("place"),
                 word("reminder")?.takeIf { ':' !in it }?.let { w -> if (w == "own") EventCard.OWN else EventCard.asked(w) ?: throw RhException("I could not read \"reminder\". It is a number.") }, yes("private"), yes("out"),
                 if (word("reminder")?.contains(':') == true) time("reminder") else null)
         }
@@ -271,7 +272,7 @@ class EventCard(
             val what = listOfNotNull("title".takeIf { !e.private && n.title != was.title }, "time".takeIf { n.begin != was.begin || n.end != was.end || n.allDay != was.allDay }, "place".takeIf { n.place != was.place }, "reminder".takeIf { n.reminder != was.reminder }, "private setting".takeIf { was.private && !e.private })
             if (what.isEmpty()) null else (if (what.size == 1) "the ${what[0]}" else what.dropLast(1).joinToString(", ") { "the $it" } + " and the ${what.last()}") + " of ${q(n.title)}"
         }
-        if (changed.isNotEmpty()) l += "The user changed this on the card before it was saved, so it differs from the call: ${changed.joinToString("; ")}."
+        if (changed.isNotEmpty()) l += "$SAVED: ${changed.joinToString("; ")}."
         val (asked, made) = s.events.zip(given).filter { it.first.private && !it.first.out }.partition { it.second.private }
         if (made.isNotEmpty()) l += "The user made ${made.joinToString(", ") { q(it.first.event.title) }} private: no kind and no reason in its title or notes. Keep that in later changes."
         if (asked.isNotEmpty()) l += CalendarAdd.kept(asked.map { it.first.event })
@@ -285,6 +286,8 @@ class EventCard(
     private fun moment(e: NewEvent) = if (e.allDay) day(e.first) + (if (e.last != e.first) " to ${day(e.last)}" else "") + ", all day" else "${day(e.first)}, ${clock(e)}"
 
     companion object {
+        /** How the line begins that tells the model of a changed card. It is not for the person. */
+        const val SAVED = "Saved as it stands above, not as in the call, since the user changed this on the card"
         const val NONE = -1
         /** At six in the evening of the day before. */
         const val EVENING = -2

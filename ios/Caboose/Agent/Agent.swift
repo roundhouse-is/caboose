@@ -137,6 +137,14 @@ struct Agent {
     var begun: GoOn.Begun?
     /// The words just before the message, see `DoneCheck.before`.
     var saidBefore = ""
+    /// The two messages of the person before this one, for the day and the year they name.
+    var saidLately: [String] = []
+    /// The steps of the answer before the message.
+    var justBefore: [Step] = []
+    /// The message came with a photo or a file, whose own days count.
+    var sentAlong = false
+    /// A look-up of a voice model, which cannot say an answer without end.
+    var asking = false
     /// What the person said themselves where the answer is spoken, see `DoneCheck.wish`. Empty: the message has their words.
     var wish = ""
     /// The answer is spoken, so what is not true is not said first and put right after.
@@ -218,18 +226,20 @@ struct Agent {
         // What the person wants is asked while the answer still comes, so that the end of the turn does not wait for it.
         var soon: Task<Scored, Never>?, came = false
         defer { soon?.cancel() }
-        var did = false, claimed = false, timed = false, dayed = false, looked = false
+        var did = false, claimed = false, timed = false, dayed = false, timeless = false, looked = false
         // What the calls of this turn that set, changed or sent something were for, see `DueDay`. Nil for one without a day.
         var dues: [DueDay.Due?] = []
+        /// The times that were changed on the cards of this turn.
+        var retimed: MovedTimes.Moves = []
         // What the person wants, asked while the model begins, and only while the voice waits for it. `onlyWords`: an answer in words, so nothing in it can be a false claim.
         let wish = Wish()
         var onlyWords = false, untold = false, firstWords: Wish?
         func hold(_ on: Bool) { if wish.open != on { wish.open = on; emit(.hold(on)) } }
         if spoken, !spec.isEmpty || inWords {
             hold(true)
-            wish.task = Task { [decide, word, question = theirs, saidBefore] in
+            wish.task = Task { [decide, word, question = theirs, saidBefore, changedBefore] in
                 let state = DoneCheck.state(question, "", before: saidBefore), s = await decide([DoneCheck.wants], state, DoneCheck.spokenSeconds)
-                let act: Bool? = if case .of = s { !DoneCheck.onlyWords(s) } else if s == .missing { await word(DoneCheck.wish, state.encoded, DoneCheck.spokenSeconds) } else { nil }
+                let act: Bool? = if case .of = s { !DoneCheck.onlyWords(s, after: changedBefore) } else if s == .missing { await word(DoneCheck.wish, state.encoded, DoneCheck.spokenSeconds) } else { nil }
                 if !Task.isCancelled { wish.act = act; wish.told = true; wish.settled?() }
             }
         }
@@ -253,6 +263,8 @@ struct Agent {
             // After a no the whole answer is looked at, whatever else the turn did.
             else if !DoneCheck.refused(steps).isEmpty { return }
             else if did {
+                // The time may still be the one before the card was changed, anywhere in it.
+                if !retimed.isEmpty { return }
                 guard dues.count == 1, dues[0] != nil else { return hold(false) }
                 if DoneCheck.begun(text), !text.contains("http"), DueDay.names(text, DueDay.names(language(text))) { sameDay(text); hold(false) }
             } else if onlyWords { hold(false) }
@@ -336,9 +348,11 @@ struct Agent {
             messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.again))
             return true
         }
-        /// Writes the day of the one thing that was set where the model says another one.
+        /// Writes the day of the one thing that was set, and the times that a card was changed to, where the model says others.
         func sameDay(_ text: String) {
-            guard !spoken || wish.open, dues.count == 1, let due = dues[0], DoneCheck.fits(text), let right = DueDay.fix(text, due, today: .init(.now), names: DueDay.names(language(text))) else { return }
+            guard !spoken || wish.open, DoneCheck.fits(text) else { return }
+            let timed = MovedTimes.fix(text, retimed), words = timed ?? text, due = dues.count == 1 ? dues[0] : nil
+            guard let right = due.flatMap({ DueDay.fix(words, $0, today: .init(.now), names: DueDay.names(language(words))) }) ?? timed else { return }
             unsay(); say(right, &said, emit)
         }
         /// The second try failed or said nothing, and did nothing: the first answer stands again, with its question. False when there is none to go back to.
@@ -352,6 +366,8 @@ struct Agent {
         }
         /// What the plan of a day said of itself in this turn, see `ToolContext.answer`.
         var told = "", alone = alone
+        // A round of this turn was stopped because it did not end.
+        var rambled = false
         // The server did not take a request with pictures of a service, so this turn goes on without them.
         var refusedPictures = false
         // What the look at the calendar could not see, see `ToolContext.unseen`.
@@ -372,6 +388,7 @@ struct Agent {
                     switch e {
                     case .text(let t):
                         text += t; early()
+                        if text.count > LiveText.askMost, asking { throw ToolFault(LiveText.tooLong) }
                         if await first?.holds(t) == true { held += t } else { say(await links.add(spoken ? unmarked.add(t) : t), &said, emit); free(text) }
                     case .unsaid:
                         unsay()
@@ -387,6 +404,10 @@ struct Agent {
                 say(await links.end(), &said, emit)
                 try Task.checkCancellation()
                 if strictly, !strictTold { strictTold = true; emit(.strict(true)) }
+            } catch is ToolFault where asking && !rambled && text.count > LiveText.askMost {
+                // It went round in circles. With the same words the next try nearly always ends at once, on another engine where the server has more than one.
+                rambled = true; routing = "\(session).retry"; unsay(); round -= 1
+                continue
             } catch where asked != nil && !touched && !Task.isCancelled && !(error is CancellationError) && (sameSignTried || !(error is SameSignFault)) {
                 guard await backToFirst() else { throw error }
                 break
@@ -519,8 +540,9 @@ struct Agent {
             log.append(KeptRound(text, asking: sent, thought: thought, aside: !between.isEmpty)); emit(.rounds(log))
             // In words, what the tools said goes back as one message of the user, after the last call.
             var results: [String] = [], roundPictures: [KeptToolPicture] = [], roundBytes: [String: Data] = [:]
-            for (i, c) in calls.enumerated() {
+            for (i, sent) in calls.enumerated() {
                 turn.at(steps)
+                let c = planned(sent, steps)
                 var gotPictures: [(KeptToolPicture, Data)] = []
                 func answer(_ words: String, pictures: [KeptToolPicture] = [], bytes: [String: Data] = [:]) {
                     let shown = Prompt.withPictures(words, pictures, sees: sees && !inWords)
@@ -574,17 +596,28 @@ struct Agent {
                     }
                 }
                 var otherDay: DayWords.Said?
-                if c.name == "reminder_add", let due = Arguments(c.arguments)?.text("due"), let at = When.date(due), let said = DayWords.doubt(heard.isEmpty ? Quote.split(question).typed : heard, due.count == 10 ? Moment(Day(at, .current), 720) : Moment(at), Moment(today(), minute())) {
+                let words = heard.isEmpty ? Quote.split(question).typed : theirs, now = Moment(today(), minute())
+                if !timeless, let at = begins(c), EventDay.onlyNow(c.name, at, words, now) {
+                    timeless = true
+                    answer(EventDay.noTime)
+                    continue
+                }
+                if let at = begins(c), let said = DayWords.other(words, at, now) {
                     if !dayed {
                         dayed = true
-                        answer(DayWords.told(said, Day(at, .current), today()))
+                        answer(DayWords.told(said, at.day, today()))
                         continue
                     }
                     otherDay = said
                 }
-                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, unseen: { unseen = $0 }, pictures: { gotPictures.append(($0, $1)) }, emit)
+                var run = c, tool = kit.find(c.name), more = ""
+                if c.name == EventPlan.name, let change = Tools.named(CalendarChange.name), level(change) != .off, let a = Arguments(c.arguments), let now = await EventPlan.corrects(a, justBefore + steps, context { _ in }) {
+                    if (try? EventPlan(a))?.events.contains(where: { $0.reminder != nil }) == true { more = EventPlan.noReminder }
+                    run = ToolCall(id: c.id, name: change.name, arguments: now.encoded, guardTool: c.name); tool = change
+                }
+                let result = try await perform(run, tool, &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, unseen: { unseen = $0 }, pictures: { gotPictures.append(($0, $1)) }, emit) + more
                 if spoken, !DoneCheck.refused(steps).isEmpty { hold(true) }
-                if changes, steps.last?.state == .done, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; dues.append(JSON.parse(c.arguments).flatMap(DueDay.of)) }
+                if changes, steps.last?.state == .done, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; let call = JSON.parse(c.arguments), ran = (steps.last?.arguments).flatMap(JSON.parse) ?? call; dues.append(ran.flatMap(DueDay.of)); if let call, let ran { retimed += MovedTimes.of(call, ran) } }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 let pictures = gotPictures.map { $0.0 }, bytes = Dictionary(gotPictures.map { ($0.0.file, $0.1) }, uniquingKeysWith: { a, _ in a })
@@ -652,6 +685,21 @@ struct Agent {
     @MainActor private final class Wish { var task: Task<Void, Never>?, open = false, no = false, told = false, act: Bool?, settled: (() -> Void)? }
 
     private var theirs: String { wish.isEmpty ? question : wish }
+    /// The steps that read nothing but the person's own days, so the day of an event is still from their words.
+    private static let ownDays: Set = [EventPlan.name, CalendarChange.name, CalendarRead.name, "reminder_add"]
+    /// The call with the day of its event put right, see `EventDay`.
+    private func planned(_ c: ToolCall, _ before: [Step]) -> ToolCall {
+        guard c.name == EventPlan.name || c.name == CalendarChange.name, let a = JSON.parse(c.arguments) else { return c }
+        let read = sentAlong || before.contains { $0.state == .done && !Self.ownDays.contains($0.tool) }
+        let to = EventDay.settle(c.name, a, said: saidLately + [heard.isEmpty ? question : heard], sourced: read, today: today())
+        return to == a ? c : ToolCall(id: c.id, name: c.name, arguments: to.encoded, guardTool: c.guardTool)
+    }
+    /// When the reminder or the one event of a call begins.
+    private func begins(_ c: ToolCall) -> Moment? {
+        if c.name != "reminder_add" { return JSON.parse(c.arguments).flatMap { EventDay.of(c.name, $0) } }
+        guard let due = Arguments(c.arguments)?.text("due"), let at = When.date(due) else { return nil }
+        return due.count == 10 ? Moment(Day(at, .current), 720) : Moment(at)
+    }
     /// Whether `answer` says that something is done, in a turn in which nothing was.
     private func falsely(_ answer: String) async -> Bool {
         if !spoken { return DoneCheck.claims(await decide([DoneCheck.wants, DoneCheck.says], DoneCheck.state(question, answer, before: saidBefore), DoneCheck.seconds)) }
@@ -660,7 +708,7 @@ struct Agent {
         let first = FirstAnswer(changedBefore ? 1 : 2), nap = Task { try? await Task.sleep(for: .seconds(DoneCheck.wordAfter)) }
         first.tasks = [Task {
             let s = await decide([DoneCheck.wants, changedBefore ? DoneCheck.saysAfter : DoneCheck.says], DoneCheck.state(theirs, answer, earlier: changedBefore ? doneBefore : "", before: saidBefore), DoneCheck.spokenSeconds)
-            if case .of = s { first.says(DoneCheck.claims(s)) } else { nap.cancel(); first.says(nil) }
+            if case .of = s { first.says(DoneCheck.claims(s, other: changedBefore && (MovedTimes.other(answer, doneBefore) || DoneCheck.named(answer, theirs, doneBefore)))) } else { nap.cancel(); first.says(nil) }
         }]
         if !changedBefore {
             first.tasks.append(Task {

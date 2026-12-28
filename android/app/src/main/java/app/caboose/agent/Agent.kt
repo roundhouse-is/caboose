@@ -164,7 +164,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         turn(conversationId, history, null, true, null, true, action, null, null, inChat, false, DocTurn(db.documents(), conversationId), {}, {}, warm = true, begins = sys)
 
     /** How a tool call went. [since]: when it began to run, after the answer of the user. [dropped]: an unasked change-making call was skipped silently. */
-    private class Used(val step: ToolStep, val result: String, val since: Long, val dropped: Boolean = false, /** See [ToolEnv.answer]. */ val answer: String = "", val pictures: List<KeptToolPicture> = emptyList())
+    private class Used(val step: ToolStep, val result: String, val since: Long, val dropped: Boolean = false, /** See [ToolEnv.answer]. */ val answer: String = "", val pictures: List<KeptToolPicture> = emptyList(), /** What ran, after the card. */ val args: JsonObject? = null, /** See [MovedTimes]. */ val moved: Map<Int, Int> = emptyMap())
+
+    /** The steps that read nothing but the person's own days, so the day of an event is still from their words. */
+    private val OWN_DAYS = setOf(CalendarAdd.LABEL, CalendarChange.LABEL, "calendar.read", app.caboose.remind.Reminders.LABEL)
 
     private suspend fun checkAsked(
         def: ToolDef,
@@ -306,6 +309,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var timed = false
         /** A reminder was given back because of its day, see [DayWords]. */
         private var dayed = false
+        private var timeless = false
         /** Only the first look at the calendar is held to the day in the words: a later one may be for another day. */
         private var looked = false
         /** What the look at the calendar could not see, see [ToolEnv.unseen]. */
@@ -320,6 +324,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var amiss = ""
         /** What the calls of this turn that set, changed or sent something were for, see [DueDay]. Null for one without a day. */
         private val dues = ArrayList<DueDay.Set?>()
+        /** The times that were changed on the cards of this turn. */
+        private val retimed = HashMap<Int, Int>()
         /** What the person wants, asked while the model begins, and only while the voice waits for it. */
         private var wish: Deferred<Boolean?>? = null
         /** They want an answer in words, so nothing in it can be a false claim. */
@@ -331,7 +337,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         /** An answer that goes on with one that was cut is judged as a whole, against the question it began with. */
         private val onward by lazy { GoOn.begun(history) }
         private val questionAt by lazy { history.take(onward.at + 1).count { it.role == "user" } - 1 }
-        private val stepsBefore by lazy { history.flatMap { m -> m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty() } }
+        private fun stepsOf(m: Message?): List<ToolStep> = m?.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty()
+        private val stepsBefore by lazy { history.flatMap(::stepsOf) }
         private val saidBefore by lazy { DoneCheck.before(userTexts.getOrNull(questionAt - 1 - if (spoken) DoneCheck.open(history.dropLast(1)).size else 0).orEmpty(), history.take(onward.at.coerceAtLeast(0)).lastOrNull { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() }?.content.orEmpty()) }
         private val changedBefore by lazy { DoneCheck.changed(stepsBefore) }
         /** A card, a picture or the like came, see [RunCheck.shows]. */
@@ -538,7 +545,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         // Into a long file that just came, or that no tool can open, the app looks for the words of the question itself.
         private suspend fun look(canRead: Boolean) = DocTool.found(DocTool.partial(history, conv?.summaryUpTo ?: 0) + made.unseen(log, canRead && !plain), TempChat.mediaDir(ctx.filesDir, tempDir), userTexts.takeLast(2), budget, canRead, made.texts())
 
-        private suspend fun base(): List<JsonElement> = front(photos).request(lastUser ?: OwnWords.now().ifEmpty { null }?.let { own -> buildJsonObject { put("role", "user"); put("content", LiveText.asked(history.last().content, own)) } }) {
+        private suspend fun base(): List<JsonElement> = front(photos).request(lastUser ?: OwnWords.now().ifEmpty { null }?.let { own -> buildJsonObject { put("role", "user"); put("content", LiveText.asked(history.last().content, own, spokenWish() != own.trim(), CalendarAdd.did(stepsOf(history.dropLast(1).lastOrNull { it.role == "assistant" && it.kind == "text" })))) } }) {
             if (log.rode.isNotEmpty()) return@request log.rode.also(log::tail)
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
@@ -570,13 +577,17 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private suspend fun spokenWish(): String = OwnWords.now().let { own ->
             if (own.isEmpty()) userTexts.lastOrNull().orEmpty() else DoneCheck.wish(history.dropLast(1), own)
         }
+        /** What the person said last, for the day and the year they name. */
+        private suspend fun saidLately(): List<String> = (userTexts.dropLast(1).takeLast(2) + OwnWords.now().ifEmpty { userTexts.lastOrNull().orEmpty() }).filter { it != LiveText.NO_TRANSCRIPT }
+        /** Something else than the person's own words may have the day: a page, a mail, a picture, a file. */
+        private fun sourced() = steps.dropLast(1).any { it.status == "done" && it.name !in OWN_DAYS } || history.lastOrNull { it.role == "user" }?.let { it.mediaPath != null || splitDocs(it.content).second.isNotEmpty() } == true
         private suspend fun hold(on: Boolean) { if (held != on) { held = on; emit(AgentEvent.Hold(on)) } }
         private suspend fun wished() { wish?.let { if (it.isCompleted) { wish = null; val act = it.await(); onlyWords = act == false; untold = act == null } } }
         /** Whether something is to be done outside of this chat. Null when nobody could tell in time. */
         private suspend fun wants(): Boolean? = Decide.of(usual).let { d ->
             val state = DoneCheck.state(spokenWish(), "", before = saidBefore)
             when (val r = d.scores(DoneCheck.wish(), state, DoneCheck.SPOKEN_WAIT_MS, "interactive")) {
-                is Scored.Of -> !DoneCheck.onlyWords(r)
+                is Scored.Of -> !DoneCheck.onlyWords(r, changedBefore)
                 Scored.Missing -> yes(d.word(useModel, DoneCheck.WISH, state.toString(), DoneCheck.SPOKEN_WAIT_MS, "$session.done", "interactive"))
                 else -> null
             }
@@ -591,6 +602,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 steps.any { app.caboose.surfaces.PhoneStart.waiting(it.result) != null } -> {}
                 // After a no the whole answer is looked at, whatever else the turn did.
                 DoneCheck.refused(steps).isNotEmpty() -> {}
+                // The time may still be the one before the card was changed, anywhere in it.
+                did && retimed.isNotEmpty() -> {}
                 did -> { val due = dues.singleOrNull(); if (due == null || DoneCheck.begun(t) && "http" !in t && DueDay.names(t, dayNames(t))) { if (due != null) sameDay(); hold(false) } }
                 onlyWords -> hold(false)
                 untold && !changedBefore && DoneCheck.begun(t) -> firstWords.let { b -> if (b == null) firstWords = asking?.async { falsely(t) } else if (b.isCompleted && !b.await()) hold(false) }
@@ -629,8 +642,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var t0 = System.currentTimeMillis()
             val result: String
             var gotPictures: List<KeptToolPicture> = emptyList()
+            var ran: JsonObject? = null; var times = emptyMap<Int, Int>()
             val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g ->
-                EventZones.settle(def.name, g, { EventZones.texts(db, conversationId, log.now) }, zoned(usual))
+                app.caboose.calendar.EventDay.settle(def.name, EventZones.settle(def.name, g, { EventZones.texts(db, conversationId, log.now) }, zoned(usual)), saidLately(), sourced(), java.time.LocalDate.now())
             }
             var answers = ""
             val attended = action != Action.Scheduled && action != Action.Background
@@ -668,7 +682,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 var allowed = true
                 var decision = ""
                 var answer = Answer.No
-                var told = ""; var changed = ""
+                var told = ""; var changed = ""; var moved = emptyMap<Int, Int>()
                 suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES, card: app.caboose.calendar.EventCard? = null, saves: List<String> = emptyList(), call: app.caboose.asks.GateCall? = null): Boolean {
                     step = step.copy(status = "waiting"); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
                     val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes, card, saves, own = def.name, call = call)
@@ -688,10 +702,17 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     val now = java.time.ZonedDateTime.now(); val w = app.caboose.calendar.CalendarRead.asks(args, now); val from = w?.from?.toLocalDateTime(); val to = w?.to?.toLocalDateTime()
                     if (from != null && to != null) DayWords.missed(OwnWords.now().ifEmpty { Outside.typed(userTexts.last()) }, from, to, now.toLocalDateTime())?.let { return Used(step, DayWords.toldRead(it, from, to, now.toLocalDate()), t0, dropped = true) }
                 }
-                val otherDay = if (def.name != app.caboose.remind.Reminders.NAME || userTexts.isEmpty()) null else app.caboose.remind.Reminders.due(args)?.let { due ->
-                    val now = java.time.LocalDateTime.now(); val today = now.toLocalDate(); val said = DayWords.doubt(OwnWords.now().ifEmpty { Outside.typed(userTexts.last()) }, due, now)
-                    if (said != null && !dayed) { dayed = true; return Used(step, DayWords.told(said, due.toLocalDate(), today), t0, dropped = true) }
+                val planned = if (userTexts.isEmpty()) null else if (def.name == app.caboose.remind.Reminders.NAME) app.caboose.remind.Reminders.due(args) else app.caboose.calendar.EventDay.of(def.name, args)
+                val otherDay = planned?.let { due ->
+                    val now = java.time.LocalDateTime.now(); val words = if (OwnWords.now().isEmpty()) Outside.typed(userTexts.last()) else spokenWish()
+                    if (!timeless && app.caboose.calendar.EventDay.onlyNow(def.name, due, words, now)) { timeless = true; return Used(step, app.caboose.calendar.EventDay.NO_TIME, t0, dropped = true) }
+                    val said = DayWords.other(words, due, now)
+                    if (said != null && !dayed) { dayed = true; return Used(step, DayWords.told(said, due.toLocalDate(), now.toLocalDate()), t0, dropped = true) }
                     said?.takeIf { interactive }
+                }
+                if (cut == null) registry.all().firstOrNull { it.name == CalendarChange.NAME && registry.enabled(it) && registry.perm(it) != "off" }?.let { change ->
+                    CalendarAdd.corrects(ctx, def.name, args, CalendarAdd.made(steps.dropLast(1), history))?.let { now -> return use(change, c.copy(name = change.name, args = now.toString(), guardTool = def.name), step.copy(name = change.label, args = now.toString()), key, null, call)
+                        .let { if (CalendarAdd.reminds(args)) Used(it.step, it.result + CalendarAdd.NO_REMINDER, it.since, it.dropped, it.answer, it.pictures, it.args, it.moved) else it } }
                 }
                 val doubt = otherDay != null || CalendarAdd.mustAsk(def.name, args)
                 val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {
@@ -733,9 +754,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         LinkFields.plain(def.name, pinned(g)) { known() }.let { it to summarize(def.label, it) + otherDay?.takeIf { _ -> it["due"] == args["due"] }?.let { d -> "\n" + DayWords.card(d) }.orEmpty() }
                     }
                     allowed = if (careful || doubt) asked(askSummary, "", card = card, call = call) else asked(askSummary, askTool, card = card, saves = saves, call = call)
-                    if (allowed && call != null) call.state.value.takeIf { it.revision > 0 }?.let { now -> changed = app.caboose.asks.CardChange.told(args, now.args); args = now.args; step = step.copy(args = args.toString()) }
+                    if (allowed && call != null) call.state.value.takeIf { it.revision > 0 }?.let { now -> changed = app.caboose.asks.CardChange.told(args, now.args); moved = MovedTimes.of(args, now.args); args = now.args; step = step.copy(args = args.toString()) }
                     // What is written is what the card showed.
-                    if (allowed && card != null) { args = card.add() ?: run { allowed = false; answer = Answer.CannotAsk; args }; changed = card.told() }
+                    if (allowed && card != null) card.add().let { made -> if (made == null) { allowed = false; answer = Answer.CannotAsk } else { moved = MovedTimes.of(args, made); args = made; changed = card.told(); step = step.copy(args = made.toString()) } }
                     // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".
                     decision = if (!allowed) "skipped" else if (registry.perm(askDef) == "auto" && !doubt && !careful) "always" else "once"
                 }
@@ -768,13 +789,20 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         val said = if (e is ReadOut.PageFault) e.said else e.message.orEmpty()
                         "Error: ${said.removePrefix("Error: ")}"
                     }
+                    ran = args; times = moved
                 }
             }
-            return Used(step, result, t0, answer = answers, pictures = gotPictures)
+            return Used(step, result, t0, answer = answers, pictures = gotPictures, args = ran, moved = times)
         }
 
         /** What a refused request teaches. True when the turn can be sent once more, and [msgs] are ready for it. [nothing]: no word of an answer came. */
         private suspend fun retry(e: RhException, nothing: Boolean): Boolean {
+            // It went round in circles. With the same words the next try nearly always ends at once, on another engine where the server has more than one.
+            if (e.message == LiveText.TOO_LONG) {
+                if (rambled) return false
+                rambled = true; route.at = route.base + ".retry"
+                unsay(); text.setLength(0); return true
+            }
             if (e is SameSign) {
                 if (route.tried) return false
                 route.tried = true
@@ -853,6 +881,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             return false
         }
 
+        private var rambled = false
         private suspend fun sendRound(): Boolean {
             try {
                 Quiet.watched(emit) { HomeStart.reading(home, msgs, { emit(AgentEvent.Working(it)) }, line = first::line) { heard -> ReadSpeed.timed(ctx, s.url, useModel) { clock -> strict.send(sendTools, { ev ->
@@ -860,7 +889,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     // Only now: until the server answers, this turn may go back to the queue and start again.
                     starting?.let { s -> starting = null; skillText = s.text; steps += s.step; emit(AgentEvent.Steps(steps.toList())); SkillRuntime.started(ctx, conversationId, s, skillSes, skillBudget) }
                     when (ev) {
-                        is ChatEvent.Delta -> { text.append(ev.text); if (!first.holds(ev.text)) write(ev.text) }
+                        is ChatEvent.Delta -> { text.append(ev.text); if (text.length > LiveText.ASK_MOST && kotlinx.coroutines.currentCoroutineContext()[OwnWords] != null) throw RhException(LiveText.TOO_LONG); if (!first.holds(ev.text)) write(ev.text) }
                         is ChatEvent.Calls -> calls = ev.calls.map(StrictTools::placed)
                         is ChatEvent.Writing -> docs.take(ev, emit)
                         is ChatEvent.Done -> { served = ev.model ?: served; finish = ev.finish }
@@ -909,6 +938,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 val result: String
                 var t0 = System.currentTimeMillis()
                 var dropped = false
+                var ran: JsonObject? = null
                 var gotPictures: List<KeptToolPicture> = emptyList()
                 // Before the branches: a document is written in one of its own.
                 if (!more && def != null && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, prefs.value.searchKind.billed)) touched = true
@@ -945,7 +975,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = s; result = r
                 } else {
                     val u = use(def, c, step, key, if (old != null && book?.repeats(key) == true) book.step(key) else null, i)
-                    step = u.step; result = u.result; t0 = u.since; dropped = u.dropped; if (u.answer.isNotEmpty()) told = u.answer
+                    step = u.step; result = u.result; ran = u.args; retimed += u.moved; t0 = u.since; dropped = u.dropped; if (u.answer.isNotEmpty()) told = u.answer
                     gotPictures = u.pictures
                     maxRounds = maxOf(maxRounds, CalendarAdd.rounds(def.name, result, round))
                 }
@@ -961,7 +991,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     if (had) result else capResult(result, if (reads == DocTool.NAME || c.name == WebPages.NAME || c.name == "email_read") DocTool.cap(budget) else budget.toolResultChars).let { if (def == null) it else WebText.wrap(def, it) } + net.told(c, result, steps, emit)
                 }
                 if (spoken && DoneCheck.refused(steps).isNotEmpty()) hold(true)
-                if (!more && def != null && step.status == "done" && !AboutMe.unkept(def.name, result) && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) { did = true; if (spoken) hold(true); dues += runCatching { DueDay.of(Json.parseToJsonElement(c.args).jsonObject) }.getOrNull() }
+                if (!more && def != null && step.status == "done" && !AboutMe.unkept(def.name, result) && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) { did = true; if (spoken) hold(true); dues += runCatching { DueDay.of(ran ?: Json.parseToJsonElement(c.args).jsonObject) }.getOrNull() }
                 if (!dropped && def != null && step.status == "done") {
                     skillOk += def.name
                     val repo = skillRepo
@@ -1040,7 +1070,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             }
             val again = !onward.read && !claimed && !unread && DoneCheck.fits(answer)
             // What the person kept with a tap is done as well.
-            val done = (listOf(DoneCheck.earlier(stepsBefore)) + history.filter { it.kind == "memory" }.takeLast(4).map { AboutMe.KEPT + it.content.take(200) }).filter { it.isNotEmpty() }.joinToString("\n")
+            val done = (listOf(DoneCheck.was(stepsBefore)) + history.filter { it.kind == "memory" }.takeLast(4).map { AboutMe.KEPT + it.content.take(200) }).filter { it.isNotEmpty() }.joinToString("\n")
             val said = if (changedBefore && done.isEmpty()) return false else ask(DoneCheck.tells(done.isNotEmpty()), DoneCheck.told(done, message, whole, saidBefore))
             if (said == Scored.Silent) return false
             val read = DoneCheck.looked(onward.steps + steps); val tells = DoneCheck.tellsDone(said); val looks = again && !DoneCheck.tellsSame(said) && mayLook()
@@ -1076,14 +1106,14 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         /** Whether [answer] says that something is done, in a turn in which nothing was. */
         private suspend fun falsely(answer: String): Boolean = coroutineScope {
-            val said = spokenWish(); val earlier = if (changedBefore) DoneCheck.earlier(stepsBefore) else ""
+            val said = spokenWish(); val earlier = if (changedBefore) DoneCheck.was(stepsBefore) else ""
             if (changedBefore && earlier.isEmpty()) return@coroutineScope false
             suspend fun scores(ms: Long) = Decide.of(usual).scores(DoneCheck.questions(changedBefore), DoneCheck.state(said, answer, earlier, saidBefore), ms, "interactive")
             if (!spoken) return@coroutineScope DoneCheck.claims(scores(DoneCheck.WAIT_MS))
             // Nobody can read a spoken answer again. So where no decision model answers in time, the chat model is asked as well, and the first of them that knows it says it.
             val scored = async { scores(DoneCheck.SPOKEN_WAIT_MS) }
             val soon = kotlinx.coroutines.withTimeoutOrNull(DoneCheck.WORD_AFTER_MS) { scored.await() }
-            if (soon is Scored.Of || changedBefore) return@coroutineScope DoneCheck.claims(soon ?: scored.await())
+            if (soon is Scored.Of || changedBefore) return@coroutineScope DoneCheck.claims(soon ?: scored.await(), MovedTimes.other(answer, earlier) || DoneCheck.named(answer, said, earlier))
             val late = async { scored.await().let { if (it is Scored.Of) DoneCheck.claims(it) else null } }
             val word = async { Decide.of(usual).word(useModel, DoneCheck.WORD, DoneCheck.state(said, answer, before = saidBefore).toString(), DoneCheck.SPOKEN_WAIT_MS, "$session.done", "interactive").let(::yes) }
             val (first, other) = kotlinx.coroutines.selects.select<Pair<Boolean?, Deferred<Boolean?>>> { late.onAwait { it to word }; word.onAwait { it to late } }
@@ -1098,12 +1128,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
 
         private suspend fun dayNames(t: String) = DueDay.names(app.caboose.audio.IcuNumbers.language(ctx, t) ?: Locale.ENGLISH)
-        /** Writes the day of the one thing that was set where the model says another one. */
+        /** Writes the day of the one thing that was set, and the times that a card was changed to, where the model says others. */
         private suspend fun sameDay() {
-            val due = dues.singleOrNull() ?: return
             if (text.isBlank() || !DoneCheck.fits(text.toString())) return
             if (spoken && !held) return
-            val right = DueDay.fix(text.toString(), due, java.time.LocalDate.now(), dayNames(text.toString())) ?: return
+            val timed = MovedTimes.fix(text.toString(), retimed); val words = timed ?: text.toString()
+            val right = dues.singleOrNull()?.let { DueDay.fix(words, it, java.time.LocalDate.now(), dayNames(words)) } ?: timed ?: return
             unsay(); say(right); text = StringBuilder(right)
         }
 

@@ -138,14 +138,14 @@ struct AgentLoopTests {
     }
 
     /// One turn with a tool that sets a reminder: the due times that ran, and the words that are left for the person.
-    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = [], spoken: Bool = false, word: Bool? = nil, silent: Bool = false, no: Bool = false, judge: Bool = true, auto: Bool = false, night: Bool = false, besides: Double? = nil, cards: @escaping (String) -> Void = { _ in }) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
+    private func setting(_ words: String, _ answers: [[ChatEvent]], claims: Bool = false, before: [Step] = [], spoken: Bool = false, word: Bool? = nil, silent: Bool = false, no: Bool = false, judge: Bool = true, auto: Bool = false, night: Bool = false, besides: Double? = nil, old: Bool = false, asking: Bool = false, cards: @escaping (String) -> Void = { _ in }) async throws -> (ran: [String], asked: Int, words: String, sent: Int) {
         var ran: [String] = [], asked = 0, shown = ""
         let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Sets a reminder.", usual: .ask, parameters: []) { a, _ in ran.append(a.text("due")); return "Added the reminder \"Cake\"." }
         let s = Script(answers)
         var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
                       level: { _ in .ask }, autoMode: { auto }, ask: { asked += 1; cards($0.summary); return no ? .no : .once })
         a.today = { Day("2026-12-26")! }; a.minute = { night ? 60 : 720 }
-        a.question = words; a.changedBefore = DoneCheck.changed(before); a.doneBefore = DoneCheck.earlier(before); a.spoken = spoken; a.retold = besides != nil
+        a.question = words; a.changedBefore = DoneCheck.changed(before); a.doneBefore = DoneCheck.was(before); a.spoken = spoken; a.asking = asking; a.retold = besides != nil
         let refused: (String) -> Bool = { $0.contains("I have set it.") }
         a.word = { q, data, _ in q == DoneCheck.refusedWord ? refused(data) : word }
         a.decide = { q, state, _ in
@@ -153,6 +153,7 @@ struct AgentLoopTests {
             if q.map(\.name) == ["asks"] { return .of(.obj(("asks", .obj(("probabilities", .obj(("act", .number("0.8")))))))) }
             if q.map(\.name) == ["who", "tells"] { return .of(.obj(("who", .obj(("probabilities", .obj(("me", .number("0.8")))))), ("tells", .obj(("probabilities", .obj((claims ? "done" : "none", .number("0.8")))))))) }
             if q.map(\.name) == ["says"] { return judge ? .of(JSON.parse(refused(state.encoded) ? #"{"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing }
+            if old, q.map(\.name) == ["wants", "says"] { return .of(JSON.parse(#"{"wants":{"probabilities":{"act":0.6,"words":0.4}},"says":{"probabilities":{"done":0.3,"earlier":0.6,"open":0.1}}}"#)!) }
             return silent ? .silent : word != nil ? .missing : q.map(\.name) == ["wants", "says"] ? .of(JSON.parse(claims ? #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing
         }
         try await a.run([Prompt.message(.user, words)]) { e in
@@ -162,6 +163,23 @@ struct AgentLoopTests {
     }
     private func due(_ t: String) -> [ChatEvent] { [.calls([ToolCall(id: "c\(t)", name: "reminder_add", arguments: #"{"title":"Cake","due":"2026-12-27T\#(t)"}"#)]), .done(finish: "tool_calls", model: nil)] }
     private func said(_ t: String) -> [ChatEvent] { [.text(t), .done(finish: "stop", model: nil)] }
+
+    /// One order in ten met a model that thought aloud without end. The next try with the same words set it.
+    @Test func aModelThatGoesRoundInCirclesIsAskedOnceMore() async throws {
+        let circles = said(String(repeating: "The user wants a reminder. ", count: 240))
+        let r = try await setting("Remind me tomorrow at 6", [circles, due("18:00"), said("It is set.")], spoken: true, asking: true)
+        #expect(r.ran == ["2026-12-27T18:00"] && r.words == "It is set." && r.sent == 3, "\(r)")
+        await #expect(throws: ToolFault.self) { _ = try await setting("Remind me tomorrow at 6", [circles, circles, said("No.")], spoken: true, asking: true) }
+    }
+
+    /// "I changed the event to 8:30", with nothing changed, passed as talk of the event at 12:00.
+    @Test func anotherTimeThanTheOneThatStandsIsAClaim() async throws {
+        let call = Step(id: "c0", tool: EventPlan.name, arguments: "{}", state: .done, result: "Added 1 event to Family.\n- Call with Jonas, Sat 2 Jan 2027, 12:00 to 13:00 {id: huj40-86x6}")
+        let stands = try await setting("When is the call with Jonas?", [said("It is at 12:00.")], before: [call], spoken: true, old: true)
+        #expect(stands.words == "It is at 12:00." && stands.sent == 1)
+        let r = try await setting("At half past eight", [said("I changed the event to 8:30 AM."), said("I changed the event to 8:30 AM.")], before: [call], spoken: true, old: true)
+        #expect(r.words == DoneCheck.plain && r.sent == 2, "\(r)")
+    }
 
     @Test func aHalfHourReadWrongGoesBackBeforeThePersonIsAsked() async throws {
         let r = try await setting("Erinnere mich morgen um halb acht abends an den Kuchen", [due("20:30"), due("19:30"), said("Ist gestellt.")])
@@ -230,6 +248,17 @@ struct AgentLoopTests {
         try await a.run([Prompt.message(.user, a.question)]) { if case .text(let t) = $0 { text += t } else if case .unsay = $0 { text = "" } }
         #expect(text == DoneCheck.plain && s.requests.count == 2, "\(text)")
     }
+    /// The model knows its own call best: it said the hour of the call, and the person had changed it on the card.
+    @Test func anAnswerSaysTheTimeThatTheCardWasChangedTo() async throws {
+        let s = Script([due("18:00"), said("I will remind you at 6 PM.")]); var ran = ""
+        let tool = Tool(name: "reminder_add", label: "Reminder", icon: "bell", description: "Reminds.", usual: .ask, parameters: []) { a, _ in ran = a.text("due"); return "Set." }
+        var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                      level: { _ in .ask }, autoMode: { false }, ask: { let c = $0.call; #expect(await c?.change(Arguments(#"{"title":"Cake","due":"2026-12-27T19:30"}"#)!) == nil); return .once })
+        a.today = { Day("2026-12-26")! }; a.minute = { 720 }; a.question = "Remind me tomorrow at 6"
+        var text = ""
+        try await a.run([Prompt.message(.user, a.question)]) { if case .text(let t) = $0 { text += t } else if case .unsay(let n) = $0 { text = String(decoding: text.utf8.dropLast(n), as: UTF8.self) } }
+        #expect(ran == "2026-12-27T19:30" && text == "I will remind you at 7:30 PM.", "\(ran) \(text)")
+    }
     @Test func anAnswerThatSaysItIsSetWithoutACallGoesBackOnce() async throws {
         let r = try await setting("Remind me tomorrow at 6", [said("I have set the reminder."), due("18:00"), said("Done.")], claims: true)
         #expect(r.ran == ["2026-12-27T18:00"] && r.words == "Done.", "\(r)")
@@ -257,6 +286,7 @@ struct AgentLoopTests {
         let there = try await setting("Did you set it?", [said("Yes, it is set.")], before: [nadia], spoken: true)
         #expect(there.words == "Yes, it is set." && there.sent == 1, "\(there)")
         #expect(!DoneCheck.changed([read, Step(id: "c", tool: "reminder_add", arguments: "{}", state: .skipped), Step(id: "d", tool: "more_tools", arguments: "{}", state: .done)]))
+        #expect(!DoneCheck.changed([Step(id: "e", tool: EventPlan.name, arguments: "{}", state: .done, result: "Nothing was added yet. On the same day there is already:\n- Vet appointment, Fri 1 Jan 2027, 10:00 to 10:45")]))
         let asks = try await setting("Remind me", [said("What day?")])
         #expect(asks.words == "What day?" && asks.sent == 1)
     }

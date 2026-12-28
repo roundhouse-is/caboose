@@ -338,6 +338,8 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         + [.init(hide, .obj(("type", .string("boolean"))))]
         + [.init("events", .obj(("type", .string("array")), ("items", .obj(("type", .string("object"))))))])))
     nonisolated static let name = "calendar_add"
+    /// How the line begins that tells the model of a changed card. It is not for the person.
+    nonisolated static let saved = "Saved as it stands above, not as in the call, since the user changed this on the card"
     nonisolated static let description = "Only for the user's calendar. When they ask to add something to a folder or a trip, use folder. Add events to the user's calendar, all of them in one call, each with its place and end from the source. A search shows only a part of a mail, so read the mail first: the place is often in its signature. An event that is there takes the new place, end or notes. Times are local, like 2026-12-19T21:40. Give calendar only if the user names one. Never guess a day they did not name: look in their mail first."
     nonisolated static let readFirst = "Nothing was added yet. An event has no place, and the mails were only searched, which shows a part of each. Read them with email_read, since the place is often at the end or in the signature, then call this again with all events."
 
@@ -364,9 +366,31 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
             + "\nWhen the user means that event, change it with calendar_change. When it is another one, call this again with all events."
     }
 
+    /// The change that a call to add is when it is about an event that the `steps` have put in just now, see `EventEdits.corrects`. Nil for any other.
+    static func corrects(_ a: Arguments, _ steps: [Step], _ c: ToolContext) async -> JSON? {
+        let made = Set(steps.filter { $0.state == .done && ($0.tool == name || $0.tool == CalendarChange.name) && !$0.result.hasPrefix(notYet) }.flatMap { $0.result.matches(of: /\{id: ([^}]+)\}/).map { EventId.now(String($0.1)) } })
+        guard !made.isEmpty, let there = c.calendars?.there(off: c.calendarsOff) ?? CalendarRead.there(off: c.calendarsOff), let p = try? EventPlan(a), p.events.count == 1, let e = p.events.first else { return nil }
+        let time = e.span.range(p.calendar), day = p.calendar.startOfDay(for: time.lowerBound)
+        guard let all = await there(day, day + 86_400), let o = EventEdits.corrects(e.title, time, allDay: e.span.allDay, all, made: made, p.calendar) else { return nil }
+        let stamp = Date.ISO8601FormatStyle(timeZone: p.calendar.timeZone).year().month().day().dateTimeSeparator(.standard).time(includingFractionalSeconds: false)
+        let words: [(String, String)] = [("id", EventId.of(o)), ("start", time.lowerBound.formatted(stamp)), ("end", e.assumed ? "" : time.upperBound.formatted(stamp)), ("location", e.place), ("notes", e.notes)]
+        return .obj(("changes", .array([.object(words.filter { !$0.1.isEmpty }.map { .init($0.0, .string($0.1)) })])))
+    }
+    /// The events that `steps` wrote, a line for each with the name that calendar_change takes.
+    nonisolated static func did(_ steps: [Step]) -> String {
+        let events = steps.filter { $0.state == .done && ($0.tool == name || $0.tool == CalendarChange.name) && !$0.result.hasPrefix(notYet) }
+            .flatMap { $0.result.split(separator: "\n").filter { $0.hasPrefix("- ") && $0.contains("{id: ") && $0.contains("}") }.map(String.init) }
+        let reminders = steps.filter { $0.state == .done && $0.tool == "reminder_add" }
+            .map { "- " + $0.result.prefix { $0 != "\n" }.replacing("Added the reminder ", with: LiveText.reminder) }.filter { $0.hasPrefix("- " + LiveText.reminder) }
+        return (events + reminders).joined(separator: "\n")
+    }
+    /// A change sets no reminder, and small models ask for one that nobody named.
+    nonisolated static let noReminder = "\nNo reminder was set with it. Say so only when the user asked for one."
+
     /// What `first` asks for takes steps of its own: a look at a few mails, the call again and the answer.
     static func rounds(_ tool: String, _ result: String, _ round: Int) -> Int { tool == name && result.hasPrefix(notYet) ? round + 5 : 0 }
-    private static let notYet = "Nothing was added yet."
+    /// How a result begins that sends the call back: it is a step that is done, and no act.
+    nonisolated static let notYet = "Nothing was added yet."
 
     static func settle(_ given: Arguments, _ c: ToolContext) async throws -> Settled {
         let a = await MapPlaces.named(given)

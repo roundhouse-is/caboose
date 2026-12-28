@@ -62,6 +62,21 @@ nonisolated enum EventEdits {
         return all.contains { $0.begin == begin } ? nil : all.first
     }
 
+    /// The event of `there` that a call for a new one means again, among those that Caboose has just `made` itself: the same title on the same day,
+    /// where the first one was for the whole day or takes some of the same time. After "Put a haircut in my calendar on Thursday" and a pause, "At
+    /// three" made a second one beside the first. Who moved or renamed it since gave it another name, so it is not found here.
+    static func corrects(_ title: String, _ time: Range<Date>, allDay: Bool, _ there: [Occurrence], made: Set<String>, _ calendar: Calendar) -> Occurrence? {
+        guard !allDay, !names(title).isEmpty else { return nil }
+        let day = calendar.startOfDay(for: time.lowerBound), next = calendar.date(byAdding: .day, value: 1, to: day)!
+        var seen: Set<String> = []
+        let all = there.filter { o in
+            guard made.contains(EventId.of(o)), names(o.title) == names(title), o.allDay || o.begin != time.lowerBound else { return false }
+            guard o.allDay ? calendar.startOfDay(for: o.begin) == day && o.end <= next : o.begin < time.upperBound && o.end > time.lowerBound else { return false }
+            return seen.insert(EventId.of(o)).inserted
+        }
+        return all.count == 1 ? all[0] : nil
+    }
+
     static func of(_ a: Arguments) throws -> [EventEdit] {
         let given = a.json.fields?.first { $0.key == "changes" }?.value
         // Small models also send the list as a string.

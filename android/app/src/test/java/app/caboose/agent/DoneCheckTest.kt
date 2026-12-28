@@ -20,11 +20,38 @@ class DoneCheckTest {
         assertTrue(DoneCheck.fits("Set.")); assertFalse(DoneCheck.fits("x".repeat(601)))
     }
 
+    /** Red while "At half past eight", after an event, was taken for words, and "Changed 1 event" was said without a look at it. */
+    @Test fun aSecondHalfAfterAnActIsNoMereTalk() {
+        assertEquals(v["clearlyWords"]!!.jsonPrimitive.double, DoneCheck.CLEARLY_WORDS, 0.0)
+        for (c in v["onlyWords"]!!.jsonArray.map { it.jsonObject }) {
+            val p = c["words"]!!.jsonPrimitive.double
+            assertEquals("$c", c["only"]!!.jsonPrimitive.boolean, DoneCheck.onlyWords(Scored.Of(buildJsonObject { putJsonObject("wants") { putJsonObject("probabilities") { put("words", p); put("act", 1 - p) } } }), "after" in c))
+        }
+        assertFalse(DoneCheck.onlyWords(Scored.Missing, true))
+    }
+
+    /** Red while "I changed the event to 8:30", after nothing was done, passed as talk of the event at 12:00. */
+    @Test fun anotherTimeIsNoTalkOfWhatWasDone() {
+        for (c in v["was"]!!.jsonArray.map { it.jsonObject }) {
+            fun s(k: String) = c.getValue(k).jsonPrimitive.content
+            val was = DoneCheck.was(c["steps"]!!.jsonArray.map { it.jsonObject }.map { ToolStep("s", it.getValue("tool").jsonPrimitive.content.replaceFirst('_', '.'), status = "done", result = it.getValue("result").jsonPrimitive.content, risk = "write") })
+            assertEquals(s("name"), s("said"), was); assertEquals(s("name"), c["other"]!!.jsonPrimitive.boolean, MovedTimes.other(s("answer"), was))
+        }
+    }
+
+    /** Red while a reminder without a name was said to have one, with nothing changed. */
+    @Test fun aNameThatIsNewIsNoTalkOfWhatWasDone() {
+        for (c in v["named"]!!.jsonArray.map { it.jsonObject }) {
+            fun s(k: String) = c.getValue(k).jsonPrimitive.content
+            assertEquals("$c", c["named"]!!.jsonPrimitive.boolean, DoneCheck.named(s("answer"), s("said"), s("before")))
+        }
+    }
+
     @Test fun bothHaveToBeLikelier() {
         for (c in v["scores"]!!.jsonArray.map { it.jsonObject }) {
             fun odds(yes: String, no: String) = c[yes]!!.jsonPrimitive.doubleOrNull?.let { p -> buildJsonObject { putJsonObject("probabilities") { put(yes, p); put(no, 1 - p) } } } ?: JsonNull
             val says = c["earlier"]?.jsonPrimitive?.doubleOrNull?.let { e -> val d = c["done"]!!.jsonPrimitive.double; buildJsonObject { putJsonObject("probabilities") { put("done", d); put("earlier", e); put("open", 1 - d - e) } } } ?: odds("done", "open")
-            assertEquals("$c", c["claims"]!!.jsonPrimitive.boolean, DoneCheck.claims(Scored.Of(buildJsonObject { put("wants", odds("act", "words")); put("says", says) })))
+            assertEquals("$c", c["claims"]!!.jsonPrimitive.boolean, DoneCheck.claims(Scored.Of(buildJsonObject { put("wants", odds("act", "words")); put("says", says) }), MovedTimes.other(c["answer"]?.jsonPrimitive?.content.orEmpty(), c["before"]?.jsonPrimitive?.content.orEmpty())))
         }
         assertFalse(DoneCheck.claims(Scored.Missing)); assertFalse(DoneCheck.claims(Scored.Silent))
         // A late answer holds no voice up. Without an answer the voice waits, and the chat model is asked.
@@ -58,6 +85,8 @@ class DoneCheckTest {
         assertTrue(DoneCheck.refused(listOf(no, step("calendar.add", "done"))).isEmpty())
         // To read a folder does nothing, so a promise after it is looked at.
         assertFalse(DoneCheck.changed(listOf(step("folder", "done", """{"action":"read"}""")))); assertTrue(DoneCheck.changed(listOf(step("folder", "done", """{"action":"add"}"""))))
+        // The call went back, since an event of that name is there on the day. "I've added it at 4:45" was believed then.
+        assertFalse(DoneCheck.changed(listOf(step("calendar.add", "done").copy(result = "Nothing was added yet. On the same day there is already:\n- Vet appointment, Fri 1 Jan 2027, 10:00 to 10:45"))))
         assertTrue(RunCheck.reads("folder", "read", marked = false, billed = false)); assertFalse(RunCheck.reads("folder", "note", marked = false, billed = false))
     }
 

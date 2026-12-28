@@ -99,11 +99,11 @@ class PlanTest {
         assertTrue(it, buildTail(it, "sys", emptyList(), at).contains("Now: Wed 2 Jan 2030, 09:05 UTC"))
     }
     /** Without the word, a model said "tomorrow, Monday 28 December" on a Saturday in 11 of 12 answers, and set the reminder for it. With only that word, "übermorgen" was a day late. */
-    @Test fun theNextDaysHaveTheirWeekdayAndTheFirstTwoTheirNames() = assertTrue(buildTail("hi", "sys", emptyList(), ZonedDateTime.of(2026, 12, 29, 23, 5, 0, 0, ZoneId.of("UTC"))).contains("UTC. Next days: tomorrow Wed 30 Dec, the day after tomorrow Thu 31 Dec, Fri 1 Jan, Sat 2 Jan, Sun 3 Jan, Mon 4 Jan."))
+    @Test fun theNextDaysHaveTheirWeekdayAndTheFirstTwoTheirNames() = assertTrue(buildTail("hi", "sys", emptyList(), ZonedDateTime.of(2026, 12, 29, 23, 5, 0, 0, ZoneId.of("UTC"))).contains("UTC. Next days: tomorrow Wed 30 Dec, the day after tomorrow Thu 31 Dec, Fri 1 Jan 2027, Sat 2 Jan 2027, Sun 3 Jan 2027, Mon 4 Jan 2027."))
     /** Late in the evening, east of UTC, and over both changes of the clocks, one of them at midnight. The iPhone has the same cases. */
     @Test fun theNextDaysAreThoseOfTheCalendarHere() {
         for ((zone, at, days) in listOf(
-            Triple("Pacific/Kiritimati", "2026-12-30T10:30:00Z", "Fri 1 Jan, the day after tomorrow Sat 2 Jan, Sun 3 Jan"),
+            Triple("Pacific/Kiritimati", "2026-12-30T10:30:00Z", "Fri 1 Jan 2027, the day after tomorrow Sat 2 Jan 2027, Sun 3 Jan 2027"),
             Triple("Europe/Vienna", "2027-03-26T22:59:00Z", "Sat 27 Mar, the day after tomorrow Sun 28 Mar, Mon 29 Mar"),
             Triple("Europe/Vienna", "2026-10-24T21:30:00Z", "Sun 25 Oct, the day after tomorrow Mon 26 Oct, Tue 27 Oct"),
             Triple("Africa/Cairo", "2026-04-22T22:10:00Z", "Fri 24 Apr, the day after tomorrow Sat 25 Apr, Sun 26 Apr"),
@@ -146,10 +146,11 @@ class PlanTest {
         val live = Json.parseToJsonElement(javaClass.getResource("/live.json")!!.readText()).jsonObject
         assertEquals(live.getValue("tail").jsonPrimitive.content, LiveText.TAIL)
         assertEquals(live.getValue("instructions").jsonPrimitive.content, LiveText.INSTRUCTIONS)
+        assertEquals(live.getValue("tooLong").jsonPrimitive.content, LiveText.TOO_LONG)
         assertEquals(live.getValue("placeholder").jsonPrimitive.content, LiveText.NO_TRANSCRIPT)
         assertEquals(live.getValue("spoken").jsonPrimitive.content, LiveText.SPOKEN_TURN)
         for (c in live.getValue("asked").jsonArray.map { it.jsonObject }) { fun s(k: String) = c.getValue(k).jsonPrimitive.content
-            assertEquals(s("text"), LiveText.asked(s("question"), s("heard"))) }
+            assertEquals(s("text"), LiveText.asked(s("question"), s("heard"), "goes_on" in c, c["did"]?.jsonPrimitive?.content.orEmpty())) }
     }
     /** Only a server that hears no turns, such as llama.cpp, gets fewer words, and never without those about what was done and what is kept. */
     @Test fun theVoiceModelIsNotToldOfToolsItLacksWhereItHearsNoTurns() {

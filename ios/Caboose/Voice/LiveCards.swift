@@ -113,7 +113,7 @@ struct LiveCard: Identifiable, Equatable {
             let state = CardChange.state(card: plan.summary, question: plan.askedAloud, titles: plan.events.map(\.title), words)
             let said = await h.server.rewrite(h.model, system: CardChange.event, data: state.encoded, seconds: CardChange.seconds)
             // It may have been changed or answered by hand meanwhile.
-            guard plan.revision == was, let made = CardChange.parse(said), let change = try? EventChange(made), case .taken(let got) = plan.change(change), !got.isEmpty else { return nil }
+            guard plan.revision == was, let made = CardChange.parse(said), let change = try? EventChange(CardChange.dated(made, words, now: Moment(.now))), case .taken(let got) = plan.change(change), !got.isEmpty else { return nil }
             told = plan.revision; moved = (told, got)
             return asked()
         }
@@ -122,7 +122,7 @@ struct LiveCard: Identifiable, Equatable {
             guard let call = a.call else { return nil }
             let h = cards.helper, was = (call.now.arguments.json, call.revision), given = call.given.json, spec = call.tool.parametersJSON
             let said = await h.server.rewrite(h.model, system: CardChange.system, data: CardChange.state(call.tool.name, spec, given, words).encoded, seconds: CardChange.seconds)
-            guard let made = CardChange.read(said, names: Set((spec.fields ?? []).map(\.key)), was: given), let args = Arguments(json: made) else { return nil }
+            guard let made = CardChange.read(said, names: Set((spec.fields ?? []).map(\.key)), was: given), let args = Arguments(json: CardChange.dated(made, words, was: given, now: Moment(.now))) else { return nil }
             self.was = was
             return await call.change(args) == nil ? asked() : nil
         }

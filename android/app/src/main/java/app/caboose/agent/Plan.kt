@@ -172,7 +172,7 @@ internal fun clockWords(now: ZonedDateTime, shift: Boolean = true): String {
 fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, /** See [clockWords]. */ shift: Boolean = true, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = "", phone: SearchWhere? = null, /** The town the phone is in, see [app.caboose.place.TownNow]. */ here: String = "", /** A scheduled run sent the message. */ run: Boolean = false, /** At most so many of [memories]. */ most: Int = 3, /** What no longer counts, see [AboutMe.gone]. */ note: String = ""): String {
     val parts = mutableListOf<String>()
     parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + clockWords(now, shift) +
-        ". Next days: tomorrow " + (1L..6L).joinToString(", ") { (if (it == 2L) "the day after tomorrow " else "") + now.plusDays(it).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) } + "."
+        ". Next days: tomorrow " + (1L..6L).joinToString(", ") { (if (it == 2L) "the day after tomorrow " else "") + now.plusDays(it).let { d -> d.format(DateTimeFormatter.ofPattern(if (d.year == now.year) "EEE d MMM" else "EEE d MMM yyyy", Locale.ENGLISH)) } } + "."
     // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
     phone?.let { SearchWhere.line(it) }?.takeIf { it.isNotEmpty() }?.let { parts += it }
     if (here.isNotEmpty()) parts += here

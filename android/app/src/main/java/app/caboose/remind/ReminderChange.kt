@@ -76,6 +76,8 @@ object ReminderChange {
         val done = chat.takeLastWhile { it.role != "user" }.flatMap { m -> CardsAside.steps(m.toolJson).mapNotNull { it.card } }.filter { it.kind == FactCard.REMINDER }.mapNotNull { it.ref.toLongOrNull() }.toSet()
         val held = cards(chat).mapNotNull { c -> c.ref.toLongOrNull()?.let { Reminders.held(ctx, it, c.title) } }.filter { it.at > now && it.shownAt == 0L && it.id !in done && !moved.has(it.id) }
         if (held.isEmpty()) return plain
+        // "Remind me on Sunday at six", and a pause later "to pack the train tickets": the first has no name but the word itself.
+        held.firstOrNull { nameless(it.text) && it.at == new.at && !nameless(new.text) }?.takeIf { moved.take(it.id) }?.let { return over(plain, it) }
         val state = buildJsonObject {
             chat.dropLastWhile { it.role != "user" }.dropLast(1).lastOrNull { it.role == "assistant" && it.content.isNotBlank() }?.let { put("what the assistant said before", it.content.takeLast(500)) }
             put("message", said.take(1_500)); put("new reminder", "${new.text}, ${Reminders.time(new.at)}")
@@ -85,6 +87,9 @@ object ReminderChange {
             Scored.Missing, Scored.Unread -> held.firstOrNull { small(corrects(it), state.toString()) == Word.Yes && small(adds(it), state.toString()) == Word.No }
             Scored.Silent -> null
         }?.takeIf { moved.take(it.id) } ?: return plain
-        return JsonObject(plain + mapOf(ID to JsonPrimitive("${old.id}"), TEXT to JsonPrimitive(old.text), AT to JsonPrimitive("${old.at}")))
+        return over(plain, old)
     }
+    private fun over(a: JsonObject, old: PlainReminder) = JsonObject(a + mapOf(ID to JsonPrimitive("${old.id}"), TEXT to JsonPrimitive(old.text), AT to JsonPrimitive("${old.at}")))
+    /** What models write for a reminder when nobody said what of. */
+    internal fun nameless(text: String) = text.trim().trimEnd('.').lowercase() in setOf("reminder", "a reminder", "remind me")
 }

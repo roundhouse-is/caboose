@@ -123,6 +123,30 @@ nonisolated enum DayWords {
     static func doubt(_ text: String, _ at: Moment, _ now: Moment) -> Said? {
         of(text, now).flatMap { $0.days.contains(at.day) || at.minute < 300 && $0.days.contains(at.day.plus(days: -1)) ? nil : $0 }
     }
+    /// The same for the weekday alone, by the names that the phone's language data has, in a language that `of` does not read. Only where the
+    /// text names one weekday and no date.
+    static func weekday(_ text: String, _ at: Moment, _ now: Moment) -> Said? {
+        let here = quoted.replacing(text.precomposedStringWithCanonicalMapping) { _ in " " }, days = FolderDates.weekdays(here)
+        guard days.count == 1, let day = days.first, day != at.day.weekday, !dayOf.hit(here), FolderDates.find(here).isEmpty,
+              let word = Finder(#"\p{L}+(?:-\p{L}+)?"#).groups(here).compactMap({ $0[0] }).first(where: { !FolderDates.weekdays($0).isEmpty }) else { return nil }
+        let soon = now.day.plus(days: (day - now.day.weekday + 7) % 7)
+        return Said(words: word, days: soon == now.day ? [soon, soon.plus(days: 7)] : [soon])
+    }
+    private static let ordinals = { let few = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(separator: " ").map(String.init)
+        return few + few.prefix(9).map { "twenty[- ]\($0)" } + ["thirtieth", "thirty[- ]first"] }()
+    /// Speech recognition writes "on the fifth", and a model took that for a Friday. A thing after it, or its month, makes it another word: "on the fifth floor".
+    private static let onThe = Finder("(?i)" + b + #"(?:(?:on|for) the (?:(\d{1,2})(?:st|nd|rd|th)|("# + ordinals.joined(separator: "|") + #"))|am (\d{1,2})\.)(?=\s*(?:$|[,.;!?]|(?:at|um|from|von|to|bis|in the (?:morning|afternoon|evening))(?![\p{L}\d])))"#)
+    /// The day of the month that `text` names, when `at` is on another one.
+    static func monthDay(_ text: String, _ at: Moment, _ now: Moment) -> Said? {
+        let here = quoted.replacing(text.precomposedStringWithCanonicalMapping) { _ in " " }, all = onThe.groups(here)
+        guard all.count == 1, let whole = all[0][0], FolderDates.find(here).isEmpty, !dayOf.hit(here) else { return nil }
+        let n = (all[0][1] ?? all[0][3]).flatMap { Int($0) } ?? all[0][2].flatMap { w in ordinals.firstIndex { Finder("(?i)^(?:\($0))$").hit(w) } }.map { $0 + 1 } ?? 0
+        guard (1...31).contains(n), at.day.day != n, let to = (0...61).lazy.map({ now.day.plus(days: $0) }).first(where: { $0.day == n }) else { return nil }
+        return Said(words: whole.trimmingCharacters(in: .whitespaces), days: [to])
+    }
+    /// The day that `text` names when `at` is on another one, by all that this knows.
+    static func other(_ text: String, _ at: Moment, _ now: Moment) -> Said? { doubt(text, at, now) ?? weekday(text, at, now) ?? monthDay(text, at, now) }
+
     /// What the model is told when the call is for `day` and the words say another.
     static func told(_ said: Said, _ day: Day, _ today: Day) -> String {
         return "Not set yet: the user wrote \"\(said.words)\". Today is \(shown(today)), so that is \(meant(said)), and this call says \(shown(day)). Call the tool again now with that day and the same time. "

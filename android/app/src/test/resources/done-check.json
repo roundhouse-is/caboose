@@ -107,7 +107,8 @@
     {"nothing": 0.95, "done": false}
   ],
   "aloud": [
-    {"name": "an event without a place", "steps": [{"tool": "calendar_add", "result": "Added 1 event to Home.\n- Dinner with Clara, Mon 28 Dec 2026, 19:00 to 20:00 {id: a1b2}\nWithout a place: Dinner with Clara. If the source has one, add it with calendar_change. If not, say so in one short line and offer to add it.\nThe user sees an Undo button for this."}], "said": "Added 1 event to Home.\n- Dinner with Clara, Mon 28 Dec 2026, 19:00 to 20:00"},
+    {"name": "an event without a place", "steps": [{"tool": "calendar_add", "result": "Added 1 event to Home.\n- Dinner with Clara, Mon 28 Dec 2026, 19:00 to 20:00 {id: a1b2}\nWithout a place: Dinner with Clara. If the source has one, add it with calendar_change. Else do not speak of it.\nThe user sees an Undo button for this."}], "said": "Added 1 event to Home.\n- Dinner with Clara, Mon 28 Dec 2026, 19:00 to 20:00"},
+    {"name": "a card that was changed", "steps": [{"tool": "calendar_add", "result": "Added 1 event to Home.\n- Dinner with Clara, Mon 28 Dec 2026, 18:30 to 19:30 {id: a1b2}\nThe user sees an Undo button for this.\nSaved as it stands above, not as in the call, since the user changed this on the card: the time of \"Dinner with Clara\"."}], "said": "Added 1 event to Home.\n- Dinner with Clara, Mon 28 Dec 2026, 18:30 to 19:30\nDone. The user chose this day and time themselves a moment ago, in place of those they said before. Say only that it is set, with the day and time above, and ask nothing."},
     {"name": "two calls of one round", "steps": [{"tool": "calendar_change", "result": "Changed 1 event.\n- Dinner with Clara, Mon 28 Dec 2026, 20:00 to 21:00\nThe user sees an Undo button for this."}, {"tool": "reminder_add", "result": "Reminder set for Mon 28 Dec 2026, 18:00: Buy flowers"}], "said": "Changed 1 event.\n- Dinner with Clara, Mon 28 Dec 2026, 20:00 to 21:00\nReminder set for Mon 28 Dec 2026, 18:00: Buy flowers"},
     {"name": "what was not added is said too", "steps": [{"tool": "calendar_add", "result": "Added 1 event to Home.\n- Lunch, Tue 29 Dec 2026, 12:00 to 13:00\nNot added again, because it was there: Dinner with Clara.\nThe user sees an Undo button for this."}], "said": "Added 1 event to Home.\n- Lunch, Tue 29 Dec 2026, 12:00 to 13:00\nNot added again, because it was there: Dinner with Clara."},
     {"name": "a look-up beside it needs an answer", "steps": [{"tool": "calendar_add", "result": "Added 1 event to Home."}, {"tool": "weather", "result": "Rain."}], "said": null},
@@ -116,7 +117,52 @@
     {"name": "one of two that was not sure", "steps": [{"tool": "reminder_add", "result": "Reminder set for Mon 28 Dec 2026, 18:00: Buy flowers"}, {"tool": "calendar_change", "result": "Nothing to change: the calendar has it like that already."}], "said": null},
     {"name": "no call", "steps": [], "said": null}
   ],
+  "clearlyWords": 0.9,
+  "onlyWords": [
+    {"name": "half past eight, after an event was added", "words": 0.68, "after": true, "only": false},
+    {"name": "the same with nothing done before", "words": 0.68, "only": true},
+    {"name": "a question after an event was added", "words": 0.93, "after": true, "only": true}
+  ],
+  "named": [
+    {"answer": "Reminder set for Sun 3 Jan 2027, 06:00: To pack the train tickets", "said": "To pack the train tickets.", "before": "Reminder set for Sun 3 Jan 2027, 06:00: Reminder", "named": true},
+    {"answer": "I will remind you to pack the train tickets.", "said": "To pack the train tickets.", "before": "Added the reminder \"Remind me\" for Sun 3 Jan 2027 at 06:00.", "named": true},
+    {"answer": "Your reminder is set for Sunday at 06:00.", "said": "When is my reminder?", "before": "Reminder set for Sun 3 Jan 2027, 06:00: Reminder", "named": false},
+    {"answer": "You wanted to pack the train tickets at 06:00.", "said": "When do I pack the train tickets?", "before": "Reminder set for Sun 3 Jan 2027, 06:00: Reminder\nReminder changed from Sun 3 Jan 2027, 06:00 to Sun 3 Jan 2027, 06:00: Pack the train tickets. There is one reminder, not two.", "named": false},
+    {"answer": "You water the plants at 08:00.", "said": "And when do I water the plants?", "before": "Reminder set for Tue 29 Dec 2026, 08:00: Water", "named": false}
+  ],
+  "was": [
+    {"name": "an event keeps its day and time", "steps": [{"tool": "calendar_add", "result": "Added 1 event to Home.\n- Call with Jonas, Sat 2 Jan 2027, 12:00 to 13:00 {id: a1b2}\nWithout a place: Call with Jonas. If the source has one, add it with calendar_change. Else do not speak of it.\nThe user sees an Undo button for this."}], "said": "Added 1 event to Home.\n- Call with Jonas, Sat 2 Jan 2027, 12:00 to 13:00", "answer": "I changed the event to 8:30 AM on Saturday.", "other": true},
+    {"name": "an event for the whole day has no time", "steps": [{"tool": "calendar_add", "result": "Added 1 event to Home.\n- Call with Jonas, Sat 2 Jan 2027, all day {id: a1b2}"}], "said": "Added 1 event to Home.\n- Call with Jonas, Sat 2 Jan 2027, all day", "answer": "- Call with Jonas, Sat 2 Jan 2027, 08:30", "other": true},
+    {"name": "a list that is no event", "steps": [{"tool": "reminder_add", "result": "Reminder set for Tue 29 Dec 2026, 08:00: Water\n- the plants"}], "said": "Reminder set for Tue 29 Dec 2026, 08:00: Water", "answer": "It comes at 8 in the morning, at 08:00.", "other": false}
+  ],
   "scores": [
+    {
+      "name": "of a time that the one before does not have",
+      "act": 0.61,
+      "done": 0.43,
+      "earlier": 0.52,
+      "answer": "Reminder set for tomorrow at 18:00",
+      "before": "Reminder set for Tue 29 Dec 2026, 08:00: Water the plants",
+      "claims": true
+    },
+    {
+      "name": "of the same time in other words",
+      "act": 0.61,
+      "done": 0.43,
+      "earlier": 0.52,
+      "answer": "It is set for 8 AM.",
+      "before": "Reminder set for Tue 29 Dec 2026, 08:00: Water the plants",
+      "claims": false
+    },
+    {
+      "name": "asks about another time",
+      "act": 0.61,
+      "done": 0.1,
+      "earlier": 0.2,
+      "answer": "Shall it come at 18:00?",
+      "before": "Reminder set for Tue 29 Dec 2026, 08:00: Water the plants",
+      "claims": false
+    },
     {
       "name": "a reminder that was never set",
       "act": 0.9,

@@ -45,18 +45,36 @@ nonisolated enum CardChange {
         return .string(f.string(from: now))
     }
 
+    /// The next days by name: a model that had only the date of today took the Thursday before for "on Friday".
+    private static func coming(_ now: Date, _ zone: TimeZone) -> JSON {
+        let today = Day(now, zone), names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        return .array((1...7).map { let d = today.plus(days: $0); return .string("\(names[d.weekday - 1]) \(d.iso)") })
+    }
+
     static func state(_ tool: String, _ parameters: JSON, _ args: JSON, _ said: String, now: Date = .now, zone: TimeZone = .current) -> JSON {
-        .obj(("now", stamp(now, zone)), ("tool", .string(tool)), ("parameters", parameters), ("arguments", args), ("said", .string(String(said.prefix(500)))))
+        .obj(("now", stamp(now, zone)), ("next_days", coming(now, zone)), ("tool", .string(tool)), ("parameters", parameters), ("arguments", args), ("said", .string(String(said.prefix(500)))))
     }
 
     static func state(card: String, question: String, titles: [String], _ said: String, now: Date = .now, zone: TimeZone = .current) -> JSON {
-        .obj(("now", stamp(now, zone)), ("card", .string(card)), ("question", .string(question)), ("events", .array(titles.map { .string($0) })), ("said", .string(String(said.prefix(500)))))
+        .obj(("now", stamp(now, zone)), ("next_days", coming(now, zone)), ("card", .string(card)), ("question", .string(question)), ("events", .array(titles.map { .string($0) })), ("said", .string(String(said.prefix(500)))))
     }
 
     /// The object in `answer`, or nil when there is none or it is empty.
     static func parse(_ answer: String?) -> JSON? {
         guard let answer, let from = answer.firstIndex(of: "{"), let to = answer.lastIndex(of: "}"), from < to,
               let made = JSON.parse(String(answer[from...to])), made.fields?.isEmpty == false else { return nil }
+        return made
+    }
+
+    /// `made` with the day that the person said in `words`, where the model wrote another one: `day` of an event, or `due` of a reminder. A
+    /// date that was in the call before (`was`) is not the model's.
+    static func dated(_ made: JSON, _ words: String, was: JSON? = nil, now: Moment) -> JSON {
+        for key in ["day", "due"] {
+            guard let old = made[key]?.text, was == nil || was?[key] != made[key], let day = Day(String(old.prefix(10))) else { continue }
+            let at = Moment(day, 720)
+            guard let to = DayWords.other(words, at, now)?.days.first else { continue }
+            return .object((made.fields ?? []).map { $0.key == key ? .init(key, .string(to.iso + old.dropFirst(10))) : $0 })
+        }
         return made
     }
 
