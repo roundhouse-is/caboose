@@ -1089,7 +1089,7 @@ import SwiftData
             agent.saidBefore = DoneCheck.before(entries[..<(open.first.flatMap { o in entries.firstIndex { $0 === o } } ?? begun.at)].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", entries[..<begun.at].last { $0.role == .assistant && !$0.text.isEmpty }?.text ?? "")
             agent.saidLately = entries[..<at].filter { $0.role == .user && !$0.text.isBlank && $0.text != LiveText.noTranscript }.suffix(2).map(\.text)
             agent.justBefore = above.last { $0.role == .assistant }?.steps ?? []
-            agent.sentAlong = entries.indices.contains(at) && (entries[at].kind == .photo || !entries[at].files.isEmpty)
+            agent.came = entries.prefix(at + 1).flatMap(\.came)
             agent.asking = spokenTurn && !own.isEmpty
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
             agent.keptBefore = entries.contains { $0.kind == .memory }

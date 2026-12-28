@@ -166,9 +166,6 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     /** How a tool call went. [since]: when it began to run, after the answer of the user. [dropped]: an unasked change-making call was skipped silently. */
     private class Used(val step: ToolStep, val result: String, val since: Long, val dropped: Boolean = false, /** See [ToolEnv.answer]. */ val answer: String = "", val pictures: List<KeptToolPicture> = emptyList(), /** What ran, after the card. */ val args: JsonObject? = null, /** See [MovedTimes]. */ val moved: Map<Int, Int> = emptyMap())
 
-    /** The steps that read nothing but the person's own days, so the day of an event is still from their words. */
-    private val OWN_DAYS = setOf(CalendarAdd.LABEL, CalendarChange.LABEL, "calendar.read", app.caboose.remind.Reminders.LABEL)
-
     private suspend fun checkAsked(
         def: ToolDef,
         lastText: String,
@@ -579,8 +576,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
         /** What the person said last, for the day and the year they name. */
         private suspend fun saidLately(): List<String> = (userTexts.dropLast(1).takeLast(2) + OwnWords.now().ifEmpty { userTexts.lastOrNull().orEmpty() }).filter { it != LiveText.NO_TRANSCRIPT }
-        /** Something else than the person's own words may have the day: a page, a mail, a picture, a file. */
-        private fun sourced() = steps.dropLast(1).any { it.status == "done" && it.name !in OWN_DAYS } || history.lastOrNull { it.role == "user" }?.let { it.mediaPath != null || splitDocs(it.content).second.isNotEmpty() } == true
+        /** The messages of the chat and what came with or after each, see [app.caboose.calendar.EventDay.read]. */
+        private fun sourced() = app.caboose.calendar.EventDay.read(history.flatMap { m ->
+            if (m.role != "user") return@flatMap ran(stepsOf(m))
+            val file = m.kind == "image" || m.mediaPath != null || splitDocs(m.content).second.isNotEmpty() || app.caboose.docs.DocMessage.gone(m.content)
+            listOfNotNull(app.caboose.calendar.EventDay.ASK.takeIf { m.content != LiveText.NO_TRANSCRIPT && (m.content.isNotBlank() || !file) }, app.caboose.calendar.EventDay.FILE.takeIf { file })
+        } + ran(steps.dropLast(1)))
+        private fun ran(l: List<ToolStep>) = l.filter { it.status == "done" }.map { it.name }
         private suspend fun hold(on: Boolean) { if (held != on) { held = on; emit(AgentEvent.Hold(on)) } }
         private suspend fun wished() { wish?.let { if (it.isCompleted) { wish = null; val act = it.await(); onlyWords = act == false; untold = act == null } } }
         /** Whether something is to be done outside of this chat. Null when nobody could tell in time. */

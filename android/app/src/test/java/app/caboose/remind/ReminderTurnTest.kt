@@ -84,6 +84,8 @@ class ReminderTurnTest {
     /** The decision model says no to all it is asked besides, such as whether a report is wanted. */
     @Volatile private var plain = false
     private val gates = mutableListOf<String>()
+    /** Of each card, whether it can be answered with yes at once. */
+    private val ready = mutableListOf<Boolean>()
     private val tomorrow = LocalDate.now().plusDays(1)
     private val states = java.util.concurrent.CopyOnWriteArrayList<String>()
     private fun at(h: Int) = tomorrow.atTime(LocalTime.of(h, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -206,7 +208,7 @@ class ReminderTurnTest {
                 is AgentEvent.Text -> text.append(e.delta)
                 is AgentEvent.Unsay -> e.from(text)
                 is AgentEvent.Events -> made = e
-                is AgentEvent.Gate -> { gates += e.summary; onCard?.let { h -> assertEquals(null, e.call!!.change(JsonObject(e.call!!.state.value.given + ("due" to kotlinx.serialization.json.JsonPrimitive("${tomorrow}T$h"))))) }; e.decide.complete(yes) }
+                is AgentEvent.Gate -> { gates += e.summary; ready += !e.open; onCard?.let { h -> assertEquals(null, e.call!!.change(JsonObject(e.call!!.state.value.given + ("due" to kotlinx.serialization.json.JsonPrimitive("${tomorrow}T$h"))))) }; e.decide.complete(yes) }
                 else -> {}
             }
         }
@@ -235,6 +237,22 @@ class ReminderTurnTest {
         assertEquals("At what time?", turn("Put lunch with Mara in my calendar tomorrow", """add{"events":[{"title":"Lunch with Mara","start":"${tomorrow}T00:00"}]}""", "At what time?"))
         assertEquals(emptyList<String>(), gates)
         assertTrue(chats[1]["messages"]!!.jsonArray.last().toString(), "the user named no time" in chats[1]["messages"]!!.jsonArray.last().toString())
+    }
+
+    /** A photo of a letter, and a message later "put the date in": the date and the weekday of the letter do not fit, so the card asks. */
+    @Test fun theDayOfALetterIsAskedAlsoAMessageLater() = runBlocking {
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
+        val phone = org.robolectric.Robolectric.setupContentProvider(app.caboose.calendar.PhoneCalendars::class.java)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("com.android.calendar", phone); phone.calendar(1, "Family")
+        val other = tomorrow.plusDays(1).dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        val call = """add{"events":[{"title":"Swimming trip","start":"$tomorrow","weekday":"$other"}]}"""
+        yes = false
+        turn("Put the swimming trip in my calendar tomorrow", call, "Not added.")
+        db.dao().upsert(Conversation(CHAT, "Cake", 0, 0))
+        db.dao().insert(Message(conversationId = CHAT, role = "user", content = "What is this?", createdAt = 1, kind = "image", mediaPath = "/letter.jpg"))
+        db.dao().insert(Message(conversationId = CHAT, role = "assistant", content = "A letter about a swimming trip.", createdAt = 2))
+        turn("Put the date in my calendar", call, "Not added.")
+        assertEquals("nobody said the weekday, but the letter has it", listOf(true, false), ready)
     }
 
     /** "Put a haircut in my calendar on Thursday", a pause, "At three": it stood there twice, once for the whole day. */

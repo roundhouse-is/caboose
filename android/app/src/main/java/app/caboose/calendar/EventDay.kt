@@ -29,6 +29,18 @@ object EventDay {
     private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
     private fun day(s: String) = date.find(s)?.let { runCatching { LocalDate.parse(it.value) }.getOrNull() }
 
+    /** A message of the person in [read]. */
+    const val ASK = "ask"
+    /** What came along with it: a photo or a file. */
+    const val FILE = "file"
+    /** The steps that read nothing but the person's own days, so the day of an event is still from their words. */
+    private val own = setOf(CalendarAdd.LABEL, CalendarChange.LABEL, "calendar.read", app.caboose.remind.Reminders.LABEL)
+    /**
+     * Whether something else than the person's own words may have the day: a page, a mail, a picture, a file. [chat] has the messages and what came with
+     * or after each, the newest last. "Put the dates into my calendar" is often a message after the photo, so the two messages before count too.
+     */
+    fun read(chat: List<String>): Boolean = chat.drop(chat.indices.filter { chat[it] == ASK }.takeLast(3).firstOrNull() ?: 0).any { it != ASK && it !in own }
+
     /** [said]: what the person wrote lately. [sourced]: something was read or sent along for the event, whose own words count, so the call stays as it is. */
     fun settle(tool: String, a: JsonObject, said: List<String>, sourced: Boolean, today: LocalDate): JsonObject {
         val all = list(tool, a)?.takeUnless { sourced } ?: return a

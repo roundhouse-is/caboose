@@ -131,6 +131,11 @@ import SwiftData
     /// The files that came with a question.
     @Relationship(deleteRule: .cascade, inverse: \Attached.entry) var attached: [Attached] = []
     var files: [Attached] { attached.inOrder }
+    /// The message and what came with it, or the steps that an answer did, see `EventDay.read`. The last photo of a question is on the question.
+    var came: [String] {
+        if role != .user { return steps.filter { $0.state == .done }.map(\.tool) }
+        return (kind == .photo || text == LiveText.noTranscript ? [] : [EventDay.ask]) + (file != nil || gone || !files.isEmpty ? [EventDay.file] : [])
+    }
     /// What can be read in it. A card is kept as data.
     var words: String {
         if kind == .document { return DocCard.of(text).map { "\($0.name)\n\($0.about)" } ?? "" }

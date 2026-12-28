@@ -141,8 +141,8 @@ struct Agent {
     var saidLately: [String] = []
     /// The steps of the answer before the message.
     var justBefore: [Step] = []
-    /// The message came with a photo or a file, whose own days count.
-    var sentAlong = false
+    /// The messages up to this one and what came with or after each, see `EventDay.read`.
+    var came: [String] = []
     /// A look-up of a voice model, which cannot say an answer without end.
     var asking = false
     /// What the person said themselves where the answer is spoken, see `DoneCheck.wish`. Empty: the message has their words.
@@ -685,13 +685,11 @@ struct Agent {
     @MainActor private final class Wish { var task: Task<Void, Never>?, open = false, no = false, told = false, act: Bool?, settled: (() -> Void)? }
 
     private var theirs: String { wish.isEmpty ? question : wish }
-    /// The steps that read nothing but the person's own days, so the day of an event is still from their words.
-    private static let ownDays: Set = [EventPlan.name, CalendarChange.name, CalendarRead.name, "reminder_add"]
     /// The call with the day of its event put right, see `EventDay`.
     private func planned(_ c: ToolCall, _ before: [Step]) -> ToolCall {
         guard let given = JSON.parse(c.arguments) else { return c }
         let a = Unsaid.drop(c.name, given)
-        let read = sentAlong || before.contains { $0.state == .done && !Self.ownDays.contains($0.tool) }
+        let read = EventDay.read(came + before.filter { $0.state == .done }.map(\.tool))
         let to = EventDay.settle(c.name, a, said: saidLately + [heard.isEmpty ? question : heard], sourced: read, today: today())
         return to == given ? c : ToolCall(id: c.id, name: c.name, arguments: to.encoded, guardTool: c.guardTool)
     }

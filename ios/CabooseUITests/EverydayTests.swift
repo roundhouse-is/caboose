@@ -252,11 +252,21 @@ final class EverydayTests: ScreenTest {
     /// The date of the trip is one day after the weekday that the letter names, which is the day to pick.
     private static let letter = #"{"events":[{"title":"Parents' evening","start":"\#(day(19, "yyyy-MM-dd"))T19:00","end":"\#(day(19, "yyyy-MM-dd"))T20:30","location":"Room 4, Elm School","weekday":"\#(day(19, "EEEE"))"},{"title":"Swimming trip","start":"\#(day(27, "yyyy-MM-dd"))","weekday":"\#(day(26, "EEEE"))","notes":"Bring a towel and 5 euros"}]}"#
     private static let named = day(26, "EEE d")
-    /// Two dates of a letter, one of which does not fit its weekday: pick the day, one OK, and Undo. iOS lets Caboose only add.
-    func testSeveralEventsTakeOneOKAndComeBackOut() {
+    /// Starts the app with a photo of that letter in the message. The phone reads it, as the model takes no pictures.
+    private func openWithLetter() throws {
+        app.launchEnvironment["CABOOSE_CAMERA"] = try paper("Dear parents, the parents' evening is on \(Self.day(19, "EEEE, d MMMM")) at 7 pm in room 4. The swimming trip is on \(Self.day(26, "EEEE")), \(Self.day(27, "d MMMM")).")
+        server.models(StandIn.models.replacing(#","image""#, with: ""))
+        open()
+        turnOn("Camera")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'The page is read'")).firstMatch.waitForExistence(timeout: slowPatience), "Vision reads the letter")
+    }
+    /// Two dates of a letter, one of which does not fit its weekday: pick the day, one OK, and Undo. iOS lets Caboose only add. The order comes
+    /// one message after the letter, whose weekday still counts.
+    func testSeveralEventsTakeOneOKAndComeBackOut() throws {
         app.resetAuthorizationStatus(for: .calendar)
-        server.add(.call("calendar_add", Self.letter), .words("Both are in your calendar."), .words("They are out again."))
-        open(); say("Put the dates of this letter into my calendar")
+        server.add(.words("Two dates of the school."), .call("calendar_add", Self.letter), .words("Both are in your calendar."), .words("They are out again."))
+        try openWithLetter(); say("What is this about?"); seen("Two dates of the school.")
+        say("Put the dates of this letter into my calendar")
         seen("Add 2 events to your calendar?")
         XCTAssertFalse(app.buttons["Add 2 events"].isEnabled, "the day is asked first")
         shot("events-open")
@@ -266,14 +276,14 @@ final class EverydayTests: ScreenTest {
         allow("Allow")
         seen("Both are in your calendar.")
         seen("2 events added to your calendar")
-        XCTAssert(server.chats[1].body.contains("Added 2 events") && server.chats[1].body.contains("Swimming trip, \(Self.named)"))
+        XCTAssert(server.chats[2].body.contains("Added 2 events") && server.chats[2].body.contains("Swimming trip, \(Self.named)"))
         shot("events-added")
         tap("Undo")
         if question("Allow Full Access").waitForExistence(timeout: 5) { allow("Allow Full Access") }
         seen("Taken out of your calendar again")
         shot("events-undone")
         say("Are they gone?"); seen("They are out again.")
-        XCTAssert(server.chats[2].body.contains("the user took it out of the calendar again"))
+        XCTAssert(server.chats[3].body.contains("the user took it out of the calendar again"))
         app.resetAuthorizationStatus(for: .calendar)
     }
     /// Who lets Caboose only add, and says no to full access, has a calendar that nobody read or changed.
@@ -329,13 +339,13 @@ final class EverydayTests: ScreenTest {
         yes("Add"); allow("Allow")
         seen("It is in your calendar.")
         let told = server.chats[1].body
-        XCTAssert(told.contains("Appointment") && told.contains("14:00") && told.contains("The user changed this on the card"), told)
+        XCTAssert(told.contains("Appointment") && told.contains("14:00") && told.contains("since the user changed this on the card"), told)
         app.resetAuthorizationStatus(for: .calendar)
     }
-    func testTheEventsAreReadInTheLargestText() {
+    func testTheEventsAreReadInTheLargestText() throws {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         server.add(.call("calendar_add", Self.letter), .words("Not added."))
-        open(); say("Add these")
+        try openWithLetter(); say("Add these")
         let pick = button(Self.named)
         XCTAssert(pick.waitForExistence(timeout: patience))
         shot("events-large-end")

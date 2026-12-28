@@ -18,6 +18,16 @@ nonisolated enum EventDay {
     /// The events of the call. One can stand in the call itself.
     private static func events(_ tool: String, _ a: JSON) -> [JSON]? { list(tool).flatMap { a[$0]?.items ?? (a["start"] == nil ? nil : [a]) } }
 
+    /// A message of the person in `read`, and what came along with it: a photo or a file.
+    static let ask = "ask", file = "file"
+    /// The steps that read nothing but the person's own days, so the day of an event is still from their words.
+    private static let own: Set = [EventPlan.name, CalendarChange.name, CalendarRead.name, "reminder_add"]
+    /// Whether something else than the person's own words may have the day: a page, a mail, a picture, a file. `chat` has the messages and what came
+    /// with or after each, the newest last. "Put the dates into my calendar" is often a message after the photo, so the two messages before count too.
+    static func read(_ chat: [String]) -> Bool {
+        chat.dropFirst(chat.indices.filter { chat[$0] == ask }.suffix(3).first ?? 0).contains { $0 != ask && !own.contains($0) }
+    }
+
     /// `said`: what the person wrote lately. `sourced`: something was read or sent along for the event, whose own words count, so the call stays as it is.
     static func settle(_ tool: String, _ a: JSON, said: [String], sourced: Bool, today: Day) -> JSON {
         guard !sourced, let key = list(tool), let all = events(tool, a) else { return a }

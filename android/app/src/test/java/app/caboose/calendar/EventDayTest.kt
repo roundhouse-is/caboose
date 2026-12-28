@@ -19,6 +19,11 @@ class EventDayTest {
         }
     }
 
+    /** Red while only what came with the last message counted: the weekday of a letter from one message before was dropped, and nobody was asked. */
+    @Test fun aLetterOfAnEarlierMessageStillHasItsOwnDays() {
+        for (c in v["sources"]!!.jsonArray.map { it.jsonObject }) assertEquals("$c", c["read"]!!.jsonPrimitive.boolean, EventDay.read(c["chat"]!!.jsonArray.map { it.jsonPrimitive.content.replace('_', '.') }))
+    }
+
     /** "Lunch with Mara tomorrow" got the minute of the clock. */
     @Test fun theTimeOfTheClockIsNoTimeOfAnEvent() {
         for (c in v["clock"]!!.jsonArray.map { it.jsonObject }) {
