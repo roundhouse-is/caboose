@@ -59,12 +59,6 @@ final class EarUITests: ScreenTest {
         try XCTUnwrap(Bundle(for: Self.self).url(forResource: "live-clip", withExtension: "wav"), "live-clip.wav is not in the test bundle")
     }
 
-    private func allowMicrophone() {
-        let our = app.buttons["Allow"].firstMatch
-        if our.waitForExistence(timeout: 3) { our.tap() }
-        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
-    }
-
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot())
         a.name = name; a.lifetime = .keepAlways

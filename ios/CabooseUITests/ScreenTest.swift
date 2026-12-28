@@ -59,6 +59,12 @@ import XCTest
         let cell = app.cells[name].firstMatch
         twice(cell, file, line) { cell.waitForNonExistence(timeout: $0) || self.question("Allow").exists }
     }
+    /// The app says why it needs the microphone, and then iOS asks, where the simulator has not been asked before.
+    func allowMicrophone() {
+        let our = app.buttons["Allow"].firstMatch
+        if our.waitForExistence(timeout: 3) { our.tap() }
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+    }
     func question(_ name: String) -> XCUIElement { XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons[name].firstMatch }
     private func twice(_ b: XCUIElement, _ file: StaticString, _ line: UInt, worked: (TimeInterval) -> Bool) {
         XCTAssert(b.waitForExistence(timeout: patience), "\(b) is not on the screen", file: file, line: line)

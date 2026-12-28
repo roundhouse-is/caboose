@@ -10,7 +10,7 @@ final class LiveUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_MIC_WAV"] = "\(wav.path()):\(wav.path())"
         open()
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
-        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        allowMicrophone()
         let said = XCTNSPredicateExpectation(predicate: NSPredicate { [unowned self] _, _ in spoken.contains("It has a roof.") }, object: nil)
         // The speech engine of the phone listens and writes the words down.
         _ = XCTWaiter.wait(for: [said], timeout: slowPatience)
@@ -41,7 +41,7 @@ final class LiveUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_CAMERA"] = picture.path()
         open()
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
-        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        allowMicrophone()
         app.switches["Mute microphone"].tap()
         seen("New chat"); shot(mark + "muted")
         app.switches["Camera"].tap()
