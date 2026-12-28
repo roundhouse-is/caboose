@@ -224,10 +224,9 @@ object Research {
             opened = openedCount.get(), extractOk = extractOk.get(), extracted = extractedCount.get(), unfounded = unfoundedCount.get(), checked = checkedSupport.get(), unsure = unsureSupport.get(),
             readFailed = readFailed.get(), wiki = sawWiki.get(), web = sawWeb.get(), searchUrls = searchUrls.toList(), hits = hitsOf.toMap(), said = said.toMap(),
         ))
-        /** The page is done, whatever came of it. */
-        suspend fun pageDone(vararg urls: String) = sourceLock.withLock {
-            pagesDone++; urls.filter { it.isNotBlank() }.forEach { doneUrls += Citations.key(it) }; note()
-        }
+        /** The page is done, whatever came of it. Only under [sourceLock], and under the same one as what came of it, so that nothing is kept without its page. */
+        suspend fun done(vararg urls: String) { pagesDone++; urls.filter { it.isNotBlank() }.forEach { doneUrls += Citations.key(it) }; note() }
+        suspend fun pageDone(vararg urls: String) = sourceLock.withLock { done(*urls) }
 
         suspend fun ask(system: String, user: String, intent: String, maxOut: Int): String = try {
             serverRh.ask(model, system, user, session, intent, maxOut, tally)
@@ -355,8 +354,8 @@ object Research {
                     )
                     if (verdict == SupportVerdict.Yes) { kept++; if (state == ClaimState.View) views++ }
                 }
+                done(url, page.url)
             }
-            pageDone(url, page.url)
             return kept to views
         }
 

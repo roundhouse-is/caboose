@@ -222,6 +222,15 @@ struct DeepResearchTests {
         #expect(r.checkedClaims == 1 && s.chats.count { $0.body.contains("Research the question thoroughly.") } == 1)
     }
 
+    /// What is kept at any moment has the claims of a page only together with the page, or a cut reads the page once more and counts them twice.
+    @Test func aPageAndItsClaimsAreOneStep() async {
+        let state = DeepState(nil), claim = ExtractedClaim(claim: "Garden a opens at 7.", quote: "opens at 7")
+        _ = await state.take(lineId: "L1", url: "https://a.example/", title: "a", page: ParsedPageClaims(sourceKind: .press, pageDate: "", claims: [claim]), unfounded: 0, checked: [(claim, .yes)], done: ["https://a.example/", ""])
+        let k = await state.kept(spent: 0, tokens: 0)
+        #expect(k.claims.count == 1 && k.pages == 1 && k.seen == [Citations.key("https://a.example/")])
+        #expect(await !DeepState(k).addSeenUrl("https://a.example/"), "the next start does not read it")
+    }
+
     /// The time ends while the second question waits for its page.
     @Test func aQuestionThatTheTimeCutSaysSoInTheReport() async throws {
         let s = try StandIn()

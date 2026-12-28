@@ -270,6 +270,41 @@ class DeepResearchEngineTest {
         } finally { Catalog.forget(ModelServer.FIRST) }
     }
 
+    /**
+     * Two pages come to be written down while something else is, so each waits for the other. What is kept in between has the claims of a page
+     * only together with the page. Else a cut at that moment reads the page once more, and its claims are there twice.
+     */
+    @Test fun aPageAndItsClaimsAreKeptTogether() = MockWebServer().use { s ->
+        s.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = request.body.readUtf8()
+                val p = Regex("Garden (\\w+) opens at 7 in").find(body)?.groupValues?.get(1)
+                return if ("Read the page text" in body) sse("""{"source_kind":"press","claims":[{"claim":"Garden $p opens at 7.","quote":"Garden $p opens at 7 in the morning","kind":"fact"}]}""")
+                else if ("Write a grounded research report" in body) sse("""{"title":"Gardens","confidence":"clear","verdict":"They open at 7 [C1]."}""") else sse("""{"queries":[]}""")
+            }
+        }
+        val checking = java.util.concurrent.atomic.AtomicInteger(); val both = CompletableDeferred<Unit>(); val go = CompletableDeferred<Unit>()
+        var kept: ResearchKept? = null; var cut = false
+        suspend fun run(from: ResearchKept?) = Research.execute(
+            s = one(url = s.url("/").toString(), key = "k"), question = "When do gardens open?", chatModel = "m",
+            plannedLines = listOf("a", "b", "c").map { PlanLine("When does garden $it open?", listOf(PlanAvenue("press", "garden $it", "papers"))) },
+            // The third search is written down while the first two pages are being checked.
+            search = { q -> val p = q.last(); if (p == 'c') both.await(); listOf(Builtins.Hit("Garden", "https://$p.example/", "")) },
+            fetch = { u -> Web.Page(u, "Garden", "Garden ${u.substringAfter("//").first()} opens at 7 in the morning on every day of the week.", emptyList(), false) },
+            decide = { _, _ -> if (checking.incrementAndGet() == 2) both.complete(Unit); go.await(); SupportVerdict.Yes },
+            kept = from,
+            keep = { k ->
+                // Nothing is written down any more after the cut, as when Android ends the app.
+                if (!cut || from != null) kept = k
+                if (both.isCompleted && go.complete(Unit)) repeat(3) { kotlinx.coroutines.yield() }
+                if (from == null && k.claims.map { it.host }.any { h -> k.seen.none { h in it } }) { cut = true; throw ServerGone() }
+            },
+        )
+        val r = runBlocking { try { run(null) } catch (_: ServerGone) { run(kept) } }
+        assertEquals("each page counts once", listOf("a.example", "b.example", "c.example"), kept!!.claims.map { it.host }.sorted())
+        assertEquals(3, r.checkedClaims); assertFalse("claims were kept without their page", cut)
+    }
+
     @Test fun titleOver70CharsNeverCutAndPromptPrefixByteStable() {
         val longQ = "Which free euro checking account in Germany offers instant SEPA transfers without a monthly income requirement and free physical cards?"
         val longTitleReport = ResearchReport.assemble(

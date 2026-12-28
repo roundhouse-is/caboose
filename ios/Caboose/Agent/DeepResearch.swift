@@ -98,7 +98,7 @@ nonisolated struct ResearchTally: Sendable {
     var spent: Int { get async { await s.total } }
 }
 
-private actor DeepState {
+actor DeepState {
     /// Pages that somebody has begun with, and those that are done.
     var seenUrls = Set<String>(), doneUrls: [String] = []
     /// What each search gave, and what the model said to the questions that are asked once for the whole research.
@@ -146,8 +146,9 @@ private actor DeepState {
                             claims: claims, problems: problems, refused: refused, opened: opened, extractOk: extractOk, extracted: extracted, unfounded: unfounded, checked: checkedSupport, unsure: unsureSupport,
                             readError: readError, wiki: sawWiki, web: sawWeb, searchUrls: searchUrls.sorted(), hits: hits, said: said)
     }
-    /// All that comes of a page is kept at once, so one that is cut is read anew and counts once.
-    func take(lineId: String, url: String, title: String, page: ParsedPageClaims, unfounded bad: Int, checked: [(ExtractedClaim, SupportVerdict)]) -> (kept: Int, views: Int) {
+    /// All that comes of a page is kept at once and with the page itself, so one that is cut is read anew and counts once.
+    func take(lineId: String, url: String, title: String, page: ParsedPageClaims, unfounded bad: Int, checked: [(ExtractedClaim, SupportVerdict)], done: [String]) -> (kept: Int, views: Int) {
+        pageDone(done)
         extracted += page.claims.count; unfounded += bad; checkedSupport += checked.count; unsureSupport += checked.count { $0.1 == .unsure }
         let n = addSource(url: url, title: title, kind: page.sourceKind, date: page.pageDate, status: checked.contains { $0.1 == .yes } ? SourceRecord.used : SourceRecord.read)
         var kept = 0, views = 0
@@ -437,8 +438,8 @@ nonisolated enum DeepResearch {
             if checked.contains(where: { $0.1 == .unsure }) { await goneNow() }
             gone = await state.serverAway
             if Task.isCancelled || gone { return (0, 0) }
-            let took = await state.take(lineId: lineId, url: pageUrl, title: pageTitle, page: parsed, unfounded: unfounded, checked: checked)
-            await pageDone(url, page.url)
+            let took = await state.take(lineId: lineId, url: pageUrl, title: pageTitle, page: parsed, unfounded: unfounded, checked: checked, done: [url, page.url])
+            await note()
             return took
         }
 
