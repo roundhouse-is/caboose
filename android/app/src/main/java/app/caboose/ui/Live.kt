@@ -174,7 +174,7 @@ internal fun LiveWords(health: Boolean?, asks: Boolean, align: TextAlign = TextA
     AppLockUi.UnderLock(health != false) { content() }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 /** [look] is false when the server has no model that reads images: the camera controls are then not drawn at all. */
 fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can listen. */ onService: () -> Unit, onEnd: (here: Boolean, /** The saved talk's chat, when Live was its own. */ savedChat: String?) -> Unit) {
@@ -435,7 +435,9 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                 pin = { if (!hidden) asking?.gate?.let { g -> CompositionLocalProvider(LocalC provides DarkC) { key(asking.id) { LiveAsks(asking.id, g) { id, allow, always -> vm.resolve(id, allow, always) } } } } })
         }
     }
-    val ground = Modifier.fillMaxSize().background(Coal950).systemBarsPadding().displayCutoutPadding()
+    // Who types into a card needs its field and its button over the keyboard. The buttons of Live give their room to it and come back with the keyboard closed.
+    val types = WindowInsets.isImeVisible
+    val ground = Modifier.fillMaxSize().background(Coal950).systemBarsPadding().displayCutoutPadding().imePadding()
     // A short window has no height for all of it in one column: the buttons and the turntable go to the left, and the words have the whole height.
     if (short) Row(ground.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(30.dp)) {
         Column(Modifier.width(300.dp).fillMaxHeight().semantics { isTraversalGroup = true }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -448,14 +450,15 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     if (phaseWord.isNotEmpty()) state(Modifier.padding(top = 6.dp))
                 }
             }
-            controls()
+            if (!types) controls()
         }
         Column(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }) { stage(Modifier.weight(1f).fillMaxWidth()); if (look && !earless && !big) lookUi.Bar(true) }
     } else Column(ground.padding(horizontal = 20.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        head()
+        // In large text the name of the website would have no room over the field.
+        if (!types || !big) head()
         stage(Modifier.weight(1f).fillMaxWidth().padding(top = 14.dp))
-        if (look && !earless && !big) lookUi.Bar()
-        controls()
+        if (look && !earless && !big && !types) lookUi.Bar()
+        if (!types) controls()
     }
     if (look) lookUi.Sheet()
     if (choosing) LiveWaySheet(way, names, { choosing = false }, onPickModel = { pickingModel = true }) { vm.drive.pick(it); choosing = false }

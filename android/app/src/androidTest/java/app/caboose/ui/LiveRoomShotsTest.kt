@@ -1,14 +1,19 @@
 package app.caboose.ui
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -16,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -34,11 +40,14 @@ import app.caboose.LiveService
 import app.caboose.MockWebServer
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.ToolStep
+import app.caboose.asks.SpokenCard
 import app.caboose.audio.MicBuild
 import app.caboose.audio.pcmToWav
 import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.EventCard
 import app.caboose.calendar.UsualReminder
+import app.caboose.computer.JobWords
+import app.caboose.computer.TypedSecret
 import app.caboose.data.JobPick
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
@@ -77,6 +86,7 @@ class LiveRoomShotsTest {
     private val server = MockWebServer()
     private lateinit var before: Settings
     private lateinit var vm: LiveVm
+    private lateinit var view: View
 
     @Before fun up() {
         before = Prefs.get(ctx).value
@@ -114,7 +124,7 @@ class LiveRoomShotsTest {
 
     private fun open() {
         page.runOnIdle { vm = LiveVm(app) }
-        page.setContent { CabooseTheme("light") { LiveScreen(vm, look = true, onService = {}, onEnd = { _, _ -> }) } }
+        page.setContent { view = LocalView.current; CabooseTheme("light") { LiveScreen(vm, look = true, onService = {}, onEnd = { _, _ -> }) } }
         waitFor("Live to listen") { vm.phase.value == LivePhase.Listening }
         // The app would say the question of a card itself.
         vm.cards.mouth = { true }
@@ -236,6 +246,27 @@ class LiveRoomShotsTest {
         say(LivePhase.Listening, "Then remind me at six to water the plants.", question); asks("r1", "Remind you: Water the plants\nToday, 18:00\nCaboose shows a notice then."); shot("half-asks")
         whole("Not now"); whole("Allow once"); still("it asks", words = false); whole("Remind you: Water the plants"); toldWhole("half-asks", "Today, 18:00")
     }
+
+    /** The keyboard covers neither the field of a password nor its button, and closing it brings the buttons of Live back. */
+    private fun password(tag: String) {
+        open(); rest = controls.map(::box); say(LivePhase.Listening, "Look up my loans at the library.", SpokenCard.PASSWORD)
+        // As the window of the app has it.
+        page.runOnUiThread { (view.context as Activity).window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
+        val secret = TypedSecret(false); val yes = CompletableDeferred<Boolean>()
+        runBlocking { vm.cards.ask(AgentEvent.Gate(ToolStep("s1", "computer.act", "{}", "waiting", risk = "remote"), JobWords.secret(false, "library.example", "Password", "Home computer", "on Monday"), yes, yes = JobWords.FILL, own = "computer_act", secret = secret)) }
+        page.waitForIdle(); shot("$tag-password"); whole("Not now"); whole(JobWords.FILL); still("a password is asked for", words = false)
+        fun keys() = page.runOnUiThread { view.rootWindowInsets.getInsets(WindowInsets.Type.ime()).bottom }
+        val field = page.onNode(hasSetTextAction()); field.performClick(); waitFor("the keyboard") { keys() > 0 }
+        page.runOnIdle { secret.type("Fern-4711") }; page.waitForIdle(); shot("$tag-password-typed")
+        val end = page.onRoot().fetchSemanticsNode().size.height - keys()
+        listOf(field, page.onNodeWithText(JobWords.FILL)).forEach { n -> val b = n.fetchSemanticsNode().boundsInRoot; assertTrue("under the keyboard: $b, $end", b.height > 0 && b.bottom <= end) }
+        whole(JobWords.FILL); whole("Type the password for library.example")
+        page.runOnUiThread { view.windowInsetsController!!.hide(WindowInsets.Type.ime()) }; waitFor("the keyboard to go") { keys() == 0 }
+        page.waitForIdle(); still("after the keyboard", words = false)
+        page.onNodeWithText(JobWords.FILL).performClick(); assertTrue(runBlocking { yes.await() })
+    }
+    @Test fun aPasswordIsTyped() { window(1f, null, null, UiAutomation.ROTATION_FREEZE_0); password("normal") }
+    @Test fun aPasswordIsTypedLargest() { window(2f, "1080x2340", 480, UiAutomation.ROTATION_FREEZE_0); password("largest") }
 
     /** On its side Live has no turntable to tap, so the words are the way to speak over an answer, also beside the camera. */
     @Test fun speakOverInLandscape() = speakOver("side", 1f)
