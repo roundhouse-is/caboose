@@ -81,6 +81,8 @@ class LockedListsTest {
     private val store = ViewModelStore()
 
     @Before fun up(): Unit = runBlocking {
+        // Other tests leave chats and papers behind.
+        db.dao().clearMessages(); db.dao().clearConversations(); db.documents().clear()
         shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
         prefs.update { it.copy(lockOn = true, chatSeen = mapOf("h" to Long.MAX_VALUE, "b" to Long.MAX_VALUE)) }
         AppLock.forgetOpen(); AppLock.unlock(ctx)
