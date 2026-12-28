@@ -60,6 +60,16 @@ final class LiveRoomShotsUITests: ScreenTest {
         XCTAssert(b.waitForExistence(timeout: patience) && b.isHittable && b.frame.height >= 44 && (b.frame.maxY <= controls[2].minY || controls[2].maxX < b.frame.minX), "\(name): \(b.frame)")
     }
 
+    /// The order for VoiceOver: down the tree of what the app tells, each branch to its end. A query would give the elements by their depth.
+    /// The chat under Live comes first in the tree, so it counts from the head of Live on.
+    private func reads(_ want: [String]) throws {
+        func flat(_ e: any XCUIElementSnapshot) -> [String] { (e.label.isEmpty ? [] : [e.label]) + e.children.flatMap(flat) }
+        let all = flat(try app.snapshot()), live = all[(all.lastIndex(of: want[0]) ?? 0)...]
+        var got: [String] = []
+        for l in live { if let w = want.first(where: { l.contains($0) }), !got.contains(w) { got.append(w) } }
+        XCTAssertEqual(got, want, "\(Array(live))")
+    }
+
     private func talk(_ size: String, side: Bool = false) throws {
         let wav = URL.temporaryDirectory.appending(path: "live-room.wav"), picture = URL.temporaryDirectory.appending(path: "live-room.jpg"), tag = side ? size == "largest" ? "ios-sidebig" : "ios-side" : "ios-\(size)"
         let mouth = Mouth(["Will it stay dry in Ostrelde today?", "Then remind me tomorrow at six to water the plants.", "Yes, please.", "And the bins, the day after at seven.", "Yes, please.", "And the dentist, at three."])
@@ -84,6 +94,7 @@ final class LiveRoomShotsUITests: ScreenTest {
         // The chat under Live has the same card with its foot.
         XCTAssertFalse(word.exists && word.isHittable, word.debugDescription)
         mouth.goOn(); says("Water the plants, "); XCTAssert(button("Allow once").waitForExistence(timeout: slowPatience)); shot("\(tag)-6-asks"); still("it asks"); whole("Not now"); whole("Allow once")
+        if !side { try reads(["New chat", "Listening", "Water the plants", size == "largest" ? "Allow once" : "Not now", size == "largest" ? "Not now" : "Allow once", "Camera", "Mute microphone", "End Live"]) }
         if size == "largest" { XCTAssertLessThan(app.buttons["Allow once"].firstMatch.frame.minY, app.buttons["Not now"].firstMatch.frame.minY, "the main button is on top") }
         mouth.goOn(); says("It is set."); XCTAssert(app.buttons["Undo, take back this change"].waitForExistence(timeout: patience)); shot("\(tag)-7-done"); still("it is done")
         mouth.goOn(); says("Take out the bins, "); whole("Allow once"); still("the second asks")
@@ -113,10 +124,7 @@ final class LiveRoomShotsUITests: ScreenTest {
         XCTAssertLessThanOrEqual(words.frame.maxY, end, "the last line is under the buttons"); XCTAssertLessThan(words.frame.minY, app.staticTexts["Listening"].firstMatch.frame.minY, "it did not scroll")
         app.swipeDown(velocity: .slow); settled(words); shot("ios-normal-5-scrolled")
         XCTAssertGreaterThan(words.frame.maxY, end, "it does not stay where the person scrolled")
-        let order = ["New chat", "Listening", "How do I get", "The first train", "Mute microphone", "End Live"], all = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "(elementType == %d OR elementType == %d OR elementType == %d) AND (label IN %@ OR label CONTAINS 'How do I get' OR label BEGINSWITH 'The first train')", XCUIElement.ElementType.staticText.rawValue, XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.switch.rawValue, order))
-            .allElementsBoundByIndex.filter(\.isHittable).map(\.label)
-        XCTAssertEqual(all.compactMap { l in order.firstIndex { l.contains($0) } }, Array(order.indices), "\(all)")
+        try reads(["New chat", "Listening", "How do I get", "The first train", "Camera", "Mute microphone", "End Live"])
         app.buttons["End Live"].tap()
     }
     /// A second of a tone, which is as loud as a voice, and three of silence, so that the words end.

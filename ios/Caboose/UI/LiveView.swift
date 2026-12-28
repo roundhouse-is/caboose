@@ -330,12 +330,13 @@ struct LiveView: View {
     private var buttons: some View {
         HStack(spacing: big ? 16 : 24) {
             if sees, !live.look.declined || filming {
-                round(filming ? "camera.fill" : "camera", on: filming) { live.look.toggle() }.accessibilityLabel("Camera")
+                round(filming ? "camera.fill" : "camera", on: filming) { live.look.toggle() }.accessibilityLabel("Camera").accessibilitySortPriority(3)
             }
-            if !live.deaf { round(live.muted ? "mic.slash.fill" : "mic", on: live.muted) { live.mute(!live.muted) }.accessibilityLabel("Mute microphone") }
-            Button { end() } label: { Image(systemName: "xmark").font(.system(size: 28, weight: .bold)).foregroundStyle(Ink.onRed).frame(width: 80, height: 80).background(Ink.red, in: .circle) }.accessibilityLabel("End Live")
+            if !live.deaf { round(live.muted ? "mic.slash.fill" : "mic", on: live.muted) { live.mute(!live.muted) }.accessibilityLabel("Mute microphone").accessibilitySortPriority(2) }
+            Button { end() } label: { Image(systemName: "xmark").font(.system(size: 28, weight: .bold)).foregroundStyle(Ink.onRed).frame(width: 80, height: 80).background(Ink.red, in: .circle) }.accessibilityLabel("End Live").accessibilitySortPriority(1)
         }
-        .buttonStyle(.plain)
+        // By itself VoiceOver reads the largest one first, because its edge is higher.
+        .buttonStyle(.plain).accessibilityElement(children: .contain)
     }
     private func round(_ icon: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
