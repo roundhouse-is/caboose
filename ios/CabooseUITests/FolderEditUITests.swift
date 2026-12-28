@@ -94,24 +94,30 @@ final class FolderEditUITests: ScreenTest {
         return .words("Okay.")
     }
 
+    /// Moves the page by a part of the screen and stops there. A swipe runs on, and goes past the band that a row has to stand in.
+    private func step(_ by: Double) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5 - by))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.1)
+    }
+
     private func find(_ start: String, maxY: Double = 0.8) -> XCUIElement {
         let b = button(start)
-        for _ in 0..<14 { if b.exists, b.isHittable, b.frame.midY > 20, b.frame.midY < app.frame.height * maxY { break }; app.swipeUp(velocity: .slow) }
+        for _ in 0..<40 { if b.exists, b.isHittable, b.frame.midY > 20, b.frame.midY < app.frame.height * maxY { break }; step(b.exists && b.frame.midY <= 20 ? -0.2 : 0.25) }
         XCTAssert(b.exists, "\(start) is not on the screen")
         return b
     }
 
     private func scrollToField(_ label: String) -> XCUIElement {
-        for _ in 0..<10 {
+        for _ in 0..<40 {
             let tv = app.textViews[label]
             let tf = app.textFields[label]
             let el = tv.exists ? tv : tf
             if el.exists {
                 if el.isHittable && el.frame.midY.isFinite && el.frame.midY > 140 && el.frame.midY < app.frame.height * 0.6 { return el }
-                if !el.frame.midY.isFinite || el.frame.midY <= 140 { app.swipeDown(velocity: .slow); continue }
-                app.swipeUp(velocity: .slow)
+                if !el.frame.midY.isFinite || el.frame.midY <= 140 { step(-0.2); continue }
+                step(0.25)
             } else {
-                app.swipeUp(velocity: .slow)
+                step(0.25)
             }
         }
         let tv = app.textViews[label]
@@ -120,12 +126,12 @@ final class FolderEditUITests: ScreenTest {
 
     private func findLast(_ start: String) -> XCUIElement {
         let q = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start))
-        for _ in 0..<14 {
+        for _ in 0..<40 {
             if let hit = q.allElementsBoundByIndex.last, hit.exists {
                 if hit.isHittable, hit.frame.midY.isFinite, hit.frame.midY > 140, hit.frame.midY < app.frame.height * 0.72 { return hit }
-                if !hit.frame.midY.isFinite || hit.frame.midY <= 140 { app.swipeDown(velocity: .slow); continue }
+                if !hit.frame.midY.isFinite || hit.frame.midY <= 140 { step(-0.2); continue }
             }
-            app.swipeUp(velocity: .slow)
+            step(0.25)
         }
         let hit = q.allElementsBoundByIndex.last ?? button(start)
         XCTAssert(hit.exists && hit.isHittable, "\(start) is not hittable on the screen")

@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.agent.TripBuild
@@ -30,6 +30,7 @@ import java.time.LocalDate
 
 /** A booking without its time: the word for it, the clock, Undo, a new start of the page, and Edit beside each booking. All data is invented. */
 class TripEditUiTest {
+    // The v2 rule: with the older one a lookup writes what it found from its own thread, and a line that the page is drawing then stays.
     @get:Rule val page = createComposeRule()
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext; private val dao = FolderDesk.dao(ctx)
     private var id = 0L; private var tag = ""; private var starts by mutableIntStateOf(0); private var chats by mutableStateOf(false)
