@@ -121,7 +121,22 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         d.count <= most ? d : Dictionary(uniqueKeysWithValues: d.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.suffix(most).map { ($0.key, $0.value) })
     }
     mutating func say(_ keys: [String], _ on: Day) { said = Self.newest(said.merging(keys.map { ($0, on.iso) }) { was, _ in was }) }
-    mutating func move(_ about: String, to: Day) { moved[about] = to.iso; moved = Self.newest(moved) }
+    mutating func move(_ about: String, to: Day) { moved[about + Self.evening] = nil; moved[about] = to.iso; moved = Self.newest(moved) }
+    private static let evening = ":evening"
+    /// Moves it to the evening of `today`. It stands beside `moved` in a form that an earlier version passes over, and that goes with a step to
+    /// another folder.
+    mutating func moveToEvening(_ about: String, _ today: Day) { moved[about + Self.evening] = today.iso; moved = Self.newest(moved) }
+    /// What **Later** does at the time `now` with a thing that `ends` on a day, see `MorningNotice.later`.
+    mutating func later(_ about: String, ends: Day?, _ now: Moment) {
+        let to = MorningNotice.later(ends, now).day
+        if to == now.day { moveToEvening(about, to) } else { move(about, to: to) }
+    }
+    func inEvening(_ about: String, _ today: Day) -> Bool { moved[about + Self.evening] == today.iso }
+    /// The day until which Later hides `about`. What comes back this evening counts as tomorrow until then.
+    func hidden(_ about: String, _ now: Moment) -> Day? {
+        if inEvening(about, now.day), now.minute < MorningNotice.evening { return now.day.plus(days: 1) }
+        return moved[about].flatMap { Day($0) }
+    }
 
     /// What was read of the words of a paper goes with them: a row counts as read for health exactly when the row that gave it the words did.
     func handed(_ from: [Int: Int]) -> FolderTold {
@@ -213,6 +228,13 @@ nonisolated struct Nudge: Equatable, Identifiable, Sendable {
     func due(_ now: Moment) -> Bool { at <= now && (end.map { now < $0 } ?? true) }
     /// A change of a booking in the last day before it does not wait for tomorrow.
     func urgent(_ now: Moment) -> Bool { kind == .moved && end.map { now >= $0.earlier(1_440) } == true }
+    static let atEvening = "T18", before = "before", early = "early"
+    /// The person moved it to this evening, so it does not wait for tomorrow either.
+    var evening: Bool { key.hasSuffix(Self.atEvening) }
+    /// False for what costs nothing when it waits: an answer that did not come, a bill before its day, and a medicine before the day to order it.
+    /// It stands under Your turn.
+    var rings: Bool { !(kind == .silence || kind == .medicine && key.hasSuffix(":\(Self.early)") || bill && kind == .turn && key.hasSuffix(":\(Self.before)")) }
+    var bill: Bool { entry.flatMap(FolderBill.of) != nil }
     /// The step of the person that it speaks of, which **Done** of a notice closes. A question is answered on the page of its bill.
     var step: Int? { question ? nil : kind == .turn || entry?.kind == .step ? entry?.id : nil }
 }
@@ -220,7 +242,8 @@ nonisolated struct Nudge: Equatable, Identifiable, Sendable {
 /// When a folder has something to say, and in which words. Pure: the same entries, memory and time give the same reminders. The rules are those
 /// of the Android app.
 nonisolated struct FolderRemind: Sendable {
-    private let s: FolderState, told: FolderTold, seen: Date?, now: Moment
+    private let s: FolderState, told: FolderTold, seen: Date?
+    private var now: Moment
     /// Days that the card of a letter takes care of, as `day` writes them.
     private let cards: Set<String>
     /// The trip of a trip folder, which adds its own notices.
@@ -231,9 +254,8 @@ nonisolated struct FolderRemind: Sendable {
     private let theirs: Day?, last: Day?
     /// Everything that is or will be worth a notice, also what was said already.
     private(set) var all: [Nudge] = []
-    /// The words about bookings, by what they are about, with and without names.
-    private var said: [String: Said] = [:]
-    private struct Said: Sendable { let words: String, plain: String }
+    /// The words about bookings, by what they are about.
+    private var said: [String: String] = [:]
 
     init(_ s: FolderState, _ told: FolderTold, seen: Date?, now: Moment, cards: Set<String> = [], journey: Journey? = nil, trips: [HealthOrders.Away] = []) {
         self.s = s; self.told = told; self.seen = seen; self.now = now; self.cards = cards; self.journey = journey; self.trips = trips
@@ -246,13 +268,19 @@ nonisolated struct FolderRemind: Sendable {
     }
 
     /// What has to be said now.
-    var due: [Nudge] { all.filter { !$0.told && $0.due(now) } }
-    /// What a notice of now says: what is due, with what would come later today, since there is only one a day. A silence is never said ahead,
-    /// because the answer can still come.
+    var due: [Nudge] { all.filter { !$0.told && $0.rings && $0.due(now) } }
+    /// What is there and can wait on the day of `at`, said or not. Of a later day only what has a day itself, because an answer can still come.
+    func waiting(_ at: Moment? = nil) -> [Nudge] {
+        all.filter { !$0.rings && $0.due(at ?? now) && ($0.kind != .silence || $0.due(now)) }.grouped(by: \.about).map { $0.all[0] }
+    }
+    /// The same reminders with the words of a later time.
+    func on(_ at: Moment) -> FolderRemind { var r = self; r.now = at; return r }
+    /// What a notice of now says: what is due, with what would come later today, since there is only one a day. What the person moved to the
+    /// evening comes then.
     var notice: [Nudge] {
         let due = due
         if due.isEmpty { return [] }
-        return all.filter { n in due.contains(n) || !n.told && n.kind != .silence && n.at > now && n.at.day == now.day }.grouped(by: \.about).map { $0.all[0] }
+        return all.filter { n in due.contains(n) || !n.told && n.rings && !n.evening && n.at > now && n.at.day == now.day }.grouped(by: \.about).map { $0.all[0] }
     }
     /// A booking is ahead, or changed, so a change of it may speak up once more.
     var booked: Bool { coming.contains { !$0.doctor } || all.contains { $0.kind == .moved && $0.end.map { now < $0 } == true } }
@@ -262,7 +290,9 @@ nonisolated struct FolderRemind: Sendable {
     private let kept = Kept()
     private final class Kept: @unchecked Sendable {
         private let lock = NSLock()
-        private var all: [Ahead.One]?
+        private var all: [Ahead.One]?, bills: Set<Int>?
+        /// Read only when a notice is about a bill.
+        func medical(_ make: () -> Set<Int>) -> Set<Int> { lock.withLock { if let bills { return bills }; let new = make(); bills = new; return new } }
         func once(_ make: () -> [Ahead.One]) -> [Ahead.One] {
             lock.withLock {
                 if let all { return all }
@@ -275,14 +305,14 @@ nonisolated struct FolderRemind: Sendable {
     /// Those of `moments` that are still to come.
     var coming: [Ahead.One] { let at = now.date(s.zone); return moments.filter { !$0.covered && !$0.card.closed && $0.card.at > at } }
     /// What stands open on the page, said or not.
-    func open(_ kind: Nudge.Kind) -> Nudge? { all.filter { $0.kind == kind && $0.due(now) && (told.moved[$0.about] ?? "") <= now.day.iso }.max { $0.at < $1.at } }
+    func open(_ kind: Nudge.Kind) -> Nudge? { all.filter { $0.kind == kind && $0.due(now) && (told.hidden($0.about, now).map { $0 <= now.day } ?? true) }.max { $0.at < $1.at } }
     /// The turn reminder of one step.
-    func openTurn(_ entry: Int) -> Nudge? { all.filter { $0.kind == .turn && $0.entry?.id == entry && $0.due(now) && (told.moved[$0.about] ?? "") <= now.day.iso }.max { $0.at < $1.at } }
+    func openTurn(_ entry: Int) -> Nudge? { all.filter { $0.kind == .turn && $0.entry?.id == entry && $0.due(now) && (told.hidden($0.about, now).map { $0 <= now.day } ?? true) }.max { $0.at < $1.at } }
     /// When the next notice can come, or nil when nothing is ahead.
     var next: Moment? {
-        all.filter { !$0.told && ($0.end.map { now < $0 } ?? true) }.compactMap { n in
+        all.filter { !$0.told && $0.rings && ($0.end.map { now < $0 } ?? true) }.compactMap { n in
             var t = max(n.at, now)
-            if told.day == t.day.iso {
+            if told.day == t.day.iso, !n.evening {
                 let soon = n.kind == .moved && told.more != told.day ? n.end.map { max(t, $0.earlier(1_440)) } : nil
                 t = soon.flatMap { $0.day == t.day ? $0 : nil } ?? Moment(t.day.plus(days: 1), Self.quietEnd)
             }
@@ -293,7 +323,7 @@ nonisolated struct FolderRemind: Sendable {
     }
 
     /// One notice of a later day.
-    struct Planned: Equatable, Sendable { let at: Moment, nudges: [Nudge], lines: [String], plain: [String], alone: [MorningBell.Line], moves: Bool }
+    struct Planned: Equatable, Sendable { let at: Moment, nudges: [Nudge], lines: [String], things: [MorningBell.Line], moves: Bool }
     /// The notices from now on, if nothing changes, at most `most`. iOS shows them without Caboose, so each is made with the words of its day. `folder` is its name.
     func ahead(_ most: Int, folder: String = "") -> [Planned] {
         var out: [Planned] = [], told = told, at = now
@@ -303,8 +333,8 @@ nonisolated struct FolderRemind: Sendable {
             let r = FolderRemind(s, told, seen: seen, now: t, cards: cards, journey: journey, trips: trips), l = r.notice
             at = t
             // A second notice of a day would take the place of the first, so what cannot wait is said when Caboose looks.
-            if l.isEmpty || told.day == t.day.iso { continue }
-            out.append(Planned(at: t, nudges: l, lines: r.lines(l, looked: false), plain: r.plain(l), alone: r.alone(l, folder), moves: l.contains(where: r.canMove)))
+            if l.isEmpty || told.day == t.day.iso && !l.contains(where: \.evening) { continue }
+            out.append(Planned(at: t, nudges: l, lines: r.lines(l), things: r.alone(l, folder), moves: l.contains(where: r.canMove)))
             told.say(l.map(\.key), t.day); told.day = t.day.iso
         }
         return out
@@ -316,7 +346,9 @@ nonisolated struct FolderRemind: Sendable {
     /// `stages` as reminders. One that was moved comes on that day, and what lay before it is over.
     private func nudges(_ kind: Nudge.Kind, _ about: String, _ e: FolderEntry?, _ stages: [Stage], then: (Day) -> Stage = { Stage(name: $0.iso, at: Moment($0, Self.morning), end: nil) }) -> [Nudge] {
         let d = told.moved[about].flatMap { Day($0) }
-        return (d.map { d in [then(d)] + stages.filter { $0.at.day > d } } ?? stages).map { x in
+        let l = told.inEvening(about, now.day) ? [Stage(name: now.day.iso + Nudge.atEvening, at: Moment(now.day, MorningNotice.evening), end: Moment(now.day.plus(days: 1), 0))] + stages.filter { $0.at.day > now.day }
+            : d.map { d in [then(d)] + stages.filter { $0.at.day > d } } ?? stages
+        return l.map { x in
             let key = "\(about):\(x.name)"
             return Nudge(kind: kind, about: about, key: key, at: x.at, end: x.end, entry: e, told: told.said[key] != nil, question: e.map { e in s.askedBills.contains { $0.id == e.id } } ?? false)
         }
@@ -328,12 +360,12 @@ nonisolated struct FolderRemind: Sendable {
             guard let by = FolderCheck.date(e.due), !cards.contains(Self.day(.step, by.iso)) else { return [] }
             // A bill is said 3 days ahead, on its day and once on the day after, and nothing more until a paper or the person changes it.
             if FolderBill.of(e) != nil {
-                return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: "before", at: Moment(by.plus(days: -3), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0)),
+                return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: Nudge.before, at: Moment(by.plus(days: -3), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0)),
                                                                    Stage(name: "late", at: Moment(by.plus(days: 1), Self.morning), end: Moment(by.plus(days: 2), 0))])
                     .filter { $0.at.day <= by || !collected.contains(e.id) }
             }
             // A day that has passed is said only when the person moved it there.
-            return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: "before", at: Moment(by.plus(days: -1), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0))])
+            return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: Nudge.before, at: Moment(by.plus(days: -1), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0))])
         }
     }
 
@@ -350,7 +382,7 @@ nonisolated struct FolderRemind: Sendable {
                 "med:\(e.id):\(orderBy.iso)",
                 e,
                 [
-                    Stage(name: "early", at: Moment(early, Self.morning), end: Moment(orderBy, Self.morning)),
+                    Stage(name: Nudge.early, at: Moment(early, Self.morning), end: Moment(orderBy, Self.morning)),
                     Stage(name: "day", at: Moment(orderBy, Self.morning), end: nil),
                 ]
             )
@@ -389,27 +421,27 @@ nonisolated struct FolderRemind: Sendable {
 
     /// What a later mail did to a booking. The booking itself, and an appointment, speak up through `Ahead`. With one booking it is no trip, and a
     /// change of it is said all the same.
-    private var bookings: (nudges: [Nudge], said: [String: Said]) {
+    private var bookings: (nudges: [Nudge], said: [String: String]) {
         guard let t = FolderTrip.of(s, s.zone, least: 1, doubts: false) else { return ([], [:]) }
         let came = self.came, zone = s.zone, now = self.now.date(zone)
-        var said: [String: Said] = [:]
+        var said: [String: String] = [:]
         let old = t.stops.contains { came[$0.entry.mail] != nil } ? FolderTrip.of(s.without(Set(came.keys)), zone, least: 1, doubts: false) : nil
         func before(_ x: Stop) -> Stop? { let ids = Set(s.chain(x.entry).map(\.id)); return old?.stops.first { ids.contains($0.entry.id) } }
         func end(_ x: Stop) -> Moment { let m = Moment(t.begins(x), zone); return x.time == nil ? Moment(m.day.plus(days: 1), 0) : m }
         func late(_ end: Moment) -> (Day) -> Stage { { x in Stage(name: x.iso, at: max(Moment(x, Self.quietEnd), min(Moment(x, Self.morning), end.earlier(Self.ahead))), end: end) } }
-        func moved(_ about: String, _ e: FolderEntry, _ end: Moment, _ words: Said) -> [Nudge] {
+        func moved(_ about: String, _ e: FolderEntry, _ end: Moment, _ words: String) -> [Nudge] {
             guard let read = came[e.mail]?.readAt else { return [] }
             said[about] = words
             return nudges(.moved, about, e, [Stage(name: "", at: Self.awake(Moment(read, zone)), end: end)], then: late(end))
         }
         let changed = t.stops.filter { came[$0.entry.mail] != nil }.flatMap { x -> [Nudge] in
             guard let o = before(x), let w = change(o, x) else { return [] }
-            return moved("moved:\(x.entry.id)", x.entry, end(x), Said(words: w, plain: x.leg.cancelled ? "A booking from a folder is cancelled." : "A booking from a folder has changed."))
+            return moved("moved:\(x.entry.id)", x.entry, end(x), w)
         }
         let short = t.tight(now).flatMap { g -> [Nudge] in
             guard let e = [g.leaves, g.arrives].map(\.entry).filter({ came[$0.mail] != nil }).max(by: { $0.at < $1.at }) else { return [] }
             let was = old?.tight(now).first { o in o.arrives.entry.id == before(g.arrives)?.entry.id && o.leaves.entry.id == before(g.leaves)?.entry.id }
-            return was?.gap == g.gap ? [] : moved("tight:\(e.id)", e, end(g.leaves), Said(words: g.words, plain: "Two bookings from a folder have less time between them."))
+            return was?.gap == g.gap ? [] : moved("tight:\(e.id)", e, end(g.leaves), g.words)
         }
         return (changed + short, said)
     }
@@ -417,19 +449,19 @@ nonisolated struct FolderRemind: Sendable {
     // MARK: A trip folder
 
     /// The notices of a trip folder: a week before when something is open, and the receipts after.
-    private var journeys: (nudges: [Nudge], said: [String: Said]) {
+    private var journeys: (nudges: [Nudge], said: [String: String]) {
         guard let j = journey, let a = j.frame.first, !j.frame.month else { return ([], [:]) }
         let b = j.frame.last ?? a, name = j.name
-        var said: [String: Said] = [:], out: [Nudge] = []
+        var said: [String: String] = [:], out: [Nudge] = []
         let open = openWords
         if !open.isEmpty {
             let about = "trip:week:\(a.iso)"
-            said[about] = Said(words: "\(name) trip in a week. Still open: \(open.joined(separator: "; ")).", plain: "Something in a folder waits for you.")
+            said[about] = "\(name) trip in a week. Still open: \(open.joined(separator: "; "))."
             out += nudges(.trip, about, nil, [Stage(name: "week", at: Moment(a.plus(days: -7), Self.morning), end: Moment(a, 0))])
         }
         if j.receipts > 0 {
             let about = "trip:after:\(b.iso)"
-            said[about] = Said(words: "\(j.receipts == 1 ? "1 receipt" : "\(j.receipts) receipts") from your \(name) trip to look at", plain: "Something in a folder waits for you.")
+            said[about] = "\(j.receipts == 1 ? "1 receipt" : "\(j.receipts) receipts") from your \(name) trip to look at"
             out += nudges(.trip, about, nil, [Stage(name: "after", at: Moment(b.plus(days: 1), Self.morning), end: nil)])
         }
         return (out, said)
@@ -507,7 +539,8 @@ nonisolated struct FolderRemind: Sendable {
     /// The wait under the ask, with the folder that is waiting.
     func newsLine(_ folder: String) -> String { Self.newsLine(quiet: quiet, folder: folder) }
 
-    /// A step, a day and its change are one thing. A connection that got short is one of its own. The question about a bill names none, so two bills with one day are asked about once.
+    /// A step, a day and its change are one thing. A connection that got short is one of its own. The question about a medical bill names none, so two
+    /// of them with one day are asked about once.
     private func things(_ l: [Nudge]) -> [Nudge] {
         var asked: Set<String> = []
         return (l.filter(Self.came) + l.filter { !Self.came($0) }).grouped { n in n.about.hasPrefix("tight:") ? n.about : n.entry.map { "\($0.id)" } ?? n.about }.map { $0.all[0] }
@@ -515,11 +548,6 @@ nonisolated struct FolderRemind: Sendable {
     }
     /// A change that a paper of a bill asks again with: its line says what came, not the day.
     private static func came(_ n: Nudge) -> Bool { n.kind == .change && n.entry.flatMap(FolderBill.of).map { !$0.kind.isEmpty } == true }
-    /// The question about a bill of which nobody knows whether it is the one that was paid. It never says that it is owed, and names no bill, as every notice of a bill.
-    private func paid(_ by: Day?, _ bill: String) -> String {
-        guard let by else { return "Is \(bill) paid?" }
-        return "Is \(bill) paid? " + (by == now.day ? "It is due today" : "It \(by < now.day ? "was" : "is") due on \(by.year == now.day.year ? by.short : by.long)")
-    }
     /// "A reminder came with a fee of 2.50 EUR": what a paper of a bill that asks again says, or nil for an invoice.
     func paperCame(_ i: FolderBill.Info) -> String? {
         let fee = i.lines.filter { $0.label != "claim" }.reduce(0) { $0 + (BillTotals.cents($1.amount.filter { $0.isNumber || $0 == "." || $0 == "," }) ?? 0) }
@@ -531,63 +559,49 @@ nonisolated struct FolderRemind: Sendable {
         default: return nil
         }
     }
-    /// What a notice says about `l`, one line for each thing. `looked`: the mailbox was asked just now.
-    func lines(_ l: [Nudge], looked: Bool) -> [String] { things(l).map { words($0, looked: looked) } }
-    /// The same for a notice that stands for several folders and was planned ahead, so each thing says of which one it is.
-    func alone(_ l: [Nudge], _ folder: String) -> [MorningBell.Line] {
-        things(l).map { n in
-            switch n.kind {
-            // Two promised days that passed are one wait for one person.
-            case .silence: .init(label: MorningWords.news(s.other, since: since, folder: folder, ready: ready(n), looked: false), rank: .ask, thing: "silence")
-            case .medicine: .init(label: words(n, looked: false))
-            case .trip: .init(label: words(n, looked: false), rank: .offer)
-            // A closed notice shows only the first words, so they say what to do.
-            case .turn where n.entry.flatMap(FolderBill.of) == nil && last(n.entry) == now.day: .init(label: MorningWords.placed("\(MailText.header(n.entry?.words ?? "")), last day today", folder))
-            case .turn: .init(label: MorningWords.placed(words(n, looked: false, bill: "a bill"), folder), rank: !n.question && last(n.entry).map { $0 < now.day } == true ? .late : .day)
-            case .moved, .change: .init(label: MorningWords.placed(words(n, looked: false, bill: "a bill"), folder))
-            }
-        }
+    /// What a notice says about `l`, one line for each thing.
+    func lines(_ l: [Nudge]) -> [String] { things(l).map(words) }
+    /// The same for a notice that stands for several things, each with the day it ends.
+    func alone(_ l: [Nudge], _ folder: String) -> [MorningBell.Line] { things(l).map { .init(id: $0.about, label: words($0), place: MailText.header(folder), day: ends($0)) } }
+    /// The day that `n` ends, or nil when it has none.
+    func ends(_ n: Nudge) -> Day? { n.kind == .turn ? last(n.entry) : n.kind == .medicine ? n.entry.flatMap(orderBy) : nil }
+    private func orderBy(_ e: FolderEntry) -> Day? { HealthOrders.plan(name: MailText.header(e.value), info: HealthOrders.parseInfo(e), region: "", closed: closedRanges, patient: s.patient, trips: trips).orderBy }
+
+    /// A step of a medical bill, which no notice names.
+    private func unnamed(_ e: FolderEntry, _ i: FolderBill.Info) -> Bool { i.section == BillSections.medical || i.lock || medical.contains(e.id) }
+    private var medical: Set<Int> { kept.medical { Set(BillCases.of(s, zone: s.zone, today: now.day).filter(\.medical).flatMap { c in c.papers.map(\.step) + [c.id] }) } }
+    /// "Water works, 84.20 EUR, due today", or the question whether it is paid.
+    private func bill(_ e: FolderEntry, _ i: FolderBill.Info, asks: Bool) -> String {
+        let say = asks ? MorningWords.paid : MorningWords.bill
+        return say(MailText.header(i.from), FolderBill.sum(i) ?? "", last(e), now.day, unnamed(e, i))
     }
-    func words(_ n: Nudge, looked: Bool = true, bill: String = "this bill") -> String {
-        let e = n.entry, what = MailText.header(e?.words ?? "")
-        if n.question, n.kind == .turn || e.flatMap(FolderBill.of).flatMap(paperCame) == nil { return paid(last(e), bill) }
+    func words(_ n: Nudge) -> String {
+        let e = n.entry, what = MailText.header(e?.words ?? ""), i = e.flatMap(FolderBill.of)
+        if n.question, let e, n.kind == .turn || i.flatMap(paperCame) == nil { return bill(e, i ?? FolderBill.Info(), asks: true) }
         switch n.kind {
         case .turn:
-            guard let by = last(e) else { return what }
-            if let e, FolderBill.of(e) != nil { return by < now.day ? "A bill is late" : by == now.day ? "A bill is due today" : "A bill is due on \(by.year == now.day.year ? by.short : by.long)" }
-            return by == now.day ? "Today is the last day: \(what)" : by == now.day.plus(days: 1) ? "\(what), by tomorrow" : by < now.day ? "\(what). It was due by \(by.full)" : "\(what), by \(by.full)"
+            guard let e, let by = last(e) else { return what }
+            return i.map { bill(e, $0, asks: false) } ?? MorningWords.step(what, by, now.day)
         case .medicine:
-            let name = MailText.header(e?.value ?? "")
-            let action = HealthWords.orderAction(name, patient: s.patient)
-            guard let orderBy = e.flatMap({ HealthOrders.plan(name: name, info: HealthOrders.parseInfo($0), region: "", closed: closedRanges, patient: s.patient, trips: trips).orderBy }) else { return action }
-            if orderBy <= now.day { return "\(action) today" }
-            if now.day.days(to: orderBy) <= 7 { return "\(action) by \(HealthOrders.weekdayName(orderBy))" }
-            return "\(action) by \(orderBy.full)"
-        case .silence: return looked ? quiet + (ready(n) ? " A mail is ready" : "") : blind(n)
-        case .moved, .trip: return said[n.about]?.words ?? ""
+            let action = HealthWords.orderAction(MailText.header(e?.value ?? ""), patient: s.patient)
+            guard let by = e.flatMap(orderBy) else { return action }
+            if by <= now.day { return "\(action) today" }
+            if now.day.days(to: by) <= 7 { return "\(action) by \(HealthOrders.weekdayName(by))" }
+            return "\(action) by \(by.full)"
+        case .silence: return quiet + (ready(n) ? " A mail is ready" : "")
+        case .moved, .trip: return said[n.about] ?? ""
         case .change:
             switch e?.kind {
-            case .step: return e.flatMap(FolderBill.of).flatMap(paperCame) ?? "Your turn: \(what)" + (last(e).map { ", by \($0.full)" } ?? "")
+            case .step:
+                guard let e, let i else { return "Your turn: \(what)" + (last(e).map { ", by \($0.full)" } ?? "") }
+                let bill = bill(e, i, asks: false)
+                if let came = paperCame(i) { return unnamed(e, i) ? came : "\(bill). \(came)" }
+                return bill.hasPrefix("A bill") ? "A new\(bill.dropFirst())" : "New bill: \(bill)"
             case .money: return "New amount: \(e?.value ?? "")" + (what.isBlank ? "" : ", \(what)")
             default: return "New \(e.flatMap { e in s.before(e).map { FolderState.timed($0, e) } } == true ? "time" : "date"): \(e.map(FolderState.shown) ?? "")" + (what.isBlank ? "" : ", \(what)")
             }
         }
     }
-    /// The same without the folder and what it is about, for an iPhone that shows notices while it is locked.
-    func plain(_ l: [Nudge]) -> [String] {
-        things(l).map { n in
-            switch n.kind {
-            case .turn where n.question: return "Something in a folder waits for you."
-            case .turn: let by = last(n.entry); return by == now.day ? "Last day today: something in a folder." : by == now.day.plus(days: 1) ? "Something in a folder has its last day tomorrow." : "Something in a folder waits for you."
-            case .medicine: return HealthWords.reminderPlain
-            case .silence: return blind(n)
-            case .change: return "Something in a folder has changed."
-            case .moved, .trip: return said[n.about]?.plain ?? ""
-            }
-        }.grouped { $0 }.map(\.key)
-    }
-    /// A notice that was planned ahead cannot say that no answer came, because nobody has looked.
-    private func blind(_ n: Nudge) -> String { n.key.hasSuffix(":1") && !n.about.hasSuffix(":") ? "An answer was due yesterday. Open to see if it came." : "No news when Caboose last looked. Open to see if something came." }
     private func last(_ e: FolderEntry?) -> Day? { e.flatMap { FolderCheck.date($0.due) } }
     /// How long nothing has come, or only that when no mail of theirs is in the folder.
     var quiet: String { since.map { "No news since \($0)." } ?? "No answer yet." }

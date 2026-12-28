@@ -83,40 +83,42 @@ import UserNotifications
 
         for mc in morningCases {
             let candidates: [MorningCandidate] = (mc["candidates"]?.items ?? []).compactMap { c in
-                guard let id = c["id"]?.text,
-                      let label = c["label"]?.text,
-                      let atRaw = c["at"]?.text,
-                      let at = Moment(String(atRaw.prefix(16))) else { return nil }
+                guard let id = c["id"]?.text, let label = c["label"]?.text else { return nil }
                 return MorningCandidate(
                     id: id,
                     label: label,
-                    at: at,
-                    overdue: c["overdue"]?.flag ?? false,
+                    place: c["place"]?.text ?? "",
+                    day: day(c["day"]?.text),
+                    rings: c["rings"]?.flag ?? true,
                     ownTime: c["ownTime"]?.flag ?? false,
                     done: c["done"]?.flag ?? false,
-                    snoozedUntil: day(c["snoozedUntil"]?.text),
+                    snoozedUntil: day(c["snoozed"]?.text),
+                    evening: c["evening"]?.flag ?? false,
+                    own: c["own"]?.flag ?? false,
                     health: c["health"]?.text ?? "",
-                    rank: c["rank"]?.text.flatMap(MorningRank.init) ?? .day,
                     thing: c["thing"]?.text ?? ""
                 )
             }
-            let plan = MorningNotice.plan(candidates, today: today)
+            let about = Comment(rawValue: mc["id"]?.text ?? "")
+            let plan = MorningNotice.plan(candidates, today: today, evening: mc["evening"]?.flag ?? false)
             let expect = try #require(mc["expect"])
             if case .null? = expect["gathered"] {
-                #expect(plan.gathered == nil)
+                #expect(plan.gathered == nil, about)
             } else if let eg = expect["gathered"] {
-                let g = try #require(plan.gathered)
-                #expect(g.title == eg["title"]?.text)
-                #expect(g.count == eg["count"]?.count)
-                #expect(g.lockedTitle == eg["lockedTitle"]?.text)
-                #expect(g.lockedBody == eg["lockedBody"]?.text)
-                #expect(g.body == eg["body"]?.text, Comment(rawValue: mc["id"]?.text ?? ""))
+                let g = try #require(plan.gathered, about)
+                #expect(g.title == eg["title"]?.text, about)
+                #expect(g.count == eg["count"]?.count, about)
+                #expect(g.lockedTitle == eg["lockedTitle"]?.text, about)
+                #expect(g.lockedBody == eg["lockedBody"]?.text, about)
+                #expect(g.body == eg["body"]?.text, about)
+                if let closed = eg["closed"]?.text { #expect(g.closed == closed, about) }
                 for exc in eg["excludes"]?.items?.compactMap(\.text) ?? [] {
-                    #expect(!g.body.contains(exc))
+                    #expect(!g.body.contains(exc) && !g.title.contains(exc), about)
                 }
             }
+            if let waits = expect["waits"]?.count { #expect(plan.waits == waits, about) }
             let expectedSeparate = expect["separateIds"]?.items?.compactMap(\.text) ?? []
-            #expect(plan.separate.map(\.id) == expectedSeparate)
+            #expect(plan.separate.map(\.id) == expectedSeparate, about)
         }
 
         for wc in doc["widgetCases"]?.items ?? [] {
@@ -133,29 +135,74 @@ import UserNotifications
     }
 
     @Test func aThingOfTheMorningSaysWhoWhatAndWhere() throws {
-        let w = try #require(try vectors("actions")["morningWords"])
+        let doc = try vectors("actions"), w = try #require(doc["morningWords"]), today = try #require(day(doc["today"]?.text))
         func all(_ key: String) throws -> [JSON] { try #require(w[key]?.items) }
-        for c in try all("news") {
-            #expect(MorningWords.news(c["who"]?.text, since: c["since"]?.text, folder: c["folder"]?.text ?? "", ready: c["ready"]?.flag ?? false, looked: c["unlooked"]?.flag != true) == c["line"]?.text)
+        for c in try all("steps") { #expect(MorningWords.step(c["words"]?.text ?? "", try #require(day(c["day"]?.text)), today) == c["line"]?.text) }
+        for c in try all("bills") {
+            let from = c["from"]?.text ?? "", sum = c["sum"]?.text ?? "", by = day(c["day"]?.text), medical = c["medical"]?.flag ?? false
+            #expect(MorningWords.bill(from, sum, by, today, medical: medical) == c["line"]?.text)
+            #expect(MorningWords.paid(from, sum, by, today, medical: medical) == c["question"]?.text)
         }
         for c in try all("placed") { #expect(MorningWords.placed(c["words"]?.text ?? "", c["where"]?.text ?? "") == c["line"]?.text) }
-        for c in try all("orders") { #expect(MorningWords.order(c["title"]?.text ?? "", c["folder"]?.text ?? "") == c["line"]?.text) }
-        for c in try all("letters") { #expect(MorningWords.letter(c["words"]?.text ?? "", c["sender"]?.text ?? "") == c["line"]?.text) }
-        for c in try all("bills") { #expect(MorningWords.bill(c["payee"]?.text) == c["line"]?.text) }
+        for c in try all("returns") { #expect(MorningWords.returns(c["item"]?.text ?? "", try #require(day(c["day"]?.text)), today) == c["line"]?.text) }
+        for c in try all("cancels") { #expect(MorningWords.cancel(c["title"]?.text ?? "", try #require(day(c["day"]?.text)), today) == c["line"]?.text) }
     }
 
-    /// One notice about two things stays the folder's own. Beside another notice, each of its things has a line.
-    @Test func aNoticeAboutSeveralThingsHasALineForEach() {
-        let day = Day("2026-12-18")!, at = Moment(day, 9 * 60).date(zone)
-        func item(_ id: String, _ lines: [MorningBell.Line]) -> MorningBell.SourceItem {
-            MorningBell.wrap(Planned(id: id, at: at, content: UNMutableNotificationContent()), lines: lines, zone: zone)
+    @Test func laterOnWhatEndsTodayMeansTheEvening() throws {
+        for c in try #require(try vectors("actions")["morningLater"]?["cases"]?.items) {
+            let now = try #require(Moment(c["now"]?.text ?? "")), by = day(c["day"]?.text), to = MorningNotice.later(by, now)
+            #expect(to.iso == c["to"]?.text)
+            #expect(MorningNotice.moved(by, now) == (to.day == now.day ? "Moved to this evening" : "Moved to tomorrow"))
         }
-        let garden = item("folder:1", [.init(label: "Send the form · Garden"), .init(label: "Ask Kestrel Laptops for news", rank: .ask, thing: "silence"), .init(label: "Ask Kestrel Laptops for news", rank: .ask, thing: "silence")])
-        #expect(MorningBell.gather([garden], named: true, zone: zone).map(\.id) == ["folder:1"])
-        let both = MorningBell.gather([garden, item("shoprow:1", [.init(label: "A gift", rank: .offer)])], named: true, zone: zone)
-        #expect(both.map(\.id) == [MorningBell.name(day)])
-        #expect(both.first?.content.title == "3 things for you")
-        #expect(both.first?.content.body == "• Send the form · Garden\n• Ask Kestrel Laptops for news\n• A gift")
+    }
+
+    private func thing(_ id: String, _ at: Moment, _ label: String, _ place: String = "", _ day: Day? = nil, own: Bool = false, evening: Bool = false) -> MorningBell.SourceItem {
+        let c = UNMutableNotificationContent(); c.title = label
+        var p = Planned(id: id, at: at.date(zone), content: c); p.leads = own
+        return MorningBell.wrap(p, lines: [.init(id: id, label: label, place: place, day: day)], evening: evening, own: own, zone: zone)
+    }
+
+    /// One thing of a folder stays its own notice, with what can wait as the last line. Beside others the most urgent is the title.
+    @Test func theNoticeOfTheMorningLeadsWithWhatIsMostUrgent() throws {
+        let day = Day("2026-12-18")!, at = Moment(day, MorningNotice.morning), next = day.plus(days: 1)
+        let garden = thing("folder:1", at, "Send the form today", "Garden", day, own: true)
+        let waits = [MorningCandidate(id: "w", label: "Ask Kestrel Laptops for news", rings: false)]
+        let alone = MorningBell.gather([garden], waits: { _ in waits }, zone: zone)
+        #expect(alone.map(\.id) == ["folder:1"] && alone[0].content.body.hasSuffix("1 more can wait"))
+
+        let gift = thing("shop:gift:1", at, "A gift: Mia's birthday", "", next)
+        let both = try #require(MorningBell.gather([gift, thing("folder:1", at, "Send the form today", "Garden", day, own: true)], waits: { _ in waits }, zone: zone).first)
+        #expect(both.id == MorningBell.name(day) && both.stands == ["shop:gift:1", "folder:1"])
+        #expect(both.content.title == "Send the form today" && both.content.body == "Garden\n• A gift: Mia's birthday\n1 more can wait")
+        #expect(MorningBell.read(both.content.userInfo) == ["folder:1": "2026-12-18", "shop:gift:1": "2026-12-19"])
+    }
+
+    /// One thing has its own button and Later, and leads to itself. Several have only Later.
+    @Test func oneThingHasItsOwnButton() throws {
+        let day = Day("2026-12-18")!, at = Moment(day, MorningNotice.morning)
+        func buttons(_ p: Planned) -> [String] { MorningBell.categories.first { $0.identifier == p.content.categoryIdentifier }?.actions.map(\.title) ?? [] }
+        for (id, button) in [("letter:1:0", "Done"), ("bill:1", "I paid it"), ("shop:return:1", "Keeping it"), ("shop:carrier:1:2", "Done")] {
+            let one = try #require(MorningBell.gather([thing(id, at, "One", "", day)], zone: zone).first)
+            #expect(one.id == id && buttons(one) == [button, "Later"])
+        }
+        #expect(buttons(try #require(MorningBell.gather([thing("shop:gift:1", at, "A gift")], zone: zone).first)) == ["Later"])
+        #expect(buttons(try #require(MorningBell.gather([thing("letter:1:0", at, "One"), thing("bill:1", at, "Two")], zone: zone).first)) == ["Later"])
+        #expect(MorningBell.categories.allSatisfy { $0.hiddenPreviewsBodyPlaceholder == MorningNotice.lockedTitle && $0.actions.allSatisfy { $0.options == .authenticationRequired } })
+    }
+
+    /// Later on what ends today comes the same evening, once, beside the notice of the morning.
+    @Test func whatWasPutOffToTheEveningIsHiddenUntilThen() throws {
+        let day = Day("2026-12-18")!
+        var minute = 9 * 60 + 5
+        let store = LaterStore(defaults: UserDefaults(suiteName: "later-\(UUID().uuidString)")!) { Moment(day, minute).date(.current) }
+        store.set("bill:1", until: MorningNotice.later(day, Moment(day, minute)))
+        store.set("bill:2", until: MorningNotice.later(day.plus(days: 1), Moment(day, minute)))
+        #expect(store.get("bill:1", today: day) == day.plus(days: 1) && store.back("bill:1", today: day)?.iso == "2026-12-18T18:00")
+        #expect(store.back("bill:2", today: day)?.iso == "2026-12-19T09:00")
+        minute = 18 * 60
+        #expect(store.get("bill:1", today: day) == nil && store.get("bill:2", today: day) != nil)
+        let evening = Moment(day, MorningNotice.evening), notice = MorningBell.gather([thing("bill:1", evening, "Water works, 84.20 EUR, due today", "", day, evening: true), thing("letter:1:0", evening, "Send the form today", "Office", day, evening: true)], zone: zone)
+        #expect(notice.map(\.id) == [MorningBell.name(day, evening: true)] && notice.first?.at == evening.date(zone))
     }
 
     @Test func followupRowsNameTheAskWaitAndButton() throws {
@@ -295,7 +342,7 @@ import UserNotifications
 
         // Later on letter step snoozes until tomorrow, removing it from today's board, and undo restores it.
         let letterRow = try #require(b1.rows.first { $0.kind == ActionKind.letterStep })
-        let undoLater = try #require(desk.later(letterRow, store: store, folders: app.folders, today: today))
+        let undoLater = try #require(desk.later(letterRow, store: store, folders: app.folders, now: Moment(today, 600)))
         let bAfterLater = desk.board(store: store, folders: app.folders, timetable: router.timetable, chats: [], today: today, zone: zone)
         #expect(!bAfterLater.rows.contains { $0.id == letterRow.id })
         undoLater()
@@ -334,32 +381,16 @@ import UserNotifications
         #expect(billEntry.bill?.paid == nil)
     }
 
-    @Test func morningBellGathersSameDayMorningAndPreservesLockedPlaceholders() {
-        let day = Day("2026-12-18")!
-        let tMorning = Moment(day, 9 * 60).date(zone)
-        let tEvening = Moment(day, 18 * 60).date(zone)
-
-        let c1 = UNMutableNotificationContent(); c1.title = "Elm Power"
-        let c2 = UNMutableNotificationContent(); c2.title = "Rent"
-        let c3 = UNMutableNotificationContent(); c3.title = "Dentist"
-        let items = [
-            MorningBell.wrap(Planned(id: "bill:1", at: tMorning, content: c1), label: "Pay Elm Power", overdue: true, zone: zone),
-            MorningBell.wrap(Planned(id: "folder:1", at: tMorning, content: c2), label: "Send signed addendum", overdue: false, zone: zone),
-            MorningBell.wrap(Planned(id: "letter:1", at: tEvening, content: c3), label: "Clinic appointment", overdue: false, zone: zone),
-        ]
-
-        let open = MorningBell.gather(items, named: true, zone: zone)
-        #expect(open.count == 2)
-        let gathered = open.first { $0.id == MorningBell.name(day) }
-        #expect(gathered?.content.title == "2 things for you")
-        #expect(gathered?.content.body.contains("Pay Elm Power, overdue") == true)
-        #expect(gathered?.content.body.contains("Send signed addendum") == true)
-        #expect(open.contains { $0.id == "letter:1" })
-
-        let locked = MorningBell.gather(items, named: false, zone: zone)
-        let gatheredLocked = locked.first { $0.id == MorningBell.name(day) }
-        #expect(gatheredLocked?.content.title == MorningNotice.lockedTitle)
-        #expect(gatheredLocked?.content.body == MorningNotice.lockedBody)
+    @Test func morningBellGathersSameDayMorningAndKeepsTimedOnesApart() {
+        let day = Day("2026-12-18")!, at = Moment(day, 9 * 60)
+        let open = MorningBell.gather([
+            thing("letter:1", Moment(day, 18 * 60), "Clinic appointment"),
+            thing("folder:1", at, "Send signed addendum by tomorrow", "Rent", day.plus(days: 1), own: true),
+            thing("bill:1", at, "Elm Power, 61.00 EUR, was due yesterday", "", day.plus(days: -1)),
+        ], zone: zone)
+        #expect(open.map(\.id) == ["letter:1", MorningBell.name(day)])
+        #expect(open.last?.content.title == "Elm Power, 61.00 EUR, was due yesterday")
+        #expect(open.last?.content.body == "• Send signed addendum by tomorrow · Rent")
     }
 
     @Test func displayWhenDropsRepeatedDayUnderHeader() {
@@ -507,7 +538,7 @@ import UserNotifications
         }
     }
 
-    /// A gift comes in the morning it appears and once more three days before its day, and not every day between.
+    /// A gift comes once, three days before its day, and not every day between.
     @Test func giftNoticeDoesNotRepeatDaily() async throws {
         let kept = KeptNotices(), prev = Notices.center
         Notices.center = kept
@@ -544,29 +575,20 @@ import UserNotifications
         // Ten runs in the day the rows appear and once at night.
         for h in 0..<10 { await plan(first, h) }
         await plan(first, 23)
-        let mornings = delivered.filter { $0.identifier == MorningBell.name(first) }
-        #expect(delivered.count == 1 && mornings.count == 1)
-        #expect(mornings.first?.content.title == "2 things for you")
-        #expect(mornings.first?.content.body.contains("Mia's birthday") == true)
-        #expect(mornings.first?.content.body.contains("Tom's birthday") == true)
-
-        // The next day with nothing new brings no notice for the gifts.
         await plan(next, 8)
         await plan(next, 23)
-        #expect(delivered.count == 1)
-        #expect(!delivered.contains { $0.identifier == MorningBell.name(next) })
+        #expect(delivered.isEmpty, "two weeks before it is a row and calls nobody")
         let waiting = await kept.pending() ?? []
         #expect(waiting.map(\.identifier) == [MorningBell.name(again)])
 
-        // Three days before a gift's day there is one more, and no day after it repeats.
+        // Three days before a gift's day it comes, and no day after it repeats.
         await plan(again, 8)
         await plan(again, 10)
-        #expect(delivered.map(\.identifier) == [MorningBell.name(first), MorningBell.name(again)])
-        #expect(delivered.last?.content.title == "2 things for you")
-        #expect(delivered.last?.content.body.contains("Mia's birthday") == true)
-        #expect(delivered.last?.content.body.contains("Tom's birthday") == true)
+        #expect(delivered.map(\.identifier) == [MorningBell.name(again)])
+        let said = delivered.last.map { "\($0.content.title)\n\($0.content.body)" } ?? ""
+        #expect(said.contains("Mia's birthday") && said.contains("Tom's birthday"))
         for offset in 1...3 { await plan(again.plus(days: offset), 10) }
-        #expect(delivered.count == 2)
+        #expect(delivered.count == 1)
         #expect((await kept.pending() ?? []).isEmpty)
     }
 
@@ -625,15 +647,113 @@ import UserNotifications
         return now
     }
 
-    /// Planning at 10:00 on the first day of the row still gives the first morning, the next day, once.
+    private final class Clock { var now: Date; init(_ now: Date) { self.now = now } }
+
+    /// Fifteen things over a week, planned again every hour: each rings on its days and once, nothing is lost, and a wait, an appointment and what
+    /// is long over call nobody.
+    @Test func aWeekOfTheMorningNotice() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let start = try #require(Day("2027-01-11")), zone = TimeZone.current
+        func iso(_ n: Int) -> String { start.plus(days: n).iso }
+        let (app, router) = try await giftApp([GiftDays.Event(calendar: "cal1", id: "e1", title: "Mia's birthday", day: "2020-01-17", yearly: true, allDay: true)])
+        defer { withExtendedLifetime(router) {} }
+        let clock = Clock(Moment(start, 6 * 60).date(zone)), context = app.store.context
+        app.folders.now = { clock.now }
+        func folder(_ name: String, _ steps: [(words: String, due: Int)]) -> Folder {
+            let f = Folder(name: name, at: clock.now); f.state = .kept
+            context.insert(f)
+            for s in steps { f.entries.append(FolderEntry(id: f.numbered(), kind: .step, words: s.words, yours: true, due: iso(s.due), quote: "Please do it.", mail: 1, at: clock.now, fix: .mine, fixed: clock.now)) }
+            return f
+        }
+        _ = folder("Garden", [("Send the form", 1)]); _ = folder("Kitchen", [("Book the repair", 3)])
+        _ = folder("Attic", [("Sort the boxes", 90)]); let club = folder("Club", [("Return the key", 2)])
+        let chat = Chat(title: "Papers", system: ""); context.insert(chat)
+        func bill(_ payee: String, _ amount: String, _ due: Int?, medical: Bool = false) -> Entry {
+            var b = Bill(kind: .pay)
+            if !payee.isEmpty { b.payee = Bill.Field(payee, .printed) }
+            if !amount.isEmpty { b.amount = Bill.Field(amount, .sum) }
+            if let due { b.due = Bill.Field(iso(due), .printed) }
+            b.medical = medical
+            let e = Entry(order: 0, role: .assistant, kind: .bill, text: ""); e.bill = b; e.chat = chat; context.insert(e)
+            return e
+        }
+        _ = bill("Water works", "49.90", 2); let phone = bill("Phone works", "49.90", 5); _ = bill("Tree nursery", "20.00", 4); _ = bill("Knee clinic", "84.00", 4, medical: true)
+        _ = bill("", "12.00", 6); _ = bill("Chimney sweep", "", 6); _ = bill("Book club", "9.00", nil)
+        let e = Entry(order: 0, role: .assistant, kind: .letter, text: "")
+        e.letter = LetterNote(letter: Letter(sender: "Town hall", date: iso(-20), country: "DE", says: "Three things", items: [
+            LetterItem(kind: .todo, words: "Bring the photo", value: iso(5), quote: "Bring it."), LetterItem(kind: .appointment, words: "Come to the office", value: iso(5), quote: "Come."),
+            LetterItem(kind: .todo, words: "Answer the survey", value: iso(-9), quote: "Answer it."),
+        ]))
+        e.chat = chat; context.insert(e)
+        try context.save()
+
+        var delivered: [UNNotificationRequest] = [], said: [String] = []
+        for n in 0...6 {
+            for hour in 6...23 {
+                clock.now = Moment(start.plus(days: n), hour * 60).date(zone)
+                let before = delivered.count
+                await planAhead(kept, to: start.plus(days: n), hour: hour, zone: zone, delivered: &delivered)
+                said += delivered[before...].map { "\(n) \(hour) \($0.content.title) | \($0.content.body.replacingOccurrences(of: "\n", with: " | "))" }
+                // The key is put off on its last day, and the bill of the telephone is paid on its day.
+                if n == 2, hour == 10 { _ = app.folders.work.later(club, ["turn:\(club.entries[0].id):\(iso(2))"]) }
+                if n == 5, hour == 10 { app.folders.paid(phone) }
+            }
+        }
+        let all = Comment(rawValue: said.joined(separator: "\n"))
+        #expect(said.map { $0.split(separator: " ").prefix(2).joined(separator: " ") } == ["0 9", "1 9", "2 9", "2 18", "3 9", "4 9", "5 9", "6 9"], all)
+        // Each part of a notice is one thing. Sums are written as the iPhone writes them, so they are not compared here.
+        func days(_ words: String, _ end: String = "") -> [Int] {
+            said.filter { $0.components(separatedBy: " | ").contains { $0.contains(words) && (end.isEmpty || $0.contains(end)) } }.compactMap { Int($0.prefix(1)) }
+        }
+        #expect(said.count == 8 && said[0].hasPrefix("0 9 Send the form by tomorrow") && said[1].hasPrefix("1 9 Send the form today") && said[2].hasPrefix("2 9 Return the key today") && said[3] == "2 18 Return the key today | Club", all)
+        #expect(days("Water works, ", "due today") == [2] && days("Water works, ", "was due yesterday") == [3], all)
+        #expect(days("Book the repair today") == [3] && days("Bring the photo today") == [5], all)
+        #expect(days("Tree nursery, ", "due today") == [4] && days("A bill is due today") == [4], all)
+        #expect(days("Phone works, ") == [4, 5], "it was paid on its day")
+        #expect(days("A bill, 12", "due today") == [6] && days("Chimney sweep, due today") == [6], all)
+        #expect(days("Mia's birthday") == [3, 5, 6], "it rings three days before, waits a day and is close again")
+        for never in ["Knee clinic", "Come to the office", "Book club", "Sort the boxes"] { #expect(days(never).isEmpty, Comment(rawValue: never)) }
+    }
+
+    /// iOS keeps 64 notices. The nearest ones are there, and one that did not fit is planned once there is room.
+    @Test func whatIOSHasNoRoomForComesLater() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let start = try #require(Day("2027-01-11")), zone = TimeZone.current
+        let (app, router) = try await giftApp([], on: false)
+        defer { withExtendedLifetime(router) {} }
+        let clock = Clock(Moment(start, 6 * 60).date(zone)); app.folders.now = { clock.now }
+        let chat = Chat(title: "Papers", system: ""); app.store.context.insert(chat)
+        for n in 0..<40 {
+            var b = Bill(kind: .pay); b.payee = Bill.Field("Works \(n)", .printed); b.amount = Bill.Field("\(n + 1).00", .sum); b.due = Bill.Field(start.plus(days: n * 2).iso, .printed)
+            let e = Entry(order: n, role: .assistant, kind: .bill, text: ""); e.bill = b; e.chat = chat; app.store.context.insert(e)
+        }
+        try app.store.context.save()
+        var delivered: [UNNotificationRequest] = [], most = 0, first = 0
+        for n in stride(from: 0, to: 84, by: 4) {
+            clock.now = Moment(start.plus(days: n), 10 * 60).date(zone)
+            await planAhead(kept, to: start.plus(days: n), hour: 10, zone: zone, delivered: &delivered)
+            most = max(most, (await kept.pending() ?? []).count); if n == 0 { first = most }
+        }
+        #expect(first == PlannedNotices.most && most == first, "each bill has two mornings, so not all fit")
+        let titles = delivered.map(\.content.title)
+        for n in 1..<40 { #expect(titles.contains { $0.hasPrefix("Works \(n),") }, "\(n)") }
+    }
+
+    /// Planning at 10:00 on the day that a gift would ring still gives the next morning, once. The morning that an earlier version gave it two
+    /// weeks before does not stand in the way.
     @Test func lateFirstMorningPlanningIsNotLost() async throws {
         let kept = KeptNotices(), prev = Notices.center
         Notices.center = kept
         defer { Notices.center = prev }
-        let (_, router) = try await giftApp([miaBirthday])
+        let (app, router) = try await giftApp([miaBirthday])
         defer { withExtendedLifetime(router) {} }
         let zone = TimeZone.current
-        let first = try #require(Day("2027-01-02")), next = try #require(Day("2027-01-03")), again = try #require(Day("2027-01-13"))
+        let first = try #require(Day("2027-01-13")), next = first.plus(days: 1)
+        app.defaults.set(["shop:gift:\(GiftDays.key(miaBirthday)):2027-01-16": "2027-01-02"], forKey: ShopDesk.rowFirstKey)
         var delivered: [UNNotificationRequest] = []
         await planAhead(kept, to: first, hour: 10, zone: zone, delivered: &delivered)
         #expect(delivered.isEmpty)
@@ -643,8 +763,7 @@ import UserNotifications
         await planAhead(kept, to: next, hour: 10, zone: zone, delivered: &delivered)
         await planAhead(kept, to: next.plus(days: 1), hour: 10, zone: zone, delivered: &delivered)
         #expect(delivered.count == 1)
-        let waiting = await kept.pending() ?? []
-        #expect(waiting.count == 1 && waiting.allSatisfy { $0.identifier.hasSuffix(again.iso) })
+        #expect((await kept.pending() ?? []).isEmpty)
     }
 
     /// Turning reminders on two days before the gift still gives the next morning once, and not the gift's day too.
@@ -682,17 +801,17 @@ import UserNotifications
         defer { withExtendedLifetime(router) {} }
         await PlannedNotices.fit()
         let before = await kept.pending() ?? []
-        #expect(before.count == 2 && before.allSatisfy { $0.identifier.hasPrefix("shoprow:shop:gift:") })
-        let stored = app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String] ?? [:]
+        #expect(before.count == 1 && before.allSatisfy { $0.identifier.hasPrefix("shoprow:shop:gift:") })
+        let stored = app.defaults.dictionary(forKey: ShopDesk.rowFirstKey) as? [String: String] ?? [:]
         #expect(!stored.isEmpty)
         let undo = try #require(app.shop.skipGift(giftTarget(event)))
         let gone = await settled(kept) { $0.allSatisfy { !$0.identifier.hasPrefix("shoprow:shop:gift:") } }
         #expect(gone.isEmpty)
-        let forgotten = app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String] ?? [:]
+        let forgotten = app.defaults.dictionary(forKey: ShopDesk.rowFirstKey) as? [String: String] ?? [:]
         #expect(forgotten.isEmpty)
         undo()
         let back = await settled(kept) { $0.contains { $0.identifier.hasPrefix("shoprow:shop:gift:") } }
-        #expect(back.count == 2)
+        #expect(back.count == 1)
     }
 
     /// Stopping an occasion for good takes its notice back, and Remind me again plans it again.
@@ -704,15 +823,15 @@ import UserNotifications
         let (app, router) = try await liveGiftApp([event])
         defer { withExtendedLifetime(router) {} }
         await PlannedNotices.fit()
-        #expect((await kept.pending() ?? []).count == 2)
-        #expect(!((app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String]) ?? [:]).isEmpty)
+        #expect((await kept.pending() ?? []).count == 1)
+        #expect(!((app.defaults.dictionary(forKey: ShopDesk.rowFirstKey) as? [String: String]) ?? [:]).isEmpty)
         let undo = try #require(app.shop.stopGift(giftTarget(event)))
         let gone = await settled(kept) { $0.allSatisfy { !$0.identifier.hasPrefix("shoprow:shop:gift:") } }
         #expect(gone.isEmpty)
-        #expect(((app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String]) ?? [:]).isEmpty)
+        #expect(((app.defaults.dictionary(forKey: ShopDesk.rowFirstKey) as? [String: String]) ?? [:]).isEmpty)
         undo()
         let back = await settled(kept) { $0.contains { $0.identifier.hasPrefix("shoprow:shop:gift:") } }
-        #expect(back.count == 2)
+        #expect(back.count == 1)
     }
 
     /// Reading the gift calendar again plans its notices, and an empty read takes them back.
@@ -727,13 +846,13 @@ import UserNotifications
         defer { ShopDebug.giftEventsSeed = nil }
         await app.shop.refreshGiftEvents()
         let withGift = await settled(kept) { $0.contains { $0.identifier.hasPrefix("shoprow:shop:gift:") } }
-        #expect(withGift.count == 2)
-        #expect(!((app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String]) ?? [:]).isEmpty)
+        #expect(withGift.count == 1)
+        #expect(!((app.defaults.dictionary(forKey: ShopDesk.rowFirstKey) as? [String: String]) ?? [:]).isEmpty)
         ShopDebug.giftEventsSeed = []
         await app.shop.refreshGiftEvents()
         let gone = await settled(kept) { $0.isEmpty }
         #expect(gone.isEmpty)
-        #expect(((app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String]) ?? [:]).isEmpty)
+        #expect(((app.defaults.dictionary(forKey: ShopDesk.rowFirstKey) as? [String: String]) ?? [:]).isEmpty)
     }
 
     /// Pending gift notices stay when a start has not read the gift calendar yet.
@@ -746,7 +865,7 @@ import UserNotifications
         let zone = TimeZone.current
         let firstDay = try #require(Day("2027-01-02")), later = try #require(Day("2027-01-01"))
         await PlannedNotices.fit(now: Moment(firstDay, 0).date(zone))
-        #expect((await kept.pending() ?? []).count == 2)
+        #expect((await kept.pending() ?? []).count == 1)
         let app = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "gift-unread-\(UUID().uuidString)")!)
         app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
         let router = Router(app)
@@ -756,7 +875,7 @@ import UserNotifications
         app.settings.giftCalendars = ["cal1"]
         await PlannedNotices.fit(now: Moment(later, 12 * 60).date(zone))
         let waiting = await kept.pending() ?? []
-        #expect(waiting.count == 2 && waiting.allSatisfy { $0.identifier.hasPrefix("shoprow:shop:gift:") })
+        #expect(waiting.count == 1 && waiting.allSatisfy { $0.identifier.hasPrefix("shoprow:shop:gift:") })
     }
 
     /// Turning gifts off and on again gives the next morning when the first was never given.
@@ -787,28 +906,37 @@ import UserNotifications
         defer { Notices.center = prev }
         let (app, router) = try await giftApp([miaBirthday])
         defer { withExtendedLifetime(router) {} }
-        let zone = TimeZone.current, first = try #require(Day("2027-01-02"))
+        let zone = TimeZone.current, first = try #require(Day("2027-01-13"))
         var delivered: [UNNotificationRequest] = []
         await planAhead(kept, to: first, hour: 0, zone: zone, delivered: &delivered)
         let before = await kept.pending() ?? []
-        #expect(before.count == 2 && before.allSatisfy { $0.identifier.hasPrefix("shoprow:") })
+        #expect(before.count == 1 && before.allSatisfy { $0.identifier.hasPrefix("shoprow:") })
 
         let chat = Chat(title: "Letter", system: "")
         app.store.context.insert(chat)
         let entry = Entry(order: 0, role: .assistant, kind: .letter, text: "")
         entry.chat = chat
         var note = LetterNote(letter: Letter(sender: "Office", date: "2026-12-31", country: "DE", says: "Send the form",
-            items: [LetterItem(kind: .todo, words: "Send the form", value: "2027-01-09", quote: "Please send it.")]))
-        note.reminders = [LetterTime(id: 1, at: "2027-01-02T09:00", items: [0])]
+            items: [LetterItem(kind: .todo, words: "Send the form", value: "2027-01-13", quote: "Please send it.")]))
+        note.reminders = [LetterTime(id: 1, at: "2027-01-13T09:00", items: [0])]
         entry.letter = note
         app.store.context.insert(entry)
         try app.store.context.save()
 
         await planAhead(kept, to: first, hour: 0, zone: zone, delivered: &delivered)
         let waiting = await kept.pending() ?? []
-        #expect(waiting.first { $0.identifier == MorningBell.name(first) }?.content.body == "• Send the form, by Sat 9 Jan · Office\n• A gift: Mia's birthday, Sat 16 Jan")
-        #expect(!waiting.contains { $0.identifier.hasPrefix("shoprow:") && $0.identifier.hasSuffix(first.iso) })
-        #expect(waiting.count == 2)
+        #expect(waiting.map(\.identifier) == [MorningBell.name(first)], "the reminder of the card and the last day of its step are one")
+        #expect(waiting.first?.content.title == "Send the form today" && waiting.first?.content.body == "Office\n• A gift: Mia's birthday, Sat 16 Jan")
+
+        // Later moves the form to the evening, because it ends today, and the gift to tomorrow.
+        await planAhead(kept, to: first, hour: 10, zone: zone, delivered: &delivered)
+        router.actions.later(shown: MorningBell.read(try #require(delivered.last).content.userInfo), store: app.store, folders: app.folders, now: Moment(first, 10 * 60))
+        await planAhead(kept, to: first, hour: 10, zone: zone, delivered: &delivered)
+        let after = await kept.pending() ?? []
+        #expect(after.count == 2 && after.contains { $0.identifier == MorningBell.name(first.plus(days: 1)) } && after.contains { $0.identifier.hasPrefix("shoprow:letter:") })
+        #expect(after.contains { $0.content.title == "Send the form today" } && after.contains { $0.content.title.contains("Mia's birthday") })
+        await planAhead(kept, to: first, hour: 19, zone: zone, delivered: &delivered)
+        #expect(delivered.count == 2 && delivered.last?.content.title == "Send the form today")
     }
 
     /// iOS starts the app without a screen. The morning notice of a letter and a birthday still names both.
@@ -825,7 +953,7 @@ import UserNotifications
         let entry = Entry(order: 0, role: .assistant, kind: .letter, text: "")
         entry.chat = chat
         var note = LetterNote(letter: Letter(sender: "Office", date: Day(Date.now, TimeZone.current).iso, country: "DE", says: "Send the form",
-            items: [LetterItem(kind: .todo, words: "Send the form", value: day.plus(days: 7).iso, quote: "Please send it.")]))
+            items: [LetterItem(kind: .todo, words: "Send the form", value: day.plus(days: 1).iso, quote: "Please send it.")]))
         note.reminders = [LetterTime(id: 1, at: "\(day.iso)T09:00", items: [0])]
         entry.letter = note
         first.store.context.insert(entry)

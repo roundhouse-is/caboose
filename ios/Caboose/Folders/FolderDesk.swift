@@ -841,8 +841,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         if leave.may, !Task.isCancelled {
             for f in app.store.folders where app.store.shopPage(for: f.id)?.isShopping != true {
                 let told = f.told
-                guard let n = work.notice(f, looked: f.checked >= start || !work.due(f)) else { continue }
-                let took = await FolderBell.post(FolderBell.name(f.id, Day(now(), .current)), FolderBell.content(f.shown, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet, shut: f.isHealth && app.lock.isEnabled))
+                guard let n = work.notice(f) else { continue }
+                let content = FolderBell.content(f.shown, n.nudges, n.lines, named: leave.named, moves: n.moves, quiet: n.quiet, shut: f.isHealth && app.lock.isEnabled)
+                if FolderBell.leads(n.nudges), let more = MorningNotice.waiting(Router.waiting(Moment(now(), .current), besides: f.id)) { content.body += "\n\(more)" }
+                let took = await FolderBell.post(FolderBell.name(f.id, Day(now(), .current)), content)
                 // Nobody saw it, so the next pass says it.
                 if !took { f.told = told; save() }
             }
@@ -871,7 +873,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             work.caughtUp(f)
             guard leave.may else { return [] }
             return work.remind(f).ahead(Self.ahead, folder: f.shown).filter { $0.at > now }.enumerated().map { n, p in
-                var out = Planned(id: FolderBell.name(f.id, p.at.day), at: p.at.date(), content: FolderBell.content(f.shown, p.nudges, p.lines, plain: p.plain, named: leave.named, moves: p.moves, shut: f.isHealth && app.lock.isEnabled), lines: p.alone)
+                var out = Planned(id: FolderBell.name(f.id, p.at.day), at: p.at.date(), content: FolderBell.content(f.shown, p.nudges, p.lines, named: leave.named, moves: p.moves, shut: f.isHealth && app.lock.isEnabled), lines: p.things, leads: FolderBell.leads(p.nudges))
+                out.evening = p.nudges.allSatisfy(\.evening)
                 #if DEBUG
                 out.turn = n + 1
                 #endif

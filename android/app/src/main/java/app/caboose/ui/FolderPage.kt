@@ -694,7 +694,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                             if (FolderReply.canReply(state, e)) PrimaryButton("Reply", spoken = "Reply: ${e.words}") { replying = e.id }
                             val word = CoverPart.button(e); OutlineButton(word, spoken = "$word: ${e.words}") { done() }
                         }
-                        remind?.openTurn(e.id)?.let { turn -> TextAction("Later", C.text2, "Later, remind me tomorrow") { later(id, turn, ::away) } }
+                        remind?.openTurn(e.id)?.let { turn -> TextAction("Later", C.text2, laterSpoken(remind.ends(turn))) { later(id, turn, remind.ends(turn), ::away) } }
                     }
                 }
             }

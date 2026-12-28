@@ -348,7 +348,7 @@ Reminder, final notice and collector come from the paper's own words, read by th
 
 A reminder that arrives after **Paid** opens the case again with one line: "Abrechnungsstelle Nord asks again after you said you paid on 21 Dec." with **I paid, write to them** and **Not paid after all**. Payments can cross in the post, so it does not say who is right.
 
-A mail that the person marked as paid can bring several bills as its papers. When one of them has the number or the sum of the mail, that one is paid. Else each stands under **Have a look** with "You said you paid the bill of this mail", and its page has **I paid it** and **Not paid yet**. Until the answer it is in no sum, and **Pay** is not offered. Its notices come on the same days as those of a bill to pay, with "Is this bill paid? It is due on 30 December", and open its page. A notice about several such bills with one day says it once, since it names no bill.
+A mail that the person marked as paid can bring several bills as its papers. When one of them has the number or the sum of the mail, that one is paid. Else each stands under **Have a look** with "You said you paid the bill of this mail", and its page has **I paid it** and **Not paid yet**. Until the answer it is in no sum, and **Pay** is not offered. Its notices come on the same days as those of a bill to pay, with "Water works, 84.20 EUR, due today. Is it paid?", and open its page. A medical one is not named: "Is this bill paid? It is due today". A notice about several of those with one day says it once.
 
 ## Subscriptions
 
@@ -372,17 +372,17 @@ Without a printed term or notice period, the row says "End date not known" and o
 
 ## Reminders and late bills
 
-At most two notices before the pay-by day and one after, per case, as the [life admin](life-admin.md#the-shared-piece) rule for papers says.
+One notice on the pay-by day and one after, per case. They are part of [the notice of the morning](../usage/timetable.md#the-notice-of-the-morning).
 
 | When | Notice and Your turn row |
 |---|---|
-| 3 days before pay by, 09:00 | Row in its day. Notice "A bill is due on 30 December" |
-| On the pay-by day, 09:00 | Notice, the row moves to **Today** |
-| The day after, 09:00 | The row moves to **Overdue**, the state to Late. One notice "A bill is late". Nothing more until a paper or the person changes it |
-| A new reminder or final notice is read | One notice at once: "A reminder came with a fee of 2.50 EUR". The pay-by day of the new paper sets new reminders |
+| 3 days before pay by, 09:00 | Row in its day. No notice of its own; it counts as one that can wait, and is named under another the day before |
+| On the pay-by day, 09:00 | Notice "Water works, 84.20 EUR, due today", the row moves to **Today** |
+| The day after, 09:00 | The row moves to **Overdue**, the state to Late. One notice "Water works, 84.20 EUR, was due yesterday". Nothing more until a paper or the person changes it |
+| A new reminder or final notice is read | One notice at once: "Water works, 86.70 EUR, due on 13 January. A reminder came with a fee of 2.50 EUR". The pay-by day of the new paper sets new reminders |
 | Direct debit, credit, disputed, paid | No reminders |
 
-On a locked phone and in the widget, the words name no payee and no amount. **Paid**, **Later** and **Pay** are on each row.
+A notice names the bill, and a locked phone shows "Reminder" in its place, see [Notices](actions.md#notices). A medical bill is not named in any notice, and the widget names none. **Paid**, **Later** and **Pay** are on each row.
 
 ## Paying
 

@@ -151,20 +151,25 @@ nonisolated struct TurnCounts: Equatable, Sendable {
     let timetableCount: Int
 }
 
-/// How soon a thing of the morning is lost, the soonest first.
-nonisolated enum MorningRank: String, CaseIterable, Sendable { case late, day, ask, offer }
-
 nonisolated struct MorningCandidate: Identifiable, Sendable {
     let id: String
+    /// What to do with its day, as a title: "Send the signed form today".
     let label: String
-    let at: Moment
-    let overdue: Bool
-    let ownTime: Bool
+    /// Its folder or who it is from.
+    var place = ""
+    /// The day it ends. Nil when it has none.
+    var day: Day? = nil
+    /// False for what costs nothing when it waits: it stands under Your turn and never rings.
+    var rings = true
+    var ownTime = false
     var done: Bool = false
     var snoozedUntil: Day? = nil
+    /// The person moved it to this evening, see `MorningNotice.later`. It then speaks beside the one notice of the day.
+    var evening = false
+    /// It is of a folder, which says it in a notice of its own when nothing else rings.
+    var own = false
     /// The name of its health folder while the lock is on, or blank. The notice then says no more than that something is there.
     var health = ""
-    var rank = MorningRank.day
     /// What it is about when several candidates are one thing for the person, or blank when it is one by itself.
     var thing = ""
 }
@@ -172,16 +177,19 @@ nonisolated struct MorningCandidate: Identifiable, Sendable {
 nonisolated struct MorningGathered: Sendable {
     let title: String
     let body: String
-    let at: Moment
+    /// The one line under the title while the notice is closed.
+    let closed: String
     let count: Int
     let lockedTitle: String
     let lockedBody: String
     let items: [MorningCandidate]
 }
 
+/// `waits`: how many things can wait, which is the last line of whatever notice rings.
 nonisolated struct MorningPlan: Sendable {
     let gathered: MorningGathered?
     let separate: [MorningCandidate]
+    var waits = 0
 }
 
 /// Pure rules for Your turn, morning notice gathering, and count-only widget text. Tested against actions.json.
@@ -228,13 +236,14 @@ nonisolated enum ActionRules {
         return out.filter { !gone.contains($0.id) }
     }
 
-    static func build(_ all: [ActionInput], today: Day) -> ActionBoard {
+    /// `later`: with what the person put off.
+    static func build(_ all: [ActionInput], today: Day, later: Bool = false) -> ActionBoard {
         let inputs = paired(all)
         let letterFolders = Set(inputs.filter { !$0.excluded && $0.kind == .letterStep && !$0.folderId.isEmpty }.map(\.folderId))
 
         let active = inputs.filter { item in
             if item.excluded { return false }
-            if let s = item.snoozedUntil, s > today { return false }
+            if !later, let s = item.snoozedUntil, s > today { return false }
             if (item.kind == .folderStep || item.kind == .folderReply), !item.folderId.isEmpty, !item.id.contains(":med:"), letterFolders.contains(item.folderId) { return false }
             if (item.kind == .reminder || item.kind == .mailReminder), let d = item.dueDay, d > today { return false }
             return true
@@ -476,52 +485,104 @@ nonisolated enum ActionRules {
     }
 }
 
-/// What the morning notice says of a thing. There it stands without its row, so it says who, what and where.
+/// What a notice says of a thing. There it stands without its row, so it says what to do and until when. The same words on both phones, see
+/// morningWords in actions.json.
 nonisolated enum MorningWords {
+    private static func line(_ words: String) -> String { words.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    private static func bare(_ words: String) -> String { var l = line(words); while l.hasSuffix(".") { l.removeLast() }; return l }
+
+    /// "today", "tomorrow", "yesterday" or `on` with the date.
+    static func day(_ d: Day, _ today: Day, on: String = "on ") -> String {
+        switch today.days(to: d) {
+        case 0: "today"
+        case 1: "tomorrow"
+        case -1: "yesterday"
+        default: on + (d.year == today.year || d > today && d < today.plus(months: 6) ? d.short : d.long)
+        }
+    }
     /// `words` on one line, and `place` where they belong.
-    static func placed(_ words: String, _ place: String) -> String {
-        var line = words.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        if place.isBlank { return line }
-        while line.hasSuffix(".") { line.removeLast() }
-        return "\(line) · \(place.trimmingCharacters(in: .whitespacesAndNewlines))"
+    static func placed(_ words: String, _ place: String) -> String { place.isBlank ? line(words) : "\(bare(words)) · \(place.trimmingCharacters(in: .whitespacesAndNewlines))" }
+
+    /// What to do and its last day.
+    static func step(_ words: String, _ by: Day, _ today: Day) -> String {
+        let what = bare(words).isEmpty ? "A letter to look at" : bare(words)
+        return by == today ? "\(what) today" : by < today ? "\(what), was due \(day(by, today))" : "\(what) by \(day(by, today, on: ""))"
     }
-    /// The wait of a `folder` for `who`, who last wrote on the day `since`. Without a look into the mailbox nobody can say that nothing came.
-    static func news(_ who: String?, since: String?, folder: String, ready: Bool, looked: Bool) -> String {
-        let wait = (since.map { "nothing \(looked ? "" : "seen ")since \($0)" } ?? "no answer yet") + (ready ? ", a mail is ready" : "")
-        return placed("\(FolderRemind.askTitle(who)) (\(wait))", who?.isBlank == false ? "" : folder)
+    /// A bill with who it is to, the sum and the day. One that is `medical` is not named.
+    static func bill(_ from: String, _ sum: String, _ by: Day?, _ today: Day, medical: Bool = false) -> String {
+        if medical { return "A bill" + (by.map { " \($0 < today ? "was" : "is") due \(day($0, today))" } ?? "") }
+        return [line(from).isEmpty ? "A bill" : line(from), sum, by.map { "\($0 < today ? "was " : "")due \(day($0, today))" } ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
-    /// What to do about an order, with what was ordered. A `folder` of one is named "Shop: thing".
-    static func order(_ title: String, _ folder: String) -> String { placed(title, folder.range(of: ": ").map { String(folder[$0.upperBound...]) } ?? folder) }
-    static func letter(_ words: String, _ sender: String) -> String { placed(words.isBlank ? "A letter to look at" : words, sender) }
-    static func bill(_ payee: String?) -> String { payee.map { $0.isBlank ? "" : placed("Pay \($0)", "") }.flatMap { $0.isEmpty ? nil : $0 } ?? "Pay a bill" }
+    /// The question about a bill of which nobody knows whether it is the one that was paid. It never says that it is owed.
+    static func paid(_ from: String, _ sum: String, _ by: Day?, _ today: Day, medical: Bool = false) -> String {
+        medical ? "Is this bill paid?" + (by.map { " It \($0 < today ? "was" : "is") due \(day($0, today))" } ?? "") : "\(bill(from, sum, by, today)). Is it paid?"
+    }
+    static func returns(_ item: String, _ last: Day, _ today: Day) -> String { "Last day to return: \(line(item))" + (last == today ? "" : ", \(day(last, today))") }
+    /// The `title` of a cancel row, as said on the last days.
+    static func cancel(_ title: String, _ by: Day, _ today: Day) -> String {
+        guard by <= today.plus(days: 1), let at = title.range(of: " by ", options: .backwards) else { return title }
+        return "\(title[..<at.lowerBound]) \(by == today ? "today" : "by \(day(by, today))"), if you want to"
+    }
 }
 
 nonisolated enum MorningNotice {
     static let lockedTitle = "Reminder"
     static let lockedBody = "Unlock to read it"
+    /// Minutes of the day.
+    static let morning = 9 * 60, evening = 18 * 60
 
-    static func plan(_ candidates: [MorningCandidate], today: Day) -> MorningPlan {
+    /// When Later brings back a thing that ends on `day`: what ends today comes the same evening, all else tomorrow morning.
+    static func later(_ day: Day?, _ now: Moment) -> Moment { day == now.day && now.minute < evening ? Moment(now.day, evening) : Moment(now.day.plus(days: 1), morning) }
+
+    /// Said once Later is tapped.
+    static func moved(_ day: Day?, _ now: Moment) -> String { later(day, now).day == now.day ? "Moved to this evening" : "Moved to tomorrow" }
+
+    /// The line that says how many things can wait, or nil.
+    static func waiting(_ n: Int) -> String? { n > 0 ? "\(n) more can wait" : nil }
+    /// The text under the title: its `place`, then the `others`, then how many can wait.
+    static func body(_ place: String, _ others: [String], _ waits: Int) -> String {
+        ((place.isBlank ? [] : [place]) + others.map { "- \($0)" } + (waiting(waits).map { [$0] } ?? [])).joined(separator: "\n")
+    }
+    /// The one line of the closed notice: its `place`, and how many `others` there are, by the days they end.
+    static func closed(_ place: String, _ others: [Day?], _ today: Day) -> String {
+        guard !others.isEmpty else { return place }
+        let more = "\(others.count) more" + (others.allSatisfy { $0.map { $0 <= today } == true } ? " for today" : others.allSatisfy { $0 == today.plus(days: 1) } ? " for tomorrow" : "")
+        return place.isBlank ? more : "\(place), and \(more)"
+    }
+
+    /// One notice for the `candidates`: the most urgent thing that rings is the title, and what else is late or close stands under it. It is nil
+    /// when nothing rings, and when the one thing there is has a folder that speaks for it. `evening`: the notice of the day has come, so only
+    /// what was moved to the evening counts.
+    static func plan(_ candidates: [MorningCandidate], today: Day, evening: Bool = false) -> MorningPlan {
+        func rank(_ c: MorningCandidate) -> Int { c.day.map { $0 > today.plus(days: 1) ? rest : $0 < today ? 0 : $0 == today ? 1 : 2 } ?? rest }
+        func sorted<T>(_ l: [T], _ key: (T) -> Int) -> [T] { l.enumerated().sorted { (key($0.element), $0.offset) < (key($1.element), $1.offset) }.map(\.element) }
         let active = candidates.filter { !$0.done && ($0.snoozedUntil == nil || $0.snoozedUntil! <= today) }
         let timed = active.filter(\.ownTime)
-        let morning = active.filter { !$0.ownTime }
         // All of one health folder is one line, which does not say what it is.
-        var seen = Set<String>()
-        let said = MorningRank.allCases.flatMap { rank in morning.filter { ($0.overdue ? .late : $0.rank) == rank } }
-            .filter { seen.insert(!$0.health.isEmpty ? "health:\($0.health)" : !$0.thing.isEmpty ? "thing:\($0.thing)" : "id:\($0.id)").inserted }
-        guard said.count >= 2, let earliest = morning.map(\.at).min() else {
-            return MorningPlan(gathered: nil, separate: active)
-        }
-        let body = said.map { !$0.health.isEmpty ? "\($0.health): \(FolderShelfRules.oneToday)" : $0.overdue ? "\($0.label), overdue" : $0.label }
-            .grouped { $0 }.map { $0.all.count > 1 ? "- \($0.all.count) × \($0.key)" : "- \($0.key)" }.joined(separator: "\n")
-        let gathered = MorningGathered(
-            title: "\(said.count) things for you",
-            body: body,
-            at: earliest,
-            count: said.count,
-            lockedTitle: lockedTitle,
-            lockedBody: lockedBody,
-            items: morning,
+        let things = active.filter { !$0.ownTime && (!evening || $0.evening) }.grouped { !$0.health.isEmpty ? "health:\($0.health)" : !$0.thing.isEmpty ? "thing:\($0.thing)" : "id:\($0.id)" }
+            .map { sorted($0.all) { ($0.rings ? 0 : 10) + rank($0) } }
+        let named = things.filter { $0[0].rings || rank($0[0]) < rest }, waits = things.count - named.count
+        guard let first = sorted(named.indices.filter { named[$0][0].rings }, { rank(named[$0][0]) }).first else { return MorningPlan(gathered: nil, separate: timed, waits: things.count) }
+        let lead = named[first], all = [lead] + sorted(named.indices.filter { $0 != first }.map { named[$0] }) { rank($0[0]) }
+        if all.count == 1, lead[0].own { return MorningPlan(gathered: nil, separate: active.filter { c in c.ownTime || lead.contains { $0.id == c.id } }, waits: waits) }
+        struct Line: Hashable { let label: String, place: String }
+        let lines = all.map { $0[0] }.grouped { $0.health.isEmpty ? Line(label: $0.label, place: $0.place) : Line(label: "\($0.health): \(FolderShelfRules.oneToday)", place: "") }
+        func many(_ n: Int, _ words: String) -> String { n > 1 ? "\(n) × \(words)" : words }
+        let others = lines.dropFirst()
+        return MorningPlan(
+            gathered: MorningGathered(
+                title: many(lines[0].all.count, lines[0].key.label),
+                body: body(lines[0].key.place, others.map { many($0.all.count, MorningWords.placed($0.key.label, $0.key.place)) }, waits),
+                closed: closed(lines[0].key.place, others.flatMap(\.all).map(\.day), today),
+                count: all.count,
+                lockedTitle: lockedTitle,
+                lockedBody: lockedBody,
+                items: all.flatMap { $0 }
+            ),
+            separate: timed,
+            waits: waits
         )
-        return MorningPlan(gathered: gathered, separate: timed)
     }
+    /// What is late comes first, then what ends today, then tomorrow, then the rest.
+    private static let rest = 3
 }

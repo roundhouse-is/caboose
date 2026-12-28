@@ -3,35 +3,42 @@ import Observation
 import SwiftData
 import WidgetKit
 
-/// Lightweight snooze dates for letter steps and bills until tomorrow morning. No item words are kept.
+/// Until when the person put off a thing that has no memory of its own: until a morning, or until 18:00 of today. No words are kept.
 nonisolated final class LaterStore {
     static let defaultKey = "your_turn_later_v1"
+    private static let evening = "T18:00"
     private let defaults: UserDefaults
     private let key: String
+    private let clock: () -> Date
 
-    init(defaults: UserDefaults = .standard, key: String = defaultKey) {
+    init(defaults: UserDefaults = .standard, key: String = defaultKey, clock: @escaping () -> Date = { .now }) {
         self.defaults = defaults
         self.key = key
+        self.clock = clock
     }
 
+    /// The day until which `id` is hidden. What comes back this evening counts as tomorrow until then.
     func get(_ id: String, today: Day) -> Day? {
-        var map = load()
-        guard let raw = map[id] else { return nil }
-        guard let day = Day(raw), day > today else {
-            map.removeValue(forKey: id)
-            save(map)
-            return nil
-        }
-        return day
+        guard let raw = raw(id), let day = Day(String(raw.prefix(10))) else { return nil }
+        if day == today, raw.hasSuffix(Self.evening) { return Moment(clock(), .current).minute < MorningNotice.evening ? today.plus(days: 1) : nil }
+        return day > today ? day : nil
+    }
+    /// When `id` comes back, or nil when nobody put it off or that day is over.
+    func back(_ id: String, today: Day) -> Moment? {
+        guard let raw = raw(id), let day = Day(String(raw.prefix(10))), day >= today else { return nil }
+        return Moment(day, raw.hasSuffix(Self.evening) ? MorningNotice.evening : MorningNotice.morning)
     }
 
-    func set(_ id: String, until: Day?) {
-        var map = load()
-        if let until {
-            map[id] = until.iso
-        } else {
-            map.removeValue(forKey: id)
-        }
+    func set(_ id: String, until: Day?) { put(id, until?.iso) }
+    /// As `MorningNotice.later` gives it.
+    func set(_ id: String, until: Moment) { put(id, until.day.iso + (until.minute == MorningNotice.evening ? Self.evening : "")) }
+    /// As it is kept, for Undo.
+    func raw(_ id: String) -> String? { load()[id] }
+    func put(_ id: String, _ raw: String?) {
+        // What is over is forgotten here.
+        let today = Day(clock(), .current).iso
+        var map = load().filter { $0.value.prefix(10) >= today }
+        map[id] = raw
         save(map)
     }
 
@@ -64,6 +71,7 @@ final class ActionsDesk {
 
     func bump() {
         revision += 1
+        PlannedNotices.soon()
     }
 
     func board(
@@ -79,6 +87,8 @@ final class ActionsDesk {
         giftEvents: [GiftDays.Event] = [],
         parcels: [Parcel] = [],
         moment: Moment? = nil,
+        /// With what the person put off, for the notices of the days to come.
+        later: Bool = false,
         locked: (ChatModel) -> Folder? = { _ in nil },
         health: (UUID?) -> Folder? = { _ in nil }
     ) -> ActionBoard {
@@ -102,7 +112,7 @@ final class ActionsDesk {
             locked: locked,
             health: health
         )
-        return ActionRules.build(inputs, today: today)
+        return ActionRules.build(inputs, today: today, later: later)
     }
 
     static func collect(
@@ -126,6 +136,7 @@ final class ActionsDesk {
         health: (UUID?) -> Folder? = { _ in nil }
     ) -> [ActionInput] {
         var out: [ActionInput] = []
+        let clock = Moment(today, (moment ?? Moment(.now, zone)).minute)
 
         var seenGates = Set<UUID>()
         var allChats = chats
@@ -195,14 +206,14 @@ final class ActionsDesk {
                 for b in book.birthdays where b.day <= today.plus(days: 1) {
                     let key = Self.birthKey(b.entry, b.day.iso)
                     out.append(ActionInput(id: "folder:\(f.id.uuidString):\(key)", kind: .folderStep, title: b.title, fromKind: "Folder", fromName: b.from.isEmpty ? People.name : b.from, at: Int64(b.who.at.timeIntervalSince1970 * 1000), dueDay: b.day,
-                                           folderId: f.id.uuidString, folderName: f.shown, snoozedUntil: told.moved[key].flatMap { Day($0) }, primaryButton: "Done", target: .birthday(folderId: f.id, entryId: b.entry, day: b.day.iso)))
+                                           folderId: f.id.uuidString, folderName: f.shown, snoozedUntil: told.hidden(key, clock), primaryButton: "Done", target: .birthday(folderId: f.id, entryId: b.entry, day: b.day.iso)))
                 }
                 for p in book.people {
                     for e in p.open(p.next + p.owe) {
                         // Without a day it waits on the page of the person.
                         guard let by = FolderCheck.date(e.due) else { continue }
                         out.append(ActionInput(id: "folder:\(f.id.uuidString):step:\(e.id)", kind: .folderStep, title: e.words, fromKind: "Folder", fromName: p.name, at: Int64(e.at.timeIntervalSince1970 * 1000), dueDay: by,
-                                               folderId: f.id.uuidString, folderName: f.shown, snoozedUntil: told.moved["turn:\(e.id):\(by.iso)"].flatMap { Day($0) }, primaryButton: "Done", target: .folderStep(folderId: f.id, entryId: e.id)))
+                                               folderId: f.id.uuidString, folderName: f.shown, snoozedUntil: told.hidden("turn:\(e.id):\(by.iso)", clock), primaryButton: "Done", target: .folderStep(folderId: f.id, entryId: e.id)))
                     }
                 }
                 continue
@@ -213,7 +224,7 @@ final class ActionsDesk {
                 let rowId = "folder:\(f.id.uuidString):\(reply ? "reply" : "step"):\(entry.id)"
                 let by = FolderCheck.date(entry.due)
                 let about = by.map { "turn:\(entry.id):\($0.iso)" } ?? "step:\(entry.id)"
-                let moved = told.moved[about].flatMap { Day($0) }
+                let moved = told.hidden(about, clock)
                 let snoozed = moved ?? laterStore.get(rowId, today: today)
                 if let p = s.mail(entry), p.isPaper { pages[rowId] = { ActionPage(quote: entry.quote, text: p.text) } }
                 out.append(
@@ -249,6 +260,7 @@ final class ActionsDesk {
                         dueDay: row.dueDay,
                         folderId: f.id.uuidString,
                         folderName: f.shown,
+                        snoozedUntil: laterStore.get("folder:\(f.id.uuidString):\(row.id)", today: today),
                         target: .subscriptionCancel(folderId: f.id, entryId: sub.id, cancelBy: row.cancelBy.iso)
                     )
                 )
@@ -273,7 +285,7 @@ final class ActionsDesk {
                 let r = remind(f)
                 if let quiet = r.open(.silence), looked(f, quiet) {
                     let rowId = "folder:\(f.id.uuidString):silence:\(quiet.about)"
-                    let moved = told.moved[quiet.about].flatMap { Day($0) }
+                    let moved = told.hidden(quiet.about, clock)
                     let snoozed = moved ?? laterStore.get(rowId, today: today)
                     let day = Day(quiet.at.date(zone), zone)
                     out.append(
@@ -303,7 +315,7 @@ final class ActionsDesk {
                     let stage = info.stage == "collect" ? "collect" : "order"
                     let rowId = "folder:\(f.id.uuidString):med:\(e.id):\(stage)"
                     let about = "med:\(e.id):\(due.iso)"
-                    let moved = told.moved[about].flatMap { Day($0) }
+                    let moved = told.hidden(about, clock)
                     let snoozed = moved ?? laterStore.get(rowId, today: today)
                     out.append(
                         ActionInput(
@@ -478,6 +490,7 @@ final class ActionsDesk {
                     fromName: folder.shown,
                     at: Int64(entry.at.timeIntervalSince1970 * 1000),
                     dueDay: due,
+                    snoozedUntil: laterStore.get("shop:carrier:\(folder.id.uuidString):\(entry.id)", today: today),
                     primaryButton: trackUrl.isEmpty ? "Done" : "",
                     target: .shopCarrierAsk(folderId: folder.id, actId: entry.id, trackUrl: trackUrl)
                 ))
@@ -517,6 +530,7 @@ final class ActionsDesk {
                     fromName: folder.shown,
                     at: Int64((summary.step.stageAt ?? folder.created).timeIntervalSince1970 * 1000),
                     dueDay: lastDay,
+                    snoozedUntil: laterStore.get("shop:return:\(folder.id.uuidString)", today: today),
                     target: .shopReturn(folderId: folder.id, returnUrl: summary.returnUrl)
                 ))
             }
@@ -563,6 +577,7 @@ final class ActionsDesk {
                     fromName: "",
                     at: Int64(Moment(due, 9 * 60).date(zone).timeIntervalSince1970 * 1000),
                     dueDay: due,
+                    snoozedUntil: laterStore.get("shop:gift:\(g.eventKey):\(g.day)", today: today),
                     target: .shopGift(GiftTarget(occasion: g.occasion, title: g.title, day: g.day, eventKey: g.eventKey, person: g.person))
                 ))
             }
@@ -725,44 +740,45 @@ final class ActionsDesk {
         return undo
     }
 
-    func later(_ row: ActionRow, store: Store, folders: FolderDesk, days: Int = 1, today: Day = Day(.now, .current)) -> (() -> Void)? {
-        let tomorrow = today.plus(days: days)
+    /// Later on a row: what ends today comes back at 18:00, and all else tomorrow.
+    func later(_ row: ActionRow, store: Store, folders: FolderDesk, now: Moment = Moment(.now, .current)) -> (() -> Void)? {
+        let back = MorningNotice.later(row.input.dueDay, now)
         var undo: (() -> Void)?
         switch row.input.target {
         case .folderStep(let fid, let entryId), .folderReply(let fid, let entryId):
             guard let f = store.folder(fid) else { return nil }
             let about = row.input.dueDay.map { "turn:\(entryId):\($0.iso)" } ?? "step:\(entryId)"
             let prevMoved = f.told.moved
-            let movedResult = folders.work.later(f, [about], days: days)
-            let prevSnooze = laterStore.get(row.id, today: today)
+            let movedResult = folders.work.later(f, [about])
+            let prevSnooze = laterStore.raw(row.id)
             if movedResult == prevMoved {
-                laterStore.set(row.id, until: tomorrow)
+                laterStore.set(row.id, until: back)
             }
             undo = { [weak self] in
                 if let f = store.folder(fid) {
                     folders.work.moved(f, prevMoved)
                 }
-                self?.laterStore.set(row.id, until: prevSnooze)
+                self?.laterStore.put(row.id, prevSnooze)
                 self?.bump()
             }
         case .healthMedicine(let fid, let entryId, _):
             guard let f = store.folder(fid) else { return nil }
             let about = row.input.dueDay.map { "med:\(entryId):\($0.iso)" } ?? "med:\(entryId)"
             let prevMoved = f.told.moved
-            let prevSnooze = laterStore.get(row.id, today: today)
-            _ = folders.work.later(f, [about], days: days)
-            laterStore.set(row.id, until: tomorrow)
+            let prevSnooze = laterStore.raw(row.id)
+            _ = folders.work.later(f, [about])
+            laterStore.set(row.id, until: back)
             undo = { [weak self] in
                 if let f = store.folder(fid) {
                     folders.work.moved(f, prevMoved)
                 }
-                self?.laterStore.set(row.id, until: prevSnooze)
+                self?.laterStore.put(row.id, prevSnooze)
                 self?.bump()
             }
         case .folderSilence(let fid, let about):
             guard let f = store.folder(fid) else { return nil }
             let prevMoved = f.told.moved
-            folders.work.later(f, [about], days: days)
+            folders.work.later(f, [about])
             undo = { [weak self] in
                 if let f = store.folder(fid) {
                     folders.work.moved(f, prevMoved)
@@ -770,10 +786,10 @@ final class ActionsDesk {
                 self?.bump()
             }
         case .shopOrderMail, .letterStep, .billPay:
-            let prev = laterStore.get(row.id, today: today)
-            laterStore.set(row.id, until: tomorrow)
+            let prev = laterStore.raw(row.id)
+            laterStore.set(row.id, until: back)
             undo = { [weak self] in
-                self?.laterStore.set(row.id, until: prev)
+                self?.laterStore.put(row.id, prev)
                 self?.bump()
             }
         default:
@@ -782,6 +798,15 @@ final class ActionsDesk {
 
         bump()
         return undo
+    }
+
+    /// Later on a notice, for all that it `shown`: each by its id with the day it ends or blank, see `MorningBell.read`.
+    func later(shown: [String: String], store: Store, folders: FolderDesk, now: Moment) {
+        let ids = shown.keys.map { id in (id: id, parts: id.split(separator: ":", maxSplits: 2).map(String.init)) }
+        let own = ids.filter { $0.parts.count == 3 && $0.parts[0] == "folder" && !$0.parts[2].hasPrefix("cancel:") }
+        for (folder, l) in own.grouped(by: { $0.parts[1] }) { if let f = UUID(uuidString: folder).flatMap(store.folder) { folders.work.later(f, l.map { $0.parts[2] }) } }
+        for (id, day) in shown where !own.contains(where: { $0.id == id }) { laterStore.set(id, until: MorningNotice.later(Day(day), now)) }
+        bump()
     }
 
     func dismissDraft(_ row: ActionRow) {

@@ -9,10 +9,15 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import app.caboose.R
+import app.caboose.actions.MorningAlarm
+import app.caboose.actions.MorningNotice
 import app.caboose.agent.Catalog
 import app.caboose.agent.ContextEngine
+import app.caboose.bills.BillNote
+import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
+import app.caboose.letters.LetterNote
 import app.caboose.mail.*
 import app.caboose.remind.Reminders
 import app.caboose.surfaces.ActionReceiver
@@ -30,6 +35,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -76,6 +82,9 @@ object FolderWatch {
     /** Keeps the job, the alarm and the notices in line with the folders for as long as the app runs. The first time is right after its start. */
     @OptIn(FlowPreview::class)
     fun watch(ctx: Context) { val app = ctx.applicationContext; ContextEngine.scope.launch { FolderDesk.dao(app).shelf().distinctUntilChanged().debounce(500).collect { runCatching { refresh(app) } } }
+        // A letter or a bill can be all that the person keeps, with no folder that changes.
+        val cards = AppDb.get(app).dao()
+        ContextEngine.scope.launch { merge(cards.ofKindFlow(LetterNote.KIND).distinctUntilChanged(), cards.ofKindFlow(BillNote.KIND).distinctUntilChanged()).debounce(500).collect { runCatching { arm(app, FolderDesk.dao(app).keptOnce()) } } }
         // The server answers again: what it kept from being read goes on.
         ContextEngine.scope.launch { GatewayLink.chat().map { it.link }.distinctUntilChanged().filter { it == Link.Ok }.collect { wake(app, back = true) } }
     }
@@ -141,27 +150,22 @@ object FolderWatch {
         app.caboose.agent.InsightDesk(ctx).look()
     }
 
-    /** One alarm for the next thing that any folder or gift has to say. It needs no exact time. */
+    /** One alarm for the next thing that any folder, letter, bill, order or gift has to say. It needs no exact time. */
     private suspend fun arm(ctx: Context, open: List<Folder>) {
         val am = ctx.getSystemService(AlarmManager::class.java); val due = act(ctx, ACTION_DUE, 0)
         val at = if (Reminders.canShow(ctx)) listOfNotNull(
             care(ctx).let { c -> open.mapNotNull { c.next(it.id) }.minOrNull() },
-            nextGiftMorning(ctx),
+            MorningAlarm.next(ctx),
         ).minOrNull() else null
         if (at == null) am.cancel(due) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toInstant().toEpochMilli(), due)
     }
 
-    /** The next 09:00 while a gift row may speak, also without a folder or a mailbox. */
-    private suspend fun nextGiftMorning(ctx: Context): ZonedDateTime? {
-        if (!Prefs.get(ctx).value.shopGifts || app.caboose.shop.GiftDesk.rows(ctx).isEmpty()) return null
-        val now = ZonedDateTime.now()
-        val morning = now.toLocalDate().atTime(9, 0).atZone(now.zone)
-        return if (morning.isAfter(now)) morning else morning.plusDays(1)
-    }
-
     /** After a restart of the phone or an update, which take the alarm and the notices away. */
-    suspend fun restore(ctx: Context) {
-        if (Reminders.canShow(ctx)) FolderDesk.dao(ctx).keptOnce().forEach { f -> if (f.id.toInt() !in out(ctx)) care(ctx).lost(f.id)?.let { show(ctx, it) } }
+    suspend fun restore(ctx: Context, now: ZonedDateTime = ZonedDateTime.now()) {
+        val open = FolderDesk.dao(ctx).keptOnce()
+        if (Reminders.canShow(ctx)) { val morning = MorningAlarm.restore(ctx, now); open.forEach { f -> if (f.id !in morning && f.id.toInt() !in out(ctx)) care(ctx).lost(f.id)?.let { show(ctx, it) } } }
+        // The phone may have been off when the notice of the morning or of the evening was to come.
+        say(ctx, open, emptySet(), now)
         refresh(ctx)
     }
 
@@ -237,15 +241,17 @@ object FolderWatch {
 
     private fun saved(ctx: Context): Map<String, Mark> = runCatching { Json.decodeFromString<Map<String, Mark>>(kv(ctx).getString("marks", null).orEmpty()) }.getOrDefault(emptyMap())
 
-    internal suspend fun say(ctx: Context, open: List<Folder>, looked: Set<Long>) {
+    internal suspend fun say(ctx: Context, open: List<Folder>, looked: Set<Long>, now: ZonedDateTime = ZonedDateTime.now()) {
         if (!Reminders.canShow(ctx)) return
         val active = out(ctx)
-        val gathered = app.caboose.actions.MorningAlarm.gatherForFolders(ctx, open, looked, active)
+        val morning = MorningAlarm.gatherForFolders(ctx, open, active, now)
         val c = care(ctx)
-        for (f in open) if (f.id !in gathered && !app.caboose.shop.ShopLook.skipWatch(ctx, f.id)) {
-            val n = c.notice(f.id, f.id in looked, f.id.toInt() in active, mark = false) ?: continue
-            if (show(ctx, n)) c.mark(f.id, n.keys, whole = true)
+        for (f in open) if (f.id !in morning.folders && !app.caboose.shop.ShopLook.skipWatch(ctx, f.id)) {
+            val n = c.notice(f.id, f.id.toInt() in active, mark = false) ?: continue
+            if (show(ctx, n, morning.waits)) c.mark(f.id, n.keys, whole = true)
         }
+        // A server can take minutes over a mail, and what is due does not wait for that.
+        for (f in open) if (f.id in looked) c.prepare(f.id)
     }
 
     /** The alarm rang. The mailbox is asked before anything is said, so the work goes to a job, which Android gives the network. */
@@ -307,33 +313,36 @@ object FolderWatch {
     private fun pile(id: Long) = Pile.alone("$TAG:$id")
     private fun hide(ctx: Context, id: Long) { if (id.toInt() in out(ctx)) Shade.cancel(ctx, pile(id), id.toInt(), TAG) }
 
-    internal fun show(ctx: Context, n: FolderCare.Notice): Boolean {
+    /** What the person has to do leads with that, and says how many other things can wait. What only changed leads with its folder. */
+    internal fun show(ctx: Context, n: FolderCare.Notice, waits: Int = 0): Boolean {
         // A notice stays when the lock shuts, so with the lock on it never says what is due in Your health.
         val shut = n.folder.kind == Folder.HEALTH && app.caboose.data.AppLock.applies(ctx)
         val id = n.folder.id; val lines = if (shut) listOf("${FolderShelfRules.ONE_TODAY}. ${Ahead.UNLOCK_HEALTH}.") else n.lines; val text = lines.joinToString("\n")
         fun at(place: String) = Links.pending(ctx, "$TAG:$id:$place".hashCode(), Links.of(Place.Folder(id, place)))
         fun b() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose)
-        val b = b().setContentTitle(MailText.header(n.folder.shown)).setContentText(NoticeText.line(lines.first())).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(text)))
+        val name = MailText.header(n.folder.shown); val todo = !shut && (n.lead.kind == Nudge.Kind.Turn || n.lead.kind == Nudge.Kind.Medicine)
+        val closed = if (todo) MorningNotice.closed(name, lines.drop(1).map { null }, java.time.LocalDate.now()) else lines.first()
+        val b = b().setContentTitle(if (todo) lines.first() else name).setContentText(NoticeText.line(closed)).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(if (todo) MorningNotice.body(name, lines.drop(1), waits) else text)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(n.quiet).setAutoCancel(true)
             // Neither the name of the folder nor what is due is seen on a locked phone.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText("Unlock to read it").build())
             .setContentIntent(at(FolderSpot.of(n.lead))).setDeleteIntent(act(ctx, ACTION_GONE, id))
-        if (!shut && n.lead.kind == Nudge.Kind.Silence && n.write) b.addAction(0, FolderRemind.mailButton(n.mail), at(FolderSpot.READ))
-        noticeActions(n.lead.kind, n.lead.entry?.kind, n.canMove, n.lead.question, shut).forEach { (label, action) -> b.addAction(0, label, act(ctx, action, id)) }
+        noticeActions(n.lead.kind, n.lead.entry?.kind, n.canMove, n.lead.question, shut, several = todo && lines.size > 1, bill = n.lead.entry?.let(FolderBill::of) != null).forEach { (label, action) -> b.addAction(0, label, act(ctx, action, id)) }
         return Shade.post(ctx, pile(id), id.toInt(), b, tag = TAG)
     }
 
-    /** The buttons after Read it. A medicine notice has only I ordered and Later, as the iPhone health notice does. */
-    internal fun noticeActions(kind: Nudge.Kind, entryKind: String?, canMove: Boolean, question: Boolean = false, /** It does not say what it is about, so nobody can say that it is done. */ shut: Boolean = false): List<Pair<String, String>> {
-        if (shut) return if (canMove) listOf("Later" to ACTION_LATER) else emptyList()
+    /** A medicine notice has only I ordered and Later, as the iPhone health notice does. */
+    internal fun noticeActions(kind: Nudge.Kind, entryKind: String?, canMove: Boolean, question: Boolean = false, /** It does not say what it is about, so nobody can say that it is done. */ shut: Boolean = false, /** Of several things to do only Later is about all. */ several: Boolean = false, /** "Done" could mean that it was seen, and the bill is still to pay. */ bill: Boolean = false): List<Pair<String, String>> {
+        if (shut || several) return if (canMove) listOf("Later" to ACTION_LATER) else emptyList()
         if (kind == Nudge.Kind.Medicine) return listOf("I ordered" to ACTION_MEDICINE, "Later" to ACTION_LATER)
         // The trip is not over: no Close folder beside its notices.
         if (kind == Nudge.Kind.Trip) return if (canMove) listOf("Later" to ACTION_LATER) else emptyList()
         val out = mutableListOf<Pair<String, String>>()
         // Whether a bill is paid is answered on its page, which the notice opens.
-        if (!question && (kind == Nudge.Kind.Turn || entryKind == "step")) out += "Done" to ACTION_DONE
+        if (!question && (kind == Nudge.Kind.Turn || entryKind == "step")) out += (if (bill && kind == Nudge.Kind.Turn) "I paid it" else "Done") to ACTION_DONE
         if (canMove) out += "Later" to ACTION_LATER
-        out += "Close folder" to ACTION_CLOSE
+        // A thing to do is no reason to close its folder.
+        if (kind != Nudge.Kind.Turn) out += "Close folder" to ACTION_CLOSE
         return out
     }
 }
@@ -355,7 +364,7 @@ object FolderSpot {
     fun bill(step: Long) = BILL + step
     fun billOf(at: String): Long? = if (at.startsWith(BILL)) at.removePrefix(BILL).toLongOrNull() else null
     private const val BILL = "bill-"
-    fun of(n: Nudge) = if (n.question) bill(n.entry!!.id) else when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine, Nudge.Kind.Trip -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
+    fun of(n: Nudge) = if (n.question || n.kind == Nudge.Kind.Turn && n.entry?.let(FolderBill::of) != null) bill(n.entry!!.id) else when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine, Nudge.Kind.Trip -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
 }
 
 /** The work at the time of a reminder. Without a network it tries for a short time and then says what needs none. */

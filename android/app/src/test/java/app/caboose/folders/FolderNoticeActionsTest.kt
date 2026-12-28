@@ -11,11 +11,13 @@ class FolderNoticeActionsTest {
         )
     }
 
-    @Test fun otherFolderNoticesKeepDoneLaterAndClose() {
-        assertEquals(
-            listOf("Done" to FolderWatch.ACTION_DONE, "Later" to FolderWatch.ACTION_LATER, "Close folder" to FolderWatch.ACTION_CLOSE),
-            FolderWatch.noticeActions(Nudge.Kind.Turn, "step", canMove = true),
-        )
+    /** A thing to do is no reason to close its folder, and of several only Later is about all. */
+    @Test fun aThingToDoOffersDoneAndLaterAndNewsStillClose() {
+        val done = "Done" to FolderWatch.ACTION_DONE; val later = "Later" to FolderWatch.ACTION_LATER
+        assertEquals(listOf(done, later), FolderWatch.noticeActions(Nudge.Kind.Turn, "step", canMove = true))
+        assertEquals(listOf("I paid it" to FolderWatch.ACTION_DONE, later), FolderWatch.noticeActions(Nudge.Kind.Turn, "step", canMove = true, bill = true))
+        assertEquals(listOf(later), FolderWatch.noticeActions(Nudge.Kind.Turn, "step", canMove = true, several = true))
+        assertEquals(listOf(done, later, "Close folder" to FolderWatch.ACTION_CLOSE), FolderWatch.noticeActions(Nudge.Kind.Change, "step", canMove = true))
     }
 
     /** It says only that something is there, so nobody can say that it is done. */

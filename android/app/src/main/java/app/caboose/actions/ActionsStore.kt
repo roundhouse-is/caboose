@@ -31,6 +31,7 @@ import app.caboose.folders.FolderPapers
 import app.caboose.folders.FolderRemind
 import app.caboose.folders.FolderReply
 import app.caboose.folders.FolderState
+import app.caboose.folders.FolderSpot
 import app.caboose.folders.FolderTold
 import app.caboose.folders.FolderWatch
 import app.caboose.folders.HealthOrders
@@ -40,6 +41,7 @@ import app.caboose.folders.PackDesk
 import app.caboose.folders.Nudge
 import app.caboose.folders.People
 import app.caboose.folders.PeopleWork
+import app.caboose.letters.LetterItem
 import app.caboose.letters.LetterKeep
 import app.caboose.letters.LetterNote
 import app.caboose.letters.LetterRun
@@ -47,10 +49,13 @@ import app.caboose.letters.LetterSteps
 import app.caboose.mail.MailCore
 import app.caboose.mail.MailHub
 import app.caboose.mail.MailNotif
+import app.caboose.mail.MailText
 import app.caboose.mail.Reminder
 import app.caboose.remind.PlainReminder
 import app.caboose.remind.Reminders
+import app.caboose.surfaces.Links
 import app.caboose.surfaces.Pile
+import app.caboose.surfaces.Place
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.Shade
 import app.caboose.widget.WidgetSync
@@ -69,26 +74,36 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** Lightweight snooze dates for letter steps and bills until tomorrow morning. No item words are kept. */
+/** Until when Later moved a letter step, a bill or an order: "2027-01-04" for that morning, "2027-01-04T18:00" for that evening. No item words are kept. */
 object LaterStore {
     private const val FILE = "action_later"
     private fun sp(ctx: Context) = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private fun until(raw: String?): LocalDateTime? = raw?.let { runCatching { if ('T' in it) LocalDateTime.parse(it) else LocalDate.parse(it).atTime(MorningNotice.MORNING) }.getOrNull() }
 
-    fun get(ctx: Context, key: String, today: LocalDate): LocalDate? {
+    /** The day until which [key] is hidden, or null when it is not. What comes back this evening counts as tomorrow until then. */
+    fun get(ctx: Context, key: String, today: LocalDate, clock: LocalTime = LocalTime.now()): LocalDate? {
         val raw = sp(ctx).getString(key, null) ?: return null
-        val d = runCatching { LocalDate.parse(raw) }.getOrNull()
-        if (d == null || d <= today) {
+        val d = until(raw)
+        if (d == null || d.toLocalDate() < today) {
             sp(ctx).edit().remove(key).apply()
             return null
         }
-        return d
+        return d.toLocalDate().takeIf { it > today } ?: today.plusDays(1).takeIf { 'T' in raw && clock < d.toLocalTime() }
     }
 
-    fun set(ctx: Context, key: String, until: LocalDate?) {
-        sp(ctx).edit().apply { if (until == null) remove(key) else putString(key, until.toString()) }.apply()
+    /** The time of [today] at which [key] came back, or null when it did not. */
+    fun back(ctx: Context, key: String, today: LocalDate, clock: LocalTime): LocalTime? = until(sp(ctx).getString(key, null))?.takeIf { it.toLocalDate() == today && it.toLocalTime() <= clock }?.toLocalTime()
+    fun evening(ctx: Context, today: LocalDate): Boolean = sp(ctx).all.values.any { it == "${today.atTime(MorningNotice.EVENING)}" }
+
+    fun set(ctx: Context, key: String, until: LocalDate?) = put(ctx, key, until?.toString())
+    fun set(ctx: Context, key: String, until: LocalDateTime) = put(ctx, key, if (until.toLocalTime() == MorningNotice.MORNING) "${until.toLocalDate()}" else "$until")
+    fun raw(ctx: Context, key: String): String? = sp(ctx).getString(key, null)
+    fun put(ctx: Context, key: String, raw: String?) {
+        sp(ctx).edit().apply { if (raw == null) remove(key) else putString(key, raw) }.apply()
         ActionsStore.bump()
     }
 
@@ -103,6 +118,8 @@ object LaterStore {
  * Stores nothing of its own and acts directly on the original record.
  */
 object ActionsStore {
+    /** The rows that Later moves to the evening when they end today. */
+    val TO_EVENING = setOf(ActionKind.FOLDER_STEP, ActionKind.FOLDER_REPLY, ActionKind.LETTER_STEP, ActionKind.BILL)
     private val bumps = MutableStateFlow(0L)
     fun bump() { bumps.value = bumps.value + 1 }
 
@@ -234,7 +251,7 @@ object ActionsStore {
                     dueTime = time,
                     folderId = if (inKeptFolder) "${note.folder}" else "",
                     folderName = folderName,
-                    snoozedUntil = LaterStore.get(ctx, key, today),
+                    snoozedUntil = LaterStore.get(ctx, key, today, now.toLocalTime()),
                     target = ActionTarget.LetterStep(m.id, idx, note.folder),
                     health = health(m.conversationId),
                 )
@@ -257,13 +274,13 @@ object ActionsStore {
                 for (b in book.birthdays) if (b.day <= today.plusDays(1)) {
                     val key = birthKey(b.entry, "${b.day}")
                     out += ActionInput(id = "folder:$fid:$key", kind = ActionKind.FOLDER_STEP, title = b.title, fromKind = "Folder", fromName = b.from.ifEmpty { People.NAME }, at = b.who.at, dueDay = b.day, folderId = "$fid",
-                        primaryButton = "Done", snoozedUntil = told.moved[key]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, target = ActionTarget.Birthday(fid, b.entry, "${b.day}"))
+                        primaryButton = "Done", snoozedUntil = told.hidden(key, now.toLocalDateTime()), target = ActionTarget.Birthday(fid, b.entry, "${b.day}"))
                 }
                 for (p in book.people) for (e in p.open(p.next + p.owe)) {
                     // Without a day it waits on the page of the person.
                     val by = FolderCheck.date(e.due) ?: continue
                     out += ActionInput(id = "folder:$fid:step:${e.id}", kind = ActionKind.FOLDER_STEP, title = e.words, fromKind = "Folder", fromName = p.name, at = e.at, dueDay = by, folderId = "$fid",
-                        primaryButton = "Done", snoozedUntil = told.moved["turn:${e.id}:$by"]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, target = ActionTarget.FolderStep(fid, e.id, people = true))
+                        primaryButton = "Done", snoozedUntil = told.hidden("turn:${e.id}:$by", now.toLocalDateTime()), target = ActionTarget.FolderStep(fid, e.id, people = true))
                 }
                 continue
             }
@@ -274,7 +291,7 @@ object ActionsStore {
                 drawn += entry.id
                 val by = FolderCheck.date(entry.due)
                 val about = if (by != null) "turn:${entry.id}:$by" else "step:${entry.id}"
-                val snoozed = told.moved[about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val snoozed = told.hidden(about, now.toLocalDateTime())
                 val reply = FolderReply.canReply(state, entry)
                 out += ActionInput(
                     id = "folder:$fid:${if (reply) "reply" else "step"}:${entry.id}",
@@ -307,6 +324,7 @@ object ActionsStore {
                     dueDay = row.dueDay,
                     folderId = "$fid",
                     folderName = f.shown,
+                    snoozedUntil = LaterStore.get(ctx, "folder:$fid:${row.id}", today, now.toLocalTime()),
                     target = ActionTarget.SubscriptionCancel(fid, sub.id, row.cancelBy.toString()),
                 )
             }
@@ -317,7 +335,7 @@ object ActionsStore {
                     val turn = order.turn ?: continue
                     val stage = if (info.stage == "collect") "collect" else "order"
                     val key = rowKey(fid, e.id, stage)
-                    val snoozed = told.moved[key]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    val snoozed = told.hidden(key, now.toLocalDateTime())
                     out += ActionInput(
                         id = "folder:$fid:med:${e.id}:$stage",
                         kind = ActionKind.FOLDER_STEP,
@@ -357,7 +375,7 @@ object ActionsStore {
             }
 
             remind.open(Nudge.Kind.Silence)?.let { silence ->
-                val snoozed = told.moved[silence.about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val snoozed = told.hidden(silence.about, now.toLocalDateTime())
                 out += ActionInput(
                     id = "folder:$fid:silence",
                     kind = ActionKind.FOLDER_SILENCE,
@@ -396,7 +414,7 @@ object ActionsStore {
                 fromName = payee,
                 at = m.createdAt,
                 dueDay = due,
-                snoozedUntil = LaterStore.get(ctx, key, today),
+                snoozedUntil = LaterStore.get(ctx, key, today, now.toLocalTime()),
                 target = ActionTarget.BillPay(m.id),
                 health = health(m.conversationId),
             )
@@ -445,7 +463,7 @@ object ActionsStore {
                         fromName = folder.shown,
                         at = expected.at,
                         dueDay = today,
-                        snoozedUntil = LaterStore.get(ctx, "shop:parcel:${folder.id}", today),
+                        snoozedUntil = LaterStore.get(ctx, "shop:parcel:${folder.id}", today, now.toLocalTime()),
                         target = ActionTarget.ParcelToday(folder.id, trackingUrl),
                     )
                 }
@@ -473,6 +491,7 @@ object ActionsStore {
                     fromName = folder.shown,
                     at = returnsEntry?.at ?: folder.createdAt,
                     dueDay = LocalDate.parse(ret.lastDay),
+                    snoozedUntil = LaterStore.get(ctx, "shop:return:${folder.id}", today, now.toLocalTime()),
                     target = ActionTarget.ReturnDay(folder.id, returnUrl),
                 )
             }
@@ -487,7 +506,7 @@ object ActionsStore {
                     fromName = folder.shown,
                     at = expected?.at ?: folder.createdAt,
                     dueDay = LocalDate.parse(late.dueDay),
-                    snoozedUntil = LaterStore.get(ctx, "shop:late:${folder.id}", today),
+                    snoozedUntil = LaterStore.get(ctx, "shop:late:${folder.id}", today, now.toLocalTime()),
                     primaryButton = if (hasMailApp) "" else "Copy the mail",
                     target = ActionTarget.OrderLate(folder.id),
                 )
@@ -530,6 +549,7 @@ object ActionsStore {
                     fromName = folder.shown,
                     at = e.at,
                     dueDay = dueDate ?: today,
+                    snoozedUntil = LaterStore.get(ctx, "shop:asks:${folder.id}:${e.id}", today, now.toLocalTime()),
                     target = ActionTarget.CarrierAsks(folder.id, e.id, trackingUrl),
                 )
             }
@@ -577,6 +597,7 @@ object ActionsStore {
                     fromName = "",
                     at = day.minusDays(14).atStartOfDay(zone).toInstant().toEpochMilli().coerceAtMost(System.currentTimeMillis()),
                     dueDay = day,
+                    snoozedUntil = LaterStore.get(ctx, "shop:gift:${g.eventKey}:${g.day}", today, now.toLocalTime()),
                     target = ActionTarget.Gift(g.occasion, g.title, g.day, g.eventKey, g.person),
                 )
             }
@@ -635,18 +656,35 @@ object ActionsStore {
         return ActionRules.paged(out, pages).map { i -> if (i.health.isNotEmpty()) i else keptFolders[i.folderId.toLongOrNull()]?.takeIf { it.kind == Folder.HEALTH }?.let { i.copy(health = it.shown) } ?: i }
     }
 
-    /** Morning candidates for [today], used to fold morning notices into one. [looked]: the folders whose mailbox was asked just now. */
+    /** Whether anything of no folder can ring one of the next mornings. It wakes the phone once a day at most, so it need not be exact. */
+    suspend fun mayRing(ctx: Context, today: LocalDate): Boolean {
+        val db = AppDb.get(ctx); val from = today.minusDays(1)
+        return db.dao().ofKind(LetterNote.KIND).any { m -> LetterNote.of(m)?.takeIf { it.doneOn == null }?.letter?.items?.any { i -> i.open && i.day?.let { it >= from } == true } == true } ||
+            db.dao().ofKind(BillNote.KIND).any { m -> BillNote.of(m)?.takeIf { it.paidOn == null }?.bill?.due?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { it >= from } == true } ||
+            db.shop().parcelPagesOnce().isNotEmpty() || Prefs.get(ctx).value.shopGifts && app.caboose.shop.GiftDesk.rows(ctx).isNotEmpty()
+    }
+
+    /** What the morning notice is made of: everything that is close or late, whether it rings or can wait. */
     suspend fun morningCandidates(
         ctx: Context,
         db: AppDb = AppDb.get(ctx),
         now: ZonedDateTime = ZonedDateTime.now(),
         mailAccounts: List<MailCore> = MailHub.accounts(ctx).all,
-        looked: Set<Long> = emptySet(),
+        /** With what a folder has said already, for a notice that is shown again. */
+        restored: Boolean = false,
     ): List<MorningCandidate> {
         val today = now.toLocalDate()
         val zone = now.zone
         val out = ArrayList<MorningCandidate>()
         val locks = app.caboose.data.AppLock.applies(ctx)
+        val clock = now.toLocalTime(); val early = clock < MorningNotice.MORNING
+        /** A thing of no folder's own notices. Later moves it in [LaterStore], and then it rings when it comes back. */
+        fun thing(id: String, label: String, place: String, day: LocalDate?, rings: Boolean, again: LocalDate? = day, link: String = "", health: String = "", ownTime: Boolean = false, /** It never rings, also not when it comes back. */ calm: Boolean = false) {
+            val back = LaterStore.back(ctx, id, today, clock); val evening = back == MorningNotice.EVENING
+            out += MorningCandidate(if (evening) id + MorningNotice.AT_EVENING else id, label, place, day, rings = !early && !calm && (rings || back != null), ownTime = ownTime, snoozedUntil = LaterStore.get(ctx, id, today, clock),
+                again = if (back != null) today else again, evening = evening, health = health, link = link)
+        }
+        fun folderLink(id: Long, at: String = "") = Links.of(Place.Folder(id, at))
         /** The name of the health folder that the chat of a card is on, or that it is kept in, while the lock is on. */
         suspend fun health(chat: String?, kept: Folder? = null): String = if (!locks) "" else (app.caboose.folders.HealthChats.healthFolder(ctx, chat) ?: kept?.takeIf { it.kind == Folder.HEALTH })?.shown.orEmpty()
         val convIds = db.dao().allConversations().map { it.id }.toSet()
@@ -656,37 +694,31 @@ object ActionsStore {
         val away = keptFolders.values.filter { it.kind == Folder.TRIP }.mapNotNull { PackDesk.away(it, FolderState(mailsByFolder[it.id].orEmpty(), entriesByFolder[it.id].orEmpty(), zone), today) }
 
         val books = ArrayList<BillPaid.Book>(); val drawn = HashSet<Long>()
+        /** The steps with a day that a folder speaks for: folder, day and words. */
+        val steps = HashSet<Triple<Long, LocalDate, String>>()
         for ((fid, f) in keptFolders) {
             val told = FolderTold.of(f)
             if (told.off) continue
-            val state = FolderState(mailsByFolder[fid].orEmpty(), entriesByFolder[fid].orEmpty(), zone)
+            val state = FolderState(mailsByFolder[fid].orEmpty(), entriesByFolder[fid].orEmpty(), zone, cancels = told.cancels, owed = told.owed)
             val hides = if (f.kind == Folder.HEALTH && locks) f.shown else ""
             val cards = LetterKeep.told(ctx, fid)
             val trips = if (f.kind == Folder.HEALTH && state.patient.isEmpty()) away else emptyList()
             val r = FolderRemind(state, told, f.seenAt, now, cards, trips = trips)
-            for (n in r.due) {
-                if (n.kind == Nudge.Kind.Turn || n.kind == Nudge.Kind.Silence || n.kind == Nudge.Kind.Medicine) {
-                    val snoozed = told.moved[n.about]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                    // The words of a step say themselves that its day is over.
-                    val by = when (n.kind) {
-                        Nudge.Kind.Medicine -> n.entry?.let { HealthOrders.order(it.value, HealthOrders.parseInfo(it), java.util.Locale.getDefault().country, HealthOrders.closed(state.health), trips = trips).orderBy }
-                        else -> null
-                    }
-                    n.entry?.let { drawn += it.id }
-                    out += MorningCandidate(
-                        id = "folder:$fid:${n.key}",
-                        health = hides,
-                        label = r.alone(n, f.shown, fid in looked),
-                        at = n.at.toLocalDateTime(),
-                        overdue = by != null && by < today,
-                        ownTime = false,
-                        done = false,
-                        snoozedUntil = snoozed,
-                        rank = r.rank(n),
-                        // Two promised days that passed are one wait for one person.
-                        thing = if (n.kind == Nudge.Kind.Silence) "folder:$fid:silence" else "",
-                    )
-                }
+            for (n in r.all) if (n.kind == Nudge.Kind.Turn) n.entry?.let { e -> drawn += e.id; r.ends(n)?.let { steps += Triple(fid, it, e.words) } }
+            for (n in if (restored) r.all.filter { it.rings && it.due(now) } else r.due + r.waiting) if (n.kind == Nudge.Kind.Turn || n.kind == Nudge.Kind.Silence || n.kind == Nudge.Kind.Medicine) {
+                out += MorningCandidate(
+                    id = "folder:$fid:${n.key}",
+                    label = r.words(n),
+                    place = MailText.header(f.shown),
+                    day = r.ends(n),
+                    rings = n.rings,
+                    evening = n.evening,
+                    own = true,
+                    health = hides,
+                    // Two promised days that passed are one wait for one person.
+                    thing = if (n.kind == Nudge.Kind.Silence) "folder:$fid:silence" else "",
+                    link = folderLink(fid, FolderSpot.of(n)),
+                )
             }
         }
 
@@ -699,19 +731,10 @@ object ActionsStore {
             if (told.off) continue
             for (sub in BillSubs.of(cases, today)) {
                 val row = BillSubs.cancelRow(sub, today, told.kept.toSet()) ?: continue
-                if (row.dueDay <= today) out += MorningCandidate(
-                    id = "folder:$fid:${row.id}",
-                    health = if (f.kind == Folder.HEALTH && locks) f.shown else "",
-                    label = row.title,
-                    at = row.dueDay.atTime(9, 0),
-                    overdue = false,
-                    ownTime = false,
-                    done = false,
-                )
+                thing("folder:$fid:${row.id}", MorningWords.cancel(row.title, row.cancelBy, today), MailText.header(f.shown), row.cancelBy, rings = row.cancelBy == today, link = folderLink(fid, FolderSpot.bill(sub.id)), health = if (f.kind == Folder.HEALTH && locks) f.shown else "")
             }
         }
 
-        // The last day to return and open deals join the morning notice when they are due.
         val shopMorning = db.shop()
         fun dateOfMorning(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString()
         for (page in shopMorning.parcelPagesOnce()) {
@@ -731,18 +754,8 @@ object ActionsStore {
             val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOfMorning(it.at) } ?: dateOfMorning(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, shop)
             if (ret.row) {
                 val item = entries.filter { it.kind == "item" }.minByOrNull { it.id }?.words?.ifBlank { null } ?: folder.name.substringAfter(": ", folder.name)
-                val id = "shop:return:${folder.id}"
                 val lastDay = LocalDate.parse(ret.lastDay)
-                out += MorningCandidate(
-                    id = id,
-                    label = "Last day to return: $item, ${app.caboose.shop.ShopText.day(ret.lastDay)}",
-                    at = lastDay.atTime(9, 0),
-                    overdue = lastDay < today,
-                    ownTime = false,
-                    done = false,
-                    snoozedUntil = LaterStore.get(ctx, id, today),
-                    again = lastDay,
-                )
+                thing("shop:return:${folder.id}", MorningWords.returns(item, lastDay, today), shop, lastDay, rings = lastDay == today, link = folderLink(folder.id))
             }
             val expected = entries.filter { it.kind == "expect" }.maxByOrNull { it.at }
             val stages = stageEntries.map { e ->
@@ -752,30 +765,10 @@ object ActionsStore {
             val lateAt = if (page.lateAt > 0L) dateOfMorning(page.lateAt) else null
             val late = app.caboose.shop.OrderLate.of(shop, expected?.value, expected?.due, stages, receivedAt, lateAt, today.toString())
             if (mailAccounts.isNotEmpty() && late.row) {
-                val id = "shop:late:${folder.id}"
-                out += MorningCandidate(
-                    id = id,
-                    label = MorningWords.order("Ask $seller about your order", folder.shown),
-                    at = Instant.ofEpochMilli(expected?.at ?: folder.createdAt).atZone(zone).toLocalDateTime(),
-                    overdue = false,
-                    ownTime = false,
-                    done = false,
-                    snoozedUntil = LaterStore.get(ctx, id, today),
-                    rank = MorningRank.ASK,
-                )
+                thing("shop:late:${folder.id}", "Ask $seller about your order", folder.shown, null, rings = false, calm = true)
             }
             if (page.missingAt > 0L && page.receivedAt == 0L && page.lateAt == 0L && stageEntries.none { it.value in setOf("cancelled", "return_sent", "refunded") } && mails.none { !it.own && !it.isPaper && it.at > page.missingAt }) {
-                val id = "shop:missing:${folder.id}"
-                out += MorningCandidate(
-                    id = id,
-                    label = MorningWords.order("Tell $seller it did not come", folder.shown),
-                    at = Instant.ofEpochMilli(page.missingAt).atZone(zone).toLocalDateTime(),
-                    overdue = false,
-                    ownTime = false,
-                    done = false,
-                    snoozedUntil = LaterStore.get(ctx, id, today),
-                    rank = MorningRank.ASK,
-                )
+                thing("shop:missing:${folder.id}", "Tell $seller it did not come", folder.shown, null, rings = false, calm = true)
             }
             val tracking = app.caboose.shop.OrderParcel.numbers(entries).lastOrNull()
             val parcel = tracking?.value.orEmpty()
@@ -789,81 +782,41 @@ object ActionsStore {
                 if (entries.any { d -> d.label == app.caboose.folders.FolderEntry.DONE && d.words == app.caboose.folders.FolderState.did(e.words) && d.at >= e.at }) continue
                 val carrierName = tracking?.who?.ifBlank { null } ?: m.senderName.ifBlank { null } ?: "The carrier"
                 val dueDate = app.caboose.shop.ShopText.date(e.due)
+                val pickup = e.value == "pickup"
                 val title = when (e.value) {
                     "customs" -> "$carrierName asks for customs"
-                    "pickup" -> "Pick up at the parcel shop" + (dueDate?.let { " by ${app.caboose.shop.ShopText.day(it)}" } ?: "")
+                    "pickup" -> if (dueDate == null) "Pick up at the parcel shop" else MorningWords.step("Pick up at the parcel shop", dueDate, today)
                     "sign" -> "Sign for it"
                     else -> e.words.ifBlank { "A parcel needs you" }
                 }
-                val id = "shop:asks:${folder.id}:${e.id}"
-                val due = dueDate ?: today
-                out += MorningCandidate(
-                    id = id,
-                    label = MorningWords.order(title, folder.shown),
-                    at = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDateTime(),
-                    overdue = due < today,
-                    ownTime = false,
-                    done = false,
-                    snoozedUntil = LaterStore.get(ctx, id, today),
-                )
+                thing("shop:asks:${folder.id}:${e.id}", title, folder.shown.substringAfter(": "), dueDate, rings = !pickup || dueDate == null || dueDate == today, link = folderLink(folder.id))
             }
         }
-        for ((w, drops) in app.caboose.shop.PriceWatches.told(ctx, shopMorning.openDealsOnce())) {
-            if (keptFolders[w.folderId]?.state != Folder.KEPT) continue
-            val (d, told) = app.caboose.shop.WatchRules.biggest(drops) { it.second } ?: continue
-            out += MorningCandidate(
-                id = "shop:deal:${w.id}",
-                label = app.caboose.shop.WatchRules.turnTitle(told),
-                at = Instant.ofEpochMilli(d.at).atZone(zone).toLocalDateTime(),
-                overdue = false,
-                ownTime = false,
-                done = false,
-                snoozedUntil = if (d.laterUntil > today.toEpochDay()) LocalDate.ofEpochDay(d.laterUntil) else null,
-                rank = MorningRank.OFFER,
-            )
-        }
 
-        if (Prefs.get(ctx).value.shopGifts && now.hour >= 9) {
+        if (Prefs.get(ctx).value.shopGifts) {
             for (g in app.caboose.shop.GiftDesk.rows(ctx)) {
                 val day = runCatching { LocalDate.parse(g.dueDay) }.getOrNull() ?: continue
-                out += MorningCandidate(
-                    id = "shop:gift:${g.eventKey}:${g.day}",
-                    label = g.label,
-                    at = day.atTime(9, 0),
-                    overdue = false,
-                    ownTime = false,
-                    done = false,
-                    again = day.minusDays(3),
-                    alone = "Open Your turn to see what to do.",
-                    aloneLocked = ActionRules.lockedWords(ActionKind.GIFT),
-                    rank = MorningRank.OFFER,
-                )
+                val from = day.minusDays(3)
+                thing("shop:gift:${g.eventKey}:${g.day}", g.label, "", day, rings = today >= from, again = from)
             }
         }
 
-        val ownedReminders = HashSet<Long>()
+        val live = db.reminders().allOnce().associateBy { it.id }
+        /** The person set a notice of its own for it that comes today. */
+        fun ownToday(id: Long) = live[id]?.let { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() == today } == true
         for (m in db.dao().ofKind(LetterNote.KIND)) {
             val note = LetterNote.of(m) ?: continue
-            note.reminders.forEach { ownedReminders += it.id }
             if (note.doneOn != null) continue
             val inKept = note.kept && note.folder in keptFolders
             if (m.conversationId !in convIds && !inKept) continue
             note.letter.items.forEachIndexed { idx, item ->
-                if (!item.open || !item.sure) return@forEachIndexed
+                // An appointment has notices of its own.
+                if (!item.open || !item.sure || item.kind == LetterItem.APPOINTMENT) return@forEachIndexed
                 val day = item.day ?: return@forEachIndexed
-                if (day > today) return@forEachIndexed
-                val time = FolderCheck.time(item.value)
-                val key = "letter:${m.id}:$idx"
-                out += MorningCandidate(
-                    id = key,
-                    label = MorningWords.letter(item.words, note.letter.sender),
-                    health = health(m.conversationId, if (inKept) keptFolders[note.folder] else null),
-                    at = day.atTime(time ?: java.time.LocalTime.of(9, 0)),
-                    overdue = day < today,
-                    ownTime = time != null,
-                    done = false,
-                    snoozedUntil = LaterStore.get(ctx, key, today),
-                )
+                if (day > today.plusDays(1) || inKept && Triple(note.folder, day, item.words) in steps) return@forEachIndexed
+                if (note.reminders.any { idx in it.items && ownToday(it.id) }) return@forEachIndexed
+                thing("letter:${m.id}:$idx", MorningWords.step(item.words, day, today), note.letter.sender, day, rings = day >= today, again = today, health = health(m.conversationId, if (inKept) keptFolders[note.folder] else null),
+                    ownTime = FolderCheck.time(item.value) != null, link = if (inKept) folderLink(note.folder) else Links.of(Place.Chat(m.conversationId)))
             }
         }
 
@@ -871,52 +824,17 @@ object ActionsStore {
         val shelf = BillPaid.Shelf(books)
         for (m in db.dao().ofKind(BillNote.KIND)) {
             val note = BillNote.of(m) ?: continue
-            if (note.reminder > 0L) ownedReminders += note.reminder
             if (m.conversationId !in convIds || note.bill.kind != Bill.PAY || covered(shelf, note, drawn)) continue
             val due = note.bill.due?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: continue
-            if (due > today) continue
-            val key = "bill:${m.id}"
-            out += MorningCandidate(
-                id = key,
-                label = MorningWords.bill(note.bill.payee),
-                health = health(m.conversationId),
-                at = due.atTime(9, 0),
-                overdue = due < today,
-                ownTime = false,
-                done = false,
-                snoozedUntil = LaterStore.get(ctx, key, today),
-            )
+            if (due > today.plusDays(3) || ownToday(note.reminder)) continue
+            val medical = note.medical == true || shelf.of(note).bill?.medical == true
+            thing("bill:${m.id}", note.words(today, medical), "", due,
+                rings = due == today || due == today.minusDays(1), again = today, link = Links.of(Place.Chat(m.conversationId)), health = health(m.conversationId))
         }
 
-        for (r in db.reminders().allOnce()) {
-            if (r.id in ownedReminders) continue
-            val zdt = Instant.ofEpochMilli(r.at).atZone(zone)
-            if (zdt.toLocalDate() > today) continue
-            out += MorningCandidate(
-                id = "reminder:${r.id}",
-                label = r.text,
-                at = zdt.toLocalDateTime(),
-                overdue = zdt.toLocalDate() < today,
-                ownTime = true,
-                done = false,
-            )
-        }
-
-        for (core in mailAccounts) {
-            for (r in core.store.value.reminders) {
-                val zdt = Instant.ofEpochMilli(r.due).atZone(zone)
-                if (zdt.toLocalDate() > today) continue
-                out += MorningCandidate(
-                    id = "mail:${core.id}:${r.id}",
-                    label = r.label.ifBlank { "No reply from ${r.person.substringBefore('@')} yet" },
-                    at = zdt.toLocalDateTime(),
-                    overdue = false,
-                    ownTime = false,
-                    done = false,
-                    rank = MorningRank.ASK,
-                )
-            }
-        }
+        // A plain reminder has a time and a notice of its own, and so has one about a mail, whose row waits here.
+        for (core in mailAccounts) for (r in core.store.value.reminders) if (!Instant.ofEpochMilli(r.due).atZone(zone).toLocalDate().isAfter(today))
+            out += MorningCandidate("mail:${core.id}:${r.id}", r.label, rings = false)
 
         return out
     }
@@ -1085,9 +1003,9 @@ object ActionsStore {
         }
     }
 
-    /** Moves [row] to tomorrow morning on its original store and returns an Undo callback. */
+    /** Moves [row] on its original store and returns an Undo callback: what ends today to the evening, all else to tomorrow morning. */
     suspend fun later(ctx: Context, row: ActionRow, db: AppDb = AppDb.get(ctx)): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
-        val today = LocalDate.now()
+        val now = LocalDateTime.now(); val today = now.toLocalDate()
         val tomorrow = today.plusDays(1)
         val tomorrowMs = tomorrow.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val undo: (suspend () -> Unit)? = when (val t = row.input.target) {
@@ -1097,7 +1015,7 @@ object ActionsStore {
                 val care = FolderCare(FolderDesk.work(ctx))
                 val about = if (row.input.dueDay != null) "turn:$eid:${row.input.dueDay}" else "step:$eid"
                 var prev = emptyMap<String, String>()
-                care.tell(fid) { prev = it.moved; it.move(about, tomorrow) }
+                care.tell(fid) { prev = it.moved; it.later(about, row.input.dueDay, now) }
                 FolderWatch.refresh(ctx)
                 suspend { FolderCare(FolderDesk.work(ctx)).tell(fid) { it.copy(moved = prev) }; FolderWatch.refresh(ctx) }
             }
@@ -1105,7 +1023,7 @@ object ActionsStore {
                 val care = FolderCare(FolderDesk.work(ctx))
                 val about = "row:folder:${t.folderId}:med:${t.entryId}:${t.stage}"
                 var prev = emptyMap<String, String>()
-                care.tell(t.folderId) { prev = it.moved; it.move(about, tomorrow) }
+                care.tell(t.folderId) { prev = it.moved; it.later(about, row.input.dueDay, now) }
                 FolderWatch.refresh(ctx)
                 suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(moved = prev) }; FolderWatch.refresh(ctx) }
             }
@@ -1117,9 +1035,10 @@ object ActionsStore {
                 suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(moved = prev) }; FolderWatch.refresh(ctx) }
             }
             is ActionTarget.LetterStep, is ActionTarget.BillPay, is ActionTarget.OrderLate -> {
-                val prev = LaterStore.get(ctx, row.id, today)
-                LaterStore.set(ctx, row.id, tomorrow)
-                suspend { LaterStore.set(ctx, row.id, prev) }
+                val prev = LaterStore.raw(ctx, row.id)
+                LaterStore.set(ctx, row.id, MorningNotice.later(row.input.dueDay.takeIf { t !is ActionTarget.OrderLate }, now))
+                FolderWatch.refresh(ctx)
+                suspend { LaterStore.put(ctx, row.id, prev); FolderWatch.refresh(ctx) }
             }
             is ActionTarget.Plain -> {
                 val old = db.reminders().one(t.reminderId) ?: return@withContext null

@@ -115,24 +115,157 @@
       "id": "a-letter-of-a-chat-that-is-in-a-folder-too",
       "why": "The same words for the same day on one letter are one row, that of the folder, also while it waits. Another day or another letter stays.",
       "items": [
-        { "id": "chat-letter", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-21", "page": { "quote": "Please send the form back by 21 December.", "text": "Elm Water. Case 48213377. Please send the form back by 21 December." } },
-        { "id": "folder-step", "kind": "folder_step", "title": "Send the form back", "fromKind": "Folder", "fromName": "Margaret", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-21", "page": { "quote": "Send the form back by 21 December.", "text": "ELM WATER, Case 48213377. Please send the form back by 21 December." } },
-        { "id": "chat-waits", "kind": "letter_step", "title": "Read the meter", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-22", "page": { "quote": "Read the meter by 22 December.", "text": "Elm Water. Read the meter by 22 December." } },
-        { "id": "folder-waits", "kind": "folder_step", "title": "Read the meter", "fromKind": "Folder", "fromName": "Margaret", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-22", "snoozedUntil": "2026-12-20", "page": { "quote": "Read the meter by 22 December.", "text": "Elm Water Read the meter by 22 December." } },
-        { "id": "chat-other-day", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Gas", "at": 1765700000000, "dueDay": "2026-12-23", "page": { "quote": "Please send the form back by 21 December.", "text": "Elm Water. Case 48213377. Please send the form back by 21 December." } }
+        {
+          "id": "chat-letter",
+          "kind": "letter_step",
+          "title": "Send the form back",
+          "fromKind": "Letter",
+          "fromName": "Elm Water",
+          "at": 1765700000000,
+          "dueDay": "2026-12-21",
+          "page": {
+            "quote": "Please send the form back by 21 December.",
+            "text": "Elm Water. Case 48213377. Please send the form back by 21 December."
+          }
+        },
+        {
+          "id": "folder-step",
+          "kind": "folder_step",
+          "title": "Send the form back",
+          "fromKind": "Folder",
+          "fromName": "Margaret",
+          "folderId": "7",
+          "at": 1765800000000,
+          "dueDay": "2026-12-21",
+          "page": {
+            "quote": "Send the form back by 21 December.",
+            "text": "ELM WATER, Case 48213377. Please send the form back by 21 December."
+          }
+        },
+        {
+          "id": "chat-waits",
+          "kind": "letter_step",
+          "title": "Read the meter",
+          "fromKind": "Letter",
+          "fromName": "Elm Water",
+          "at": 1765700000000,
+          "dueDay": "2026-12-22",
+          "page": {
+            "quote": "Read the meter by 22 December.",
+            "text": "Elm Water. Read the meter by 22 December."
+          }
+        },
+        {
+          "id": "folder-waits",
+          "kind": "folder_step",
+          "title": "Read the meter",
+          "fromKind": "Folder",
+          "fromName": "Margaret",
+          "folderId": "7",
+          "at": 1765800000000,
+          "dueDay": "2026-12-22",
+          "snoozedUntil": "2026-12-20",
+          "page": {
+            "quote": "Read the meter by 22 December.",
+            "text": "Elm Water Read the meter by 22 December."
+          }
+        },
+        {
+          "id": "chat-other-day",
+          "kind": "letter_step",
+          "title": "Send the form back",
+          "fromKind": "Letter",
+          "fromName": "Elm Gas",
+          "at": 1765700000000,
+          "dueDay": "2026-12-23",
+          "page": {
+            "quote": "Please send the form back by 21 December.",
+            "text": "Elm Water. Case 48213377. Please send the form back by 21 December."
+          }
+        }
       ],
-      "expect": { "count": 0, "overdueCount": 0, "groups": ["later"], "order": ["folder-step", "chat-other-day"], "overdueIds": [] }
+      "expect": {
+        "count": 0,
+        "overdueCount": 0,
+        "groups": [
+          "later"
+        ],
+        "order": [
+          "folder-step",
+          "chat-other-day"
+        ],
+        "overdueIds": []
+      }
     },
     {
       "id": "two-letters-that-ask-for-the-same-on-one-day",
       "why": "Done must not end a letter that is still open. Two invoices have another number, and without a page nobody knows.",
       "items": [
-        { "id": "chat-invoice", "kind": "letter_step", "title": "Pay the invoice", "fromKind": "Letter", "fromName": "Elm Water", "at": 1765700000000, "dueDay": "2026-12-21", "page": { "quote": "Please pay by 21 December.", "text": "Elm Water. Invoice 70012. Please pay by 21 December." } },
-        { "id": "folder-invoice", "kind": "folder_step", "title": "Pay the invoice", "fromKind": "Folder", "fromName": "Flat", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-21", "page": { "quote": "Please pay by 21 December.", "text": "Elm Water. Invoice 70013. Please pay by 21 December." } },
-        { "id": "chat-form", "kind": "letter_step", "title": "Send the form back", "fromKind": "Letter", "fromName": "Elm Gas", "at": 1765700000000, "dueDay": "2026-12-22", "page": { "quote": "Send it.", "text": "Send it." } },
-        { "id": "folder-form", "kind": "folder_step", "title": "Send the form back", "fromKind": "Folder", "fromName": "Flat", "folderId": "7", "at": 1765800000000, "dueDay": "2026-12-22" }
+        {
+          "id": "chat-invoice",
+          "kind": "letter_step",
+          "title": "Pay the invoice",
+          "fromKind": "Letter",
+          "fromName": "Elm Water",
+          "at": 1765700000000,
+          "dueDay": "2026-12-21",
+          "page": {
+            "quote": "Please pay by 21 December.",
+            "text": "Elm Water. Invoice 70012. Please pay by 21 December."
+          }
+        },
+        {
+          "id": "folder-invoice",
+          "kind": "folder_step",
+          "title": "Pay the invoice",
+          "fromKind": "Folder",
+          "fromName": "Flat",
+          "folderId": "7",
+          "at": 1765800000000,
+          "dueDay": "2026-12-21",
+          "page": {
+            "quote": "Please pay by 21 December.",
+            "text": "Elm Water. Invoice 70013. Please pay by 21 December."
+          }
+        },
+        {
+          "id": "chat-form",
+          "kind": "letter_step",
+          "title": "Send the form back",
+          "fromKind": "Letter",
+          "fromName": "Elm Gas",
+          "at": 1765700000000,
+          "dueDay": "2026-12-22",
+          "page": {
+            "quote": "Send it.",
+            "text": "Send it."
+          }
+        },
+        {
+          "id": "folder-form",
+          "kind": "folder_step",
+          "title": "Send the form back",
+          "fromKind": "Folder",
+          "fromName": "Flat",
+          "folderId": "7",
+          "at": 1765800000000,
+          "dueDay": "2026-12-22"
+        }
       ],
-      "expect": { "count": 0, "overdueCount": 0, "groups": ["later"], "order": ["chat-invoice", "folder-invoice", "chat-form", "folder-form"], "overdueIds": [] }
+      "expect": {
+        "count": 0,
+        "overdueCount": 0,
+        "groups": [
+          "later"
+        ],
+        "order": [
+          "chat-invoice",
+          "folder-invoice",
+          "chat-form",
+          "folder-form"
+        ],
+        "overdueIds": []
+      }
     },
     {
       "id": "within-group-order",
@@ -454,161 +587,255 @@
   ],
   "morningNotices": [
     {
-      "id": "gather-three-keep-timed",
-      "why": "Three morning reminders gather into one notice at the earliest time; a timed reminder keeps its own time; a done item is omitted.",
+      "id": "the-title-is-the-most-urgent-thing",
+      "why": "The title is the first thing with its day, then where it is, then what else is close, then how many can wait. A bill of tomorrow does not ring, and it stands there with what it is.",
       "candidates": [
         {
-          "id": "n-water",
-          "label": "Water bill",
-          "at": "2026-12-17T08:00:00",
-          "overdue": true,
-          "ownTime": false,
-          "done": false
+          "id": "w1",
+          "label": "Ask for news",
+          "rings": false
         },
         {
-          "id": "n-insurance",
-          "label": "Proof of income for Harbour Insurance",
-          "at": "2026-12-17T09:00:00",
-          "overdue": false,
-          "ownTime": false,
-          "done": false
+          "id": "folder:2:water",
+          "label": "Water works, 84.20 EUR, due tomorrow",
+          "place": "Your bills",
+          "day": "2026-12-18",
+          "rings": false,
+          "own": true
         },
         {
-          "id": "n-folder",
-          "label": "Hand the laptop to Swiftbox",
-          "at": "2026-12-17T09:00:00",
-          "overdue": false,
-          "ownTime": false,
-          "done": false
+          "id": "w2",
+          "label": "Ask for news",
+          "rings": false
         },
         {
-          "id": "n-done",
-          "label": "Already paid bill",
-          "at": "2026-12-17T07:30:00",
-          "overdue": false,
-          "ownTime": false,
-          "done": true
+          "id": "folder:1:form",
+          "label": "Send the signed form today",
+          "place": "Garden",
+          "day": "2026-12-17",
+          "own": true
         },
         {
-          "id": "n-dentist",
-          "label": "Call the dentist",
-          "at": "2026-12-17T09:00:00",
-          "overdue": false,
-          "ownTime": true,
-          "done": false
+          "id": "w3",
+          "label": "Ask for news",
+          "rings": false
+        },
+        {
+          "id": "w4",
+          "label": "Ask for news",
+          "rings": false
         }
       ],
       "expect": {
         "gathered": {
-          "title": "3 things for you",
-          "at": "2026-12-17T08:00:00",
-          "count": 3,
-          "lockedTitle": "Reminder",
-          "lockedBody": "Unlock to read it",
-          "body": "- Water bill, overdue\n- Proof of income for Harbour Insurance\n- Hand the laptop to Swiftbox",
-          "excludes": [
-            "Already paid bill",
-            "Call the dentist"
-          ]
-        },
-        "separateIds": [
-          "n-dentist"
-        ]
-      }
-    },
-    {
-      "id": "single-morning-not-gathered",
-      "why": "One morning reminder stays a single notice with its own words.",
-      "candidates": [
-        {
-          "id": "n-only",
-          "label": "E-sign the flat contract",
-          "at": "2026-12-17T09:00:00",
-          "overdue": false,
-          "ownTime": false,
-          "done": false
-        }
-      ],
-      "expect": {
-        "gathered": null,
-        "separateIds": [
-          "n-only"
-        ]
-      }
-    },
-    {
-      "id": "a-locked-health-folder-is-one-line",
-      "why": "With the lock on, the gathered notice names no medicine, doctor or paper. All of one health folder is one line.",
-      "candidates": [
-        {
-          "id": "n-med",
-          "label": "Order Ramipril",
-          "at": "2026-12-17T09:00:00",
-          "overdue": true,
-          "ownTime": false,
-          "done": false,
-          "health": "Your health"
-        },
-        {
-          "id": "n-doctor",
-          "label": "Call the heart clinic",
-          "at": "2026-12-17T09:00:00",
-          "overdue": false,
-          "ownTime": false,
-          "done": false,
-          "health": "Your health"
-        },
-        {
-          "id": "n-bill",
-          "label": "Water bill",
-          "at": "2026-12-17T09:00:00",
-          "overdue": false,
-          "ownTime": false,
-          "done": false
-        }
-      ],
-      "expect": {
-        "gathered": {
-          "title": "2 things for you",
-          "at": "2026-12-17T09:00:00",
+          "title": "Send the signed form today",
+          "body": "Garden\n- Water works, 84.20 EUR, due tomorrow · Your bills\n4 more can wait",
+          "closed": "Garden, and 1 more for tomorrow",
           "count": 2,
           "lockedTitle": "Reminder",
-          "lockedBody": "Unlock to read it",
-          "body": "- Your health: 1 thing today\n- Water bill",
-          "excludes": [
-            "Ramipril",
-            "clinic",
-            "overdue"
-          ]
+          "lockedBody": "Unlock to read it"
         },
+        "waits": 4,
         "separateIds": []
       }
     },
     {
-      "id": "a-locked-health-folder-alone-is-not-gathered",
-      "why": "Two things of one health folder are one line, and one line is no gathered notice: the folder has its own.",
+      "id": "nothing-rings-when-all-can-wait",
+      "why": "A wait for an answer, a late order and a gift that is far off stand under Your turn and call nobody.",
       "candidates": [
         {
-          "id": "n-med",
-          "label": "Order Ramipril",
-          "at": "2026-12-17T09:00:00",
-          "overdue": true,
-          "ownTime": false,
-          "done": false,
-          "health": "Your health"
+          "id": "w1",
+          "label": "Ask for news",
+          "rings": false
         },
         {
-          "id": "n-doctor",
-          "label": "Call the heart clinic",
-          "at": "2026-12-17T09:00:00",
-          "overdue": false,
-          "ownTime": false,
-          "done": false,
-          "health": "Your health"
+          "id": "folder:2:water",
+          "label": "Water works, 84.20 EUR, due tomorrow",
+          "place": "Your bills",
+          "day": "2026-12-18",
+          "rings": false,
+          "own": true
+        },
+        {
+          "id": "gift",
+          "label": "A gift: Mia's birthday, Tue 5 Jan",
+          "day": "2027-01-05",
+          "rings": false
         }
       ],
       "expect": {
         "gathered": null,
+        "waits": 3,
+        "separateIds": []
+      }
+    },
+    {
+      "id": "one-thing-of-a-folder-speaks-itself",
+      "why": "The folder has its own notice with its buttons. It says how many can wait.",
+      "candidates": [
+        {
+          "id": "folder:1:form",
+          "label": "Send the signed form today",
+          "place": "Garden",
+          "day": "2026-12-17",
+          "own": true
+        },
+        {
+          "id": "w1",
+          "label": "Ask for news",
+          "rings": false
+        }
+      ],
+      "expect": {
+        "gathered": null,
+        "waits": 1,
+        "separateIds": [
+          "folder:1:form"
+        ]
+      }
+    },
+    {
+      "id": "one-thing-of-no-folder",
+      "why": "A letter in a chat has no folder that speaks for it.",
+      "candidates": [
+        {
+          "id": "letter:3:0",
+          "label": "Send the proof of income today",
+          "place": "Harbour Insurance",
+          "day": "2026-12-17"
+        }
+      ],
+      "expect": {
+        "gathered": {
+          "title": "Send the proof of income today",
+          "body": "Harbour Insurance",
+          "closed": "Harbour Insurance",
+          "count": 1,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it"
+        },
+        "waits": 0,
+        "separateIds": []
+      }
+    },
+    {
+      "id": "late-then-today-then-tomorrow-then-the-rest",
+      "why": "In one group the order stays. What is late and does not ring any more is still named, and never leads while something rings.",
+      "candidates": [
+        {
+          "id": "trip",
+          "label": "Send the visa form",
+          "place": "Lisbon",
+          "day": "2026-12-28"
+        },
+        {
+          "id": "a",
+          "label": "Send the form by tomorrow",
+          "place": "Garden",
+          "day": "2026-12-18"
+        },
+        {
+          "id": "old",
+          "label": "Call the plumber, was due on 3 December",
+          "place": "Harbour Insurance",
+          "day": "2026-12-03",
+          "rings": false
+        },
+        {
+          "id": "late",
+          "label": "Water works, 84.20 EUR, was due yesterday",
+          "place": "Your bills",
+          "day": "2026-12-16"
+        },
+        {
+          "id": "b",
+          "label": "Book the repair today",
+          "place": "Kitchen",
+          "day": "2026-12-17"
+        }
+      ],
+      "expect": {
+        "gathered": {
+          "title": "Water works, 84.20 EUR, was due yesterday",
+          "body": "Your bills\n- Call the plumber, was due on 3 December · Harbour Insurance\n- Book the repair today · Kitchen\n- Send the form by tomorrow · Garden\n- Send the visa form · Lisbon",
+          "closed": "Your bills, and 4 more",
+          "count": 5,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it"
+        },
+        "waits": 0,
+        "separateIds": []
+      }
+    },
+    {
+      "id": "a-locked-health-folder-is-one-line",
+      "why": "With the lock on, the notice names no medicine, doctor or paper. All of one health folder is one line.",
+      "candidates": [
+        {
+          "id": "n-med",
+          "label": "Order Ramipril today",
+          "place": "Your health",
+          "day": "2026-12-17",
+          "health": "Your health",
+          "own": true
+        },
+        {
+          "id": "n-doctor",
+          "label": "Call the heart clinic today",
+          "place": "Your health",
+          "day": "2026-12-17",
+          "health": "Your health",
+          "own": true
+        },
+        {
+          "id": "n-bill",
+          "label": "Water works, 84.20 EUR, due today",
+          "place": "Your bills",
+          "day": "2026-12-17",
+          "own": true
+        }
+      ],
+      "expect": {
+        "gathered": {
+          "title": "Your health: 1 thing today",
+          "body": "- Water works, 84.20 EUR, due today · Your bills",
+          "closed": "1 more for today",
+          "count": 2,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it",
+          "excludes": [
+            "Ramipril",
+            "clinic"
+          ]
+        },
+        "waits": 0,
+        "separateIds": []
+      }
+    },
+    {
+      "id": "a-locked-health-folder-alone",
+      "why": "Two things of one health folder are one line, and the folder has its own notice for it.",
+      "candidates": [
+        {
+          "id": "n-med",
+          "label": "Order Ramipril today",
+          "place": "Your health",
+          "day": "2026-12-17",
+          "health": "Your health",
+          "own": true
+        },
+        {
+          "id": "n-doctor",
+          "label": "Call the heart clinic today",
+          "place": "Your health",
+          "day": "2026-12-17",
+          "health": "Your health",
+          "own": true
+        }
+      ],
+      "expect": {
+        "gathered": null,
+        "waits": 0,
         "separateIds": [
           "n-med",
           "n-doctor"
@@ -616,150 +843,300 @@
       }
     },
     {
-      "id": "the-most-useful-comes-first",
-      "why": "What is late, then what has its day, then what can wait, then an offer. In one group the order stays. A folder that waits twice for the same person is one line.",
-      "candidates": [
-        {
-          "id": "n-mia",
-          "label": "A gift: Mia's birthday, Tue 5 Jan",
-          "at": "2027-01-05T09:00:00",
-          "rank": "offer"
-        },
-        {
-          "id": "n-wait",
-          "label": "Ask Kestrel Laptops for news (nothing since 10 December)",
-          "at": "2026-12-17T09:00:00",
-          "rank": "ask",
-          "thing": "folder:1:silence"
-        },
-        {
-          "id": "n-wait-2",
-          "label": "Ask Kestrel Laptops for news (nothing since 10 December)",
-          "at": "2026-12-17T09:00:00",
-          "rank": "ask",
-          "thing": "folder:1:silence"
-        },
-        {
-          "id": "n-form",
-          "label": "Send the form, last day today · Garden",
-          "at": "2026-12-17T09:00:00",
-          "rank": "day"
-        },
-        {
-          "id": "n-water",
-          "label": "Pay Elm Water",
-          "at": "2026-12-15T09:00:00",
-          "overdue": true,
-          "rank": "day"
-        },
-        {
-          "id": "n-late",
-          "label": "A bill is late · Your bills",
-          "at": "2026-12-17T09:00:00",
-          "rank": "late"
-        }
-      ],
-      "expect": {
-        "gathered": {
-          "title": "5 things for you",
-          "at": "2026-12-15T09:00:00",
-          "count": 5,
-          "lockedTitle": "Reminder",
-          "lockedBody": "Unlock to read it",
-          "body": "- Pay Elm Water, overdue\n- A bill is late · Your bills\n- Send the form, last day today · Garden\n- Ask Kestrel Laptops for news (nothing since 10 December)\n- A gift: Mia's birthday, Tue 5 Jan"
-        },
-        "separateIds": []
-      }
-    },
-    {
-      "id": "two-things-with-the-same-words-are-one-line",
-      "why": "No bill is named, so two of one folder have the same words. They stay two things, on one line that says so.",
+      "id": "two-with-the-same-words-are-one-line",
+      "why": "A medical bill is not named, so two of them have the same words. They stay two things, on one line that says so.",
       "candidates": [
         {
           "id": "n-1",
-          "label": "A bill is due today · Your bills",
-          "at": "2026-12-17T09:00:00",
-          "rank": "day"
+          "label": "A bill is due today",
+          "place": "Your bills",
+          "day": "2026-12-17",
+          "own": true
         },
         {
           "id": "n-2",
-          "label": "A bill is due today · Your bills",
-          "at": "2026-12-17T09:00:00",
-          "rank": "day"
+          "label": "A bill is due today",
+          "place": "Your bills",
+          "day": "2026-12-17",
+          "own": true
+        },
+        {
+          "id": "n-3",
+          "label": "Book the repair today",
+          "place": "Kitchen",
+          "day": "2026-12-17",
+          "own": true
         }
       ],
       "expect": {
         "gathered": {
-          "title": "2 things for you",
-          "at": "2026-12-17T09:00:00",
-          "count": 2,
+          "title": "2 × A bill is due today",
+          "body": "Your bills\n- Book the repair today · Kitchen",
+          "closed": "Your bills, and 1 more for today",
+          "count": 3,
           "lockedTitle": "Reminder",
-          "lockedBody": "Unlock to read it",
-          "body": "- 2 × A bill is due today · Your bills"
+          "lockedBody": "Unlock to read it"
         },
+        "waits": 0,
         "separateIds": []
       }
     },
     {
-      "id": "one-wait-told-twice-is-not-gathered",
-      "why": "Two promised days of one folder are one wait, and one thing is no gathered notice: the folder has its own.",
+      "id": "a-wait-told-twice-counts-once",
+      "why": "Two promised days of one folder are one wait for one person.",
       "candidates": [
         {
-          "id": "n-wait",
-          "label": "Ask Kestrel Laptops for news (nothing since 10 December)",
-          "at": "2026-12-17T09:00:00",
-          "rank": "ask",
+          "id": "letter:3:0",
+          "label": "Send the proof of income today",
+          "place": "Harbour Insurance",
+          "day": "2026-12-17"
+        },
+        {
+          "id": "w1",
+          "label": "Ask for news",
+          "rings": false,
           "thing": "folder:1:silence"
         },
         {
-          "id": "n-wait-2",
-          "label": "Ask Kestrel Laptops for news (nothing since 10 December)",
-          "at": "2026-12-17T09:00:00",
-          "rank": "ask",
+          "id": "w2",
+          "label": "Ask for news",
+          "rings": false,
           "thing": "folder:1:silence"
         }
       ],
       "expect": {
-        "gathered": null,
+        "gathered": {
+          "title": "Send the proof of income today",
+          "body": "Harbour Insurance\n1 more can wait",
+          "closed": "Harbour Insurance",
+          "count": 1,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it"
+        },
+        "waits": 1,
+        "separateIds": []
+      }
+    },
+    {
+      "id": "in-the-evening-only-what-was-moved-there",
+      "why": "At 18:00 comes what the person moved there with Later and nothing else. It does not count what waits.",
+      "evening": true,
+      "candidates": [
+        {
+          "id": "letter:3:0@18",
+          "label": "Send the proof of income today",
+          "place": "Harbour Insurance",
+          "day": "2026-12-17",
+          "evening": true
+        },
+        {
+          "id": "folder:1:form",
+          "label": "Send the signed form today",
+          "place": "Garden",
+          "day": "2026-12-17",
+          "own": true
+        },
+        {
+          "id": "w1",
+          "label": "Ask for news",
+          "rings": false
+        }
+      ],
+      "expect": {
+        "gathered": {
+          "title": "Send the proof of income today",
+          "body": "Harbour Insurance",
+          "closed": "Harbour Insurance",
+          "count": 1,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it"
+        },
+        "waits": 0,
+        "separateIds": []
+      }
+    },
+    {
+      "id": "timed-ones-keep-their-time-and-done-ones-go",
+      "why": "A reminder with its own time comes by itself, and what is done or moved to another day is not said.",
+      "candidates": [
+        {
+          "id": "letter:3:0",
+          "label": "Send the proof of income today",
+          "place": "Harbour Insurance",
+          "day": "2026-12-17"
+        },
+        {
+          "id": "dentist",
+          "label": "Call the dentist",
+          "ownTime": true
+        },
+        {
+          "id": "done",
+          "label": "Water works, 84.20 EUR, due today",
+          "day": "2026-12-17",
+          "done": true
+        },
+        {
+          "id": "moved",
+          "label": "Send the form today",
+          "place": "Garden",
+          "day": "2026-12-17",
+          "snoozed": "2026-12-18"
+        }
+      ],
+      "expect": {
+        "gathered": {
+          "title": "Send the proof of income today",
+          "body": "Harbour Insurance",
+          "closed": "Harbour Insurance",
+          "count": 1,
+          "lockedTitle": "Reminder",
+          "lockedBody": "Unlock to read it",
+          "excludes": [
+            "dentist",
+            "Water works",
+            "form"
+          ]
+        },
+        "waits": 0,
         "separateIds": [
-          "n-wait",
-          "n-wait-2"
+          "dentist"
         ]
       }
     }
   ],
   "morningWords": {
-    "why": "What the morning notice says of a thing, which stands there without its row: who, what and where.",
-    "news": [
+    "why": "What the morning notice says of a thing: what to do with its day, and a bill with who it is to, the sum and the day. A bill that is medical is not named.",
+    "steps": [
       {
-        "who": "Kestrel Laptops",
-        "since": "21 December",
-        "folder": "Laptop repair",
-        "line": "Ask Kestrel Laptops for news (nothing since 21 December)"
+        "words": "Send the signed form",
+        "day": "2026-12-17",
+        "line": "Send the signed form today"
       },
       {
-        "who": "Kestrel Laptops",
-        "since": "21 December",
-        "folder": "Laptop repair",
-        "ready": true,
-        "line": "Ask Kestrel Laptops for news (nothing since 21 December, a mail is ready)"
+        "words": "Send the signed form.",
+        "day": "2026-12-18",
+        "line": "Send the signed form by tomorrow"
       },
       {
-        "who": "Kestrel Laptops",
-        "since": "21 December",
-        "folder": "Laptop repair",
-        "unlooked": true,
-        "line": "Ask Kestrel Laptops for news (nothing seen since 21 December)"
+        "words": "Send the form\n  by post",
+        "day": "2026-12-30",
+        "line": "Send the form by post by 30 December"
       },
       {
-        "who": "Kestrel Laptops",
-        "folder": "Laptop repair",
-        "line": "Ask Kestrel Laptops for news (no answer yet)"
+        "words": "Send the form",
+        "day": "2027-01-08",
+        "line": "Send the form by 8 January"
       },
       {
-        "since": "21 December",
-        "folder": "Laptop repair",
-        "line": "Ask for news (nothing since 21 December) · Laptop repair"
+        "words": "Send the form",
+        "day": "2026-12-03",
+        "line": "Send the form, was due on 3 December"
+      },
+      {
+        "words": "Send the form",
+        "day": "2026-12-16",
+        "line": "Send the form, was due yesterday"
+      },
+      {
+        "words": "",
+        "day": "2026-12-17",
+        "line": "A letter to look at today"
+      }
+    ],
+    "bills": [
+      {
+        "from": "Water works",
+        "sum": "84.20 EUR",
+        "day": "2026-12-17",
+        "line": "Water works, 84.20 EUR, due today",
+        "question": "Water works, 84.20 EUR, due today. Is it paid?"
+      },
+      {
+        "from": "Water works",
+        "sum": "84.20 EUR",
+        "day": "2026-12-18",
+        "line": "Water works, 84.20 EUR, due tomorrow",
+        "question": "Water works, 84.20 EUR, due tomorrow. Is it paid?"
+      },
+      {
+        "from": "Water works",
+        "sum": "84.20 EUR",
+        "day": "2026-12-16",
+        "line": "Water works, 84.20 EUR, was due yesterday",
+        "question": "Water works, 84.20 EUR, was due yesterday. Is it paid?"
+      },
+      {
+        "from": "Water works",
+        "sum": "84.20 EUR",
+        "day": "2026-12-30",
+        "line": "Water works, 84.20 EUR, due on 30 December",
+        "question": "Water works, 84.20 EUR, due on 30 December. Is it paid?"
+      },
+      {
+        "from": "Water works",
+        "sum": "84.20 EUR",
+        "day": "2027-01-10",
+        "line": "Water works, 84.20 EUR, due on 10 January",
+        "question": "Water works, 84.20 EUR, due on 10 January. Is it paid?"
+      },
+      {
+        "from": "Water works",
+        "sum": "84.20 EUR",
+        "day": "2025-12-30",
+        "line": "Water works, 84.20 EUR, was due on 30 December 2025",
+        "question": "Water works, 84.20 EUR, was due on 30 December 2025. Is it paid?"
+      },
+      {
+        "from": "Water works",
+        "sum": "",
+        "day": "2026-12-17",
+        "line": "Water works, due today",
+        "question": "Water works, due today. Is it paid?"
+      },
+      {
+        "from": "",
+        "sum": "84.20 EUR",
+        "day": "2026-12-17",
+        "line": "A bill, 84.20 EUR, due today",
+        "question": "A bill, 84.20 EUR, due today. Is it paid?"
+      },
+      {
+        "from": "Water works",
+        "sum": "84.20 EUR",
+        "line": "Water works, 84.20 EUR",
+        "question": "Water works, 84.20 EUR. Is it paid?"
+      },
+      {
+        "from": "Heart clinic",
+        "sum": "84.20 EUR",
+        "day": "2026-12-17",
+        "medical": true,
+        "line": "A bill is due today",
+        "question": "Is this bill paid? It is due today"
+      },
+      {
+        "from": "Heart clinic",
+        "sum": "84.20 EUR",
+        "day": "2026-12-18",
+        "medical": true,
+        "line": "A bill is due tomorrow",
+        "question": "Is this bill paid? It is due tomorrow"
+      },
+      {
+        "from": "Heart clinic",
+        "sum": "84.20 EUR",
+        "day": "2026-12-16",
+        "medical": true,
+        "line": "A bill was due yesterday",
+        "question": "Is this bill paid? It was due yesterday"
+      },
+      {
+        "from": "Heart clinic",
+        "sum": "84.20 EUR",
+        "medical": true,
+        "line": "A bill",
+        "question": "Is this bill paid?"
       }
     ],
     "placed": [
@@ -779,43 +1156,57 @@
         "line": "Send the form by post"
       }
     ],
-    "orders": [
+    "returns": [
       {
-        "title": "Tell Lindenshop it did not come",
-        "folder": "Lindenshop: Glass teapot",
-        "line": "Tell Lindenshop it did not come · Glass teapot"
+        "item": "Glass teapot",
+        "day": "2026-12-17",
+        "line": "Last day to return: Glass teapot"
       },
       {
-        "title": "Sign for it",
-        "folder": "Glass teapot",
-        "line": "Sign for it · Glass teapot"
+        "item": "Glass teapot",
+        "day": "2026-12-18",
+        "line": "Last day to return: Glass teapot, tomorrow"
       }
     ],
-    "letters": [
+    "cancels": [
       {
-        "words": "Send the proof of income",
-        "sender": "Harbour Insurance",
-        "line": "Send the proof of income · Harbour Insurance"
+        "title": "Cancel StreamBox by Thu 17 Dec, if you want to",
+        "day": "2026-12-17",
+        "line": "Cancel StreamBox today, if you want to"
       },
       {
-        "words": "",
-        "sender": "Harbour Insurance",
-        "line": "A letter to look at · Harbour Insurance"
-      },
-      {
-        "words": "",
-        "sender": "",
-        "line": "A letter to look at"
+        "title": "Cancel StreamBox by Fri 18 Dec, if you want to",
+        "day": "2026-12-18",
+        "line": "Cancel StreamBox by tomorrow, if you want to"
       }
-    ],
-    "bills": [
+    ]
+  },
+  "morningLater": {
+    "why": "Later on a thing that ends today means the evening of the same day. All else, and a tap in the evening, means tomorrow morning.",
+    "cases": [
       {
-        "payee": "Elm Water",
-        "line": "Pay Elm Water"
+        "day": "2026-12-17",
+        "now": "2026-12-17T09:05",
+        "to": "2026-12-17T18:00"
       },
       {
-        "payee": "",
-        "line": "Pay a bill"
+        "day": "2026-12-17",
+        "now": "2026-12-17T18:01",
+        "to": "2026-12-18T09:00"
+      },
+      {
+        "day": "2026-12-18",
+        "now": "2026-12-17T09:05",
+        "to": "2026-12-18T09:00"
+      },
+      {
+        "day": "2026-12-16",
+        "now": "2026-12-17T09:05",
+        "to": "2026-12-18T09:00"
+      },
+      {
+        "now": "2026-12-17T09:05",
+        "to": "2026-12-18T09:00"
       }
     ]
   },
@@ -1349,17 +1740,36 @@
       "expect": {
         "count": 1,
         "overdueCount": 0,
-        "groups": ["today"],
-        "order": ["gift"],
+        "groups": [
+          "today"
+        ],
+        "order": [
+          "gift"
+        ],
         "when": {},
         "overdueIds": []
       }
     }
   ],
   "stepButtons": [
-    { "id": "train-not-covered", "kind": "step", "label": "cover", "button": "I have one" },
-    { "id": "any-other-step", "kind": "step", "label": "", "button": "Done" },
-    { "id": "not-a-step", "kind": "event", "label": "cover", "button": "Done" }
+    {
+      "id": "train-not-covered",
+      "kind": "step",
+      "label": "cover",
+      "button": "I have one"
+    },
+    {
+      "id": "any-other-step",
+      "kind": "step",
+      "label": "",
+      "button": "Done"
+    },
+    {
+      "id": "not-a-step",
+      "kind": "event",
+      "label": "cover",
+      "button": "Done"
+    }
   ],
   "shopTurnButtons": {
     "order_late": {

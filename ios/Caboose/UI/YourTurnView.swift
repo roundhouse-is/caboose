@@ -366,7 +366,7 @@ struct YourTurnSection: View {
                 onUndo("Moved to tomorrow") { undo(); app.shop.bump() }
             }
         } else if let undo = router.actions.later(row, store: app.store, folders: app.folders) {
-            onUndo("Moved to tomorrow", undo)
+            onUndo(MorningNotice.moved(row.input.dueDay, Moment(.now, .current)), undo)
         }
         router.actions.sync(board: router.actionsBoard())
     }

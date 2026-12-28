@@ -140,46 +140,56 @@ data class ActionBoard(
     val empty: Boolean get() = sections.isEmpty()
 }
 
-/** How soon a thing of the morning is lost, the soonest first. */
-enum class MorningRank { LATE, DAY, ASK, OFFER }
-
 data class MorningCandidate(
     val id: String,
+    /** What to do with its day, as a title: "Send the signed form today". */
     val label: String,
-    val at: LocalDateTime,
-    val overdue: Boolean,
-    val ownTime: Boolean,
+    /** Its folder or who it is from. */
+    val place: String = "",
+    /** The day it ends. Null when it has none. */
+    val day: LocalDate? = null,
+    /** False for what costs nothing when it waits: it stands under Your turn and never rings. */
+    val rings: Boolean = true,
+    val ownTime: Boolean = false,
     val done: Boolean = false,
     val snoozedUntil: LocalDate? = null,
     /** The day from which it is worth saying once more. Null when once is enough. */
     val again: LocalDate? = null,
-    /** What it says when it is the only morning item, or null when it only joins the gathered notice. */
-    val alone: String? = null,
-    val aloneLocked: String = "",
+    /** The person moved it to this evening, see [MorningNotice.later]. It then speaks beside the one notice of the day. */
+    val evening: Boolean = false,
+    /** It is of a folder, which says it in a notice of its own when nothing else rings. */
+    val own: Boolean = false,
     /** The name of its health folder while the lock is on, or blank. The notice then says no more than that something is there. */
     val health: String = "",
-    val rank: MorningRank = MorningRank.DAY,
     /** What it is about when several candidates are one thing for the person, or blank when it is one by itself. */
     val thing: String = "",
+    /** The link that opens it. Blank leads to Your turn. */
+    val link: String = "",
 )
 
-/** What the gathered notice said last: its day, and for each thing the day on which it was said. Days as they are written, see [LocalDate.toString]. */
+/**
+ * What the gathered notice said last: its day, and for each thing the day on which it was said. Days as they are written, see [LocalDate.toString].
+ * [shown] are the things of that notice, which Later moves, with the day each ends or blank.
+ */
 @kotlinx.serialization.Serializable
-data class MorningSaid(val day: String = "", val items: Map<String, String> = emptyMap())
+data class MorningSaid(val day: String = "", val items: Map<String, String> = emptyMap(), val shown: Map<String, String> = emptyMap())
 
 data class MorningGathered(
     val title: String,
     val body: String,
-    val at: LocalDateTime,
+    /** The one line under the title while the notice is closed. */
+    val closed: String,
     val count: Int,
     val lockedTitle: String,
     val lockedBody: String,
     val items: List<MorningCandidate>,
 )
 
+/** [waits]: how many things can wait, which is the last line of whatever notice rings. */
 data class MorningPlan(
     val gathered: MorningGathered?,
     val separate: List<MorningCandidate>,
+    val waits: Int = 0,
 )
 
 /** Pure rules for Your turn, morning notice gathering, and count-only widget text. Tested against actions.json. */
@@ -449,74 +459,120 @@ object ActionRules {
     }
 }
 
-/** What the morning notice says of a thing. There it stands without its row, so it says who, what and where. */
+/** What a notice says of a thing. There it stands without its row, so it says what to do and until when. The same words on both phones, see morningWords in actions.json. */
 object MorningWords {
+    private val near = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
+    private val far = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
+    private fun line(words: String) = words.replace(Regex("\\s+"), " ").trim()
+
+    /** "today", "tomorrow", "yesterday" or [on] with the date. */
+    fun day(d: LocalDate, today: LocalDate, on: String = "on "): String = when (d) {
+        today -> "today"
+        today.plusDays(1) -> "tomorrow"
+        today.minusDays(1) -> "yesterday"
+        else -> on + d.format(if (d.year == today.year || d > today && d < today.plusMonths(6)) near else far)
+    }
+
     /** [words] on one line, and [where] they belong. */
-    fun placed(words: String, where: String): String {
-        val line = words.replace(Regex("\\s+"), " ").trim()
-        return if (where.isBlank()) line else "${line.trimEnd('.')} · ${where.trim()}"
+    fun placed(words: String, where: String): String = line(words).let { if (where.isBlank()) it else "${it.trimEnd('.')} · ${where.trim()}" }
+
+    /** What to do and its last day. */
+    fun step(words: String, by: LocalDate, today: LocalDate): String {
+        val what = line(words).trimEnd('.').ifEmpty { "A letter to look at" }
+        return if (by == today) "$what today" else if (by < today) "$what, was due ${day(by, today)}" else "$what by ${day(by, today, "")}"
     }
 
-    /** The wait of a [folder] for [who], who last wrote on the day [since]. Without a look into the mailbox, [looked], nobody can say that nothing came. */
-    fun news(who: String?, since: String?, folder: String, ready: Boolean, looked: Boolean): String {
-        val wait = (if (since == null) "no answer yet" else if (looked) "nothing since $since" else "nothing seen since $since") + if (ready) ", a mail is ready" else ""
-        return placed("${FolderRemind.askTitle(who)} ($wait)", if (who.isNullOrBlank()) folder else "")
+    /** A bill with who it is to, the sum and the day. One that is [medical] is not named. */
+    fun bill(from: String, sum: String, by: LocalDate?, today: LocalDate, medical: Boolean = false): String {
+        if (medical) return "A bill" + by?.let { " ${if (it < today) "was" else "is"} due ${day(it, today)}" }.orEmpty()
+        return listOf(line(from).ifEmpty { "A bill" }, sum, by?.let { "${if (it < today) "was " else ""}due ${day(it, today)}" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", ")
     }
 
-    /** What to do about an order, with what was ordered. A [folder] of one is named "Shop: thing". */
-    fun order(title: String, folder: String): String = placed(title, folder.substringAfter(": "))
-    fun letter(words: String, sender: String): String = placed(words.ifBlank { "A letter to look at" }, sender)
-    fun bill(payee: String?): String = if (payee.isNullOrBlank()) "Pay a bill" else placed("Pay $payee", "")
+    /** The question about a bill of which nobody knows whether it is the one that was paid. It never says that it is owed. */
+    fun paid(from: String, sum: String, by: LocalDate?, today: LocalDate, medical: Boolean = false): String =
+        if (medical) "Is this bill paid?" + by?.let { " It ${if (it < today) "was" else "is"} due ${day(it, today)}" }.orEmpty() else "${bill(from, sum, by, today)}. Is it paid?"
+
+    fun returns(item: String, last: LocalDate, today: LocalDate): String = "Last day to return: ${line(item)}" + if (last == today) "" else ", ${day(last, today)}"
+    /** The [title] of a cancel row, as said on the last days. */
+    fun cancel(title: String, by: LocalDate, today: LocalDate): String =
+        if (by > today.plusDays(1) || " by " !in title) title else "${title.substringBeforeLast(" by ")} ${if (by == today) "today" else "by ${day(by, today)}"}, if you want to"
 }
 
 object MorningNotice {
     const val LOCKED_TITLE = "Reminder"
     const val LOCKED_BODY = "Unlock to read it"
+    val MORNING: LocalTime = LocalTime.of(9, 0)
+    val EVENING: LocalTime = LocalTime.of(18, 0)
+    /** What the id of a thing that was moved to the evening ends with, so that it is said once more on its day. */
+    const val AT_EVENING = "@18"
+
+    /** When Later brings back a thing that ends on [day]: what ends today comes the same evening, all else tomorrow morning. */
+    fun later(day: LocalDate?, now: LocalDateTime): LocalDateTime =
+        now.toLocalDate().let { today -> if (day == today && now.toLocalTime() < EVENING) today.atTime(EVENING) else today.plusDays(1).atTime(MORNING) }
+
+    fun toEvening(day: LocalDate?, now: LocalDateTime = LocalDateTime.now()) = later(day, now).toLocalDate() == now.toLocalDate()
 
     /**
-     * True when [g] tells the person something new. It speaks once a day at most, and only for a thing that was not said yet or whose
-     * [MorningCandidate.again] has come since. The mail is checked many times a day, and without this each check would ring.
+     * True when [g] tells the person something new. It speaks once a day at most, and once more in the evening for what was moved there, and only
+     * for a thing that rings and was not said yet or whose [MorningCandidate.again] has come since. The mail is checked many times a day, and
+     * without this each check would ring.
      */
-    fun speaks(g: MorningGathered, said: MorningSaid, today: LocalDate): Boolean = said.day != today.toString() && g.items.any { c ->
+    fun speaks(g: MorningGathered, said: MorningSaid, today: LocalDate): Boolean = g.items.any { c ->
+        if (!c.rings || said.day == "$today" && !c.evening) return@any false
         val last = said.items[c.id] ?: return@any true
-        c.again != null && c.again <= today && last < c.again.toString()
+        c.again != null && c.again <= today && last < "${c.again}"
     }
 
-    /** What is kept once [g] was said. A thing that is no longer there is forgotten. */
-    fun said(g: MorningGathered, today: LocalDate) = MorningSaid(today.toString(), g.items.associate { it.id to today.toString() })
+    /** What is kept once [g] was said. A thing that is no longer there is forgotten, except in the evening, when only a few were looked at. */
+    fun said(g: MorningGathered, today: LocalDate, had: MorningSaid = MorningSaid()) =
+        MorningSaid("$today", (if (had.day == "$today") had.items else emptyMap()) + g.items.associate { it.id to "$today" }, g.items.associate { it.id to it.day?.toString().orEmpty() })
 
-    /** The notice of one morning item that speaks on its own, as a gift does when it is the only one. */
-    fun solo(c: MorningCandidate) = MorningGathered(
-        title = c.label,
-        body = c.alone.orEmpty(),
-        at = c.at,
-        count = 1,
-        lockedTitle = c.aloneLocked.ifEmpty { LOCKED_TITLE },
-        lockedBody = LOCKED_BODY,
-        items = listOf(c),
-    )
+    /** The text under the title: its [place], then the [others], then how many can wait. */
+    fun body(place: String, others: List<String>, waits: Int): String =
+        (listOf(place).filter { it.isNotBlank() } + others.map { "- $it" } + listOfNotNull(if (waits > 0) "$waits more can wait" else null)).joinToString("\n")
 
-    fun plan(candidates: List<MorningCandidate>, today: LocalDate): MorningPlan {
+    /** The one line of the closed notice: its [place], and how many [others] there are, by the days they end. */
+    fun closed(place: String, others: List<LocalDate?>, today: LocalDate): String {
+        val n = others.size; if (n == 0) return place
+        val more = "$n more" + if (others.all { it != null && it <= today }) " for today" else if (others.all { it == today.plusDays(1) }) " for tomorrow" else ""
+        return if (place.isBlank()) more else "$place, and $more"
+    }
+
+    /**
+     * One notice for the [candidates]: the most urgent thing that rings is the title, and what else is late or close stands under it. It is null
+     * when nothing rings, and when the one thing there is has a folder that speaks for it. [evening]: the notice of the day has come, so only what
+     * was moved to the evening counts.
+     */
+    fun plan(candidates: List<MorningCandidate>, today: LocalDate, evening: Boolean = false): MorningPlan {
         val active = candidates.filter { !it.done && (it.snoozedUntil == null || it.snoozedUntil <= today) }
         val (timed, morning) = active.partition { it.ownTime }
         // All of one health folder is one line, which does not say what it is.
-        val said = morning.sortedBy { if (it.overdue) MorningRank.LATE else it.rank }
-            .distinctBy { c -> if (c.health.isNotEmpty()) "health:${c.health}" else if (c.thing.isNotEmpty()) "thing:${c.thing}" else "id:${c.id}" }
-        if (said.size < 2) return MorningPlan(gathered = null, separate = active)
-        val earliest = morning.minOf { it.at }
-        val lines = said.map { c -> if (c.health.isNotEmpty()) "${c.health}: ${FolderShelfRules.ONE_TODAY}" else if (c.overdue) "${c.label}, overdue" else c.label }
-            .groupingBy { it }.eachCount().map { (line, n) -> if (n > 1) "$n × $line" else line }
+        val things = morning.filter { !evening || it.evening }.groupBy { c -> if (c.health.isNotEmpty()) "health:${c.health}" else if (c.thing.isNotEmpty()) "thing:${c.thing}" else "id:${c.id}" }.values
+            .map { l -> l.sortedWith(compareBy({ !it.rings }, { rank(it, today) })) }
+        val (named, wait) = things.partition { it.first().rings || rank(it.first(), today) < REST }
+        val waits = wait.size
+        val lead = named.filter { it.first().rings }.minByOrNull { rank(it.first(), today) } ?: return MorningPlan(null, timed, things.size)
+        val sorted = listOf(lead) + (named - setOf(lead)).sortedBy { rank(it.first(), today) }
+        if (sorted.size == 1 && lead.first().own) return MorningPlan(null, active.filter { it.ownTime || it in lead }, waits)
+        val lines = sorted.map { it.first() }.groupBy { c -> if (c.health.isNotEmpty()) "${c.health}: ${FolderShelfRules.ONE_TODAY}" to "" else c.label to c.place }
+        val (title, place) = lines.keys.first(); fun many(n: Int, words: String) = if (n > 1) "$n × $words" else words
+        val rest = lines.entries.drop(1)
         return MorningPlan(
             gathered = MorningGathered(
-                title = "${said.size} things for you",
-                body = lines.joinToString("\n") { "- $it" },
-                at = earliest,
-                count = said.size,
+                title = many(lines.values.first().size, title),
+                body = body(place, rest.map { (k, l) -> many(l.size, MorningWords.placed(k.first, k.second)) }, waits),
+                closed = closed(place, rest.flatMap { it.value }.map { it.day }, today),
+                count = sorted.size,
                 lockedTitle = LOCKED_TITLE,
                 lockedBody = LOCKED_BODY,
-                items = morning,
+                items = sorted.flatten(),
             ),
             separate = timed,
+            waits = waits,
         )
     }
+
+    /** What is late comes first, then what ends today, then tomorrow, then the rest. */
+    private const val REST = 3
+    private fun rank(c: MorningCandidate, today: LocalDate): Int = c.day.let { d -> if (d == null || d > today.plusDays(1)) REST else if (d < today) 0 else if (d == today) 1 else 2 }
 }

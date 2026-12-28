@@ -93,14 +93,36 @@ Each row shows its next-run date.
 
 | Case | What happens |
 |---|---|
-| `1` morning item | Its own title and body; a single gift speaks on its own once a day, locked screen "A gift to think about" |
-| `2` or more same-day morning items | Gathered into one notice titled `"N things for you"`. Each thing has a line that says who, what and where: "Ask Kestrel Laptops for news (nothing since 21 December)", "Send the form, last day today · Garden". What is late comes first, then what has its day, then a wait for an answer, then an offer such as a gift. Locked screen: `"Reminder"` and `"Unlock to read it"`. It comes once a day at most, not in the quiet hours, and on another day only when something new is in it, or a gift is three days away |
-| Locked phone (single reminder) | The notice says "Reminder" and "Unlock to read it". If you set Android to show everything on the lock screen, it shows the words |
+| Several things on one morning | One notice, see [The notice of the morning](#the-notice-of-the-morning) |
+| Locked phone | The notice says "Reminder" and "Unlock to read it". On the iPhone iOS puts a word such as "Notification" in the place of what it says. If you set the phone to show everything while it is locked, it shows the words |
+| A reminder of a bill | It says who it is to, the sum and the day: "Water works, 84.20 EUR, due today". A medical bill, or one of Your health while its lock is on, says only "A bill is due today" |
 | The phone was off or restarted | It comes when you first unlock the phone. One you did not answer comes back without a sound |
 | Notices of Caboose are off | It only shows in the Timetable, which says so. The OK of the first reminder says it shows a notice, then Android asks once |
 | You force-stopped Caboose | It comes when you open the app again |
 
 A reminder comes once. For something that repeats, or that has to look something up, describe a run.
+
+## The notice of the morning
+
+At 9:00, once a day at most, and only when waiting longer would cost you something.
+
+| What | When it rings |
+|---|---|
+| A step with a day, from a folder or a letter | The day before, and on the last day |
+| A bill | On its day, and once on the day after. Three days before, it only stands in the Timetable |
+| A medicine to order | On the day to order it |
+| A purchase to return, a parcel to pick up, a subscription to cancel | On the last day |
+| A gift | Once, three days before. From two weeks before, it stands in the Timetable |
+| No answer yet, a promised day that passed, an order that is late or did not come | Never. It stands under **Your turn** |
+
+The title is the most urgent thing itself: "Send the signed form today", with its folder below. What is late comes first, then today, then tomorrow. Other things that are close stand under it, and the last line says how many can wait: "4 more can wait". A bill is named with who it is to, the sum and the day.
+
+| | One thing | Several |
+|---|---|---|
+| Tap | Opens it | Opens **Your turn**, in the same order |
+| Buttons | Its own, such as **Done**, **I paid it** or **Keeping it**, and **Later** | **Later**, for all of them |
+
+**Later** on something that ends today comes back at 18:00 the same day. All else comes back tomorrow morning. A reminder with a time that you set, an appointment and a booking keep their own notices.
 
 ## History
 

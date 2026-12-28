@@ -375,7 +375,7 @@ object HealthBuild {
                     fdao.setSaid(fid, Folder.NONE)
                     // Debug seed: show the order-day notice right away for the acceptance picture.
                     val care = FolderCare(FolderDesk.work(ctx))
-                    care.notice(fid, false, false)?.let { FolderWatch.show(ctx, it) }
+                    care.notice(fid, false)?.let { FolderWatch.show(ctx, it) }
                     out = Opened(folderId = fid, turn = true)
                 }
                 "locked", "locked-page" -> {

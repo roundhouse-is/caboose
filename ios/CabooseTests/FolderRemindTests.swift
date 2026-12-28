@@ -38,7 +38,8 @@ extension FolderTests {
             var told = FolderTold()
             told.off = c["off"]?.flag == true; told.said = try days("said"); told.moved = try days("moved")
             let r = FolderRemind(s, told, seen: seen, now: now)
-            #expect(r.lines(r.notice, looked: true) == words(c, "lines"), about)
+            #expect(r.lines(r.notice) == words(c, "lines"), about)
+            #expect(r.waiting().map(r.words).grouped { $0 }.map(\.key) == words(c, "stands"), about)
             #expect(r.next?.iso ?? "" == self.s(c, "next"), about)
             // The two notices about what is booked, the title first.
             func says(_ n: Ahead.Say?) -> [String] { n.map { [$0.title] + $0.text.split(separator: "\n").map(String.init) } ?? [] }
@@ -50,8 +51,8 @@ extension FolderTests {
         for c in list(cases, "ahead") {
             let r = FolderRemind(try state(c), .init(), seen: try seen(c), now: try at(s(c, "at"))), got = r.ahead(9), want = list(c, "notices"), about = Comment(rawValue: s(c, "about"))
             #expect(got.map(\.at.iso) == want.map { s($0, "at") }, about)
-            #expect(got.map(\.lines) == want.map { words($0, $0["unlooked"] == nil ? "lines" : "unlooked") }, about)
-            #expect(r.ahead(1).count == 1)
+            #expect(got.map(\.lines) == want.map { words($0, "lines") }, about)
+            #expect(r.ahead(1).count == min(1, want.count), about)
         }
     }
     /// Only the card of a letter says a day that it reminds of.
@@ -72,7 +73,7 @@ extension FolderTests {
 
     // MARK: A folder over time
 
-    private func lines(_ f: Following, _ folder: Folder, looked: Bool = true) -> [String]? { f.work.notice(folder, looked: looked)?.lines }
+    private func lines(_ f: Following, _ folder: Folder) -> [String]? { f.work.notice(folder)?.lines }
     private func brings(_ f: Following, _ folder: Folder, _ ids: String...) async throws {
         for i in ids { try f.add(i) }
         f.time += FolderWork.pause
@@ -87,7 +88,7 @@ extension FolderTests {
         #expect(lines(f, folder) == nil, "the rest waits")
         #expect(f.work.remind(folder).next?.iso == "2027-01-05T07:00")
         try day(f, "2027-01-05T07:00")
-        #expect(lines(f, folder) == ["Today is the last day: Say yes or no to the repair of the hinge", "New date: Thursday 14 January 2027, Repair ready"])
+        #expect(lines(f, folder) == ["Say yes or no to the repair of the hinge today", "New date: Thursday 14 January 2027, Repair ready"])
     }
     @Test func aNoticeIsNotLostAtNightOrWhenTheFolderIsClosed() async throws {
         let (f, folder) = try await following()
@@ -100,8 +101,8 @@ extension FolderTests {
         try await brings(f, folder, "answer")
         try day(f, "2027-01-06T10:00"); folder.saw(f.time); f.work.seen(folder)
         f.time += 60; try await brings(f, folder, "moved")
-        let n = try #require(f.work.notice(folder, looked: true))
-        #expect(n.quiet && n.lines == ["New date: Thursday 14 January 2027, Repair ready"] && n.plain == ["Something in a folder has changed."] && n.moves)
+        let n = try #require(f.work.notice(folder))
+        #expect(n.quiet && n.lines == ["New date: Thursday 14 January 2027, Repair ready"] && n.moves)
     }
     @Test func whatIosHasShownWasSaid() async throws {
         let (f, folder) = try await following(), p = try #require(f.work.remind(folder).ahead(5).first)
@@ -120,14 +121,29 @@ extension FolderTests {
         try day(f, "2027-01-05T09:00"); #expect(lines(f, folder) == nil)
         f.work.untell(folder, [e]); #expect(state(folder).next?.yours == true && lines(f, folder) != nil)
     }
-    @Test func laterComesBackTomorrow() async throws {
+    @Test func laterComesBackTomorrowBeforeTheLastDay() async throws {
         let (f, folder) = try await following()
-        try day(f, "2027-01-05T09:00")
-        let n = try #require(f.work.notice(folder, looked: true)), was = f.work.later(folder, n.nudges.map(\.about))
-        #expect(n.moves && was.isEmpty && f.work.remind(folder).next?.iso == "2027-01-06T09:00" && f.work.remind(folder).open(.turn) == nil)
+        try day(f, "2027-01-04T09:00")
+        let n = try #require(f.work.notice(folder)), was = f.work.later(folder, n.nudges.map(\.about))
+        #expect(n.moves && was.isEmpty && f.work.remind(folder).next?.iso == "2027-01-05T09:00" && f.work.remind(folder).open(.turn) == nil)
         f.work.moved(folder, was); #expect(f.work.remind(folder).open(.turn) != nil)
         f.work.later(folder, n.nudges.map(\.about))
-        try day(f, "2027-01-06T09:00"); #expect(lines(f, folder) == ["Say yes or no to the repair of the hinge. It was due by Tuesday 5 January 2027"])
+        try day(f, "2027-01-05T09:00"); #expect(lines(f, folder) == ["Say yes or no to the repair of the hinge today"])
+    }
+    /// What ends today comes back at 18:00 of the same day, beside the notice of the morning, and tomorrow only when the person says so then.
+    @Test func laterOnTheLastDayComesTheSameEvening() async throws {
+        let (f, folder) = try await following()
+        try day(f, "2027-01-05T09:00")
+        let n = try #require(f.work.notice(folder)), was = f.work.later(folder, n.nudges.map(\.about))
+        #expect(was.isEmpty && f.work.remind(folder).next?.iso == "2027-01-05T18:00" && f.work.remind(folder).open(.turn) == nil)
+        #expect(f.work.remind(folder).ahead(1).map(\.at.iso) == ["2027-01-05T18:00"])
+        try day(f, "2027-01-05T17:59"); #expect(lines(f, folder) == nil)
+        f.work.moved(folder, was); #expect(f.work.remind(folder).open(.turn) != nil)
+        try day(f, "2027-01-05T09:00"); f.work.later(folder, n.nudges.map(\.about))
+        try day(f, "2027-01-05T18:00"); #expect(f.work.remind(folder).open(.turn) != nil)
+        #expect(lines(f, folder) == ["Say yes or no to the repair of the hinge today"] && lines(f, folder) == nil, "once")
+        f.work.later(folder, n.nudges.map(\.about))
+        try day(f, "2027-01-06T09:00"); #expect(lines(f, folder) == ["Say yes or no to the repair of the hinge, was due yesterday"])
         try day(f, "2027-01-07T09:00"); #expect(lines(f, folder) == nil)
     }
     @Test func theSwitchEndsThem() async throws {
@@ -147,25 +163,23 @@ extension FolderTests {
         f.model.says = says; f.model.asked = []; f.box.criteria = []
         return (f, folder)
     }
-    @Test func nobodySaysThatNoAnswerCameWithoutALook() async throws {
+    /// A wait for an answer costs nothing when it waits, so it stands on the page, counts to what can wait, and calls nobody.
+    @Test func aWaitForAnAnswerNeverRings() async throws {
         let (f, folder) = try await silent(good), n = try #require(f.work.remind(folder).open(.silence))
-        #expect(lines(f, folder, looked: false) == nil && !f.work.looked(folder, n))
-        f.work.seen(folder); #expect(folder.told.said.isEmpty, "the page does not show it either")
+        #expect(!f.work.looked(folder, n))
+        f.work.seen(folder); #expect(folder.told.said.isEmpty, "the page does not show it before a look")
         _ = try await f.work.look(folder.id)
-        #expect(f.work.looked(folder, n) && lines(f, folder) == ["No news since 30 December."])
-    }
-    /// The gathered notice of the morning is planned ahead, so it says who is asked and only what Caboose has seen.
-    @Test func aWaitInTheMorningNoticeSaysWho() async throws {
-        let (f, folder) = try await silent(good), who = try #require(state(folder).other)
+        #expect(f.work.looked(folder, n) && lines(f, folder) == nil && f.work.remind(folder).waiting().map(f.work.remind(folder).words) == ["No news since 30 December."])
+        #expect(!f.work.remind(folder).ahead(5).contains { $0.nudges.contains { $0.kind == .silence } })
+        #expect(f.work.remind(folder).waiting(try at("2027-01-20T09:00")).contains { $0.about == n.about })
         try day(f, "2027-01-11T20:00")
-        let next = try #require(f.work.remind(folder).ahead(5, folder: "Laptop repair").first { $0.nudges.contains { $0.kind == .silence } })
-        #expect(next.alone.map(\.label) == ["Ask \(who) for news (nothing seen since 30 December)"])
-        #expect(next.alone.map(\.rank) == [.ask])
+        #expect(f.work.remind(folder).waiting(try at("2027-01-12T09:00")).isEmpty, "an answer can still come")
     }
-    @Test func aStepInTheMorningNoticeSaysFirstWhatToDo() async throws {
+    @Test func aStepInTheMorningNoticeSaysWhatToDoWhereAndUntilWhen() async throws {
         let (f, folder) = try await following()
-        let l = f.work.remind(folder).ahead(5, folder: "Laptop repair").flatMap(\.alone).map(\.label)
-        #expect(l.prefix(2) == ["Say yes or no to the repair of the hinge, by tomorrow · Laptop repair", "Say yes or no to the repair of the hinge, last day today · Laptop repair"])
+        let l = f.work.remind(folder).ahead(5, folder: "Laptop repair").flatMap(\.things)
+        #expect(l.prefix(2).map(\.label) == ["Say yes or no to the repair of the hinge by tomorrow", "Say yes or no to the repair of the hinge today"])
+        #expect(l.prefix(2).allSatisfy { $0.place == "Laptop repair" && $0.day?.iso == "2027-01-05" && $0.id.hasPrefix("turn:") })
     }
     @Test func nothingIsSaidWhenTheAnswerCame() async throws {
         let (f, folder) = try await silent("Fine."), n = try #require(f.work.remind(folder).open(.silence))
@@ -212,7 +226,7 @@ extension FolderTests {
         for _ in 0..<2 { f.work.sent(folder, d, "<f@mail.example>") }
         let mine = folder.mails.filter { $0.messageId == "<f@mail.example>" }
         #expect(mine.count == 1 && mine[0].own && mine[0].place == .inside && mine[0].refs == [old.messageId] && folder.told.draft == nil)
-        #expect(lines(f, folder) == nil && f.work.remind(folder).next?.iso == "2027-01-19T09:00", "a week later")
+        #expect(f.work.remind(folder).open(.silence) == nil && f.work.remind(folder).all.filter { $0.kind == .silence }.map(\.at.iso).min() == "2027-01-19T09:00", "a week later")
     }
     @Test func aFollowUpSavedAsADraftIsNeverSent() async throws {
         let (f, folder) = try await silent(good), d = try #require(try await f.work.draft(folder.id)), drafts = Drafts(f.box)
@@ -227,7 +241,8 @@ extension FolderTests {
     @Test func aDraftInTheMailboxWaitsAWeek() async throws {
         let (f, folder) = try await silent(good), n = try #require(f.work.remind(folder).open(.silence))
         f.work.later(folder, [n.about], days: 7)
-        #expect(f.work.remind(folder).open(.silence) == nil && f.work.remind(folder).next?.iso == "2027-01-19T09:00")
+        #expect(f.work.remind(folder).open(.silence) == nil)
+        try day(f, "2027-01-19T09:00"); #expect(f.work.remind(folder).open(.silence) != nil)
     }
 
     // MARK: Notices of iOS
@@ -237,14 +252,20 @@ extension FolderTests {
         #expect(PlannedNotices.nearest(all, taken: 0) == Set((0..<64).map { "n\($0)" }) && PlannedNotices.nearest(all, taken: 5).count == 59 && PlannedNotices.nearest(all, taken: 70).isEmpty)
         #expect(PlannedNotices.nearest([], taken: 0).isEmpty)
     }
-    @Test func aNoticeNamesTheFolderOnlyWhereALockedPhoneHidesIt() async throws {
+    /// It leads with what to do. A locked iPhone shows "Reminder" in its place, and one that the person set to show all shows it.
+    @Test func aNoticeLeadsWithWhatToDo() async throws {
         let (f, folder) = try await following(); defer { withExtendedLifetime(f) {} }
         let p = try #require(FolderRemind(state(folder), .init(), seen: nil, now: try at("2027-01-02T12:00")).ahead(1).first)
-        func content(_ named: Bool) -> UNMutableNotificationContent { FolderBell.content(folder.name, p.nudges, p.lines, plain: p.plain, named: named, moves: p.moves) }
-        #expect(content(true).title == "Laptop repair" && content(true).body == "Say yes or no to the repair of the hinge, by tomorrow")
-        #expect(content(false).title == "Folder" && content(false).body == "Something in a folder has its last day tomorrow.")
-        let read = FolderBell.read(content(true).userInfo), kind = try #require(FolderBell.categories.first { $0.identifier == content(true).categoryIdentifier })
-        #expect(read.about == p.nudges.map(\.about) && read.step == state(folder).next?.entry?.id && kind.actions.map(\.title) == ["Done", "Later", "Close folder"] && kind.actions.allSatisfy { $0.options == .authenticationRequired })
+        for named in [true, false] {
+            let c = FolderBell.content(folder.name, p.nudges, p.lines, named: named, moves: p.moves)
+            #expect(c.title == "Say yes or no to the repair of the hinge by tomorrow" && c.body == "Laptop repair")
+        }
+        let content = FolderBell.content(folder.name, p.nudges, p.lines, named: true, moves: p.moves)
+        let read = FolderBell.read(content.userInfo), kind = try #require(FolderBell.categories.first { $0.identifier == content.categoryIdentifier })
+        #expect(read.about == p.nudges.map(\.about) && read.step == state(folder).next?.entry?.id && kind.actions.map(\.title) == ["Done", "Later"] && kind.actions.allSatisfy { $0.options == .authenticationRequired })
+        #expect(kind.hiddenPreviewsBodyPlaceholder == "Reminder")
+        let two = FolderBell.content(folder.name, p.nudges, p.lines + ["Send the form today"], named: true, moves: true)
+        #expect(FolderBell.categories.first { $0.identifier == two.categoryIdentifier }?.actions.map(\.title) == ["Later"] && two.body == "Laptop repair\n• Send the form today")
         #expect(FolderBell.folder(FolderBell.name(folder.id, p.at.day)) == folder.id && FolderBell.folder("letter:x") == nil && FolderSpot(folder: folder.id, about: "silence:x").part == .quiet)
     }
 }

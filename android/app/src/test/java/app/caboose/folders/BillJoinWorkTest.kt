@@ -88,16 +88,17 @@ class BillJoinWorkTest {
         assertEquals("not the same bill", true, apart()); assertEquals(listOf(one), infos(id)[2].refused)
     }
 
-    @Test fun `a bill is said three days ahead, on its day and once on the day after, and a reminder says what came`() {
+    @Test fun `a bill is said on its day and once on the day after, and a reminder says what came`() {
         val i = invoice.copy(due = "2026-12-30")
         val step = FolderEntry(id = 1, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = 1, at = 1_000, plan = FolderBill.write(i))
         val mail = FolderMail(id = 1, folderId = 1, account = "", box = "", uid = 0, sender = "", subject = "Scan", at = 1_000, text = "Bill", place = FolderMail.IN, paper = FolderMail.CAMERA, readAt = 1)
         val s = FolderState(listOf(mail), listOf(step), zone)
         fun words(at: String): List<String> { val d = LocalDateTime.parse(at).atZone(zone); val r = FolderRemind(s, FolderTold(), Long.MAX_VALUE, d); return r.lines(r.notice) }
         assertEquals(emptyList<String>(), words("2026-12-26T09:00"))
-        assertEquals(listOf("A bill is due on 30 December"), words("2026-12-27T09:00"))
-        assertEquals(listOf("A bill is due today"), words("2026-12-30T09:00"))
-        assertEquals(listOf("A bill is late"), words("2026-12-31T09:00"))
+        assertEquals("three days before it only stands in the Timetable", emptyList<String>(), words("2026-12-27T09:00"))
+        val named = FolderBill.sum(i).orEmpty().let { sum -> "${i.from}, $sum, " }
+        assertEquals(listOf("${named}due today"), words("2026-12-30T09:00"))
+        assertEquals(listOf("${named}was due yesterday"), words("2026-12-31T09:00"))
         assertEquals(emptyList<String>(), words("2027-01-01T09:00"))
         val r = FolderBill.Info("A", "189.90", "EUR", "2026-12-30", kind = BillJoin.REMINDER, lines = listOf(BillJoin.Line("claim", "187.40 EUR"), BillJoin.Line("fee", "2.50 EUR")))
         val got = FolderRemind(s, FolderTold(), 0, LocalDateTime.parse("2026-12-19T09:00").atZone(zone))

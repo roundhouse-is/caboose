@@ -444,7 +444,7 @@ extension FolderTests {
             #expect(Set(s.timeline.filter { $0.kind == .deadline && $0.current }.map(\.value)) == ["2027-01-10", "2027-01-20"])
             let remind = FolderRemind(s, FolderTold(), seen: date("2027-01-01T00:00:00+01:00"), now: Moment(date("2027-01-11T12:00:00+01:00"), zone))
             #expect(remind.late)
-            #expect(remind.due.contains { $0.kind == .silence && $0.at.day.iso == "2027-01-11" })
+            #expect(remind.waiting().contains { $0.kind == .silence && $0.at.day.iso == "2027-01-11" })
         }
     }
 
@@ -617,7 +617,7 @@ extension FolderTests {
         let s = FolderState([other, answer], entries, zone: zone)
         #expect(s.next?.words == "You answered. Wait for Shop" && s.next?.by?.iso == "2027-01-20")
         let remind = FolderRemind(s, .init(), seen: other.at, now: try #require(Moment("2027-01-11T12:00:00+01:00")))
-        #expect(remind.due.contains { $0.kind == .silence && $0.at.day.iso == "2027-01-11" })
+        #expect(remind.waiting().contains { $0.kind == .silence && $0.at.day.iso == "2027-01-11" })
     }
 
     @Test func aPersonsEditIsImmediateWhenTheDecisionModelDoesNotAnswer() async throws {

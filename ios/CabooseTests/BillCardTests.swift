@@ -234,13 +234,21 @@ import UIKit
         #expect(a.folders.work.quietBills() == [e.id] && !notices.waiting.contains { $0.identifier == name })
         c.unpaid(e); #expect(e.bill?.reminder != nil && a.folders.work.quietBills().isEmpty)
     }
-    @Test func theReminderSaysNoNameAndNoAmount() throws {
+    /// Who it is to, the sum and the day. A medical bill, or one of Your health while the lock is on, is not named.
+    @Test func theReminderNamesTheBillUnlessItIsMedical() throws {
         var t = Calendar(identifier: .gregorian)
         t.timeZone = .current
         func at(_ d: Int, _ h: Int) -> Date { t.date(from: DateComponents(year: 2026, month: 12, day: d, hour: h))! }
         #expect(BillBell.day("2026-12-28", now: at(14, 12), calendar: t) == at(26, 9) && BillBell.day("2026-12-15", now: at(14, 12), calendar: t) == at(15, 9))
         #expect(BillBell.day("2026-12-01", now: at(14, 12), calendar: t) == at(15, 9) && BillBell.day(nil, now: at(14, 12), calendar: t) == at(21, 9))
-        #expect(BillBell.words("2026-12-28", at: at(26, 9)).hasPrefix("A bill is due on ") && BillBell.words("2026-12-01", at: at(15, 9)).hasPrefix("A bill was due on ") && !BillBell.words(nil, at: at(15, 9)).contains("due"))
+        var b = Bill(kind: .pay)
+        b.payee.value = "Water works"; b.amount.value = "84.20"; b.currency = "EUR"; b.due.value = "2026-12-28"
+        func words(_ day: String, hides: Bool = false) throws -> String { BillBell.words(b, try #require(Day(day)), hides: hides) }
+        #expect(try words("2026-12-26") == "Water works, \(b.money ?? ""), due on 28 December" && words("2026-12-28") == "Water works, \(b.money ?? ""), due today" && b.money != nil)
+        #expect(try words("2026-12-28", hides: true) == "A bill is due today")
+        b.medical = true; #expect(try words("2026-12-28") == "A bill is due today" && words("2026-12-29") == "A bill was due yesterday")
+        b.due.value = nil; #expect(try words("2026-12-28") == "A bill is still open")
+        b.medical = nil; #expect(try words("2026-12-28") == "Water works, \(b.money ?? "")")
     }
     /// What another chat says about a bill never reaches the model, and neither does the list of payees.
     @Test func noLaterMessageCarriesTheBill() async throws {

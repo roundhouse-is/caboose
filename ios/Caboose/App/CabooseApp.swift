@@ -94,11 +94,11 @@ extension ChatModel: Hashable {
     }
     func openTemporary() { guard let t = temporary else { return }; open(t) }
     @ObservationIgnored private(set) lazy var timetable = Timetable(self)
-    @ObservationIgnored private(set) lazy var actions = ActionsDesk()
-    func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
+    @ObservationIgnored private(set) lazy var actions = ActionsDesk(laterStore: LaterStore(defaults: app.defaults))
+    func actionsBoard(today: Day = Day(.now, .current), later: Bool = false) -> ActionBoard {
         actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today, hasMailbox: app.shop.hasMailbox,
             giftEnabled: app.settings.shopGifts, giftCalendars: app.settings.giftCalendars, giftEvents: app.shop.giftEvents,
-            parcels: app.parcels.all, moment: app.parcels.now, locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, person: c.secret, store: app.store, links: app.links) },
+            parcels: app.parcels.all, moment: app.parcels.now, later: later, locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, person: c.secret, store: app.store, links: app.links) },
             health: { [app] id in app.lock.healthFolder(for: id, store: app.store, links: app.links) })
     }
     /// The one list by day for a screen, see `DayList`. Its bookings are those that were worked out last, see `FolderDays`.
@@ -198,7 +198,10 @@ extension ChatModel: Hashable {
             return
         }
         if chat.hasPrefix("shoprow:") {
-            r.path = [.timetable]
+            // The row of a letter, a bill or an order leads to itself, and a gift has no page.
+            let parts = chat.split(separator: ":").map(String.init), id = parts.lazy.compactMap { UUID(uuidString: $0) }.first
+            let opened = id.map { id in ["letter", "bill"].contains(parts[1]) ? r.open(letter: id) : r.open(folder: id, at: nil) } ?? false
+            if !opened { r.path = [.timetable] }
             r.granted += 1
             return
         }
@@ -218,6 +221,16 @@ extension ChatModel: Hashable {
     }
     /// **Done** on the notice of a letter. No chat has to be open for it.
     static func did(letter notice: String) { if let r = current { LetterBook(store: r.app.store).done(notice) } }
+    /// A button on the notice of the morning, which `shown` says what it is about. No page has to be open for it.
+    static func did(_ act: String, morning shown: [String: String]) async {
+        guard let r = current else { return }
+        if act == MorningBell.later { r.actions.later(shown: shown, store: r.app.store, folders: r.app.folders, now: Moment(now, .current)) }
+        else if let id = shown.keys.first, shown.count == 1, let row = r.actionsBoard(today: Day(now, .current), later: true).rows.first(where: { $0.id == id }) {
+            _ = row.kind == .returnDay ? r.actions.markOrderKeeping(row, store: r.app.store) : r.actions.done(row, store: r.app.store, folders: r.app.folders)
+        }
+        r.actions.sync(board: r.actionsBoard())
+        await PlannedNotices.fit()
+    }
     /// A button on the notice of a folder.
     static func did(_ act: String, folder notice: String, _ about: [String], _ step: Int?) async {
         guard let r = current, let id = FolderBell.folder(notice) else { return }
@@ -231,93 +244,123 @@ extension ChatModel: Hashable {
         /// The name of the health folder that `f` is, or that the chat of a card is on, while the lock is on.
         func health(_ f: Folder?) -> String { a.lock.isEnabled && f?.isHealth == true ? f?.shown ?? "" : "" }
         func health(_ e: Entry) -> String { a.lock.isEnabled ? a.lock.healthFolder(for: e.chat?.id, store: a.store, links: a.links)?.shown ?? "" : "" }
-        let quiet = a.folders.work.quietBills()
+        let cards = Dictionary(uniqueKeysWithValues: BillBook(store: a.store).all.map { ($0.entry.id, $0.bill) }), quiet = a.folders.work.quietBills(), moment = Moment(now, .current)
         let bills: [MorningBell.SourceItem] = BillBook(store: a.store).all.compactMap { e, b in
             guard let at = b.reminder, at > now, !quiet.contains(e.id) else { return nil }
-            let overdue = b.due.value.flatMap { FolderCheck.date($0) }.map { $0 < Day(at, .current) } ?? false
-            return MorningBell.wrap(BillBell.planned(e.id, b, at), label: MorningWords.bill(b.payee.value), overdue: overdue, health: health(e))
+            let own = health(e), day = Day(at, .current)
+            return MorningBell.wrap(BillBell.planned(e.id, b, at, hides: !own.isEmpty), lines: [.init(id: "bill:\(e.id.uuidString)", label: BillBell.words(b, day), day: b.due.value.flatMap { FolderCheck.date($0) })], health: own)
         }
-        let moment = Moment(now, .current)
         let letters: [MorningBell.SourceItem] = LetterBook(store: a.store).all.flatMap { e, n in
             n.ahead(moment).compactMap { t -> MorningBell.SourceItem? in
                 guard let p = LetterBell.planned(e.id, n.letter, t) else { return nil }
-                let day = t.time?.day ?? today, own = health(e)
-                let lines = t.items.map { n.letter.items[$0] }.filter(\.open).map { i in
-                    MorningBell.Line(label: MorningWords.letter(i.words.isBlank ? "" : i.words + (i.day.map { $0 > day ? ", by \(ActionRules.dayText($0))" : "" } ?? ""), n.letter.sender))
+                let today = t.time?.day ?? today, own = health(e)
+                let lines = t.items.compactMap { i -> MorningBell.Line? in
+                    let item = n.letter.items[i]
+                    guard item.open, let day = item.day else { return nil }
+                    return .init(id: "letter:\(e.id.uuidString):\(i)", label: MorningWords.step(item.words, day, today), place: n.letter.sender, day: day)
                 }
                 return MorningBell.wrap(p, lines: lines, health: own.isEmpty ? health(n.kept ? n.home.flatMap { a.store.folder($0) } : nil) : own)
             }
         }
         let folders: [MorningBell.SourceItem] = a.folders.ahead(leave).map { p in
-            MorningBell.wrap(p, lines: p.lines, health: health(FolderBell.folder(p.id).flatMap { a.store.folder($0) }))
+            let f = FolderBell.folder(p.id).flatMap { a.store.folder($0) }
+            return MorningBell.wrap(p, lines: p.lines.map { l in var l = l; l.id = "folder:\(f?.id.uuidString ?? ""):\(l.id)"; return l }, evening: p.evening, own: true, health: health(f))
         }
-        let region = Locale.current.region?.identifier ?? ""
-        let returns: [MorningBell.SourceItem] = a.store.parcelPages().compactMap { f, page -> MorningBell.SourceItem? in
-            guard f.state == .kept, page.keepingAt == nil else { return nil }
-            let summary = OrderSummary.build(folder: f, page: page, state: FolderState(f.mails, f.entries))
-            guard !summary.isReceipt else { return nil }
-            let ret = ReturnDay.of(
-                shop: summary.named,
-                returns: ReturnDay.Spec.from(summary.returnsEntry),
-                ordered: summary.orderedDay,
-                arrived: summary.arrivedDay,
-                region: region,
-                today: today,
-                keeping: false
-            )
-            guard let lastDay = ret.lastDay else { return nil }
-            let remindDay = max(today, lastDay.plus(days: -3))
-            guard remindDay <= lastDay else { return nil }
-            let at = Moment(remindDay, 9 * 60).date(.current)
-            guard at > now else { return nil }
-            let product = summary.firstItemName.isEmpty ? f.shown : summary.firstItemName
-            let label = "Last day to return: \(product), \(ActionRules.dayText(lastDay))"
-            let content = UNMutableNotificationContent()
-            content.title = leave.named ? label : (ActionRules.lockedText(.returnDay) ?? "A day to return something")
-            content.body = NoticeText.plain(leave.named ? "Return until \(ActionRules.dayText(lastDay))" : MorningNotice.lockedBody)
-            content.sound = .default
-            content.categoryIdentifier = MorningBell.kind
-            let planned = Planned(id: "shopreturn:\(f.id.uuidString):\(remindDay.iso)", at: at, content: content)
-            return MorningBell.wrap(planned, label: label)
-        }
-        a.shop.giftFirstChosen = [:]
-        let shopRows: [MorningBell.SourceItem] = (current?.actionsBoard(today: today).rows ?? []).flatMap { row -> [MorningBell.SourceItem] in
-            guard [ActionKind.orderLate, .orderMissing, .carrierAsk, .subscriptionCancel, .gift].contains(row.kind) else { return [] }
-            if row.kind == .gift, !a.shop.giftEventsRead { return [] }
-            @MainActor func item(_ day: Day) -> MorningBell.SourceItem? {
-                let at = Moment(day, 9 * 60).date(.current)
-                guard at > now else { return nil }
-                let content = UNMutableNotificationContent()
-                let shut = a.lock.isEnabled ? row.input.health : ""
-                content.title = !leave.named ? (ActionRules.lockedText(row.kind) ?? row.title) : shut.isEmpty ? row.title : shut
-                content.body = NoticeText.plain(!leave.named ? MorningNotice.lockedBody : shut.isEmpty ? "Open Your turn to see what to do." : HealthWords.shutNotice)
-                content.sound = .default
-                content.categoryIdentifier = MorningBell.kind
-                let planned = Planned(id: "shoprow:\(row.id):\(day.iso)", at: at, content: content)
-                let order = [ActionKind.orderLate, .orderMissing, .carrierAsk].contains(row.kind)
-                return MorningBell.wrap(planned, label: order ? MorningWords.order(row.title, row.input.fromName) : row.title, rank: row.kind == .gift ? .offer : row.kind == .orderLate || row.kind == .orderMissing ? .ask : .day,
-                                        overdue: row.overdue && row.kind != .orderLate, health: shut)
+        /// The days on which the person has a notice of its own hour for it.
+        let timed = Set((bills + letters).filter(\.ownTime).flatMap { i in i.lines.map { "\($0.id) \(Day(i.planned.at, .current).iso)" } })
+        a.shop.rowFirstChosen = [:]
+        let things = things(a, moment, cards)
+        let rows: [MorningBell.SourceItem] = things.flatMap { t -> [MorningBell.SourceItem] in
+            var days = t.rings
+            if t.once, let day = days.first {
+                // What is found late is still said, once.
+                let first = a.shop.rowFirst(t.id, least: day > today ? day : t.day.map { min($0, day) }) { max(day, moment.minute < MorningNotice.morning ? today : today.plus(days: 1)) }
+                a.shop.rowFirstChosen[t.id] = first
+                days = [first].filter { d in t.day.map { d <= $0 } ?? true }
             }
-            if row.kind == .gift, let due = row.input.dueDay {
-                var first = due.plus(days: -14)
-                if case .shopGift(let gift) = row.input.target, gift.occasion == GiftWord.christmas, let dec1 = Day("\(due.year)-12-01") {
-                    first = dec1
-                }
-                let morning = Moment(today, 9 * 60).date(.current)
-                let firstDay = a.shop.giftFirst(row.id) {
-                    if Moment(first, 9 * 60).date(.current) > now { return first }
-                    return morning > now ? today : today.plus(days: 1)
-                }
-                a.shop.giftFirstChosen[row.id] = firstDay
-                var days: [Day] = []
-                for day in [firstDay, due.plus(days: -3)] where day <= due && !days.contains(day) { days.append(day) }
-                return days.compactMap(item)
+            var at = days.map { Moment($0, MorningNotice.morning) }
+            if let back = current?.actions.laterStore.back(t.id, today: today), !t.calm { at = [back] + at.filter { $0.day > back.day } }
+            return at.filter { $0 > moment && !timed.contains("\(t.id) \($0.day.iso)") }.map { m in
+                MorningBell.item("shoprow:\(t.id):\(m.day.iso)", m, t.line(m.day), evening: m.minute == MorningNotice.evening, health: t.health)
             }
-            let day = max(today, row.input.dueDay ?? today)
-            return item(day).map { [$0] } ?? []
         }
+        func waits(_ day: Day) -> [MorningCandidate] { waiting(a, things, Moment(day, MorningNotice.morning)).filter { !timed.contains("\($0.id) \(day.iso)") } }
         // The notices about bookings are of their own hour, so they are not gathered with those of the morning.
-        return runs + MorningBell.gather(bills + letters + folders + returns + shopRows, named: leave.named) + (leave.may ? ParcelBell.planned(a.parcels, named: leave.named, now: now) + AheadBell.planned(moments, a, now: now) : [])
+        return runs + MorningBell.gather(bills + letters + folders + rows, waits: waits) + (leave.may ? ParcelBell.planned(a.parcels, named: leave.named, now: now) + AheadBell.planned(moments, a, now: now) : [])
+    }
+    /// A thing of Your turn that no folder has a notice for: when it rings, and what it says on a day.
+    private nonisolated struct Thing {
+        let id: String, day: Day?, rings: [Day], health: String
+        /// It rings one morning, the first of `rings` or as soon after it as Caboose knows of it.
+        var once = false
+        /// It never rings, also not when it comes back.
+        var calm = false
+        /// The person put it off until then.
+        var back: Moment?
+        /// From which day it counts to what can wait.
+        var from: Day?
+        let line: (Day) -> MorningBell.Line
+    }
+    private static func things(_ a: AppModel, _ now: Moment, _ cards: [UUID: Bill]) -> [Thing] {
+        guard let r = current else { return [] }
+        let today = now.day, lock = a.lock.isEnabled
+        let rows = r.actionsBoard(today: today, later: true).rows
+        /// What the notice of a folder says itself.
+        var steps: [UUID: Set<String>] = [:]
+        func said(_ f: UUID, _ words: String, _ day: Day) -> Bool {
+            if steps[f] == nil { steps[f] = Set((a.store.folder(f).map { a.folders.work.remind($0).all } ?? []).filter { $0.kind == .turn }.compactMap { n in n.entry.map { "\($0.due) \($0.words)" } }) }
+            return steps[f]!.contains("\(day.iso) \(words)")
+        }
+        return rows.compactMap { row -> Thing? in
+            let i = row.input, due = i.dueDay, back = r.actions.laterStore.back(row.id, today: today), health = lock ? i.health : ""
+            func thing(_ day: Day?, _ rings: [Day], once: Bool = false, calm: Bool = false, from: Day? = nil, place: String = "", _ words: @escaping (Day) -> String) -> Thing {
+                Thing(id: row.id, day: day, rings: rings, health: health, once: once, calm: calm, back: back, from: from) { MorningBell.Line(id: row.id, label: words($0), place: place, day: day) }
+            }
+            switch i.target {
+            case .letterStep(let entry, let n, let folder):
+                guard let due, let item = LetterBook(store: a.store).all.first(where: { $0.entry.id == entry })?.note.letter.items[n], item.kind != .appointment, folder.map({ !said($0, item.words, due) }) ?? true else { return nil }
+                return thing(due, [due.plus(days: -1), due], from: due.plus(days: -1), place: i.fromName) { MorningWords.step(item.words, due, $0) }
+            case .billPay(let entry):
+                guard let due, let bill = cards[entry] else { return nil }
+                return thing(due, [due, due.plus(days: 1)], from: due.plus(days: -3)) { BillBell.words(bill, $0) }
+            case .shopReturn(let folder, _):
+                guard let due, let f = a.store.folder(folder) else { return nil }
+                let o = a.store.shopPage(for: folder).map { OrderSummary.build(folder: f, page: $0, state: FolderState(f.mails, f.entries)) }
+                return thing(due, [due], place: o?.shopName ?? "") { MorningWords.returns(o?.firstItemName.isEmpty == false ? o!.firstItemName : f.shown, due, $0) }
+            case .shopCarrierAsk(let folder, let act, _):
+                let e = a.store.folder(folder)?.entries.first { $0.id == act }, by = e.flatMap { Day($0.due) }, pickup = e?.value == "pickup", thingOf = i.fromName.range(of: ": ").map { String(i.fromName[$0.upperBound...]) } ?? i.fromName
+                return thing(by, [pickup ? by ?? today : today], once: true, place: thingOf) { d in by.map { pickup ? MorningWords.step(row.title, $0, d) : row.title } ?? row.title }
+            case .subscriptionCancel:
+                guard let due else { return nil }
+                return thing(due, [due], place: i.folderName) { MorningWords.cancel(row.title, due, $0) }
+            case .shopGift:
+                guard let due, a.shop.giftEventsRead else { return nil }
+                return thing(due, [due.plus(days: -3)], once: true) { _ in row.title }
+            // An order that is late or did not come costs nothing more tomorrow.
+            case .shopOrderMail: return thing(nil, [], calm: true, place: i.fromName) { _ in row.title }
+            default: return nil
+            }
+        }
+    }
+    /// What is there at `at` and does not ring: of the folders and of `things`.
+    private static func waiting(_ a: AppModel, _ things: [Thing], _ at: Moment, besides: UUID? = nil) -> [MorningCandidate] {
+        let own = a.store.folders.filter { $0.state == .kept && $0.id != besides && a.store.shopPage(for: $0.id)?.isShopping != true }.flatMap { f -> [MorningCandidate] in
+            let r = a.folders.work.remind(f), shut = a.lock.isEnabled && f.isHealth ? f.shown : ""
+            return r.waiting(at).map { n in
+                // Two promised days that passed are one wait for one person.
+                MorningCandidate(id: "folder:\(f.id.uuidString):\(n.about)", label: r.on(at).words(n), place: MailText.header(f.shown), day: r.ends(n), rings: false, own: true, health: shut, thing: n.kind == .silence ? "folder:\(f.id.uuidString):silence" : "")
+            }
+        }
+        return own + things.filter { t in (t.back.map { $0 <= at } ?? true) && (t.from.map { $0 <= at.day } ?? true) }.map { t in
+            let l = t.line(at.day)
+            return MorningCandidate(id: t.id, label: l.label, place: l.place, day: l.day, rings: false, health: t.health)
+        }
+    }
+    /// How many things can wait, for the notice of the folder `besides` that comes now.
+    static func waiting(_ at: Moment, besides: UUID) -> Int {
+        guard let a = current?.app, a.ready else { return 0 }
+        let cards = Dictionary(uniqueKeysWithValues: BillBook(store: a.store).all.map { ($0.entry.id, $0.bill) })
+        return MorningNotice.plan(waiting(a, things(a, at, cards), at, besides: besides), today: at.day).waits
     }
     static func planned(_ ids: Set<String>) { if let a = current?.app { a.folders.planned(ids); AheadBell.planned(ids, a); ParcelBell.planned(ids, a.parcels) } }
     /// The clock of the folders, which their notices keep.

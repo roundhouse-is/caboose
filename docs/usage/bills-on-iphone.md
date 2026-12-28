@@ -63,7 +63,7 @@ When the amount changes, the stored code is dropped and the code and link are ma
 
 ## After that
 
-**Did you pay it?** stands on the card until you answer. When the bank app opened without the details, **It did not work** shows the other ways. You pick the bank app in the share list each time, so Caboose keeps nothing about the way for the next bill. After **Not yet** Caboose offers a reminder two days before the bill is due, or in a week when it has no date. The reminder names nobody and no amount, because it can be read on a locked iPhone.
+**Did you pay it?** stands on the card until you answer. When the bank app opened without the details, **It did not work** shows the other ways. You pick the bank app in the share list each time, so Caboose keeps nothing about the way for the next bill. After **Not yet** Caboose offers a reminder two days before the bill is due, or in a week when it has no date. The reminder says who the bill is to, the sum and the day, and a locked iPhone does not show them. A medical bill is not named.
 
 A bill that is also in [Your bills](folders.md#your-bills) is paid in both places, wherever you say it, and **Undo** or **Not paid after all** opens it in both. When a receipt settled it in Your bills, only the card is open again.
 

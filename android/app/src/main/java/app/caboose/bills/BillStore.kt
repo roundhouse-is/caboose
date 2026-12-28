@@ -2,6 +2,7 @@ package app.caboose.bills
 
 import androidx.room.*
 import app.caboose.data.Message
+import app.caboose.actions.MorningWords
 import app.caboose.folders.BillTotals
 import app.caboose.net.Json
 import app.caboose.scan.Amounts
@@ -143,6 +144,9 @@ data class BillNote(
     /** The person said on the card that it is no bill while Your bills had none of it to say that of. */
     val none: Boolean = false,
 ) {
+    /** "Water works, 84.20 EUR, due today", or words without a name when it [hides]. */
+    fun words(today: LocalDate, hides: Boolean = false): String = MorningWords.bill(bill.payee.orEmpty(), bill.amount?.let { a -> listOfNotNull(a, bill.currency).joinToString(" ") }.orEmpty(),
+        bill.due?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, today, hides)
     /** The card as it is made from the paper [from]. */
     fun madeFrom(from: app.caboose.scan.PaperSource) = copy(medical = from.medical)
     /** Nobody can be paid from here, and all the rest is known: the card keeps the bill, reminds of it and is closed when it is paid. */

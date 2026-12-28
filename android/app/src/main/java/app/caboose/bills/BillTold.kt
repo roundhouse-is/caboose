@@ -36,6 +36,21 @@ object BillTold {
     /** The card whose reminder is [id], or null for a reminder of something else. */
     suspend fun reminded(ctx: Context, id: Long): Message? = AppDb.get(ctx).dao().ofKind(BillNote.KIND).firstOrNull { BillNote.of(it)?.reminder == id }
 
+    /**
+     * What a notice and the list of reminders say of the bill of each of [ids]: who it is to, the sum and the day. It is worked out when it is
+     * shown, so the reminder itself, which is in a backup, still names nobody. A medical bill, and one in a chat of Your health while the lock
+     * is on, is left out and keeps its plain words.
+     */
+    suspend fun words(ctx: Context, ids: Set<Long>, today: LocalDate): Map<Long, String> {
+        if (ids.isEmpty()) return emptyMap()
+        val cards = AppDb.get(ctx).dao().ofKind(BillNote.KIND).mapNotNull { m -> BillNote.of(m)?.takeIf { it.reminder in ids }?.let { m to it } }.ifEmpty { return emptyMap() }
+        val shelf = BillPaid.shelf(ctx); val lock = app.caboose.data.AppLock.applies(ctx)
+        return cards.mapNotNull { (m, n) ->
+            val hides = n.medical == true || shelf.of(n).bill?.medical == true || lock && app.caboose.folders.HealthChats.healthFolder(ctx, m.conversationId) != null
+            if (hides) null else n.reminder to n.words(today)
+        }.toMap()
+    }
+
     /** **I paid it** on the notice [id] of a bill. */
     suspend fun noticed(ctx: Context, id: Long) {
         val m = reminded(ctx, id) ?: return; val n = BillNote.of(m) ?: return

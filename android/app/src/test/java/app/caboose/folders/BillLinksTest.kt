@@ -112,12 +112,12 @@ class BillLinksTest {
             assertEquals(name, listOf(c.s("asked"), c.s("again")), listOf("${x.asked != null}", x.again))
             if (c.getValue("state") !is JsonNull) assertEquals(name, c.s("state"), x.state)
             assertFalse("$name: one question at most", x.unknown && x.again.isNotEmpty()); assertEquals(name, x.again.isNotEmpty(), x.earlier != null)
-            fun said(seen: Long, d: String) = FolderRemind(s, FolderTold(), seen, at(d)).let { r -> r.due.filter { it.kind != Nudge.Kind.Silence }.let { l -> l.forEach { n -> assertEquals(name, x.asked != null, n.question); if (n.question && n == l.minBy { it.entry!!.id }) assertEquals(name, x.id, FolderSpot.billOf(FolderSpot.of(n))) }; r.lines(l).joinToString(". ") } }
+            fun said(seen: Long, d: String) = FolderRemind(s, FolderTold(), seen, at(d)).let { r -> r.due.filter { it.kind != Nudge.Kind.Silence }.let { l -> l.forEach { n -> assertEquals(name, x.asked != null, n.question); if (n.question && n == l.minBy { it.entry!!.id }) assertEquals(name, x.id, FolderSpot.billOf(FolderSpot.of(n))) }; r.lines(l).joinToString("\n") } }
             if (c.getValue("came") !is JsonNull) assertEquals(name, c.s("came"), said(0, "2026-12-22"))
             for (d in c.getValue("days").jsonArray.map { it.jsonArray }) assertEquals("$name, ${d[0]}", d[1].jsonPrimitive.content, said(Long.MAX_VALUE, d[0].jsonPrimitive.content))
             assertTrue("$name: nothing calls it open", x.asked == null || s.openSteps.isEmpty())
         }
-        assertEquals(listOf("Later", "Close folder"), FolderWatch.noticeActions(Nudge.Kind.Turn, "step", canMove = true, question = true).map { it.first })
+        assertEquals(listOf("Later"), FolderWatch.noticeActions(Nudge.Kind.Turn, "step", canMove = true, question = true).map { it.first })
     }
 
     @Test fun `Not paid after all of a reminder ends the question for its bill alone, and Undo brings it back`() = runBlocking {

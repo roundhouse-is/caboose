@@ -56,25 +56,24 @@ class FolderCare(private val work: FolderWork) {
 
     /**
      * What has to be said about the folder now, marked as said. Null when there is nothing, in the quiet hours, and after the one notice of the
-     * day, unless that one is still [out] and takes in the rest. A booking that changed in its last day may speak up once more. [looked]: the mailbox was asked just now, and only then can anybody say that no answer came. With [mark] false nothing is marked, for [mark].
+     * day, unless that one is still [out] and takes in the rest. A booking that changed in its last day may speak up once more, and what the
+     * person moved to the evening does. With [mark] false nothing is marked, for [mark].
      */
-    suspend fun notice(id: Long, looked: Boolean, out: Boolean, mark: Boolean = true): Notice? {
+    suspend fun notice(id: Long, out: Boolean, mark: Boolean = true): Notice? {
         val t = now(); if (FolderRemind.asleep(t)) return null
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null
         val today = "${t.toLocalDate()}"
-        if (!out && FolderTold.of(f).let { it.day == today && (it.more == today || rules(f).due.none { n -> n.urgent(t) }) }) return null
-        val silent = rules(f).notice.any { it.kind == Nudge.Kind.Silence }
-        val sure = looked && dao.mailsOnce(id).none { it.place == FolderMail.IN && !it.own && it.readAt == 0L }
-        // Written before the notice, which says that it is ready. When the server is away the page writes it.
-        if (silent && sure) try { draft(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+        /** What may be said beside the one notice of the day [told]. */
+        fun soon(n: Nudge, told: FolderTold) = n.evening || told.more != today && n.urgent(t)
+        if (!out && FolderTold.of(f).let { it.day == today && rules(f).due.none { n -> soon(n, it) } }) return null
         return FolderWork.writing.withLock {
             val g = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null; val told = FolderTold.of(g); val r = rules(g)
-            val again = told.day == today; val once = again && told.more != today && r.due.any { it.urgent(t) }; if (again && !out && !once) return null
+            val again = told.day == today; val once = again && r.due.any { soon(it, told) }; if (again && !out && !once) return null
             // Beside the one notice of the day only what cannot wait is said once more.
-            val l = r.notice.filter { (it.kind != Nudge.Kind.Silence || sure) && (!again || out || it.urgent(t)) }; if (l.none { it in r.due }) return null
+            val l = r.notice.filter { !again || out || soon(it, told) }; if (l.none { it in r.due }) return null
             val all = (r.all.filter { out && again && it.key in told.out } + l).distinctBy { it.about }.sortedBy { it.kind }
             val keys = all.map(Nudge::key)
-            if (mark) note(id) { it.say(keys, t.toLocalDate()).copy(day = today, out = keys, more = if (once) today else it.more) }
+            if (mark) note(id) { it.say(keys, t.toLocalDate()).copy(day = today, out = keys, more = if (once && l.any { n -> n.urgent(t) }) today else it.more) }
             Notice(g, r.lines(all), all.first(), r.canMove(all.first()), r.ready(all.first()), again && !once, FolderFollow.answered(dao.mailsOnce(id), dao.entriesOnce(id)) != null, keys)
         }
     }
@@ -84,11 +83,23 @@ class FolderCare(private val work: FolderWork) {
         if (keys.isEmpty()) return@withLock
         val t = now(); val g = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return@withLock; val r = rules(g); val today = "${t.toLocalDate()}"
         val marked = r.together(keys)
-        val again = FolderTold.of(g).day == today; val once = again && FolderTold.of(g).more != today && r.due.any { it.urgent(t) }
+        val again = FolderTold.of(g).day == today; val once = again && FolderTold.of(g).more != today && r.due.any { it.key in marked && it.urgent(t) }
         note(id) { old ->
             val s = old.say(marked, t.toLocalDate())
             if (whole) s.copy(day = today, out = marked.toList(), more = if (once) today else old.more) else s
         }
+    }
+
+    /**
+     * Writes the follow-up for a silence that is there now, once, so that it can be read when the person looks. Nobody is called for it. The
+     * mailbox was asked just now, because only then can anybody say that no answer came. When the server is away the page writes it.
+     */
+    suspend fun prepare(id: Long) {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return; if (FolderRemind.asleep(now())) return
+        val new = rules(f).waiting.filter { it.kind == Nudge.Kind.Silence && !it.told }.ifEmpty { return }
+        if (dao.mailsOnce(id).any { it.place == FolderMail.IN && !it.own && it.readAt == 0L }) return
+        try { draft(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+        tell(id) { it.say(new.map(Nudge::key), now().toLocalDate()) }
     }
 
     /** The keys that [keys] speak for, see [FolderRemind.together]. */
@@ -148,11 +159,11 @@ class FolderCare(private val work: FolderWork) {
     /** The person ordered a medicine from its notice: stage collect and ordered today. */
     suspend fun medicineOrdered(id: Long, entryId: Long): FolderEntry? = work.medicineOrdered(id, entryId)?.also { note(id) { it.copy(out = emptyList()) } }
 
-    /** Moves what the reminder is [about] by [days], or without it all that the notice says. */
-    suspend fun later(id: Long, about: String? = null, days: Long = 1) = FolderWork.writing.withLock {
-        val f = dao.one(id) ?: return@withLock; val r = rules(f); val to = now().toLocalDate().plusDays(days); val keys = FolderTold.of(f).out
-        val l = if (about != null) listOf(about) else r.all.filter { it.key in keys && r.canMove(it) }.map { it.about }.distinct()
-        note(id) { l.fold(it) { t, a -> t.move(a, to) } }
+    /** Moves what the reminder is [about], or without it all that the notice says: what ends today to the evening, and all else to tomorrow. */
+    suspend fun later(id: Long, about: Collection<String>? = null) = FolderWork.writing.withLock {
+        val f = dao.one(id) ?: return@withLock; val r = rules(f); val keys = FolderTold.of(f).out; val at = now().toLocalDateTime()
+        val l = about ?: r.all.filter { it.key in keys && r.canMove(it) }.map { it.about }.distinct()
+        note(id) { l.fold(it) { t, a -> t.later(a, r.all.firstOrNull { n -> n.about == a }?.let(r::ends), at) } }
     }
 
     /** The person needs no news of what is open now. It is asked again only about what a later mail brings. Gives what held before, for [neededAgain]. */
@@ -213,7 +224,7 @@ class FolderCare(private val work: FolderWork) {
     /** The follow-up for the silence there is now, kept until something changes. Null when there is none, or nobody to write to. */
     suspend fun draft(id: Long): FolderDraft? {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null; val s = state(id); val r = rules(f)
-        val n = r.notice.firstOrNull { it.kind == Nudge.Kind.Silence } ?: r.open(Nudge.Kind.Silence) ?: return null
+        val n = r.open(Nudge.Kind.Silence) ?: return null
         val to = FolderFollow.answered(s.mails, dao.entriesOnce(id)) ?: return null; val facts = FolderFollow.facts(s, f.shown, r.quiet(), r.late); val mark = facts.hashCode()
         FolderTold.of(f).draft?.takeIf { it.about == n.about && it.facts == mark }?.let { return it }
         val m = work.model(); val input = MailText.wrap(MailView("folder", "The folder", f.shown, "", facts))

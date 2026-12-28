@@ -162,10 +162,11 @@ object Reminders {
     private fun hide(ctx: Context, id: Long) = Shade.cancel(ctx, pile(id), id.toInt(), TAG)
 
     private suspend fun show(ctx: Context, r: PlainReminder, quiet: Boolean) {
+        val words = app.caboose.bills.BillTold.words(ctx, setOf(r.id), java.time.LocalDate.now())[r.id] ?: r.text
         // "Done" can mean "seen", and a bill that is still to pay would be gone.
         val end = if (app.caboose.bills.BillTold.reminded(ctx, r.id) != null) "I paid it" to ACTION_PAID else "Done" to ACTION_DONE
         fun b() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Reminder").setWhen(r.at).setShowWhen(true)
-        Shade.post(ctx, pile(r.id), r.id.toInt(), b().setContentText(NoticeText.line(r.text)).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(r.text)))
+        Shade.post(ctx, pile(r.id), r.id.toInt(), b().setContentText(NoticeText.line(words)).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(words)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(quiet)
             // What it says is private, that there is one is not.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentText("Unlock to read it").build())

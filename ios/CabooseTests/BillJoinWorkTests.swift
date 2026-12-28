@@ -91,11 +91,12 @@ import Testing
         var mail = FolderMail(); mail.id = 1; mail.subject = "Scan"; mail.text = "Bill"; mail.at = Date(milliseconds: 1_000); mail.place = .inside; mail.read = true; mail.paper = .camera
         var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(i), quote: "Bill", mail: 1, at: Date(milliseconds: 1_000)); e.id = 1; e.yours = true; e.due = i.due; e.plan = FolderBill.write(i)
         let s = FolderState([mail], [e], zone: zone)
-        func words(_ t: String) throws -> [String] { let r = FolderRemind(s, .init(), seen: .distantFuture, now: try #require(Moment(t))); return r.lines(r.notice, looked: true) }
+        func words(_ t: String) throws -> [String] { let r = FolderRemind(s, .init(), seen: .distantFuture, now: try #require(Moment(t))); return r.lines(r.notice) }
+        let who = "\(i.payee), \(FolderBill.sum(i) ?? "")"
         #expect(try words("2026-12-26T09:00") == [])
-        #expect(try words("2026-12-27T09:00") == ["A bill is due on 30 December"])
-        #expect(try words("2026-12-30T09:00") == ["A bill is due today"])
-        #expect(try words("2026-12-31T09:00") == ["A bill is late"])
+        #expect(try words("2026-12-27T09:00") == [], "three days ahead it only stands in the Timetable")
+        #expect(try words("2026-12-30T09:00") == ["\(who), due today"])
+        #expect(try words("2026-12-31T09:00") == ["\(who), was due yesterday"])
         #expect(try words("2027-01-01T09:00") == [])
         var r = FolderBill.Info(payee: "A", amount: "189.90", currency: "EUR", due: "2026-12-30", kind: BillJoin.reminder, lines: [.init(label: "claim", amount: "187.40 EUR"), .init(label: "fee", amount: "2.50 EUR")])
         let got = FolderRemind(s, .init(), seen: .distantPast, now: try #require(Moment("2026-12-19T09:00")))

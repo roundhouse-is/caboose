@@ -411,12 +411,13 @@ object FolderBill {
 
     /** The words of the step: who and how much. The day stands beside them wherever a step is shown. A direct debit or a receipt says what happened, not what to do. */
     fun pay(i: Info): String = when (i.paper) {
-        BillPaper.DEBIT -> listOfNotNull("Collected", i.from.ifEmpty { null }?.let { "$it," }, money(i)).joinToString(" ")
-        BillPaper.RECEIPT, BillPaper.PAID -> listOfNotNull("Paid", i.from.ifEmpty { null }?.let { "$it," }, money(i)).joinToString(" ")
-        else -> listOfNotNull("Pay", i.from.ifEmpty { null }?.let { "$it," }, money(i) ?: "the bill").joinToString(" ")
+        BillPaper.DEBIT -> listOfNotNull("Collected", i.from.ifEmpty { null }?.let { "$it," }, sum(i)).joinToString(" ")
+        BillPaper.RECEIPT, BillPaper.PAID -> listOfNotNull("Paid", i.from.ifEmpty { null }?.let { "$it," }, sum(i)).joinToString(" ")
+        else -> listOfNotNull("Pay", i.from.ifEmpty { null }?.let { "$it," }, sum(i) ?: "the bill").joinToString(" ")
     }
 
-    private fun money(i: Info) = i.amount.ifEmpty { null }?.let { listOf(it, i.currency).filter(String::isNotEmpty).joinToString(" ") }
+    /** "84.20 EUR", or null when the paper gives no sum. */
+    fun sum(i: Info) = i.amount.ifEmpty { null }?.let { listOf(it, i.currency).filter(String::isNotEmpty).joinToString(" ") }
 
     /** The line that names the pay-by day, else the one that says how many days, else the one with the amount. */
     private fun quote(lines: List<String>, due: LocalDate?, amount: String?): String =
@@ -448,7 +449,7 @@ object FolderBill {
     fun line(f: Folder, state: FolderState, today: LocalDate): String? {
         if (readsMail(f, state.mails) && f.said.isNotBlank()) return null
         val (e, i) = newest(state) ?: return null
-        val head = (i.from.ifEmpty { null }?.let { "A bill from $it" } ?: "A bill") + (money(i)?.let { ", $it" } ?: "")
+        val head = (i.from.ifEmpty { null }?.let { "A bill from $it" } ?: "A bill") + (sum(i)?.let { ", $it" } ?: "")
         if (BillSide.asks(i)) return "$head. It is not known whether you sent it."
         if (state.askedBills.any { it.id == e.id }) return "$head. It is not known whether it is paid."
         val open = state.stepCards.any { it.id == e.id }

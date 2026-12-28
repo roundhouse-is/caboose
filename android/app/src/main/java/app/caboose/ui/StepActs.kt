@@ -12,6 +12,7 @@ import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
 import app.caboose.actions.ActionTarget
 import app.caboose.actions.ActionsStore
+import app.caboose.actions.MorningNotice
 import app.caboose.agent.Gates
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
@@ -203,9 +204,10 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
 
     private fun markLater(row: ActionRow) {
         scope.launch {
+            val to = if (row.kind in ActionsStore.TO_EVENING && MorningNotice.toEvening(row.input.dueDay)) "this evening" else "tomorrow"
             val undo = ActionsStore.later(ctx, row) ?: return@launch
-            view.announceForAccessibility("${row.title}, moved to tomorrow")
-            if (snack.offerUndo(ctx, "${row.title} moved to tomorrow.")) undo()
+            view.announceForAccessibility("${row.title}, moved to $to")
+            if (snack.offerUndo(ctx, "${row.title} moved to $to.")) undo()
         }
     }
 

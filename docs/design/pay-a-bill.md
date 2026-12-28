@@ -198,7 +198,7 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 | Back in Caboose | "Did you pay it?" **Not yet**, **Paid**. Under them the small action **It did not work** |
 | Paid | "Noted as paid on 14 December. The bill is filed in this chat." |
 | Not yet | "Remind you on 26 December?" **Remind me**, **No** |
-| Reminder | "A bill is due on 28 December." It names nobody and no amount |
+| Reminder | "Water works, 84.20 EUR, due on 28 December". On a locked phone "Reminder". A medical bill, or one of Your health while its lock is on, is "A bill is due on 28 December" |
 
 | Fault | Words |
 |---|---|

@@ -90,7 +90,8 @@ fun folderReminders(f: Folder?, state: FolderState): FolderRemind? {
     }.value
 }
 
-internal fun later(id: Long, n: Nudge, away: Away) = away("Moved to tomorrow") { w -> val c = FolderCare(w); var was = FolderTold(); c.tell(id) { was = it; it }; c.later(id, n.about); { FolderCare(it).tell(id) { t -> t.copy(moved = was.moved) } } }
+internal fun laterSpoken(ends: java.time.LocalDate?) = "Later, remind me ${if (app.caboose.actions.MorningNotice.toEvening(ends)) "this evening" else "tomorrow"}"
+internal fun later(id: Long, n: Nudge, ends: java.time.LocalDate?, away: Away) = away(if (app.caboose.actions.MorningNotice.toEvening(ends)) "Moved to this evening" else "Moved to tomorrow") { w -> val c = FolderCare(w); var was = FolderTold(); c.tell(id) { was = it; it }; c.later(id, listOf(n.about)); { FolderCare(it).tell(id) { t -> t.copy(moved = was.moved) } } }
 
 private fun notNeeded(id: Long, away: Away) = away(FolderRemind.NOT_NEEDED) { w -> FolderCare(w).notNeeded(id)?.let { was -> { FolderCare(it).neededAgain(id, was) } } }
 
@@ -100,7 +101,7 @@ internal fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
     if (!n.yours || n.entry?.sure != true) return
     val turn = r?.open(Nudge.Kind.Turn)
     ButtonPair {
-        if (turn != null) OutlineButton("Later", spoken = "Later, remind me tomorrow") { later(id, turn, away) }
+        if (turn != null) OutlineButton("Later", spoken = laterSpoken(r.ends(turn))) { later(id, turn, r.ends(turn), away) }
         OutlineButton("Done", spoken = "Done: ${n.words}") { away("Done") { w -> FolderCare(w).done(id)?.let { e -> { it.untell(id, listOf(e)) } } } }
     }
 }
@@ -119,10 +120,10 @@ internal fun ReminderParts(f: Folder, mails: List<FolderMail>, entries: List<Fol
             Text(r.newsLine(f.shown), style = T.body, color = C.text2)
             if (to != null) Text(if (ready) "A mail that asks for news is ready." else "Your server can write a mail that asks for news.", style = T.small, color = C.text2)
             val end = @Composable { OutlineButton(FolderRemind.NOT_NEEDED, spoken = "Not needed, stop asking for this") { notNeeded(f.id, away) } }
-            if (to == null) ButtonPair { OutlineButton("Later", spoken = "Later, remind me tomorrow") { later(f.id, quiet, away) }; end() }
+            if (to == null) ButtonPair { OutlineButton("Later", spoken = "Later, remind me tomorrow") { later(f.id, quiet, null, away) }; end() }
             else {
                 ButtonPair { end(); PrimaryButton(FolderRemind.mailButton(ready)) { onRead() } }
-                TextAction("Later", C.text, "Later, remind me tomorrow") { later(f.id, quiet, away) }
+                TextAction("Later", C.text, "Later, remind me tomorrow") { later(f.id, quiet, null, away) }
             }
         } }
     }
@@ -219,7 +220,7 @@ private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, title: Str
         if (tool == SEND) {
             val id = Json.parseToJsonElement(sent.send(ctx, call)).jsonObject["message_id"]!!.jsonPrimitive.content; val d = now()
             FolderDesk.word(ctx, f.id) { FolderCare(it).sent(f.id, d, id) }
-        } else { MailHub.ops(ctx).draft(call); care().later(f.id, about.about, 7) }
+        } else { MailHub.ops(ctx).draft(call); care().tell(f.id) { it.move(about.about, java.time.LocalDate.now().plusDays(7)) } }
         withContext(Dispatchers.Main) { onDone(if (tool == SEND) "Sent" else "Saved in your drafts") }
     } }
     fun ask(tool: String) = doing("Looking up the mail that it answers") {

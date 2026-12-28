@@ -455,13 +455,13 @@ When a mailbox cannot be reached, the page says so and stays as it was. **Mail c
 
 | What | When |
 |---|---|
-| It is your turn and there is a last day | On the morning of the day before, and on the last day |
+| It is your turn and there is a last day | On the morning of the day before, and on the last day. A bill on its day, and once on the day after. With other things it is [one notice](timetable.md#the-notice-of-the-morning) |
 | Everything that is booked for tomorrow, appointments too | One notice at 18:00, such as "Tomorrow 11:30: pick up the car", with the place, what to bring and what comes after it. For a flight it has boarding, gate and seat first. It comes again when something new for tomorrow is read before 22:00 |
 | The time of something for tomorrow is missing, or your mails tell two times or two places for it | The notice at 18:00 asks. Tap the right one, or enter the time, in the notice. Without an answer the card in the folder shows both under **Compare** |
 | What is booked for today, when no evening notice named it and there is no time to go | From 7:00, once, such as "Today: check out" |
 | Time to go to a booking or an appointment | 60 minutes before, 3 hours before a flight. Two within half an hour come as one |
 | A booking was moved or cancelled, or there is less time to change | When Caboose sees it |
-| No answer | The day after they promised one, or after seven days without news. Once more a week later, and then no more |
+| No answer | No notice, since nothing is lost while you wait. From the day after they promised one, or after seven days without news, it stands under **Your turn** and on the page |
 | A new date, amount or step for you | When Caboose sees it |
 
 There is at most one notice a day for each folder, and none between 22:00 and 7:00. When a booking changes in its last 24 hours, there can be one more. The notices of what is booked do not count here, may come at night when it is time to go, come also when you had the page open, and need no connection. Times are those of the place. What you have seen on the page is not said again otherwise.
@@ -471,10 +471,10 @@ On a locked phone a notice says only "Reminder". The two of what is booked say w
 | Button | What it does |
 |---|---|
 | **Done** | You did your part, and the page waits for the others. Also on the page, with **Undo** |
-| **Later** | Asks again tomorrow. Also on the page |
+| **Later** | Asks again tomorrow morning, or at 18:00 the same day when it ends today. Also on the page |
 | **Not needed** | On the page and in the menu of the row in Timetable: Caboose stops asking for this news. **Undo** is there for a few seconds. It asks again only when they write and owe you something new |
-| **Check the mail** | Opens the mail that asks for news, when a draft is ready. **Write the mail** asks your server for it |
-| **Close folder** | Ends everything for this folder. **Open again** in its menu brings it back |
+| **Check the mail** | On the page. Opens the mail that asks for news, when a draft is ready. **Write the mail** asks your server for it |
+| **Close folder** | On a notice of something new. Ends everything for this folder. **Open again** in its menu brings it back |
 
 Before Caboose says that no answer came, it looks in your mailbox. It says nothing when it cannot, or when a mail of theirs waits under **Not sure about**.
 
@@ -522,9 +522,9 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 |---|---|
 | Where they stand | Over the chats on the first page, not in Library |
 | Look for new mails | Pull the page down, or tap **Look now**. In the background only when iOS gives Caboose time, which iOS decides by itself. That can be hours apart, or not at all on a day when you never open Caboose |
-| Reminders | iOS shows them at their time, and Caboose plans them ahead, because iOS starts no app at a given time. So a notice about no answer cannot look first. It says "An answer was due yesterday. Open to see if it came", and the tap looks in your mailbox before the page offers the mail that asks for news |
-| A notice on a locked iPhone | It names the folder when iOS hides the words until you unlock, as it does unless you changed **Show Previews**. Otherwise it says only "Something in a folder has its last day tomorrow" and the like. **Done**, **Later** and **Close folder** need the iPhone unlocked; touch and hold the notice for them |
-| Trip reminders | The evening before and the time to go are planned ahead like the rest. While Caboose is closed, a notice that already came stays until you open the app or swipe it away. A booking that was moved or cancelled is said when the background or the open app reads the mail, with a sound. On a locked iPhone that names nothing it says only "A booking from a folder has changed". The evening before and the time to go show their short text while your iPhone is locked and hides previews. When **Show Previews** in the iOS settings is **Always**, they show the full text, with the place and the booking number, also while it is locked |
+| Reminders | iOS shows them at their time, and Caboose plans them ahead, because iOS starts no app at a given time |
+| A notice on a locked iPhone | It does not say what it is about until you unlock. When **Show Previews** in the iOS settings is **Always**, it shows its words, also while it is locked; a medicine is not named there. **Done**, **Later** and **Close folder** need the iPhone unlocked; touch and hold the notice for them |
+| Trip reminders | The evening before and the time to go are planned ahead like the rest. While Caboose is closed, a notice that already came stays until you open the app or swipe it away. A booking that was moved or cancelled is said when the background or the open app reads the mail, with a sound. The evening before and the time to go show their short text while your iPhone is locked and hides previews. When **Show Previews** in the iOS settings is **Always**, they show the full text, with the place and the booking number, also while it is locked |
 | A change that the background finds | One notice that is only in the list, without a sound. A notice that is out is not changed: what comes later that day waits for the next morning. A booking that changed in its last 24 hours is the one exception, as on Android |
 | **Check the mail** / **Write the mail** | Opens the draft when it is ready, or asks your server to write it when you tap **Write the mail** |
 | Papers | They stand under the mails. **Add** at the top takes one from the camera, your photos or your files, not from another app or a bill. **Add to a folder** in Files works as above, but an attached file always goes in as its words, because the iPhone keeps only those. **What it says** shows the words that were read, and a tap opens the paper |

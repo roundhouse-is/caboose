@@ -143,24 +143,20 @@ class ActionRulesTest {
         }
     }
 
-    @Test fun `morning notices gather same-day reminders and keep timed ones separate`() {
+    @Test fun `one morning notice leads with what is most urgent and says what can wait`() {
         for (c in doc.list("morningNotices")) {
             val id = c.str("id")!!
+            fun JsonObject.day(k: String) = str(k)?.let(LocalDate::parse)
             val candidates = c.list("candidates").map { o ->
                 MorningCandidate(
-                    id = o.str("id")!!,
-                    label = o.str("label")!!,
-                    at = LocalDateTime.parse(o.str("at")!!),
-                    overdue = o.flag("overdue"),
-                    ownTime = o.flag("ownTime"),
-                    done = o.flag("done"),
-                    health = o.str("health").orEmpty(),
-                    rank = o.str("rank")?.let { MorningRank.valueOf(it.uppercase()) } ?: MorningRank.DAY,
-                    thing = o.str("thing").orEmpty(),
+                    id = o.str("id")!!, label = o.str("label")!!, place = o.str("place").orEmpty(), day = o.day("day"), rings = o["rings"] == null || o.flag("rings"),
+                    ownTime = o.flag("ownTime"), done = o.flag("done"), snoozedUntil = o.day("snoozed"), evening = o.flag("evening"), own = o.flag("own"),
+                    health = o.str("health").orEmpty(), thing = o.str("thing").orEmpty(),
                 )
             }
-            val plan = MorningNotice.plan(candidates, today)
+            val plan = MorningNotice.plan(candidates, today, c.flag("evening"))
             val expect = c.getValue("expect").jsonObject
+            assertEquals("$id waits", expect.getValue("waits").jsonPrimitive.int, plan.waits)
             assertEquals("$id separateIds", expect.words("separateIds"), plan.separate.map { it.id })
             val eg = expect["gathered"] as? JsonObject
             if (eg == null) {
@@ -168,23 +164,31 @@ class ActionRulesTest {
             } else {
                 val g = plan.gathered!!
                 assertEquals("$id title", eg.str("title"), g.title)
-                assertEquals("$id at", LocalDateTime.parse(eg.str("at")!!), g.at)
+                assertEquals("$id body", eg.str("body"), g.body)
+                assertEquals("$id closed", eg.str("closed"), g.closed)
                 assertEquals("$id count", eg.getValue("count").jsonPrimitive.int, g.count)
                 assertEquals("$id lockedTitle", eg.str("lockedTitle"), g.lockedTitle)
                 assertEquals("$id lockedBody", eg.str("lockedBody"), g.lockedBody)
-                assertEquals("$id body", eg.str("body"), g.body)
-                for (exc in eg.words("excludes")) assertFalse("$id excludes $exc in ${g.body}", exc in g.body)
+                for (exc in eg.words("excludes")) assertFalse("$id excludes $exc in ${g.body}", exc in g.title + g.body)
             }
         }
     }
 
-    @Test fun `a thing of the morning says who, what and where`() {
-        val w = doc.getValue("morningWords").jsonObject
-        for (c in w.list("news")) assertEquals(c.str("line"), MorningWords.news(c.str("who"), c.str("since"), c.str("folder")!!, c.flag("ready"), !c.flag("unlooked")))
+    @Test fun `a thing of the morning says who, what and until when`() {
+        val w = doc.getValue("morningWords").jsonObject; fun JsonObject.day() = str("day")?.let(LocalDate::parse)
+        for (c in w.list("steps")) assertEquals(c.str("line"), MorningWords.step(c.str("words")!!, c.day()!!, today))
+        for (c in w.list("bills")) {
+            assertEquals(c.str("line"), MorningWords.bill(c.str("from")!!, c.str("sum")!!, c.day(), today, c.flag("medical")))
+            assertEquals(c.str("question"), MorningWords.paid(c.str("from")!!, c.str("sum")!!, c.day(), today, c.flag("medical")))
+        }
         for (c in w.list("placed")) assertEquals(c.str("line"), MorningWords.placed(c.str("words")!!, c.str("where")!!))
-        for (c in w.list("orders")) assertEquals(c.str("line"), MorningWords.order(c.str("title")!!, c.str("folder")!!))
-        for (c in w.list("letters")) assertEquals(c.str("line"), MorningWords.letter(c.str("words")!!, c.str("sender")!!))
-        for (c in w.list("bills")) assertEquals(c.str("line"), MorningWords.bill(c.str("payee")))
+        for (c in w.list("returns")) assertEquals(c.str("line"), MorningWords.returns(c.str("item")!!, c.day()!!, today))
+        for (c in w.list("cancels")) assertEquals(c.str("line"), MorningWords.cancel(c.str("title")!!, c.day()!!, today))
+    }
+
+    @Test fun `Later on what ends today means the evening`() {
+        for (c in doc.getValue("morningLater").jsonObject.list("cases"))
+            assertEquals("$c", LocalDateTime.parse(c.str("to")!!), MorningNotice.later(c.str("day")?.let(LocalDate::parse), LocalDateTime.parse(c.str("now")!!)))
     }
 
     @Test fun `widget shows count only`() {
@@ -299,20 +303,32 @@ class ActionRulesTest {
     /** The mail is checked many times a day. The gathered notice speaks once, and on later days only when there is news. */
     @Test fun theGatheredNoticeIsSaidOnce() {
         fun day(d: Int) = LocalDate.of(2026, 12, d)
-        fun gift(id: String, due: LocalDate) = MorningCandidate(id, "A gift", due.atTime(9, 0), overdue = false, ownTime = false, again = due.minusDays(3))
-        val gifts = listOf(gift("end", day(25)), gift("mia", LocalDate.of(2027, 1, 5)))
+        val due = day(24)
+        fun gift(on: LocalDate) = MorningCandidate("mia", "A gift", day = due, rings = on >= due.minusDays(3), again = due.minusDays(3))
+        fun step(on: LocalDate, by: LocalDate) = MorningCandidate("step", "Send the form", day = by, rings = on == by || on == by.minusDays(1), again = on)
         var said = MorningSaid()
-        fun rings(d: LocalDate, l: List<MorningCandidate>): Int = (1..10).count {
-            val g = MorningNotice.plan(l, d).gathered ?: return@count false
-            MorningNotice.speaks(g, said, d).also { if (it) said = MorningNotice.said(g, d) }
+        fun rings(d: LocalDate, vararg l: MorningCandidate): Int = (1..10).count {
+            val g = MorningNotice.plan(l.toList(), d, evening = said.day == "$d").gathered ?: return@count false
+            MorningNotice.speaks(g, said, d).also { if (it) said = MorningNotice.said(g, d, said) }
         }
-        assertEquals("the day they come up", 1, rings(day(20), gifts))
-        assertEquals("nothing new", 0, rings(day(21), gifts))
-        assertEquals("three days before the first", 1, rings(day(22), gifts))
-        assertEquals("and not on each day until it", 0, rings(day(23), gifts) + rings(day(24), gifts) + rings(day(25), gifts))
-        val step = MorningCandidate("step", "Send the form", day(26).atTime(9, 0), overdue = false, ownTime = false)
-        assertEquals("a new thing", 1, rings(day(26), gifts.drop(1) + step))
-        assertEquals("it stays and is not said again", 0, rings(day(27), gifts.drop(1) + step))
-        assertEquals("one that went is forgotten", setOf("mia", "step"), said.items.keys)
+        assertEquals("a gift two weeks before is a row", 0, rings(day(12), gift(day(12))))
+        assertEquals("three days before", 1, rings(day(21), gift(day(21))))
+        assertEquals("and not on each day until it", 0, rings(day(22), gift(day(22))) + rings(day(23), gift(day(23))))
+        assertEquals("the day before a step ends", 1, rings(day(27), step(day(27), day(28))))
+        assertEquals("and its last day", 1, rings(day(28), step(day(28), day(28))))
+        val moved = step(day(28), day(28)).copy(id = "step${MorningNotice.AT_EVENING}", evening = true)
+        assertEquals("in the evening the person asked for", 1, rings(day(28), moved))
+        assertEquals("both stay said", setOf("step", moved.id), said.items.keys)
+        assertEquals("one that went is forgotten", setOf("step"), run { rings(day(29), step(day(29), day(29))); said.items.keys })
+    }
+
+    /** What an earlier version said is not said once more after the update, and a thing that waits now is not lost: it rings on its last day. */
+    @Test fun whatAnEarlierVersionSaidIsKept() {
+        val day = LocalDate.of(2026, 12, 28); val old = kotlinx.serialization.json.Json.decodeFromString<MorningSaid>("""{"day":"2026-12-28","items":{"shop:return:4":"2026-12-28","letter:3:0":"2026-12-28"}}""")
+        fun back(on: LocalDate) = MorningCandidate("shop:return:4", "Last day to return: Glass teapot", day = day.plusDays(3), rings = on == day.plusDays(3), again = day.plusDays(3))
+        fun speaks(on: LocalDate, c: MorningCandidate) = MorningNotice.plan(listOf(c), on, evening = old.day == "$on").gathered?.let { MorningNotice.speaks(it, old, on) } ?: false
+        assertFalse("not on the day of the update", speaks(day, MorningCandidate("new", "Send the form today", day = day)))
+        assertFalse(speaks(day.plusDays(1), back(day.plusDays(1))))
+        assertTrue(speaks(day.plusDays(3), back(day.plusDays(3))))
     }
 }

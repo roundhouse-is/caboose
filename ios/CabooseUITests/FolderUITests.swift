@@ -495,7 +495,7 @@ final class FolderUITests: ScreenTest {
         if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
         XCUIDevice.shared.press(.home)
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let notice = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Say yes or no to the repair of the hinge, by tomorrow' OR label CONTAINS 'Something in a folder has its last day tomorrow.'")).firstMatch
+        let notice = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Say yes or no to the repair of the hinge by tomorrow'")).firstMatch
         XCTAssert(notice.waitForExistence(timeout: patience), "no notice came"); shotHome("notice")
         let searches = mail.commands.count { $0.contains("SEARCH") }
         notice.tap()

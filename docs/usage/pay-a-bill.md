@@ -80,7 +80,7 @@ When the amount changes, by confirmation or by typing, the old code and link are
 
 ## Afterwards
 
-Back in Caboose the card asks one thing: **Did you pay it?** **Paid** files the bill in the chat and deletes the saved picture from your photos. It also tells Caboose that this way works for your bank app. **Not yet** offers a [reminder](timetable.md#reminders) two days before the date on the bill, at 9:00. It names nobody and no amount.
+Back in Caboose the card asks one thing: **Did you pay it?** **Paid** files the bill in the chat and deletes the saved picture from your photos. It also tells Caboose that this way works for your bank app. **Not yet** offers a [reminder](timetable.md#reminders) two days before the date on the bill, at 9:00. It says who the bill is to, the sum and the day, and "Reminder" while the phone is locked. A medical bill is not named.
 
 A bill that is also in [Your bills](folders.md#your-bills) is paid in both places, wherever you say it, and **Undo** or **Not paid after all** opens it in both. When a receipt settled it in Your bills, only the card is open again. The notice of the reminder has **I paid it** and **Later**.
 

@@ -68,7 +68,8 @@ struct BillBook {
     func ahead(_ now: Date = .now) -> [Planned] { all.compactMap { e, b in b.reminder.flatMap { $0 > now ? BillBell.planned(e.id, b, $0) : nil } } }
 }
 
-/// The reminder of a bill. It comes on the iPhone alone, and it can be read on a locked one, so it has no name and no amount.
+/// The reminder of a bill. It comes on the iPhone alone. A locked iPhone hides its words unless the person set it to show them, and a medical
+/// bill has no name and no amount.
 enum BillBell {
     nonisolated static let front = "bill:"
 
@@ -78,14 +79,15 @@ enum BillBell {
         guard let d = BillCheck.date(due) else { return nine(7, now) }
         return [nine(-2, d), nine(-1, d), nine(0, d)].first { $0 > now } ?? nine(1, now)
     }
-    static func words(_ due: String?, at: Date) -> String {
-        guard let due, let d = BillWords.day(due) else { return "A bill is still open." }
-        return due < BillCheck.day(at) ? "A bill was due on \(d)." : "A bill is due on \(d)."
+    /// "Water works, 84.20 EUR, due today", as it is on the day `at`. `hides`: it is a medical bill, or of Your health while the lock is on.
+    static func words(_ b: Bill, _ at: Day, hides: Bool = false) -> String {
+        let due = b.due.value.flatMap { FolderCheck.date($0) }, hides = hides || b.medical == true
+        if due == nil, hides || (b.payee.value ?? "").isBlank && b.money == nil { return "A bill is still open" }
+        return MorningWords.bill(b.payee.value ?? "", b.money ?? "", due, at, medical: hides)
     }
-    static func planned(_ id: UUID, _ b: Bill, _ at: Date) -> Planned {
-        let c = UNMutableNotificationContent()
-        c.title = words(b.due.value, at: at); c.body = "Tap to open it."; c.sound = .default
-        return Planned(id: front + id.uuidString, at: at, content: c)
+    static func planned(_ id: UUID, _ b: Bill, _ at: Date, hides: Bool = false) -> Planned {
+        let name = front + id.uuidString
+        return Planned(id: name, at: at, content: MorningBell.content(words(b, Day(at, .current), hides: hides), "", name, [name: b.due.value ?? ""]))
     }
     static func drop(_ id: UUID) {
         let name = [front + id.uuidString]

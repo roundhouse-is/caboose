@@ -43,6 +43,7 @@ class FolderRemindTest {
             fun days(k: String) = c[k]?.jsonObject?.entries.orEmpty().associate { (a, d) -> a.split(' ').let { w -> about(w[0]) + w.drop(1).joinToString("") { ":$it" } } to d.jsonPrimitive.content }
             val r = FolderRemind(s, FolderTold(off = c["off"]?.jsonPrimitive?.boolean == true, said = days("said"), moved = days("moved")), seen, now)
             assertEquals(c.s("about"), c["lines"]!!.jsonArray.map { it.jsonPrimitive.content }, r.lines(r.notice))
+            assertEquals(c.s("about") + ", what waits", c["stands"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty(), r.waiting.map(r::words).distinct())
             assertEquals(c.s("about") + ", next", c.s("next"), r.next?.toLocalDateTime()?.toString().orEmpty())
             fun say(k: String, n: Ahead.Say?) { if (k in c) assertEquals(c.s("about") + ", $k", c[k]!!.jsonArray.map { it.jsonPrimitive.content }, listOfNotNull(n?.title) + n?.text.orEmpty().lines().filter { it.isNotEmpty() }) }
             say("evening", Ahead.eveningOf(r.ahead, now.toLocalDate().plusDays(1), base.zone)); say("go", Ahead.go(r.ahead, now))
@@ -69,21 +70,21 @@ class FolderRemindTest {
 
     private fun FolderCasesTest.Follow.day(s: String) { time = ms(at(s)) }
     private suspend fun FolderCasesTest.Follow.care() = FolderCare(work)
-    private suspend fun FolderCasesTest.Follow.lines(looked: Boolean = true, out: Boolean = false) = care().notice(id, looked, out)?.lines
+    private suspend fun FolderCasesTest.Follow.lines(out: Boolean = false) = care().notice(id, out)?.lines
     private suspend fun FolderCasesTest.Follow.told() = FolderTold.of(dao.one(id)!!)
 
     @Test fun thereIsOneNoticeADay() = base.following {
         day("2027-01-04T08:00"); assertNull(lines()); day("2027-01-04T09:00"); assertEquals(1, lines()!!.size); assertNull("said", lines())
         add("moved"); time += FolderWork.LOOK_MS; work.look(id); work.read(id)
         assertNull("the rest waits", lines())
-        val n = care().notice(id, true, out = true)!!; assertTrue("or goes into the notice that is out, without a sound", n.quiet); assertEquals(2, n.lines.size)
-        day("2027-01-05T09:00"); assertEquals(listOf("Today is the last day: Say yes or no to the repair of the hinge"), lines())
+        val n = care().notice(id, out = true)!!; assertTrue("or goes into the notice that is out, without a sound", n.quiet); assertEquals(2, n.lines.size)
+        day("2027-01-05T09:00"); assertEquals(listOf("Say yes or no to the repair of the hinge today"), lines())
     }
 
     @Test fun whatWaitedIsSaidOnTheNextDay() = base.following {
         day("2027-01-04T09:00"); lines(); add("moved"); time += FolderWork.LOOK_MS; work.look(id); work.read(id); assertNull(lines())
         assertEquals("2027-01-05T07:00", care().next(id)!!.toLocalDateTime().toString()); day("2027-01-05T07:00")
-        assertEquals(listOf("Today is the last day: Say yes or no to the repair of the hinge", "New date: Thursday 14 January 2027, Repair ready"), lines())
+        assertEquals(listOf("Say yes or no to the repair of the hinge today", "New date: Thursday 14 January 2027, Repair ready"), lines())
     }
 
     @Test fun aNoticeIsNotLostAtNightOrWhenTheFolderIsClosed() = base.following {
@@ -98,11 +99,23 @@ class FolderRemindTest {
         work.untell(id, listOf(e)); assertTrue(state().next!!.yours); assertNotNull(lines())
     }
 
-    @Test fun laterComesBackTomorrow() = base.following {
-        day("2027-01-04T09:00"); val n = care().notice(id, true, false)!!; assertTrue(n.canMove); care().later(id); assertTrue(told().out.isEmpty())
-        assertEquals("2027-01-05T09:00", care().next(id)!!.toLocalDateTime().toString()); day("2027-01-05T09:00"); lines(); care().later(id)
-        day("2027-01-06T09:00"); assertEquals(listOf("Say yes or no to the repair of the hinge. It was due by Tuesday 5 January 2027"), lines())
+    /** On its last day the evening is what is left, and in the evening it is tomorrow. */
+    @Test fun laterComesBackTomorrowAndOnTheLastDayInTheEvening() = base.following {
+        day("2027-01-04T09:00"); val n = care().notice(id, false)!!; assertTrue(n.canMove); care().later(id); assertTrue(told().out.isEmpty())
+        assertEquals("2027-01-05T09:00", care().next(id)!!.toLocalDateTime().toString()); day("2027-01-05T09:00"); assertNotNull(lines()); care().later(id)
+        assertEquals("2027-01-05T18:00", care().next(id)!!.toLocalDateTime().toString())
+        assertEquals("the row is away until then", "2027-01-06", "${told().hidden(n.lead.about, at("2027-01-05T17:59").toLocalDateTime())}")
+        day("2027-01-05T17:59"); assertNull(lines())
+        day("2027-01-05T18:00"); assertEquals("a second notice that day, as the person asked", listOf("Say yes or no to the repair of the hinge today"), lines()); assertNull("once", lines())
+        care().later(id); assertEquals("2027-01-06T09:00", care().next(id)!!.toLocalDateTime().toString())
+        day("2027-01-06T09:00"); assertEquals(listOf("Say yes or no to the repair of the hinge, was due yesterday"), lines())
         day("2027-01-07T09:00"); assertNull(lines())
+    }
+
+    /** A folder that was told by an earlier version says its last day all the same, and nothing of the day before again. */
+    @Test fun whatAnEarlierVersionSaidIsNotSaidAgain() = base.following {
+        day("2027-01-04T09:00"); lines(); val before = told(); day("2027-01-04T15:00"); care().tell(id) { it.copy(day = "") }; assertNull("${before.said}", lines())
+        day("2027-01-05T09:00"); assertNotNull(lines())
     }
 
     @Test fun whatThePageShowedNeedsNoNotice() = base.following {
@@ -110,7 +123,7 @@ class FolderRemindTest {
     }
 
     @Test fun aNoticeThatWasOutComesBackAfterARestart() = base.following {
-        day("2027-01-04T09:00"); val n = care().notice(id, true, false)!!; time += 3_600_000
+        day("2027-01-04T09:00"); val n = care().notice(id, false)!!; time += 3_600_000
         val l = care().lost(id)!!; assertEquals(n.lines, l.lines); assertTrue(l.quiet)
         day("2027-01-05T08:00"); assertNull("its day is over", care().lost(id)); day("2027-01-04T10:00"); care().tell(id) { it.copy(out = emptyList()) }; assertNull("swiped away", care().lost(id))
     }
@@ -121,19 +134,19 @@ class FolderRemindTest {
         add("answer"); time += 2 * 86_400_000L; work.look(id); work.read(id); day("2027-01-12T09:00"); model.says.clear(); model.says += says; model.asked.clear(); test()
     }
 
-    @Test fun nobodySaysThatNoAnswerCameWithoutALook() = silent(good) {
-        assertNull(lines(looked = false)); assertTrue(model.asked.isEmpty()); assertEquals(listOf("No news since 30 December. A mail is ready"), lines())
+    @Test fun aWaitCallsNobodyAndItsMailIsWrittenOnce() = silent(good) {
+        assertNull(lines()); assertNull(care().next(id)); assertTrue(model.asked.isEmpty())
+        care().prepare(id); assertNotNull(told().draft); assertEquals("it is no notice of the day", "", told().day); assertNull(lines())
+        val asked = model.asked.size; care().prepare(id); assertEquals(asked, model.asked.size)
     }
 
-    @Test fun nothingIsSaidWhenTheAnswerCame() = silent(good) {
-        add("moved"); work.look(id)
-        assertNull("it is not read yet", lines()); work.read(id); assertEquals("only the new date", listOf("New date: Thursday 14 January 2027, Repair ready"), lines())
+    @Test fun noMailIsWrittenWhenTheAnswerCame() = silent(good) {
+        add("moved"); work.look(id); care().prepare(id); assertNull("it is not read yet", told().draft)
+        assertNull(lines()); work.read(id); assertEquals("only the new date", listOf("New date: Thursday 14 January 2027, Repair ready"), lines())
     }
 
-    @Test fun withoutAMailTheNoticeSaysNothingOfOne() = silent("Pay 17 euros.", "Pay 17 euros.") { val n = care().notice(id, true, false)!!; assertEquals(listOf("No news since 30 December."), n.lines); assertFalse(n.mail) }
-
-    @Test fun noMailIsWrittenOnADayThatHadItsNotice() = silent(good) {
-        care().tell(id) { it.copy(day = "2027-01-12") }; assertNull(lines()); assertTrue(model.asked.isEmpty())
+    @Test fun aServerThatWritesNothingIsNotAskedAllDay() = silent("Pay 17 euros.", "Pay 17 euros.") {
+        care().prepare(id); assertNull(told().draft); care().prepare(id); assertEquals(2, model.asked.size)
     }
 
     @Test fun aFollowUpSaysOnlyWhatTheFolderHas() {
@@ -165,7 +178,7 @@ class FolderRemindTest {
         assertEquals(follow.s("to"), call.s("to")); assertEquals("${MsgId("1", "inbox", 10)}", call.s("reply_to_id"))
         care().sent(id, d, "<f@mail.example>"); care().sent(id, d, "<f@mail.example>")
         assertEquals(1, dao.mailsOnce(id).count { it.messageId == "<f@mail.example>" && it.own && it.place == FolderMail.IN }); assertNull(told().draft); assertNull(lines())
-        assertEquals("a week later", "2027-01-19T09:00", care().next(id)!!.toLocalDateTime().toString())
+        assertNull("and calls nobody", care().next(id))
     }
 
     @Test fun aMailWhoseAccountIsGoneCannotBeAnswered() = silent(good) {

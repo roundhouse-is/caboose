@@ -3,7 +3,7 @@ import Foundation
 /// What a folder says by itself, and what the person answers: reminders and the follow-up mail. Free of iOS like the rest of `FolderWork`.
 extension FolderWork {
     /// A notice for now. `quiet`: it only tells of something that changed, so nobody has to be called for it.
-    struct Notice { let nudges: [Nudge], lines: [String], plain: [String], moves: Bool, quiet: Bool }
+    struct Notice { let nudges: [Nudge], lines: [String], moves: Bool, quiet: Bool }
 
     private var moment: Moment { Moment(now(), zone) }
     /// The reminders of `f` as they are now.
@@ -55,26 +55,25 @@ extension FolderWork {
     }
 
     /// What has to be said about the folder now, marked as said. Nil when there is nothing, in the quiet hours, and after the one notice of the
-    /// day, but a booking that changed in its last day may speak up once more. `looked`: the mailbox was asked just now, and only then can
-    /// anybody say that no answer came.
-    func notice(_ f: Folder, looked: Bool) -> Notice? {
+    /// day, but a booking that changed in its last day may speak up once more, and so does what the person moved to this evening.
+    func notice(_ f: Folder) -> Notice? {
         caughtUp(f)
         let t = moment
         guard f.state == .kept, !FolderRemind.asleep(t) else { return nil }
-        let r = remind(f), sure = looked && !Self.unread(f).contains { !$0.own }, due = r.due
+        let r = remind(f), due = r.due, evening = due.contains(where: \.evening)
         let again = f.told.day == t.day.iso, once = again && f.told.more != t.day.iso && due.contains { $0.urgent(t) }
-        if again && !once { return nil }
-        let l = r.notice.filter { ($0.kind != .silence || sure) && (!again || $0.urgent(t)) }
+        if again && !once && !evening { return nil }
+        let l = r.notice.filter { !again || $0.evening || once && $0.urgent(t) }
         guard l.contains(where: due.contains) else { return nil }
         note(f) { $0.say(l.map(\.key), t.day); $0.day = t.day.iso; if once { $0.more = t.day.iso } }
-        return Notice(nudges: l, lines: r.lines(l, looked: true), plain: r.plain(l), moves: l.contains(where: r.canMove), quiet: l.allSatisfy { $0.kind == .change })
+        return Notice(nudges: l, lines: r.lines(l), moves: l.contains(where: r.canMove), quiet: l.allSatisfy { $0.kind == .change })
     }
 
-    /// The page was opened. What it shows now needs no notice any more. A silence is shown only when the mailbox was `looked` at.
+    /// The page was opened. What it shows now needs no notice any more.
     func seen(_ f: Folder) {
         guard f.state == .kept else { return }
         caughtUp(f)
-        let shown = remind(f).due.filter { $0.kind != .silence || looked(f, $0) }
+        let r = remind(f), shown = r.due + r.all.filter { $0.kind == .silence && $0.due(moment) && looked(f, $0) }
         note(f) { $0.say(shown.map(\.key), moment.day) }
     }
     /// Every mailbox answered since `n` was due, and what came is read, so it is known whether the answer is there.
@@ -112,10 +111,15 @@ extension FolderWork {
     /// Undo of `close`: the word of the person goes, and all else is as it was.
     func reopen(_ f: Folder, _ closing: Int) { f.entries.removeAll { $0.id == closing && $0.kind == .closed }; save() }
 
-    /// Moves what the reminders are `about` by `days`, as far as each can still wait. Gives what was moved before, for Undo.
-    @discardableResult func later(_ f: Folder, _ about: [String], days: Int = 1) -> [String: String] {
-        let was = f.told.moved, r = remind(f), to = moment.day.plus(days: days)
-        note(f) { t in for n in r.all.grouped(by: \.about).map({ $0.all[0] }) where about.contains(n.about) && r.canMove(n) { t.move(n.about, to: to) } }
+    /// Moves what the reminders are `about`, as far as each can still wait: what ends today to 18:00, all else to tomorrow, or by `days`. Gives what
+    /// was moved before, for Undo.
+    @discardableResult func later(_ f: Folder, _ about: [String], days: Int? = nil) -> [String: String] {
+        let was = f.told.moved, r = remind(f), now = moment
+        note(f) { t in
+            for n in r.all.grouped(by: \.about).map({ $0.all[0] }) where about.contains(n.about) && r.canMove(n) {
+                if let days { t.move(n.about, to: now.day.plus(days: days)) } else { t.later(n.about, ends: r.ends(n), now) }
+            }
+        }
         return was
     }
     func moved(_ f: Folder, _ was: [String: String]) { note(f) { $0.moved = was } }

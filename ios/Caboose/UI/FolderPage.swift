@@ -896,7 +896,7 @@ struct FolderPage: View {
     private func later(_ n: Nudge) {
         guard let folder else { return }
         let was = desk.work.later(folder, [n.about])
-        back = Back(said: "Moved to tomorrow") { desk.work.moved(folder, was) }
+        back = Back(said: MorningNotice.moved(desk.work.remind(folder).ends(n), Moment(desk.now(), .current))) { desk.work.moved(folder, was) }
     }
     private func notNeeded() {
         guard let folder else { return }

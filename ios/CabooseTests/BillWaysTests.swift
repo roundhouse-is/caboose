@@ -71,7 +71,7 @@ import UIKit
             #expect(state.openSteps.count == want["turn"]?.count, "\(name), Your turn")
             #expect(BillTotals.month(l, today: today).due.map(\.cents) == (due.map { [$0] } ?? []), "\(name), the month")
             let remind = FolderRemind(state, .init(), seen: now, now: Moment(now, zone))
-            #expect(remind.lines(remind.due, looked: true) == want["notices"]?.items?.compactMap(\.text), "\(name), notices")
+            #expect(remind.lines(remind.due) == want["notices"]?.items?.compactMap(\.text), "\(name), notices")
         }
     }
     @discardableResult private func put(_ f: Folder, _ m: FolderMail) -> Int { var m = m; m.id = f.numbered(); f.mails.append(m); return m.id }

@@ -143,10 +143,10 @@ import Testing
                 let r = FolderRemind(s, FolderTold(), seen: seen, now: try #require(Moment("\(d)T09:00"))), l = r.due.filter { $0.kind != .silence }
                 #expect(l.allSatisfy { $0.question == (x.asked != nil) && ($0.step == nil) == $0.question }, "\(name)")
                 if let n = l.first(where: { $0.entry?.id == x.id }), n.question {
-                    let c = FolderBell.content("Your bills", l, r.lines(l, looked: true), plain: r.plain(l), named: true, moves: true), about = FolderBell.read(c.userInfo)
-                    #expect(FolderSpot(folder: UUID(), about: about.about.first ?? "").part == .bill(l[0].entry?.id ?? 0) && about.step == nil && about.about.contains(n.about) && c.categoryIdentifier == "folder later", "\(name)")
+                    let c = FolderBell.content("Your bills", l, r.lines(l), named: true, moves: true), about = FolderBell.read(c.userInfo)
+                    #expect(FolderSpot(folder: UUID(), about: about.about.first ?? "").part == .bill(l[0].entry?.id ?? 0) && about.step == nil && about.about.contains(n.about) && FolderBell.categories.first { $0.identifier == c.categoryIdentifier }?.actions.map(\.title).contains("Done") == false, "\(name)")
                 }
-                return r.lines(l, looked: true).joined(separator: ". ")
+                return r.lines(l).joined(separator: "\n")
             }
             if let came = c["came"]?.text { let got = try said(.distantPast, "2026-12-22"); #expect(got == came, "\(name)") }
             for d in c["days"]?.items ?? [] { let day = d.items?[0].text ?? "", got = try said(.distantFuture, day); #expect(got == d.items?[1].text, "\(name), \(day)") }

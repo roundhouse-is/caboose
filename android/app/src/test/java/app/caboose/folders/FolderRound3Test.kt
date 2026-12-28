@@ -313,7 +313,7 @@ class FolderRound3Test {
         assertEquals("2027-01-20", s.next?.by?.toString())
         val now = ZonedDateTime.parse("2027-01-11T12:00:00+01:00")
         val remind = FolderRemind(s, FolderTold(), t0, now)
-        assertTrue(remind.due.any { it.kind == Nudge.Kind.Silence && it.at.toLocalDate().toString() == "2027-01-11" })
+        assertTrue(remind.waiting.any { it.kind == Nudge.Kind.Silence && it.at.toLocalDate().toString() == "2027-01-11" })
     }
 
     @Test fun aPersonsEditIsImmediateWhenTheDecisionModelDoesNotAnswer() = runBlocking {

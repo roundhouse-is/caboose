@@ -25,27 +25,28 @@ import SwiftData
     var giftLive: [UUID: GiftLive] = [:]
     /// True once the gift calendar has been read in this run, so gift rows are planned only after it.
     private(set) var giftEventsRead = false
-    /// The first morning chosen for each active gift row during the last plan.
-    @ObservationIgnored var giftFirstChosen: [String: Day] = [:]
-    /// The day of the first morning notice that each gift row was given, so a late row speaks once and not every morning.
-    static let giftFirstKey = "shop.giftFirst"
-    func giftFirst(_ row: String, _ choose: () -> Day) -> Day {
-        let all = app.defaults.dictionary(forKey: Self.giftFirstKey) as? [String: String] ?? [:]
-        return all[row].flatMap(Day.init) ?? choose()
+    /// The one morning chosen for each row that rings once, during the last plan.
+    @ObservationIgnored var rowFirstChosen: [String: Day] = [:]
+    /// The day of the morning notice that each such row was given, so that a gift or a parcel that is found late speaks once and not every morning.
+    static let rowFirstKey = "shop.giftFirst"
+    /// One from before `least` is of an earlier version, or of a day that has changed since.
+    func rowFirst(_ row: String, least: Day?, _ choose: () -> Day) -> Day {
+        let all = app.defaults.dictionary(forKey: Self.rowFirstKey) as? [String: String] ?? [:]
+        return all[row].flatMap { Day($0) }.flatMap { d in least.map { d >= $0 } ?? true ? d : nil } ?? choose()
     }
-    /// Keeps the first morning only for rows whose first notice was planned.
-    func rememberGiftFirst(_ days: [String: Day]) {
+    /// Keeps the morning only for rows whose notice was planned.
+    func rememberRowFirst(_ days: [String: Day]) {
         guard !days.isEmpty else { return }
-        var all = app.defaults.dictionary(forKey: Self.giftFirstKey) as? [String: String] ?? [:]
-        for (row, day) in days where all[row] == nil { all[row] = day.iso }
-        app.defaults.set(all, forKey: Self.giftFirstKey)
+        var all = app.defaults.dictionary(forKey: Self.rowFirstKey) as? [String: String] ?? [:]
+        for (row, day) in days { all[row] = day.iso }
+        app.defaults.set(all, forKey: Self.rowFirstKey)
     }
     /// Forgets the first mornings of rows that are gone or taken back.
-    func forgetGiftFirst(except rows: Set<String>) {
-        let all = app.defaults.dictionary(forKey: Self.giftFirstKey) as? [String: String] ?? [:]
+    func forgetRowFirst(except rows: Set<String>) {
+        let all = app.defaults.dictionary(forKey: Self.rowFirstKey) as? [String: String] ?? [:]
         let kept = all.filter { rows.contains($0.key) }
         guard kept.count != all.count else { return }
-        app.defaults.set(kept, forKey: Self.giftFirstKey)
+        app.defaults.set(kept, forKey: Self.rowFirstKey)
     }
     /// The calendar choice sheet, from the gift offer or Settings.
     var showGiftCalendars = false

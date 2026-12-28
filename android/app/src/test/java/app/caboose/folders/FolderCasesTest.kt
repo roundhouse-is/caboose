@@ -838,7 +838,7 @@ class FolderCasesTest {
             val jan11 = ms("2027-01-11T12:00:00+01:00")
             val remind = FolderRemind(s, FolderTold(), seenAt = ms("2027-01-01T00:00:00+01:00"), now = java.time.Instant.ofEpochMilli(jan11).atZone(zone))
             assertTrue("the missed promise is late", remind.late)
-            val silence = remind.due.filter { it.kind == Nudge.Kind.Silence }
+            val silence = remind.waiting.filter { it.kind == Nudge.Kind.Silence }
             assertTrue("a silence reminder for 10 January is due on 11 January: ${remind.due.map { it.key to it.at }}", silence.any { it.at.toLocalDate().toString() == "2027-01-11" })
         }
     }

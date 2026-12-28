@@ -133,7 +133,7 @@ import Testing
             #expect(state.stepCards.isEmpty, "\(s.kind)")
             #expect(state.openSteps.isEmpty, "\(s.kind)")
             let remind = FolderRemind(state, .init(), seen: .distantFuture, now: try #require(Moment("2026-12-23T09:00")))
-            #expect(remind.lines(remind.notice, looked: true).isEmpty, "\(s.kind)")
+            #expect(remind.lines(remind.notice).isEmpty, "\(s.kind)")
             #expect(FolderBill.line(boxes: [], said: "", state, today: today) == s.line)
             #expect(BillCases.of(state, zone: zone, today: today).first?.state == s.state)
         }

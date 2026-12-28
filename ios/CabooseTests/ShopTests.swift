@@ -201,7 +201,7 @@ import Testing
         #expect(lateRow.button == "Write the mail")
         #expect(ActionRules.secondButton(lateRow.kind) == "I have it")
         #expect(lateRow.menu.contains("Later"))
-        let undoLater = try #require(actions.later(lateRow, store: app.store, folders: desk, today: today))
+        let undoLater = try #require(actions.later(lateRow, store: app.store, folders: desk, now: Moment(today, 600)))
         #expect(page.lateAt == nil)
         #expect(!ActionRules.build(collected(), today: today).rows.contains { $0.kind == .orderLate })
         undoLater()

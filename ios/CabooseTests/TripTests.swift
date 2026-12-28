@@ -131,7 +131,7 @@ import UserNotifications
     @Test func eachBookingIsSaidTheEveningBeforeAndWhenItChanged() throws {
         for c in list(doc, "reminders") {
             let r = try remind(c), about = Comment(rawValue: s(c, "about"))
-            #expect(r.lines(r.notice, looked: true) == all(c, "lines"), about)
+            #expect(r.lines(r.notice) == all(c, "lines"), about)
             #expect(r.next?.iso ?? "" == s(c, "next"), about)
             if c["evening"] != nil {
                 let home = try #require(TimeZone(identifier: s(c, "home")))

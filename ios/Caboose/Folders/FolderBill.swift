@@ -500,7 +500,7 @@ nonisolated enum FolderBill {
     /// The words of the step: who and how much. The day stands beside them wherever a step is shown. A direct debit or a receipt says
     /// what happened, not what to do. The same as Android's `FolderBill.pay`.
     static func words(_ i: Info) -> String {
-        let who = i.from.isEmpty ? [] : ["\(i.from),"], money = money(i).map { [$0] } ?? []
+        let who = i.from.isEmpty ? [] : ["\(i.from),"], money = sum(i).map { [$0] } ?? []
         switch i.paper {
         case BillPaper.debit: return (["Collected"] + who + money).joined(separator: " ")
         case BillPaper.receipt, BillPaper.paid: return (["Paid"] + who + money).joined(separator: " ")
@@ -508,7 +508,8 @@ nonisolated enum FolderBill {
         }
     }
 
-    private static func money(_ i: Info) -> String? { i.amount.isEmpty ? nil : [i.amount, i.currency].filter { !$0.isEmpty }.joined(separator: " ") }
+    /// "84.20 EUR", or nil when the paper gives no sum.
+    static func sum(_ i: Info) -> String? { i.amount.isEmpty ? nil : [i.amount, i.currency].filter { !$0.isEmpty }.joined(separator: " ") }
 
     /// The line that names the pay-by day, else the one that says how many days, else the one with the amount.
     private static func quote(_ lines: [String], due: String, amount: String) -> String {
@@ -543,7 +544,7 @@ nonisolated enum FolderBill {
     /// names no step: Your turn under it does. Nil when the folder holds no bill, or a model's sentence stands.
     static func line(boxes: Set<Int>, said: String, _ state: FolderState, today: Day) -> String? {
         guard !readsMail(boxes: boxes, state.mails) || said.isBlank, let (e, i) = newest(state) else { return nil }
-        let head = (i.from.isEmpty ? "A bill" : "A bill from \(i.from)") + (money(i).map { ", \($0)" } ?? "")
+        let head = (i.from.isEmpty ? "A bill" : "A bill from \(i.from)") + (sum(i).map { ", \($0)" } ?? "")
         let paid = Day(i.paid)
         if i.paper == BillPaper.debit {
             return "\(head), " + (paid.map { $0 < today ? "collected \(BillCases.short($0, today)), not checked." : "collected on \(BillCases.short($0, today))." } ?? "collected.")

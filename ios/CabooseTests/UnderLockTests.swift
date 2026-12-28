@@ -519,11 +519,12 @@ import Vision
         let e = FolderEntry(id: 7, kind: .medicine, words: "5 mg", value: "Ramipril", quote: "", mail: 0, at: .now)
         for kind in [Nudge.Kind.medicine, .turn] {
             let l = [Nudge(kind: kind, about: "medicine:7", key: "medicine:7", at: Moment(Day(.now, .current), 540), end: nil, entry: e, told: false)]
-            let c = FolderBell.content("Your health", l, ["Order Ramipril"], plain: ["A reminder"], named: true, moves: true, shut: true)
+            let c = FolderBell.content("Your health", l, ["Order Ramipril today"], named: true, moves: true, shut: true)
             #expect(c.title == "Your health" && c.body == "1 thing today. Unlock to see more.")
             let buttons = FolderBell.categories.first { $0.identifier == c.categoryIdentifier }?.actions.map(\.title)
             #expect(buttons == ["Later"])
-            #expect(FolderBell.content("Your health", l, ["Order Ramipril"], plain: ["A reminder"], named: true, moves: true).body == "Order Ramipril")
+            let open = FolderBell.content("Your health", l, ["Order Ramipril today"], named: true, moves: true)
+            #expect(open.title == "Order Ramipril today" && open.body == "Your health")
         }
     }
     @Test func aBrowserTaskDoesNotNameItsLockedChat() async throws {

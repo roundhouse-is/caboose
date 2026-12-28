@@ -7,6 +7,12 @@ struct Planned {
     var zone: TimeZone?
     /// What it is about, each thing in words for the gathered notice of the morning.
     var lines: [MorningBell.Line] = []
+    /// It leads with something to do, so how many things can wait is its last line.
+    var leads = false
+    /// The person moved it to the evening, see `MorningNotice.later`.
+    var evening = false
+    /// The names of the notices whose place it takes.
+    var stands: [String] = []
     #if DEBUG
     /// After how many times `CABOOSE_NOTICE_SECONDS` it comes in a test. 0 for one that keeps its time.
     var turn = 0
@@ -35,7 +41,7 @@ struct Planned {
         let c = r.content
         guard c.title == content.title, c.body == content.body, c.categoryIdentifier == content.categoryIdentifier, c.threadIdentifier == content.threadIdentifier, c.summaryArgument == content.summaryArgument else { return false }
         // The buttons of such a notice act on what it carries.
-        if AheadBell.mine(id), !(c.userInfo as NSDictionary).isEqual(to: content.userInfo) || (c.sound == nil) != (content.sound == nil) { return false }
+        if AheadBell.mine(id) || content.categoryIdentifier.hasPrefix(MorningBell.kind), !(c.userInfo as NSDictionary).isEqual(to: content.userInfo) || (c.sound == nil) != (content.sound == nil) { return false }
         return (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map { abs($0.timeIntervalSince(at)) < 1 } ?? true
     }
 }
@@ -78,17 +84,14 @@ enum PlannedNotices {
         }
         // A place alert has no time and keeps its place.
         let pick = nearest(all.map { ($0.id, $0.at) }, taken: there.count - mine.count)
+        let said = pick.union(all.filter { pick.contains($0.id) }.flatMap(\.stands))
         center.drop(pending: mine.map(\.identifier).filter { !pick.contains($0) })
         for n in all where pick.contains(n.id) && !mine.contains(where: { $0.identifier == n.id && n.same($0) }) { await n.add() }
         if let shop = Router.shop, shop.giftEventsRead {
-            if settings.may {
-                var remember: [String: Day] = [:]
-                for (row, day) in shop.giftFirstChosen where pick.contains("shoprow:\(row):\(day.iso)") || pick.contains(MorningBell.name(day)) { remember[row] = day }
-                shop.rememberGiftFirst(remember)
-            }
-            shop.forgetGiftFirst(except: Set(shop.giftFirstChosen.keys))
+            if settings.may { shop.rememberRowFirst(shop.rowFirstChosen.filter { said.contains("shoprow:\($0.key):\($0.value.iso)") }) }
+            shop.forgetRowFirst(except: Set(shop.rowFirstChosen.keys))
         }
-        Router.planned(pick)
+        Router.planned(said)
         await FolderBell.tidy()
     }
 }

@@ -37,6 +37,7 @@ class ActionReceiver : BroadcastReceiver() {
             Reminders.ACTION_LATER -> async { Reminders.later(ctx, reminder) }
             FolderWatch.ACTION_DUE -> async { FolderWatch.ring(ctx) }
             FolderWatch.ACTION_DONE, FolderWatch.ACTION_MEDICINE, FolderWatch.ACTION_LATER, FolderWatch.ACTION_CLOSE, FolderWatch.ACTION_GONE -> async { FolderWatch.answer(ctx, intent.action!!, intent.getLongExtra(FolderWatch.EXTRA_ID, -1)) }
+            app.caboose.actions.MorningAlarm.ACTION_DONE, app.caboose.actions.MorningAlarm.ACTION_LATER, app.caboose.actions.MorningAlarm.ACTION_GONE -> async { app.caboose.actions.MorningAlarm.answer(ctx, intent.action!!) }
             AheadWatch.ACTION_DUE -> async { AheadWatch.run(ctx) }
             AheadWatch.ACTION_CLOSE, AheadWatch.ACTION_UNDO, AheadWatch.ACTION_GONE, AheadWatch.ACTION_ANSWER, AheadWatch.ACTION_ASK_AGAIN -> async { AheadWatch.answer(ctx, intent) }
             ParcelWatch.ACTION_DUE, ParcelWatch.ACTION_PICKED, ParcelWatch.ACTION_UNDO -> async { ParcelWatch.answer(ctx, intent) }

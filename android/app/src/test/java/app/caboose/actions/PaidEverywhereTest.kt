@@ -161,6 +161,19 @@ class PaidEverywhereTest {
         Reminders.replace(ctx, db.reminders().allOnce().map { it.copy(shownAt = 0) }); assertEquals("a backup", setOf("Done, Later"), notices())
         app.caboose.bills.BillTold.unpaid(ctx, db, db.dao().message(card)!!, note()); Reminders.restore(ctx, again = true); assertEquals(setOf("I paid it, Later", "Done, Later"), notices())
     }
+    /** The reminder keeps its plain words for the backup, and its notice says which bill it is. A medical one stays unnamed. */
+    @Test fun theReminderOfACardNamesItsBill() = runBlocking {
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        suspend fun said(id: Long): String {
+            Reminders.due(ctx, id)
+            return ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.filter { it.id == id.toInt() }.joinToString { "${it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)}" }
+        }
+        suspend fun reminder() = Reminders.add(ctx, PlainReminder(text = "A bill is due today", at = System.currentTimeMillis() - 60_000))
+        val id = reminder(); card(reminder = id)
+        assertEquals("Quill Books, 84.00 EUR, due today", said(id)); assertEquals("A bill is due today", db.reminders().one(id)!!.text)
+        val next = reminder(); db.dao().update(note().copy(medical = true, reminder = next).on(db.dao().message(card)!!))
+        assertEquals("A bill is due today", said(next))
+    }
     private fun notices() = ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.mapNotNull { n -> n.notification.actions?.joinToString { it.title } }.toSet()
     @Test fun anotherContractWithoutANumberStays() = runBlocking {
         bill(number = ""); card(number = null); assertEquals(2, rows().size); FolderCare(FolderDesk.work(ctx)).done(f, step)

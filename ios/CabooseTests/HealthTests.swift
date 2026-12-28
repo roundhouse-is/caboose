@@ -229,12 +229,11 @@ import Testing
         #expect(rEarly.all.map(\.key) == ["med:7:2026-12-14:early", "med:7:2026-12-14:day"])
         #expect(rEarly.all[0].at == earlyMoment)
         #expect(rEarly.all[1].at == Moment("2026-12-14T09:00"))
-        #expect(rEarly.lines(rEarly.notice, looked: true) == ["Order Ramipril by Monday"])
-        #expect(rEarly.plain(rEarly.notice) == ["Reminder from Caboose"])
+        #expect(rEarly.notice.isEmpty && rEarly.waiting().map(rEarly.words) == ["Order Ramipril by Monday"], "before the day to order it only waits")
 
         let dayMoment = try #require(Moment("2026-12-14T09:00"))
         let rDay = FolderRemind(state, .init(), seen: nil, now: dayMoment)
-        #expect(rDay.lines(rDay.notice, looked: true) == ["Order Ramipril today"])
+        #expect(rDay.lines(rDay.notice) == ["Order Ramipril today"])
 
         let medCat = try #require(FolderBell.categories.first { $0.identifier == FolderBell.medicineCategory })
         #expect(medCat.actions.map(\.title) == ["I ordered", "Later"])

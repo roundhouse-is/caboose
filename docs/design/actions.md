@@ -85,7 +85,7 @@ What the folders have is worked out once for each folder and again when the fold
 
 The order holds still while the screen is looked at: what is done goes, and what is new comes in at its place, but nothing else moves under a finger. Coming back to the screen, or a new day, puts the list in its order.
 
-**Overdue** is said in words on each row, "Was due Tue 15 Dec", in the red text colour and with a red lamp. The colour is never the only sign. **Later** hides an item until the next morning, then it comes back to its group.
+**Overdue** is said in words on each row, "Was due Tue 15 Dec", in the red text colour and with a red lamp. The colour is never the only sign. **Later** hides an item until the next morning, or until 18:00 when it ends today, then it comes back to its group.
 
 **Folders on Chats** follow [On the ball](on-the-ball.md): a folder with something today comes first, before one with a missed step, and its line says how many things are today.
 
@@ -129,7 +129,7 @@ The list keeps nothing of its own. Each row reads its place, and each button cal
 | **Done** on a reminder | The reminder is gone | The board |
 | **Allow once** or **Not now** | The waiting step gets its answer by its id, as from the chat or the heads-up | The chat shows the receipt or "Not now". The heads-up goes away |
 | **Always for this tool** | The level of that tool | Tools, and every chat |
-| **Later** | The step is quiet until tomorrow morning, as **Later** on a notice | The page shows it as before; no notice before then |
+| **Later** | The step is quiet until tomorrow morning, or until 18:00 when it ends today, as **Later** on a notice | The page shows it as before; no notice before then |
 | Anything done on its page, its card or its notice | The same store | The row leaves the list at once |
 
 | Case | What happens |
@@ -152,19 +152,27 @@ So the number means "something wants you today" and is gone when it is done, ins
 
 ## Notices
 
-No new kind of notice for the list. The ones there are stay, with their limits: one a day for each folder, none between 22:00 and 7:00, an OK as a heads-up. One change cuts noise:
+No new kind of notice for the list. The ones there are stay, with their limits: one a day for each folder, none between 22:00 and 7:00, an OK as a heads-up.
 
-| Before | Now |
-|---|---|
-| Three reminders on the same morning, from a folder, a letter and the Timetable, three notices | One notice at the earliest of their times: "3 things for you", with a line for each that is clear without its row, the soonest lost first. A tap opens the list |
-| A notice of a step already marked **Done** in the list | Not sent, as one done on its page |
-| On a locked phone | "Reminder", as today. An OK keeps its rule |
+**One notice in the morning, and it rings only when waiting longer would cost something.** What else is there stands in the list. The table of what rings is in [The notice of the morning](../usage/timetable.md#the-notice-of-the-morning).
+
+| | Example | Rule |
+|---|---|---|
+| Title | "Send the signed form today" | The most urgent thing itself, with its day |
+| Closed | "Garden, and 1 more for tomorrow" | Its place, and how many others |
+| Open | "Garden", "Water works, 84.20 EUR, due tomorrow · Your bills", "4 more can wait" | Its place, a line for each other thing that is close, and the number of those that can wait |
+| Buttons | **Done** and **Later**, for several only **Later** | A button never acts on more than the person can tell from the title. No button writes a mail: a wait for an answer does not ring |
+| **Later** | 18:00 the same day for what ends today, else tomorrow morning | Tomorrow is too late for what ends today |
+| On a locked phone | "Reminder" | An OK keeps its rule |
+| A step already marked **Done** in the list | Nothing | As one done on its page |
+
+**A bill is named in every notice**, with who it is to, the sum and the day. The lock screen is what keeps it from others: it says "Reminder" until the phone is unlocked. A person who set the phone to show everything while it is locked sees it there too. A medical bill, or one of Your health while its lock is on, says only "A bill is due today".
 
 Reminders with their own time, such as "Call the dentist at 09:00", still come at their time, and so do the [two notices of what is booked](on-the-ball.md#two-notices). A notice about a booking opens the folder [at that booking](on-the-ball.md#chats-and-notices).
 
 ## Widget
 
-The widget shows the booking that is the card, as its kind and its time: "11:30 Pick-up", and the evening before "Tomorrow 06:00 Flight". Never a name, a place or a number, and no minutes that count down, because it is not drawn each minute. `DayList.glances` says what stands from when until when. Above the next run stands one line with the count, "Your turn: 4, 1 overdue", with the red lamp when something is overdue. With a count of nothing the line is not there. A tap opens the list, where the booking stands first. The widget names no step, see [Home-screen widget](../usage/home-widget.md).
+The widget shows the booking that is the card, as its kind and its time: "11:30 Pick-up", and the evening before "Tomorrow 06:00 Flight". Never a name, a place or a number, and no minutes that count down, because it is not drawn each minute. `DayList.glances` says what stands from when until when. Above the next run stands one line with the count, "Your turn: 4, 1 overdue", with the red lamp when something is overdue. With a count of nothing the line is not there. A tap opens the list, where the booking stands first. The widget names no step and no bill, unlike a notice: it stands on the home screen all day, and nothing hides it from who looks along. See [Home-screen widget](../usage/home-widget.md).
 
 ## Live
 
@@ -196,7 +204,9 @@ The list is always there on the Timetable, also when empty, so it does not jump 
 ## Decided
 
 - Option A (17 December 2026): Timetable opens on the **Your turn** list (Waiting for you, Overdue, Today, Tomorrow, Later, No day), with the runs below it and a count on the Timetable tab. On iPhone, the same list stands at the top of Chats, plus one line in an empty new chat.
-- One morning notice (17 December 2026): gather the day's reminders into one morning notice ("3 things for you"), not one notice each. A reminder with its own time keeps it.
+- One morning notice (17 December 2026): gather the day's reminders into one morning notice, not one notice each. A reminder with its own time keeps it.
+- The morning notice leads with the most urgent thing (28 December 2026): it takes the place of "3 things for you". It rings only when waiting longer would cost something, and **Later** on what ends today means 18:00 the same day.
+- Bills with their details (28 December 2026): a notice names who a bill is to, the sum and the day. The locked screen hides it, unless the person set the phone to show all.
 - Count-only widget (17 December 2026): the home screen widget shows the count only, never what an item says.
 - An item is a pointer to its place. The list stores nothing and adds nothing to the prompt of a chat.
 - Order is by day. Nothing is ranked by a guess of what matters.

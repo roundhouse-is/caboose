@@ -149,17 +149,17 @@ class TripCasesTest {
     @Test fun aChangeInTheLastDaySpeaksUpOnceMore() = kotlinx.coroutines.runBlocking {
         var now = "2027-03-18T18:30:00+01:00"; val (dao, care) = folder(listOf("later")) { now }
         care.tell(1) { it.copy(day = "2027-03-18") }
-        val n = care.notice(1, true, out = false)!!; assertEquals(listOf("Flight NV 412 tomorrow moved from 08:05 to 08:40"), n.lines); assertFalse("with a sound", n.quiet)
+        val n = care.notice(1, out = false)!!; assertEquals(listOf("Flight NV 412 tomorrow moved from 08:05 to 08:40"), n.lines); assertFalse("with a sound", n.quiet)
         val told = FolderTold.of(dao.one(1)!!); assertEquals("2027-03-18", told.more)
-        care.tell(1) { it.copy(said = emptyMap()) }; assertNull("and that was the one", care.notice(1, true, out = false))
+        care.tell(1) { it.copy(said = emptyMap()) }; assertNull("and that was the one", care.notice(1, out = false))
     }
 
     @Test fun aChangeThatIsFarOffWaitsForTomorrow() = kotlinx.coroutines.runBlocking {
         var now = "2027-03-16T12:00:00+01:00"; val dao = FakeFolders(); val (rows, l) = later(listOf("tickets"), listOf("moved"), zone)
         dao.insert(Folder(name = "Lisbon", state = Folder.KEPT, createdAt = 0, seenAt = 1, said = "x")); dao.insertMails(rows); dao.insertEntries(l)
         val care = FolderCare(FolderWork(dao, { emptyList() }, { error("no model is asked") }, { time(now, zone).toInstant().toEpochMilli() }, zone, "English"))
-        care.tell(1) { it.copy(day = "2027-03-16") }; assertNull(care.notice(1, true, out = false)); assertEquals("2027-03-17T07:00", care.next(1)!!.toLocalDateTime().toString())
-        now = "2027-03-17T07:00:00+01:00"; assertEquals(1, care.notice(1, true, out = false)!!.lines.size); assertEquals("", FolderTold.of(dao.one(1)!!).more)
+        care.tell(1) { it.copy(day = "2027-03-16") }; assertNull(care.notice(1, out = false)); assertEquals("2027-03-17T07:00", care.next(1)!!.toLocalDateTime().toString())
+        now = "2027-03-17T07:00:00+01:00"; assertEquals(1, care.notice(1, out = false)!!.lines.size); assertEquals("", FolderTold.of(dao.one(1)!!).more)
     }
 
     @Test fun aTripFolderClosesByItselfAfterTheTripAndStaysOpenWhenOpenedAgain() = kotlinx.coroutines.runBlocking {
