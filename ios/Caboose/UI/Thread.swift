@@ -54,6 +54,7 @@ struct TrackView: View {
     var behind: [Step] = []
     var list: ((Step) -> AnyView)?
     @State private var lists: Set<String> = []
+    @Environment(\.threadPlace) private var place
     @State private var adding: Step?
     @State private var picks = false
     @Environment(\.dynamicTypeSize) private var type
@@ -78,7 +79,7 @@ struct TrackView: View {
         // In large text a word beside the name would break the name in the middle of its words.
         let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
         VStack(alignment: .leading, spacing: 4) {
-            Button { withAnimation(.snappy(duration: 0.22)) { open.toggle() } } label: {
+            Button { if !live { place?.stay() }; withAnimation(.snappy(duration: 0.22)) { open.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Lamp(color: lamp(shown), pulse: live && lamp(shown) == Ink.amber && !shown.contains { $0.state == .unsure }).firstLine(of: .small)
                     Text(summary(shown)).voice(.small, Ink.soft).multilineTextAlignment(.leading)
@@ -116,7 +117,7 @@ struct TrackView: View {
                                 ChatLinks(ways: ways)
                                 if let list, behind.contains(s) {
                                     let on = lists.contains(s.id)
-                                    Button(on ? "Hide them" : "Show them") { if on { lists.remove(s.id) } else { lists.insert(s.id) } }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("\(on ? "Hide" : "Show") what was looked up")
+                                    Button(on ? "Hide them" : "Show them") { place?.stay(); if on { lists.remove(s.id) } else { lists.insert(s.id) } }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("\(on ? "Hide" : "Show") what was looked up")
                                     if on { list(s) }
                                 }
                                 if let track, MailTools.mail(of: s) != nil { Button("Keep track of this") { track(s) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Makes a folder for the matter of this mail") }
@@ -739,6 +740,10 @@ private struct CopyButton: View {
 }
 
 extension EnvironmentValues { @Entry var savedAnswers = SavedAnswers() }
+
+/// Lets a row that opens under a finger keep the thread where it is. Without it a thread at its end goes on to the new end, away from what was opened.
+@MainActor final class ThreadPlace { var stay: () -> Void = {} }
+extension EnvironmentValues { @Entry var threadPlace: ThreadPlace? = nil }
 
 /// Looks into the memories once for the whole thread, and again only when they change.
 struct LooksUpSaved: ViewModifier {

@@ -59,13 +59,49 @@ final class CalendarChangeShotsUITests: ScreenTest {
         tap("Allow once")
         seen("Swimming has its place")
         shot("4-changed")
-        tap("Undo, put the calendar back")
-        seen("Your calendar is as it was before")
+        // The card of the first answer has one of its own, which takes the events out as well.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Undo all'")).allElementsBoundByIndex.last?.tap()
+        seen("This change is taken back"); XCTAssertFalse(app.staticTexts["Taken out of your calendar again"].exists)
         shot("5-undone")
         server.add(.call("calendar_change", #"{"changes":[{"id":"\#(ids[1])","location":"Hafenstraße 3, Kornmark"}]}"#), .words("The address is there already."))
         say("Add the address of the dentist"); seen("The address is there already.")
         shot("6-nothing-new")
     }
+
+    /// What stands in the chat while a turn runs, and the list that was looked up for it behind its step.
+    private func turn(_ size: String) {
+        func shot(_ name: String) {
+            lightAndDark { look in
+                let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appending(path: "calendar-change-shots", directoryHint: .isDirectory)
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try? XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appending(path: "ios-\(name)-\(look)-\(size).png"))
+            }
+        }
+        let month = "\(year)-\(size == "largest" ? "06" : "04")"
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments += textSize(size)
+        freshCalendar(month)
+        open(); chatMenu("Auto mode"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.17)).tap()
+        server.add(.call("calendar_add", #"{"title":"Cello lesson","start":"\#(month)-07T15:30","end":"\#(month)-07T16:15","location":"Room 2, Elm School"}"#), .words("The first lesson is in."))
+        say("Add the usual lesson"); allow("Allow"); seen("The first lesson is in.")
+        // The last round is slow, so that the turn still runs while the pictures are taken.
+        var slow = StandIn.Reply.call("calendar_read", #"{"from":"\#(month)-14","to":"\#(month)-14"}"#, id: "c3"); slow.gap = size == "largest" ? 14 : 8
+        server.add(.call("calendar_read", #"{"from":"\#(month)-01","to":"\#(month)-28"}"#, id: "c1"), .call("calendar_add", #"{"title":"Extra lesson","start":"\#(month)-14T16:15","end":"\#(month)-14T17:00","location":"Room 2, Elm School"}"#, id: "c2"), slow, .words("The extra lesson is in your calendar."))
+        app.buttons["New chat"].firstMatch.tap(); say("Add an extra lesson, 16:15 to 17:00"); allow("Allow Full Access")
+        seen("Extra lesson"); XCTAssertFalse(app.buttons["Undo"].exists, "the card has no buttons while the turn runs")
+        shot("turn-runs")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'The extra lesson is in your calendar.'")).firstMatch.waitForExistence(timeout: 60)); shot("turn-done")
+        for _ in 0..<(size == "largest" ? 5 : 1) { app.swipeDown() }
+        tap("3 steps"); shot("turn-steps")
+        let show = app.buttons["Show what was looked up"].firstMatch
+        for _ in 0..<6 where !(show.exists && show.isHittable) { app.swipeUp(velocity: .slow) }
+        show.tap(); XCTAssert(app.buttons["Hide what was looked up"].waitForExistence(timeout: patience))
+        settled(app.buttons["Hide what was looked up"]); XCTAssert(app.buttons["Hide what was looked up"].isHittable, "the list opens where the finger is"); shot("turn-list")
+        app.swipeUp(velocity: .slow); shot("turn-list-2")
+    }
+    func testTheTurnNormal() { turn("normal") }
+    func testTheTurnLargest() { turn("largest") }
 
     func testNormal() { run("normal") }
     func testLargest() { run("largest") }

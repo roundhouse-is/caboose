@@ -138,7 +138,7 @@ final class LiveCardsShotsUITests: ScreenTest {
         mouth.goOn()
         if question("Allow Full Access").waitForExistence(timeout: 3) { allow("Allow Full Access") }
         says("The dentist is in your calendar."); whole("The dentist is in your calendar."); shot("ios-live-\(name)-added-\(size)")
-        tap("Undo, take back this change"); seen("Taken out again"); whole("It is out again.")
+        tap("Undo, take back what was done to your calendar"); seen("Taken out again"); whole("It is out again.")
         lightAndDark { shot("ios-live-\(name)-undone-\($0)-\(size)") }
         // The chat lies under Live with the old answer, where nobody can tap or see it.
         for old in ["The dentist is in your calendar.", "In your calendar", "Add this to your calendar"] { XCTAssertFalse(app.staticTexts.matching(identifier: old).allElementsBoundByIndex.contains { $0.isHittable }, old) }

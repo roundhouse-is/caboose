@@ -20,6 +20,7 @@ struct ChatScreen: View {
     @State private var position = ScrollPosition(edge: .bottom)
     /// The thread follows the answer until the reader scrolls back.
     @State private var follows = true
+    @State private var place = ThreadPlace()
     /// The end is a short pull away. There the round arrow would only stand over the buttons of the last card.
     @State private var close = false
     /// Where the thread stands when its end is seen.
@@ -451,6 +452,8 @@ struct ChatScreen: View {
                 .frame(minHeight: held, alignment: .top)
             }
             .scrollPosition($position)
+            .environment(\.threadPlace, place)
+            .onAppear { place.stay = { follows = false } }
             .picksParts("Ask about this", parts, search: searches ? { [chat] w in
                 if chat.busy { chat.ask(about: w); chat.mode = .search; chat.draft = Self.searchFor } else { chat.submit(Self.searchFor, part: Quote.clip(w), mode: .search) }
             } : nil) { chat.ask(about: $0) }
