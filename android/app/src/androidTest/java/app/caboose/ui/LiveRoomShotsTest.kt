@@ -87,13 +87,16 @@ class LiveRoomShotsTest {
     private fun waitFor(what: String, check: () -> Boolean) { val end = SystemClock.uptimeMillis() + 15_000; while (!check()) { check(SystemClock.uptimeMillis() < end) { "Timed out waiting for $what" }; SystemClock.sleep(40) } }
     private fun window(font: Float, size: String?, density: Int?, turn: Int) {
         shell("wm size ${size ?: "reset"}"); shell("wm density ${density ?: "reset"}"); shell("settings put system font_scale $font"); inst.uiAutomation.setRotation(turn)
-        waitFor("the window") { ctx.resources.configuration.let { c -> abs(c.fontScale - font) < 0.05f && (density == null || c.densityDpi == density) && (turn != UiAutomation.ROTATION_FREEZE_90 || c.screenWidthDp > c.screenHeightDp) } }
+        waitFor("the window") { ctx.resources.configuration.let { c -> abs(c.fontScale - font) < 0.05f && c.densityDpi == (density ?: shell("wm density").lineSequence().first().substringAfter(": ").trim().toInt()) && (turn != UiAutomation.ROTATION_FREEZE_90 || c.screenWidthDp > c.screenHeightDp) } }
     }
     private fun shot(name: String) {
         page.waitForIdle()
         if (!shots) return
         runCatching { inst.uiAutomation.waitForIdle(300, 3_000) }; inst.uiAutomation.takeScreenshot().recycle()
-        File(ctx.getExternalFilesDir(null), "live-room-shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { inst.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // A page that starts while the window still changes can stay black on the emulator: a picture without its ground is none.
+        lateinit var b: Bitmap
+        waitFor("the page in the picture $name") { b = inst.uiAutomation.takeScreenshot(); b.getPixel(8, b.height / 2).let { it and 0xFFFFFF != 0 } }
+        File(ctx.getExternalFilesDir(null), "live-room-shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun open() {
