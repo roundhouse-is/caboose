@@ -61,6 +61,21 @@ The checks fetch libraries from Maven Central, Google and GitHub, and those can 
 
 A failure that is still a download in the log is worth one rerun of the failed jobs. Anything else is a fault to look into.
 
+## When GitHub has no Mac
+
+GitHub cancels a job that got no machine after about 15 minutes, with the words "The job was not acquired by Runner". From 13 to 28 December 2026 that ended 74 of our Mac jobs. `.github/workflows/mac-again.yml` starts such a job again, with the jobs that need it, so `gate` gives its answer anew.
+
+| Question | Answer |
+|---|---|
+| Which jobs | Only one that was cancelled, never had a machine and carries those words. A red test, or a job that a person or a newer push cancelled, is left alone. A red job beside it stays red and is not run again |
+| Which runs | `ci`, `release` and `release-please`, when the run has ended, is the newest and is younger than 3 days. Newest means: of its branch or pull request for `ci`, and of all releases for a release. The run of an older push to `main` is therefore not started again |
+| How often | At most 4 times for one job of a run: 5, 15, 30 and 60 minutes after it was cancelled. What counts is how often the job got no machine, so the approval of a run is no start |
+| Who waits | Nobody. A pass takes seconds, when one of those runs ends and four times an hour, and starts what has waited long enough. GitHub can delay the passes of the clock, so a start can come later |
+| Signing | Waits for a person at each start, as before. A new start of `build-ios` begins only after the run has ended, so after the approval for the APKs, and `sign` then asks again, see [Releases](releases.md) |
+| Rights | `actions: write` and `checks: read`. It checks nothing out, runs nothing of a pull request and has no secret. A job that is started again has the rights of its first start |
+
+Each start is a notice in the summary of its run: `gh run list --workflow mac-again.yml`, then `gh run view <id>`. The run that it started shows a second attempt. To stop it, use `gh workflow disable mac-again.yml`.
+
 ## Tools
 
 Every action is pinned to a commit, with its version beside it. Dependabot opens one pull request a month for the actions and one for the Android libraries. A new major version comes in a pull request of its own.

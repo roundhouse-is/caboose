@@ -240,3 +240,4 @@ Entries from December 2026.
 - [Undo in any order](28-undo-in-any-order.md)
 - [Live never ends without a word](28-live-never-ends-without-a-word.md)
 - [An event order gets its card at once](28-an-event-order-gets-its-card.md)
+- [A job that got no Mac starts again by itself](28-a-job-without-a-mac-starts-again.md)

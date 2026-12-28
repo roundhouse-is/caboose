@@ -1,0 +1,94 @@
+# Starts a job again that GitHub cancelled after 15 minutes because it had no machine for it. That happens to the Mac
+# jobs: 74 times from 13 to 28 December 2026. See "When GitHub has no Mac" in docs/contribution/ci.md.
+#
+# It checks nothing out, runs nothing of a pull request, holds no secret and approves nothing. A job that is started
+# again has the rights of its first start, and a signing waits for a person as before.
+#
+# Nothing sleeps here. A pass takes a few seconds and starts what has waited long enough. The rest is for a later pass.
+# The passes by the clock are also needed because a run that this workflow started again may not call it when it ends:
+# GitHub keeps most events that come from the token of a workflow from starting another one.
+name: mac-again
+
+on:
+  workflow_run:
+    workflows: [ci, release, release-please]
+    types: [completed]
+  schedule:
+    - cron: "4,19,34,49 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: mac-again
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  start-again:
+    if: >-
+      ${{ github.repository == 'roundhouse-is/caboose' && (github.event_name != 'workflow_run'
+      || contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # Minutes from the end of the job to its 1st, 2nd, 3rd and 4th new start. There is no 5th.
+      WAITS: "[5, 15, 30, 60]"
+    steps:
+      - name: Start the jobs that got no machine
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO/actions"
+          # Runs from before this workflow was on GitHub are left alone.
+          # GitHub gives this time with a time zone, and the times of runs in UTC.
+          born=$(date -u -d "$(gh api "$api/workflows/mac-again.yml" --jq .created_at)" +%Y-%m-%dT%H:%M:%SZ)
+          since=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          for workflow in ci release release-please; do
+            gh api --paginate "$api/workflows/$workflow.yml/runs?per_page=100&created=%3E%3D$since" \
+              --jq ".workflow_runs[] | . + {of: \"$workflow\"}"
+          done > runs
+          # Only the newest run of a branch or a pull request counts. The run of the night has no Mac job. For releases
+          # only runs that release count, and not the run of release-please after every other push. A run started by hand
+          # beside the pull request of a release does not count for its `gate`, so it does not hide the run that does.
+          jq -rs --arg born "$born" '
+            map(select(.event != "schedule"
+              and (.of != "release-please" or (.display_title | startswith("chore(main): release ")))
+              and (.event != "workflow_dispatch" or .of != "ci" or (.head_branch | startswith("release-please--") | not))))
+            | group_by([.of == "ci", .head_repository.full_name, .head_branch])[] | max_by([.created_at, .id])
+            | select((.conclusion == "failure" or .conclusion == "cancelled") and .created_at > $born) | .id' runs > newest
+          while read -r run; do
+            gh api --paginate "$api/runs/$run/jobs?filter=all&per_page=100" --jq '.jobs[]' > jobs
+            # The number of times that this job got no machine. The attempts of the run say something else: the approval of
+            # a release pull request is one, and a later attempt lists the jobs that it did not run again as copies.
+            jq -rs '(map(.run_attempt) | max) as $last
+              | map(select(.conclusion == "cancelled" and (.runner_name // "") == "")) as $lost
+              | $lost[] | select(.run_attempt == $last) | .name as $name
+              | "\(.id) \(.completed_at) \([$lost[] | select(.name == $name).completed_at] | unique | length) \(.name)"' jobs > lost
+            while read -r job ended times name; do
+              # A person or a newer push also cancels jobs that have no machine yet. Only GitHub leaves these words.
+              why=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" \
+                --jq 'any(.[]; .message | startswith("The job was not acquired by Runner"))')
+              [ "$why" = true ] || continue
+              wait=$(jq -n --argjson waits "$WAITS" --argjson times "$times" '$waits[$times - 1] // empty')
+              if [ -z "$wait" ]; then
+                echo "Run $run, $name: got no machine $times times and is not started again."
+                continue
+              fi
+              if [ "$(date -u +%s)" -lt $(($(date -u -d "$ended" +%s) + wait * 60)) ]; then
+                echo "Run $run, $name: waits until $wait minutes after $ended."
+                continue
+              fi
+              # This job and those that need it, such as `gate`. A red job beside it stays as it is.
+              if gh run rerun --job "$job"; then
+                echo "::notice::Run $run, $name: started again, $times of $(jq -n "$WAITS | length")."
+              else
+                echo "::warning::Run $run, $name: GitHub did not start it again."
+              fi
+              # The run is busy now, so another lost job of it has to wait for its next end.
+              break
+            done < lost
+          done < newest
