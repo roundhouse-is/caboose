@@ -196,16 +196,18 @@ struct ApprovalCard: View {
     private var lasting: Bool { !open && !approval.once && approval.shown?.steps.isEmpty != true }
     /// What it is. A `title` takes the place of the plain words, and is not read out when `more` is.
     private func bar(_ title: String?, more: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) { if !rolls { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label) }; if let plan = approval.shown { Text(rolls ? plan.brief : plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(rolls ? plan.brief : plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else if let title { Text(title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityHidden(more) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
+        HStack(alignment: .firstTextBaseline, spacing: 10) { if !low { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label) }; if let plan = approval.shown { Text(rolls ? plan.brief : plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(rolls ? plan.brief : plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else if let title { Text(title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityHidden(more) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
             .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 10).background(Ink.amberFill)
     }
     private var always: some View { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) }
     var body: some View {
         let lines = approval.words.split(separator: "\n", maxSplits: 1).map(String.init)
         // Large text leaves the words little room: then all but the buttons scrolls, and the bar says what the yes is for.
-        let title = low && approval.shown == nil && approval.secret == nil && MailTools.folded(approval.step.tool, approval.words) == nil ? lines.first : nil
+        let title = low && approval.shown == nil && MailTools.folded(approval.step.tool, approval.words) == nil ? lines.first : nil
+        // The keyboard leaves room for the website and not for the sentence around it.
+        let site = title == nil || approval.secret?.typing != true ? "" : approval.secret?.website ?? ""
         VStack(alignment: .leading, spacing: 0) {
-            if !rolls { bar(nil) }
+            if !rolls { bar(site.isEmpty ? title : site, more: lines.count > 1) }
             Scrolled(on: fits) { VStack(alignment: .leading, spacing: 0) {
             if rolls { bar(title, more: lines.count > 1) }
             if let plan = approval.shown {
@@ -237,7 +239,7 @@ struct ApprovalCard: View {
                 if low, lasting { always.padding(.horizontal, 14) }
             }
             } }
-            if let secret = approval.secret { SecretEntry(secret: secret) { answer(.once) }.padding(.horizontal, 14).padding(.bottom, 12) }
+            if let secret = approval.secret { SecretEntry(secret: secret, names: !fits) { answer(.once) }.padding(.horizontal, 14).padding(.bottom, 12) }
             VStack(spacing: type.isAccessibilitySize ? 0 : 2) {
                 ActionPair {
                     Button("Not now") { answer(.no) }.buttonStyle(OutlineButton())

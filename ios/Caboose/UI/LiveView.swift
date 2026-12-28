@@ -70,6 +70,10 @@ struct LiveView: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.verticalSizeClass) private var height
     @State private var large = false
+    /// A part of a card that a tap opens grows under the finger, so from the first touch on the cards stay where they are, until the next card comes.
+    @State private var held = false
+    /// The keyboard is up. Who types into a card needs its field and its button over it, so the buttons of Live give their room and come back with the keyboard closed.
+    @State private var types = false
     /// From the first word of the talk on the turntable is small. It does not grow again, so nothing moves a second time.
     @State private var begun = false
     /// 0 while the turntable is large, 1 once it is small, and what is between while it moves.
@@ -184,20 +188,21 @@ struct LiveView: View {
             // whole height.
             if short {
                 HStack(alignment: .top, spacing: 30) {
-                    VStack(spacing: 0) { header; side; buttons }.frame(width: 300).accessibilityElement(children: .contain).accessibilitySortPriority(1)
+                    VStack(spacing: 0) { header; side; if !types { buttons } }.frame(width: 300).accessibilityElement(children: .contain).accessibilitySortPriority(1)
                     VStack(spacing: 8) { middle; camera }.padding(.top, 8).accessibilityElement(children: .contain)
                 }
             } else {
                 VStack(spacing: 0) {
-                    header
+                    if !types || !big { header }
                     middle.padding(.top, LiveRoom.gap)
-                    camera.padding(.top, 8)
-                    buttons.padding(.top, 12)
+                    if !types { camera.padding(.top, 8); buttons.padding(.top, 12) }
                 }
             }
         }
         .padding(.horizontal, 20).padding(.bottom, 8).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
         .background(Ink.coal).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in types = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in types = false }
     }
     @ViewBuilder private var middle: some View { if live.askingMic { micAsk } else if live.deaf { offer } else { stage } }
     private var header: some View {
@@ -259,7 +264,7 @@ struct LiveView: View {
                 }
                 // The words come where the turntable has left.
                 .modifier(Last(gone: up ? gone : 1))
-                ZStack { if up, !big, !hidden { Snug { ScrollView { others }.defaultScrollAnchor(live.cards.list.isEmpty ? .top : .bottom).scrollBounceBehavior(.basedOnSize).fades() } } }
+                ZStack { if up, !big, !hidden { Snug { ScrollView { others }.defaultScrollAnchor(live.cards.list.isEmpty || held ? .top : .bottom).scrollBounceBehavior(.basedOnSize).fades().simultaneousGesture(TapGesture().onEnded { held = true }).onChange(of: live.cards.list.last?.id) { held = false } } } }
                 ZStack { if up, !hidden, let c = question { LiveAsks(cards: live.cards, card: c) { live.cards.resolve($0, $1) }.id(c.id) } }
             }
             .clipped()

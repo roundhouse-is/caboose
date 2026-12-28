@@ -138,13 +138,15 @@ struct SignInCard: View {
 /// The field of a card that asks for a password or a code of a website, see `TypedSecret`.
 struct SecretEntry: View {
     @Bindable var secret: TypedSecret
+    /// In Live the bar of the card names the website.
+    var names = true
     let done: () -> Void
     @FocusState private var typing: Bool
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         // With large text the keyboard leaves no room for the whole card. The chat then shows this part of it, so it says itself where the words go.
         VStack(alignment: .leading, spacing: 4) {
-            if type.isAccessibilitySize, secret.typing, !secret.website.isEmpty { Text(secret.website).voice(.smallStrong).lineLimit(2).truncationMode(.head).minimumScaleFactor(0.8) }
+            if names, type.isAccessibilitySize, secret.typing, !secret.website.isEmpty { Text(secret.website).voice(.smallStrong).lineLimit(2).truncationMode(.head).minimumScaleFactor(0.8) }
             field
         }
         .onChange(of: typing) { secret.typing = typing }

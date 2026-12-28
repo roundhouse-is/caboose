@@ -28,6 +28,10 @@ final class LiveCardsShotsUITests: ScreenTest {
         if body.contains("A card shows a call") { return .words(#"{"due":"\#(tomorrow)T16:00"}"#, chunk: 200) }
         if body.contains("A card asks whether events") { return .words(#"{"start":"16:00"}"#, chunk: 200) }
         if body.contains("has just done") { return .words(body.contains(#"said\":\"Undo that"#) ? "yes" : "no") }
+        if body.contains("Make it 16:15"), body.contains("calendar_change") {
+            if body.contains(#""id":"c9""#) { return .words("The dentist is at quarter past four now.") }
+            return .call("calendar_change", #"{"changes":[{"id":"\#(body.firstMatch(of: /\{id: ([^}]+)\}/).map { String($0.1) } ?? "")","start":"\#(tomorrow)T16:15"}]}"#, id: "c9")
+        }
         if body.contains(#""role":"tool""#) { return .words(body.contains("The user said no") ? "OK, not done." : body.contains("Put the dentist") ? "The dentist is in your calendar." : "The reminder is set.") }
         if body.contains("Put the dentist"), body.contains("calendar_add") { return .call("calendar_add", #"{"title":"Dentist","start":"\#(tomorrow)T15:00","end":"\#(tomorrow)T16:00","location":"Hafenstrasse 3, Kornmark"}"#) }
         return body.contains("Remind me") && body.contains("reminder_add") ? .call("reminder_add", #"{"title":"Call the dentist","due":"\#(tomorrow)T15:00"}"#) : .words("no")
@@ -178,6 +182,88 @@ final class LiveCardsShotsUITests: ScreenTest {
     func testUndoLargest() throws { try undo("largest") }
     func testUndoBesideTheCamera() throws { try undo("normal", films: true) }
     func testUndoBesideTheCameraLargest() throws { try undo("largest", films: true) }
+
+    /// An event that a test left there would not be added again by the next one.
+    private func emptyCalendar(_ month: String = String(tomorrow.prefix(7))) {
+        app.resetAuthorizationStatus(for: .calendar)
+        let empty = XCTDarwinNotificationExpectation(notificationName: "is.roundhouse.caboose.debug.calendar.empty")
+        app.launchEnvironment["CABOOSE_EMPTY_CALENDAR"] = month; app.launch(); allow("Allow Full Access")
+        XCTAssertEqual(XCTWaiter.wait(for: [empty], timeout: patience), .completed, "the calendar was not emptied")
+        app.launchEnvironment["CABOOSE_EMPTY_CALENDAR"] = nil
+    }
+    /// The event is in the calendar, and its card stands in Live. The person then says `more`, one for each `goOn`.
+    private func added(_ more: [String] = [], side: Bool = false) throws -> Mouth {
+        emptyCalendar(); addTeardownBlock { @MainActor [unowned self] in app.terminate(); emptyCalendar() }
+        let wav = URL.temporaryDirectory.appending(path: "live-cards.wav"), mouth = Mouth(["Put the dentist into my calendar, tomorrow at three.", "Yes, please."] + more)
+        try Data(count: 100).write(to: wav)
+        server.on(Self.ears) { _ in .json(200, #"{"text":"\#(mouth.next())"}"#) }
+        server.on("/v1/chat/completions") { Self.chat($0.body) }
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = Array(repeating: wav.path(), count: 200).joined(separator: ":")
+        if side { XCUIDevice.shared.orientation = .landscapeLeft }
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+        open(); startLive()
+        mouth.goOn(); says("Shall I add it?"); mouth.goOn()
+        allowAccess { [unowned self] in spoken.contains("The dentist is in your calendar.") }
+        says("The dentist is in your calendar."); XCTAssert(app.buttons["Undo, take back what was done to your calendar"].waitForExistence(timeout: patience))
+        return mouth
+    }
+    /// What a tap on the time opens stands under it, and both are in sight. The card may grow into the free room above it.
+    private func timeStays(_ tag: String, side: Bool = false) throws {
+        _ = try added(side: side)
+        let time = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Change the time' AND label BEGINSWITH '15:00'")).allElementsBoundByIndex.last { $0.isHittable }, later = app.buttons["15 minutes later"].firstMatch
+        guard let time else { shot("ios-live-time-\(tag)-none"); return XCTFail("the time is not in sight") }
+        settled(time); time.tap(); XCTAssert(later.waitForExistence(timeout: patience), "the buttons of the time are out of sight"); settled(later); shot("ios-live-time-\(tag)")
+        XCTAssert(time.isHittable && later.isHittable, "\(time.frame), \(later.frame)"); XCTAssertLessThan(time.frame.maxY, later.frame.minY + 1)
+        app.buttons["End Live"].tap()
+    }
+    func testATapOnTheTimeStaysInPlace() throws { try timeStays("normal") }
+    func testATapOnTheTimeStaysInPlaceLandscape() throws { try timeStays("side", side: true) }
+    /// The event that stands in Live gets another title by hand and another time by voice.
+    func testAnEventIsChangedInLive() throws {
+        let mouth = try added(["Make it 16:15.", "Yes, please."])
+        app.buttons.matching(NSPredicate(format: "label == 'Title, Dentist'")).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        XCTAssert(field.waitForExistence(timeout: patience), "no field for the title"); field.typeText(", Dr. Weiss"); shot("ios-live-title-typed")
+        let save = app.buttons["Save"].firstMatch; XCTAssert(save.isHittable, "Save is out of reach: \(save.frame)"); save.tap()
+        let named = app.buttons["Title, Dentist, Dr. Weiss"].firstMatch
+        XCTAssert(named.waitForExistence(timeout: patience), "the title was not kept"); shot("ios-live-title-saved")
+        mouth.goOn()
+        let next = XCTNSPredicateExpectation(predicate: NSPredicate { [unowned self] _, _ in spoken.contains("quarter past four now") || spoken.components(separatedBy: "Shall I").count > 2 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [next], timeout: slowPatience), .completed, "it said: \(spoken)"); shot("ios-live-voice-asks")
+        if !spoken.contains("quarter past four now") { seen("Listening"); mouth.goOn() }
+        says("quarter past four now")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '16:15 to 17:15'")).firstMatch.waitForExistence(timeout: patience), "the time is not on the card"); shot("ios-live-voice-changed")
+        app.buttons["End Live"].tap()
+    }
+
+    /// The keyboard covers neither the field of a password nor its button, and the card names the website. Closing it brings the buttons of Live back.
+    private func password(_ size: String) throws {
+        let wav = URL.temporaryDirectory.appending(path: "live-cards.wav"), mouth = Mouth(["Look up my loans at the library."])
+        try Data(count: 100).write(to: wav)
+        server.on(Self.ears) { _ in .json(200, #"{"text":"\#(mouth.next())"}"#) }
+        server.on("/v1/chat/completions") { r in
+            guard r.body.contains("Look up my loans"), r.body.contains(#""tools""#) else { return Self.chat(r.body) }
+            if r.body.contains(#""id":"s2""#) { return .words("You have two books.") }
+            if r.body.contains(#""id":"s1""#) { return .call("computer_act", #"{"do":"secret","number":2}"#, id: "s2") }
+            return .call("computer_website", #"{"do":"open","address":"https://library.example/login"}"#, id: "s1")
+        }
+        app.launchArguments += textSize(size)
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = Array(repeating: wav.path(), count: 200).joined(separator: ":")
+        app.launchEnvironment["CABOOSE_COMPUTER_DOOR"] = "pretend:then:jobs"
+        open(); openSettings(); tap("Your computer"); tap("The square on the computer"); tap("maple"); tap("Continue")
+        app.navigationBars.buttons["BackButton"].firstMatch.tap(); app.buttons["Done"].firstMatch.tap(); app.buttons["New chat"].firstMatch.tap()
+        XCTAssert(app.buttons["Live"].waitForExistence(timeout: patience)); startLive(); mouth.goOn(); says("only you can type"); shot("ios-live-password-\(size)")
+        let field = app.secureTextFields["Password"].firstMatch, fill = app.buttons["Fill it in"].firstMatch, keys = app.keyboards.firstMatch, end = app.buttons["End Live"]
+        field.tap(); XCTAssert(keys.waitForExistence(timeout: patience)); field.typeText("Fern-4711"); XCTAssert(fill.wait(for: \.isEnabled, toEqual: true, timeout: patience)); shot("ios-live-password-typed-\(size)")
+        let site = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'library.example'")).allElementsBoundByIndex.filter(\.isHittable)
+        XCTAssertFalse(site.isEmpty, "the website is out of sight")
+        let state = app.staticTexts["Listening"].firstMatch.frame
+        for e in [field, fill] { XCTAssert(e.isHittable && e.frame.maxY <= keys.frame.minY && e.frame.minY >= state.maxY, "\(e): \(e.frame), \(state), \(keys.frame)") }
+        fill.tap(); says("You have two books."); XCTAssert(end.waitForExistence(timeout: patience) && end.isHittable, "the buttons of Live do not come back"); shot("ios-live-password-filled-\(size)")
+        end.tap()
+    }
+    func testAPasswordIsTyped() throws { try password("normal") }
+    func testAPasswordIsTypedLargest() throws { try password("largest") }
 
     /// In one session the app asks too: the words after the question go to the card, and the voice model never hears of them.
     func testACardIsAskedInOneSession() throws {
