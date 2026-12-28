@@ -94,7 +94,7 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
             scope.launch(Dispatchers.IO) { prefs.reopen() }
             return null
         }
-        if (sv.needsKey) { GatewayLink.set(id, Link.Refused, prefs.value.label(sv).ifBlank { "Your server" } + " needs its key. Enter it in Settings."); return null }
+        if (sv.needsKey) { GatewayLink.set(id, Link.Refused, prefs.value.keyTrouble(sv)); return null }
         synchronized(checks) {
             val running = checks[id]
             if (!again && running != null && running.sv.sameLogin(sv) && running.job.isActive) {
@@ -170,7 +170,7 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
             is Checked.Listed -> keep(sv.id, sv.url, found.list)
             Checked.Empty -> keep(sv.id, sv.url, SavedList())
             Checked.NoList -> keep(sv.id, sv.url, SavedList(state = ListState.None))
-            Checked.Refused, Checked.NeedsKey -> GatewayLink.set(sv.id, Link.Refused, s.label(sv).ifBlank { "The server" } + " refused this key. Check it in Settings.")
+            Checked.Refused, Checked.NeedsKey -> GatewayLink.set(sv.id, Link.Refused, s.keyTrouble(sv))
             Checked.BadKey -> GatewayLink.set(sv.id, Link.Refused, app.caboose.net.ServerKey.BAD)
             Checked.NoPlan -> GatewayLink.set(sv.id, Link.Refused, s.label(sv).ifBlank { "The server" } + " says this key has no plan. Paste another key in Settings.")
             // It answers, and what it does not allow can be the list alone. A chat says so when it is refused too.

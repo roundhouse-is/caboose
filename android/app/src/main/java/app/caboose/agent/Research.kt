@@ -14,6 +14,7 @@ import kotlinx.serialization.json.*
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -134,6 +135,9 @@ object Research {
 
     private fun host(u: String) = ResearchGround.hostOf(u)
 
+    /** One short word to [model] says whether the key is refused. No answer in time says nothing. */
+    suspend fun refusesKey(rh: Rh, model: String) = withTimeoutOrNull(8_000) { rh.probe(model) } == Rh.Probe.Refused
+
     /** What only loses something of its own when it fails. A stop, and a server that is away, end the whole start. */
     private suspend fun <T> orNull(block: suspend () -> T): T? =
         try { block() } catch (e: CancellationException) { throw e } catch (e: ServerGone) { throw e } catch (_: Exception) { null }
@@ -228,10 +232,12 @@ object Research {
         suspend fun done(vararg urls: String) { pagesDone++; urls.filter { it.isNotBlank() }.forEach { doneUrls += Citations.key(it) }; note() }
         suspend fun pageDone(vararg urls: String) = sourceLock.withLock { done(*urls) }
 
+        /** The server took the key in this research. When it refuses the key later, the key was changed, and that is no fault of a page. */
+        val keyTaken = AtomicBoolean(extractOk.get() > 0)
         suspend fun ask(system: String, user: String, intent: String, maxOut: Int): String = try {
-            serverRh.ask(model, system, user, session, intent, maxOut, tally)
+            serverRh.ask(model, system, user, session, intent, maxOut, tally).also { keyTaken.set(true) }
         } catch (e: CancellationException) { throw e
-        } catch (e: Exception) { throw if (away()) ServerGone() else e }
+        } catch (e: Exception) { throw if (keyTaken.get() && e is RhException && e.code == 401) ServerGone(refused = true) else if (away()) ServerGone() else e }
 
         /** What the model said once for the whole research, not asked for again after a cut. */
         suspend fun askOnce(what: String, system: String, user: String, maxOut: Int, intent: String = "background", failed: () -> Unit = {}): String =
@@ -261,7 +267,8 @@ object Research {
         }
         suspend fun addSource(url: String, title: String, kind: SourceKind, date: String, status: String): Int = sourceLock.withLock { source(url, title, kind, date, status) }
 
-        suspend fun checkSupport(claim: String, passage: String): SupportVerdict {
+        /** [unheard] is set when no answer came. */
+        suspend fun checkSupport(claim: String, passage: String, unheard: AtomicBoolean): SupportVerdict {
             if (decide != null) return decide(claim, passage)
             val state = buildJsonObject {
                 put("claim", claim.take(400))
@@ -277,12 +284,13 @@ object Research {
                         else -> SupportVerdict.Unsure
                     }
                 }
-                Scored.Silent -> return SupportVerdict.Unsure
+                Scored.Silent -> { unheard.set(true); return SupportVerdict.Unsure }
                 Scored.Missing, Scored.Unread -> {
                     val w = Decide(server, null).word(model, SUPPORT_QUESTION, "Claim: $claim\n\nPassage:\n$passage", 8_000, session, "background")
                     return when (w) {
                         Word.Yes -> SupportVerdict.Yes
                         Word.No -> SupportVerdict.No
+                        null -> { unheard.set(true); SupportVerdict.Unsure }
                         else -> SupportVerdict.Unsure
                     }
                 }
@@ -315,13 +323,14 @@ object Research {
             extractOk.incrementAndGet()
             val parsed = ResearchClaims.parse(raw, defaultKind)
             var unfounded = 0
+            val unheard = AtomicBoolean()
             val found = parsed.claims.mapNotNull { ec ->
                 if (!ResearchGround.quoteFound(page.text, ec.quote)) { unfounded++; return@mapNotNull null }
-                ec to checkSupport(ec.claim, ResearchGround.passageAround(page.text, ec.quote))
+                ec to checkSupport(ec.claim, ResearchGround.passageAround(page.text, ec.quote), unheard)
             }
             val unsure = found.count { it.second == SupportVerdict.Unsure }
-            // A check that got no answer counts as unsure, and a server that went away gives none.
-            if (unsure > 0 && away()) throw ServerGone()
+            // A check that got no answer counts as unsure, and a server that went away or refuses the key gives none.
+            if (unsure > 0) { if (away()) throw ServerGone(); if (unheard.get() && refusesKey(serverRh, model)) throw ServerGone(refused = true) }
             var kept = 0
             var views = 0
             sourceLock.withLock {
@@ -416,7 +425,9 @@ object Research {
                         continue
                     }
                     checkedSupport.incrementAndGet()
-                    val verdict = checkSupport(claim, ResearchGround.passageAround(page.text, quote))
+                    val unheard = AtomicBoolean()
+                    val verdict = checkSupport(claim, ResearchGround.passageAround(page.text, quote), unheard)
+                    if (unheard.get() && refusesKey(serverRh, model)) throw ServerGone(refused = true)
                     when (verdict) {
                         SupportVerdict.No -> continue
                         SupportVerdict.Unsure -> {

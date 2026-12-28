@@ -222,6 +222,57 @@ struct DeepResearchTests {
         #expect(r.checkedClaims == 1 && s.chats.count { $0.body.contains("Research the question thoroughly.") } == 1)
     }
 
+    /// The key is changed at the server first, and the person enters the new one later. What was refused in between is no fault of its page.
+    @Test(arguments: ["extract atomic claims", "Claim: "]) func aKeyThatIsRefusedInTheMiddleIsWaitedFor(_ from: String) async throws {
+        let s = try StandIn(), kept = OSAllocatedUnfairLock<ResearchKept?>(initialState: nil), refuses = OSAllocatedUnfairLock(initialState: false), changed = FlagBox()
+        s.on("/v1/chat/completions") { req in
+            let b = req.body
+            if !changed.value, b.contains(from), b.contains("Garden b opens") { refuses.withLock { $0 = true } }
+            if refuses.withLock({ $0 }) { return .json(401, #"{"error":{"message":"no such key"}}"#) }
+            if b.contains("extract atomic claims") {
+                let p = b.contains("Garden b opens") ? "b" : "a"
+                return .words("{\"source_kind\":\"press\",\"claims\":[{\"claim\":\"Garden \(p) opens at 7.\",\"quote\":\"Garden \(p) opens at 7 in the morning\",\"kind\":\"fact\"}]}")
+            }
+            return b.contains("Write a grounded research report") ? .words(#"{"title":"Gardens","confidence":"clear","verdict":"They open at 7 [C1]."}"#) : .words("yes")
+        }
+        @Sendable func run(_ from: ResearchKept?) async -> DeepResearch.Report {
+            await DeepResearch.execute(
+                server: Server(url: s.url, key: "k"), question: "When do gardens open?", model: "m", depth: .quick,
+                plannedLines: [ResearchPlanLine(question: "When do they open?", avenues: [PlanAvenue(kind: "press", query: "garden")])],
+                search: { _ in WebFound(hits: ["a", "b"].map { WebHit(title: $0, url: "https://\($0).example/", snippet: "") }) },
+                fetch: { u in Web.Page(url: u, title: "Garden", text: "Garden \(u.contains("//b.") ? "b" : "a") opens at 7 in the morning on every day of the week.") },
+                away: { false }, kept: from, keep: { k in kept.withLock { $0 = k } }
+            )
+        }
+        #expect(await run(nil).serverAway, "it waits")
+        #expect(kept.withLock { $0?.pages } == 1, "the refused page is not done")
+        changed.set(); refuses.withLock { $0 = false }
+        let r = await run(kept.withLock { $0 })
+        #expect(!r.serverAway && r.checkedClaims == 2)
+    }
+
+    /// The decision model gives no reason when it is silent. A key that is refused then is no doubt about the claim.
+    @Test(arguments: [401, 500]) func aSilentDecisionModelIsNoRefusedKey(_ chat: Int) async throws {
+        let s = try StandIn(), checking = FlagBox(), words = CounterBox()
+        s.on("/v1/systemone") { _ in checking.set(); return .json(500, "") }
+        s.on("/v1/chat/completions") { req in
+            if checking.value, chat == 401 { return .json(401, "") }
+            if req.body.contains("extract atomic claims") {
+                return .words(#"{"source_kind":"press","claims":[{"claim":"Garden a opens at 7.","quote":"Garden a opens at 7 in the morning","kind":"fact"},{"claim":"It opens on every day.","quote":"on every day of the week","kind":"fact"}]}"#)
+            }
+            if req.body.contains(#""content":"OK""#) { _ = words.next() }
+            return req.body.contains("Write a grounded research report") ? .words(#"{"title":"Gardens","confidence":"open","verdict":"Not sure."}"#) : .words("yes")
+        }
+        let r = await DeepResearch.execute(
+            server: Server(url: s.url, key: "k"), question: "When do gardens open?", model: "m", depth: .quick,
+            plannedLines: [ResearchPlanLine(question: "When do they open?", avenues: [PlanAvenue(kind: "press", query: "garden")])], decideModel: "decide-m",
+            search: { _ in WebFound(hits: [WebHit(title: "a", url: "https://a.example/", snippet: "")]) },
+            fetch: { u in Web.Page(url: u, title: "Garden", text: "Garden a opens at 7 in the morning on every day of the week.") }, away: { false }
+        )
+        #expect(r.keyRefused == (chat == 401) && r.serverAway == (chat == 401))
+        if chat != 401 { #expect(words.next() == 1, "asked once for the page and not for each claim") }
+    }
+
     /// What is kept at any moment has the claims of a page only together with the page, or a cut reads the page once more and counts them twice.
     @Test func aPageAndItsClaimsAreOneStep() async {
         let state = DeepState(nil), claim = ExtractedClaim(claim: "Garden a opens at 7.", quote: "opens at 7")
@@ -229,6 +280,19 @@ struct DeepResearchTests {
         let k = await state.kept(spent: 0, tokens: 0)
         #expect(k.claims.count == 1 && k.pages == 1 && k.seen == [Citations.key("https://a.example/")])
         #expect(await !DeepState(k).addSeenUrl("https://a.example/"), "the next start does not read it")
+    }
+
+    /// A key that never worked has nothing to go on from. The person hears of it at once.
+    @Test func aKeyThatNeverWorkedIsNotWaitedFor() async throws {
+        let s = try StandIn()
+        s.on("/v1/chat/completions") { _ in .json(401, #"{"error":{"message":"no such key"}}"#) }
+        let r = await DeepResearch.execute(
+            server: Server(url: s.url, key: "k"), question: "When do gardens open?", model: "m", depth: .quick,
+            plannedLines: [ResearchPlanLine(question: "When do they open?", avenues: [PlanAvenue(kind: "press", query: "garden")])],
+            search: { _ in WebFound(hits: [WebHit(title: "a", url: "https://a.example/", snippet: "")]) },
+            fetch: { u in Web.Page(url: u, title: "Garden", text: "Garden a opens at 7 in the morning on every day of the week.") }, away: { false }
+        )
+        #expect(!r.serverAway && r.checkedClaims == 0)
     }
 
     /// The time ends while the second question waits for its page.

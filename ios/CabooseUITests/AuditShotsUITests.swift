@@ -296,6 +296,20 @@ final class AuditShotsUITests: ScreenTest {
         lightAndDark { shot("live", theme: $0, size: size) }
     }
 
+    /// The words and the button stand at the end of the card, where the chat opens, so nobody has to look for them.
+    private func refusedKey(size: String) {
+        relaunch(size: size, env: ["CABOOSE_RESEARCH_SEED": "refused"])
+        seen("The server refused this key. Check it in Settings.")
+        let settings = app.buttons["Settings"].firstMatch
+        XCTAssert(settings.waitForExistence(timeout: patience) && settings.isHittable, "Settings is on the screen as the chat opens")
+        lightAndDark { shot("research-refused", theme: $0, size: size) }
+        settings.tap()
+        XCTAssert(button(containing: "Change address or key").waitForExistence(timeout: patience), "the page with the key opens")
+        shot("research-refused-settings", theme: "dark", size: size)
+    }
+    func testRefusedKeyNormal() { refusedKey(size: "normal") }
+    func testRefusedKeyLargest() { refusedKey(size: "largest") }
+
     func testNormal() throws { try captureCorner(size: "normal") }
     func testLargest() throws { try captureCorner(size: "largest") }
 }

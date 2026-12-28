@@ -12,6 +12,7 @@ struct ResearchCard: View {
     @State private var lines: [String] = []
     @State private var pickModel = false
     @State private var needsNotices = false
+    @State private var settings = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -34,6 +35,7 @@ struct ResearchCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(border, fill: Ink.surface)
+        .sheet(isPresented: $settings) { SettingsView(focus: .server) }
         .task { needsNotices = await Bell.needsAsk() }
         .sheet(isPresented: $pickModel) {
             NavigationStack {
@@ -51,6 +53,7 @@ struct ResearchCard: View {
         switch run.status {
         case .done: (run.gaps || run.light) ? Ink.amber : Ink.green
         case .failed: Ink.red
+        case .queued where run.keyRefused: Ink.red
         case .working, .writing: Ink.amber
         default: Ink.line
         }
@@ -60,6 +63,7 @@ struct ResearchCard: View {
         switch run.status {
         case .done: (run.gaps || run.light) ? Ink.amber : Ink.green
         case .failed: Ink.red
+        case .queued where run.keyRefused: Ink.red
         case .working, .writing, .prep: Ink.amber
         default: Ink.faint
         }
@@ -67,7 +71,7 @@ struct ResearchCard: View {
 
     private var head: some View {
         HStack(spacing: 8) {
-            Lamp(color: lampColor, pulse: run.active || run.status == .prep, size: 8)
+            Lamp(color: lampColor, pulse: !run.keyRefused && (run.active || run.status == .prep), size: 8)
             Stencil(run.word, run.status == .done && !(run.gaps || run.light) ? Ink.green : (run.light ? Ink.amberText : Ink.soft))
             if run.status == .plan || run.active || run.status == .done {
                 Text(run.parsedDepth.label)
@@ -239,7 +243,7 @@ struct ResearchCard: View {
             let fraction = run.lines.isEmpty ? 0.15 : max(0.08, Double(doneCount) / Double(total))
             ProgressView(value: min(1.0, fraction))
                 .tint(Ink.amber)
-            if !run.stage.isEmpty {
+            if !run.stage.isEmpty, !run.keyRefused {
                 Text(run.stage).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
             if !run.lines.isEmpty {
@@ -249,6 +253,11 @@ struct ResearchCard: View {
                         lineRow(line)
                     }
                 }
+            }
+            // At the end of the card, where the chat opens, as on Android.
+            if run.keyRefused {
+                Text(run.stage).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true)
+                Button("Settings") { settings = true }.buttonStyle(WordButton())
             }
             Button("Stop all") { desk.cancel(entry) }
                 .buttonStyle(WordButton(color: Ink.redText))

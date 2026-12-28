@@ -25,13 +25,18 @@ import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.Settings
 import app.caboose.data.WorkStep
 import app.caboose.net.Json
 import app.caboose.net.Rh
 import app.caboose.surfaces.Links
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 
@@ -68,20 +73,31 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
             else -> end("Research stopped", job.reason)
         }
         fun failed(why: String) { job = job.copy(status = ResearchRun.FAILED, stage = "", endedAt = System.currentTimeMillis(), reason = why.take(120)) }
-        suspend fun later(): Result { notes.away(); job = ResearchJob.waiting(job); write(m, job); waits(app, note, job, conv); return Result.retry() }
         val server = serverOf(app)
+        val keyWords = Prefs.get(app).value.keyTrouble(server)
+        suspend fun later(refused: Boolean = false): Result {
+            notes.away()
+            // A server that is off says nothing of the key, so it counts from the first refusal again.
+            job = job.copy(refusals = if (refused) job.refusals + 1 else minOf(job.refusals, 1))
+            job = if (job.refusals > 1) ResearchJob.waiting(job, keyWords) else ResearchJob.waiting(job)
+            write(m, job); waits(app, note, job, conv); return Result.retry()
+        }
         suspend fun answers() = Rh(server).answers()
         try {
-            job = ResearchJob.waiting(job); write(m, job)
+            job = if (job.keyRefused) ResearchJob.waiting(job, job.stage) else ResearchJob.waiting(job); write(m, job)
+            // After a refusal one word is asked first, and nothing is shown or read while the key is still refused.
+            val refused = job.refusals > 0 && answers() && Research.refusesKey(Rh(server), Jobs.research(Prefs.get(app).value).model.ifBlank { Prefs.get(app).value.chatModel })
+            // The person entered another key while the old one was asked about.
+            if (refused && !server.sameLogin(serverOf(app))) return doWork()
             // After the tap on Start a server gets two minutes to come up. A later try looks once and shows nothing, so a night without the
             // server costs next to nothing.
             val first = runAttemptCount == 0
-            if (first) front(note, job, conv)
-            val up = if (first) Reach.until(Reach.PROBES, Reach.EVERY_MS) { answers() } else answers()
-            if (!up && !notes.awayTooLong()) return later()
+            if (first && !refused) front(note, job, conv)
+            val up = if (refused) false else if (first) Reach.until(Reach.PROBES, Reach.EVERY_MS) { answers() } else answers()
+            if (!up && !notes.awayTooLong()) return later(refused)
             if (!first) front(note, job, conv)
             // Why it is given up. What is checked by then still becomes a report, which says what is missing.
-            val finish = when { !up -> ResearchJob.AWAY; notes.begin() -> ""; else -> ResearchJob.GAVE_UP }
+            val finish = when { refused -> keyWords; !up -> ResearchJob.AWAY; notes.begin() -> ""; else -> ResearchJob.GAVE_UP }
             if (finish.isNotEmpty() && notes.kept?.claims.isNullOrEmpty()) { failed(if (finish == ResearchJob.AWAY) "Cannot reach the server." else finish); return end("Research stopped", job.reason) }
             job = job.copy(status = ResearchRun.WORKING, stage = "Starting", startedAt = System.currentTimeMillis() - (notes.kept?.spentMs ?: 0)); write(m, job); running(app, note, job, id, conv)
             Catalog.load(Prefs.get(app).value)
@@ -144,9 +160,10 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
                 if (cancelled) { notes.close(); quiet(app, note) } else waits(app, note, job, conv)
             }
             throw e
-        } catch (_: ServerGone) {
+        } catch (e: ServerGone) {
             notes.uncount()
-            return later()
+            // With another key by now, the old one was refused.
+            return later(e.refused && server.sameLogin(serverOf(app)))
         } catch (e: Exception) {
             failed(e.told("Something went wrong.")); return end("Research stopped", job.reason)
         }
@@ -209,6 +226,10 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
 
         /** The research goes to the server of its own job, which can be another one than that of the chats. */
         private fun serverOf(ctx: Context): ModelServer = Jobs.research(Prefs.get(ctx).value).server
+
+        /** A research that waits for its server or for a key goes on with the new login at once. */
+        suspend fun follow(ctx: Context, settings: Flow<Settings>) =
+            settings.map { Jobs.research(it).server }.distinctUntilChanged { a, b -> a.sameLogin(b) }.drop(1).collect { try { wake(ctx) } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
 
         /** The app came to the front. What waits for a server that answers again goes on now and not at its next try. */
         suspend fun wake(ctx: Context) {

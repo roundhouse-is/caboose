@@ -263,18 +263,19 @@ fun ResearchCard(
     needsNotices: Boolean = false,
     noticeLine: String = "",
     onAllowNotices: () -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
     val raw = remember(m.content) { ResearchJob.decode(m.content) } ?: return
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(raw.status) { while (raw.active || raw.preparing) { delay(RESEARCH_TICK_MS); now = System.currentTimeMillis() } }
     val j = ResearchJob.effective(raw, now)
-    val lamp = when { j.active || j.preparing -> C.amber; j.status == ResearchRun.DONE -> if (j.light || j.gaps) C.amber else C.green; j.status == ResearchRun.FAILED -> C.accent; j.status == ResearchRun.CLARIFY -> C.amber; else -> C.text3 }
+    val lamp = when { j.keyRefused -> C.accent; j.active || j.preparing -> C.amber; j.status == ResearchRun.DONE -> if (j.light || j.gaps) C.amber else C.green; j.status == ResearchRun.FAILED -> C.accent; j.status == ResearchRun.CLARIFY -> C.amber; else -> C.text3 }
     val large = bigText()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AnswerMark(shown = false)
         Column(Modifier.weight(1f).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Lamp(lamp, pulse = j.active || j.preparing)
+                Lamp(lamp, pulse = !j.keyRefused && (j.active || j.preparing))
                 Stencil(when (j.status) { ResearchRun.CLARIFY -> "Research, a few questions"; else -> "Research" }, C.text)
                 Spacer(Modifier.weight(1f))
                 Stencil(ResearchJob.label(j), C.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -350,7 +351,7 @@ fun ResearchCard(
                     // Only the time at work counts, so no clock runs meanwhile.
                     val waits = j.status == ResearchRun.QUEUED
                     if (j.deepModel) {
-                        Text(if (waits) "${j.stage}." else "Researching on the server  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
+                        if (!j.keyRefused) Text(if (waits) "${j.stage}." else "Researching on the server  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
                     } else if (j.lines.isNotEmpty()) {
                         val done = j.lines.count { it.ended }
                         Panel {
@@ -383,11 +384,14 @@ fun ResearchCard(
                                 }
                             }
                         }
-                        Text((if (waits && j.stage.isNotBlank()) "${j.stage}. " else "") + "You can leave the app. Caboose tells you when the report is ready.", style = T.small, color = C.text2)
-                    } else {
+                        if (!j.keyRefused) Text((if (waits && j.stage.isNotBlank()) "${j.stage}. " else "") + "You can leave the app. Caboose tells you when the report is ready.", style = T.small, color = C.text2)
+                    } else if (!j.keyRefused) {
                         Text(j.stage.ifBlank { "Waiting for a connection" } + if (waits) "" else "  " + ResearchJob.elapsed(j, now), style = T.mono, color = C.text2)
                     }
-                    OutlineButton("Cancel", onClick = onCancel)
+                    if (j.keyRefused) {
+                        Text(j.stage, style = T.small, color = C.text)
+                        ButtonPair(even = false) { OutlineButton("Cancel", onClick = onCancel); PrimaryButton("Settings", onClick = onSettings) }
+                    } else OutlineButton("Cancel", onClick = onCancel)
                 }
                 j.status == ResearchRun.DONE -> {
                     Text("Report ready. ${j.found} source${if (j.found == 1) "" else "s"}, ${ResearchJob.elapsed(j, now)}." + if (j.gaps) " Some areas stayed open." else "", style = T.small, color = C.text2)

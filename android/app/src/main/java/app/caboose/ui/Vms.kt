@@ -131,6 +131,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     init {
         GatewayLink.network.value = net.activeNetwork != null
         watch.start()
+        viewModelScope.launch(Dispatchers.IO) { ResearchWorker.follow(getApplication(), prefs.flow) }
         PhoneVoice.look()
         // The default network: a VPN that comes up counts as a new one, which is when a gateway behind it can be reached.
         runCatching { net.registerDefaultNetworkCallback(netWatch) }
@@ -1509,7 +1510,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         viewModelScope.launch(Dispatchers.IO) {
             if (j.subs.isEmpty() && !j.planFallback) { prepare(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.PREP, startedAt = System.currentTimeMillis()))), askFirst = false); return@launch }
             if (j.status == ResearchRun.FAILED || j.status == ResearchRun.STOPPED || j.status == ResearchRun.DONE) ResearchGiven.forgetFailures()
-            research.update(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.QUEUED, stage = "Waiting to start", startedAt = System.currentTimeMillis(), endedAt = 0, reason = "", checkedClaims = 0, disagreements = 0, light = false, lightReasons = emptyList()))))
+            research.update(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.QUEUED, stage = "Waiting to start", startedAt = System.currentTimeMillis(), endedAt = 0, reason = "", refusals = 0, checkedClaims = 0, disagreements = 0, light = false, lightReasons = emptyList()))))
             ResearchWorker.forget(ctx, m.id)
             ResearchWorker.enqueue(ctx, m.conversationId, m.id, "")
         }

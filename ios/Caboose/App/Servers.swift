@@ -133,11 +133,17 @@ extension AppModel {
         return !n.isEmpty ? "\(n) is not answering." : states[s.url].list?.program == nil ? ServerError.unreachable.message : HomeWords.away
     }
     /// Said over a chat whose server does not take the key.
-    var keyTrouble: String {
-        let s = settings.of(.chat), n = settings.label(s)
+    var keyTrouble: String { keyWords(settings.of(.chat)) }
+    private func keyWords(_ s: ModelServer) -> String {
+        let n = settings.label(s)
         if ChatGpt.owns(s.url) { return s.needsKey ? "Sign in to ChatGPT again." : "ChatGPT said no. Open Settings to see why." }
         if states[s.url].shut { return KeyShut.words(n.isEmpty ? "key of your server" : "key of \(n)") }
         return s.needsKey ? "\(called(s)) needs its key." : (n.isEmpty ? "The server refused this key." : "\(n) refused its key.") + states[s.url].said
+    }
+    /// Said of a research that waits because `s` goes on refusing the key.
+    func keyTrouble(_ s: ModelServer) -> String {
+        if ChatGpt.owns(s.url) || states[s.url].shut || s.needsKey { return keyWords(s) }
+        return ServerError.refused(401, "").by(settings.label(s)).message
     }
     /// Why a button for this job can do nothing now. Nil while its server may answer. With one server a message waits instead.
     func away(_ job: Job) -> String? {

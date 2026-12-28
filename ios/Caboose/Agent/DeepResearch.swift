@@ -178,7 +178,13 @@ actor DeepState {
     func markWiki(_ isWiki: Bool) { if isWiki { sawWiki = true } else { sawWeb = true } }
     func claimWikiAsk() -> Bool { if wikiAsked { return false }; wikiAsked = true; return true }
     func setRefused(_ r: String) { refused = r }
-    func setAway() { serverAway = true }
+    func setAway(refused: Bool = false) { serverAway = true; if refused { keyRefused = true } }
+    /// It answers, and does not take the key any more.
+    var keyRefused = false
+    /// The server took the key in this research. When it refuses the key later, the key was changed, and that is no fault of a page.
+    private var keyTaken = false
+    func tookKey() { keyTaken = true }
+    func keyChanged(_ e: any Error) -> Bool { (keyTaken || extractOk > 0) && (e as? ServerError)?.code == 401 }
     func setProblem(_ key: Int, _ msg: String) { problems[key] = msg }
     func setLine(_ idx: Int, _ line: ResearchLineState) { lineMap[idx] = line }
     func updateLine(_ idx: Int, _ mutate: (inout ResearchLineState) -> Void) {
@@ -229,6 +235,8 @@ nonisolated enum DeepResearch {
         let partial: Bool
         var refused = ""
         var serverAway = false
+        /// Set with `serverAway` when the server answers and does not take the key any more.
+        var keyRefused = false
         var light = LightResult(isLight: false, reasons: [])
         var checkedClaims = 0
         var unfoundedClaims = 0
@@ -355,7 +363,9 @@ nonisolated enum DeepResearch {
                     return out
                 } catch {
                     if !Task.isCancelled {
-                        if let away, await away() {
+                        if await state.keyChanged(error) {
+                            await state.setAway(refused: true)
+                        } else if let away, await away() {
                             await state.setAway()
                         } else {
                             await state.setServerError()
@@ -363,6 +373,7 @@ nonisolated enum DeepResearch {
                     }
                     return out
                 }
+                await state.tookKey()
                 return out
             }
             if result == nil, !Task.isCancelled {
@@ -384,7 +395,13 @@ nonisolated enum DeepResearch {
             }
         }
 
-        @Sendable func checkSupport(_ claim: String, _ passage: String) async -> SupportVerdict {
+        @Sendable func refusesKey() async -> Bool {
+            guard await !state.serverAway else { return false }
+            return await first(within: .seconds(8), { await server.probe(model) }) == .refused
+        }
+
+        /// Nil when no answer came.
+        @Sendable func checkSupport(_ claim: String, _ passage: String) async -> SupportVerdict? {
             if let decider { return await decider(claim, passage) }
             if let dm = decideModel, !dm.isEmpty {
                 let sJson = JSON.object([.init("claim", .string(String(claim.prefix(400)))), .init("passage", .string(String(passage.prefix(1_000))))])
@@ -396,7 +413,7 @@ nonisolated enum DeepResearch {
                     if p <= 0.35 { return .no }
                     return .unsure
                 case .silent:
-                    return .unsure
+                    return nil
                 case .missing, .unread:
                     break
                 }
@@ -429,13 +446,17 @@ nonisolated enum DeepResearch {
             await state.bumpOpened()
             if await state.errorCount() > errorsBefore { await state.markReadError() } else { await state.bumpExtractOk() }
             let parsed = ResearchClaims.parse(raw, defaultKind: defaultKind)
-            var unfounded = 0, checked: [(ExtractedClaim, SupportVerdict)] = []
+            var unfounded = 0, unheard = false, checked: [(ExtractedClaim, SupportVerdict)] = []
             for ec in parsed.claims {
                 if !ResearchGround.quoteFound(page.text, ec.quote) { unfounded += 1; continue }
-                checked.append((ec, await checkSupport(ec.claim, ResearchGround.passageAround(page.text, ec.quote))))
+                let verdict = await checkSupport(ec.claim, ResearchGround.passageAround(page.text, ec.quote))
+                if verdict == nil { unheard = true }
+                checked.append((ec, verdict ?? .unsure))
             }
             // A check that got no answer counts as unsure, and a server that went away gives none.
             if checked.contains(where: { $0.1 == .unsure }) { await goneNow() }
+            // The decision model does not say why it was silent. One word to the chat model says whether the key is refused.
+            if unheard, await refusesKey() { await state.setAway(refused: true) }
             gone = await state.serverAway
             if Task.isCancelled || gone { return (0, 0) }
             let took = await state.take(lineId: lineId, url: pageUrl, title: pageTitle, page: parsed, unfounded: unfounded, checked: checked, done: [url, page.url])
@@ -464,7 +485,7 @@ nonisolated enum DeepResearch {
         /// Nothing is told as a result when it was cut. What was done is kept.
         @Sendable func early() async -> Report {
             let away = await state.serverAway, lines = await state.lineMap
-            return Report(text: "", sources: [], partial: true, refused: await state.refused, serverAway: away, lines: lines.keys.sorted().compactMap { lines[$0] },
+            return Report(text: "", sources: [], partial: true, refused: await state.refused, serverAway: away, keyRefused: await state.keyRefused, lines: lines.keys.sorted().compactMap { lines[$0] },
                           failReason: away ? "The server stopped answering while the pages were read." : "")
         }
 
@@ -520,7 +541,8 @@ nonisolated enum DeepResearch {
                     }
                     await state.bumpCheckedSupport()
                     let v = await checkSupport(claim, ResearchGround.passageAround(p.text, quote))
-                    switch v {
+                    if v == nil, await refusesKey() { await state.setAway(refused: true); break }
+                    switch v ?? .unsure {
                     case .no:
                         continue
                     case .unsure:
@@ -953,6 +975,7 @@ nonisolated enum DeepResearch {
             partial: light.isLight || !unknowns.isEmpty || !probs.isEmpty || !told().isEmpty,
             refused: refusedStr,
             serverAway: await state.serverAway,
+            keyRefused: await state.keyRefused,
             light: light,
             checkedClaims: usableClaims.count,
             unfoundedClaims: await state.unfounded,

@@ -261,6 +261,9 @@ data class Settings(
     /** Its name once there are several servers, else blank: with one server nobody needs to be told which. */
     fun label(job: ModelJob): String = label(of(job))
     fun label(s: ModelServer): String = if (servers.size > 1) s.name else ""
+    /** Said where [s] does not take its key, or has none. */
+    fun keyTrouble(s: ModelServer): String =
+        if (s.needsKey) label(s).ifBlank { "Your server" } + " needs its key. Enter it in Settings." else label(s).ifBlank { "The server" } + " refused this key. Check it in Settings."
 
     /** The model chats use now. [named] is what was chosen. */
     val chatModel: String get() = app.caboose.agent.Jobs.chat(this)

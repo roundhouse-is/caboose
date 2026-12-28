@@ -1198,6 +1198,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 onOpenReport = { vm.papers.open(it) },
                                 onRunDeeper = { r, d -> vm.runResearchDeeper(r.question, d, given = ResearchJob.givenAddresses(r), answers = r.answers) },
                                 onChooseModel = onModels,
+                                onSettings = onModels,
                             )
                         }
                         m.kind == "audio" -> AudioRow(m, m.id in making, m.conversationId.takeIf { !temporary }, vm::sharing) { vm.remakeAudio(m) }

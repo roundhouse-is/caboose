@@ -44,5 +44,8 @@ data class KeptHit(val title: String, val url: String, val wikipediaOnly: Boolea
     val hit get() = Builtins.Hit(title, url, "", wikipediaOnly)
 }
 
-/** The server went away in the middle. It is a stop and no answer about the sources: the research waits and goes on. */
-class ServerGone : Exception("Cannot reach the server.")
+/**
+ * The server went away in the middle. It is a stop and no answer about the sources: the research waits and goes on. [refused]: it answers,
+ * and does not take the key any more.
+ */
+class ServerGone(val refused: Boolean = false) : Exception("Cannot reach the server.")

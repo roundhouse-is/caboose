@@ -111,6 +111,8 @@ nonisolated final class StandIn: @unchecked Sendable {
     func models(_ body: String) { lock.withLock { list = body } }
     /// Answers a path, without its query, in a way of the test's own.
     func on(_ path: String, _ answer: @escaping @Sendable (Request) -> Reply) { lock.withLock { own[path] = answer } }
+    /// How a path is answered now, so that a test can put it back.
+    func handler(_ path: String) -> (@Sendable (Request) -> Reply)? { lock.withLock { own[path] } }
 
     /// From now on every connection is turned away, as by a computer that is off.
     func sleep(_ now: Bool) { lock.withLock { away = now } }

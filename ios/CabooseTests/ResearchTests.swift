@@ -318,6 +318,78 @@ struct ResearchDeskTests {
         #expect(e.research?.status == .done && e.research?.gaps == false && e.research?.checkedClaims == 6)
         #expect(c.entries.count { $0.kind == .document } == 1)
     }
+    /// A short refusal is a key that is being changed. One that is still there at the next try needs the person, so the card and the notice say it.
+    @Test func aKeyThatStaysRefusedIsTold() async throws {
+        let (s, a, c) = try desk(), words = "The server refused this key. Check it in Settings."
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c), page = a.page, refused = OSAllocatedUnfairLock(initialState: 0), read = OSAllocatedUnfairLock(initialState: 0)
+        var told: [Notice] = []; let open = OSAllocatedUnfairLock(initialState: true)
+        a.away.open = { open.withLock { $0 } }; a.away.tell = { n, _ in told.append(n); return true }
+        let was = try #require(s.handler("/v1/chat/completions"))
+        a.page = { u in
+            // By the third page of the start the key has worked.
+            if read.withLock({ $0 += 1; return $0 }) == 4 { s.on("/v1/chat/completions") { r in refused.withLock { $0 += 1; return $0 } > 40 ? was(r) : .json(401, "") } }
+            return try await page(u)
+        }
+        a.research.start(e); await a.research.wait()
+        #expect(e.research?.status == .queued && e.research?.stage == ResearchRun.away, "not at the first time, and it does not ask again at once")
+        let pages = read.withLock { $0 }
+        s.on("/v1/chat/completions") { _ in open.withLock { $0 = false }; return .json(401, "") }
+        a.research.wake(); await a.research.wait()
+        #expect(e.research?.status == .queued && e.research?.stage == words && told.map(\.body) == [words])
+        #expect(read.withLock { $0 } == pages, "no page is opened for a key that is refused")
+        s.on("/v1/chat/completions", was); open.withLock { $0 = true }; a.page = page
+        a.research.wake(); await a.research.wait()
+        #expect(e.research?.status == .done && e.research?.checkedClaims == 6)
+    }
+    /// Two wait for one key. Each opening of the app asks once for each, whatever the server does meanwhile, and reads no page. This holds for a
+    /// server that refuses its list as well, and the right key lets both go on.
+    @Test(arguments: [true, false]) func aRefusedKeyIsAskedAboutOnceForEachOpening(_ listRefused: Bool) async throws {
+        let (s, a, c) = try desk(), other = ChatModel(a), page = a.page
+        let was = try #require(s.handler("/v1/chat/completions")), asked = OSAllocatedUnfairLock(initialState: 0), read = OSAllocatedUnfairLock(initialState: 0)
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        other.submit("Other trains", mode: .research); await a.research.wait()
+        let both = [try card(c), try card(other)]
+        let refuses: @Sendable (StandIn.Request) -> StandIn.Reply = { r in
+            if r.headers["authorization"] == "Bearer good" { return was(r) }
+            asked.withLock { $0 += 1 }; return .json(401, "")
+        }
+        for e in both {
+            s.on("/v1/chat/completions", was)
+            let from = read.withLock { $0 }
+            a.page = { u in
+                if read.withLock({ $0 += 1; return $0 }) == from + 4 { s.on("/v1/chat/completions", refuses) }
+                return try await page(u)
+            }
+            a.research.start(e); await a.research.wait()
+        }
+        #expect(both.map { $0.research?.refusals } == [1, 1])
+        if listRefused { s.on("/v1/models") { r in r.headers["authorization"] == "Bearer good" ? .json(200, #"{"data":[{"id":"m"}]}"#) : .json(401, "") } }
+        func opened() async { await a.refresh(quiet: true); if a.research.up { a.research.wake() }; await a.research.wait() }
+        let pages = read.withLock { $0 }; asked.withLock { $0 = 0 }
+        for n in 0..<10 { s.sleep(n % 3 == 2); await opened() }
+        #expect(asked.withLock { $0 } == 14 && read.withLock { $0 } == pages, "one word for each and opening, and no page")
+        #expect(both.allSatisfy { $0.research?.keyRefused == true })
+        try a.states.keep("wrong too", for: s.url); await opened()
+        #expect(asked.withLock { $0 } == 16)
+        try a.states.keep("good", for: s.url); await opened()
+        #expect(asked.withLock { $0 } == 16 && both.map { $0.research?.status } == [.done, .done])
+    }
+    /// The key is in order again at the server, and nobody touches the iPhone.
+    @Test func afterARefusalItTriesAgainByItself() async throws {
+        let (s, a, c) = try desk()
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c), page = a.page, read = OSAllocatedUnfairLock(initialState: 0), was = try #require(s.handler("/v1/chat/completions"))
+        a.page = { u in
+            if read.withLock({ $0 += 1; return $0 }) == 4 { s.on("/v1/chat/completions") { _ in .json(401, "") } }
+            return try await page(u)
+        }
+        let rests = OSAllocatedUnfairLock(initialState: [Int]())
+        a.research.restFor = { n in rests.withLock { $0.append(n) }; if n == 2 { s.on("/v1/chat/completions", was) }; return .milliseconds(1) }
+        a.research.start(e)
+        try await until { e.research?.status == .done }
+        #expect(rests.withLock { $0 } == [1, 2] && e.research?.checkedClaims == 6)
+    }
     @Test func itWaitsForAServerThatIsAway() async throws {
         let (s, a, c) = try desk()
         c.submit("Night trains", mode: .research); await a.research.wait()

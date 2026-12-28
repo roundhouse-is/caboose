@@ -45,6 +45,8 @@ nonisolated struct ResearchRun: Equatable, Sendable {
     var given: [String] = []
     /// The addresses of the pages it opened, see `FoundLinks`.
     var opened: [String] = []
+    /// How often in a row the server refused the key that it had taken before.
+    var refusals = 0
 
     init(question: String) { self.question = question }
 
@@ -86,6 +88,7 @@ nonisolated struct ResearchRun: Equatable, Sendable {
         priceNote = j["priceNote"]?.text ?? ""
         given = words("given")
         opened = words("opened")
+        refusals = number("refusals")
     }
 
     var text: String {
@@ -103,10 +106,12 @@ nonisolated struct ResearchRun: Equatable, Sendable {
             ("perspectives", list(perspectives)), ("forYou", .string(forYou)), ("planFallback", .bool(planFallback)),
             ("checkedClaims", .int(checkedClaims)), ("disagreements", .int(disagreements)),
             ("light", .bool(light)), ("lightReasons", list(lightReasons)), ("deepModel", .bool(deepModel)),
-            ("docId", .string(docId)), ("priceNote", .string(priceNote)), ("given", list(given)), ("opened", list(opened))
+            ("docId", .string(docId)), ("priceNote", .string(priceNote)), ("given", list(given)), ("opened", list(opened)), ("refusals", .int(refusals))
         ).encoded
     }
 
+    /// The key was still refused at the next try, so the person has to act. The first time it may only be changing. `stage` says it.
+    var keyRefused: Bool { status == .queued && refusals > 1 }
     /// Started by the person and not finished.
     var active: Bool { [.queued, .working, .writing].contains(status) }
     var open: Bool { active || [.prep, .clarify, .plan].contains(status) }
@@ -119,7 +124,7 @@ nonisolated struct ResearchRun: Equatable, Sendable {
         case .prep: stage.isEmpty ? "Planning" : "Waiting"
         case .clarify: "Needs you"
         case .plan: "Plan ready"
-        case .queued: "Waiting"
+        case .queued: keyRefused ? "Needs you" : "Waiting"
         case .working: "Working"
         case .writing: "Writing"
         case .done: (gaps || light) ? "Done, gaps" : "Done"
@@ -152,7 +157,7 @@ nonisolated struct ResearchRun: Equatable, Sendable {
     var halted: ResearchRun {
         guard active || status == .prep else { return self }
         var r = self
-        r.status = .stopped; r.stage = ""; r.read = 0; r.total = 0
+        r.status = .stopped; r.stage = ""; r.read = 0; r.total = 0; r.refusals = 0
         return r
     }
 
@@ -162,6 +167,8 @@ nonisolated struct ResearchRun: Equatable, Sendable {
         status = .queued; stage = why
         for i in lines.indices where lines[i].status == ResearchLineState.working { lines[i].status = ResearchLineState.waiting; lines[i].detail = "Waiting" }
     }
+    /// The server refused the key that it had taken before.
+    mutating func refuse(_ words: String) { refusals += 1; wait(refusals > 1 ? words : ResearchRun.away) }
     var paused: String { "iOS paused this\(total > 0 ? " after \(read) of \(total) questions" : ""). It goes on while Caboose is open." }
 }
 
@@ -188,6 +195,10 @@ extension Entry {
     @ObservationIgnored private var plans: [UUID: Task<Void, Never>] = [:]
     private struct Job { let id: UUID, started: Date, task: Task<Void, Never> }
     private var job: Job?
+    /// Those whose key was refused, until their next try. Without it each would ask again at once, for as long as the server refuses.
+    @ObservationIgnored private var rests: [UUID: Task<Void, Never>] = [:]
+    /// A minute further apart each time, as on Android.
+    @ObservationIgnored var restFor: (Int) -> Duration = { .seconds(60 * $0) }
     static let busy = "This chat has research that is not finished. Finish or cancel it first."
 
     init(_ app: AppModel) { self.app = app }
@@ -326,15 +337,28 @@ extension Entry {
 
     /// The research goes to the server of its own job, which can be another one than that of the chats.
     private var server: ModelServer { app.researchModel().server }
-    /// The server that is asked now can be looked for again.
-    var up: Bool { app.link(of: server) == .ok }
+    /// The server that is asked now answers. With a key that it refuses too: a research that waits for the key has to look and say so.
+    var up: Bool { [.ok, .refused].contains(app.link(of: server)) }
     /// `asked` does not answer, or it is not the one to ask any more, because it has another address or key by now.
     private func away(_ asked: ModelServer, key: String) async -> Bool {
-        let now = server
-        if now.url != asked.url || app.states[now.url].key != key { return true }
+        if changed(asked, key: key) { return true }
         await app.refresh(asked, quiet: true)
         return app.link(of: asked) == .down
     }
+    private func changed(_ asked: ModelServer, key: String) -> Bool { let now = server; return now.url != asked.url || app.states[now.url].key != key }
+    /// The key of `asked` was refused. The research tries again after a while, or as soon as the server answers anew.
+    private func refuse(_ e: Entry, _ asked: ModelServer) async {
+        set(e) { $0.refuse(app.keyTrouble(asked)) }
+        guard there(e), let r = e.research, r.status == .queued else { return }
+        let id = e.id
+        rests[id]?.cancel()
+        rests[id] = Task { [weak self, restFor] in
+            guard (try? await Task.sleep(for: restFor(r.refusals))) != nil, let self else { return }
+            rests[id] = nil; next()
+        }
+        if !app.away.open(), let c = e.chat { _ = await app.away.tell(r.keyRefused ? .keyRefused(r.stage) : .paused, c.id) }
+    }
+    private func rested(_ id: UUID) { rests[id]?.cancel(); rests[id] = nil }
     /// What the person said to the questions. Nothing: the plan is made from the question alone.
     func answer(_ e: Entry, _ words: String) { set(e) { $0.answers = ResearchPlan.line(words) }; plan(e) }
     func edit(_ e: Entry, _ subs: [String]) {
@@ -355,15 +379,16 @@ extension Entry {
     func start(_ e: Entry) {
         let old = e.research?.status
         let rerun = old == .failed || old == .stopped || old == .done
+        rested(e.id)
         e.notes = nil; e.cost = nil
-        set(e) { $0.status = .queued; $0.stage = ResearchRun.next; $0.started = nil; $0.ended = nil; $0.found = 0; $0.gaps = false; $0.reason = ""; $0.read = 0; $0.total = 0; $0.paidBy = paid }
+        set(e) { $0.status = .queued; $0.stage = ResearchRun.next; $0.started = nil; $0.ended = nil; $0.found = 0; $0.gaps = false; $0.reason = ""; $0.read = 0; $0.total = 0; $0.refusals = 0; $0.paidBy = paid }
         if job == nil { work(e, asked: true, fresh: rerun) }
     }
     func again(_ e: Entry) { if e.research?.subs.isEmpty == false { start(e) } else { plan(e) } }
 
     /// Before it has started nothing is lost, so the card goes. Later it stays and says so.
     func cancel(_ e: Entry) {
-        plans[e.id]?.cancel(); plans[e.id] = nil
+        plans[e.id]?.cancel(); plans[e.id] = nil; rested(e.id)
         guard e.research?.active == true else {
             let id = e.id
             for c in open.allObjects { c.lost([id]) }
@@ -376,19 +401,20 @@ extension Entry {
         if job?.id == e.id { job?.task.cancel() } else { next() }
     }
 
-    func drop(_ old: [Entry]) { for e in old { plans[e.id]?.cancel(); plans[e.id] = nil; if job?.id == e.id { job?.task.cancel() } } }
+    func drop(_ old: [Entry]) { for e in old { plans[e.id]?.cancel(); plans[e.id] = nil; rested(e.id); if job?.id == e.id { job?.task.cancel() } } }
 
     func wake() {
         guard app.ready, app.away.open(), UIApplication.shared.isProtectedDataAvailable else { return }
         for e in all {
             guard let r = e.research, job?.id != e.id, plans[e.id] == nil else { continue }
-            if r.status == .prep { plan(e) } else if r.status == .working || r.status == .writing { set(e) { $0.wait($0.paused) } }
+            if r.status == .prep { if app.link(of: server) != .refused { plan(e) } } else if r.status == .working || r.status == .writing { set(e) { $0.wait($0.paused) } }
         }
+        rests.values.forEach { $0.cancel() }; rests = [:]
         next()
     }
 
     private func next() {
-        guard job == nil, app.link(of: server) != .down, app.away.open(), let e = all.first(where: { $0.research?.status == .queued }) else { return }
+        guard job == nil, app.link(of: server) != .down, app.away.open(), let e = all.first(where: { $0.research?.status == .queued && rests[$0.id] == nil }) else { return }
         work(e, asked: false)
     }
 
@@ -409,7 +435,9 @@ extension Entry {
         } else {
             run.subs.map { ResearchPlanLine(question: $0, avenues: ResearchPrep.defaultAvenues($0)) }
         }
-        set(e) { r in r.status = .working; r.stage = "Searching"; r.started = runStarted; r.ended = nil }
+        let was = run.refusals
+        func begin() { set(e) { r in r.status = .working; r.stage = "Searching"; r.started = runStarted; r.ended = nil } }
+        if was == 0 { begin() }
 
         let task = Task {
             if fresh { await ResearchGiven.shared.forgetFailures() }
@@ -422,6 +450,15 @@ extension Entry {
                 pausing.withLock { $0 = true }
                 self.job?.task.cancel()
             })
+            // After a refusal one word is asked first, and nothing is read while the key is still refused.
+            if was > 0 {
+                if await first(within: .seconds(8), { await server.probe(model) }) == .refused, !Task.isCancelled, !changed(resolved.server, key: key) {
+                    await refuse(e, resolved.server)
+                    job = nil; stay.end(done: false); next()
+                    return
+                }
+                if there(e), e.research?.status == .queued { begin() }
+            }
             let meter = CostMeter()
             var done = false
             do {
@@ -464,7 +501,11 @@ extension Entry {
                     )
                 }
                 spent(e, meter)
-                if report.serverAway && !Task.isCancelled {
+                if report.keyRefused, !Task.isCancelled, !changed(resolved.server, key: key) {
+                    await refuse(e, resolved.server)
+                } else if report.serverAway && !Task.isCancelled {
+                    // A server that is off says nothing of the key, so it counts from the first refusal again.
+                    set(e) { $0.refusals = min($0.refusals, 1) }
                     set(e) { $0.wait(ResearchRun.away) }
                     // Nothing goes on while Caboose is closed, so the person has to know.
                     if !app.away.open(), there(e), let c = e.chat { _ = await app.away.tell(.paused, c.id) }

@@ -101,6 +101,8 @@ data class ResearchRun(
     val given: List<String> = emptyList(),
     /** The addresses of the pages it opened, see [FoundLinks]. [sources] are those of the plan, which nobody opened yet. */
     val opened: List<String> = emptyList(),
+    /** How often in a row the server refused the key that it had taken before. */
+    val refusals: Int = 0,
 ) {
     companion object {
         /** Checking whether the question needs clarifying, then drafting the plan. Nothing is searched. */
@@ -121,6 +123,8 @@ data class ResearchRun(
 
     val active get() = status == QUEUED || status == WORKING || status == WRITING
     val preparing get() = status == PREP
+    /** The key was still refused at the next try, so the person has to act. The first time it may only be changing. [stage] says it. */
+    val keyRefused get() = status == QUEUED && refusals > 1
     val parsedDepth get() = ResearchDepth.of(depth)
 }
 
@@ -143,6 +147,7 @@ object ResearchJob {
 
     /** The line of the notice meanwhile. */
     fun laterText(j: ResearchRun): String {
+        if (j.keyRefused) return j.stage
         val done = j.lines.count { it.ended }
         return if (done == 0) "$LATER." else "$done of ${j.lines.size} questions are done. $LATER."
     }
@@ -194,7 +199,7 @@ object ResearchJob {
         ResearchRun.PREP -> "PLANNING"
         ResearchRun.CLARIFY -> "NEEDS YOU"
         ResearchRun.PLAN -> "PLAN READY"
-        ResearchRun.QUEUED -> "WAITING"
+        ResearchRun.QUEUED -> if (j.keyRefused) "NEEDS YOU" else "WAITING"
         ResearchRun.WORKING -> "WORKING"
         ResearchRun.WRITING -> "WRITING"
         ResearchRun.DONE -> if (j.gaps || j.light) "DONE, GAPS" else "DONE"

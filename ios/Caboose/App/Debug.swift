@@ -3896,7 +3896,7 @@ enum Debug {
             return
         }
 
-        if kind == "running" || kind == "waiting" {
+        if kind == "running" || kind == "waiting" || kind == "refused" {
             var run = ResearchRun(question: q)
             run.status = .working
             run.stage = "Reading pages"
@@ -3913,6 +3913,7 @@ enum Debug {
             ]
             run.subs = run.lines.map(\.question)
             if kind == "waiting" { run.wait(ResearchRun.away) }
+            if kind == "refused" { for _ in 0..<2 { run.refuse(app.keyTrouble(app.researchModel().server)) } }
             let card = Entry(order: 1, role: .system, kind: .research, text: run.text)
             ctx.insert(card); card.chat = chat
             try? ctx.save()

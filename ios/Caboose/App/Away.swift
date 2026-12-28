@@ -22,7 +22,7 @@ enum Notice: Equatable {
     case decide(UUID, String)
     /// A button was tapped for a question that nobody waits for any more.
     case late
-    case ready, readyHealth, asks, cut, report(_ sources: Int, _ minutes: Int), noReport, paused
+    case ready, readyHealth, asks, cut, report(_ sources: Int, _ minutes: Int), noReport, paused, keyRefused(_ words: String)
     static func ready(underLock: Bool) -> Notice { underLock ? .readyHealth : .ready }
     var title: String {
         switch self {
@@ -33,7 +33,7 @@ enum Notice: Equatable {
         case .cut: "Answer cut off"
         case .report: "Report ready"
         case .noReport: "No report"
-        case .paused: "Research paused"
+        case .paused, .keyRefused: "Research paused"
         }
     }
     var body: String {
@@ -45,6 +45,7 @@ enum Notice: Equatable {
         case .report(let n, let min): "\(ResearchRun.sources(n)), \(min) min."
         case .noReport: "Open the chat to see why."
         case .paused: "Open Caboose to go on."
+        case .keyRefused(let words): words
         }
     }
 }
