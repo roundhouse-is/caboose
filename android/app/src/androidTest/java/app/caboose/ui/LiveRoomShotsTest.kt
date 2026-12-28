@@ -7,8 +7,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -188,7 +192,27 @@ class LiveRoomShotsTest {
         say(LivePhase.Listening, "Then remind me at six to water the plants.", question); asks("r1", "Remind you: Water the plants\nToday, 18:00")
         val dial = page.onAllNodesWithTag("live-dial").fetchSemanticsNodes().single().config
         assertTrue("$dial", dial.getOrNull(SemanticsProperties.ContentDescription) == null && dial.getOrNull(SemanticsProperties.LiveRegion) == null && dial.getOrNull(SemanticsActions.OnClick) == null)
-        val order = listOf("LISTENING", "“Then remind me at six to water the plants.”", question, "Not now").map { t -> page.onNodeWithText(t).fetchSemanticsNode().boundsInRoot.top } + box("Mute microphone").top
-        assertEquals("$order", order.sorted(), order)
+        assertRead(listOf("New chat", "LISTENING", "“Then remind me at six to water the plants.”", question, "Not now", "Allow once", "Mute microphone", "End live session", "Camera"))
+    }
+    /** Also when a long answer has scrolled from under the head. */
+    @Test fun aLongAnswerIsReadInItsPlace() {
+        window(1f, null, null, UiAutomation.ROTATION_FREEZE_0); open()
+        for (n in listOf(60, long.length)) say(LivePhase.Listening, "How do I get to Ostrelde on Friday?", long.take(n))
+        assertRead(listOf("New chat", "LISTENING", "“How do I get to Ostrelde on Friday?”", long, "Mute microphone", "End live session", "Camera"))
+    }
+    /** The order in which Compose hands the nodes to a screen reader: each names the one that comes after it. None is on while a test runs, so it is asked to work as if. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun assertRead(want: List<String>) {
+        val root = page.onRoot().fetchSemanticsNode().root as ViewRootForTest
+        page.runOnUiThread { root.forceAccessibilityForTesting(true) }; page.waitForIdle()
+        val names = HashMap<Int, String>()
+        fun walk(n: SemanticsNode) { n.config.let { c -> c.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() ?: c.getOrNull(SemanticsProperties.Text)?.joinToString { t -> t.text } }?.let { names[n.id] = it }; n.children.forEach(::walk) }
+        page.onRoot().fetchSemanticsNode().let(::walk)
+        val next = page.runOnUiThread { HashMap<Int, Int>().also { m ->
+            fun visit(n: SemanticsNode) { root.view.accessibilityNodeProvider.createAccessibilityNodeInfo(n.id)?.extras?.getInt("android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL", -1)?.takeIf { it != -1 }?.let { m[n.id] = it }; n.children.forEach(::visit) }
+            visit(root.semanticsOwner.rootSemanticsNode)
+        } }
+        val read = (next.keys - next.values.toSet()).flatMap { generateSequence(it) { n -> next[n] }.take(next.size + 1).toList() }.mapNotNull { names[it] }
+        assertEquals("$read", want, read.filter { it in want })
     }
 }
