@@ -391,6 +391,13 @@ nonisolated struct Wrap: Layout {
     }
 }
 
+/// A part of a page or of a list, drawn on its own and not inside the page: the page holds only this closure. The main thread of an iPhone has
+/// 1 MB of stack, and a page that builds all its parts in one go needs more.
+struct Rows<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
 /// Side by side, or under each other when the text is too large for it.
 struct Pair<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var type

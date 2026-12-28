@@ -107,22 +107,24 @@ nonisolated enum WhenShut {
 
 /// The one way to show something of a health folder over a page, see docs/design/health-folder.md. Nothing changes when the five minutes end,
 /// so each of these looks again when the app comes back, and the cover stays until those that close are gone.
+/// Each gives an `AnyView`. A page with many of them is else one value that grows with each, and `body` holds a copy of every step: the page of a
+/// folder took 645 KB of the 1 MB that an iPhone gives the main thread, and the app ended.
 extension View {
     /// `page` is one with a way back of its own, so it needs no Close.
     /// `paper` is one that the person made private, and not of Your health. `notes` is whose private notes it shows.
     func underLock(_ covered: Bool = false, _ when: WhenShut = .hides, page: Bool = false, paper: Bool = false, notes: String? = nil) -> some View { modifier(UnderLock(own: covered || notes != nil, when: when, page: page, paper: paper, notes: notes)) }
 
     func sheetUnderLock<V: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, covered: Bool = false, paper: Bool = false, when: WhenShut = .hides, @ViewBuilder content: @escaping () -> V) -> some View {
-        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().underLock(covered, when, paper: paper) }
+        AnyView(sheet(isPresented: isPresented, onDismiss: onDismiss) { content().underLock(covered, when, paper: paper) })
     }
     func sheetUnderLock<I: Identifiable, V: View>(item: Binding<I?>, onDismiss: (() -> Void)? = nil, covered: @escaping (I) -> Bool = { _ in false }, paper: Bool = false, when: WhenShut = .hides, @ViewBuilder content: @escaping (I) -> V) -> some View {
-        sheet(item: item, onDismiss: onDismiss) { i in content(i).underLock(covered(i), when, paper: paper) }
+        AnyView(sheet(item: item, onDismiss: onDismiss) { i in content(i).underLock(covered(i), when, paper: paper) })
     }
     func viewerUnderLock<V: View>(isPresented: Binding<Bool>, covered: Bool = false, @ViewBuilder content: @escaping () -> V) -> some View {
-        fullScreenCover(isPresented: isPresented) { content().underLock(covered, .closes) }
+        AnyView(fullScreenCover(isPresented: isPresented) { content().underLock(covered, .closes) })
     }
     func viewerUnderLock<I: Identifiable, V: View>(item: Binding<I?>, covered: @escaping (I) -> Bool = { _ in false }, @ViewBuilder content: @escaping (I) -> V) -> some View {
-        fullScreenCover(item: item) { i in content(i).underLock(covered(i), .closes) }
+        AnyView(fullScreenCover(item: item) { i in content(i).underLock(covered(i), .closes) })
     }
     /// The viewer of iOS. Nothing can lie over it, so it closes.
     func looksUnderLock(_ looks: Binding<URL?>, covered: Bool = false) -> some View { modifier(LooksUnderLock(looks: looks, own: covered)) }
