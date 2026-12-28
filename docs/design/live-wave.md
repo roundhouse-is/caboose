@@ -22,7 +22,7 @@ The bars in the middle of the turntable used to follow one loudness, so they jum
 
 The shape alone tells the state, without colour or words. One state melts into the next in 0.3 s. The ring grows and shrinks with the mean of the last 0.6 s.
 
-There are 15 bars. A turntable under 170 across has 9 wider ones: beside the camera, in a small window or with large text.
+There are 15 bars. A turntable under 170 across has 9 wider ones: beside the words, and in a short window.
 
 ## The rule
 
@@ -43,6 +43,6 @@ There are 15 bars. A turntable under 170 across has 9 wider ones: beside the cam
 
 ## Without motion
 
-With reduced motion the turntable, the ring and the bars stand still, and each state has one fixed picture. It changes only when somebody begins or stops. A slim bar under the turntable shows how loud it is, on both phones. A screen reader passes over all of it, because the state is in words below.
+With reduced motion the turntable, the ring and the bars stand still, and each state has one fixed picture. It changes only when somebody begins or stops. A slim bar under the turntable shows how loud it is, on both phones. A screen reader passes over all of it, because the state is in words beside it.
 
 The bars are thin, and all of them at their highest cover about a quarter of the middle, so a loud word is no flash.

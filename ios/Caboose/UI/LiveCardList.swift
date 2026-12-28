@@ -1,22 +1,31 @@
 import SwiftUI
 
-/// The cards of a talk, oldest first: the newest is open, and what was done before it is one line that a tap opens.
+/// The card that stands on the buttons of Live until it is answered. The question is spoken by Live, so VoiceOver does not say it a second time by itself.
+struct LiveAsks: View {
+    let cards: LiveCards, card: LiveCard
+    let answer: (LiveCard, Approval.Answer) -> Void
+    var body: some View {
+        if let a = card.approval { ApprovalCard(approval: a, focusOnAppear: false, fits: true) { answer(card, $0) }.onChange(of: a.events?.revision) { cards.touched(a) } }
+    }
+}
+
+/// The other cards of a talk, oldest first: the newest is open, and what was done before it is one line that a tap opens.
 struct LiveCardList: View {
     let cards: LiveCards
+    /// The one that stands by itself.
+    var but: String?
     let answer: (LiveCard, Approval.Answer) -> Void
     let undo: (LiveCard) -> Void
     @State private var opened: String?
     var body: some View {
-        let results = cards.results, groups = cards.list.map { cards.group($0, in: results) }
+        let list = cards.list.filter { $0.id != but }, results = cards.results, groups = list.map { cards.group($0, in: results) }
         VStack(spacing: 8) {
-            ForEach(Array(cards.list.enumerated()), id: \.element.id) { i, c in
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, c in
                 // A change of the event that was just made is on the card of that event, which stands where the last word about it was.
                 if let g = groups[i] {
                     if !groups[(i + 1)...].contains(where: { $0?.id == g.id }) { EventResultView(group: g, desk: cards.events, auto: c.step.decision == .auto, written: cards.written, onUndo: { undo(c) }) }
-                } else
-                // The question is spoken by Live, so VoiceOver does not say it a second time by itself.
-                if let a = c.approval { ApprovalCard(approval: a, focusOnAppear: false, folds: false) { answer(c, $0) }.onChange(of: a.events?.revision) { cards.touched(a) } } else {
-                    LiveDoneCard(card: c, open: opened == c.id || c.id == cards.list.last?.id, undoes: cards.undoes(c), tap: { opened = opened == c.id ? nil : c.id }) { undo(c) }
+                } else if c.asks { LiveAsks(cards: cards, card: c, answer: answer) } else {
+                    LiveDoneCard(card: c, open: opened == c.id || c.id == list.last?.id, undoes: cards.undoes(c), tap: { opened = opened == c.id ? nil : c.id }) { undo(c) }
                 }
             }
         }

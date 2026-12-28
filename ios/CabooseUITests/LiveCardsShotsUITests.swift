@@ -86,7 +86,7 @@ final class LiveCardsShotsUITests: ScreenTest {
         startLive()
         app.switches["Camera"].tap(); tap("Turn on camera"); seen("Camera on")
         mouth.goOn(); says("Shall I set it?")
-        seen("Needs your OK"); shot("ios-live-camera-asks-dark-\(size)")
+        XCTAssert(button("Allow once").waitForExistence(timeout: slowPatience)); shot("ios-live-camera-asks-dark-\(size)")
         mouth.goOn(); says("The reminder is set.")
         XCTAssert(app.buttons["Undo, take back this change"].waitForExistence(timeout: patience))
         shot("ios-live-camera-done-dark-\(size)")

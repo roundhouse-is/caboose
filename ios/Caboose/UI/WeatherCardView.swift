@@ -4,8 +4,10 @@ import SwiftUI
 /// The foot names MET Norway and opens the step, which the chat does not show when the weather was the only step.
 struct WeatherCardView: View {
     let card: WeatherCard
-    /// The steps of the answer, shown under the foot on a tap. None in Live.
+    /// The steps of the answer, shown under the foot on a tap.
     var steps: [Step] = []
+    /// In Live the source stands beside the time and opens nothing, and today, rain and wind share a row, so the card is a third lower.
+    var talk = false
     @State private var more = false
     @State private var details = false
     @Environment(\.dynamicTypeSize) private var type
@@ -16,10 +18,14 @@ struct WeatherCardView: View {
             VStack(alignment: .leading, spacing: 10) {
                 head(s)
                 now(s)
-                VStack(spacing: 0) {
-                    row("Today", s.today)
-                    row(s.rainLabel, s.rain)
-                    row("Wind", s.wind)
+                if talk, !type.isAccessibilitySize {
+                    WeatherThree { part("Today", s.today); part(s.rainLabel, s.rain); part("Wind", s.wind) }.padding(.vertical, 8).overlay(alignment: .top) { rule }
+                } else {
+                    VStack(spacing: 0) {
+                        row("Today", s.today)
+                        row(s.rainLabel, s.rain)
+                        row("Wind", s.wind)
+                    }
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -38,7 +44,7 @@ struct WeatherCardView: View {
             .accessibilityIdentifier("weather-more")
             .overlay(alignment: .top) { rule }
             if more { coming(s) }
-            Button { withAnimation(.snappy(duration: 0.22)) { details.toggle() } } label: {
+            if !talk { Button { withAnimation(.snappy(duration: 0.22)) { details.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(s.credit).voice(.small, Ink.soft)
                     Spacer(minLength: 0)
@@ -50,7 +56,7 @@ struct WeatherCardView: View {
             .buttonStyle(.plain)
             .disabled(steps.isEmpty)
             .accessibilityHint(steps.isEmpty ? "" : "Shows the step that read the forecast")
-            .overlay(alignment: .top) { rule }
+            .overlay(alignment: .top) { rule } }
             if details, !steps.isEmpty { TrackView(steps: steps, open: true).padding(.bottom, 8) }
         }
         .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 2)
@@ -65,7 +71,7 @@ struct WeatherCardView: View {
         l {
             Stencil(s.head, Ink.soft)
             if !type.isAccessibilitySize { Spacer(minLength: 0) }
-            Text(s.asOf).voice(.small, Ink.soft)
+            Text(talk ? s.source : s.asOf).voice(.small, Ink.soft)
         }
     }
 
@@ -80,6 +86,10 @@ struct WeatherCardView: View {
         }
     }
 
+    /// A word and its number stay on one line.
+    private func part(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) { Text(label).voice(.small, Ink.soft); Text(value.replacing(/(\p{L}) (?=\d)/) { "\($0.1)\u{A0}" }).voice(.strong).multilineTextAlignment(.leading) }.frame(maxWidth: .infinity, alignment: .leading)
+    }
     @ViewBuilder private func row(_ label: String, _ value: String) -> some View {
         let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         l {
@@ -163,5 +173,18 @@ struct WeatherCardView: View {
         case "fog": return "cloud.fog"
         default: return "cloud"
         }
+    }
+}
+
+/// Three parts side by side, the first half as wide again as the others.
+private nonisolated struct WeatherThree: Layout {
+    private func widths(_ w: CGFloat) -> [CGFloat] { let u = (w - 20) / 3.5; return [u * 1.5, u, u] }
+    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = p.width ?? 320
+        return CGSize(width: w, height: zip(subviews, widths(w)).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = b.minX
+        for (s, w) in zip(subviews, widths(b.width)) { s.place(at: CGPoint(x: x, y: b.minY), proposal: ProposedViewSize(width: w, height: nil)); x += w + 10 }
     }
 }

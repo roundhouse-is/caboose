@@ -60,12 +60,8 @@ class ChatPartsTest {
         assertEquals("Helsinki has 694,000 people.", liveCaption(said, "", voice = true))
         assertEquals("The region has 1.3 million.", liveCaption(said, "The region has 1.3 million.", voice = true))
         assertEquals("Helsinki has", liveCaption("**Helsinki** has", "", voice = true))
-        assertEquals(spoken(said), liveCaption(said, "", voice = false))
-    }
-    @Test fun aLongLiveCaptionStartsWithAWholeWord() {
-        assertEquals("Leaves at seven", lastWords("Leaves at seven", 20))
-        assertEquals("… at seven", lastWords("The sleeper leaves at seven", 11))
-        assertEquals("… seven", lastWords("leaves at seven", 5))
+        val long = "The later train is slower. ".repeat(20).trim()
+        assertEquals("nothing is cut off", long, liveCaption(long, "", voice = false))
     }
 
     @Test fun `a card does not say the name of its tool twice`() {

@@ -45,7 +45,7 @@ struct WeatherTests {
     }
     @Test func aTwelveHourPhoneSeesAMAndPM() throws {
         let c = try #require(vectors("weather")["cases"]?.items?.first), w = try card(c), s = w.shown(seen: w.at, twelve: true)
-        #expect(s.asOf == "As of 10:02 AM" && s.hours.first?.time == "11 AM")
+        #expect(s.asOf == "As of 10:02 AM" && s.source == "MET Norway, 10:02 AM" && s.hours.first?.time == "11 AM")
         #expect(WeatherTool.placeSaid("here") == "" && WeatherTool.placeSaid(" Ostrelde, Nordmark.\n") == "Ostrelde, Nordmark")
     }
     @Test func aForecastBecomesTheSameWordsCardAndSentenceAsOnAndroid() throws {

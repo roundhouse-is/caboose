@@ -1,0 +1,131 @@
+import XCTest
+
+/// The room of Live: the buttons and the first line of an answer stay where they are while words and cards come and go, and a card that asks
+/// shows its buttons whole. The talk is spoken by the test, one sentence after the other. Invented data.
+final class LiveRoomShotsUITests: ScreenTest {
+    /// What the person says, one sentence for each `goOn`. Until then the server hears nothing in the sound.
+    private final class Mouth: @unchecked Sendable {
+        private let lock = NSLock()
+        private var words: [String], ready = 0
+        init(_ w: [String]) { words = w }
+        func goOn() { lock.withLock { ready += 1 } }
+        func next() -> String { lock.withLock { if ready == 0 || words.isEmpty { return "" }; ready -= 1; return words.removeFirst() } }
+    }
+    private nonisolated static let told = "It is four degrees in Ostrelde with light rain, and it feels like one, but after two it stays dry."
+    private static let long = "The first train leaves at eight and takes two hours. You change once, in Ostrelde, and have twelve minutes for it. The later one is direct but takes longer, and it costs nine euros more. If you want a seat by the window, take the first one, because the later one is nearly full. Both have a place for your bicycle, and you can still change the booking for free until Thursday evening. On the way back the last train goes at half past six, and it is the only one in the evening that does not stop everywhere. I would take the one before it, at ten to five, because the change is easier then. It is often a few minutes late, but the other one waits for it. Both are in your chat, with the times and the prices. Shall I look at the way back in detail?"
+    private nonisolated static func day(_ n: Int) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Calendar.current.date(byAdding: .day, value: n, to: .now)!)
+    }
+    private nonisolated static func chat(_ body: String) -> StandIn.Reply {
+        let yes = body.contains(#"said\":\"Yes"#), last = body.components(separatedBy: #""role":"user""#).last ?? ""
+        if body.contains("Sort the words") { return .words(yes ? "yes" : "nothing") }
+        if body.contains("Does the person themselves agree") { return .words(yes ? "yes" : "no") }
+        if body.contains("You take words out of a text") { return .words("none") }
+        if body.contains("has just done") { return .words("no") }
+        guard body.contains("reminder_add") else { return .words("no") }
+        if last.contains(#""role":"tool""#) { return .words(last.contains("stay dry") ? told : last.contains("the bins") ? "Done, the bins are on your list too." : "It is set.") }
+        if last.contains("stay dry") { return .call("weather", #"{"place":"Ostrelde"}"#) }
+        if last.contains("the plants") { return .call("reminder_add", #"{"title":"Water the plants","due":"\#(day(1))T18:00"}"#, id: "plants") }
+        if last.contains("the bins") { return .call("reminder_add", #"{"title":"Take out the bins","due":"\#(day(2))T07:00"}"#, id: "bins") }
+        return .call("reminder_add", #"{"title":"Call the dentist","due":"\#(day(3))T15:00"}"#, id: "dentist")
+    }
+
+    private var spoken: String { server.requests.filter { $0.path == "/v1/audio/speech" }.map(StandIn.input).joined(separator: " ") }
+    private func says(_ words: String) {
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate { [unowned self] _, _ in spoken.contains(words) }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: slowPatience), .completed, "it said: \(spoken)")
+        seen("Listening")
+    }
+    private func shot(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+    private func startLive() {
+        tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
+        let our = app.buttons["Allow"].firstMatch
+        if our.waitForExistence(timeout: 3) { our.tap() }
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+    }
+    private var controls: [CGRect] { [app.switches["Camera"], app.switches["Mute microphone"], app.buttons["End Live"]].map(\.frame) }
+    private var buttons: [CGRect] = [], first: CGFloat?
+    /// The buttons are where they were at the start, and the answer begins where the first one began.
+    private func still(_ state: String, words: Bool = true) {
+        XCTAssertEqual(controls, buttons, "the buttons: \(state)")
+        guard words else { return }
+        let top = app.staticTexts["live-answer"].firstMatch.frame.minY
+        if let first { XCTAssertEqual(first, top, accuracy: 1, "the first line: \(state)") } else { first = top }
+    }
+    /// All of a button of the card is over the buttons of Live, or beside them in landscape, and can be tapped.
+    private func whole(_ name: String) {
+        let b = app.buttons[name].firstMatch
+        XCTAssert(b.waitForExistence(timeout: patience) && b.isHittable && b.frame.height >= 44 && (b.frame.maxY <= controls[2].minY || controls[2].maxX < b.frame.minX), "\(name): \(b.frame)")
+    }
+
+    private func talk(_ size: String, side: Bool = false) throws {
+        let wav = URL.temporaryDirectory.appending(path: "live-room.wav"), picture = URL.temporaryDirectory.appending(path: "live-room.jpg"), tag = side ? size == "largest" ? "ios-sidebig" : "ios-side" : "ios-\(size)"
+        let mouth = Mouth(["Will it stay dry in Ostrelde today?", "Then remind me tomorrow at six to water the plants.", "Yes, please.", "And the bins, the day after at seven.", "Yes, please.", "And the dentist, at three."])
+        try Data(count: 100).write(to: wav)
+        try UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).jpegData(withCompressionQuality: 0.8) { c in
+            UIColor.systemBrown.setFill(); c.fill(CGRect(x: 0, y: 0, width: 600, height: 800))
+            UIColor.systemGreen.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 130, y: 180, width: 340, height: 340))
+        }.write(to: picture)
+        server.on("/v1/audio/transcriptions") { _ in .json(200, #"{"text":"\#(mouth.next())"}"#) }
+        server.on("/v1/chat/completions") { Self.chat($0.body) }
+        app.launchArguments += textSize(size)
+        app.launchEnvironment["CABOOSE_WEATHER_SEED"] = "1"
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = Array(repeating: wav.path(), count: 600).joined(separator: ":")
+        app.launchEnvironment["CABOOSE_CAMERA"] = picture.path()
+        open(); startLive()
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+        if side { XCUIDevice.shared.orientation = .landscapeLeft; XCTAssert(app.buttons["End Live"].waitForExistence(timeout: patience)); settled(app.buttons["End Live"]) }
+        seen("Goes on with the screen off."); buttons = controls; shot("\(tag)-1-start")
+        mouth.goOn(); says(Self.told); XCTAssert(app.descendants(matching: .any)["weather-card"].waitForExistence(timeout: patience))
+        shot("\(tag)-3-weather"); still("the weather")
+        XCTAssertFalse(app.staticTexts["Goes on with the screen off."].exists, "the line about the screen stays"); let word = app.staticTexts["show"]
+        // The chat under Live has the same card with its foot.
+        XCTAssertFalse(word.exists && word.isHittable, word.debugDescription)
+        mouth.goOn(); says("Water the plants, "); XCTAssert(button("Allow once").waitForExistence(timeout: slowPatience)); shot("\(tag)-6-asks"); still("it asks"); whole("Not now"); whole("Allow once")
+        if size == "largest" { XCTAssertLessThan(app.buttons["Allow once"].firstMatch.frame.minY, app.buttons["Not now"].firstMatch.frame.minY, "the main button is on top") }
+        mouth.goOn(); says("It is set."); XCTAssert(app.buttons["Undo, take back this change"].waitForExistence(timeout: patience)); shot("\(tag)-7-done"); still("it is done")
+        mouth.goOn(); says("Take out the bins, "); whole("Allow once"); still("the second asks")
+        mouth.goOn(); says("on your list too."); XCTAssert(app.buttons["Undo, take back this change"].firstMatch.waitForExistence(timeout: patience)); shot("\(tag)-8-two"); still("two cards")
+        app.switches["Camera"].tap(); tap("Turn on camera"); seen("Camera on"); still("the camera is on", words: size != "largest")
+        mouth.goOn(); says("Call the dentist, "); XCTAssert(button("Allow once").waitForExistence(timeout: slowPatience)); shot("\(tag)-9-camera"); whole("Not now"); whole("Allow once"); still("it asks beside the camera", words: false)
+        app.buttons["End Live"].tap()
+    }
+    func testNormal() throws { try talk("normal") }
+    func testLargest() throws { try talk("largest") }
+    func testLandscape() throws { try talk("normal", side: true) }
+    func testLandscapeLargest() throws { try talk("largest", side: true) }
+
+    /// An answer that is longer than the screen is followed to its end, and who scrolls back is left alone. VoiceOver reads from the state over
+    /// the words to the buttons.
+    func testALongAnswer() throws {
+        let quiet = URL.temporaryDirectory.appending(path: "live-quiet.wav"), loud = URL.temporaryDirectory.appending(path: "live-loud.wav")
+        try Data(count: 100).write(to: quiet); try Self.tone().write(to: loud)
+        let talks = RealtimeStandIn(.init(heard: "How do I get to Ostrelde on Friday?", answer: Self.long, seconds: 6))
+        server.models(RealtimeStandIn.models); server.realtime = talks
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = [quiet, loud].map { $0.path() }.joined(separator: ":")
+        open(); startLive()
+        let words = app.staticTexts["live-answer"].firstMatch, whole = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'in detail?'"), object: words)
+        XCTAssert(words.waitForExistence(timeout: slowPatience)); XCTAssertEqual(XCTWaiter.wait(for: [whole], timeout: slowPatience), .completed)
+        settled(words); shot("ios-normal-4-long")
+        let end = app.buttons["End Live"].frame.minY
+        XCTAssertLessThanOrEqual(words.frame.maxY, end, "the last line is under the buttons"); XCTAssertLessThan(words.frame.minY, app.staticTexts["Listening"].firstMatch.frame.minY, "it did not scroll")
+        app.swipeDown(velocity: .slow); settled(words); shot("ios-normal-5-scrolled")
+        XCTAssertGreaterThan(words.frame.maxY, end, "it does not stay where the person scrolled")
+        let order = ["New chat", "Listening", "How do I get", "The first train", "Mute microphone", "End Live"], all = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "(elementType == %d OR elementType == %d OR elementType == %d) AND (label IN %@ OR label CONTAINS 'How do I get' OR label BEGINSWITH 'The first train')", XCUIElement.ElementType.staticText.rawValue, XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.switch.rawValue, order))
+            .allElementsBoundByIndex.filter(\.isHittable).map(\.label)
+        XCTAssertEqual(all.compactMap { l in order.firstIndex { l.contains($0) } }, Array(order.indices), "\(all)")
+        app.buttons["End Live"].tap()
+    }
+    /// A second of a tone, which is as loud as a voice, and three of silence, so that the words end.
+    private static func tone() -> Data {
+        let n = 64_000
+        var d = Data("RIFF".utf8)
+        func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        put(UInt32(36 + n * 2)); d.append(Data("WAVEfmt ".utf8)); put(UInt32(16)); put(UInt16(1)); put(UInt16(1)); put(UInt32(n)); put(UInt32(n * 2)); put(UInt16(2)); put(UInt16(16)); d.append(Data("data".utf8)); put(UInt32(n * 2))
+        for i in 0..<n { put(i < 16_000 ? Int16(9_000 * sin(Double(i) * 2 * .pi * 300 / 16_000)) : Int16(0)) }
+        return d
+    }
+}

@@ -113,14 +113,14 @@ Drawn by the app from the numbers, never by the model, in the order of the mocku
 | Rain or Snow | "70% chance", or "2.4 mm" |
 | Wind | "14 km/h, gusts 25" |
 | Next hours and 6 days | One row that opens: six hours with temperature and rain, then one row per day |
-| Foot | "Data from MET Norway". A tap opens the step details |
+| Foot | "Data from MET Norway". A tap opens the step details. Not in Live |
 
 At the largest text the sky moves under the temperature, the labels go above their values and the hours become rows; no strip scrolls sideways. A screen reader reads the card as one sentence, "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 14 kilometres per hour, gusts 25.", then the row that opens. A new card takes no focus.
 
 | Where | Placement |
 |---|---|
 | Chat | Under the answer. With other steps the step line stays as it is |
-| Live | In place of the finished step list. Live is dark on both phones, so the card is too |
+| Live | In place of the finished step list, [on the buttons](live-room.md). Live is dark on both phones, so the card is too. The head says "MET Norway, 10:02" in one line, today, rain and wind share a row, and there is no foot, so the card is about a third lower. At the largest text each has its own row again |
 | MET failed | No card: the answer comes from the web path inside the tool, and the step's details name the source |
 
 ## What leaves the phone

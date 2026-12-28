@@ -1,0 +1,159 @@
+package app.caboose.ui
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Who gets the height of Live between the head and the buttons, once a word was said. The words start at one place and the cards stand on
+ * the buttons, so neither pushes the other. Both phones follow it: `live-room.json` holds them to the same numbers.
+ */
+internal object LiveRoom {
+    const val GAP = 14f
+    /** Under this height of the window the turntable is smaller and the words keep fewer lines. */
+    private const val LOW = 700f
+    /** What is lower than this shows nothing of a card. */
+    private const val LEAST = 48f
+    /** The turntable beside the words. In the largest text it goes. */
+    fun dial(window: Float, big: Boolean) = if (big) 0f else if (window < LOW) 72f else 96f
+    /** So many lines of the words stay in sight whatever card stands under them, as long as there is room for it. */
+    fun lines(window: Float) = if (window < LOW) FEW else 3
+    /** What a card that asks needs in the largest text to say what the yes is for. */
+    private const val LARGE = 340f
+    private const val FEW = 2
+
+    /** [picture] is false when the turntable, or the picture of the camera, gives way. [top] is where the words start. */
+    data class Place(val picture: Boolean, val top: Float, val words: Float, val rest: Float)
+
+    private fun top(picture: Float, tag: Float) = max(picture, tag).let { if (it > 0) it + GAP else 0f }
+    /** The most that a card that asks may have. Then its own words scroll, and its buttons stay whole. In the largest text they need more, or nothing would say what the yes is for. */
+    fun most(room: Float, tag: Float, line: Float, big: Boolean) = (room - top(0f, tag)).let { max(it - GAP - FEW * line, if (big) min(it, LARGE) else room * 0.6f) }
+
+    /** [tag] is the height of the state and of what the person said, beside the [picture]. [asks] is the card that asks, [rest] are the other ones. */
+    fun place(room: Float, picture: Float, tag: Float, line: Float, lines: Int, asks: Float, rest: Float): Place {
+        val pin = if (asks > 0) asks + GAP else 0f
+        fun left(p: Boolean) = room - top(if (p) picture else 0f, tag) - pin
+        val ways = listOfNotNull(true to lines, true to FEW, (false to FEW).takeIf { asks > 0 })
+        val (shown, n) = ways.firstOrNull { (p, n) -> left(p) >= n * line } ?: ways.last()
+        val more = min(rest, left(shown) - n * line - GAP).let { if (it < min(rest, LEAST)) 0f else it }
+        return Place(shown, top(if (shown) picture else 0f, tag), max(0f, left(shown) - if (more > 0) more + GAP else 0f).let { if (it < line && asks > 0) 0f else it }, more)
+    }
+}
+
+private const val MOVE_MS = 300
+private val Move = CubicBezierEasing(.2f, .7f, .2f, 1f)
+
+/**
+ * The middle of Live. Before the first word ([up] is false) the turntable is large and [words] have all of the room. With it the turntable
+ * goes to the top left, once. [picture] stands in its place. [dial] draws it in the size that it is given, and [start] is its first size.
+ */
+@Composable
+internal fun LiveStage(
+    up: Boolean, still: Boolean, big: Boolean, start: Dp, small: Dp, line: Dp, lines: Int, scroll: ScrollState, modifier: Modifier = Modifier,
+    dial: (@Composable (Dp) -> Unit)?, picture: (@Composable () -> Unit)?, tag: @Composable () -> Unit, words: @Composable () -> Unit, rest: @Composable () -> Unit, pin: @Composable () -> Unit,
+) {
+    val gone by animateFloatAsState(if (up) 1f else 0f, if (still) snap() else tween(MOVE_MS, easing = Move), label = "dial")
+    // The words come where the turntable has left.
+    val seen = Modifier.graphicsLayer { alpha = if (up) ((gone - 0.85f) / 0.15f).coerceIn(0f, 1f) else 1f }
+    Layout({
+        Box { if (picture != null) picture() else if (dial != null) androidx.compose.ui.unit.lerp(start, small, gone).let { if (it > 0.dp) dial(it) } }
+        Box(seen) { if (up) tag() }
+        Box(seen.testTag("live-words")) { words() }
+        Box(Modifier.testTag("live-cards")) { if (up) rest() }
+        Box { if (up) pin() }
+    }, modifier.clipToBounds()) { (dials, tags, wordings, rests, pins), c ->
+        val w = c.maxWidth; val h = c.maxHeight; val loose = Constraints(maxWidth = w, maxHeight = h)
+        val d = dials.measure(loose); val gap = (LiveRoom.GAP + 2).dp.roundToPx()
+        if (!up) {
+            val t = wordings.measure(Constraints.fixed(w, h)); listOf(tags, rests, pins).forEach { it.measure(loose) }
+            return@Layout layout(w, h) { t.place(0, 0); if (picture == null) d.place((w - d.width) / 2, START_TOP.roundToPx() - scroll.value) else d.place(0, 0) }
+        }
+        val own = if (picture != null) d.width else small.roundToPx()
+        val beside = max(0, if (own > 0) w - own - gap else w)
+        // While it moves the turntable is larger than its place.
+        // The picture of the camera keeps the place of the turntable with its bar, so the words stay where they are.
+        val high = max(if (picture != null) d.height else 0, if (small > 0.dp) (small + if (still) LEVEL_DP.dp else 0.dp).roundToPx() else 0)
+        fun Int.f() = this / density
+        val room = h.f(); val guess = tags.minIntrinsicHeight(beside).f()
+        val p = pins.measure(loose.copy(maxHeight = min(h, (LiveRoom.most(room, guess, line.value, big) * density).toInt())))
+        val shown = LiveRoom.place(room, high.f(), guess, line.value, lines, p.height.f(), 0f).picture
+        // Without the picture beside it the state has the whole width.
+        val g = tags.measure(Constraints(maxWidth = if (shown) beside else w, maxHeight = h)); val tall = g.height.f()
+        fun place(rest: Float) = LiveRoom.place(room, if (shown) high.f() else 0f, tall, line.value, lines, p.height.f(), rest)
+        val r = rests.measure(loose.copy(maxHeight = (place(room).rest * density).toInt()))
+        val at = place(r.height.f()); val top = (at.top * density).roundToInt()
+        val t = wordings.measure(Constraints.fixed(w, (at.words * density).toInt()))
+        val strip = max(0, top - (LiveRoom.GAP * density).roundToInt())
+        layout(w, h) {
+            if (shown) d.place(if (picture != null) 0 else lerp((w - d.width) / 2, 0, gone), if (picture != null) 0 else lerp(START_TOP.roundToPx(), max(0, strip - high) / 2, gone))
+            g.place(if (shown && own > 0) own + gap else 0, (strip - g.height) / 2)
+            t.place(0, top)
+            if (at.rest > 0) r.place(0, h - p.height - (if (p.height > 0) (LiveRoom.GAP * density).roundToInt() else 0) - r.height)
+            p.place(0, h - p.height)
+        }
+    }
+}
+private val FADE = 28.dp
+/** Over the large turntable. */
+internal val START_TOP = 10.dp
+
+private operator fun <T> List<T>.component5() = this[4]
+
+/** What scrolls fades out at the edge where there is more of it. What does not scroll is whole. Where only two lines have room both stay legible. */
+internal fun Modifier.fades(scroll: ScrollState, length: Dp = FADE) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val most = min(length.toPx(), size.height / 5)
+    val over = min(most, scroll.value.toFloat()); val under = if (scroll.maxValue == Int.MAX_VALUE) 0f else min(most, (scroll.maxValue - scroll.value).toFloat())
+    if (over > 0) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, over), size = Size(size.width, over), blendMode = BlendMode.DstIn)
+    if (under > 0) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - under, size.height), Offset(0f, size.height - under), Size(size.width, under), blendMode = BlendMode.DstIn)
+}
+
+/** One answer as it comes in: [first] is what it began with, so its size stays while it grows. */
+internal class LiveAnswer(val first: String) {
+    var last = first; private set
+    /** The same answer when [text] goes on with it, else a new one. */
+    fun next(text: String) = if (last.isNotBlank() && text.startsWith(last)) also { it.last = text } else LiveAnswer(text)
+    val grew get() = last.length > first.length
+}
+
+/**
+ * Starts at the top with each new [answer]. While it grows the view follows its end, which is [bottom], until the person scrolls: then it
+ * stays there. What came whole is read from its beginning.
+ */
+@Composable
+internal fun FollowWords(scroll: ScrollState, answer: LiveAnswer, still: Boolean, bottom: () -> Int) {
+    val edge = with(androidx.compose.ui.platform.LocalDensity.current) { FADE.roundToPx() }
+    var held by remember(answer) { mutableStateOf(false) }
+    LaunchedEffect(scroll, answer) { scroll.interactionSource.interactions.collect { if (it is DragInteraction.Start) held = true } }
+    LaunchedEffect(scroll, answer) {
+        scroll.scrollTo(0)
+        // The last line is clear of the edge, where what goes on fades out.
+        snapshotFlow { (bottom() + edge - scroll.viewportSize).coerceIn(0, scroll.maxValue.takeIf { it != Int.MAX_VALUE } ?: 0) }.collect { to ->
+            if (answer.grew && !held && to > scroll.value) if (still) scroll.scrollTo(to) else scroll.animateScrollTo(to)
+        }
+    }
+}

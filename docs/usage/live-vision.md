@@ -17,7 +17,7 @@ Look lets you show Caboose what the camera sees while you talk in Live. It adds 
 | Step | What happens |
 |---|---|
 | Tap the camera button | The first time, a sheet explains what is sent and asks for camera access. **Not now** leaves Live voice-only and does not ask again in that session. |
-| Preview | A small live view appears at the top right. Tap it to enlarge it or shrink it. The F button switches between the rear and the front camera. |
+| Preview | A small live view takes the place of the turntable. Tap it to enlarge it or shrink it. The F button switches between the rear and the front camera. |
 | Tap **Look** | One picture is taken. The chip reads "Picture ready. It goes with your next words." and the button reads **Replace**. Tap again to take a new one. |
 | Speak | The picture goes with your words, at most one each time. |
 | After the turn | A track stop reads "Looked at 1 picture". The saved chat says that a picture went along, and does not keep the picture. |
@@ -32,7 +32,7 @@ Look lets you show Caboose what the camera sees while you talk in Live. It adds 
 | CAMERA ON (red lamp) | The camera is open and the preview is live. Nothing leaves the phone yet. |
 | CAMERA SENDING (amber lamp) | A frame is being taken or sent with this turn. |
 
-The indicator is text and a lamp, sits under the ON AIR line and stays visible whenever the camera is open. Screen readers announce "Camera on", "Camera sending" and "Camera off".
+The indicator is text and a lamp, stands at the right of the head and stays visible whenever the camera is open. Screen readers announce "Camera on", "Camera sending" and "Camera off".
 
 ## When the camera turns off
 

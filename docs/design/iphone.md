@@ -181,7 +181,7 @@ Settings ── server, models, tools, instructions, look, last answer   sheet
 |---|---|
 | Coal and paper | The grounds of Android, by the light or dark setting of the phone, or fixed in Settings. No pure black or white |
 | Red `#E23A22` | The arch and lamps. Send and the main button are `#D6341D`, so that their words have 4.5 to 1. Links and destructive rows are `#FF6A54` on coal and `#B82914` on paper |
-| Archivo, width 68, weight 900 | Screen titles and the Live state word, in capitals |
+| Archivo, width 68, weight 900 | Screen titles and "Say something" in Live, in capitals |
 | Archivo, width 100 | Everything that is read, including Live answers |
 | JetBrains Mono | Addresses, model names, code |
 | 2px rules | In the content: under a title, around cards and fields. The bars get no rule |
@@ -196,7 +196,7 @@ Settings ── server, models, tools, instructions, look, last answer   sheet
 - **Dynamic Type** scales every text, the display type too. At the accessibility sizes rows stack: the two answers of an approval stand under each other. A long approval folds to three lines with **Show more**, and its buttons stay above the composer. The New folder buttons scroll with its page so the first field stays clear, and the Chats list is inset by the search bar's height.
 - **VoiceOver** reads a finished answer once and never token by token. An approval takes the focus when it appears. A step reads its name and its state.
 - **Reduce Motion** stops the lamps, the turntable and the [wave](live-wave.md) in it. The level then shows as a bar below.
-- **Sheets** are the system's, with the swipe down. Swiping an approval away in Live means Not now.
+- **Sheets** are the system's, with the swipe down.
 - **Nothing shows through.** Bars are paper or coal, not glass, so a title never stands on the words that scroll under it. What iOS would put into a menu or an alert is a small sheet of our own, as high as its rows: what can be done with an answer or a chat, a question before something is deleted, a choice in Settings. The search field is our own too, at the thumb, because the one of iOS has pale words that do not grow with the text.
 - **Contrast**: every text has at least 4.5 to 1 on what is behind it, light and dark, the placeholder and the label of a button too. With Increase Contrast it is 7 to 1, and every line has 3 to 1. The edge round what can be tapped always has it. `InkTests` measures the colours.
 - **Back to the end**: a round button over the thread at the bottom right, above the composer and a message that passes, while the end is out of sight. Its surface and edge keep it legible over words, the composer keeps its height, and the thread leaves room below its last line for it.

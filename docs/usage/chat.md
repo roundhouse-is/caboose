@@ -22,7 +22,7 @@ A gated tool shows an amber card that takes focus when it appears. Open approval
 
 The first time a chat needs Python to calculate, the same kind of card offers the download and says how big it is. In auto mode the download starts at once and the step says so. **Not now** lets Caboose go on without it. Settings, **Python** removes it again.
 
-**Auto mode** grants every approval. Open the chat menu at the end of the chat bar and turn it on. While it is on, an amber button that says "Auto on" stands above the text box, and one tap on it turns it off. **Read answers aloud** is in the same menu and shows as "Aloud on". Auto mode applies to all chats and stays on until you turn it off. In Live the card is a bottom sheet. Back closes the sheet and leaves the question waiting; **Not now** answers no.
+**Auto mode** grants every approval. Open the chat menu at the end of the chat bar and turn it on. While it is on, an amber button that says "Auto on" stands above the text box, and one tap on it turns it off. **Read answers aloud** is in the same menu and shows as "Aloud on". Auto mode applies to all chats and stays on until you turn it off. In Live the card stands on the buttons. **Not now** answers no.
 
 ## Ask about a web page
 
@@ -369,7 +369,7 @@ There are two ways in, and the first line of the screen says where your words go
 
 The microphone in the text box is a third thing: it writes down what you say, for you to read and send. The sound wave is there once a chat has a message, or when it is temporary, while no answer is being written. When Live ends, the chat is where you left it. A long chat is made shorter while you begin to speak, so that the first answer does not wait for it. A card cannot be spoken: when an answer is only a card, Caboose says that it is in the chat.
 
-The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a microphone error, with the reason and **Try again**. A phone cue marks listening, thinking and speaking. The last three tool calls show as a slim track under the caption. Where both ways of talking can run, a chip says which one is in use, see below.
+The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a microphone error, with the reason and **Try again**. A phone cue marks listening, thinking and speaking. Before the first word the turntable is large. Then it stands small at the top left, with what you said beside it and the answer under it. A long answer scrolls along as it is spoken, and stays where you are when you scroll back. The last three tool calls and the cards stand on the buttons, and the buttons do not move. Where both ways of talking can run, a chip says which one is in use, see below.
 
 Back in Live follows one rule for both ways. An open sheet, such as the voice choice or camera question, closes first and the talk goes on. Otherwise back ends the talk like **End**, turns the camera off and keeps the words said so far. A question that still waits for your OK is not done then, and the chat says so. A talk opened in a chat returns to that chat; a talk opened from the **Live** tab, the icon menu or the widget lands on **Chats** with the saved talk's row marked on top, in place of a "Transcript saved" notice. With a vision model the camera button shows a preview and a Look button: see [Look in Live](live-vision.md).
 

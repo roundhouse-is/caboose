@@ -34,9 +34,9 @@ Live is a voice-activity loop: record, transcribe, chat, streamed speech. It is 
 
 ### 1.2 UI
 
-**Not built:** dragging the preview to a corner and the camera sheet for Every turn. The preview stays at the top right and the switch is above the Look button.
+**Not built:** dragging the preview to a corner and the camera sheet for Every turn. The preview stays where the small turntable is and the switch is above the Look button.
 
-The Live screen keeps its turntable, captions and controls. Vision adds one control and one preview. The preview and the Look row take height, so the turntable gets what the captions leave over and is left out when that is too little, as in the largest text. In a short window the preview stands where the turntable was, and the switch and Look share a line.
+The Live screen keeps its turntable, captions and controls. Vision adds one control and one preview. The preview takes the place of the small turntable, and the switch and Look stand between the cards and the controls, see [room for the words in Live](live-room.md). In a short window the preview is on the left.
 
 ```
 compact (phone portrait), camera on
@@ -212,7 +212,7 @@ Both entry points are separate, labelled buttons at 48 dp or larger. State is te
 
 ## 3. Adaptive layouts
 
-**Not built:** the side areas of Live in 3.3. Live is one column at every size. The rest is built, see [Layouts on tablets, foldables and large text](../usage/adaptive-layouts.md).
+**Not built:** the side areas of Live in 3.3. Live is one column, and two in a short window. The rest is built, see [Layouts on tablets, foldables and large text](../usage/adaptive-layouts.md).
 
 ### 3.1 Breakpoints
 

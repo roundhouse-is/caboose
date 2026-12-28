@@ -57,10 +57,14 @@ private fun skyIcon(code: String?): ImageVector {
 
 /**
  * The weather card under an answer and in Live, drawn from the numbers of the step. Read as one sentence, then the row that opens and
- * the source, which opens the step details. See docs/design/weather.md.
+ * the source, which opens the step details. In a [talk] of Live the source stands beside the time and opens nothing, and today, rain and wind
+ * share a row, so the card is a third lower. See docs/design/weather.md.
  */
+/** The space between a word and its number. A narrow part breaks a line elsewhere. */
+private val NUMBER = Regex("(\\p{L}) (?=\\d)")
+
 @Composable
-fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live: Boolean = false, modifier: Modifier = Modifier) {
+fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live: Boolean = false, talk: Boolean = false, modifier: Modifier = Modifier) {
     val hour24 = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
     val l = remember(card, hour24) { WeatherWords.card(card, Instant.now(), hour24) }
     val said = remember(card, hour24) { WeatherWords.spoken(card, Instant.now(), hour24) }
@@ -69,8 +73,9 @@ fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live
     var details by rememberSaveable(card.at) { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().testTag("weather-card").clip(CardShape).background(C.surface).border(1.dp, C.edge, CardShape).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said }) {
-            if (big) { Stencil(l.head); Text(l.asOf, style = T.small, color = C.text2) }
-            else Row(verticalAlignment = Alignment.CenterVertically) { Stencil(l.head, modifier = Modifier.weight(1f)); Text(l.asOf, style = T.small, color = C.text2) }
+            val time = if (talk) l.source else l.asOf
+            if (big) { Stencil(l.head); Text(time, style = T.small, color = C.text2) }
+            else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil(l.head, modifier = Modifier.weight(1f)); Text(time, style = T.small, color = C.text2) }
             val icon = @Composable { Icon(skyIcon(card.now.sky), null, Modifier.size(if (big) 36.dp else 30.dp), tint = C.text) }
             val temp = @Composable { Text(l.temp, style = T.display(if (big) 48 else 40), color = C.text) }
             val words = @Composable {
@@ -82,9 +87,13 @@ fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live
             if (big) Column(Modifier.padding(vertical = 8.dp)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { icon(); temp() }; words() }
             else Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { icon(); temp(); words() }
             Rule()
-            Pair("Today", l.today).let { WeatherRow(it.first, it.second, big) }
-            WeatherRow(l.rainLabel, l.rain, big)
-            WeatherRow("Wind", l.wind, big)
+            val rows = listOf("Today" to l.today, l.rainLabel to l.rain, "Wind" to l.wind)
+            if (talk && !big) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rows.forEachIndexed { i, (label, value) -> Column(Modifier.weight(if (i == 0) 1.5f else 1f)) { Text(label, style = T.small, color = C.text2); Text(value.replace(NUMBER, "$1\u00A0"), style = T.bold, color = C.text) } }
+                }
+                Rule()
+            } else rows.forEach { (label, value) -> WeatherRow(label, value, big) }
         }
         if (l.hours.isNotEmpty() || l.days.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing().clickable(role = Role.Button) { open = !open }
@@ -93,9 +102,9 @@ fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live
                 Icon(if (open) Ic.Down else Ic.Chevron, null, Modifier.size(18.dp), tint = C.text2)
             }
             AnimatedVisibility(open) { Column(Modifier.padding(bottom = 6.dp)) { Hours(l, big); Days(l, big) } }
-            Rule()
+            if (!talk) Rule()
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClickLabel = if (details) "Hide the step" else "Show the step") { details = !details },
+        if (!talk) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClickLabel = if (details) "Hide the step" else "Show the step") { details = !details },
             verticalAlignment = Alignment.CenterVertically) {
             Text(l.credit, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
             Text(if (details) "hide" else "show", style = T.small, color = C.text3)

@@ -246,3 +246,4 @@ Entries from December 2026.
 - [New files at the computer are found](28-new-files-at-the-computer-are-found.md)
 - [Your websites at the computer, on the phone](28-websites-of-the-computer.md)
 - [The day of the visit](28-the-day-of-the-visit.md)
+- [Live has room for the words](28-live-has-room-for-the-words.md)

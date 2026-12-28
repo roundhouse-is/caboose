@@ -59,7 +59,10 @@ object WeatherWords {
     data class Lines(
         val head: String, val asOf: String, val temp: String, val sky: String, val feels: String, val today: String, val rainLabel: String, val rain: String,
         val wind: String, val hoursLabel: String, val hours: List<HourLine>, val days: List<DayLine>, val more: String, val credit: String,
-    )
+    ) {
+        /** The source and the time in one, for Live. */
+        val source get() = CREDIT.removePrefix("Data from ") + ", " + asOf.removePrefix("As of ")
+    }
 
     private fun old(c: WeatherCard, seen: Instant) = seen.atZone(c.z()).toLocalDate() != c.local().toLocalDate()
     private fun kind(sky: String?) = if (Sky.snows(sky)) "Snow" else "Rain"

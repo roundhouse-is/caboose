@@ -70,7 +70,7 @@ class WeatherTest {
     @Test fun aTwelveHourPhoneSeesTwelveHourTimes() {
         val c = cases.first(); val seen = Instant.parse(c.s("now"))
         val got = WeatherWords.card(read(c), seen, hour24 = false)
-        assertEquals("As of 10:02 AM", got.asOf); assertEquals("11 AM", got.hours.first().time)
+        assertEquals("As of 10:02 AM", got.asOf); assertEquals("MET Norway, 10:02 AM", got.source); assertEquals("11 AM", got.hours.first().time)
         assertTrue(WeatherWords.spoken(read(c), seen, hour24 = false).contains("as of 10:02 AM."))
     }
 

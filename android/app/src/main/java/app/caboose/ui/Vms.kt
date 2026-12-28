@@ -2076,7 +2076,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
             failed = { fault = it; error.value = ReadAloud.why(it, prefs.value.ttsVoice) }, close = { it.close() })
         try { voice.add(words); voice.last(); voice.end() && fault == null && maker.skipped == 0 }
         // A question stays on the screen in full while it waits for its answer.
-        finally { saying.value = if (cards.asks.open.value) lastWords(words, 180) else ""; if (phase.value == LivePhase.Speaking) phase.value = if (cards.asks.open.value) LivePhase.Listening else was }
+        finally { saying.value = if (cards.asks.open.value) words else ""; if (phase.value == LivePhase.Speaking) phase.value = if (cards.asks.open.value) LivePhase.Listening else was }
     }
 
     /**

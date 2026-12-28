@@ -84,6 +84,8 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         struct Hour: Equatable { let time: String, temp: String, rain: String }
         struct Day: Equatable { let day: String, sky: String, temps: String, more: String }
         var head = "", asOf = "", temp = "", sky = "", feels = "", today = "", rainLabel = "", rain = "", wind = "", hoursLabel = "", more = "", credit = ""
+        /// The source and the time in one, for Live.
+        var source: String { credit.replacing("Data from ", with: "") + ", " + asOf.replacing("As of ", with: "") }
         var hours: [Hour] = [], days: [Day] = []
     }
 

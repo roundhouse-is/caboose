@@ -67,8 +67,8 @@ Settings ─ reached from Tools header or the profile in Library (account, model
 
 **Go Live**
 - Tap Live. The turntable spins up, and the [wave](live-wave.md) in it shows who is heard. An ON AIR lamp and a timer sit at the top.
-- Captions are always on, large and in display type. The full transcript is saved to the thread afterwards.
-- Controls: mute, end (large, red, centre), camera or screen share. Tool calls made during Live appear as a slim track under the caption, and approvals appear as a bottom sheet.
+- The words are always on, large and in the body face. They start at one place, see [room for the words in Live](live-room.md). The full transcript is saved to the thread afterwards.
+- Controls: mute, end (large, red, centre), camera or screen share. Tool calls made during Live appear as a slim track, and approvals as a card. Both stand on the controls.
 
 **Create an automation**
 - The user says it in plain words. Caboose drafts a row on the board with *trigger*, *action*, *permissions* and *next run*, and shows a dry-run preview. Nothing runs until the user confirms. A fault row shows its error and a *Retry* or *Edit* action.
@@ -126,7 +126,7 @@ The agent streams UI as typed components over AG-UI events. The client owns the 
 The grounds are `bg`, `surface`, `surface2` and the tints of a notice, a fault and a receipt: `amberBg`, `redBg` and `greenBg`. `ContrastTest` measures every pair and fails when one drops below.
 
 **Type.** One family, Archivo, in two voices, plus a mono face.
-- Display: width 68%, weight 900, uppercase, line-height .92. Used for the titles of main pages and the state word of Live. The answer in Live uses the body face, and the title of a chat is not set in it, see [The bar of a chat](#the-bar-of-a-chat).
+- Display: width 68%, weight 900, uppercase, line-height .92. Used for the titles of main pages and "Say something" in Live. The answer in Live uses the body face, and the title of a chat is not set in it, see [The bar of a chat](#the-bar-of-a-chat).
 - Body: width 100%, 16px/1.45.
 - Stencil labels: 12px, weight 800, uppercase, +0.12em tracking.
 - Mono (JetBrains Mono): exact tool names, times, prices, code.

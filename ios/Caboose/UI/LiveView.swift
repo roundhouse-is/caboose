@@ -70,6 +70,17 @@ struct LiveView: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.verticalSizeClass) private var height
     @State private var large = false
+    /// From the first word of the talk on the turntable is small. It does not grow again, so nothing moves a second time.
+    @State private var begun = false
+    /// 0 while the turntable is large, 1 once it is small, and what is between while it moves.
+    @State private var gone: CGFloat = 0
+    @State private var answer = LiveAnswer("")
+    /// Where the words of the answer end.
+    @State private var bottom: CGFloat = 0
+    /// The height of the window.
+    @State private var tall: CGFloat = 800
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var still
     /// Kept here, so that the wave goes on when the turntable gets another size.
     @State private var wave = LiveWave()
     @State private var voice: PowerSheet?
@@ -94,6 +105,11 @@ struct LiveView: View {
             .onChange(of: live.look.state.lamp, tellLamp)
             .onChange(of: live.look.line, tellLine)
             .onChange(of: hidden) { live.cards.unlocked() }
+            .onChange(of: spokeOnce, initial: true) { if spokeOnce { begun = true } }
+            .onChange(of: up, initial: true) { withAnimation(still ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.3)) { gone = up ? 1 : 0 } }
+            .onChange(of: text, initial: true) { answer.next(text) }
+            // A picture that was made large would push the question away.
+            .onChange(of: question?.id) { if question != nil { large = false } }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 30)
                     .onEnded { v in
@@ -163,34 +179,46 @@ struct LiveView: View {
         switch now { case .listening: .selection; case .thinking: .impact(weight: .light); case .speaking: .impact(weight: .medium); default: nil }
     }
     private var page: some View {
-        VStack(spacing: 12) {
-            header
-            if live.askingMic { micAsk } else if live.deaf { offer } else { stage }
-            tools
-            if !type.isAccessibilitySize, !live.deaf, !(short && filming) { note }
-        }
-        .padding(.horizontal, 20).padding(.bottom, 8).background(Ink.coal).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
-    }
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(hidden ? "In this chat" : live.into).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
-                HStack(spacing: 8) {
-                    Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
-                    if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in
-                        let s = max(0, Int(t.date.timeIntervalSince(live.started)))
-                        Stencil("\(live.phase == .fault ? "Mic off" : live.muted ? "Muted" : "On air") · \(s / 60):\(String(format: "%02d", s % 60))", live.muted ? Ink.amberText : Ink.text)
-                    } }
-                    // Beside the clock while it fits, else on a line of its own, so it never crowds it.
-                    if choice, !type.isAccessibilitySize { Spacer(minLength: 12); chip }
+        Group {
+            // A short window has no height for all of it in one column: the turntable and the buttons go to the left, and the words have the
+            // whole height.
+            if short {
+                HStack(alignment: .top, spacing: 30) {
+                    VStack(spacing: 0) { header; side; buttons }.frame(width: 300).accessibilityElement(children: .contain).accessibilitySortPriority(1)
+                    VStack(spacing: 8) { middle; camera }.padding(.top, 8).accessibilityElement(children: .contain)
                 }
-                if choice, type.isAccessibilitySize { chip }
-                LookLamp(look: live.look)
-                if beside { LiveAnswer(live.caption, cap: .accessibility2, align: .leading) }
+            } else {
+                VStack(spacing: 0) {
+                    header
+                    middle.padding(.top, LiveRoom.gap)
+                    camera.padding(.top, 8)
+                    buttons.padding(.top, 12)
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            if filming, !inMiddle { LookPreview(look: live.look, height: short ? 96 : 128, large: $large) }
         }
+        .padding(.horizontal, 20).padding(.bottom, 8).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+        .background(Ink.coal).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
+    }
+    @ViewBuilder private var middle: some View { if live.askingMic { micAsk } else if live.deaf { offer } else { stage } }
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // The camera is told beside the place, so that it moves nothing under it.
+            HStack(spacing: 12) {
+                Text(hidden ? "In this chat" : live.into).voice(.small, Ink.soft).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                if !big { LookLamp(look: live.look) }
+            }
+            HStack(spacing: 8) {
+                Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
+                if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in
+                    let s = max(0, Int(t.date.timeIntervalSince(live.started)))
+                    Stencil("\(live.phase == .fault ? "Mic off" : live.muted ? "Muted" : "On air") · \(s / 60):\(String(format: "%02d", s % 60))", live.muted ? Ink.amberText : Ink.text)
+                } }
+                // Large text leaves no room for it here, so it scrolls with the words.
+                if choice, !big { Spacer(minLength: 12); chip }
+            }
+            if big { LookLamp(look: live.look) }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .padding(.top, 8)
     }
     /// Only where both ways can run is there a choice (invariant 2). The way shown is the one that runs, else the one kept.
@@ -203,29 +231,73 @@ struct LiveView: View {
         return .init(anytime: live.talker ?? route.map { $0.named ?? $0.id } ?? "", turns: LiveWay.turnsModel(app.model(.chat), models: app.list?.models ?? [], answered: answered), from: from, gone: resolved?.resolved.note ?? "")
     }
     private var chip: some View { LiveWayChip(way: way, model: names.of(way)) { choosing = true } }
-    private var stage: some View {
-        let done = !live.cards.list.isEmpty && !live.cards.list.contains(where: \.asks)
-        return GeometryReader { g in
-            // The words come first. The turntable gets smaller for them and then goes, and only what is still too long scrolls.
-            let dial = min(g.size.width * 0.78, g.size.height * 0.52)
-            ViewThatFits(in: .vertical) {
-                content(dial: dial)
-                content(dial: dial * 0.45)
-                if !inMiddle { content(dial: nil) }
-                // The newest words are at the end, so it starts there and follows the answer as it grows, and never runs under the buttons.
-                // Behind the lock there is one line, which is first.
-                // Nothing waits for an answer once a card is done, so the words come first again and are not cut. The small picture makes room for them.
-                ScrollView { content(dial: inMiddle && (large || live.cards.list.isEmpty) ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(hidden || done || (live.waits ?? live.note) != nil && live.said.isEmpty && live.caption.isEmpty ? .top : .bottom).defaultScrollAnchor(hidden || done ? .top : .bottom, for: .sizeChanges)
-                    .id(done ? live.cards.list.last?.head : nil)
-                    .scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
+    /// Beside the words in a short window: nothing of it moves.
+    private var side: some View {
+        GeometryReader { g in
+            VStack(spacing: 6) {
+                let room = min(150, g.size.height - 8 - 18 * unit - (still ? 20 : 0))
+                if filming { LookPreview(look: live.look, height: max(72, room), large: .constant(false)) } else if room >= 60, !live.deaf { dial(room) }
+                Stencil(phase).opacity(phase.isEmpty ? 0 : 1)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: g.size.width, height: g.size.height)
         }
     }
-    private var tools: some View {
-        (short ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(spacing: 12))) {
-            if sees { VStack(spacing: 8) { if !type.isAccessibilitySize { LookWords(look: live.look) }; if filming { LookButton(look: live.look) } } }
-            buttons
+    private func dial(_ size: CGFloat) -> some View {
+        MovingTurntable(loud: { live.loud }, phase: live.phase, muted: live.muted, size: size, wave: wave).contentShape(.circle)
+            .onTapGesture { if live.speaksOver { live.speakOver() } }
+    }
+    private var stage: some View {
+        GeometryReader { g in
+            let beside = short ? 0 : LiveRoom.dial(tall, big: big), room = g.size.height - LiveStage.startTop - 28 - 130 * unit
+            // At the start it leaves the room that the words under it need.
+            let first: CGFloat = short || big && hasNote || room < 96 ? 0 : min(280, room, g.size.width)
+            LiveStage(up: up, gone: gone, start: first, small: beside, films: filming && !short, big: big, level: still ? 20 : 0, line: points * 1.25, lines: LiveRoom.lines(tall)) {
+                ZStack { if filming, !short { LookPreview(look: live.look, height: large ? 260 : 96, large: $large) } else if !short { dial(first + (beside - first) * gone) } }
+                ZStack { if up, !short { tag(beside) } }.modifier(Last(gone: up ? gone : 1))
+                FollowedWords(answer: answer, bottom: bottom) {
+                    if up { spokenPart } else { hello.padding(.top, first > 0 ? LiveStage.startTop + first + 28 + (still ? 20 : 0) : 0) }
+                }
+                // The words come where the turntable has left.
+                .modifier(Last(gone: up ? gone : 1))
+                ZStack { if up, !big, !hidden { Snug { ScrollView { others }.defaultScrollAnchor(live.cards.list.isEmpty ? .top : .bottom).scrollBounceBehavior(.basedOnSize).fades() } } }
+                ZStack { if up, !hidden, let c = question { LiveAsks(cards: live.cards, card: c) { live.cards.resolve($0, $1) }.id(c.id) } }
+            }
+            .clipped()
+        }
+    }
+    /// The state, and what the person said, beside the turntable.
+    private func tag(_ beside: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !phase.isEmpty { Stencil(phase) }
+            if !big { over }
+            if !big, !hidden, !live.said.isEmpty {
+                Text("“\(live.said)”").voice(.small, Ink.soft).multilineTextAlignment(.leading).lineLimit(live.speaksOver ? 1 : beside < 96 || unit > 1.15 ? 2 : 3)
+            }
+        }
+    }
+    /// Without echo cancelling the iPhone would hear its own answer, so it does not listen while it speaks. The circle is not drawn in every
+    /// layout, so the same is a button too.
+    @ViewBuilder private var over: some View { if live.speaksOver { Button("Speak over the answer") { live.speakOver() }.buttonStyle(WordButton(color: Ink.text)) } }
+    /// Before the first word.
+    @ViewBuilder private var hello: some View {
+        VStack(spacing: 10) {
+            if hidden, !live.denied { lockedWords } else if live.denied { micOff } else {
+                if !(big && hasNote) { Display(live.phase == .starting || live.phase == .thinking ? "One moment" : "Say something", 40) }
+                if let n = live.waits ?? live.note { Text(n).voice(.body, Ink.soft) }
+                // Only here: that is when a person needs to know it.
+                if !(big && hasNote) { Text("Goes on with the screen off.").voice(.small, Ink.soft) }
+            }
+            if big { more }
+        }
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+    }
+    /// What large text has no room for on the edges.
+    @ViewBuilder private var more: some View { if choice { chip }; if sees, question == nil { LookWords(look: live.look) } }
+    @ViewBuilder private var camera: some View {
+        if sees {
+            // A short window has the height for one row of it only.
+            let row = short && !big ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 8))
+            row { if !big { LookWords(look: live.look) }; if filming { LookButton(look: live.look) } }
         }
     }
     private func tell(_ words: String) { AccessibilityNotification.Announcement(words).post() }
@@ -233,14 +305,30 @@ struct LiveView: View {
     /// The camera is there only when a picture can be sent.
     private var sees: Bool { !live.deaf && live.chat.app.caps.vision }
     private var filming: Bool { live.look.state.camera }
-    /// The preview stands where the turntable is.
-    private var inMiddle: Bool { filming && (large || type.isAccessibilitySize && !short) }
+    private var big: Bool { type.isAccessibilitySize }
+    private var hasNote: Bool { (live.waits ?? live.note) != nil }
+    private var question: LiveCard? { live.cards.list.first(where: \.asks) }
+    /// Something was said, done or went wrong.
+    private var spokeOnce: Bool {
+        !live.denied && (!live.said.isEmpty || !live.caption.isEmpty || live.tookBack != nil || live.problem != nil || !live.chat.steps.isEmpty || !live.cards.list.isEmpty)
+    }
+    private var up: Bool { !live.denied && (begun || spokeOnce || filming) }
+    /// The answer that stands in Live.
+    private var text: String {
+        if hidden || !up { return "" }
+        if let t = live.tookBack { return t }
+        if !live.caption.isEmpty { return live.caption }
+        return live.phase == .thinking ? spoken(live.chat.streaming) : ""
+    }
+    /// The first words of an answer give the size, so one that grows does not get smaller while somebody reads it. It grows with the text of
+    /// the iPhone, less than the small print does, for it is large from the start.
+    private var points: CGFloat {
+        if big { return min(max(36, 17 * unit), 44) }
+        return (short || tall < 700 ? 24 : answer.first.count > 110 ? 22 : 28) * min(max(unit, 0.9), 1.3)
+    }
     private var short: Bool { height == .compact }
-    /// A card that asks fills the place under the picture, so its question stands beside the picture and stays in sight.
-    private var beside: Bool { filming && !inMiddle && !short && !hidden && !live.denied && live.tookBack == nil && !live.caption.isEmpty && live.cards.list.contains(where: \.asks) }
-
     private var buttons: some View {
-        HStack(spacing: type.isAccessibilitySize ? 16 : 24) {
+        HStack(spacing: big ? 16 : 24) {
             if sees, !live.look.declined || filming {
                 round(filming ? "camera.fill" : "camera", on: filming) { live.look.toggle() }.accessibilityLabel("Camera")
             }
@@ -281,33 +369,43 @@ struct LiveView: View {
         }
         .scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true).frame(maxHeight: .infinity)
     }
-    private func content(dial: CGFloat?) -> some View {
-        VStack(spacing: 18) {
-            if let dial, inMiddle { LookPreview(look: live.look, height: max(dial, 128), large: $large) } else if let dial {
-                Turntable(loud: { live.loud }, phase: live.phase, muted: live.muted, size: dial, wave: wave).contentShape(.circle)
-                    .onTapGesture { if live.speaksOver { live.speakOver() } }
-                    .accessibilityAction(named: "Speak over the answer") { if live.speaksOver { live.speakOver() } }
+    /// The words of the talk. In large text the cards are as high as the screen, so all of it scrolls as one.
+    private var spokenPart: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if hidden { lockedWords } else {
+                words.frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottom = $0 }
+                if big { over }
+                if let n = live.waits ?? live.note { Text(n).voice(.small, Ink.soft) }
+                if let p = live.problem, !text.isEmpty { Text(p).voice(.small, Ink.redText) }
+                if live.phase == .fault { Button("Try again") { live.start() }.buttonStyle(WordButton()) }
+                if big { others.padding(.top, 4) }
             }
-            if !phase.isEmpty || !type.isAccessibilitySize { Stencil(phase).opacity(phase.isEmpty ? 0 : 1) }
-            // Without echo cancelling the iPhone would hear its own answer, so it does not listen while it speaks. The circle is not drawn in
-            // every layout, so the same is a button too.
-            if live.speaksOver { Button("Speak over the answer") { live.speakOver() }.buttonStyle(WordButton(color: Ink.text)) }
-            if !hidden { spokenPart } else if live.denied { micOff.multilineTextAlignment(.center) } else { lockedWords.multilineTextAlignment(.center) }
-            if live.look.state.sent > 0 { HStack(spacing: 8) { Lamp(color: Ink.green); Text("Looked at \(LiveLook.pictures(live.look.state.sent))").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
-            if type.isAccessibilitySize, sees { LookWords(look: live.look) }
-            if type.isAccessibilitySize, (live.waits ?? live.note) == nil, live.said.isEmpty || live.muted { note }
+            if big { more }
         }
+        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
-    /// Everything on the screen that the talk said or did.
-    @ViewBuilder private var spokenPart: some View {
-        words.multilineTextAlignment(.center)
-        // The forecast stands in for the steps once they are done.
-        if let w = weather { WeatherCardView(card: w) } else if !track.isEmpty { TrackView(steps: Array(track.suffix(3)), live: true) }
-        if !live.cards.list.isEmpty { LiveCardList(cards: live.cards) { live.cards.resolve($0, $1) } undo: { c in Task { await live.undo(c.id) } } }
-        if !live.chat.busy { LiveFolder(chat: live.chat) { id in
-            if router.live === live { router.endLive(toFolder: id, openChat: id == nil) }
-            else { end(); if let id { router.path.append(.folder(id)) } }
-        } }
+    @ViewBuilder private var words: some View {
+        if !text.isEmpty {
+            // In the body face, never in the stencil capitals of the state word.
+            Text(text).font(Face.text(points, 700)).foregroundStyle(Ink.text).lineHeight(.multiple(factor: 1.25)).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("live-answer")
+        } else if let p = live.problem { Text(p).voice(.body, Ink.redText) } else if !live.said.isEmpty {
+            // Where it does not stand beside the turntable it stands for the answer until that comes.
+            if big || short { Text("“\(live.said)”").voice(.body, Ink.soft) }
+        } else if !begun, live.cards.list.isEmpty { Text(live.phase == .starting ? "One moment" : "Say something").font(Face.text(points, 700)).foregroundStyle(Ink.text) }
+    }
+    /// The cards that ask nothing. The newest stands on the buttons.
+    private var others: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if live.look.state.sent > 0 { HStack(spacing: 8) { Lamp(color: Ink.green); Text("Looked at \(LiveLook.pictures(live.look.state.sent))").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
+            // The forecast stands in for the steps once they are done.
+            if let w = weather { WeatherCardView(card: w, talk: true) } else if !track.isEmpty { TrackView(steps: Array(track.suffix(3)), live: true) }
+            if !live.chat.busy { LiveFolder(chat: live.chat) { id in
+                if router.live === live { router.endLive(toFolder: id, openChat: id == nil) }
+                else { end(); if let id { router.path.append(.folder(id)) } }
+            } }
+            if live.cards.list.contains(where: { $0.id != question?.id }) { LiveCardList(cards: live.cards, but: question?.id) { live.cards.resolve($0, $1) } undo: { c in Task { await live.undo(c.id) } } }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     /// What asks or was done has a card of its own.
     private var track: [Step] { let own = Set(live.cards.list.map(\.id)); return live.chat.steps.filter { !own.contains($0.id) } }
@@ -330,45 +428,11 @@ struct LiveView: View {
         guard let last = live.chat.entries.last, last.role == .assistant, last.created >= live.started else { return nil }
         return WeatherTool.card(last.steps)
     }
-    /// The largest text has room for it only when nobody is talking.
-    private var note: some View { Text("Goes on with the screen off. Ends after 5 minutes without a word.").voice(.small, Ink.faint).multilineTextAlignment(.center) }
     private func end() {
         if router.live === live { router.endLive() } else { live.end(); dismiss() }
     }
     private var phase: String {
         if live.muted { return "" }
         return switch live.phase { case .starting: "Starting"; case .listening: "Listening"; case .thinking: "Thinking"; case .speaking: "Speaking"; default: "" }
-    }
-    @ViewBuilder private var words: some View {
-        if live.denied {
-            micOff
-        } else if let t = live.tookBack {
-            LiveAnswer(t, cap: t.count > 40 ? .accessibility2 : .accessibility5)
-        } else if beside {
-        } else if !live.caption.isEmpty {
-            // The whole sentence is on the screen while it is heard, so a long one stops growing before the largest size.
-            LiveAnswer(live.caption, cap: live.caption.count > 40 ? .accessibility2 : .accessibility5)
-        } else if live.phase == .thinking, !live.chat.streaming.isEmpty {
-            LiveAnswer(String(spoken(live.chat.streaming).suffix(160)), cap: .accessibility2)
-        } else if live.said.isEmpty, live.problem == nil, (live.waits ?? live.note) == nil || !type.isAccessibilitySize {
-            Display(live.phase == .starting ? "One moment" : "Say something", 40)
-        }
-        if let n = live.waits ?? live.note { Text(n).voice(.body, Ink.soft) }
-        if let p = live.problem { Text(p).voice(.body, Ink.redText) }
-        if live.phase == .fault, !live.denied { Button("Try again") { live.start() }.buttonStyle(WordButton()) }
-        if !live.said.isEmpty, live.caption.isEmpty || !type.isAccessibilitySize { Text("\"\(live.said)\"").voice(.small, Ink.faint).lineLimit(3) }
-    }
-}
-
-/// An answer in Live in the body face, never in the stencil capitals of the state word.
-private struct LiveAnswer: View {
-    let text: String
-    let cap: DynamicTypeSize
-    @ScaledMetric(relativeTo: .title3) private var points: CGFloat = 28
-    let align: TextAlignment
-    init(_ text: String, cap: DynamicTypeSize, align: TextAlignment = .center) { self.text = text; self.cap = cap; self.align = align }
-    var body: some View {
-        Text(text).font(Face.text(points, 700)).foregroundStyle(Ink.text).multilineTextAlignment(align)
-            .fixedSize(horizontal: false, vertical: true).dynamicTypeSize(...cap).accessibilityLabel(text)
     }
 }

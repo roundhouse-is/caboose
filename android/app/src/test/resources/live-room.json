@@ -1,0 +1,28 @@
+{
+  "about": "Heights in dp or pt between the head and the buttons of Live. picture: the turntable or the camera, tag: the state and what the person said, asks: the card that asks, rest: the other cards.",
+  "sizes": [
+    {"window": 892, "big": false, "dial": 96, "lines": 3},
+    {"window": 640, "big": false, "dial": 72, "lines": 2},
+    {"window": 874, "big": true, "dial": 0, "lines": 3}
+  ],
+  "cases": [
+    {"name": "only words", "room": 600, "picture": 96, "tag": 60, "line": 35, "lines": 3, "asks": 0, "rest": 0, "shown": true, "top": 110, "words": 490, "more": 0},
+    {"name": "a card of the weather leaves the words where they are", "room": 600, "picture": 96, "tag": 60, "line": 35, "lines": 3, "asks": 0, "rest": 200, "shown": true, "top": 110, "words": 276, "more": 200},
+    {"name": "an open card scrolls and three lines stay", "room": 600, "picture": 96, "tag": 60, "line": 35, "lines": 3, "asks": 0, "rest": 900, "shown": true, "top": 110, "words": 105, "more": 371},
+    {"name": "a card asks", "room": 600, "picture": 96, "tag": 60, "line": 35, "lines": 3, "asks": 230, "rest": 0, "shown": true, "top": 110, "words": 246, "more": 0},
+    {"name": "what was done stays over a card that asks", "room": 600, "picture": 96, "tag": 60, "line": 35, "lines": 3, "asks": 230, "rest": 66, "shown": true, "top": 110, "words": 166, "more": 66},
+    {"name": "and goes when only a strip of it would show", "room": 600, "picture": 96, "tag": 60, "line": 35, "lines": 3, "asks": 340, "rest": 66, "shown": true, "top": 110, "words": 136, "more": 0},
+    {"name": "two lines before the turntable goes", "room": 440, "picture": 96, "tag": 60, "line": 35, "lines": 3, "asks": 230, "rest": 0, "shown": true, "top": 110, "words": 86, "more": 0},
+    {"name": "the turntable gives way to a card that asks", "room": 400, "picture": 96, "tag": 40, "line": 35, "lines": 3, "asks": 230, "rest": 0, "shown": false, "top": 54, "words": 102, "more": 0},
+    {"name": "it does not to one that only tells", "room": 260, "picture": 96, "tag": 40, "line": 35, "lines": 3, "asks": 0, "rest": 230, "shown": true, "top": 110, "words": 150, "more": 0},
+    {"name": "the largest text has only the state over the words", "room": 420, "picture": 0, "tag": 30, "line": 50, "lines": 3, "asks": 200, "rest": 0, "shown": true, "top": 44, "words": 162, "more": 0},
+    {"name": "less than a line of the words is none", "room": 356, "picture": 0, "tag": 30, "line": 45, "lines": 3, "asks": 285, "rest": 0, "shown": false, "top": 44, "words": 0, "more": 0},
+    {"name": "landscape has nothing over the words", "room": 340, "picture": 0, "tag": 0, "line": 35, "lines": 2, "asks": 200, "rest": 0, "shown": true, "top": 0, "words": 126, "more": 0}
+  ],
+  "most": [
+    {"room": 600, "tag": 60, "line": 35, "big": false, "most": 442},
+    {"room": 300, "tag": 60, "line": 35, "big": false, "most": 180},
+    {"room": 300, "tag": 30, "line": 50, "big": true, "most": 256},
+    {"room": 520, "tag": 30, "line": 50, "big": true, "most": 362}
+  ]
+}

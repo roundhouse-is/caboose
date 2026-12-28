@@ -230,12 +230,15 @@ fun FileImage(path: String, modifier: Modifier = Modifier, maxPx: Int = 1024, de
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -> Unit = {}, stealFocus: Boolean = true, /** The card scrolls inside itself in large text. */ scrolls: Boolean = true) {
+fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -> Unit = {}, stealFocus: Boolean = true, /** In Live: the card gets a height, its words scroll in it when they have to, and its buttons are always whole. */ fits: Boolean = false) {
     val g = asked.call?.state?.collectAsState()?.value?.let { asked.copy(summary = it.summary) } ?: asked
     // The heading and question must be in view whatever the window: the thread itself only scrolls to the top of its last item.
     val top = remember { BringIntoViewRequester() }
     if (stealFocus) InViewOnceTheKeyboardLeaves(top, rememberWin())
-    val always = gateAlwaysText(g)
+    val always = gateAlwaysText(g); val low = fits && bigText()
+    val title = g.summary.substringBefore('\n')
+    // Large text leaves the words little room, so the bar says what the yes is for.
+    val named = low && g.card == null && g.secret == null && title.length <= 60
     val picked = g.card?.state?.collectAsState()?.value
     val typed = g.secret?.text?.collectAsState()?.value
     val ready = (picked == null || picked.ready) && typed != ""
@@ -248,34 +251,39 @@ fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: 
             if (stealFocus) liveRegion = LiveRegionMode.Assertive
             contentDescription = "Permission request. ${picked?.let { "${EventCardWords.title(g.card, it)} ${g.card.facts()}" } ?: many?.let { (top, to, rest) -> "$top\nTo ${to.size} addresses\n$rest" } ?: g.summary}" + if (picked != null && picked.open > 0) " ${EventCard.asks(picked.open)}" else ""
         }) {
-        Column(if (stealFocus && g.secret == null) Modifier.bringIntoViewRequester(top) else Modifier) {
+        val scroll = rememberScrollState()
+        val room = if (fits && !named) Modifier.weight(1f, fill = false).fades(scroll).verticalScroll(scroll) else Modifier
+        val whole = if (named) Modifier.weight(1f, fill = false).fades(scroll).verticalScroll(scroll) else if (fits) Modifier.weight(1f, fill = false) else Modifier
+        Column((if (stealFocus && g.secret == null) Modifier.bringIntoViewRequester(top) else Modifier).then(whole)) {
             Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(C.amber, pulse = true)
                 if (g.card != null && picked != null) Text(EventCardWords.title(g.card, picked), style = T.bold, color = C.text)
+                else if (named) Text(title, style = T.bold, color = C.text)
                 else Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
             }
             // Where a password goes and what happens in the calendar is read whole before the answer, so nothing of it hides in a part that scrolls.
             val events = g.step.name == CalendarAdd.LABEL || g.step.name == CalendarChange.LABEL
-            val body = if (bigText() && g.secret == null && !events && scrolls) {
-                // The card scrolls inside itself, but not in Live where the words around it scroll, so its buttons rest in view above the composer.
+            val body = if (bigText() && g.secret == null && !events && !fits) {
+                // The card scrolls inside itself, so its buttons rest in view above the composer.
                 val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.18f).coerceIn(96f, 140f).dp
                 Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())
             } else Modifier
-            if (g.card != null) EventCardBody(g.card, always.takeIf { ready }, onAlways)
-            else Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
-                val head = g.summary.substringBefore('\n')
-                Text(head, style = T.bold, color = C.text)
-                if (!events && g.secret == null) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
+            if (g.card != null) Column(room) { EventCardBody(g.card, always.takeIf { ready }, onAlways) }
+            else Column(room.padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
+                if (!named) Text(title, style = T.bold, color = C.text)
+                if (!events && !named && g.secret == null) gateToolLine(title, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
                 if (events) EventLines(g.summary)
                 else if (many != null) {
                     GateLines(many.first.substringAfter('\n', ""))
                     ToMany(many.second)
                     GateLines(many.third)
                 } else GateLines(g.summary.substringAfter('\n', ""))
+                // Under the buttons it would take the room of the question.
+                if (low && always != null) Box(Modifier.offset(x = (-8).dp)) { TextAction(always, C.text, onClick = onAlways) }
             }
         }
         g.secret?.let { SecretEntry(it) }
-        ApprovalButtons(if (g.card != null) Modifier.padding(top = 12.dp) else Modifier, always.takeIf { g.card == null }, if (g.card != null && picked != null) EventCardWords.yes(g.card, picked) else g.yes, ready, onDeny, onAlways, onAllow)
+        ApprovalButtons(if (g.card != null) Modifier.padding(top = 12.dp) else Modifier, always.takeIf { g.card == null && !low }, if (g.card != null && picked != null) EventCardWords.yes(g.card, picked) else g.yes, ready, onDeny, onAlways, onAllow)
     }
 }
 

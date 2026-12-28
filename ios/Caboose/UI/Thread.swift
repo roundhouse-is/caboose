@@ -180,8 +180,8 @@ struct ChatLinks: View {
 struct ApprovalCard: View {
     let approval: Approval
     var focusOnAppear = true
-    /// Whether long words in large text are cut, with a tap for the rest.
-    var folds = true
+    /// In Live: the card gets a height, its words scroll in it when they have to, and its buttons are always whole.
+    var fits = false
     let answer: (Approval.Answer) -> Void
     @AccessibilityFocusState private var focus: Bool
     @Environment(\.dynamicTypeSize) private var type
@@ -190,11 +190,22 @@ struct ApprovalCard: View {
     @ScaledMetric(relativeTo: .subheadline) private var smallSize: CGFloat = 15
     /// A day has to be picked first.
     private var open: Bool { approval.open }
+    private var low: Bool { fits && type.isAccessibilitySize }
+    private var lasting: Bool { !open && !approval.once && approval.shown?.steps.isEmpty != true }
+    /// What it is. A `title` takes the place of the plain words, and is not read out when `more` is.
+    private func bar(_ title: String?, more: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label); if let plan = approval.shown { Text(plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else if let title { Text(title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityHidden(more) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
+            .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 10).background(Ink.amberFill)
+    }
+    private var always: some View { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) }
     var body: some View {
         let lines = approval.words.split(separator: "\n", maxSplits: 1).map(String.init)
+        // Large text leaves the words little room, so the bar says what the yes is for.
+        let title = low && approval.shown == nil && approval.secret == nil && MailTools.folded(approval.step.tool, approval.words) == nil ? lines.first.flatMap { $0.count <= 60 ? $0 : nil } : nil
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label); if let plan = approval.shown { Text(plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
-                .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 10).background(Ink.amberFill)
+            if title == nil { bar(nil) }
+            Scrolled(on: fits) { VStack(alignment: .leading, spacing: 0) {
+            if let title { bar(title, more: lines.count > 1) }
             if let plan = approval.shown {
                 EventPlanView(plan: plan, always: open || approval.once ? nil : approval.alwaysLabel) { answer(.always) }.id(ObjectIdentifier(plan))
             } else {
@@ -205,9 +216,9 @@ struct ApprovalCard: View {
                 let first = head.first ?? approval.step.label, body = (Array(head.dropFirst()) + (to.isEmpty ? [] : [to]) + (many.map { type.isAccessibilitySize ? [$0.rest] : [] } ?? [])).joined(separator: "\n")
                 let full = body.isEmpty ? first : first + "\n" + body
                 // Where a password goes is read whole before it is typed, and in Live a yes can be spoken without a look at what is folded.
-                let fold = type.isAccessibilitySize && full.count > 30 && approval.secret == nil && folds
+                let fold = type.isAccessibilitySize && full.count > 30 && approval.secret == nil && !fits
                 VStack(alignment: .leading, spacing: type.isAccessibilitySize ? 2 : 6) {
-                    (Text(first).font(Face.text(strongSize, 700)) + Text(body.isEmpty ? "" : "\n" + body).font(Face.text(smallSize)).foregroundColor(Ink.soft))
+                    (Text(title == nil ? first : "").font(Face.text(strongSize, 700)) + Text(body.isEmpty ? "" : (title == nil ? "\n" : "") + body).font(Face.text(smallSize)).foregroundColor(Ink.soft))
                         .multilineTextAlignment(.leading)
                         .lineLimit(fold && !expanded ? 3 : nil).fixedSize(horizontal: false, vertical: true)
                         .accessibilityElement(children: .ignore).accessibilityLabel("Permission request. \(many == nil ? approval.words : full)").accessibilityFocused($focus)
@@ -220,7 +231,10 @@ struct ApprovalCard: View {
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 14)
+                // Under the buttons it would take the room of the question.
+                if low, lasting { always.padding(.horizontal, 14) }
             }
+            } }
             if let secret = approval.secret { SecretEntry(secret: secret) { answer(.once) }.padding(.horizontal, 14).padding(.bottom, 12) }
             VStack(spacing: type.isAccessibilitySize ? 0 : 2) {
                 ActionPair {
@@ -228,7 +242,7 @@ struct ApprovalCard: View {
                 } main: {
                     Button(approval.shown.flatMap { $0.steps.isEmpty ? $0.yes : nil } ?? approval.yes) { answer(.once) }.buttonStyle(MainButton()).disabled(open)
                 }
-                if !open, !approval.once, approval.shown?.steps.isEmpty != true { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
+                if lasting, !low || approval.shown != nil { always } else { Color.clear.frame(height: 8) }
             }
             .padding([.horizontal, .bottom], type.isAccessibilitySize ? 10 : 14).padding(.bottom, -8)
         }
@@ -236,6 +250,13 @@ struct ApprovalCard: View {
         .sensoryFeedback(.warning, trigger: approval.id, condition: { _, _ in true })
         .onAppear { if focusOnAppear { focus = true } }
     }
+}
+
+/// `content` in a scroll view that is no higher than it, or as it is.
+private struct Scrolled<Content: View>: View {
+    let on: Bool
+    @ViewBuilder let content: Content
+    var body: some View { if on { Snug { ScrollView { content }.scrollBounceBehavior(.basedOnSize).fades() } } else { content } }
 }
 
 /// A step that was cut in the middle, and nobody can tell whether it was done. Only the person can look, so only they can have it done again.

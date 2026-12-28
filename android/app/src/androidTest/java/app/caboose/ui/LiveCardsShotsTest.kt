@@ -195,7 +195,7 @@ class LiveCardsShotsTest {
     private fun talk(theme: String, size: String, font: Float, density: Int) {
         system(font, density); open(theme)
         waitSaid("Reminder: Call the dentist, tomorrow, three o'clock. Shall I set it?")
-        waitText("Needs your OK"); shot("asks-$theme-$size")
+        waitText("Allow once"); shot("asks-$theme-$size")
         says("Make it four")
         waitSaid("Four o'clock. Shall I set it?")
         shot("changed-$theme-$size")
@@ -219,7 +219,7 @@ class LiveCardsShotsTest {
         phoneCalendar(ctx); system(font, density); open(theme, "Put the dentist into my calendar, tomorrow at three.")
         waitSaid("Shall I add it?"); assertTrue("$said", said.joinToString(" ").contains("three o'clock, for 1 hour")); shot("event-asks-$theme-$size")
         says("Make it four"); waitSaid("Moved to four o'clock. Shall I add it?"); shot("event-changed-$theme-$size")
-        rule.onAllNodesWithText("Not now").onFirst().performScrollTo().performClick(); waitText("Not added")
+        rule.onAllNodesWithText("Not now").onFirst().performClick(); waitText("Not added")
     }
     @Test fun anEventLight() = event("light", "normal", 1f, 420)
     @Test fun anEventDarkLargest() = event("dark", "largest", 2f, 630)
@@ -237,7 +237,7 @@ class LiveCardsShotsTest {
         assertTrue("the old words", !seen("in your calendar") && !seen("Added 1 event")); shot("$name-undone-$theme-$size")
         rule.onAllNodesWithContentDescription("End live session").onFirst().performClick()
         // At the largest text the row of the chat is further down in the list.
-        val note = "The event is out of your calendar again."; val row = hasText("Put the dentist into my calend", substring = true)
+        val note = "The event is out of your calendar again."; val row = hasText(if (films) "Hello there" else "Put the dentist into my calend", substring = true)
         waitText("Search"); rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(row); rule.onAllNodes(row).onFirst().performClick()
         waitText(note); assertTrue("the chat", !seen("Added 1 event")); shot("$name-chat-$theme-$size")
     }
@@ -257,7 +257,7 @@ class LiveCardsShotsTest {
 
     /** In one session the app asks too. When the session is lost the card stays, the phone asks again by itself, and only then a yes counts. */
     @Test fun aCardOutlivesItsSession() {
-        session = true; open("dark"); waitSaid("Shall I set it?"); waitText("Needs your OK"); waitText("Shall I set it?"); waitText("LISTENING"); shot("session-asks-dark-normal")
+        session = true; open("dark"); waitSaid("Shall I set it?"); waitText("Allow once"); waitText("Shall I set it?"); waitText("LISTENING"); shot("session-asks-dark-normal")
         val asked = said.count { it.contains("Shall I set it?") }
         line!!.close(1011, null)
         waitFor("the question again") { said.count { it.contains("Shall I set it?") } > asked }
@@ -281,8 +281,8 @@ class LiveCardsShotsTest {
     private fun camera(theme: String, size: String, font: Float, density: Int) {
         system(font, density); open(theme, "Hello there."); waitText("LISTENING")
         rule.onAllNodesWithContentDescription("Camera").onFirst().performClick(); waitFor("the picture of the camera") { rule.onAllNodesWithContentDescription("Look. Send", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        says("Remind me tomorrow at three to call the dentist."); waitSaid("Shall I set it?"); waitText("Needs your OK"); shot("camera-asks-$theme-$size")
-        rule.onAllNodesWithText("Allow once").onFirst().performScrollTo().assertIsDisplayed()
+        says("Remind me tomorrow at three to call the dentist."); waitSaid("Shall I set it?"); waitText("Allow once"); shot("camera-asks-$theme-$size")
+        rule.onAllNodesWithText("Allow once").onFirst().assertIsDisplayed()
         says("Yes, please."); waitSaid("The reminder is set."); waitText("Undo"); shot("camera-done-$theme-$size")
     }
     @Test fun besideTheCamera() = camera("light", "normal", 1f, 420)

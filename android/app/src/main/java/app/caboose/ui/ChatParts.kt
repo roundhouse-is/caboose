@@ -98,13 +98,6 @@ fun gateAlwaysText(g: GateReq): String? {
     return "Always for $named"
 }
 
-/** The last words of [text], at most [max] characters, for a caption that follows speech. It starts with a whole word. */
-fun lastWords(text: String, max: Int): String {
-    if (text.length <= max) return text
-    val tail = text.takeLast(max)
-    return "… " + (if (text[text.length - max - 1].isWhitespace()) tail else tail.substringAfter(' ', tail)).trimStart()
-}
-
 // "1." at the start of a line is a list item, not a sentence. A Chinese or Japanese stop has no space after it.
 private val SentenceEnd = Regex("""(?<!^\s{0,8}\d{1,3})[.!?…]+["')\]*_]*\s|[\u3002\uFF01\uFF1F]["')\]*_\u300D\u300F]*|\n""")
 
@@ -122,11 +115,11 @@ internal fun breath(text: CharSequence, done: Boolean): Int =
 /** The words of an answer without the marks that are only for the eye. */
 internal fun spoken(text: String) = text.replace(Regex("[*`#>_]"), "").trim()
 
-/** The words on the Live screen: the sentence the voice is at, before that the first one, and the end of the answer when there is no voice. */
+/** The words on the Live screen: the sentence the voice is at, before that the first one, and the whole answer when there is no voice. */
 internal fun liveCaption(said: String, saying: String, voice: Boolean): String {
     if (saying.isNotBlank()) return saying
     val text = spoken(said)
-    return if (voice) breath(text, done = true).let { text.take(it).trim() } else lastWords(text, 180)
+    return if (voice) breath(text, done = true).let { text.take(it).trim() } else text
 }
 
 /** True when [head] holds every word of the tool's name already, as "Start a 20 minute timer" does for "Start a timer". */

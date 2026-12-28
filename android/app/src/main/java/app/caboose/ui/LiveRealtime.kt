@@ -272,11 +272,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         // The last words stay on the screen until the next turn has some, and the question of a card until the card is answered.
         val question = talk.question; val asks = vm.cards.asks.open.value
         if (!asks && question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; vm.tookBack.value = ""; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }
-        if (!asks && talk.said.isNotEmpty()) { vm.said.value = talk.said; vm.saying.value = lastWords(talk.said, CAPTION_CHARS) }
+        if (!asks && talk.said.isNotEmpty()) { vm.said.value = talk.said; vm.saying.value = talk.said }
         vm.phase.value = when { asks && talk.ready -> if (playing) LivePhase.Speaking else LivePhase.Listening; talk.asking -> LivePhase.Thinking; playing -> LivePhase.Speaking; talk.answering -> LivePhase.Thinking; !talk.ready -> LivePhase.Starting; else -> LivePhase.Listening }
-    }
-
-    companion object {
-        private const val CAPTION_CHARS = 180
     }
 }

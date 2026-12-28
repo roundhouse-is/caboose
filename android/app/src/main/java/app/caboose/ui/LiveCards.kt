@@ -251,7 +251,11 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
     }
 }
 
-/** The cards of a talk, oldest first: the newest is open, and what was done before it is one line that a tap opens. */
+/** The card that stands on the buttons of Live until it is answered. The question is spoken by Live, so a screen reader does not say it a second time by itself. */
+@Composable
+internal fun LiveAsks(id: String, g: GateReq, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) = GateCard(g, { answer(id, true, false) }, { answer(id, false, false) }, { answer(id, true, true) }, stealFocus = false, fits = true)
+
+/** The other cards of a talk, oldest first: the newest is open, and what was done before it is one line that a tap opens. */
 @Composable
 internal fun LiveCardList(cards: List<LiveCard>, modifier: Modifier = Modifier, by: LiveCards, onUndo: (String) -> Unit, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     var opened by remember { mutableStateOf("") }
@@ -263,8 +267,7 @@ internal fun LiveCardList(cards: List<LiveCard>, modifier: Modifier = Modifier, 
         // A change of the event that was just made is on the card of that event, which stands where the last word about it was.
         if (result != null) { if (cards.drop(i + 1).none { x -> x.back.isEmpty() && x.events?.let { e -> result.rows.any { it.id == e.id } } == true })
             EventResultCard(result, EventCardDoes(by.events, auto = c.step.decision == "auto", undoes = true, written = written, onUndo = { onUndo(c.id) })) }
-        // The question is spoken by Live, so a screen reader does not say it a second time by itself.
-        else if (g != null) GateCard(g, { answer(c.id, true, false) }, { answer(c.id, false, false) }, { answer(c.id, true, true) }, stealFocus = false, scrolls = false)
+        else if (g != null) LiveAsks(c.id, g, answer)
         else DoneCard(c, open = opened == c.id || i == cards.lastIndex, { opened = if (opened == c.id) "" else c.id }, { onUndo(c.id) })
     } }
 }

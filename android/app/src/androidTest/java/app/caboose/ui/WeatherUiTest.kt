@@ -139,11 +139,13 @@ class WeatherUiTest {
             CabooseTheme("dark") {
                 CompositionLocalProvider(LocalC provides DarkC) {
                     Box(Modifier.fillMaxSize().background(DarkC.bg).statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        WeatherCardView(card, listOf(ToolStep("w1", WeatherTool.LABEL, "{}", "done", "", 420, weather = card)), live = true)
+                        WeatherCardView(card, listOf(ToolStep("w1", WeatherTool.LABEL, "{}", "done", "", 420, weather = card)), talk = true)
                     }
                 }
             }
         }
+        assertEquals("the source stands in the head only", 0, page.onAllNodesWithText("Data from MET Norway").fetchSemanticsNodes().size)
+        page.onNodeWithText("show").assertDoesNotExist()
         page.onNodeWithText("Next hours and 6 days").performClick()
         page.onNodeWithText("COMING DAYS").assertExists()
         shot("android-live-card-$tag")
