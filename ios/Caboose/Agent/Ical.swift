@@ -69,7 +69,7 @@ nonisolated struct RuleZone: IcalZone, Sendable {
     private func transitions(_ fromYear: Int, _ toYear: Int) -> [(LocalDT, Int)] {
         var out: [(LocalDT, Int)] = []
         for r in rules {
-            if r.rrule == nil { if (fromYear...toYear).contains(r.start.year) { out.append((r.start, r.to)) }; continue }
+            if r.rrule == nil { if r.start.year <= toYear { out.append((r.start, r.to)) }; continue }
             let byMonth = r.rrule?["BYMONTH"]?.split(separator: ",").first.flatMap { Int($0) } ?? r.start.month
             let byDay = r.rrule?["BYDAY"]?.split(separator: ",").first.map(String.init)
             for year in fromYear...toYear {
@@ -138,6 +138,38 @@ nonisolated enum Ical {
         let cancelled: Bool, transparent: Bool, sequence: Int
     }
     private struct Candidate { let start: LocalDT; let allDay: Bool; let zone: IcalZone; var repeatUnread = false; var repeatUnreadNotice = false }
+
+    /// What of a calendar file says which event it is and when, for a mail that is kept, see `MailData`. Blank when it is no invitation, answer or
+    /// cancellation: a file that only goes along with a mail is not what the mail is about.
+    static func core(_ ics: String) -> String {
+        guard let root = parseRoot(ics), let method = method(root), ["REQUEST", "REPLY", "CANCEL"].contains(method), root.children.contains(where: { $0.name == "VEVENT" }) else { return "" }
+        let plain = ics.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").replacing(/\n[ \t]/, with: "")
+        return plain.split(separator: "\n").filter { l in
+            let name = l.prefix { $0 != ":" && $0 != ";" }.uppercased()
+            return kept.contains(name) || name == "ATTENDEE" && method == "REPLY"
+        }.joined(separator: "\n")
+    }
+    private static let kept: Set<String> = ["BEGIN", "END", "METHOD", "UID", "SUMMARY", "DTSTART", "DTEND", "DURATION", "RRULE", "RDATE", "EXDATE", "RECURRENCE-ID", "STATUS", "SEQUENCE", "TZID", "TZOFFSETFROM", "TZOFFSETTO"]
+    private static func method(_ root: Node) -> String? { root["METHOD"]?.value.trimmingCharacters(in: .whitespaces).uppercased() }
+
+    /// The event of the invitation, answer or cancellation `ics`, in the clock of `zone`. Of one that repeats it is the next from `sent` on. Nil
+    /// when it has no day, or when it only says that somebody does not come.
+    static func invite(_ ics: String, sent: Date, zone: TimeZone) -> Invite? {
+        guard let root = parseRoot(ics), let c = root.children.first(where: { $0.name == "VEVENT" }), let e = readEvent(c, zones: readZones(root, here: zone), here: zone), !declined(root, c) else { return nil }
+        var (b, n) = bounds(e, Candidate(start: e.start, allDay: e.allDay, zone: e.zone), zone)
+        if !e.rrule.isEmpty, e.recurrenceId == nil, let next = occurrences(ics, from: sent, to: sent + 400 * 86_400, calendar: "", zone: zone).min(by: { $0.begin < $1.begin }) { (b, n) = (next.begin, next.end) }
+        let from = Day(b, zone), end = Day(n, zone)
+        // Outlook writes a whole day as midnight to midnight.
+        func midnight(_ d: Date) -> Bool { LocalDT(date: d, zone: zone).map { $0.hour == 0 && $0.minute == 0 && $0.second == 0 } == true }
+        let whole = e.allDay || n > b && midnight(b) && midnight(n)
+        // An all-day event ends at the start of the day after. An evening that ends after midnight is one day.
+        let last = whole || n > b && midnight(n) ? end.plus(days: -1) : end > from.plus(days: 1) ? end : from
+        let at = LocalDT(date: b, zone: zone)
+        return Invite(title: e.title.trimmingCharacters(in: .whitespaces), start: from.iso + (whole ? "" : String(format: "T%02d:%02d", at?.hour ?? 0, at?.minute ?? 0)),
+                      last: last > from ? last.iso : "", uid: e.uid, off: e.cancelled || method(root) == "CANCEL",
+                      turn: e.recurrenceId.map { Day(bounds(e, Candidate(start: $0.local, allDay: $0.allDay, zone: $0.zone), zone).0, zone).iso } ?? "")
+    }
+    private static func declined(_ root: Node, _ c: Node) -> Bool { method(root) == "REPLY" && c.all("ATTENDEE").contains { $0.params["PARTSTAT"]?.uppercased() == "DECLINED" } }
 
     static func occurrences(_ ics: String, from: Date, to: Date, calendar: String, zone: TimeZone = .current) -> [Occurrence] {
         occurrencesCounted(ics, from: from, to: to, calendar: calendar, zone: zone).events

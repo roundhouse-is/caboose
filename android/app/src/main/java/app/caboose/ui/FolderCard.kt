@@ -114,7 +114,8 @@ object FolderWords {
         "act" -> FolderCheck.date(e.due)?.let { "By ${HealthDates.brief(it)}" }.orEmpty()
         else -> Leg.of(e)?.let { l -> FolderState.day(e.value) + if (l.cancelled) ", cancelled" else "" }
             ?: if (e.kind == "deadline" || e.kind == "appointment" || e.kind == "expect" || e.kind == "act") {
-                FolderCheck.date(e.value)?.let { d -> HealthDates.brief(d) + (FolderCheck.time(e.value)?.let { t -> " at $t" } ?: "") } ?: FolderState.shown(e)
+                FolderCheck.date(e.value)?.let { d -> HealthDates.brief(d) + (FolderCheck.time(e.value)?.let { t -> " at $t" } ?: "") +
+                    (if (e.kind == "appointment") FolderCheck.date(e.due)?.takeIf { it > d }?.let { " to ${HealthDates.brief(it)}" }.orEmpty() else "") } ?: FolderState.shown(e)
             } else FolderState.shown(e)
     }
     /** The struck line under [e] for the entry [old] that it took the place of, or null when that would only say again what [e] says, as the same day without its time does. */

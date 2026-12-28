@@ -142,8 +142,8 @@ object Mime {
         val root = split(raw)
         val plain = StringBuilder(); val html = StringBuilder(); val atts = ArrayList<Attachment>()
         val fwd = StringBuilder(); val fwdHtml = StringBuilder(); val htmlish = StringBuilder()
-        val pics = ArrayList<ByteArray>()
-        walk(root, plain, html, atts, 0, fwd, fwdHtml, htmlish, pics)
+        val pics = ArrayList<ByteArray>(); val ics = StringBuilder()
+        walk(root, plain, html, atts, 0, fwd, fwdHtml, htmlish, pics, ics)
         // A text part that holds HTML is read as HTML, and only when there is no other.
         if (html.isBlank()) html.append(htmlish)
         // What a relay wrapped around the mail is no part of it, and neither are the links in its banner.
@@ -159,11 +159,11 @@ object Mime {
         val hs = root.headers.mapValues { decoded(it.key, it.value) }
         val look = if (html.isBlank()) "" else MailLook.encode(MailLook.of(html.toString(), root.headers["list-unsubscribe"].orEmpty()))
         val linked = pictures(html.toString() + fwdHtml, pics)
-        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), look, (anchors.filter { host(it.first) !in relay } + codes).map { (url, words) -> words to url }.distinct(), root.trace, pics, linked)
+        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.with(MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), ics.toString()), look, (anchors.filter { host(it.first) !in relay } + codes).map { (url, words) -> words to url }.distinct(), root.trace, pics, linked)
     }
 
     /** A forwarded mail (message/rfc822) is read as the mail it was and put after the text, with its header lines as a forward block, see [Forwarded]. */
-    private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int, fwd: StringBuilder, fwdHtml: StringBuilder, htmlish: StringBuilder, pics: MutableList<ByteArray>) {
+    private fun walk(e: Entity, plain: StringBuilder, html: StringBuilder, atts: MutableList<Attachment>, depth: Int, fwd: StringBuilder, fwdHtml: StringBuilder, htmlish: StringBuilder, pics: MutableList<ByteArray>, /** The first calendar file. */ ics: StringBuilder) {
         if (depth > 8) return
         val ct = e.headers["content-type"].orEmpty().ifBlank { "text/plain" }
         val type = ct.substringBefore(';').trim().lowercase()
@@ -177,14 +177,14 @@ object Mime {
             for (p in parts) {
                 if (p.startsWith("--")) break
                 val trimmed = p.removePrefix("\r\n").removePrefix("\n")
-                walk(split(trimmed.toByteArray(latin1)), plain, html, atts, depth + 1, fwd, fwdHtml, htmlish, pics)
+                walk(split(trimmed.toByteArray(latin1)), plain, html, atts, depth + 1, fwd, fwdHtml, htmlish, pics, ics)
             }
             return
         }
         if (type == "message/rfc822") {
             val inner = split(decodeBody(e.body, e.headers["content-transfer-encoding"].orEmpty()))
             val p = StringBuilder(); val h = StringBuilder(); val x = StringBuilder()
-            walk(inner, p, h, atts, depth + 1, fwd, fwdHtml, x, pics)
+            walk(inner, p, h, atts, depth + 1, fwd, fwdHtml, x, pics, ics)
             if (h.isBlank()) h.append(x)
             val head = listOf("from" to "From", "date" to "Date", "subject" to "Subject", "to" to "To").mapNotNull { (k, l) -> inner.headers[k]?.let { "$l: ${decoded(k, it)}" } }
             fwd.append("\n---------- Forwarded message ---------\n").append(head.joinToString("\n")).append("\n\n")
@@ -195,6 +195,7 @@ object Mime {
         val attachment = disp.trim().lowercase().startsWith("attachment") || (name.isNotBlank() && !type.startsWith("text/"))
         val body = decodeBody(e.body, e.headers["content-transfer-encoding"].orEmpty())
         if (type.startsWith("image/") && pics.size < PICTURES && body.size in 1..PICTURE_BYTES) pics += body
+        if (ics.isEmpty() && (type == "text/calendar" || type == "application/ics" || name.endsWith(".ics", true))) ics.append(String(body, charset(param(ct, "charset"))))
         if (attachment) { atts += Attachment(name.ifBlank { "attachment" }, body.size); return }
         val str = String(body, charset(param(ct, "charset")))
         when (type) {

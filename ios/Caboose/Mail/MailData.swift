@@ -35,6 +35,20 @@ nonisolated enum MailData {
         return JSON.parse(String(decoding: d, as: UTF8.self))
     }
 
+    private static let event = "CalendarFile"
+    /// `data` with the calendar file `ics` of the mail, when that is an invitation, an answer or a cancellation, see `Ical.core`.
+    static func with(_ data: String, _ ics: String) -> String {
+        let core = Ical.core(ics)
+        guard !core.isEmpty, core.count <= max else { return data }
+        let had = JSON.parse(data.isEmpty ? "[]" : data)?.items ?? []
+        return JSON.array(had + [.object([.init("@type", .string(event)), .init("ics", .string(core))])]).encoded
+    }
+    /// The calendar file in `data`, or nil.
+    static func calendar(_ data: String) -> String? {
+        guard data.contains(event) else { return nil }
+        return JSON.parse(data)?.items?.first { type($0) == event }?["ics"]?.word
+    }
+
     /// The short name of a type or a value, without the address before it.
     static func name(_ e: JSON?) -> String {
         let v = (e?.items?.first ?? e)?.word ?? ""

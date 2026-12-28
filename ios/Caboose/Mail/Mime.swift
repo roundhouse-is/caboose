@@ -165,7 +165,7 @@ nonisolated enum Mime {
 
     static func parse(_ raw: Data) -> Parsed {
         let root = split(raw)
-        var plain = "", html = "", fwd = "", fwdHtml = "", htmlish = "", out = Parsed()
+        var plain = "", html = "", fwd = "", fwdHtml = "", htmlish = "", ics = "", out = Parsed()
         func walk(_ e: Entity, _ depth: Int) {
             guard depth <= 8 else { return }
             let given = e.headers["content-type"] ?? "", kind = given.isBlank ? "text/plain" : given, type = kind.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
@@ -195,6 +195,7 @@ nonisolated enum Mime {
                 fwdHtml += h
                 return
             }
+            if ics.isEmpty, type == "text/calendar" || type == "application/ics" || name.lowercased().hasSuffix(".ics") { ics = text(body, parameter(kind, "charset")) }
             if type.hasPrefix("image/"), out.pictures.count < pictures, (1...pictureBytes).contains(body.count) { out.pictures.append(body) }
             if attached(place, name, type) { out.attachments.append(.init(name: name.isBlank ? "attachment" : name, size: body.count, inline: !place.lowercased().hasPrefix("attachment") && !(e.headers["content-id"] ?? "").isBlank)); return }
             if type == "text/plain" {
@@ -225,7 +226,7 @@ nonisolated enum Mime {
         let all = anchors.map(\.url).filter { !(host($0).map(relay.contains) ?? false) } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
         out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         out.named = every.filter { !(host($0.url).map(relay.contains) ?? false) }.map { .init(words: $0.words, url: $0.url) }
-        out.headers = Dictionary(uniqueKeysWithValues: root.headers.map { ($0, words($0, $1)) }); out.trace = root.trace; out.text = MailText.clean(seen); out.data = MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml)))
+        out.headers = Dictionary(uniqueKeysWithValues: root.headers.map { ($0, words($0, $1)) }); out.trace = root.trace; out.text = MailText.clean(seen); out.data = MailData.with(MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml))), ics)
         out.linked = linked(html + fwdHtml, &out.pictures)
         out.look = html.isBlank ? "" : MailLook.encode(MailLook.of(html, unsubscribe: root.headers["list-unsubscribe"] ?? ""))
         return out

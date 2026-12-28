@@ -262,6 +262,22 @@ The model reads the mails and returns entries: event, deadline, appointment, ste
 
 When the words of a sentence stand in its paper in their order, with other lines between them (`FolderCheck.scattered`), the reading went across the columns of the paper. Such an entry keeps **Compare**, but its row says nothing: the page says once for the paper "Caboose read the columns of Terms.pdf out of order, so it could not check 2 entries against it." with **Open the paper**, and the paper says why the sentence is not marked. Papers read since the reading follows columns (see [Documents](documents.md)) rarely have this.
 
+### The day of a calendar mail
+
+An invitation, an answer to one or a cancellation ("Accepted: Tom visiting @ Tue 9 Feb 2027 - Fri 12 Feb 2027") has the day of the event in its calendar file and in its subject, and often nowhere in its words. The day on which it was sent is never that of the event. `Invites` reads it without a model, and it stands in front of what the model read in that mail:
+
+| Step | Rule |
+|---|---|
+| 1. The file | `MailData` keeps the title, days and number of an invitation, answer or cancellation beside the bookings of the mail. A repeating event gives its next day. Outlook writes whole days as midnight to midnight |
+| 2. The subject | What stands after the last " @ ", with English or German words in front, as Google writes them. A weekday that does not fit the date makes it no day. A time in the clock of another country, "9pm (EST)", becomes that of the phone, and of a clock that the app does not know only the day stays |
+| 3. The model | Reads the mail as any other when both say nothing |
+
+The entry is an appointment with its first day in `value` and the last one in `due`. An update takes the place of the event before it, by its number or by its title. A cancelled event leaves no day. An answer that says no adds nothing. A mail about one date of a series changes only that date.
+
+An entry of the model goes only when it says the title of the event and nothing else, with no other day: "Tom is visiting" beside "Tom visiting". "Send Tom the address" and "Tom's train arrives" stay, and one word in common is no match. An appointment that has only the day of the mail, which no sentence gives, keeps its words and loses that day. Mails read before this rule get their day at the next look (`Invites.late`). The cases are in `invites.json`, for both apps.
+
+"Where it stands" gives a thing no day but its own. The day on which a mail came counts only for what has no day of its own, and never for a calendar mail. A sentence of the model that sets the visit on the day of a mail, or on the day of another entry, is not taken (`FolderState.holds`), and the app's own words stand. Those say "Mail of 11 January" where only the day of the mail is known.
+
 ### Only numbers of the person's own matter
 
 A number entry is one the person would call or write about for this matter: their booking, order, case, claim, account or parcel, or the phone or address for it. The reading asks only for those, and `label` is what the mail calls the number, else `other`; no kind is a default. Two questions to the decision model then keep the rest out (`FolderRead.own`):

@@ -1601,6 +1601,14 @@ struct FolderWork {
         f.relink(Set(freed.map(\.id)), zone)
         save()
     }
+    /// Gives the calendar mails that an earlier version read the day of their event, see `Invites.late`.
+    private func invited(_ f: Folder) -> Bool {
+        guard !f.isBills, store.shopPage(for: f.id)?.isOrder != true else { return false }
+        let (add, drop) = Invites.late(f.mails, f.entries, zone)
+        guard !add.isEmpty else { return false }
+        f.entries = f.entries.filter { !drop.contains($0.id) } + add.map { e in var e = e; e.id = f.numbered(); return e }
+        return true
+    }
     /// The folder while it is open. Nothing is looked for and nothing is read for another one.
     private func open(_ id: UUID) -> Folder? { store.folder(id).flatMap { $0.state == .kept ? $0 : nil } }
     private func one(_ id: UUID) throws -> Folder { if let f = open(id) { f } else { throw CancellationError() } }
@@ -1617,7 +1625,8 @@ struct FolderWork {
             f.mails = f.mails.map { old in var o = old; if o.why == .reading && !o.read { o.why = .unreadable; o.read = true; o.readAt = at }; return o }
             save()
         }
-        if f.gather() { settle(f) }
+        let caught = invited(f)
+        if f.gather() || caught { settle(f) }
         let opened = f.relink(zone)
         if !opened.isEmpty { save(); await retwin(id, opened.filter { $0.yours && $0.current && FolderBill.of($0) == nil }) }
         guard open(id) != nil else { return }
@@ -3017,7 +3026,7 @@ struct FolderWork {
                 }
                 let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill || sentBefore ? nil : readBill, saidPaper, link: payLink) : checked.filter { $0.kind != .bill }
                 let knownForFit = localReplaced.isEmpty ? known : known.filter { !localReplaced.contains($0.id) }
-                let read = m.isPaper ? FolderPapers.fit(m, BoardingCode.join(m, billed, beside: known, zone), mails, knownForFit, zone: zone, bills: isBills) : Bookings.join(m, billed)
+                let read = m.isPaper ? FolderPapers.fit(m, BoardingCode.join(m, billed, beside: known, zone), mails, knownForFit, zone: zone, bills: isBills) : Invites.join(m, Bookings.join(m, billed), zone)
                 return read.compactMap { e -> FolderEntry? in
                     let fromPicture = e.mail == m.id && !m.photoKind.isEmpty
                     if fromPicture && !PhotoLook.keeps(m.photoKind, e) { return nil }

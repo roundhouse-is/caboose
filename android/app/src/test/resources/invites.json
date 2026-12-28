@@ -1,0 +1,630 @@
+{
+ "zone": "Europe/Berlin",
+ "sent": "2027-01-11T10:00:00Z",
+ "cases": [
+  {
+   "say": "Google, accepted, several days",
+   "subject": "Accepted: Tom visiting @ Tue 9 Feb 2027 - Fri 12 Feb 2027 (Mara Example)",
+   "event": {
+    "title": "Tom visiting",
+    "start": "2027-02-09",
+    "last": "2027-02-12"
+   }
+  },
+  {
+   "say": "Google, without a year",
+   "subject": "Accepted: Tom visiting @ Tue 9 Feb - Fri 12 Feb",
+   "event": {
+    "title": "Tom visiting",
+    "start": "2027-02-09",
+    "last": "2027-02-12"
+   }
+  },
+  {
+   "say": "Google, an evening",
+   "subject": "Invitation: Picking up Tom @ Tue 9 Feb 2027 9pm - 10pm (CET) (mara@post.example)",
+   "event": {
+    "title": "Picking up Tom",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Google, American order",
+   "subject": "Updated invitation: Picking up Tom @ Tue Feb 9, 2027 9pm - 10pm (CET) (mara@post.example)",
+   "event": {
+    "title": "Picking up Tom",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Google, the half of the day stands once",
+   "subject": "Invitation: Picking up Tom @ Tue 9 Feb 2027 9 - 10pm (CET)",
+   "event": {
+    "title": "Picking up Tom",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Google, in 24 hours",
+   "subject": "Invitation: Picking up Tom @ Tue 9 Feb 2027 21:00 - 22:00 (CET)",
+   "event": {
+    "title": "Picking up Tom",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Google, over midnight",
+   "subject": "Invitation: Picking up Tom @ Tue 9 Feb 2027 9pm - Wed 10 Feb 2027 1am (CET)",
+   "event": {
+    "title": "Picking up Tom",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Google, German, accepted",
+   "subject": "Zugesagt: Tom visiting @ Di. 9. Feb. 2027 - Fr. 12. Feb. 2027 (Mara Example)",
+   "event": {
+    "title": "Tom visiting",
+    "start": "2027-02-09",
+    "last": "2027-02-12"
+   }
+  },
+  {
+   "say": "Google, German, an evening",
+   "subject": "Einladung: Tom abholen @ Di. 9. Feb. 2027 21:00 - 22:00 (MEZ) (mara@post.example)",
+   "event": {
+    "title": "Tom abholen",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Google, German, updated",
+   "subject": "Aktualisierte Einladung: Tom abholen @ Di. 9. Feb. 2027 21 Uhr - 22 Uhr (MEZ)",
+   "event": {
+    "title": "Tom abholen",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Google, cancelled",
+   "subject": "Cancelled event: Picking up Tom @ Tue 9 Feb 2027 9pm - 10pm (CET)",
+   "event": {
+    "title": "Picking up Tom",
+    "start": "2027-02-09T21:00",
+    "off": true
+   }
+  },
+  {
+   "say": "Google, German, cancelled",
+   "subject": "Abgesagt: Tom abholen @ Di. 9. Feb. 2027 21:00 - 22:00 (MEZ)",
+   "event": {
+    "title": "Tom abholen",
+    "start": "2027-02-09T21:00",
+    "off": true
+   }
+  },
+  {
+   "say": "Forwarded",
+   "subject": "Fwd: Invitation: Picking up Tom @ Tue 9 Feb 2027 9pm - 10pm (CET)",
+   "event": {
+    "title": "Picking up Tom",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "An @ in the title",
+   "subject": "Invitation: Dinner @ Tom's @ Tue 9 Feb 2027 7:30pm - 9pm (CET)",
+   "event": {
+    "title": "Dinner @ Tom's",
+    "start": "2027-02-09T19:30"
+   }
+  },
+  {
+   "say": "The file goes before the subject",
+   "subject": "Accepted: Tom visiting @ Mon 11 Jan 2027",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:visit-1@calendar.example\r\nSUMMARY:Tom visiting\r\nDTSTART;VALUE=DATE:20270209\r\nDTEND;VALUE=DATE:20270213\r\nDESCRIPTION:Bring the board game,\r\n and the long line\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:tom@post.example\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Tom visiting",
+    "start": "2027-02-09",
+    "last": "2027-02-12"
+   }
+  },
+  {
+   "say": "Google with the file as an attachment",
+   "subject": "Accepted: Tom visiting @ Tue 9 Feb 2027 - Fri 12 Feb 2027 (Mara Example)",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:visit-1@calendar.example\r\nSUMMARY:Tom visiting\r\nDTSTART;VALUE=DATE:20270209\r\nDTEND;VALUE=DATE:20270213\r\nDESCRIPTION:Bring the board game,\r\n and the long line\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "part": "attachment",
+   "event": {
+    "title": "Tom visiting",
+    "start": "2027-02-09",
+    "last": "2027-02-12"
+   }
+  },
+  {
+   "say": "Outlook, only the file has the day",
+   "subject": "Accepted: Tom abholen",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REPLY\r\nBEGIN:VTIMEZONE\r\nTZID:W. Europe Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16010101T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:pick-2@office.example\r\nSUMMARY;LANGUAGE=de-DE:Tom abholen\r\nDTSTART;TZID=W. Europe Standard Time:20270209T210000\r\nDTEND;TZID=W. Europe Standard Time:20270209T220000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Tom abholen",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Outlook, German",
+   "subject": "Zugesagt: Tom abholen",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REPLY\r\nBEGIN:VTIMEZONE\r\nTZID:W. Europe Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16010101T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:pick-2@office.example\r\nSUMMARY;LANGUAGE=de-DE:Tom abholen\r\nDTSTART;TZID=W. Europe Standard Time:20270209T210000\r\nDTEND;TZID=W. Europe Standard Time:20270209T220000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Tom abholen",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Outlook, cancelled",
+   "subject": "Abgesagt: Tom abholen",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:CANCEL\r\nBEGIN:VTIMEZONE\r\nTZID:W. Europe Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16010101T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:pick-2@office.example\r\nSUMMARY;LANGUAGE=de-DE:Tom abholen\r\nDTSTART;TZID=W. Europe Standard Time:20270209T210000\r\nDTEND;TZID=W. Europe Standard Time:20270209T220000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Tom abholen",
+    "start": "2027-02-09T21:00",
+    "off": true
+   }
+  },
+  {
+   "say": "Apple, the subject is only the title",
+   "subject": "Picking up Tom",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:pick-1@calendar.example\r\nSUMMARY:Picking up Tom\r\nDTSTART:20270209T200000Z\r\nDTEND:20270209T210000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Picking up Tom",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Apple, German, the time of the phone",
+   "subject": "Einladung: Tom visiting",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:visit-1@calendar.example\r\nSUMMARY:Tom visiting\r\nDTSTART;VALUE=DATE:20270209\r\nDTEND;VALUE=DATE:20270213\r\nDESCRIPTION:Bring the board game,\r\n and the long line\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Tom visiting",
+    "start": "2027-02-09",
+    "last": "2027-02-12"
+   }
+  },
+  {
+   "say": "One that repeats is the next one",
+   "subject": "Invitation: Board games",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:g@calendar.example\r\nSUMMARY:Board games\r\nDTSTART;TZID=Europe/Berlin:20260106T190000\r\nDTEND;TZID=Europe/Berlin:20260106T220000\r\nRRULE:FREQ=WEEKLY;BYDAY=TU\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Board games",
+    "start": "2027-01-12T19:00"
+   }
+  },
+  {
+   "say": "Outlook without the file says no day",
+   "subject": "Accepted: Picking up Tom",
+   "event": null
+  },
+  {
+   "say": "A weekday that does not fit is no day",
+   "subject": "Accepted: Tom visiting @ Mon 9 Feb 2027",
+   "event": null
+  },
+  {
+   "say": "One that repeats has no single day in its subject",
+   "subject": "Invitation: Board games @ Weekly from 7pm to 10pm on Tuesday (CET)",
+   "event": null
+  },
+  {
+   "say": "Somebody does not come",
+   "subject": "Declined: Tom visiting @ Tue 9 Feb 2027",
+   "event": null
+  },
+  {
+   "say": "Somebody does not come, in the file",
+   "subject": "Tom visiting",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:visit-1@calendar.example\r\nSUMMARY:Tom visiting\r\nDTSTART;VALUE=DATE:20270209\r\nDTEND;VALUE=DATE:20270213\r\nDESCRIPTION:Bring the board game,\r\n and the long line\r\nATTENDEE;PARTSTAT=DECLINED:mailto:tom@post.example\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": null
+  },
+  {
+   "say": "A file that only goes along",
+   "subject": "Your table on 9 February",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\nUID:visit-1@calendar.example\r\nSUMMARY:Tom visiting\r\nDTSTART;VALUE=DATE:20270209\r\nDTEND;VALUE=DATE:20270213\r\nDESCRIPTION:Bring the board game,\r\n and the long line\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": null
+  },
+  {
+   "say": "An ordinary mail",
+   "subject": "Tom @ Tue 9 Feb 2027",
+   "event": null
+  },
+  {
+   "say": "The clock of another country, over midnight",
+   "subject": "Invitation: Call @ Tue 9 Feb 2027 9pm - 10pm (EST) (mara@post.example)",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-10T03:00"
+   }
+  },
+  {
+   "say": "The clock of another country, German subject",
+   "subject": "Einladung: Call @ Di. 9. Feb. 2027 21:00 - 22:00 (GMT+5:30)",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-09T16:30"
+   }
+  },
+  {
+   "say": "Behind Greenwich",
+   "subject": "Invitation: Call @ Tue 9 Feb 2027 9pm - 10pm (GMT-5)",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-10T03:00"
+   }
+  },
+  {
+   "say": "Summer time",
+   "subject": "Invitation: Call @ Tue 6 Jul 2027 9pm - 10pm (CEST)",
+   "event": {
+    "title": "Call",
+    "start": "2027-07-06T21:00"
+   }
+  },
+  {
+   "say": "Of a clock that is not known only the day stays",
+   "subject": "Invitation: Call @ Tue 9 Feb 2027 9pm - 10pm (Eastern Time - New York)",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-09"
+   }
+  },
+  {
+   "say": "The clock of the phone by its whole name",
+   "subject": "Invitation: Call @ Tue 9 Feb 2027 9pm - 10pm (Central European Time)",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Letters of several clocks are that of the phone",
+   "subject": "Invitation: Call @ Tue 9 Feb 2027 9pm - 10pm (IST)",
+   "zone": "Asia/Kolkata",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Letters of several clocks, in China",
+   "subject": "Invitation: Call @ Tue 9 Feb 2027 9pm - 10pm (CST)",
+   "zone": "Asia/Shanghai",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Letters of several clocks, on a phone in Germany only the day stays",
+   "subject": "Invitation: Call @ Tue 9 Feb 2027 9pm - 10pm (IST)",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-09"
+   }
+  },
+  {
+   "say": "Letters of several clocks, Philippine time on a phone in Singapore",
+   "subject": "Invitation: Call @ Tue 9 Feb 2027 9am - 10am (PST)",
+   "zone": "Asia/Singapore",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-10T01:00"
+   }
+  },
+  {
+   "say": "The name of a calendar is no clock",
+   "subject": "Invitation: Call @ Tue 9 Feb 2027 9pm - 10pm (Mara Example)",
+   "event": {
+    "title": "Call",
+    "start": "2027-02-09T21:00"
+   }
+  },
+  {
+   "say": "Outlook, whole days from midnight to midnight",
+   "subject": "Invitation: Choir",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:c@calendar.example\r\nSUMMARY:Choir\r\nDTSTART;TZID=Europe/Berlin:20270209T000000\r\nDTEND;TZID=Europe/Berlin:20270213T000000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Choir",
+    "start": "2027-02-09",
+    "last": "2027-02-12"
+   }
+  },
+  {
+   "say": "Outlook, one whole day",
+   "subject": "Invitation: Choir",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:c@calendar.example\r\nSUMMARY:Choir\r\nDTSTART;TZID=Europe/Berlin:20270209T000000\r\nDTEND;TZID=Europe/Berlin:20270210T000000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Choir",
+    "start": "2027-02-09"
+   }
+  },
+  {
+   "say": "An evening until midnight",
+   "subject": "Invitation: Choir",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:c@calendar.example\r\nSUMMARY:Choir\r\nDTSTART;TZID=Europe/Berlin:20270209T180000\r\nDTEND;TZID=Europe/Berlin:20270210T000000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Choir",
+    "start": "2027-02-09T18:00"
+   }
+  },
+  {
+   "say": "Outlook, a zone that never changes its clock",
+   "subject": "Invitation: Choir",
+   "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:India Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16010101T000000\r\nTZOFFSETFROM:+0530\r\nTZOFFSETTO:+0530\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:c@calendar.example\r\nSUMMARY:Choir\r\nDTSTART;TZID=India Standard Time:20270209T020000\r\nDTEND;TZID=India Standard Time:20270209T030000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "event": {
+    "title": "Choir",
+    "start": "2027-02-08T21:30"
+   }
+  }
+ ],
+ "beside": [
+  {
+   "say": "What the mail tells of the same person stays",
+   "subject": "Accepted: Tom visiting @ Tue 9 Feb 2027 - Fri 12 Feb 2027",
+   "read": [
+    {
+     "kind": "deadline",
+     "words": "Send Tom the address",
+     "value": "2027-02-01"
+    },
+    {
+     "kind": "appointment",
+     "words": "Tom's train arrives",
+     "value": "2027-02-08T14:10"
+    },
+    {
+     "kind": "event",
+     "words": "Tom has a new phone number"
+    },
+    {
+     "kind": "appointment",
+     "words": "Museum",
+     "value": "2027-02-10T14:00"
+    },
+    {
+     "kind": "deadline",
+     "words": "Book the table",
+     "value": "2027-02-10"
+    },
+    {
+     "kind": "appointment",
+     "words": "Tom visiting",
+     "value": "2027-03-02"
+    },
+    {
+     "kind": "step",
+     "words": "Clean the guest room",
+     "label": "visit"
+    },
+    {
+     "kind": "event",
+     "words": "Tom is visiting"
+    },
+    {
+     "kind": "appointment",
+     "words": "Tom's visit",
+     "value": "2027-02-09"
+    },
+    {
+     "kind": "appointment",
+     "words": "Visit of Tom",
+     "value": "2027-01-11",
+     "doubt": "compare"
+    }
+   ],
+   "now": [
+    "Tom visiting 2027-02-09",
+    "Send Tom the address 2027-02-01",
+    "Tom's train arrives 2027-02-08T14:10",
+    "Tom has a new phone number",
+    "Museum 2027-02-10T14:00",
+    "Book the table 2027-02-10",
+    "Tom visiting 2027-03-02",
+    "Clean the guest room"
+   ]
+  },
+  {
+   "say": "A title of one word is not in every sentence with that word",
+   "subject": "Accepted: Dinner @ Tue 9 Feb 2027 7pm - 9pm (CET)",
+   "read": [
+    {
+     "kind": "event",
+     "words": "The dinner is paid"
+    },
+    {
+     "kind": "appointment",
+     "words": "Dinner with Ines",
+     "value": "2027-02-09"
+    },
+    {
+     "kind": "deadline",
+     "words": "Choose the dinner",
+     "value": "2027-02-05",
+     "doubt": "compare"
+    },
+    {
+     "kind": "event",
+     "words": "Dinner"
+    }
+   ],
+   "now": [
+    "Dinner 2027-02-09T19:00",
+    "The dinner is paid",
+    "Dinner with Ines 2027-02-09",
+    "Choose the dinner 2027-02-05"
+   ]
+  },
+  {
+   "say": "Words like the and with are no match",
+   "subject": "Accepted: Dinner with the Bergs @ Tue 9 Feb 2027",
+   "read": [
+    {
+     "kind": "event",
+     "words": "The Bergs moved to a new flat"
+    },
+    {
+     "kind": "deadline",
+     "words": "Tell the caterer the number of guests",
+     "value": "2027-02-01"
+    }
+   ],
+   "now": [
+    "Dinner with the Bergs 2027-02-09",
+    "The Bergs moved to a new flat",
+    "Tell the caterer the number of guests 2027-02-01"
+   ]
+  },
+  {
+   "say": "The day of the mail goes, and what it stood beside stays",
+   "subject": "Accepted: Tom visiting @ Tue 9 Feb 2027",
+   "read": [
+    {
+     "kind": "appointment",
+     "words": "The plumber comes",
+     "value": "2027-01-11",
+     "doubt": "compare"
+    }
+   ],
+   "now": [
+    "Tom visiting 2027-02-09",
+    "The plumber comes"
+   ]
+  },
+  {
+   "say": "A mail of today about tonight keeps its day",
+   "subject": "Accepted: Tom visiting @ Tue 9 Feb 2027",
+   "read": [
+    {
+     "kind": "appointment",
+     "words": "Tom calls",
+     "value": "2027-01-11T20:00",
+     "quote": "I call you tonight at 20:00.",
+     "doubt": "compare"
+    }
+   ],
+   "now": [
+    "Tom visiting 2027-02-09",
+    "Tom calls 2027-01-11T20:00"
+   ]
+  },
+  {
+   "say": "The day of the mail, said in a date, stays",
+   "subject": "Accepted: Tom visiting @ Tue 9 Feb 2027",
+   "read": [
+    {
+     "kind": "appointment",
+     "words": "Call with 2 people",
+     "value": "2027-01-11T20:00",
+     "quote": "Two of us call you on 11 January at 20:00.",
+     "doubt": "compare"
+    }
+   ],
+   "now": [
+    "Tom visiting 2027-02-09",
+    "Call with 2 people 2027-01-11T20:00"
+   ]
+  },
+  {
+   "say": "The day of the mail, with the time in words, stays",
+   "subject": "Accepted: Tom visiting @ Tue 9 Feb 2027",
+   "read": [
+    {
+     "kind": "appointment",
+     "words": "Tom calls",
+     "value": "2027-01-11T20:30",
+     "quote": "We call on Monday 11 January at half past eight.",
+     "doubt": "compare"
+    }
+   ],
+   "now": [
+    "Tom visiting 2027-02-09",
+    "Tom calls 2027-01-11T20:30"
+   ]
+  },
+  {
+   "say": "Another name that starts alike is another dinner",
+   "subject": "Invitation: Dinner with Martin @ Tue 9 Feb 2027 7pm",
+   "read": [
+    {
+     "kind": "appointment",
+     "words": "Dinner with Martha",
+     "value": "2027-02-09T12:00"
+    },
+    {
+     "kind": "appointment",
+     "words": "Dinner with Martin",
+     "value": "2027-02-09T21:00"
+    },
+    {
+     "kind": "appointment",
+     "words": "Dinner with Martin",
+     "value": "2027-02-09T19:00"
+    }
+   ],
+   "now": [
+    "Dinner with Martin 2027-02-09T19:00",
+    "Dinner with Martha 2027-02-09T12:00",
+    "Dinner with Martin 2027-02-09T21:00"
+   ]
+  }
+ ],
+ "series": {
+  "first": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:c@calendar.example\r\nSUMMARY:Choir\r\nDTSTART;TZID=Europe/Berlin:20260106T190000\r\nDTEND;TZID=Europe/Berlin:20260106T200000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+  "then": [
+   {
+    "say": "One later date is called off",
+    "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:c@calendar.example\r\nSUMMARY:Choir\r\nRECURRENCE-ID;TZID=Europe/Berlin:20270209T190000\r\nDTSTART;TZID=Europe/Berlin:20270209T190000\r\nDTEND;TZID=Europe/Berlin:20270209T200000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    "now": [
+     "Cancelled: Choir",
+     "Choir 2027-01-12T19:00"
+    ]
+   },
+   {
+    "say": "One later date is moved",
+    "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:c@calendar.example\r\nSUMMARY:Choir\r\nRECURRENCE-ID;TZID=Europe/Berlin:20270209T190000\r\nDTSTART;TZID=Europe/Berlin:20270210T190000\r\nDTEND;TZID=Europe/Berlin:20270210T200000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    "now": [
+     "Choir 2027-01-12T19:00",
+     "Choir 2027-02-10T19:00"
+    ]
+   },
+   {
+    "say": "The next date is called off",
+    "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:c@calendar.example\r\nSUMMARY:Choir\r\nRECURRENCE-ID;TZID=Europe/Berlin:20270112T190000\r\nDTSTART;TZID=Europe/Berlin:20270112T190000\r\nDTEND;TZID=Europe/Berlin:20270112T200000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    "now": [
+     "Cancelled: Choir"
+    ]
+   },
+   {
+    "say": "All of them are called off",
+    "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Example//EN\r\nVERSION:2.0\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:c@calendar.example\r\nSUMMARY:Choir\r\nDTSTART;TZID=Europe/Berlin:20260106T190000\r\nDTEND;TZID=Europe/Berlin:20260106T200000\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    "now": [
+     "Cancelled: Choir"
+    ]
+   }
+  ]
+ },
+ "sentences": {
+  "subject": "Accepted: Tom visiting @ Tue 9 Feb 2027 - Fri 12 Feb 2027",
+  "read": [
+   {
+    "kind": "event",
+    "words": "Tom accepted the invitation"
+   }
+  ],
+  "wrong": [
+   "Your friend comes on 11 January 2027.",
+   "Tom is visiting you on Monday.",
+   "Tom is visiting from 11 January to 12 February 2027.",
+   "Your friend comes on 11 January 2027, and leaves on 12 February."
+  ],
+  "right": [
+   "Tom visits on Tuesday, 9 February 2027.",
+   "Tom is visiting from 9 February to 12 February 2027."
+  ]
+ }
+}

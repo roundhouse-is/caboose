@@ -71,7 +71,7 @@ struct FolderBook {
         }
         if parts.contains(.timeline), case let l = state.timeline.filter(\.sure), !l.isEmpty {
             out.append("## \(Part.timeline.title)")
-            out.append(Self.table(["Day", "What", "Source"], l.reversed().map { e in [day(e.at), what(e) + (e.kind != .step && state.changed(e) != nil ? ". Changed later" : ""), source(e)] }))
+            out.append(Self.table(["Told on", "What", "Source"], l.reversed().map { e in [day(e.at), what(e) + (e.kind != .step && state.changed(e) != nil ? ". Changed later" : ""), source(e)] }))
         }
         let left = state.timeline.count { !$0.sure } + state.numbers.count { !$0.sure }
         if left > 0 { out.append("*\(left == 1 ? "1 entry is" : "\(left) entries are") left out because \(left == 1 ? "it has" : "they have") not been checked yet.*") }

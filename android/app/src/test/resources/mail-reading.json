@@ -376,7 +376,7 @@
    "name": "one paper with appointment date, no mailbox",
    "hasMail": false, "papers": 1, "now": "2027-01-05T12:00:00Z",
    "entries": [{"kind": "appointment", "words": "Check-in at hotel", "value": "2027-01-14"}],
-   "expect": {"own": "Thursday 14 January 2027: Check-in at hotel.", "facts": "1 paper."}
+   "expect": {"own": "Check-in at hotel: Thursday 14 January 2027.", "facts": "1 paper."}
   },
   {
    "name": "no papers and no mail, no mailbox",

@@ -114,7 +114,7 @@ nonisolated enum FolderDates {
             guard let d, let m, (1...31).contains(d), (1...12).contains(m), !out.contains(where: { NSIntersectionRange($0.at, at).length > 0 }) else { return }
             let from = max(0, at.location - 30), front = whole.substring(with: NSRange(location: from, length: at.location - from))
             let name = before.groups(front).first?[1] ?? after.groups(whole.substring(from: at.upperBound)).first?[1]
-            out.append(SeenDay(day: d, month: m, year: y, weekday: name.flatMap { shortDays[key($0)] }, unsure: unsure, at: at))
+            out.append(SeenDay(day: d, month: m, year: y, weekday: name.map(key).flatMap { small.contains($0) ? nil : shortDays[$0] }, unsure: unsure, at: at))
         }
         func n(_ s: String?) -> Int? { s.flatMap { Int($0) } }
         for m in iso.all(in: text) { add(m.at, n(m.groups[3]), n(m.groups[2]), n(m.groups[1])) }

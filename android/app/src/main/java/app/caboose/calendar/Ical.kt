@@ -43,7 +43,7 @@ object Ical {
         private fun transitions(fromYear: Int, toYear: Int): List<Pair<LocalDateTime, ZoneOffset>> {
             val out = ArrayList<Pair<LocalDateTime, ZoneOffset>>()
             for (r in rules) {
-                if (r.rrule == null) { if (r.start.year in fromYear..toYear) out += r.start to r.to; continue }
+                if (r.rrule == null) { if (r.start.year <= toYear) out += r.start to r.to; continue }
                 val byMonth = r.rrule["BYMONTH"]?.split(',')?.firstOrNull()?.toIntOrNull() ?: r.start.monthValue
                 val byDay = r.rrule["BYDAY"]?.split(',')?.firstOrNull()
                 for (year in fromYear..toYear) {
@@ -617,6 +617,30 @@ object Ical {
         val days = (m.groupValues[2].toLongOrNull() ?: 0L) * 7 + (m.groupValues[3].toLongOrNull() ?: 0L)
         val secs = days * 86_400 + (m.groupValues[4].toLongOrNull() ?: 0L) * 3600 + (m.groupValues[5].toLongOrNull() ?: 0L) * 60 + (m.groupValues[6].toLongOrNull() ?: 0L)
         return Duration.ofSeconds(sign * secs)
+    }
+
+    /** What of a calendar file says which event it is and when, for a mail that is kept, see [app.caboose.mail.MailData]. Blank when it is no invitation, answer or cancellation: a file that only goes along with a mail is not what the mail is about. */
+    fun core(ics: String): String {
+        val root = parseRoot(ics) ?: return ""
+        val method = root["METHOD"]?.value?.trim()?.uppercase(); if (method !in setOf("REQUEST", "REPLY", "CANCEL") || root.child("VEVENT") == null) return ""
+        return ics.replace("\r\n", "\n").replace('\r', '\n').replace(Regex("\n[ \t]"), "").lineSequence().filter { l -> l.takeWhile { it != ':' && it != ';' }.uppercase().let { it in kept || it == "ATTENDEE" && method == "REPLY" } }.joinToString("\n")
+    }
+    private val kept = setOf("BEGIN", "END", "METHOD", "UID", "SUMMARY", "DTSTART", "DTEND", "DURATION", "RRULE", "RDATE", "EXDATE", "RECURRENCE-ID", "STATUS", "SEQUENCE", "TZID", "TZOFFSETFROM", "TZOFFSETTO")
+
+    /** The event of the invitation, answer or cancellation [ics], in the clock of [here]. Of one that repeats it is the next from [sent] on. Null when it has no day, or when it only says that somebody does not come. */
+    fun invite(ics: String, sent: Instant, here: ZoneId): app.caboose.folders.Invite? {
+        val root = parseRoot(ics) ?: return null; val method = root["METHOD"]?.value?.trim()?.uppercase()
+        val c = root.child("VEVENT") ?: return null; val e = readEvent(c, readZones(root, here), here) ?: return null
+        if (method == "REPLY" && c.all("ATTENDEE").any { it.params["PARTSTAT"].equals("DECLINED", true) }) return null
+        val once = bounds(e, Candidate(e.start, e.allDay, e.zone), here)
+        val (b, n) = if (e.rrule.isEmpty() || e.recurrenceId != null) once else occurrences(ics, sent, sent.plus(Duration.ofDays(400)), "", here).minByOrNull { it.begin }
+            ?.let { o -> if (o.allDay) Instant.ofEpochMilli(o.begin).atOffset(ZoneOffset.UTC).toLocalDate().atStartOfDay(here).toInstant().let { s -> s to s.plus(Duration.between(once.first, once.second)) } else Instant.ofEpochMilli(o.begin) to Instant.ofEpochMilli(o.end) } ?: once
+        val from = b.atZone(here).toLocalDateTime(); val to = n.atZone(here).toLocalDateTime()
+        // Outlook writes a whole day as midnight to midnight.
+        val whole = e.allDay || to > from && from.toLocalTime() == LocalTime.MIDNIGHT && to.toLocalTime() == LocalTime.MIDNIGHT
+        // An all-day event ends at the start of the day after. An evening that ends after midnight is one day.
+        val last = if (whole || to > from && to.toLocalTime() == LocalTime.MIDNIGHT) to.toLocalDate().minusDays(1) else to.toLocalDate().takeIf { it > from.toLocalDate().plusDays(1) } ?: from.toLocalDate()
+        return app.caboose.folders.Invite(e.title.trim(), if (whole) "${from.toLocalDate()}" else "${from.withSecond(0).withNano(0)}", if (last > from.toLocalDate()) "$last" else "", e.uid, e.cancelled || method == "CANCEL", e.recurrenceId?.let { bounds(e, Candidate(it.local, it.allDay, it.zone), here).first.atZone(here).toLocalDate().toString() }.orEmpty())
     }
 
     /** The UID of the first VEVENT in [ics], unescaped, or empty. */

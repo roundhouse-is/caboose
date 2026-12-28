@@ -81,7 +81,7 @@ enum FolderWords {
             return FolderCheck.date(e.due).map { "By \(HealthDates.brief($0))" } ?? ""
         default:
             if let d = FolderCheck.date(e.value) {
-                return HealthDates.brief(d) + (FolderCheck.time(e.value).map { String(format: " at %02d:%02d", $0.hour, $0.minute) } ?? "")
+                return HealthDates.brief(d) + (FolderCheck.time(e.value).map { String(format: " at %02d:%02d", $0.hour, $0.minute) } ?? "") + (FolderState.lastDay(e).flatMap { $0 > d ? " to \(HealthDates.brief($0))" : nil } ?? "")
             }
             return FolderState.shown(e)
         }

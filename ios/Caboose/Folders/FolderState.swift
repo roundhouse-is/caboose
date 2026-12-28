@@ -540,11 +540,16 @@ nonisolated struct FolderState: Sendable {
     func own(_ at: Date = .now, hasMail: Bool = true) -> String {
         if let trip { return trip.said(at) }
         var first = hasMail ? "No mail yet." : "No papers yet."
+        let today = day(at)
+        let coming = timeline.filter { e in e.current && e.kind == .appointment && Self.lastDay(e).map { $0 >= today } == true }.min { $0.value < $1.value }
         let n = next, open = openCount, count = open > 1 ? "\(open) open steps. " : ""
         if let n {
             first = count + (n.yours ? "Your turn: \(n.words)" + (n.by.map { ", by \($0.full)." } ?? ".") : "Waiting for \(they) since \(n.since.full).")
+        } else if let c = coming {
+            // The day of a mail is only that: what the mail tells of has a day of its own, or none.
+            first = "\(c.words): \(Self.shown(c))."
         } else if let last = timeline.first(where: { $0.current && $0.kind == .event }) {
-            first = "\(day(last.at).full): \(last.words)."
+            first = "\(!last.added && !last.posted && mail(last)?.isPaper == false ? "Mail of " : "")\(day(last.at).full): \(last.words)."
         } else if let m = inside.first {
             first = "The last mail came on \(day(m.at).full)."
         } else if let dt = dayTrip {
@@ -556,8 +561,10 @@ nonisolated struct FolderState: Sendable {
         } else if !papers.isEmpty {
             first = papers.count == 1 ? "1 paper." : "\(papers.count) papers."
         }
-        guard let p = promised, let d = if let n { promise(n.since) } else { FolderCheck.date(p.value) } else { return awayLine.map { "\(first) \($0)" } ?? first }
-        return "\([first, "\(p.words.isBlank ? "Promised for" : p.words): \(d.full).", awayLine].compactMap { $0 }.joined(separator: " "))"
+        // What a calendar mail says stands there also while somebody has a turn.
+        let meet = coming.flatMap { c in n != nil && c.label == Invites.label && n?.by != FolderCheck.date(c.value) ? "\(c.words): \(Self.shown(c))." : nil }
+        guard let p = promised, let d = if let n { promise(n.since) } else { FolderCheck.date(p.value) } else { return [first, meet, awayLine].compactMap(\.self).joined(separator: " ") }
+        return "\([first, "\(p.words.isBlank ? "Promised for" : p.words): \(d.full).", meet, awayLine].compactMap { $0 }.joined(separator: " "))"
     }
 
     /// What is known about an absence, as information: "HR is away until 4 January." Nil when nobody is away.
@@ -583,14 +590,16 @@ nonisolated struct FolderState: Sendable {
             out += "Next, \(n.yours ? "the person has to do this" : "the others have to act"), since \(n.since.full)" + (n.entry == nil ? "" : ": \(n.words)") + (n.by.map { ", by \($0.full)\(over($0))" } ?? "") + "\n"
         }
         for e in timeline.filter({ $0.current && $0.kind != .step }).prefix(12) {
-            let past = Self.dated.contains(e.kind) ? over(FolderCheck.date(e.value)) : ""
+            let past = Self.dated.contains(e.kind) ? over(Self.lastDay(e)) : ""
             var shown = Self.shown(e)
             if e.kind == .expect {
                 let to = e.due.isEmpty ? "" : " to \(e.due)"
                 shown = e.value + to
                 if let d = Day(e.due), d < today { shown += " (over)" }
             }
-            out += "\(e.kind.rawValue) (\(e.said ? "the person said it on" : "mail of") \(day(e.at).full)): \(e.words)" + (shown.isEmpty ? "" : ": \(shown)\(e.kind == .expect ? "" : past)") + "\n"
+            // Beside its own day, the one on which the mail came was taken for it.
+            let told = !e.said && (Self.dated.contains(e.kind) || calendar(e)) ? "" : " (\(e.said ? "the person said it on" : "told in a mail of") \(day(e.at).full))"
+            out += "\(e.kind.rawValue)\(told): \(e.words)" + (shown.isEmpty ? "" : ": \(shown)\(e.kind == .expect ? "" : past)") + "\n"
         }
         return out
     }
@@ -607,9 +616,13 @@ nonisolated struct FolderState: Sendable {
         let open = openCount, count = open > 1 ? "\(open) open steps. " : ""
         let plain = !count.isEmpty && text.hasPrefix(count) ? String(text.dropFirst(count.count)) : text
         let named = now.flatMap { [$0.kind == .deadline || $0.kind == .appointment || $0.kind == .expect ? $0.value : "", $0.due] }.compactMap { FolderCheck.date($0) }
-        let days = Set(named + now.map { day($0.at) } + away.compactMap(\.until) + [next?.since].compactMap(\.self)), seen = FolderDates.find(plain)
+        // The day on which a mail came is that of what it tells only when that has no other day.
+        let told = now.filter { $0.said || !calendar($0) && (!Self.dated.contains($0.kind) || FolderCheck.date($0.value) == nil) }.map { day($0.at) }
+        let since = next.flatMap { n in n.entry.map(calendar) == true ? nil : n.since }
+        let days = Set(named + told + away.compactMap(\.until) + [since].compactMap(\.self)), seen = FolderDates.find(plain)
         func fits(_ s: SeenDay) -> Bool { !s.unsure && days.contains { s.names($0) && (s.weekday ?? $0.weekday) == $0.weekday } }
         guard seen.allSatisfy(fits), FolderDates.weekdays(plain).allSatisfy({ w in days.contains { $0.weekday == w } }) else { return false }
+        if mistaken(plain, seen) { return false }
         let rest = seen.reversed().reduce(plain) { ($0 as NSString).replacingCharacters(in: $1.at, with: " ") }
         let amounts = now.filter { $0.kind == .money }.compactMap { FolderCheck.amount($0.value) }
         var known = Set<String>()
@@ -623,6 +636,33 @@ nonisolated struct FolderState: Sendable {
             return a.count == 1 && amounts.contains(a[0]) && !t.contains(where: \.isLetter)
         }
     }
+    /// Whether a calendar wrote the mail of `e`. The day on which such a mail came says nothing of its event.
+    private func calendar(_ e: FolderEntry) -> Bool { e.mail > 0 && given.contains { $0.label == Invites.label && $0.mail == e.mail } }
+
+    /// The last day of `e`: of a visit over several days that is not its first.
+    static func lastDay(_ e: FolderEntry) -> Day? { (e.kind == .appointment ? FolderCheck.date(e.due) : nil) ?? FolderCheck.date(e.value) }
+
+    /// True when a sentence gives a thing a day that is not its own: another entry has that day, or it is only that on which a mail came, while the
+    /// entry that the sentence speaks of has another. A sentence with several days is held only against the days of all entries.
+    private func mistaken(_ text: String, _ seen: [SeenDay]) -> Bool {
+        func words(_ s: String) -> Set<String> { Set(Self.word.groups(s.lowercased()).compactMap { $0[0].map { String($0.prefix(5)) } }) }
+        let mine = now.filter { Self.dated.contains($0.kind) && FolderCheck.date($0.value) != nil }, n = text as NSString
+        guard !mine.isEmpty else { return false }
+        func days(_ e: FolderEntry) -> [Day] { [FolderCheck.date(e.value), FolderCheck.date(e.due), (Leg.of(e)?.end).flatMap { FolderCheck.date($0) }].compactMap(\.self) }
+        let ends = Self.sentence.places(text).map { $0.location + $0.length }.filter { p in !seen.contains { NSLocationInRange(p - 1, $0.at) } }
+        return Dictionary(grouping: seen) { s in ends.count { $0 <= s.at.location } }.contains { i, l in
+            guard l.count == 1, let s = l.first else { return false }
+            let from = i == 0 ? 0 : ends[i - 1], to = i < ends.count ? ends[i] : n.length, after = s.at.location + s.at.length
+            let told = words(n.substring(with: NSRange(location: from, length: s.at.location - from)) + " " + n.substring(with: NSRange(location: after, length: max(0, to - after))))
+            func score(_ e: FolderEntry) -> Int { words(e.words).intersection(told).count }
+            let best = mine.filter { !days($0).contains(where: s.names) }.map(score).max() ?? 0
+            let right = mine.filter { days($0).contains(where: s.names) }.map(score).max() ?? -1
+            let other = now.filter { e in !mine.contains { $0.id == e.id } && (s.names(day(e.at)) || FolderCheck.date(e.due).map(s.names) == true) }.map(score).max() ?? 0
+            return best > 0 && best > right && best >= other
+        }
+    }
+    private static let word = Finder(#"[\p{L}\p{N}]{3,}"#), sentence = Finder(#"[.!?;]+(?=\s|$)"#)
+
     /// `text` when it is short, whole and `holds`, else nil.
     func taken(_ text: String) -> String? {
         let t = MailText.line(text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -636,7 +676,7 @@ nonisolated struct FolderState: Sendable {
     static func shown(_ e: FolderEntry) -> String {
         if e.kind == .plan { return Leg.of(e)?.line(e.value) ?? e.value }
         guard e.kind == .deadline || e.kind == .appointment, let d = FolderCheck.date(e.value) else { return e.value }
-        return d.full + (FolderCheck.time(e.value).map { " at \(clock($0))" } ?? "")
+        return d.full + (FolderCheck.time(e.value).map { " at \(clock($0))" } ?? "") + (lastDay(e).flatMap { $0 > d ? " to \($0.full)" : nil } ?? "")
     }
 
     // MARK: What holds
@@ -753,7 +793,12 @@ nonisolated struct FolderState: Sendable {
         /// What took the place of `e`.
         private func over(_ e: FolderEntry, _ sure: [FolderEntry]) -> Int? {
             let after = sure.filter { $0.kind == e.kind && $0.at > e.at }
-            func moved(_ n: FolderEntry) -> Bool { FolderState.equalMoved(e, n) || sameTask(e, n) == true }
+            /// Two calendar mails say themselves whether they are about one event.
+            func invited(_ n: FolderEntry) -> Bool? {
+                guard e.label == Invites.label, n.label == Invites.label, let a = mails.first(where: { $0.id == e.mail }), let b = mails.first(where: { $0.id == n.mail }) else { return nil }
+                return Invites.same(a, b, zone)
+            }
+            func moved(_ n: FolderEntry) -> Bool { invited(n) ?? (FolderState.equalMoved(e, n) || sameTask(e, n) == true) }
             switch e.kind {
             // A newer deadline takes the place of an older one only when it is the same promise moved.
             case .deadline:
@@ -776,7 +821,9 @@ nonisolated struct FolderState: Sendable {
                     // Two readings of one mail, as when two folders were put together: the first one stays.
                     ?? sure.filter { $0.kind == .step && $0.yours == e.yours && $0.at == e.at && $0.id < e.id && FolderBill.of($0) == nil && sameTask(e, $0) == true }.map(\.id).min()
             // One that was over when the newer mail came has taken place, and only a moved appointment takes its place.
-            case .appointment: return after.first { n in (FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true) && moved(n) }?.id
+            case .appointment:
+                return after.first { n in (FolderState.lastDay(e).map { $0 >= Day(n.at, zone) } ?? true) && moved(n) }?.id
+                    ?? sure.first { $0.kind == .event && $0.label == Invites.label && $0.at > e.at && invited($0) == true }?.id
             case .notice: return nil
             // What the person wrote comes first where two say the same.
             case .number, .person:

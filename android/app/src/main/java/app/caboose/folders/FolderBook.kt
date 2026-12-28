@@ -59,7 +59,7 @@ internal class FolderBook(private val name: String, said: String, private val s:
         if (Part.Numbers in parts) s.numbers.filter { it.sure }.takeIf { it.isNotEmpty() }?.let { l -> add(Piece.Head(Part.Numbers.title, 2)); add(Piece.Table(listOf("What", "Number or name", "Source"), l.map { listOf(app.caboose.ui.FolderWords.label(it), it.value, source(it)) })) }
         if (Part.Timeline in parts) s.timeline.filter { it.sure }.asReversed().takeIf { it.isNotEmpty() }?.let { l ->
             add(Piece.Head(Part.Timeline.title, 2))
-            add(Piece.Table(listOf("Day", "What", "Source"), l.map { e -> listOf(day(e.at), what(e) + (s.changed(e)?.takeIf { e.kind != "step" }?.let { ". Changed later" } ?: ""), source(e)) }))
+            add(Piece.Table(listOf("Told on", "What", "Source"), l.map { e -> listOf(day(e.at), what(e) + (s.changed(e)?.takeIf { e.kind != "step" }?.let { ". Changed later" } ?: ""), source(e)) }))
         }
         if (left > 0) add(Piece.Words(if (left == 1) "1 entry is left out because it has not been checked yet." else "$left entries are left out because they have not been checked yet.", quiet = true))
         if (sources.isNotEmpty()) { add(Piece.Head("Sources", 2)); add(Piece.Table(listOf("No.", "Mail or paper"), sources.mapIndexed { i, m -> listOf("${i + 1}", from(m)) })) }

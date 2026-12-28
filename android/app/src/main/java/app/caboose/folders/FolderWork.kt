@@ -1478,7 +1478,7 @@ class FolderWork(
         val before = numbersBefore()
         // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.
         writing.withLock { dao.mailsOnce(id).filter { it.why == FolderMail.READING && it.readAt == 0L }.takeIf { it.isNotEmpty() }?.let { l -> dao.updateMails(l.map { it.copy(why = FolderMail.UNREADABLE, readAt = clock()) }) } }
-        val freed = writing.withLock { if (gather(id)) settled(id); relink(id) }
+        val freed = writing.withLock { if (invited(id) or gather(id)) settled(id); relink(id) }
         if (freed.size > 1) retwin(id, freed)
         val isBills = dao.one(id)?.kind == Folder.BILLS
         if (isBills) { billsBack(id); billsAgain(id) }
@@ -1558,7 +1558,7 @@ class FolderWork(
                     } else emptySet()
                     val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill || sentBefore) null else readBill, saidPaper, payLink) else checked.filterNot { it.kind == BillJoin.KIND }
                     val knownForFit = if (replacedIds.isEmpty()) snapKnown else snapKnown.filterNot { it.id in replacedIds }
-                    Bookings.join(m, billed).let { BoardingCode.join(m, it, snapKnown, zone) }.let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone, isBills) else it }
+                    Invites.join(m, Bookings.join(m, billed), zone).let { BoardingCode.join(m, it, snapKnown, zone) }.let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone, isBills) else it }
                         .mapNotNull { e ->
                             val fromPicture = e.source == FolderEntry.MAIL && e.sourceId == m.id && m.photoKind.isNotEmpty()
                             if (fromPicture && !app.caboose.scan.PictureLook.keeps(m.photoKind, e)) return@mapNotNull null
@@ -2494,6 +2494,13 @@ class FolderWork(
             val p = k.split(':'); p.size == 2 && p[0].toLongOrNull() !in ids && p[1].toLongOrNull() !in ids
         }
         if (m.size != told.movedSame.size) dao.setTold(id, FolderTold.write(told.copy(movedSame = m)))
+    }
+
+    /** Gives the calendar mails that an earlier version read the day of their event, see [Invites.late]. */
+    private suspend fun invited(id: Long): Boolean {
+        val f = dao.one(id) ?: return false; if (f.kind == Folder.BILLS || f.isPeople || isOrder(id)) return false
+        val (add, drop) = Invites.late(dao.mailsOnce(id), dao.entriesOnce(id), zone); if (add.isEmpty()) return false
+        if (drop.isNotEmpty()) dao.dropEntries(drop); dao.insertEntries(add); return true
     }
 
     /**

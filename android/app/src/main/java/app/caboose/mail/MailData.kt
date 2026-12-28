@@ -24,6 +24,15 @@ object MailData {
         for (o in got.flatMap { reservations(it, 0) }) { size += o.toString().length; if (out.size == MOST || size > MAX) break; if (o !in out) out += o }
         return if (out.isEmpty()) "" else JsonArray(out).toString()
     }
+    private const val EVENT = "CalendarFile"
+    /** [data] with the calendar file [ics] of the mail, when that is an invitation, an answer or a cancellation, see [app.caboose.calendar.Ical.core]. */
+    fun with(data: String, ics: String): String {
+        val core = runCatching { app.caboose.calendar.Ical.core(ics) }.getOrDefault(""); if (core.isEmpty() || core.length > MAX) return data
+        val had = (read(data.ifEmpty { "[]" }) as? JsonArray).orEmpty()
+        return JsonArray(had + buildJsonObject { put("@type", EVENT); put("ics", core) }).toString()
+    }
+    /** The calendar file in [data], or null. */
+    fun calendar(data: String): String? = if (EVENT !in data) null else (read(data) as? JsonArray)?.firstNotNullOfOrNull { o -> (o as? JsonObject)?.takeIf { type(it) == EVENT }?.let { (it["ics"] as? JsonPrimitive)?.contentOrNull } }
     private fun read(s: String) = runCatching { lenient.parseToJsonElement(s) }.getOrNull()
 
     /** The short name of a type or a value, without the address before it. */

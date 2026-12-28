@@ -60,7 +60,7 @@ object FolderDates {
         fun add(m: MatchResult, d: Int?, mo: Int?, y: Int?, unsure: Boolean = false) {
             if (d == null || mo == null || d !in 1..31 || mo !in 1..12 || out.any { it.at.first <= m.range.last && m.range.first <= it.at.last }) return
             val name = before.find(text.substring(maxOf(0, m.range.first - 30), m.range.first))?.groupValues?.get(1) ?: after.find(text.substring(m.range.last + 1))?.groupValues?.get(1)
-            out += SeenDay(d, mo, y, name?.let { shortDays[key(it)] }?.let(DayOfWeek::of), unsure, m.range)
+            out += SeenDay(d, mo, y, name?.let(::key)?.takeIf { it !in SMALL }?.let { shortDays[it] }?.let(DayOfWeek::of), unsure, m.range)
         }
         for (m in iso.findAll(text)) m.destructured.let { (y, mo, d) -> add(m, d.toInt(), mo.toInt(), y.toInt()) }
         for (m in joined.findAll(text)) m.destructured.let { (d, _, mo, y) -> add(m, d.toInt(), month(mo), y.toIntOrNull()?.let { if (it < 100) 2000 + it else it }) }
