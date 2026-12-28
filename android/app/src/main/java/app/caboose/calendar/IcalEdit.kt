@@ -91,17 +91,18 @@ object IcalEdit {
         val host = main.one("ORGANIZER")?.takeIf { guests.isNotEmpty() && person(it) !in me }
         return EventFacts(main.one("RRULE") != null || main.one("RDATE") != null, all.count { it !== main } + main.all("EXDATE").size, guests.size, host?.let { h -> param(h, "CN").ifEmpty { person(h) } }.orEmpty(),
             fixed = main.one("RDATE") != null || main.one("RRULE")?.let(::hourly) == true)
+            .also { f -> f.people = main.all("ATTENDEE").filter { person(it) !in me }.distinctBy(::person).map { param(it, "CN").ifEmpty { person(it) } } }
     }
 
     /** [ics] with [was] as [now], or without it when that is null. Null when nothing of the event is left, so it is deleted whole. [all]: every day of a series. */
-    fun change(ics: String, was: Occurrence, now: Occurrence?, all: Boolean, here: ZoneId): String? {
+    fun change(ics: String, was: Occurrence, now: Occurrence?, all: Boolean, here: ZoneId, /** The new reminder in minutes, [EventCard.NONE], or null when it stays. */ remind: Int? = null): String? {
         val parts = parts(unfold(ics)).toMutableList(); val events = parts.filterIsInstance<Block>()
         val zones = Zones(ics, here); val timed = now != null && (was.begin != now.begin || was.end != now.end || was.allDay != now.allDay)
         val main = events.firstOrNull { it.one("RECURRENCE-ID") == null } ?: run {
             // The person was invited to single days of a series, and only those are here.
             val e = events.firstOrNull { it.one("DTSTART")?.let { s -> read(s, zones) } == was.begin } ?: events.singleOrNull() ?: throw RhException("That event is no longer in the calendar.")
             if (now == null) { parts.remove(e); return if (events.size == 1) null else text(parts) }
-            words(e, was, now); if (timed) e.one("DTSTART")?.let { times(e, it, now.begin, now.end, now.allDay, zones) }
+            words(e, was, now); if (timed) e.one("DTSTART")?.let { times(e, it, now.begin, now.end, now.allDay, zones) }; ring(e, remind, now)
             return text(parts)
         }
         val start = main.one("DTSTART") ?: throw RhException("The calendar has this event without a start, so Caboose cannot change it.")
@@ -110,7 +111,7 @@ object IcalEdit {
             if (now == null) return null
             val z = zones.of(start); fun local(ms: Long) = z.local(Instant.ofEpochMilli(ms))
             if (repeats && !EventEdits.movable(was, now, facts(ics, emptySet())) { local(it).toLocalDate() }) throw RhException(EventEdits.FIXED)
-            words(main, was, now)
+            words(main, was, now); ring(main, remind, now)
             if (timed) {
                 val by = Duration.between(local(was.begin), local(now.begin))
                 val first = if (repeats) z.instant(local(read(start, zones) ?: was.begin).plus(by)).toEpochMilli() else now.begin
@@ -132,7 +133,7 @@ object IcalEdit {
             b.set("RECURRENCE-ID", time("RECURRENCE-ID", start, was.begin, was.allDay, zones))
             parts.add(parts.indexOfLast { it is Block } + 1, b)
         }
-        words(e, was, now); times(e, start, now.begin, now.end, now.allDay, zones)
+        words(e, was, now); times(e, start, now.begin, now.end, now.allDay, zones); ring(e, remind, now)
         return text(parts)
     }
 
@@ -145,6 +146,15 @@ object IcalEdit {
     }
     private fun times(e: Block, like: String, begin: Long, end: Long, allDay: Boolean, zones: Zones) {
         e.drop("DURATION"); e.set("DTSTART", time("DTSTART", like, begin, allDay, zones)); e.set("DTEND", time("DTEND", like, end, allDay, zones))
+    }
+    /** One reminder in the place of those that are there. */
+    private fun ring(e: Block, minutes: Int?, now: Occurrence) {
+        if (minutes == null) return
+        while (true) {
+            val a = e.lines.indexOfFirst { it.equals("BEGIN:VALARM", true) }; if (a < 0) break
+            val z = (a until e.lines.size).firstOrNull { e.lines[it].equals("END:VALARM", true) } ?: break; repeat(z - a + 1) { e.lines.removeAt(a) }
+        }
+        if (minutes != EventCard.NONE) e.lines.addAll(e.lines.lastIndex, listOf("BEGIN:VALARM", "ACTION:DISPLAY", fold("DESCRIPTION:" + escape(now.title)), IcalWrite.trigger(minutes), "END:VALARM"))
     }
     /** The number of the version, by which another calendar knows that this one is newer. */
     private fun count(e: Block) = e.set("SEQUENCE", "SEQUENCE:${(e.one("SEQUENCE")?.let(::value)?.toIntOrNull() ?: 0) + 1}")

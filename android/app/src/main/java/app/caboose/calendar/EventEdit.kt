@@ -38,7 +38,9 @@ object EventId {
 
 /** What is known of an event beside its words: whether it repeats, how many of its days were [changed] one by one, and who else is there. */
 data class EventFacts(val repeats: Boolean = false, val changed: Int = 0, /** Other people on the list. */ val guests: Int = 0, /** Who invited the person. Empty when that was the person. */ val host: String = "",
-    /** Its days are named one by one or by the hour, so they cannot all move. */ val fixed: Boolean = false)
+    /** Its days are named one by one or by the hour, so they cannot all move. */ val fixed: Boolean = false) {
+    /** The names of the other people. Outside of what makes two alike. */ var people: List<String> = emptyList()
+}
 
 /** One change as the call has it. What is empty stays as it is. */
 data class EventEdit(val id: String, val title: String = "", val start: String = "", val end: String = "", val place: String = "", val notes: String = "", val remove: Boolean = false, val series: Boolean = false)

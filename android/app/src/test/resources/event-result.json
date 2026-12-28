@@ -1,0 +1,114 @@
+{
+  "about": "What the calendar acts of a chat come to on their cards, for both apps. Times are clock times in Europe/Berlin, and now is 28 December 2026, 12:00.",
+  "groups": [
+    {
+      "name": "one answer that added one event",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}],
+      "want": [{"at": 3, "rows": [2], "step": [2], "events": ["phone:7"], "whole": true}]
+    },
+    {
+      "name": "the detour of one answer is one card, and one that was added and taken out again is not on it",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}, {"id": 8}]}, {"id": 3, "made": [{"id": 8, "how": "out"}]}, {"id": 4, "made": [{"id": 7, "how": "changed"}]}, {"id": 5}],
+      "want": [{"at": 5, "rows": [2, 3, 4], "step": [4, 3, 2], "events": ["phone:7"], "whole": true}]
+    },
+    {
+      "name": "changed right after it was added",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "user": true}, {"id": 5, "made": [{"id": 7, "how": "changed"}]}, {"id": 6}],
+      "want": [{"at": 6, "rows": [2, 5], "step": [5], "events": ["phone:7"], "whole": false}]
+    },
+    {
+      "name": "another event in the next answer has its own card",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "user": true}, {"id": 5, "made": [{"id": 8}]}, {"id": 6}],
+      "want": [{"at": 3, "rows": [2], "step": [2], "events": ["phone:7"], "whole": true}, {"at": 6, "rows": [5], "step": [5], "events": ["phone:8"], "whole": true}]
+    },
+    {
+      "name": "changed after an answer about something else",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "user": true}, {"id": 5}, {"id": 6, "user": true}, {"id": 7, "made": [{"id": 7, "how": "changed"}]}, {"id": 8}],
+      "want": [{"at": 3, "rows": [2], "step": [2], "events": ["phone:7"], "whole": true}, {"at": 8, "rows": [7], "step": [7], "events": ["phone:7"], "whole": true}]
+    },
+    {
+      "name": "taken out by the next answer is a card of its own",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "user": true}, {"id": 5, "made": [{"id": 7, "how": "out"}]}, {"id": 6}],
+      "want": [{"at": 3, "rows": [2], "step": [2], "events": ["phone:7"], "whole": true}, {"at": 6, "rows": [5], "step": [5], "events": ["phone:7"], "whole": true}]
+    },
+    {
+      "name": "a tap is the last step",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "made": [{"id": 7, "how": "changed", "on": 2}]}, {"id": 5, "made": [{"id": 7, "how": "changed", "on": 2}]}],
+      "want": [{"at": 3, "rows": [2, 4, 5], "step": [5], "events": ["phone:7"], "whole": false}]
+    },
+    {
+      "name": "a tap between two answers about the same event stays before the second",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "made": [{"id": 7, "how": "changed", "on": 2}]}, {"id": 5, "user": true}, {"id": 6, "made": [{"id": 7, "how": "changed"}]}, {"id": 7}],
+      "want": [{"at": 7, "rows": [2, 4, 6], "step": [6], "events": ["phone:7"], "whole": false}]
+    },
+    {
+      "name": "taken out by a tap stays on the card, and one that is put back takes its place",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}, {"id": 8}]}, {"id": 3}, {"id": 4, "made": [{"id": 7, "how": "out", "on": 2}]}, {"id": 5, "made": [{"id": 9, "on": 2, "instead": "phone:8"}]}],
+      "want": [{"at": 3, "rows": [2, 4, 5], "step": [5], "events": ["phone:7", "phone:8"], "whole": false}]
+    },
+    {
+      "name": "while the answer is not there, and after a fault",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3, "kind": "error"}, {"id": 4, "user": true}, {"id": 5, "made": [{"id": 8}]}],
+      "want": [{"at": null, "rows": [2], "step": [2], "events": ["phone:7"], "whole": true}, {"at": null, "rows": [5], "step": [5], "events": ["phone:8"], "whole": true}]
+    },
+    {
+      "name": "a turn that was stopped does not give its card to the next answer",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3, "user": true}, {"id": 4}],
+      "want": [{"at": null, "rows": [2], "step": [2], "events": ["phone:7"], "whole": true}]
+    },
+    {
+      "name": "Live keeps the receipt before the words of the person",
+      "rows": [{"id": 1, "made": [{"id": 7}]}, {"id": 2, "user": true}, {"id": 3}, {"id": 4, "made": [{"id": 7, "how": "changed"}]}, {"id": 5, "user": true}, {"id": 6}],
+      "want": [{"at": 6, "rows": [1, 4], "step": [4], "events": ["phone:7"], "whole": false}]
+    }
+  ],
+  "changes": [
+    {"from": {}, "to": {"start": "2027-01-07T16:30", "end": "2027-01-07T17:15"}, "was": "16:15", "saved": "Saved. It was 16:15", "wanted": "16:30"},
+    {"from": {}, "to": {"start": "2027-01-08T16:15", "end": "2027-01-08T17:00"}, "was": "Thu 7 Jan 2027", "saved": "Saved. It was Thu 7 Jan 2027", "wanted": "Fri 8 Jan 2027"},
+    {"from": {}, "to": {"start": "2027-01-08T17:15", "end": "2027-01-08T18:00"}, "was": "Thu 7 Jan 2027, 16:15", "saved": "Saved. It was Thu 7 Jan 2027, 16:15", "wanted": "Fri 8 Jan 2027, 17:15"},
+    {"from": {}, "to": {"end": "2027-01-07T17:15"}, "was": "16:15 to 17:00", "saved": "Saved. It was 16:15 to 17:00", "wanted": "16:15 to 17:15"},
+    {"from": {}, "to": {"start": "2027-01-07", "end": "2027-01-08", "allDay": true}, "was": "16:15 to 17:00", "saved": "Saved. It was 16:15 to 17:00", "wanted": "All day"},
+    {"from": {}, "to": {"title": "Cello lesson with Mara"}, "was": "\"Cello lesson\"", "saved": "Saved. It was \"Cello lesson\"", "wanted": "\"Cello lesson with Mara\""},
+    {"from": {}, "to": {"place": "Lindenweg 4"}, "was": "without a place", "saved": "Saved. It was without a place", "wanted": "Lindenweg 4"},
+    {"from": {"place": "Lindenweg 4"}, "to": {}, "was": "at Lindenweg 4", "saved": "Saved. It was at Lindenweg 4", "wanted": "The new place"},
+    {"from": {"remind": 60}, "to": {"remind": 15}, "was": "", "saved": "Saved. The reminder was 1 hour before", "wanted": "The reminder"},
+    {"from": {"remind": -1}, "to": {"remind": 15}, "was": "", "saved": "Saved. It had no reminder", "wanted": "The reminder"}
+  ],
+  "alike": [
+    {"days": ["2027-01-14", "2027-01-21", "2027-01-28", "2027-02-04", "2027-02-18"], "words": "5 Thursdays, 16:15 to 17:00, from 14 Jan to 18 Feb 2027"},
+    {"days": ["2026-12-31", "2027-01-07", "2027-01-14", "2027-01-21"], "words": "4 Thursdays, 16:15 to 17:00, from 31 Dec 2026 to 21 Jan 2027"},
+    {"days": ["2027-01-14", "2027-01-21", "2027-01-28"], "words": null},
+    {"days": ["2027-01-14", "2027-01-21", "2027-01-28", "2027-02-05"], "words": null}
+  ],
+  "did": [
+    {"rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}], "auto": true, "words": "Added, auto mode"},
+    {"rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}], "auto": false, "words": "Added"},
+    {"rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7, "how": "changed", "from": {}, "seen": {"start": "2027-01-07T16:30", "end": "2027-01-07T17:15"}}]}, {"id": 3}], "auto": true, "words": "Changed, auto mode. It was 16:15"},
+    {"rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}, {"id": 8}, {"id": 9, "how": "out"}]}, {"id": 3}], "auto": false, "words": "2 added, 1 taken out"},
+    {"rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "content": "Saved. It was 16:15", "made": [{"id": 7, "how": "changed", "on": 2}]}], "auto": true, "words": "Saved. It was 16:15"}
+  ],
+  "tail": [
+    {"name": "nothing was tapped", "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 5, "user": true}], "told": [], "says": ""},
+    {
+      "name": "moved by a tap",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "made": [{"id": 7, "how": "changed", "on": 2, "seen": {"start": "2027-01-07T16:30", "end": "2027-01-07T17:15", "place": "Lindenweg 4"}}]}, {"id": 5, "user": true}],
+      "told": [], "says": "\n\n[On the event card in this chat the user changed: The event \"Cello lesson\" is Thu 7 Jan 2027, 16:30 to 17:15, at Lindenweg 4. {id: ID}]"
+    },
+    {
+      "name": "told before, so not again",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "made": [{"id": 7, "how": "changed", "on": 2, "seen": {"start": "2027-01-07T16:30", "end": "2027-01-07T17:15", "place": "Lindenweg 4"}}]}, {"id": 5, "user": true}],
+      "told": ["\n\n[On the event card in this chat the user changed: The event \"Cello lesson\" is Thu 7 Jan 2027, 16:30 to 17:15, at Lindenweg 4. {id: ID}]"], "says": ""
+    },
+    {
+      "name": "taken back after it was told",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 5, "user": true}],
+      "told": ["\n\n[On the event card in this chat the user changed: The event \"Cello lesson\" is Thu 7 Jan 2027, 16:30 to 17:15, at Lindenweg 4. {id: ID}]"],
+      "says": "\n\n[On the event card in this chat the user changed: The event \"Cello lesson\" is Thu 7 Jan 2027, 16:15 to 17:00. {id: ID}]"
+    },
+    {
+      "name": "taken out by a tap",
+      "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "made": [{"id": 7, "how": "out", "on": 2}]}, {"id": 5, "user": true}],
+      "told": [], "says": "\n\n[On the event card in this chat the user changed: The event \"Cello lesson\" is out of the calendar.]"
+    }
+  ]
+}

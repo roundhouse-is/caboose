@@ -130,33 +130,6 @@ class EventCard(
             near = if (f.begin == e.full.begin && f.end == e.full.end && f.title == e.full.title) e.near else null, step = null)
     }
 
-    private fun timed(e: NewEvent, c: EventChange): NewEvent {
-        var day = c.day ?: e.first
-        if (e.allDay && c.start == null && c.allDay != false) {
-            if (c.end != null || c.minutes != null || c.by != null) throw RhException("\"${CalendarAdd.flat(e.title, 80)}\" is all day. Give it a time first.")
-            val by = Duration.ofDays(day.toEpochDay() - e.first.toEpochDay()).toMillis()
-            return e.copy(begin = e.begin + by, end = e.end + by)
-        }
-        if (c.allDay == true) { val at = utc(day); return e.copy(begin = at, end = at + DAY, allDay = true, assumed = false, moved = false) }
-        val was = if (e.allDay) null else Instant.ofEpochMilli(e.begin).atZone(e.zone).toLocalTime()
-        if (c.day == null && c.start == null && c.by == null && c.end == null && c.minutes == null && !e.allDay) return e
-        var start = day.atTime(c.start ?: was ?: LocalTime.of(9, 0))
-        c.by?.let { start = start.plusMinutes(it.toLong()); day = start.toLocalDate() }
-        val moves = c.day != null || c.start != null || c.by != null || e.allDay
-        val begin = if (moves) start.atZone(e.zone).toInstant().toEpochMilli() else e.begin
-        var out = e.copy(begin = begin, end = begin + if (e.allDay) HOUR else e.end - e.begin, allDay = false, assumed = e.assumed || e.allDay, moved = if (moves) Instant.ofEpochMilli(begin).atZone(e.zone).toLocalDateTime() != start else e.moved)
-        c.end?.let { t ->
-            val from = Instant.ofEpochMilli(begin).atZone(e.zone).toLocalDateTime(); val last = Instant.ofEpochMilli(out.end).atZone(e.zone).toLocalDate()
-            fun ms(d: LocalDate) = d.atTime(t).atZone(e.zone).toInstant().toEpochMilli()
-            // Of an event of some days only the time of the last one changes. A shorter one that ends at an earlier hour goes over midnight.
-            val end = if (out.end - begin >= DAY) ms(last) else ms(from.toLocalDate()).let { if (it > begin) it else ms(from.toLocalDate().plusDays(1)).also { n -> if (n - begin > DAY / 2) throw RhException("The end is before the start.") } }
-            if (end <= begin) throw RhException("The end is before the start.")
-            out = out.copy(end = end, assumed = false)
-        }
-        c.minutes?.let { if (it < 1) throw RhException("An event lasts at least a minute."); if (it > 14 * 24 * 60) throw RhException("That is longer than two weeks."); out = out.copy(end = begin + it * 60_000L, assumed = false) }
-        return out
-    }
-
     /** Looks at the calendars for each event that was not looked at since it changed. */
     suspend fun look() {
         for (i in _state.value.events.indices) {
@@ -329,6 +302,34 @@ class EventCard(
         fun minutes(reminder: Int?, e: NewEvent): Int? = if (reminder != EVENING) reminder else if (e.allDay) 360 else
             Duration.between(e.first.minusDays(1).atTime(18, 0).atZone(e.zone).toInstant(), Instant.ofEpochMilli(e.begin)).toMinutes().toInt()
 
+        /** [e] with the day and the times of [c]. */
+        internal fun timed(e: NewEvent, c: EventChange): NewEvent {
+            var day = c.day ?: e.first
+            if (e.allDay && c.start == null && c.allDay != false) {
+                if (c.end != null || c.minutes != null || c.by != null) throw RhException("\"${CalendarAdd.flat(e.title, 80)}\" is all day. Give it a time first.")
+                val by = Duration.ofDays(day.toEpochDay() - e.first.toEpochDay()).toMillis()
+                return e.copy(begin = e.begin + by, end = e.end + by)
+            }
+            if (c.allDay == true) { val at = utc(day); return e.copy(begin = at, end = at + DAY, allDay = true, assumed = false, moved = false) }
+            val was = if (e.allDay) null else Instant.ofEpochMilli(e.begin).atZone(e.zone).toLocalTime()
+            if (c.day == null && c.start == null && c.by == null && c.end == null && c.minutes == null && !e.allDay) return e
+            var start = day.atTime(c.start ?: was ?: LocalTime.of(9, 0))
+            c.by?.let { start = start.plusMinutes(it.toLong()); day = start.toLocalDate() }
+            val moves = c.day != null || c.start != null || c.by != null || e.allDay
+            val begin = if (moves) start.atZone(e.zone).toInstant().toEpochMilli() else e.begin
+            var out = e.copy(begin = begin, end = begin + if (e.allDay) HOUR else e.end - e.begin, allDay = false, assumed = e.assumed || e.allDay, moved = if (moves) Instant.ofEpochMilli(begin).atZone(e.zone).toLocalDateTime() != start else e.moved)
+            c.end?.let { t ->
+                val from = Instant.ofEpochMilli(begin).atZone(e.zone).toLocalDateTime(); val last = Instant.ofEpochMilli(out.end).atZone(e.zone).toLocalDate()
+                fun ms(d: LocalDate) = d.atTime(t).atZone(e.zone).toInstant().toEpochMilli()
+                // Of an event of some days only the time of the last one changes. A shorter one that ends at an earlier hour goes over midnight.
+                val end = if (out.end - begin >= DAY) ms(last) else ms(from.toLocalDate()).let { if (it > begin) it else ms(from.toLocalDate().plusDays(1)).also { n -> if (n - begin > DAY / 2) throw RhException("The end is before the start.") } }
+                if (end <= begin) throw RhException("The end is before the start.")
+                out = out.copy(end = end, assumed = false)
+            }
+            c.minutes?.let { if (it < 1) throw RhException("An event lasts at least a minute."); if (it > 14 * 24 * 60) throw RhException("That is longer than two weeks."); out = out.copy(end = begin + it * 60_000L, assumed = false) }
+            return out
+        }
+
         fun long(e: NewEvent): String { val m = ((e.end - e.begin) / 60_000).toInt(); return long(m) }
         fun long(m: Int): String = listOfNotNull((m / 60).takeIf { it > 0 }?.let { if (it == 1) "1 hour" else "$it hours" }, (m % 60).takeIf { it > 0 || m == 0 }?.let { if (it == 1) "1 minute" else "$it minutes" }).joinToString(" ")
 
@@ -343,6 +344,8 @@ class EventCard(
         private val short = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH); private val shortYear = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
         /** A wrong year is easy to miss, so another one is named. */
         fun name(d: LocalDate, now: Long, here: ZoneId): String = (if (d.year == Instant.ofEpochMilli(now).atZone(here).year) short else shortYear).format(d)
+        fun span(e: NewEvent, now: Long, here: ZoneId): String = if (e.allDay) "All day" + (if (e.last != e.first) ", to ${name(e.last, now, here)}" else "")
+            else "${clock.format(Instant.ofEpochMilli(e.begin).atZone(e.zone))} to ${if (e.last == e.first) "" else name(e.last, now, here) + ", "}${clock.format(Instant.ofEpochMilli(e.end).atZone(e.zone))}"
         /** For a screen reader, which hears the weekday in full. */
         fun spoken(d: LocalDate): String = fullYear.format(d)
         fun asks(open: Int) = if (open == 1) "Pick the day of 1 event first." else "Pick the days of $open events first."

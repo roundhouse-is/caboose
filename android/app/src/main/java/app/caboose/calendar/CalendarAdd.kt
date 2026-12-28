@@ -46,6 +46,13 @@ data class NewEvent(
 /** A calendar that takes new events. [uses] is how many events it has around today. */
 data class OpenCalendar(val id: Long, val name: String, val account: String, val primary: Boolean = false, val uses: Int = 0)
 
+/** An event as it stood at one moment. [into]: its calendar on this phone. [remind]: minutes before the start, [EventCard.NONE], or null when nobody asked. */
+@Serializable
+data class Seen(val title: String, val begin: Long, val end: Long, val allDay: Boolean = false, val place: String = "", val notes: String = "", val calendar: String = "", val into: Long = 0, val remind: Int? = null, /** All days of a series. */ val series: Boolean = false) {
+    fun event() = Occurrence(title, begin, end, allDay, place, notes, calendar)
+    companion object { fun of(o: Occurrence, remind: Int? = null, series: Boolean = false, into: Long = 0) = Seen(o.title, o.begin, o.end, o.allDay, o.place, o.notes, o.calendar, into, remind, series) }
+}
+
 /** An event that Caboose wrote, and what Undo needs. The id is only good on this phone, so title and begin say whether it is still the same event. */
 @Serializable
 data class Written(
@@ -61,6 +68,9 @@ data class Written(
     /** The days of a series on this phone that stood for themselves at the write to all of it. Null for what does not repeat, and on a card of an older version. */ val apart: List<Long>? = null,
     /** Caboose added it to an account. Versions before 0.21.0 do not say so, see [CalendarAdd.given]. */ val added: Boolean = false,
     /** What the source says, when the model stayed with another time, see [app.caboose.agent.ActCheck]. [better]: the start of it, and the end where it has one. */ val says: String = "", val better: List<String> = emptyList(),
+    /** How it stood after the act, and before it for a change, for the card when the calendar cannot be read. Null on a card of an older version. */ val seen: Seen? = null, val from: Seen? = null,
+    /** The first row of the card on which the person tapped. 0 for what the assistant did. */ val on: Long = 0, /** The [key] of an event that was put back in the place of another. */ val instead: String = "",
+    /** The alerts on this phone before the act, when it changed them. */ val rang: List<List<Int>>? = null,
 ) {
     /** The same for all that was done to one event. */
     val key get() = if (remoteHref.isEmpty()) "phone:$id" else "$remoteAccount $remoteHref"
@@ -408,13 +418,14 @@ object CalendarAdd {
         }
         val name = flat(target.name, 60)
         if (done.isEmpty() && changed.isEmpty()) return alreadyThere(new)
+        val seen = fresh.zip(done).map { (e, w) -> w.copy(seen = Seen(e.title, e.begin, e.end, e.allDay, e.place, e.notes, target.name, (target as? WriteInto.Phone)?.calendar?.id ?: 0, alarm(e, (target as? WriteInto.Remote)?.entry?.calendar?.usual ?: UsualReminder()) ?: e.reminder)) }
         val head = if (done.isEmpty()) CalendarChange.done(steps) else "Added ${if (done.size == 1) "1 event" else "${done.size} events"} to $name" + if (changed.isEmpty()) "" else " and changed ${changed.size}"
-        env.show(AgentEvent.Events("$head\n" + (fresh.map { e -> "${e.title}, ${time(e, here)}" + reminded(e)?.let { ". $it" }.orEmpty() } + steps.map { CalendarChange.receipt(it, here) }).joinToString("\n"), Json.encodeToString(changed + noted(new, fresh, done, env.misfit))))
+        env.show(AgentEvent.Events("$head\n" + (fresh.map { e -> "${e.title}, ${time(e, here)}" + reminded(e)?.let { ". $it" }.orEmpty() } + steps.map { CalendarChange.receipt(it, here) }).joinToString("\n"), Json.encodeToString(changed + noted(new, fresh, seen, env.misfit))))
         val bare = fresh.filter { it.place.isEmpty() && !it.allDay }
         return "$head.\n" + (fresh.zip(done).map { (e, w) -> "- ${e.title}, ${time(e, here)}${reminded(e)?.let { ". $it" }.orEmpty()} {id: ${EventId.of(if (w.remoteHref.isEmpty()) "phone:${w.id}" else w.uid, e.title, e.begin)}}" } + steps.zip(changed).map { (s, w) -> CalendarChange.told(s, w, here) }).joinToString("\n") +
             (if (left.isEmpty()) "" else "\nNot added again, because it was there: ${left.joinToString(", ") { it.title }}.") +
             (if (bare.isEmpty()) "" else "\nWithout a place: ${bare.joinToString(", ") { it.title }}. If the source has one, add it with $CHANGE. Else do not speak of it.") +
-            fresh.filter { it.private }.let { if (it.isEmpty()) "" else "\n${kept(it)}" } + "\nThe user sees an Undo button for this."
+            fresh.filter { it.private }.let { if (it.isEmpty()) "" else "\n${kept(it)}" } + "\n${CalendarChange.SEEN}"
     }
     /** The event that does not fit its source has that on its card. */
     private fun noted(new: List<NewEvent>, fresh: List<NewEvent>, done: List<Written>, m: app.caboose.agent.ActCheck.Verdict.Wrong?): List<Written> {
@@ -504,6 +515,15 @@ object CalendarAdd {
             throw RhException(if (e.refused) "The calendar server refused the account's password." else e.message ?: "The calendar did not take it. Nothing was added.")
         }
         return made
+    }
+
+    /** Writes an event that is not in the calendar any more once more, in the calendar where it was or else in the one for new events. */
+    internal suspend fun again(ctx: Context, w: Written, s: Seen): Written = withContext(Dispatchers.IO) {
+        val e = event(s.event(), ZoneId.systemDefault()).copy(reminder = s.remind)
+        val far = CalendarHub.writable(ctx).firstOrNull { it.accountId == w.remoteAccount && it.calendar.id == w.remoteCalendar }
+        if (w.remoteHref.isNotEmpty()) writeRemote(ctx, far ?: throw RhException("This calendar's mail account needs you to sign in again."), listOf(e), w.call, alone = false).single()
+        else { if (!CalendarAccess.has(ctx, write = true)) throw RhException("Android does not let Caboose change the calendar.")
+            val all = open(ctx); write(ctx, (all.firstOrNull { it.id == s.into } ?: choose(all, "", Prefs.get(ctx).value.calendarTo) ?: throw RhException("No calendar of this phone takes new events.")).id, listOf(e), w.call).single() }
     }
 
     /** The reminder that is written, as minutes before the start: what the person asked for, or what the calendar gives. Null for none. */
@@ -622,11 +642,12 @@ object CalendarAdd {
         return when {
             old == all.size && old > 0 -> (if (old == 1) "This was" else "These were") + BEFORE + (if (old == 1) "it was before. Change it" else "they were before. Change them") + " back in the calendar."
             all.any { it.how.isNotEmpty() } -> if (out.size == all.size) (if (bare) BARE else wholly(all, between)) else "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} as before. $stays"
-            out.size == all.size -> (if (out.size == 1) "The event is" else "${out.size} events are") + " out of your calendar again."
+            out.size == all.size -> outAgain(out.size)
             old > 0 && out.size + old == all.size -> "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} out again. The ${if (old == 1) "other was" else "others were"}$BEFORE" + (if (old == 1) "it was before. Change it" else "they were before. Change them") + " back in the calendar."
             else -> "${out.size} of ${all.size} ${if (out.size == 1) "is" else "are"} out again. $stays Ask here to take out what is left."
         }
     }
+    internal fun outAgain(n: Int) = (if (n == 1) "The event is" else "$n events are") + " out of your calendar again."
     /** All of a card that changed events is taken back. [between]: what a card before it did to them still stands, so the calendar is not yet as it was. */
     private fun wholly(all: List<Written>, between: Boolean) = if (!between) BACK else if (all.any { it.how != Written.OUT && it.how != Written.HIDDEN }) STEP_BACK else if (all.size == 1) "The event is back in your calendar." else "${all.size} events are back in your calendar."
     internal const val STEP_BACK = "This change is taken back."

@@ -27,8 +27,17 @@ import java.time.ZoneOffset
 /** Nothing has to be done, because it is so already. The step is done, and nobody is asked. */
 class NothingToDo(message: String) : Exception(message)
 
-/** One event that is to become [now], or to go when that is null. [all]: every day of a series. */
-class EventStep(val was: Occurrence, val now: Occurrence?, val facts: EventFacts, val all: Boolean = false)
+/** One event that is to become [now], or to go when that is null. [all]: every day of a series. [remind]: its new reminder in minutes before the start or [EventCard.NONE], null when that stays. [had]: the one it has. */
+class EventStep(val was: Occurrence, val now: Occurrence?, val facts: EventFacts, val all: Boolean = false, val remind: Int? = null, val had: Int? = null)
+
+/** What the calendar says of an event that Caboose wrote. */
+sealed interface Looked {
+    /** [facts] is null when its calendar can only be read. [clash]: the line about what is at the same time. */
+    data class There(val o: Occurrence, val remind: Int?, val facts: EventFacts?, val clash: String? = null) : Looked { val seen get() = Seen.of(o, remind) }
+    data object Gone : Looked
+    /** Android does not let Caboose see the calendar. */ data object Blind : Looked
+    /** It cannot be read now: no connection, no sign-in, or a calendar that is switched off. */ data object Away : Looked
+}
 
 /**
  * Changes, moves and takes out events that are in a calendar of the phone or of an account, after one yes for all of them, see
@@ -39,6 +48,7 @@ object CalendarChange {
     const val LABEL = "calendar.change"
     private const val UNKNOWN = "There is no such event now: it was changed, or the id is not one that calendar_read shows. Read the calendar and use the id it gives. Do not ask the user for an id."
     private const val FAILED = "The calendar did not take it. Nothing was changed."
+    internal const val NO_ANSWER = "The calendar server did not answer. Nothing was changed."
     private const val UNSURE = "I could not confirm it. The connection was lost, so the event may be changed or not. Do not say that it was changed or that it failed. Read the calendar again."
 
     private fun flat(s: String, max: Int) = CalendarRead.flat(s, max)
@@ -97,11 +107,39 @@ object CalendarChange {
             buildList { while (c.moveToNext()) add(c.getString(0).orEmpty() to c.getString(1).orEmpty()) } }.orEmpty().filter { !it.second.equals(me, true) }
         val host = r[Events.ORGANIZER].orEmpty().takeIf { it.isNotEmpty() && !it.equals(me, true) && people.isNotEmpty() }.orEmpty()
         return EventFacts(repeats, changed, people.size, people.firstOrNull { it.second.equals(host, true) }?.first?.ifEmpty { null } ?: host,
-            fixed = !r[Events.RDATE].isNullOrEmpty() || IcalEdit.hourly(r[Events.RRULE].orEmpty()))
+            fixed = !r[Events.RDATE].isNullOrEmpty() || IcalEdit.hourly(r[Events.RRULE].orEmpty())).also { f -> f.people = people.map { (n, m) -> n.ifEmpty { m } } }
     }
 
     /** Whether the event [id] of the phone has no other people and no repeats, as Caboose adds it. */
     fun plain(ctx: Context, id: Long): Boolean = facts(ctx, Occurrence("", 0, 0).also { it.event = id })?.let { !it.repeats && it.guests == 0 } != false
+
+    /** How the event that [w] is about stands now. */
+    suspend fun look(ctx: Context, w: Written): Looked = withContext(Dispatchers.IO) { if (w.remoteHref.isEmpty()) onPhone(ctx, w) else atServer(ctx, w) }
+
+    private fun onPhone(ctx: Context, w: Written): Looked {
+        if (!CalendarAccess.has(ctx)) return Looked.Blind
+        val r = row(ctx, w.id, arrayOf(Events.TITLE, Events.DTSTART, Events.DTEND, Events.ALL_DAY, Events.EVENT_LOCATION, Events.DESCRIPTION, Events.STATUS, Events.DELETED, Events.RRULE, Events.RDATE, Events.CALENDAR_ID, Calendars.CALENDAR_DISPLAY_NAME)) ?: return Looked.Gone
+        if (r[Events.DELETED] == "1" || r[Events.STATUS] == "${Events.STATUS_CANCELED}") return Looked.Gone
+        val into = r[Events.CALENDAR_ID]?.toLongOrNull() ?: 0; if (into in Prefs.get(ctx).value.calendarsOff) return Looked.Away
+        val name = r[Calendars.CALENDAR_DISPLAY_NAME].orEmpty(); val z = ZoneId.systemDefault()
+        val o = if (!r[Events.RRULE].isNullOrEmpty() || !r[Events.RDATE].isNullOrEmpty()) { val at = w.seen?.begin ?: w.begin; val t = Instant.ofEpochMilli(at).atZone(z)
+            CalendarRead.occurrences(ctx, TimeWindow(t, t), listOf(PhoneCalendar(into, name, ""))).firstOrNull { it.event == w.id && it.begin == at } ?: return Looked.Away }
+        else { val b = r[Events.DTSTART]?.toLongOrNull() ?: return Looked.Away
+            Occurrence(r[Events.TITLE].orEmpty(), b, r[Events.DTEND]?.toLongOrNull() ?: b, r[Events.ALL_DAY] == "1", r[Events.EVENT_LOCATION].orEmpty(), r[Events.DESCRIPTION].orEmpty(), name).also { it.event = w.id } }
+        return Looked.There(o, alerts(ctx, w.id).maxOfOrNull { it[0] } ?: EventCard.NONE, facts(ctx, o))
+    }
+
+    private suspend fun atServer(ctx: Context, w: Written): Looked {
+        val entry = CalendarHub.all(ctx).firstOrNull { it.accountId == w.remoteAccount && it.calendar.id == w.remoteCalendar } ?: return Looked.Away
+        if (entry.key in Prefs.get(ctx).value.remoteCalendarsOff) return Looked.Away
+        val by = server(ctx, w.remoteAccount) ?: return Looked.Away; val c = by.cred
+        val ics = try { CalendarHub.asked(by.core, c, entry.calendar.href) { CalDav().find(entry.calendar, w.uid, c.user, c.password, c.hosts) }?.ics?.takeIf { Ical.uidOf(it) == w.uid } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return Looked.Away }
+        val f = IcalEdit.facts(ics ?: return Looked.Gone, setOf(entry.calendar.account)); val at = Instant.ofEpochMilli(w.seen?.begin ?: w.begin); val wide = if (f.repeats) 1L else 7_300L
+        val o = Ical.occurrences(ics, at.minusSeconds(wide * 86_400), at.plusSeconds(wide * 86_400), entry.calendar.name).let { l -> if (f.repeats) l.firstOrNull { it.begin == at.toEpochMilli() } else l.firstOrNull() } ?: return if (f.repeats) Looked.Away else Looked.Gone
+        o.entry = entry.key; o.facts = f
+        return Looked.There(o, if (f.repeats) null else IcalWrite.minutes(ics) ?: EventCard.NONE, f.takeIf { entry.calendar.writable })
+    }
 
     // ---- the card ----
 
@@ -151,8 +189,11 @@ object CalendarChange {
         val steps = steps(env.ctx, a); if (steps.isEmpty()) return "Nothing to change: the calendar has it like that already."
         val made = write(env.ctx, steps, env.call, env.alone); val here = ZoneId.systemDefault(); val head = done(steps)
         env.show(AgentEvent.Events("$head\n" + steps.joinToString("\n") { receipt(it, here) }, Json.encodeToString(made)))
-        return "$head.\n" + steps.zip(made).joinToString("\n") { (s, w) -> told(s, w, here) } + "\nThe user sees an Undo button for this."
+        return "$head.\n" + steps.zip(made).joinToString("\n") { (s, w) -> told(s, w, here) } + "\n$SEEN"
     }
+
+    /** The end of what the tools say, so that the answer does not say all of the card once more. */
+    const val SEEN = "The user sees the event on a card with its day, time and place and an Undo button. Do not say these again: one short sentence, and what the card cannot know."
 
     /** One line of the receipt. */
     fun receipt(s: EventStep, here: ZoneId): String = (s.now ?: s.was).let { o -> "${flat(o.title, 200)}, ${CalendarAdd.time(CalendarAdd.event(o, here), here)}" + if (s.now != null && s.now.place != s.was.place) ", at ${o.place}" else "" }
@@ -165,7 +206,8 @@ object CalendarChange {
     /** All or none: what was changed is put back on a fault. */
     suspend fun write(ctx: Context, steps: List<EventStep>, call: String, alone: Boolean = false): List<Written> = withContext(Dispatchers.IO) {
         val made = ArrayList<Written>()
-        try { for (s in steps) made += if (s.was.event != 0L) phone(ctx, s, call) else remote(ctx, s, call, alone) }
+        try { for (s in steps) made += (if (s.was.event != 0L) phone(ctx, s, call) else remote(ctx, s, call, alone)).let { w ->
+            w.copy(seen = Seen.of(s.now ?: s.was, s.remind ?: s.had, s.all), from = Seen.of(s.was, s.had, s.all)) } }
         catch (e: kotlinx.coroutines.CancellationException) { withContext(kotlinx.coroutines.NonCancellable) { undo(ctx, made) }; throw e }
         catch (e: Exception) {
             undo(ctx, made)
@@ -199,7 +241,8 @@ object CalendarChange {
             val new = r.insert(ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, id), v)?.let(ContentUris::parseId) ?: throw RhException(FAILED)
             val back = mapOf(Events.TITLE to was.title, Events.EVENT_LOCATION to was.place.ifEmpty { null }, Events.DESCRIPTION to was.notes.ifEmpty { null }, Events.DTSTART to "${was.begin}", Events.DTEND to "${was.end}",
                 Events.ALL_DAY to old[Events.ALL_DAY], Events.EVENT_TIMEZONE to old[Events.EVENT_TIMEZONE], Events.STATUS to (old[Events.STATUS] ?: "${Events.STATUS_CONFIRMED}"))
-            return written(new, was, now, call, back).copy(series = id).let { if (now == null) it else it.copy(wrote = wrote(ctx, new, back.keys)) }
+            val rang = if (now == null) null else ring(ctx, new, s.remind)
+            return written(new, was, now, call, back).copy(series = id, rang = rang).let { if (now == null) it else it.copy(wrote = wrote(ctx, new, back.keys)) }
         }
         if (now == null) {
             // A day that was changed alone before is cancelled, or the day of the series would come back.
@@ -208,7 +251,7 @@ object CalendarChange {
                 // The provider shows the day again only when its time is written too.
                 return written(id, was, null, call, mapOf(Events.STATUS to (own[Events.STATUS] ?: "${Events.STATUS_CONFIRMED}"), Events.DTSTART to "${was.begin}", Events.DTEND to "${was.end}")).copy(series = alone)
             }
-            val alerts = r.query(Reminders.CONTENT_URI, arrayOf(Reminders.MINUTES, Reminders.METHOD), "${Reminders.EVENT_ID} = ?", arrayOf("$id"), null)?.use { c -> buildList { while (c.moveToNext()) add(listOf(c.getInt(0), c.getInt(1))) } }.orEmpty()
+            val alerts = alerts(ctx, id)
             val apart = if (repeats) apart(ctx, id) else null
             if (r.delete(at, null, null) < 1) throw RhException(FAILED)
             return Written(id, was.title, was.begin, call, how = Written.OUT, was = old - Events.ORIGINAL_ID, alerts = alerts, apart = apart)
@@ -221,11 +264,20 @@ object CalendarChange {
             old[Events.RRULE]?.let { rule -> IcalEdit.ended(rule, by, { it.atZone(z).toLocalDateTime() }, { it.atZone(z).toInstant() }).takeIf { it != rule }?.let { new[Events.RRULE] = it } }
             new[Events.DTEND] = null; new[Events.DURATION] = "P${(now.end - now.begin) / 1000}S"
         }
-        if (r.update(at, values(new), null, null) < 1) throw RhException(FAILED)
-        return Written(id, now.title, (new[Events.DTSTART] ?: old[Events.DTSTART])!!.toLong(), call, how = Written.CHANGED, was = new.keys.associateWith { old[it] }, wrote = wrote(ctx, id, new.keys), series = alone ?: 0, apart = if (repeats) apart(ctx, id) else null)
+        if (new.isNotEmpty() && r.update(at, values(new), null, null) < 1) throw RhException(FAILED)
+        val rang = ring(ctx, id, s.remind)
+        return Written(id, now.title, (new[Events.DTSTART] ?: old[Events.DTSTART])!!.toLong(), call, rang = rang, how = Written.CHANGED, was = new.keys.associateWith { old[it] }, wrote = wrote(ctx, id, new.keys), series = alone ?: 0, apart = if (repeats) apart(ctx, id) else null)
     }
     private fun written(id: Long, was: Occurrence, now: Occurrence?, call: String, back: Map<String, String?>) =
         if (now == null) Written(id, was.title, was.begin, call, how = Written.HIDDEN, was = back) else Written(id, now.title, now.begin, call, how = Written.CHANGED, was = back)
+
+    private fun alerts(ctx: Context, id: Long): List<List<Int>> = ctx.contentResolver.query(Reminders.CONTENT_URI, arrayOf(Reminders.MINUTES, Reminders.METHOD), "${Reminders.EVENT_ID} = ?", arrayOf("$id"), null)?.use { c -> buildList { while (c.moveToNext()) add(listOf(c.getInt(0), c.getInt(1))) } }.orEmpty()
+    private fun ring(ctx: Context, id: Long, l: List<List<Int>>) {
+        ctx.contentResolver.delete(Reminders.CONTENT_URI, "${Reminders.EVENT_ID} = ?", arrayOf("$id"))
+        for ((minutes, method) in l) ctx.contentResolver.insert(Reminders.CONTENT_URI, ContentValues().apply { put(Reminders.EVENT_ID, id); put(Reminders.MINUTES, minutes); put(Reminders.METHOD, method) }) ?: throw RhException(FAILED)
+    }
+    /** Gives the event [id] the reminder [m], and returns the alerts it had. Null when nothing was asked for. */
+    private fun ring(ctx: Context, id: Long, m: Int?): List<List<Int>>? = if (m == null) null else alerts(ctx, id).also { ring(ctx, id, if (m == EventCard.NONE) emptyList() else listOf(listOf(m, Reminders.METHOD_ALERT))) }
 
     /** The days of the series [id] that stand for themselves: changed alone, or taken out. */
     private fun apart(ctx: Context, id: Long): List<Long> = ctx.contentResolver.query(Events.CONTENT_URI, arrayOf(Events._ID), "${Events.ORIGINAL_ID} = ? AND ${Events.DELETED} = 0", arrayOf("$id"), null)?.use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }.orEmpty()
@@ -272,7 +324,7 @@ object CalendarChange {
         val by = server(ctx, entry.accountId) ?: throw RhException("This calendar's mail account needs you to sign in again.")
         val client = CalDav(); val c = by.cred; val at = entry.calendar.href
         val item = CalendarHub.asked(by.core, c, at, alone = alone) { client.find(entry.calendar, s.was.uid, c.user, c.password, c.hosts) }?.takeIf { Ical.uidOf(it.ics) == s.was.uid } ?: throw RhException(UNKNOWN)
-        val ics = IcalEdit.change(item.ics, s.was, s.now, s.all, ZoneId.systemDefault()); val tag = item.etag.ifBlank { null }
+        val ics = IcalEdit.change(item.ics, s.was, s.now, s.all, ZoneId.systemDefault(), s.remind); val tag = item.etag.ifBlank { null }
         val etag = try {
             CalendarHub.asked(by.core, c, at, alone = alone) { if (ics == null) { client.delete(item.href, tag, c.user, c.password, c.hosts); "" } else put(client, entry.calendar, s.was.uid, ics, c, item.href, tag) }
         } catch (e: CalDavFault) {
@@ -280,7 +332,7 @@ object CalendarChange {
             // The answer was lost, and the write may have come through. The event itself says so. A write that was sent twice is refused the second time.
             fun plain(s: String) = s.replace("\r\n", "\n").trim()
             val there = runCatching { client.find(entry.calendar, s.was.uid, c.user, c.password, c.hosts)?.takeIf { Ical.uidOf(it.ics) == s.was.uid } }.getOrElse { throw if (e.offline) RhException(UNSURE) else e }
-            if (if (ics == null) there != null else there == null || plain(there.ics) != plain(ics)) throw if (e.offline) RhException("The calendar server did not answer. Nothing was changed.") else e
+            if (if (ics == null) there != null else there == null || plain(there.ics) != plain(ics)) throw if (e.offline) RhException(NO_ANSWER) else e
             there?.etag.orEmpty()
         }
         return Written(0, (s.now ?: s.was).title, (s.now ?: s.was).begin, call, remoteHref = item.href, remoteEtag = etag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = s.was.uid,
@@ -334,14 +386,15 @@ object CalendarChange {
             fun again(v: Map<String, String?>) = r.insert(Events.CONTENT_URI, values((v - Calendars.ACCOUNT_NAME).filterValues { it != null }))
             // A color that the account no longer has must not keep the event out.
             val id = (runCatching { again(w.was) }.getOrNull() ?: again(w.was - Events.EVENT_COLOR_KEY))?.let(ContentUris::parseId) ?: return false
-            for ((minutes, method) in w.alerts) runCatching { r.insert(Reminders.CONTENT_URI, ContentValues().apply { put(Reminders.EVENT_ID, id); put(Reminders.MINUTES, minutes); put(Reminders.METHOD, method) }) }
+            runCatching { ring(ctx, id, w.alerts) }
             now.ids[w.id] = id
             return true
         }
         val same = if (w.how == Written.HIDDEN) "${Events.STATUS} = ${Events.STATUS_CANCELED} AND COALESCE(${Events.TITLE}, '') = ?" to listOf(w.title) else "COALESCE(${Events.TITLE}, '') = ? AND ${Events.DTSTART} = ?" to listOf(w.title, "${w.begin}")
         // The old place or note would go over one that the person wrote since.
         if (!asWritten(ctx, w, at) || !whole(ctx, w, at)) return false
-        return r.update(Events.CONTENT_URI, values(w.was), "${Events._ID} = ? AND ${Events.DELETED} = 0 AND ${same.first}", (listOf("$at") + same.second).toTypedArray()) > 0
+        if (w.was.isEmpty()) { if (w.rang == null || row(ctx, at, arrayOf(Events.TITLE, Events.DTSTART, Events.DELETED))?.let { it[Events.DELETED] != "1" && same(it[Events.TITLE], w.title) && it[Events.DTSTART] == "${w.begin}" } != true) return false; ring(ctx, at, w.rang); return true }
+        return (r.update(Events.CONTENT_URI, values(w.was), "${Events._ID} = ? AND ${Events.DELETED} = 0 AND ${same.first}", (listOf("$at") + same.second).toTypedArray()) > 0).also { if (it && w.rang != null) runCatching { ring(ctx, at, w.rang) } }
     }
 
     private suspend fun backRemote(ctx: Context, w: Written, tags: HashMap<String, String>): Boolean {

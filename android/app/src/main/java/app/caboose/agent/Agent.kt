@@ -551,7 +551,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0, here = action != Action.Scheduled && action != Action.Background) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + broken?.tail.orEmpty() + ReminderChange.tail(history) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + peopleTail + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0, here = action != Action.Scheduled && action != Action.Background) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + broken?.tail.orEmpty() + ReminderChange.tail(history) + app.caboose.calendar.EventResults.tail(history, log.rows.map { it.tail }, java.time.ZoneId.systemDefault()) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + peopleTail + found.tail + wordsMore()).also(log::tail)
         }
 
         // Builds the front half again under what this turn has added since.
@@ -667,7 +667,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             return when (val v = ActCheck.of(acts, message, from, today)) {
                 ActCheck.Verdict.Fits -> null
                 is ActCheck.Verdict.Wrong -> { sentBack += key; Misfit(v, acts, if (again) null else ActCheck.told(v, acts, reminder)) }
-                ActCheck.Verdict.Unsure -> if (!again && ActCheck.wrong(Decide.of(usual).scores(ActCheck.question(), ActCheck.state(acts, message, from, today, reminder), ActCheck.WAIT_MS, "interactive"))) { sentBack += key; Misfit(null, acts, ActCheck.told(reminder)) } else null
+                ActCheck.Verdict.Unsure -> if (again) null else {
+                    emit(AgentEvent.Steps(steps.dropLast(1) + steps.last().copy(result = ActCheck.CHECKING)))
+                    if (!ActCheck.wrong(Decide.of(usual).scores(ActCheck.question(), ActCheck.state(acts, message, from, today, reminder), ActCheck.WAIT_MS, "interactive"))) null
+                    else { sentBack += key; Misfit(null, acts, ActCheck.told(reminder)) }
+                }
             }
         }
 
@@ -752,7 +756,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 }
                 // A day that the person wrote themselves was looked at above.
                 val misfit = if (cut != null || otherDay != null) null else misfit(def, args)
-                misfit?.back?.let { return Used(step.copy(status = "done", result = it, corrected = ActCheck.step(misfit.wrong, misfit.acts)), it, t0) }
+                misfit?.back?.let { emit(AgentEvent.Working(ActCheck.CORRECTING)); return Used(step.copy(status = "done", result = it, corrected = ActCheck.step(misfit.wrong, misfit.acts)), it, t0) }
                 if (cut == null) registry.all().firstOrNull { it.name == CalendarChange.NAME && registry.enabled(it) && registry.perm(it) != "off" }?.let { change ->
                     CalendarAdd.corrects(ctx, def.name, args, CalendarAdd.made(steps.dropLast(1), history))?.let { now -> return use(change, c.copy(name = change.name, args = now.toString(), guardTool = def.name), step.copy(name = change.label, args = now.toString()), key, null, call)
                         .let { if (CalendarAdd.reminds(args)) Used(it.step, it.result + CalendarAdd.NO_REMINDER, it.since, it.dropped, it.answer, it.pictures, it.args, it.moved) else it } }

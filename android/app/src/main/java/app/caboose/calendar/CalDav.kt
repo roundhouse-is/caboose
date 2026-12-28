@@ -349,6 +349,7 @@ class CalDav(private val http: OkHttpClient = Http.client) {
 
 /** Serializes one event as an RFC 5545 VCALENDAR for a CalDAV PUT. */
 object IcalWrite {
+    fun trigger(minutes: Int) = "TRIGGER:${if (minutes < 0) "" else "-"}PT${kotlin.math.abs(minutes)}M"
     fun event(uid: String, title: String, begin: Long, end: Long, allDay: Boolean, place: String, notes: String, zone: ZoneId = ZoneId.systemDefault(), remind: Int? = null): String {
         fun escape(s: String) = s.replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
         val fmtDate = DateTimeFormatter.ofPattern("yyyyMMdd")
@@ -373,7 +374,7 @@ object IcalWrite {
             append("SUMMARY:").append(escape(title)).append("\r\n")
             if (place.isNotBlank()) append("LOCATION:").append(escape(place)).append("\r\n")
             if (notes.isNotBlank()) append("DESCRIPTION:").append(escape(notes)).append("\r\n")
-            if (remind != null) append("BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:${escape(title)}\r\nTRIGGER:${if (remind < 0) "" else "-"}PT${kotlin.math.abs(remind)}M\r\nEND:VALARM\r\n")
+            if (remind != null) append("BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:${escape(title)}\r\n${trigger(remind)}\r\nEND:VALARM\r\n")
             append("END:VEVENT\r\nEND:VCALENDAR\r\n")
         }
     }
