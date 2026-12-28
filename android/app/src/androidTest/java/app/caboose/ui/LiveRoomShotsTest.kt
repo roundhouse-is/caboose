@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.test.platform.app.InstrumentationRegistry
@@ -142,6 +144,11 @@ class LiveRoomShotsTest {
         // A small window keeps two lines of it in sight over the card.
         if (tag == "normal") whole(told)
         if (!short && !big) { page.onNodeWithTag("weather-card").assertExists(); whole("Next hours and 6 days") }
+        // In the largest text the weather is under the words, and all of it is reached by scrolling.
+        if (big) {
+            page.onNodeWithText("Next hours and 6 days").performScrollTo().assertIsDisplayed().performClick(); page.onNodeWithText("COMING DAYS").performScrollTo().assertIsDisplayed()
+            shot("$tag-3-weather-open"); still("the weather is open", words = false)
+        }
         assertEquals("no word that opens a step", 0, page.onAllNodesWithText("show").fetchSemanticsNodes().size)
         show { steps.value = emptyList() }
         // Words that come one after the other, longer than the room.

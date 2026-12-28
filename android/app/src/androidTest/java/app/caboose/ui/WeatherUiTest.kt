@@ -146,8 +146,9 @@ class WeatherUiTest {
         }
         assertEquals("the source stands in the head only", 0, page.onAllNodesWithText("Data from MET Norway").fetchSemanticsNodes().size)
         page.onNodeWithText("show").assertDoesNotExist()
-        page.onNodeWithText("Next hours and 6 days").performClick()
-        page.onNodeWithText("COMING DAYS").assertExists()
+        // In the largest text the row is under the edge of the screen. A tap there would reach nothing.
+        page.onNodeWithText("Next hours and 6 days").performScrollTo().performClick()
+        page.onNodeWithText("COMING DAYS").performScrollTo().assertIsDisplayed()
         shot("android-live-card-$tag")
     }
 
