@@ -408,8 +408,9 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                                 else if (err.isNotBlank()) Text(err, style = T.body, color = DarkC.accentText, modifier = Told)
                                 else if (heard.isNotBlank()) { if (!quoted) Text("“$heard”", style = T.body, color = DarkC.text2) }
                                 else if (!begun && cards.isEmpty()) Text(if (phase == LivePhase.Starting) "One moment" else "Say something", style = T.body.copy(fontSize = sp.sp, lineHeight = (sp * 1.25f).sp, fontWeight = FontWeight.Bold), color = DarkC.text)
+                                // On its side there is no turntable to tap. It is followed with the words, or a long answer would hide it.
+                                if (big || short) over()
                             }
-                            if (big) over()
                             // Beside the words, which are then the only answer there is.
                             if (err.isNotBlank() && text.isNotEmpty() && tookBack.isBlank()) Text(err, style = T.small, color = DarkC.accentText, modifier = Told.padding(top = 10.dp))
                             if (wait.isNotBlank()) Text(wait, style = T.small, color = DarkC.text2, modifier = Told.padding(top = 10.dp))

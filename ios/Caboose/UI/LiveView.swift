@@ -374,8 +374,12 @@ struct LiveView: View {
     private var spokenPart: some View {
         VStack(alignment: .leading, spacing: 10) {
             if hidden { lockedWords } else {
-                words.frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottom = $0 }
-                if big { over }
+                VStack(alignment: .leading, spacing: 10) {
+                    words
+                    // On its side there is no turntable to tap. It is followed with the words, or a long answer would hide it.
+                    if big || short { over }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottom = $0 }
                 if let n = live.waits ?? live.note { Text(n).voice(.small, Ink.soft) }
                 if let p = live.problem, !text.isEmpty { Text(p).voice(.small, Ink.redText) }
                 if live.phase == .fault { Button("Try again") { live.start() }.buttonStyle(WordButton()) }
