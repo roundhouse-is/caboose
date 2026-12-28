@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.24.0](https://github.com/roundhouse-is/caboose/compare/v0.23.0...v0.24.0) (2026-12-28)
+
+
+### Features
+
+* change a picture with a second one ([4580e8d](https://github.com/roundhouse-is/caboose/commit/4580e8d458a50dae779d305fd2b36a949e582c7f))
+* **folders:** end an ask for news with Not needed ([d17c682](https://github.com/roundhouse-is/caboose/commit/d17c682e5652ce92eef64da2e6203e164861e86d))
+* **notices:** lead the morning with what is due ([1b8d3a2](https://github.com/roundhouse-is/caboose/commit/1b8d3a2a499e6098191356e11ebf49fe96b10717))
+
+
+### Bug Fixes
+
+* **bills:** name the bill beside every Undo ([8933ee1](https://github.com/roundhouse-is/caboose/commit/8933ee1dc2f1cbf6152d4a0e0f9f9d4b8d4b3a94))
+* change pictures with the server's editor ([6b24bb3](https://github.com/roundhouse-is/caboose/commit/6b24bb3122e7998f60af05d4243c319751f3180b))
+* **folders:** ask for news only where one is owed ([2160f1d](https://github.com/roundhouse-is/caboose/commit/2160f1d730e61d8f82c4a6bedcaa3480da54c57b))
+* go on when the editor fails ([6157b02](https://github.com/roundhouse-is/caboose/commit/6157b02e09740765cc831b337241afd44c9fc9fc))
+* **ios:** draw the parts of a bill on their own ([b795d16](https://github.com/roundhouse-is/caboose/commit/b795d1638ecd984c797818db27db7c9c5d7ac3eb))
+* **ios:** read a deep mail on a small stack ([9303951](https://github.com/roundhouse-is/caboose/commit/93039516db01fbe4825471db3233aeae9a19b20e))
+
 ## [0.23.0](https://github.com/roundhouse-is/caboose/compare/v0.22.0...v0.23.0) (2026-12-28)
 
 
