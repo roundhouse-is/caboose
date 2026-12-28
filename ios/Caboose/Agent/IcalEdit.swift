@@ -120,9 +120,16 @@ nonisolated enum IcalEdit {
                           fixed: main.one("RDATE") != nil || main.one("RRULE")?.uppercased().contains(/BY(HOUR|MINUTE|SECOND)=/) == true)
     }
 
+    /// The names of the other people.
+    static func people(_ ics: String, own: Set<String>) -> [String] {
+        guard let all = try? events(parts(unfold(ics))), let main = all.first(where: { $0.one("RECURRENCE-ID") == nil }) ?? all.first else { return [] }
+        var seen = Set(own.map { $0.lowercased() })
+        return main.all("ATTENDEE").filter { seen.insert(person($0)).inserted }.map { param($0, "CN").isEmpty ? person($0) : param($0, "CN") }
+    }
+
     /// `ics` with `was` as `now`, or without it when that is nil. Nil when nothing of the event is left, so it is deleted whole. `all`: every day of
-    /// a series.
-    static func change(_ ics: String, _ was: Occurrence, _ now: Occurrence?, all: Bool, _ here: TimeZone) throws -> String? {
+    /// a series. `remind`: the new reminder in minutes or `EventPlan.none`, nil when it stays.
+    static func change(_ ics: String, _ was: Occurrence, _ now: Occurrence?, all: Bool, _ here: TimeZone, remind: Int? = nil) throws -> String? {
         var parts = try parts(unfold(ics))
         let events = events(parts)
         let zones = Zones(ics: ics, here: here), timed = now.map { was.begin != $0.begin || was.end != $0.end || was.allDay != $0.allDay } ?? false
@@ -133,7 +140,7 @@ nonisolated enum IcalEdit {
                 parts.removeAll { if case .event(let b) = $0 { b === e } else { false } }
                 return events.count == 1 ? nil : text(parts)
             }
-            words(e, was, now)
+            words(e, was, now); ring(e, remind, now)
             if timed, let start = e.one("DTSTART") { times(e, start, now.begin, now.end, allDay: now.allDay, zones) }
             return text(parts)
         }
@@ -148,7 +155,7 @@ nonisolated enum IcalEdit {
         if !repeats || all {
             guard let now else { return nil }
             if repeats, timed, facts(ics, own: []).fixed || facts(ics, own: []).changed > 0 || was.allDay || now.allDay || !own.isDate(clock(was.begin), inSameDayAs: clock(now.begin)) { throw EventEdits.fixed }
-            words(main, was, now)
+            words(main, was, now); ring(main, remind, now)
             if timed {
                 var first = now.begin
                 if repeats {
@@ -176,7 +183,7 @@ nonisolated enum IcalEdit {
             let last = parts.lastIndex { if case .event = $0 { true } else { false } }!
             parts.insert(.event(e), at: last + 1)
         }
-        words(e, was, now); times(e, start, now.begin, now.end, allDay: now.allDay, zones)
+        words(e, was, now); times(e, start, now.begin, now.end, allDay: now.allDay, zones); ring(e, remind, now)
         return text(parts)
     }
 
@@ -186,6 +193,12 @@ nonisolated enum IcalEdit {
         if now.place != was.place { e.set("LOCATION", "LOCATION:" + escape(now.place)); e.drop("GEO", "X-APPLE-STRUCTURED-LOCATION") }
         if now.notes != was.notes { e.set("DESCRIPTION", "DESCRIPTION:" + escape(EventEdits.below(e.one("DESCRIPTION").map { Ical.unescape(value($0)) } ?? "", was, now))) }
         count(e)
+    }
+    /// One reminder in the place of those that are there.
+    private static func ring(_ e: Block, _ minutes: Int?, _ now: Occurrence) {
+        guard let minutes else { return }
+        while let a = e.lines.firstIndex(where: { $0.uppercased() == "BEGIN:VALARM" }), let z = e.lines[a...].firstIndex(where: { $0.uppercased() == "END:VALARM" }) { e.lines.removeSubrange(a...z) }
+        if minutes != EventPlan.none { e.lines.insert(contentsOf: ["BEGIN:VALARM", "ACTION:DISPLAY", fold("DESCRIPTION:" + escape(now.title)), IcalWrite.trigger(minutes), "END:VALARM"], at: e.lines.count - 1) }
     }
     private static func times(_ e: Block, _ like: String, _ begin: Date, _ end: Date, allDay: Bool, _ zones: Zones) {
         e.drop("DURATION")

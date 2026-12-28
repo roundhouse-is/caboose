@@ -734,6 +734,7 @@ nonisolated enum Ical {
 
 /// Serializes one event as an RFC 5545 VCALENDAR for a CalDAV PUT.
 nonisolated enum IcalWrite {
+    static func trigger(_ minutes: Int) -> String { "TRIGGER:\(minutes < 0 ? "" : "-")PT\(abs(minutes))M" }
     static func event(uid: String, title: String, begin: Date, end: Date, allDay: Bool, place: String, notes: String, zone: TimeZone = .current, remind: Int? = nil) -> String {
         func escape(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\n", with: "\\n").replacingOccurrences(of: ",", with: "\\,").replacingOccurrences(of: ";", with: "\\;") }
         func stamp(_ d: Date) -> String {
@@ -766,7 +767,7 @@ nonisolated enum IcalWrite {
         out += "UID:\(uid)\r\nDTSTAMP:\(stamp(.now))\r\n\(start)\r\n\(stop)\r\nSUMMARY:\(escape(title))\r\n"
         if !place.isEmpty { out += "LOCATION:\(escape(place))\r\n" }
         if !notes.isEmpty { out += "DESCRIPTION:\(escape(notes))\r\n" }
-        if let m = remind { out += "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:\(escape(title))\r\nTRIGGER:\(m < 0 ? "" : "-")PT\(abs(m))M\r\nEND:VALARM\r\n" }
+        if let m = remind { out += "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:\(escape(title))\r\n\(trigger(m))\r\nEND:VALARM\r\n" }
         out += "END:VEVENT\r\nEND:VCALENDAR\r\n"
         return out
     }

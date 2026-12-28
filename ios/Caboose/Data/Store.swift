@@ -64,6 +64,8 @@ import SwiftData
     var kindName = Kind.text.rawValue
     var text = ""
     var stepData: Data?
+    /// What the person did to the events of the answer with a tap on their card, see `EventTap`.
+    var tapData: Data?
     /// The model that gave the answer, as the server named it, and the one that was asked for.
     var model: String?
     var asked: String?
@@ -172,6 +174,10 @@ import SwiftData
     var steps: [Step] {
         get { stepData.flatMap { try? JSONDecoder().decode([Step].self, from: $0) } ?? [] }
         set { stepData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue.map(Kept.saved)) }
+    }
+    var taps: [Step] {
+        get { tapData.flatMap { try? JSONDecoder().decode([Step].self, from: $0) } ?? [] }
+        set { tapData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
     }
     /// Follows `Kept` when it is made, see `KeptRound`.
     var kept: KeptTurn? {

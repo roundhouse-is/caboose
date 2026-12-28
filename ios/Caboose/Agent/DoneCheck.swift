@@ -47,7 +47,7 @@ nonisolated enum DoneCheck {
 
     /// An earlier answer of the chat may have done something, so "it is already set" can be true.
     static func changed(_ before: [Step]) -> Bool { before.contains(where: changes) }
-    private static func changes(_ s: Step) -> Bool { s.state == .done && !["more_tools", "app_status", "ui_show"].contains(s.tool) && !AboutMe.unkept(s.tool, s.result) && !s.result.hasPrefix(EventPlan.notYet) && !RunCheck.reads(s.tool, op: RunCheck.op(s.arguments), marked: false, billed: false) }
+    private static func changes(_ s: Step) -> Bool { s.state == .done && s.corrected == nil && !["more_tools", "app_status", "ui_show"].contains(s.tool) && !AboutMe.unkept(s.tool, s.result) && !s.result.hasPrefix(EventPlan.notYet) && !RunCheck.reads(s.tool, op: RunCheck.op(s.arguments), marked: false, billed: false) }
     /// It did something, or nobody can tell whether it did.
     static func mayHave(_ s: Step) -> Bool { s.state == .unsure || changes(s) }
     /// What was done, as the tools said it, for `saysAfter`.
@@ -85,7 +85,7 @@ nonisolated enum DoneCheck {
     static func aloud(_ steps: [Step]) -> String? {
         guard !steps.isEmpty, steps.allSatisfy({ $0.state == .done && settles.contains($0.tool) && tells($0.result) }) else { return nil }
         return steps.map { s in
-            s.result.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("The user sees an Undo") && !$0.hasPrefix("Without a place: ") }
+            s.result.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("The user sees ") && !$0.hasPrefix("Without a place: ") }
                 .map { $0.hasPrefix(EventPlan.saved) ? onCard : String($0.replacing(#/ \{id: [^}]*\}/#, with: "")) }.joined(separator: "\n")
         }.joined(separator: "\n")
     }

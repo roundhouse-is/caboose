@@ -581,7 +581,9 @@ struct ChatScreen: View {
             if let by = chat.asking, chat.entries.last?.another != by || chat.entries.last?.place != chat.askingAt?.id { AnotherAnswer(model: chat.who(by, chat.askingAt)) }
             if !(chat.looked + chat.steps).isEmpty { TrackView(steps: chat.looked + chat.steps, live: true, folders: chat.temporary ? [] : app.store.folders, temporary: chat.temporary, privateBrowser: app.settings.privateBrowser) }
             let quiet = JobTold.quiet(chat.steps, live: true)
-            ForEach(chat.steps.filter { $0.receipted && !quiet.contains($0.id) && ![.running, .waiting, .unsure].contains($0.state) }) { s in ReceiptView(step: s, change: { await chat.takeBackChange($0) }) }
+            let now = EventResults.of(chat.steps.enumerated().compactMap { i, s in EventResults.row(s, "now#\(i)", .now).map(EventResults.Item.act) }), told = Set(now.flatMap(\.rows).map(\.id))
+            ForEach(now.filter { !$0.events.isEmpty }) { g in EventResultView(group: g, desk: chat.events, auto: chat.steps.contains { $0.decision == .auto && $0.tool.hasPrefix("calendar_") }, live: true).padding(.vertical, 4) }
+            ForEach(chat.steps.enumerated().filter { !told.contains("now#\($0.offset)") }.map(\.element).filter { $0.receipted && $0.corrected == nil && !quiet.contains($0.id) && ![.running, .waiting, .unsure].contains($0.state) }) { s in ReceiptView(step: s, change: { await chat.takeBackChange($0) }) }
             if !chat.streaming.isEmpty { MarkdownView(text: CalendarText.shown(chat.streaming), written: true, ended: chat.streaming == chat.atStep) }
             if let w = WeatherTool.card(chat.steps) { WeatherCardView(card: w).padding(.vertical, 4) }
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }

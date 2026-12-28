@@ -23,6 +23,7 @@ nonisolated struct Day: Hashable, Comparable, Sendable {
 
     private static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    static func name(of weekday: Int) -> String { weekdays[weekday - 1] }
     /// As in Monday 11 January 2027. The app speaks English, and so does what the model reads.
     var full: String { "\(Self.weekdays[weekday - 1]) \(long)" }
     var long: String { "\(short) \(year)" }

@@ -208,11 +208,11 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         events[i].clashes = near.map(clash)
         return true
     }
-    private func clash(_ e: Occurrence) -> String {
+    func clash(_ e: Occurrence) -> String {
         CalendarRead.flat(e.title.isEmpty ? "(no title)" : e.title, 80) + (e.repeatUnread ? " (\(CalendarRead.unreadRepeatMark))" : "") + (e.allDay ? ", all day" : ", \(time(e.begin)) to \(time(e.end))")
     }
     /// A whole day leaves room for what has a time. What is marked as free or was declined is in nobody's way.
-    nonisolated private static func clashes(_ allDay: Bool, _ range: Range<Date>, _ e: Occurrence) -> Bool {
+    nonisolated static func clashes(_ allDay: Bool, _ range: Range<Date>, _ e: Occurrence) -> Bool {
         !e.free && !e.repeatUnreadNotice && e.answer != .declined && e.begin < range.upperBound && e.end > range.lowerBound && (e.allDay || !allDay)
     }
     /// Whether the calendar was looked at.
@@ -251,7 +251,7 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         if e.span.range(calendar).upperBound <= now { l.append("This is over.") }
         return l
     }
-    private func same(_ c: [String]?) -> [String] {
+    func same(_ c: [String]?) -> [String] {
         guard let c, !c.isEmpty else { return [] }
         return ["At the same time: " + c.prefix(3).joined(separator: "; ") + (c.count > 3 ? "; \(c.count - 3) more" : "")]
     }

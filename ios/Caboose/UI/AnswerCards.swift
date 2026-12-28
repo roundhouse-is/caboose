@@ -9,7 +9,7 @@ struct AnswerCards: View {
 
     var body: some View {
         // The lock can be switched on while the chat is open.
-        let locked = app.lock.shutNow, gone = steps.contains { $0.card?.kind == FactCard.day } ? EventChain.gone(chat.entries.flatMap(\.steps)) : []
+        let locked = app.lock.shutNow, gone = steps.contains { $0.card?.kind == FactCard.day } ? EventChain.gone(EventResults.places(chat.entries).map(\.step)) : []
         ForEach(CardsAside.placed(steps, said)) { p in
             let at = Int(p.id) ?? 0, s = steps[at]
             Group {

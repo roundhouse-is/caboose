@@ -23,6 +23,8 @@ nonisolated struct Occurrence: Hashable {
         var entry = ""
         /// What is known of it beside its words. Nil when it can only be read.
         var facts: EventFacts?
+        /// The names of the other people.
+        var people: [String] = []
         static func == (_: EventRef, _: EventRef) -> Bool { true }
         func hash(into _: inout Hasher) {}
     }
@@ -616,19 +618,20 @@ nonisolated struct CalendarRead {
         .sorted { ($0.account, $0.name) < ($1.account, $1.name) }
     }
 
-    private func occurrence(_ e: EKEvent) -> Occurrence {
+    func occurrence(_ e: EKEvent) -> Occurrence {
         // EventKit ends an all-day event in the last second of its last day, or at the midnight after it.
         let from = e.isAllDay ? start(e.startDate) : e.startDate!
         let to = e.isAllDay ? plus(1, start(max(e.endDate.addingTimeInterval(-1), from))) : max(e.endDate, from)
         let me = e.attendees?.first { $0.isCurrentUser }?.participantStatus
         return Occurrence(title: e.title ?? "", begin: from, end: to, allDay: e.isAllDay, place: e.location ?? "", notes: e.notes ?? "", calendar: e.calendar?.title ?? "",
-                          free: e.availability == .free, answer: me == .declined ? .declined : me == .pending ? .invited : me == .tentative ? .maybe : nil, event: .init(id: e.eventIdentifier ?? "", facts: facts(e)))
+                          free: e.availability == .free, answer: me == .declined ? .declined : me == .pending ? .invited : me == .tentative ? .maybe : nil, event: .init(id: e.eventIdentifier ?? "", facts: facts(e), people: e.attendees?.filter { !$0.isCurrentUser }.map(name) ?? []))
     }
+    private func name(_ p: EKParticipant) -> String { p.name ?? p.url.absoluteString.replacingOccurrences(of: "mailto:", with: "") }
     /// Nil when its calendar can only be read.
     private func facts(_ e: EKEvent) -> EventFacts? {
         guard e.calendar?.allowsContentModifications == true else { return nil }
         let guests = e.attendees?.count { !$0.isCurrentUser } ?? 0, host = guests > 0 && e.organizer?.isCurrentUser == false ? e.organizer : nil
-        return EventFacts(repeats: e.hasRecurrenceRules || e.isDetached, guests: guests, host: host.map { $0.name ?? $0.url.absoluteString.replacingOccurrences(of: "mailto:", with: "") } ?? "")
+        return EventFacts(repeats: e.hasRecurrenceRules || e.isDetached, guests: guests, host: host.map(name) ?? "")
     }
 }
 

@@ -174,22 +174,36 @@ import SwiftData
     }
 
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? []) }
+    /// The cards of the events that this chat wrote.
+    @ObservationIgnored private(set) lazy var events = EventCardDesk(self)
+    /// The cards of the chat, one for each answer that wrote to the calendar.
+    var results: [EventGroup] { EventResults.of(EventResults.items(entries)) }
+    func saveCards() { try? store.context.save() }
     /// Takes the events of a step out of the calendar again, with what later steps did to them. The next turns read what became of each.
     func takeBack(_ s: Step, _ e: Entry) async -> Bool {
+        guard let at = e.steps.firstIndex(where: { $0.id == s.id }) else { return false }
+        return await takeBack(row: EventPlace(entry: e, at: at, tap: false, step: s).id)
+    }
+    /// The same for a row of a card. One that was tapped goes from the card as well.
+    func takeBack(row: String) async -> Bool {
         // One after the other: each one changes what the next has to look at.
-        let before = takingBack, now = Task { _ = await before?.value; return await takeBackNow(s, e) }
+        let before = takingBack, now = Task { _ = await before?.value; return await takeBackNow(row) }
         takingBack = now
         return await now.value
     }
-    private func takeBackNow(_ s: Step, _ e: Entry) async -> Bool {
-        let all = entries.flatMap { e in e.steps.indices.map { (entry: e, at: $0) } }
-        guard let at = all.firstIndex(where: { $0.entry === e && $0.entry.steps[$0.at].id == s.id }) else { return false }
-        let out = await EventChain(all.map { $0.entry.steps[$0.at] }, .init(desk: app.calendars, off: app.settings.calendarsOff)).undo(at)
-        for (i, step) in out.steps { var l = all[i].entry.steps; if l.indices.contains(all[i].at), l[all[i].at].id == step.id { l[all[i].at] = step; all[i].entry.steps = l } }
+    private func takeBackNow(_ row: String) async -> Bool {
+        let all = EventResults.places(entries)
+        guard let at = all.firstIndex(where: { $0.id == row }) else { return false }
+        let out = await EventChain(all.map(\.step), .init(desk: app.calendars, off: app.settings.calendarsOff)).undo(at)
+        for (i, step) in out.steps {
+            let e = all[i].entry, k = all[i].at
+            if all[i].tap { if e.taps.indices.contains(k), e.taps[k].id == step.id { e.taps[k] = step } } else { var l = e.steps; if l.indices.contains(k), l[k].id == step.id { l[k] = step; e.steps = l } }
+        }
         if out.ok, let words = out.steps[at]?.result { AccessibilityNotification.Announcement(words).post() }
-        for (i, words) in out.told {
+        if out.ok, all[at].tap { all[at].entry.taps.removeAll { $0.id == row } }
+        for (i, words) in out.told where !all[i].tap {
             // Some servers give every round the same ids, so only the turn of the step is told.
-            let id = all[i].entry.steps[all[i].at].id, asked = entries.prefix { $0 !== all[i].entry }.last { $0.role == .user }
+            let id = all[i].step.id, asked = entries.prefix { $0 !== all[i].entry }.last { $0.role == .user }
             if let asked, let now = asked.kept?.answering(id, words) { asked.kept = now }
         }
         try? store.context.save()
@@ -919,7 +933,9 @@ import SwiftData
                 let answers = entries.prefix { $0 != asked }.filter { $0.role == .assistant && $0.kind == .text }.map(\.steps)
                 let taps = FactCards.tail(ReminderChange.made(answers), since: before.ms, zone: .current)
                 let undone = JobTold.tail(entries.compactMap { $0.kind == .computerJob ? JobNote.of($0.text) : nil }, since: before.ms)
-                asked?.tail = places + tail + (broken?.tail ?? "") + taps + undone + people + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
+                // The same for what they changed on the card of an event.
+                let events = EventResults.tail(EventResults.rows(entries), told: live.filter { $0.role == .user && $0 != asked }.map(\.tail))
+                asked?.tail = places + tail + (broken?.tail ?? "") + taps + events + undone + people + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
             }
             // Of one moment, because a summary can be written while the answer comes.
             func replayed() -> [Turn] { live.compactMap { e in var t = e.turn; if let broken, e === broken.entry { t?.text = broken.stays }; return t } }
@@ -1083,6 +1099,15 @@ import SwiftData
                 guard let self else { return [] }
                 return EventZones.read(entries.compactMap(\.kept).flatMap(\.rounds).flatMap(\.calls) + now) + entries.filter { $0.role == .user }.flatMap { e in e.files.filter { !$0.gone }.compactMap { FileText($0.words)?.parts.joined(separator: "\n") } + [e.text] }
             }
+            agent.sources = { [weak self] names, now in
+                guard let self else { return [] }
+                let asked = entries[..<min(at + 1, entries.count)].filter { $0.role == .user }.suffix(3)
+                func papers(_ e: Entry) -> ActCheck.Source? { let t = e.files.filter { !$0.gone }.compactMap { FileText($0.words)?.parts.joined(separator: "\n") }.joined(separator: "\n"); return t.isBlank ? nil : .init(name: "The paper", text: t) }
+                let here = now.compactMap(ActCheck.source) + (asked.last.flatMap(papers).map { [$0] } ?? [])
+                if names { return here }
+                let said = here + asked.dropLast().map { ActCheck.Source(name: ActCheck.message, text: Quote.split($0.text).typed) }
+                return here.isEmpty ? said + asked.dropLast().compactMap(papers) + entries[..<at].compactMap(\.kept).suffix(2).flatMap(\.rounds).flatMap(\.calls).compactMap(ActCheck.source) : said
+            }
             agent.word = { [app, model, on, spokenTurn] q, data, seconds in
                 let server = on ?? app.settings.of(.chat), helper = spokenTurn ? nil : app.states[server.url].list?.helper
                 return switch await app.client(server).decideWord(helper ?? model, question: q, data: data, seconds: seconds) { case .yes: true; case .no: false; default: nil }
@@ -1106,6 +1131,8 @@ import SwiftData
             agent.saidLately = entries[..<at].filter { $0.role == .user && !$0.text.isBlank && $0.text != LiveText.noTranscript }.suffix(2).map(\.text)
             agent.justBefore = above.last { $0.role == .assistant }?.steps ?? []
             agent.came = entries.prefix(at + 1).flatMap(\.came)
+            agent.answerBefore = above.last { $0.role == .assistant && $0.kind == .text }?.text ?? ""
+            agent.photo = entries.indices.contains(at) && entries[at].kind == .photo
             agent.asking = spokenTurn && !own.isEmpty
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
             agent.keptBefore = entries.contains { $0.kind == .memory }

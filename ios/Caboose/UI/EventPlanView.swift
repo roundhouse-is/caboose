@@ -19,7 +19,7 @@ struct EventPlanView: View {
                 let rows = all ? plan.events : plan.rows
                 ForEach(rows) { e in
                     if e.id != rows.first?.id { Rule() }
-                    EventRow(plan: plan, event: e, part: $part, change: change)
+                    EventPlanRow(plan: plan, event: e, part: $part, change: change)
                 }
                 if rows.count < plan.events.count { Button("Show all \(plan.events.count)") { all = true }.buttonStyle(WordButton(color: Ink.text)) }
             }
@@ -27,8 +27,8 @@ struct EventPlanView: View {
                 if i > 0 { Rule() }
                 ChangeLines(title: plan.steps[i].was.title, words: CalendarChange.words(plan.steps[i], plan.time), checks: plan.checks(i)).accessibilityElement(children: .combine)
             }
-            if !refused.isEmpty { Look(refused) }
-            if plan.steps.isEmpty, plan.kept.isEmpty { Look("Every event is left out.") }
+            if !refused.isEmpty { EventNote(refused) }
+            if plan.steps.isEmpty, plan.kept.isEmpty { EventNote("Every event is left out.") }
             if plan.blinded, plan.events.count != 1 || plan.events[0].fixed { Text(EventPlan.blind).voice(.small, Ink.soft) }
             if plan.open > 0, plan.events.count > 1 { Text(plan.open == 1 ? "Pick the day of 1 event first." : "Pick the days of \(plan.open) events first.").voice(.smallStrong) }
             if let first = plan.kept.first(where: { !$0.fixed }) { last(first) }
@@ -42,7 +42,7 @@ struct EventPlanView: View {
         Rule()
         EventPartRow(text: "\(into), \(name)", detail: plan.kept.count < 2 ? "" : plan.kept.count == 2 ? "For both" : "For all \(plan.kept.count)", open: open, does: "Changes the reminder") { part = open ? nil : EventPart(-1, .more); refused = "" }
         if open {
-            PartBox {
+            EventPartBox {
                 Text("Reminder").voice(.small, Ink.soft)
                 let now = first.reminder ?? own
                 let choices = first.span.allDay ? [EventPlan.none, EventPlan.evening] : [EventPlan.none, 15, 60, EventPlan.evening]
@@ -88,7 +88,7 @@ private struct EventPart: Equatable {
 }
 
 /// One of several: whether it goes in, what it is, and with a tap all of its parts.
-private struct EventRow: View {
+private struct EventPlanRow: View {
     let plan: EventPlan, event: PlannedEvent
     @Binding var part: EventPart?
     let change: (EventChange) -> Void
@@ -114,7 +114,7 @@ private struct EventRow: View {
                         }
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        if !event.out { Turning(open: mine) }
+                        if !event.out { EventTurn(open: mine) }
                     }
                     .frame(minHeight: 44).contentShape(.rect)
                 }
@@ -140,7 +140,7 @@ private struct OneEvent: View {
             VStack(alignment: .leading, spacing: 8) {
                 let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
                 l {
-                    Leaf(plan: plan, iso: plan.day(of: event), open: on(.day)) { turn(.day) }
+                    EventLeaf(name: plan.name(plan.day(of: event)), spoken: EventWords.day(plan.day(of: event), year: plan.calendar.component(.year, from: plan.now)), open: on(.day)) { turn(.day) }
                     VStack(alignment: .leading, spacing: 4) {
                         Button { turn(.title) } label: {
                             HStack(spacing: 8) {
@@ -152,13 +152,13 @@ private struct OneEvent: View {
                             .frame(minHeight: 44).contentShape(.rect)
                         }
                         .buttonStyle(.plain).accessibilityLabel("Title, \(event.title)").accessibilityHint("Changes it").accessibilityValue(on(.title) ? "Open" : "")
-                        ValueButton(text: plan.span(event), spoken: "\(plan.span(event)). Change the time", open: on(.time)) { turn(.time) }
+                        EventValue(text: plan.span(event), spoken: "\(plan.span(event)). Change the time", open: on(.time)) { turn(.time) }
                         if event.assumed { Text("1 hour is assumed").voice(.small, Ink.soft) }
                     }
                 }
                 if on(.title) { Write(label: "Title", start: event.title, done: { part = back }) { change(EventChange(event: event.id, title: $0)) }.id(event.hidden) }
                 if on(.day) {
-                    PartBox { DatePicker("Day", selection: day, displayedComponents: .date).datePickerStyle(.graphical).tint(Ink.button).labelsHidden().environment(\.calendar, zoned) }
+                    EventPartBox { DatePicker("Day", selection: day, displayedComponents: .date).datePickerStyle(.graphical).tint(Ink.button).labelsHidden().environment(\.calendar, zoned) }
                 }
                 EventNotes(plan: plan, event: event, change: change)
                 if plan.blinded, plan.events.count == 1 { Text(EventPlan.blind).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
@@ -168,7 +168,7 @@ private struct OneEvent: View {
                 if on(.place) { Write(label: "Place", start: event.place, done: { part = back }) { change(EventChange(event: event.id, place: $0)) } }
                 if !event.notes.isEmpty { Rule(); Text(event.notes).voice(.small).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) }
                 Rule()
-                Toggle(isOn: Binding(get: { event.hidden }, set: { change(EventChange(event: event.id, hidden: $0)) })) { Text("Private") }.labelsHidden().toggleStyle(PrivateSwitch(on: event.hidden))
+                Toggle(isOn: Binding(get: { event.hidden }, set: { change(EventChange(event: event.id, hidden: $0)) })) { Text("Private") }.labelsHidden().toggleStyle(EventPrivateSwitch(on: event.hidden))
             }
         }
     }
@@ -180,33 +180,51 @@ private struct OneEvent: View {
     private var day: Binding<Date> { Binding(get: { event.span.start }, set: { change(EventChange(event: event.id, day: plan.date($0))) }) }
 
     private var time: some View {
-        PartBox {
-            if event.span.allDay { Button("Set a time") { change(EventChange(event: event.id, start: 540)) }.buttonStyle(OutlineButton()) } else {
-                DatePicker(selection: Binding(get: { event.span.start }, set: { change(EventChange(event: event.id, start: plan.minute($0))) }), displayedComponents: .hourAndMinute) { Text("Starts").voice(.body) }.datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 44).environment(\.timeZone, plan.calendar.timeZone)
-                DatePicker(selection: Binding(get: { event.span.end }, set: { change(EventChange(event: event.id, end: plan.minute($0))) }), displayedComponents: .hourAndMinute) { Text("Ends").voice(.body) }.datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 44).environment(\.timeZone, plan.calendar.timeZone)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: type.isAccessibilitySize ? 2 : 4), spacing: 6) {
-                    ForEach([-30, -15, 15, 30], id: \.self) { by in
-                        let way = by < 0 ? "earlier" : "later"
-                        Button { change(EventChange(event: event.id, by: by)) } label: {
-                            VStack(spacing: 0) { Text("\(abs(by)) min").voice(.smallStrong); Text(way).voice(.small) }
-                                .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 48).padding(.vertical, 2).background(Ink.surface, in: .rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.rect)
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("\(abs(by)) minutes \(way)")
+        EventPartBox {
+            EventTimes(allDay: event.span.allDay, start: Binding(get: { event.span.start }, set: { change(EventChange(event: event.id, start: plan.minute($0))) }), end: Binding(get: { event.span.end }, set: { change(EventChange(event: event.id, end: plan.minute($0))) }),
+                       zone: plan.calendar.timeZone) { var c = $0; c.event = event.id; change(c) }
+        }
+    }
+}
+
+/// The start, the end and how long, each changed with a tap. `saves` stands under the clocks where those are not taken with each turn.
+struct EventTimes<Saves: View>: View {
+    let allDay: Bool
+    @Binding var start: Date
+    @Binding var end: Date
+    let zone: TimeZone, change: (EventChange) -> Void
+    let saves: Saves
+    @Environment(\.dynamicTypeSize) private var type
+    init(allDay: Bool, start: Binding<Date>, end: Binding<Date>, zone: TimeZone, change: @escaping (EventChange) -> Void, @ViewBuilder saves: () -> Saves = { EmptyView() }) {
+        self.allDay = allDay; _start = start; _end = end; self.zone = zone; self.change = change; self.saves = saves()
+    }
+    var body: some View {
+        if allDay { Button("Set a time") { change(EventChange(start: 540)) }.buttonStyle(OutlineButton()) } else {
+            DatePicker(selection: $start, displayedComponents: .hourAndMinute) { Text("Starts").voice(.body) }.datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 44).environment(\.timeZone, zone)
+            DatePicker(selection: $end, displayedComponents: .hourAndMinute) { Text("Ends").voice(.body) }.datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 44).environment(\.timeZone, zone)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: type.isAccessibilitySize ? 2 : 4), spacing: 6) {
+                ForEach([-30, -15, 15, 30], id: \.self) { by in
+                    let way = by < 0 ? "earlier" : "later"
+                    Button { change(EventChange(by: by)) } label: {
+                        VStack(spacing: 0) { Text("\(abs(by)) min").voice(.smallStrong); Text(way).voice(.small) }
+                            .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 48).padding(.vertical, 2).background(Ink.surface, in: .rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.rect)
                     }
+                    .buttonStyle(.plain).accessibilityLabel("\(abs(by)) minutes \(way)")
                 }
-                Text("How long").voice(.small, Ink.soft)
-                let long = Int(event.span.end.timeIntervalSince(event.span.start) / 60)
-                Wrap {
-                    ForEach([(30, "30 min"), (60, "1 hour"), (90, "1 h 30"), (120, "2 hours")], id: \.0) { m, w in Chip(text: w, on: long == m) { change(EventChange(event: event.id, minutes: m)) }.accessibilityLabel(EventWords.length(m)) }
-                    Chip(text: "All day", on: false) { change(EventChange(event: event.id, allDay: true)) }
-                }
+            }
+            saves
+            Text("How long").voice(.small, Ink.soft)
+            let long = Int(end.timeIntervalSince(start) / 60)
+            Wrap {
+                ForEach([(30, "30 min"), (60, "1 hour"), (90, "1 h 30"), (120, "2 hours")], id: \.0) { m, w in Chip(text: w, on: long == m) { change(EventChange(minutes: m)) }.accessibilityLabel(EventWords.length(m)) }
+                Chip(text: "All day", on: false) { change(EventChange(allDay: true)) }
             }
         }
     }
 }
 
 /// The switch with its words, all of it one target.
-private struct PrivateSwitch: ToggleStyle {
+struct EventPrivateSwitch: ToggleStyle {
     let on: Bool
     @Environment(\.dynamicTypeSize) private var type
     func makeBody(configuration: Configuration) -> some View {
@@ -230,7 +248,7 @@ private struct EventNotes: View {
     let plan: EventPlan, event: PlannedEvent, change: (EventChange) -> Void
     var body: some View {
         if !event.fixed {
-            ForEach(plan.notes(event), id: \.self) { Look($0) }
+            ForEach(plan.notes(event), id: \.self) { EventNote($0) }
             if event.doubtful {
                 Wrap { ForEach(event.days, id: \.self) { iso in Chip(text: plan.name(iso), on: event.picked != nil && plan.day(of: event) == iso, tall: true) { change(EventChange(event: event.id, day: iso)) } } }
             }
@@ -251,40 +269,46 @@ private struct ChangeLines: View {
 }
 
 /// The day like a sheet of a calendar. At the largest text it lies on its side.
-private struct Leaf: View {
-    let plan: EventPlan, iso: String, open: Bool, tap: () -> Void
+struct EventLeaf: View {
+    /// "Thu 4 Mar", with the year when it is another one.
+    let name: String, spoken: String, open: Bool
+    /// Of an event that is over or gone.
+    var quiet = false
+    /// Nil for one that cannot be changed.
+    var tap: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .title3) private var big: CGFloat = 24
     @ScaledMetric(relativeTo: .subheadline) private var wide: CGFloat = 62
+    private var ink: Color { quiet ? Ink.soft : Ink.text }
     var body: some View {
-        // "Thu 4 Mar", with the year when it is another one.
-        let w = plan.name(iso).split(separator: " ").map(String.init), week = w.first ?? "", rest = w.dropFirst(2).joined(separator: " "), number = w.count > 1 ? w[1].filter(\.isNumber) : ""
-        Button(action: tap) {
+        let w = name.split(separator: " ").map(String.init), week = w.first ?? "", rest = w.dropFirst(2).joined(separator: " "), number = w.count > 1 ? w[1].filter(\.isNumber) : ""
+        Button { tap?() } label: {
             Group {
                 if type.isAccessibilitySize {
                     HStack(spacing: 0) {
-                        Text(week).voice(.smallStrong, Ink.ground).padding(.horizontal, 12).frame(maxHeight: .infinity).background(Ink.text)
-                        Text("\(number) \(rest)").voice(.strong).padding(.horizontal, 12).padding(.vertical, 6)
+                        Text(week).voice(.smallStrong, Ink.ground).padding(.horizontal, 12).frame(maxHeight: .infinity).background(ink)
+                        Text("\(number) \(rest)").voice(.strong, ink).padding(.horizontal, 12).padding(.vertical, 6)
                         Spacer(minLength: 0)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 } else {
                     VStack(spacing: 0) {
-                        Text(week).voice(.smallStrong, Ink.ground).padding(.vertical, 2).frame(maxWidth: .infinity).background(Ink.text)
-                        Text(number).font(Face.text(big, 700)).foregroundStyle(Ink.text).padding(.top, 2)
-                        Text(rest).voice(.smallStrong).multilineTextAlignment(.center).padding(.bottom, 6)
+                        Text(week).voice(.smallStrong, Ink.ground).padding(.vertical, 2).frame(maxWidth: .infinity).background(ink)
+                        Text(number).font(Face.text(big, 700)).foregroundStyle(ink).padding(.top, 2)
+                        Text(rest).voice(.smallStrong, ink).multilineTextAlignment(.center).padding(.bottom, 6)
                     }
-                    .frame(width: wide)
+                    .frame(width: wide).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(minHeight: 44).background(open ? Ink.raised : Ink.surface).clipShape(.rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.text, lineWidth: 2) }.contentShape(.rect)
+            .frame(minHeight: 44).background(open ? Ink.raised : Ink.surface).clipShape(.rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(ink, lineWidth: 2) }.contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityLabel("Day, \(EventWords.day(iso, year: plan.calendar.component(.year, from: plan.now)))").accessibilityHint("Changes it").accessibilityValue(open ? "Open" : "")
+        .buttonStyle(.plain).allowsHitTesting(tap != nil).accessibilityRemoveTraits(tap == nil ? .isButton : [])
+        .accessibilityLabel("Day, \(spoken)").accessibilityHint(tap == nil ? "" : "Changes it").accessibilityValue(open ? "Open" : "")
     }
 }
 
 /// A line of the card that opens.
-private struct EventPartRow: View {
+struct EventPartRow: View {
     let text: String
     var detail = ""
     let open: Bool, does: String, tap: () -> Void
@@ -293,28 +317,28 @@ private struct EventPartRow: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) { Text(text).voice(.smallStrong); if !detail.isEmpty { Text(detail).voice(.small, Ink.soft) } }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Turning(open: open)
+                EventTurn(open: open)
             }
             .frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityHint(does).accessibilityValue(open ? "Open" : "Closed")
     }
 }
-private struct Turning: View {
+struct EventTurn: View {
     let open: Bool
     var body: some View { Image(systemName: open ? "chevron.down" : "chevron.right").voice(.small, Ink.soft).accessibilityHidden(true) }
 }
-private struct PartBox<Content: View>: View {
+struct EventPartBox<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View { VStack(alignment: .leading, spacing: 8) { content }.frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Ink.raised, in: .rect(cornerRadius: 10)) }
 }
 /// Something to look at, with an amber edge.
-private struct Look: View {
+struct EventNote: View {
     let words: String
     init(_ words: String) { self.words = words }
     var body: some View { Text(words).voice(.small).fixedSize(horizontal: false, vertical: true).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .leading) { Rectangle().fill(Ink.amber).frame(width: 3) } }
 }
-private struct ValueButton: View {
+struct EventValue: View {
     let text: String, spoken: String, open: Bool, tap: () -> Void
     var body: some View {
         Button(action: tap) {
@@ -333,7 +357,7 @@ private struct Write: View {
     @State private var ready = false
     @FocusState private var focus: Bool
     var body: some View {
-        PartBox {
+        EventPartBox {
             TextField(label, text: $words, axis: .vertical).voice(.body).lineLimit(1...4).focused($focus).padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 48).background(Ink.surface, in: .rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.edge, lineWidth: 2) }
                 .accessibilityLabel(label)
                 .onChange(of: words) { _, now in

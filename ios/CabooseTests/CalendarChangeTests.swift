@@ -6,7 +6,7 @@ import Testing
 private final class CalendarChangeBundle {}
 
 /// A calendar server with the events of one calendar. It keeps to the ETag: a write that names an old one is refused. Nothing leaves the test.
-private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
+nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var kept: [String: String] = [:]
     nonisolated(unsafe) private static var tags: [String: Int] = [:]
@@ -24,6 +24,7 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
 
     static var events: [String: String] { lock.withLock { kept } }
     static func clear() { lock.withLock { kept = [:]; tags = [:]; writes = []; tells = true; mute = false; good = .max; lose = false; before = {} } }
+    static func take(_ path: String) { lock.withLock { kept[path] = nil } }
     static func set(_ path: String, _ ics: String) { lock.withLock { kept[path] = ics; tags[path, default: 0] += 1 } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -83,7 +84,7 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
 
 /// Changing, moving and taking out, with the cases that both apps share and with the way back.
 @Suite(.serialized) @MainActor struct CalendarChangeTests {
-    private let web = DavWeb.self, mail: Mailboxes, desk: CalendarDesk
+    let web = DavWeb.self, mail: Mailboxes, desk: CalendarDesk
     private let berlin: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Berlin")!; return c }()
     private let shared: JSON
 

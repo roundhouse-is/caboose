@@ -24,6 +24,12 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var events: [String]?
     /// How to take out those of `events` that went into a calendar of an account. It is kept with the chat, so it works after a restart too.
     var adds: [EventBack]?
+    /// How those of `events` on this iPhone stood when they were added. Nil on a card of an older version.
+    var here: [EventBack]?
+    /// Set for what the person did themselves with a tap on the card of an answer. It stands in `Entry.taps`.
+    var tap: EventTap?
+    /// The call went back to the model before anything was done, because a day or a time did not fit, and this says why, see `ActCheck`.
+    var corrected: String?
     /// How to take back an `app_change`, encoded as `SelfHelpUndo`. Nil when it cannot be undone or was taken back.
     var undo: String?
     /// The sources of a web search, for the line under the answer.
@@ -59,6 +65,9 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var repeats: Bool?
 }
 
+/// A tap on the card of an event. `on` is the first row of that card, see `EventRow`.
+nonisolated struct EventTap: Codable, Equatable { var on: String, at: Date }
+
 /// What a tool can reach. A temporary chat gives nothing of About me.
 struct ToolContext {
     var about: AboutDesk?
@@ -71,6 +80,9 @@ struct ToolContext {
     var alarm: @MainActor (UUID) -> Void
     var events: @MainActor ([String]) -> Void = { _ in }
     var adds: @MainActor ([EventBack]) -> Void = { _ in }
+    var here: @MainActor ([EventBack]) -> Void = { _ in }
+    /// What does not fit in the call and the model stays with, for the card of the event.
+    var misfit: ActCheck.Wrong?
     var search: @MainActor (String) async throws -> String
     /// What the last search answered with, and the fault card when nothing did.
     var searchNotice: @MainActor () -> (SearchTrace?, SearchProblem?) = { (nil, nil) }

@@ -1,0 +1,126 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+private final class ActCheckBundle {}
+
+/// `act-check.json`: what is about to be set, with the words it comes from. The Android app reads the same.
+@MainActor struct ActCheckTests {
+    private let all: JSON, today: Day
+    init() throws {
+        let url = try #require(Bundle(for: ActCheckBundle.self).url(forResource: "act-check", withExtension: "json"))
+        all = try #require(JSON.parse(String(contentsOf: url, encoding: .utf8)))
+        today = try #require(Day(all["today"]?.text ?? ""))
+    }
+
+    @Test func eachActIsHeldAgainstItsWords() throws {
+        let cases = try #require(all["cases"]?.items)
+        #expect(cases.count == 152)
+        for c in cases {
+            func s(_ k: String) -> String { c[k]?.text ?? "" }
+            let tool = s("tool"), call = try #require(c["call"]), acts = ActCheck.acts(tool, try #require(Arguments(json: call))) ?? [], name = "\(s("message")) \(call.encoded)"
+            let from = (c["texts"]?.items ?? []).map { ActCheck.Source(name: "The mail", text: $0.text ?? "") }
+            let v = acts.isEmpty ? .fits : ActCheck.of(acts, s("message"), from, today)
+            guard case .wrong(let w) = v else {
+                #expect(s("is") == (v == .fits ? "fits" : "unsure"), "\(name)")
+                if let state = c["state"] { #expect(state.encoded == ActCheck.state(acts, s("message"), from, today, tool).encoded, "\(name)") }
+                continue
+            }
+            #expect(s("is") == w.kind.rawValue, "\(name)")
+            // What is right never goes back for what code alone finds.
+            #expect(c["right"]?.flag == false, "\(name)")
+            #expect(c["at"]?.count == w.at && s("start") == (w.start.map(EventWords.clock) ?? "") && s("end") == (w.end.map(EventWords.clock) ?? ""), "\(name): \(w)")
+            #expect(s("told") == ActCheck.told(w, acts, tool), "\(name)")
+            #expect(s("step") == ActCheck.step(w, acts), "\(name)")
+            #expect(s("card") == ActCheck.card(w), "\(name)")
+        }
+        #expect(all["doubt"]?.text == ActCheck.told(EventPlan.name))
+        let q = all["question"]?["fits"]
+        #expect(q?["instructions"]?.text == ActCheck.question.words && ActCheck.question.options.allSatisfy { q?["criteria"]?[$0.0]?.text == $0.1 })
+    }
+
+    @Test func aYesToWhatTheAnswerSaidIsNoMistake() {
+        let lunch = [ActCheck.Act("Lunch", today.plus(days: 2), 780)]
+        #expect(!ActCheck.names("Yes, put it in") && ActCheck.names("Yes, but at 14:00") && ActCheck.names("Yes, on Friday"))
+        #expect(ActCheck.agreed(lunch, "The café opens at 13:00. Shall I take 13:00?") && !ActCheck.agreed(lunch, "Shall I put it in?"))
+    }
+
+    /// The person's own days are where a wrong time comes from, so they are no source.
+    @Test func theCalendarIsNoSource() {
+        func source(_ name: String, _ result: String) -> ActCheck.Source? { ActCheck.source(KeptCall(id: "1", name: name, arguments: "{}", result: result)) }
+        #expect(source("calendar_read", "Lesson, Thursday 7 January, 15:30") == nil && source("email_read", "Error: no mail") == nil)
+        #expect(source("email_read", "On 7 January at 16:15")?.name == "The mail")
+    }
+}
+
+/// Gives each request the next of its calls, then answers.
+private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
+    private let lock = NSLock(), calls: [String]
+    private var sent: [ChatRequest] = []
+    init(_ calls: [String]) { self.calls = calls }
+    var requests: [ChatRequest] { lock.withLock { sent } }
+    func chat(_ r: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
+        let n = lock.withLock { sent.append(r); return sent.count - 1 }
+        return AsyncThrowingStream { c in
+            if n < calls.count { c.yield(.calls([ToolCall(id: "c\(n)", name: EventPlan.name, arguments: calls[n])])) } else { c.yield(.text("Done.")) }
+            c.yield(.done(finish: "stop", model: nil)); c.finish()
+        }
+    }
+}
+
+/// Whole turns in which the model reads a paper about a lesson and takes the time of another one. The paper is invented.
+@MainActor struct CheckedTurnTests {
+    private let day = Day(.now, .current).plus(days: 12)
+    private final class Seen { var misfit: [ActCheck.Wrong?] = [], asked: [String] = [], judged = 0, steps: [Step] = [], told = "", rounds = 0 }
+
+    private func add(_ at: String..., on: Day? = nil, title: String = "Cello lesson") -> String {
+        "{\"events\":[" + at.map { let p = $0.split(separator: "-"); return "{\"title\":\"\(title)\",\"start\":\"\((on ?? day).iso)T\(p[0])\"" + (p.count > 1 ? ",\"end\":\"\((on ?? day).iso)T\(p[1])\"" : "") + ",\"location\":\"Room 2\"}" }.joined(separator: ",") + "]}"
+    }
+    private var said: String { "\(day.day) \(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][day.month - 1]) \(day.year)" }
+    private var lesson: String { "Hello, there is an extra cello lesson on \(said), 16:15 to 17:00, room 2.\nMs Adler" }
+
+    private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "") async throws -> Seen {
+        let seen = Seen(), b = Calls(calls)
+        // Stands in for the calendar: it keeps what would be written.
+        let tool = Tool(name: EventPlan.name, label: "Add", icon: "calendar", description: "d", usual: .ask, parameters: []) { _, c in seen.misfit.append(c.misfit); return "Added." }
+        var a = Agent(backend: b, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                      level: { _ in .ask }, autoMode: { true }, ask: { seen.asked.append($0.summary); return .once })
+        a.question = words; a.answerBefore = before
+        a.sources = { _, _ in [ActCheck.Source(name: "The paper", text: paper)] }
+        a.decide = { _, _, _ in seen.judged += 1; return .of(.obj(("fits", .obj(("probabilities", .obj(("right", .of(right)), ("wrong", .of(1 - right)))))))) }
+        try await a.run([.object([.init("role", .string("user")), .init("content", .string(words))])]) { if case .steps(let s) = $0 { seen.steps = s } }
+        seen.rounds = b.requests.count; seen.told = b.requests.dropFirst().first?.messages.last?["content"]?.text ?? ""
+        return seen
+    }
+
+    @Test func threeTimesForOneLessonGoBackAndOneIsAdded() async throws {
+        let s = try await turn("Put the lesson in my calendar", lesson, [add("15:30-17:00", "15:30-16:15", "16:15-17:00"), add("16:15-17:00")])
+        #expect(s.misfit == [nil] && s.asked.isEmpty && s.judged == 0 && s.told.contains("Add it once"), "\(s.told)")
+        #expect(s.steps.map(\.corrected) == ["3 times for one event, \"Cello lesson\". The paper says 16:15 to 17:00.", nil])
+        #expect(!DoneCheck.changed(Array(s.steps.prefix(1))) && DoneCheck.changed(s.steps), "a step that went back is no act")
+    }
+    @Test func aModelThatStaysWithItIsNotHeldUpAndTheCardSaysWhatTheSourceHas() async throws {
+        let s = try await turn("Put the lesson in my calendar", lesson, [add("15:30-16:15"), add("15:30-16:15")])
+        #expect(s.rounds == 3 && s.misfit.count == 1 && s.asked.isEmpty)
+        #expect(s.misfit.first??.start == 975 && s.misfit.first??.end == 1_020)
+    }
+    @Test func aDayThatStaysWrongIsAskedAlsoInAutoMode() async throws {
+        let s = try await turn("Put the lesson in my calendar", lesson, [add("16:15-17:00", on: day.plus(days: 1)), add("16:15-17:00", on: day.plus(days: 1))])
+        #expect(s.asked.count == 1 && s.asked[0].contains("The paper says") && s.misfit.count == 1, "\(s.asked)")
+    }
+    @Test func onlyWhatCodeCannotReadIsAskedAndARightOneIsAddedAtOnce() async throws {
+        let one = try await turn("Put the lesson in my calendar", lesson, [add("16:15-17:00")])
+        #expect(one.judged == 0 && one.rounds == 2 && one.misfit == [nil])
+        let other = "Hello, choir sings on \(said) at 19:30. Singers come well before it.\nMs Adler"
+        let two = try await turn("Add the choir evening for a singer", other, [add("18:40", title: "Choir evening")])
+        #expect(two.judged == 1 && two.rounds == 2 && two.misfit == [nil])
+        // It doubts: once more, and then the person has it.
+        let three = try await turn("Add the practice for a singer", other, Array(repeating: add("17:40", title: "Choir practice"), count: 2), right: 0.1)
+        #expect(three.judged == 1 && three.misfit.count == 1 && three.steps.map { $0.corrected != nil } == [true, false])
+    }
+    /// Whoever says yes to a time in the answer before has settled it, whatever the paper says.
+    @Test func aYesSettlesTheTime() async throws {
+        let s = try await turn("Yes please", lesson, [add("16:00-17:00")], before: "It is at 16:15. You wanted to be there early, so shall I put in 16:00?")
+        #expect(s.rounds == 2 && s.misfit == [nil])
+    }
+}

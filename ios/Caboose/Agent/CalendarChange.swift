@@ -17,6 +17,12 @@ nonisolated struct EventBack: Codable, Equatable, Sendable {
     var before: String?
     /// For all of a series of this iPhone: how many days belonged to it after a change, and whether some stood for themselves when it was taken out.
     var days: Int?, apart: Bool?
+    /// How it stood after the act, and before it for a change, for the card when the calendar cannot be read. Nil on a card of an older version.
+    var seen: EventSeen?, from: EventSeen?
+    /// What the source says, when the model stayed with another time, see `ActCheck`, and the start and the end of it in minutes of the day.
+    var says: String?, better: [Int]?
+    /// The name on its card of an event that was put back in the place of another, see `KeptEvent.id`.
+    var instead: String?
     /// One day of a series of this iPhone.
     var day: Bool { href.isEmpty && !all && was?.rules.isEmpty == false }
 }
@@ -60,6 +66,22 @@ nonisolated struct EventCopy: Codable, Equatable, Sendable {
             e.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: f, interval: max(1, r.interval), daysOfTheWeek: days.isEmpty ? nil : days, daysOfTheMonth: n(r.monthDays), monthsOfTheYear: n(r.months), weeksOfTheYear: n(r.weeks), daysOfTheYear: n(r.yearDays), setPositions: n(r.positions), end: end))
         }
     }
+}
+
+/// What the calendar says of an event that Caboose wrote.
+nonisolated enum EventLook: Equatable, Sendable {
+    /// Its `event.event.facts` are nil when its calendar can only be read. `clash`: the line about what is at the same time.
+    struct There: Equatable, Sendable {
+        var event: Occurrence, remind: Int?, clash: String? = nil
+        var seen: EventSeen { EventSeen(event, remind: remind) }
+        var facts: EventFacts? { event.event.facts }
+    }
+    case there(There), gone
+    /// iOS does not let Caboose see the calendar.
+    case blind
+    /// It cannot be read now: no connection, no sign-in, or a calendar that is switched off.
+    case away
+    var there: There? { if case .there(let t) = self { t } else { nil } }
 }
 
 /// Changes, moves and takes out events that are in a calendar of the iPhone or of an account, after one yes for all of them. Only what changes is
@@ -179,8 +201,10 @@ enum CalendarChange {
     private static func told(_ steps: [EventStep], _ ids: [String]) -> String {
         let p = EventPlan(steps: steps)
         return "\(done(steps)).\n" + zip(steps, ids).map { s, id in "- \(CalendarRead.flat((s.now ?? s.was).title, 200)), \(p.time(s.now ?? s.was))" + (s.now.map { $0.place != s.was.place ? ", at \($0.place)" : "" } ?? "") + (id.isEmpty ? "" : " {id: \(id)}") }.joined(separator: "\n")
-            + "\nThe user sees an Undo button for this."
+            + "\n\(seen)"
     }
+    /// The end of what the tools say, so that the answer does not say all of the card once more.
+    static let seen = "The user sees the event on a card with its day, time and place and an Undo button. Do not say these again: one short sentence, and what the card cannot know."
 
     /// `calendar_add`: new events, and what the call says of those that are there already.
     static func add(_ a: Arguments, _ c: ToolContext) async throws -> String {
@@ -194,15 +218,33 @@ enum CalendarChange {
         var said: [String] = []
         if !new.isEmpty {
             let call = new.count == plan.events.count ? a : plan.call(new, a)
+            let into = await Phone.calendarName()
+            func far(_ l: [EventBack]) { c.adds(noted(l, new, plan, "", c.misfit)) }
+            func here(_ ids: [String]) {
+                c.events(ids)
+                if ids.count == new.count, ids.first?.hasPrefix("caldav:") != true { c.here(noted(zip(ids, new).map { EventBack(how: .added, id: $0, title: $1.title, begin: $1.span.range(.current).lowerBound) }, new, plan, into, c.misfit)) }
+            }
             do {
-                if let desk = c.calendars { said.append(try await desk.addEvents(call, off: c.calendarsOff, alone: c.scheduled, far: c.adds, c.events)) } else { said.append(try await Phone.addEvents(call, c.events)) }
+                if let desk = c.calendars { said.append(try await desk.addEvents(call, off: c.calendarsOff, alone: c.scheduled, far: far, here)) } else { said.append(try await Phone.addEvents(call, here)) }
             } catch { _ = await undo(changed.back, reach); throw error }
         }
-        if !steps.isEmpty { c.setUndo(encoded(changed.back)); said.append(told(steps, changed.ids)) } else { said.append("The user sees an Undo button for this.") }
+        if !steps.isEmpty { c.setUndo(encoded(changed.back)); said.append(told(steps, changed.ids)) } else { said.append(seen) }
         if !left.isEmpty { said.append("Not added again, because it was there: \(left.map(\.title).joined(separator: ", ")).") }
         let bare = new.filter { $0.place.isEmpty && !$0.span.allDay }
         if !bare.isEmpty { said.append("Without a place: \(bare.map(\.title).joined(separator: ", ")). If the source has one, add it with \(name). Else do not speak of it.") }
         return said.joined(separator: "\n")
+    }
+
+    /// What was added, with how it stands on its card. The one that does not fit its source has that there too.
+    private static func noted(_ l: [EventBack], _ new: [PlannedEvent], _ plan: EventPlan, _ into: String, _ m: ActCheck.Wrong?) -> [EventBack] {
+        guard l.count == new.count else { return l }
+        return zip(l, new).map { b, e in
+            var b = b
+            let r = e.span.range(.current)
+            b.seen = b.seen ?? EventSeen(title: e.title, begin: r.lowerBound, end: r.upperBound, allDay: e.span.allDay, place: e.place, notes: e.notes, calendar: into, remind: plan.alarm(e) ?? e.reminder)
+            if let m, m.at == plan.events.firstIndex(where: { $0.id == e.id }) { b.says = ActCheck.card(m); b.better = [m.start, m.end].compactMap(\.self) }
+            return b
+        }
     }
 
     // MARK: Writing
@@ -226,7 +268,7 @@ enum CalendarChange {
             EventId.changed(EventId.of(s.was), id)
             return id
         }
-        return (steps.indices.compactMap { back[$0] }, ids)
+        return (steps.indices.compactMap { i in back[i].map { var b = $0; let s = steps[i]; b.seen = EventSeen(s.now ?? s.was, remind: s.remind ?? s.had, series: s.all); b.from = EventSeen(s.was, remind: s.had, series: s.all); return b } }, ids)
     }
 
     nonisolated static func encoded(_ l: [EventBack]) -> String? { (try? JSONEncoder().encode(l)).map { String(decoding: $0, as: UTF8.self) } }
@@ -260,6 +302,49 @@ enum CalendarChange {
         }) ?? false
     }
 
+    /// Writes an event that is not in the calendar any more once more: into the calendar of the account where it was, or the one for new events. The
+    /// call is kept with it, by which Undo knows it again.
+    static func again(_ b: EventBack, _ s: EventSeen, _ reach: Reach) async throws -> (Arguments, EventBack) {
+        let zone = TimeZone.current, from = Moment(s.begin, zone), to = Moment(s.allDay ? max(s.begin, s.end - 43_200) : s.end, zone)
+        var f: [JSON.Field] = [.init("title", .string(s.title)), .init("start", .string(s.allDay ? from.day.iso : from.iso)), .init("end", .string(s.allDay ? to.day.iso : to.iso)), .init("location", .string(s.place)), .init("notes", .string(s.notes))]
+        if let m = s.remind { f.append(.init("reminder", .string(m == EventPlan.none ? "none" : "\(m)"))) }
+        guard let a = Arguments(json: .obj(("events", .array([.object(f)])))) else { throw failed }
+        if !b.href.isEmpty {
+            guard let desk = reach.desk, let e = desk.entries.first(where: { $0.accountId == b.account && $0.calendar.id == b.calendar }) else { throw ToolFault("This calendar's mail account needs you to sign in again.") }
+            return (a, try await desk.addRemote(EventPlan(a), in: e.calendar, account: b.account, calendarName: e.calendar.name)[0])
+        }
+        var ids: [String] = []
+        _ = try await Phone.addEvents(a) { ids = $0 }
+        guard let id = ids.first else { throw failed }
+        return (a, EventBack(how: .added, id: id, title: s.title, begin: s.begin))
+    }
+
+    // MARK: How an event stands now
+
+    /// How the event that `b` is about stands now.
+    static func look(_ b: EventBack, _ reach: Reach) async -> EventLook {
+        if !b.href.isEmpty { return await reach.desk?.look(b, off: reach.off) ?? .away }
+        guard CalendarRead.allowed else { return .blind }
+        let off = reach.off
+        return (try? await CalendarRead.bounded(within: .seconds(10)) { () -> EventLook in
+            store.reset()
+            let begin = b.seen?.begin ?? b.begin
+            // One day of a series, or all of them by the day that was named.
+            if b.day || b.all {
+                guard let e = find(b.id, b.title, begin) else { return store.event(withIdentifier: series(b.id)) == nil ? .gone : .away }
+                return there(e, off)
+            }
+            // A calendar on the net can give an event another name when it has taken it.
+            guard let e = store.event(withIdentifier: b.id) ?? store.events(matching: store.predicateForEvents(withStart: begin - 1, end: begin + 86_400, calendars: nil)).first(where: { !$0.hasRecurrenceRules && $0.title == b.title && abs($0.startDate.timeIntervalSince(begin)) < 60 }), e.status != .canceled else { return .gone }
+            return there(e, off)
+        }) ?? .away
+    }
+    nonisolated private static func there(_ e: EKEvent, _ off: Set<String>) -> EventLook {
+        if let c = e.calendar, off.contains(c.calendarIdentifier) { return .away }
+        let all = (e.alarms ?? []).filter { $0.structuredLocation == nil }.map { a in Int((a.absoluteDate.map { e.startDate.timeIntervalSince($0) } ?? -a.relativeOffset) / 60) }
+        return .there(.init(event: CalendarRead().occurrence(e), remind: all.max() ?? EventPlan.none))
+    }
+
     // MARK: EventKit, on the calendar's queue
 
     nonisolated(unsafe) private static let store = EKEventStore()
@@ -290,7 +375,9 @@ enum CalendarChange {
                 let span: EKSpan = s.all ? .futureEvents : .thisEvent, repeats = e.hasRecurrenceRules || e.isDetached
                 var b = EventBack(id: e.eventIdentifier ?? "", was: EventCopy(e), all: s.all)
                 if let now = s.now {
-                    b.fields = change(e, s.was, now, all: s.all); b.title = now.title; b.begin = now.allDay ? now.begin : e.startDate
+                    b.fields = change(e, s.was, now, all: s.all)
+                    if let m = s.remind { e.alarms = m == EventPlan.none ? nil : [EKAlarm(relativeOffset: Double(-m) * 60)]; b.fields.append("alarms") }
+                    b.title = now.title; b.begin = now.allDay ? now.begin : e.startDate
                     try store.save(e, span: span, commit: false)
                 } else {
                     b.how = repeats && !s.all ? .hidden : .out; b.title = s.was.title; b.begin = s.was.begin
@@ -355,6 +442,7 @@ enum CalendarChange {
                 if b.fields.contains("place") { e.location = was.place.isEmpty ? nil : was.place }
                 if b.fields.contains("notes") { e.notes = was.notes.isEmpty ? nil : was.notes }
                 if b.fields.contains("time") { e.isAllDay = was.allDay; e.timeZone = was.zone.flatMap(TimeZone.init(identifier:)); e.startDate = was.begin; e.endDate = was.end }
+                if b.fields.contains("alarms") { e.alarms = was.alarms.map { EKAlarm(relativeOffset: $0) } + was.alarmsAt.map { EKAlarm(absoluteDate: $0) } }
                 if b.fields.contains("time"), b.all { var old = was.rules.map(\.until)[...]; until(e) { old.popFirst() ?? $0 } }
                 try store.save(e, span: b.all ? .futureEvents : .thisEvent, commit: true)
                 return e.eventIdentifier ?? b.id

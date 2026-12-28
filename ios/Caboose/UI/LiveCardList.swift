@@ -7,8 +7,13 @@ struct LiveCardList: View {
     let undo: (LiveCard) -> Void
     @State private var opened: String?
     var body: some View {
+        let results = cards.results, groups = cards.list.map { cards.group($0, in: results) }
         VStack(spacing: 8) {
-            ForEach(cards.list) { c in
+            ForEach(Array(cards.list.enumerated()), id: \.element.id) { i, c in
+                // A change of the event that was just made is on the card of that event, which stands where the last word about it was.
+                if let g = groups[i] {
+                    if !groups[(i + 1)...].contains(where: { $0?.id == g.id }) { EventResultView(group: g, desk: cards.events, auto: c.step.decision == .auto, written: cards.written, onUndo: { undo(c) }) }
+                } else
                 // The question is spoken by Live, so VoiceOver does not say it a second time by itself.
                 if let a = c.approval { ApprovalCard(approval: a, focusOnAppear: false, folds: false) { answer(c, $0) }.onChange(of: a.events?.revision) { cards.touched(a) } } else {
                     LiveDoneCard(card: c, open: opened == c.id || c.id == cards.list.last?.id, undoes: cards.undoes(c), tap: { opened = opened == c.id ? nil : c.id }) { undo(c) }

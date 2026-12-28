@@ -26,9 +26,11 @@ import Foundation
     }
     private static func key(_ b: EventBack) -> String { b.href.isEmpty ? "phone:\(b.id)" : "\(b.account) \(b.href)" }
     /// The events of this iPhone that a step added. Only their ids are kept, and the call has the rest.
-    private static func added(_ s: Step) -> [EventBack] {
-        let ids = s.events ?? [], names = Arguments(s.arguments).flatMap { try? EventPlan($0).events } ?? []
-        return ids.enumerated().map { i, id in names.count == ids.count ? EventBack(how: .added, id: id, title: names[i].title, begin: names[i].span.start) : EventBack(how: .added, id: id) }
+    static func added(_ s: Step) -> [EventBack] {
+        let ids = s.events ?? []
+        if let here = s.here { return ids.map { id in here.first { $0.id == id } ?? EventBack(how: .added, id: id) } }
+        let names = Arguments(s.arguments).flatMap { try? EventPlan($0).events } ?? []
+        return ids.enumerated().map { i, id in names.count == ids.count ? EventBack(how: .added, id: id, title: names[i].title, begin: names[i].span.start, seen: EventSeen(names[i])) : EventBack(how: .added, id: id) }
     }
 
     /// Takes back what the step at `at` did.
@@ -80,7 +82,7 @@ import Foundation
 
     private func outcome(_ at: Int, _ mine: [Int], _ done: Set<Int>, _ back: (done: Set<Int>, ids: [String: String], tags: [String: String]), _ asked: Bool) -> Outcome {
         /// What a step still holds, as it is now: an event that was put back has another name or another tag.
-        func left(_ i: Int) -> (changes: [EventBack], far: [EventBack], here: [String]) {
+        func left(_ i: Int) -> (changes: [EventBack], far: [EventBack], here: [EventBack]) {
             let l = acts.indices.filter { acts[$0].step == i && !done.contains($0) }.map { n -> (Act.Kind, EventBack) in
                 var b = acts[n].made
                 // A series that came back has the day itself.
@@ -88,14 +90,14 @@ import Foundation
                 if !b.href.isEmpty, let next = acts.indices.first(where: { $0 > n && acts[$0].key == acts[n].key }), done.contains(next), follows(n, next), let tag = back.tags[b.href] { b.etag = tag }
                 return (acts[n].kind, b)
             }
-            return (l.filter { $0.0 == .change }.map(\.1), l.filter { $0.0 == .far }.map(\.1), l.filter { $0.0 == .here }.map(\.1.id))
+            return (l.filter { $0.0 == .change }.map(\.1), l.filter { $0.0 == .far }.map(\.1), l.filter { $0.0 == .here }.map(\.1))
         }
         var out = Outcome()
         for i in WordSearch.unique(acts.map { "\($0.step)" }).compactMap(Int.init) where i != at {
             let gone = acts.indices.filter { acts[$0].step == i && done.contains($0) }.map { acts[$0].made }, l = left(i)
             var s = steps[i]
             if gone.isEmpty { hold(&s, l) } else if l.changes.isEmpty && l.far.isEmpty && l.here.isEmpty {
-                s.events = []; s.adds = nil; s.undo = nil; s.result = EventPlan.before; out.told[i] = EventPlan.toldBefore
+                s.events = []; s.adds = nil; s.here = nil; s.undo = nil; s.result = EventPlan.before; out.told[i] = EventPlan.toldBefore
             } else {
                 hold(&s, l)
                 s.result = Self.without(s.result, gone, acts.filter { $0.step == i && $0.kind == .change }.map(\.made), l.changes)
@@ -123,16 +125,16 @@ import Foundation
             return b.all && b.how == .out && (b.apart == true || acts.contains { $0.made.day && $0.step < acts[n].step && CalendarChange.series($0.made.id) == CalendarChange.series(b.id) })
         }
         let stays = new.filter { !done.contains($0) }.map { acts[$0].made.title }.filter { !$0.isEmpty }
-        s.events = []; s.adds = nil; s.undo = nil
+        s.events = []; s.adds = nil; s.here = nil; s.undo = nil
         s.result = gone.count < new.count ? EventPlan.out(but: stays) : changed.isEmpty ? EventPlan.out : bare ? EventPlan.bare : between ? EventPlan.back(changed.map { acts[$0].made }) : EventPlan.before
         out.told[at] = gone.count < new.count ? EventPlan.out(gone.count, of: new.count, but: stays) : changed.isEmpty ? "Added, but the user took it out of the calendar again."
             : bare ? "Done, but the user took it back. \(EventPlan.bare)." : between ? "Done, but the user took it back: the calendar is as it was before this call." : EventPlan.toldBefore
         out.steps[at] = s; out.ok = true
         return out
     }
-    private func hold(_ s: inout Step, _ l: (changes: [EventBack], far: [EventBack], here: [String])) {
+    private func hold(_ s: inout Step, _ l: (changes: [EventBack], far: [EventBack], here: [EventBack])) {
         if s.undo != nil, CalendarChange.decoded(s.undo) != l.changes { s.undo = l.changes.isEmpty ? nil : CalendarChange.encoded(l.changes) }
-        if s.adds?.isEmpty == false { if s.adds != l.far { s.adds = l.far; s.events = l.far.map(\.id) } } else if s.events?.isEmpty == false { s.events = l.here }
+        if s.adds?.isEmpty == false { if s.adds != l.far { s.adds = l.far; s.events = l.far.map(\.id) } } else if s.events?.isEmpty == false { s.events = l.here.map(\.id); if s.here != nil { s.here = l.here } }
     }
     /// The result of a step whose events of `gone` went with the Undo of another: their lines go, and the count is that of `left`.
     static func without(_ result: String, _ gone: [EventBack], _ all: [EventBack], _ left: [EventBack]) -> String {

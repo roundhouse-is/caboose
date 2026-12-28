@@ -260,13 +260,13 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     let chatGpt: ChatGptAccounts
     @ObservationIgnored private(set) lazy var kagi: KagiSignIn = KagiSignIn(app: self, keychain: secrets.drawer)
 
-    init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets(), lock customLock: AppLock? = nil, version: String = WhatsNew.version) {
+    init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets(), lock customLock: AppLock? = nil, version: String = WhatsNew.version, calendarClient: CalDavClient = .shared) {
         SelfHelpFaults.use(store.home.appending(path: "selfhelp.json"))
         self.store = store; self.defaults = defaults; links = FolderLinks(store.home, moving: defaults); self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets)
         lock = customLock ?? AppLock()
         let mail = Mailboxes(folder: store.home, secrets: secrets), proton = ProtonCalendars(folder: store.home, saved: secrets.saved)
         self.mail = mail; self.proton = proton
-        calendars = CalendarDesk(mail: mail, proton: proton)
+        calendars = CalendarDesk(mail: mail, proton: proton, client: calendarClient)
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         var kept = load("settings") ?? Settings()
         // An app that was set up without keeping this was updated. One without a server was just installed, and nothing in it is news.

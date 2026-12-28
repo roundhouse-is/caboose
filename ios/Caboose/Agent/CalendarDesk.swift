@@ -379,6 +379,7 @@ nonisolated enum CalendarLabels {
                 let found = done.etag.isEmpty ? try? await asked(id, began, at, alone: alone) { try await client.find(calendar: calendar, uid: uid, user: cred.0, password: cred.1, hosts: hosts) } : nil
                 let etag = found.flatMap { Ical.uidOf($0.ics) == uid ? $0.etag : nil } ?? done.etag
                 made.append(EventBack(how: .added, id: "caldav:\(id):\(done.href)", title: p.title, begin: p.span.start, account: id, calendar: calendar.id, href: done.href, etag: etag, uid: uid))
+                made[made.count - 1].seen = EventSeen(title: p.title, begin: p.span.range(.current).lowerBound, end: p.span.range(.current).upperBound, allDay: p.span.allDay, place: p.place, notes: p.notes, calendar: calendarName, remind: plan.alarm(p) ?? EventPlan.none)
             }
         } catch let e as CalDavFault {
             for done in written {
@@ -440,7 +441,7 @@ nonisolated enum CalendarLabels {
         let c = entry.calendar, hosts = Self.hosts(box), began = mail.signedIn(box.id)
         do {
             guard let item = try await asked(box.id, began, c.href, alone: alone, { try await client.find(calendar: c, uid: s.was.uid, user: cred.0, password: cred.1, hosts: hosts) }), Ical.uidOf(item.ics) == s.was.uid else { throw ToolFault("That event is no longer in the calendar.") }
-            let ics = try IcalEdit.change(item.ics, s.was, s.now, all: s.all, .current), tag = item.etag.isEmpty ? nil : item.etag, after = s.now ?? s.was
+            let ics = try IcalEdit.change(item.ics, s.was, s.now, all: s.all, .current, remind: s.remind), tag = item.etag.isEmpty ? nil : item.etag, after = s.now ?? s.was
             var b = EventBack(how: ics == nil ? .out : .changed, title: after.title, begin: after.begin, account: box.id, calendar: c.id, href: item.href, uid: s.was.uid, ics: item.ics, before: item.etag)
             do {
                 if let ics { b.etag = try await put(c, b, ics, tag, box, cred, began, alone: alone) }
@@ -451,13 +452,28 @@ nonisolated enum CalendarLabels {
                 let found: CalDavItem?
                 do { found = try await client.find(calendar: c, uid: s.was.uid, user: cred.0, password: cred.1, hosts: hosts) } catch { throw e.offline ? CalendarChange.unsure : e }
                 let there = found.flatMap { Ical.uidOf($0.ics) == s.was.uid ? $0 : nil }
-                guard ics == nil ? there == nil : there.map({ plain($0.ics) }) == ics.map(plain) else { throw e.offline ? ToolFault("The calendar server did not answer. Nothing was changed.") : e }
+                guard ics == nil ? there == nil : there.map({ plain($0.ics) }) == ics.map(plain) else { throw e.offline ? ToolFault(Self.noAnswer) : e }
                 b.etag = there?.etag ?? ""
             }
             return b
         } catch let e as CalDavFault {
             throw ToolFault(e.refused ? "The calendar server refused the account's password. Nothing was changed." : e.message.isEmpty ? "The calendar did not take it. Nothing was changed." : e.message)
         }
+    }
+    nonisolated static let noAnswer = "The calendar server did not answer. Nothing was changed."
+    /// How the event of `b` stands in its calendar now.
+    func look(_ b: EventBack, off: Set<String>) async -> EventLook {
+        guard let entry = entries.first(where: { $0.accountId == b.account && $0.calendar.id == b.calendar }), !off.contains(entry.key), let box = mail[b.account], let cred = credential(box) else { return .away }
+        let c = entry.calendar, hosts = Self.hosts(box)
+        // Nothing found is another answer than none.
+        let found: CalDavItem?
+        do { found = try await asked(box.id, mail.signedIn(box.id), c.href) { try await client.find(calendar: c, uid: b.uid, user: cred.0, password: cred.1, hosts: hosts) } } catch { return .away }
+        guard let ics = found?.ics, Ical.uidOf(ics) == b.uid else { return .gone }
+        let own: Set = [c.account], f = IcalEdit.facts(ics, own: own), at = b.seen?.begin ?? b.begin, wide = (f.repeats ? 1.0 : 7_300) * 86_400
+        let all = Ical.occurrences(ics, from: at - wide, to: at + wide, calendar: CalendarLabels.name(c.name))
+        guard var o = f.repeats ? all.first(where: { $0.begin == at }) : all.first else { return f.repeats ? .away : .gone }
+        o.event.entry = entry.key; o.event.facts = c.writable ? f : nil; o.event.people = IcalEdit.people(ics, own: own)
+        return .there(.init(event: o, remind: f.repeats ? nil : IcalWrite.minutes(alarm: ics) ?? EventPlan.none))
     }
     /// The ETag after the write. A server that does not say it is asked, or Undo could write over what somebody changed meanwhile.
     private func put(_ c: RemoteCalendar, _ b: EventBack, _ ics: String, _ tag: String?, _ box: Mailbox, _ cred: (String, String), _ began: Int, alone: Bool = false, fresh: Bool = false) async throws -> String {

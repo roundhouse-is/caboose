@@ -173,6 +173,16 @@ struct Agent {
     var documents: DocTurn?
     /// The front of a chat that did not fit, after its older part was summed up, or nil when that cannot be done.
     var shorter: (ServerError) async -> [JSON]? = { _ in nil }
+    /// The words that an act can come from, see `ActCheck`: what this turn read, and where the message names no day and no time what was said and
+    /// read before it. Nil for a call that the app made itself.
+    var sources: ((Bool, [KeptCall]) async -> [ActCheck.Source])?
+    /// The words of the answer before the message.
+    var answerBefore = ""
+    /// The message came with a photo, whose times nobody read but the model.
+    var photo = false
+    /// The acts that went back because a day or a time did not fit, each once.
+    let sentBack = SentBack()
+    final class SentBack { var keys: Set<String> = [] }
     /// The addresses that real sources gave in this chat, with these steps and calls of the turn that runs.
     var found: @MainActor @Sendable ([Step], [KeptCall]) async -> FoundLinks.Known = { FoundLinks.Known(FoundLinks.of($0, $1, person: [], papers: [])) }
     let context: (@escaping @MainActor (UUID) -> Void) -> ToolContext
@@ -620,14 +630,14 @@ struct Agent {
                     if (try? EventPlan(a))?.events.contains(where: { $0.reminder != nil }) == true { more = EventPlan.noReminder }
                     run = ToolCall(id: c.id, name: change.name, arguments: now.encoded, guardTool: c.name); tool = change
                 }
-                let result = try await perform(run, tool, &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, unseen: { unseen = $0 }, pictures: { gotPictures.append(($0, $1)) }, emit) + more
+                let result = try await perform(run, tool, own: c, &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, unseen: { unseen = $0 }, pictures: { gotPictures.append(($0, $1)) }, emit) + more
                 if spoken, !DoneCheck.refused(steps).isEmpty { hold(true) }
-                if changes, steps.last?.state == .done, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; let call = JSON.parse(c.arguments), ran = (steps.last?.arguments).flatMap(JSON.parse) ?? call; dues.append(ran.flatMap(DueDay.of)); if let call, let ran { retimed += MovedTimes.of(call, ran) } }
+                if changes, steps.last?.state == .done, steps.last?.corrected == nil, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; let call = JSON.parse(c.arguments), ran = (steps.last?.arguments).flatMap(JSON.parse) ?? call; dues.append(ran.flatMap(DueDay.of)); if let call, let ran { retimed += MovedTimes.of(call, ran) } }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 let pictures = gotPictures.map { $0.0 }, bytes = Dictionary(gotPictures.map { ($0.0.file, $0.1) }, uniquingKeysWith: { a, _ in a })
                 answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name, MailTools.read].contains(c.name) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line, pictures: pictures, bytes: bytes)
-                rounds = max(rounds, WebPages.rounds(c, budget), DocRead.rounds(MailTools.opens(c) ? DocRead.name : c.name, budget), EventPlan.rounds(c.name, result, round))
+                rounds = max(rounds, WebPages.rounds(c, budget), DocRead.rounds(MailTools.opens(c) ? DocRead.name : c.name, budget), EventPlan.rounds(c.name, result, round), steps.last?.corrected == nil ? 0 : round + 5)
                 // Its steps begin after it is read.
                 if c.name == SkillTool.name, round == 1 { rounds = budget.rounds + 1 }
             }
@@ -771,8 +781,29 @@ struct Agent {
         return (finish, model, !text.isBlank)
     }
 
+    /// What does not fit in the acts of a call. `back`: the call goes back to the model with these words, else the model stays with it.
+    private struct Misfit { var wrong: ActCheck.Wrong?, acts: [ActCheck.Act], back: String? }
+    private func misfit(_ tool: String, _ a: Arguments, _ calls: [KeptCall], _ checking: () -> Void) async -> Misfit? {
+        guard let sources, let acts = ActCheck.acts(tool, a) else { return nil }
+        let words = heard.isEmpty ? Quote.split(question).typed : heard, names = ActCheck.names(words)
+        // The person said yes to a time that the answer before had.
+        if !names, ActCheck.agreed(acts, answerBefore) { return nil }
+        if photo, ActCheck.twice(acts).isEmpty { return nil }
+        let from = await sources(names, calls), key = ActCheck.key(acts), again = sentBack.keys.contains(key) || sentBack.keys.count >= ActCheck.most
+        switch await ActCheck.judged(acts, words, from, today()) {
+        case .fits: return nil
+        case .wrong(let w): sentBack.keys.insert(key); return Misfit(wrong: w, acts: acts, back: again ? nil : ActCheck.told(w, acts, tool))
+        case .unsure:
+            if again { return nil }
+            checking()
+            guard ActCheck.wrong(await decide([ActCheck.question], ActCheck.state(acts, words, from, today(), tool), ActCheck.seconds)) else { return nil }
+            sentBack.keys.insert(key)
+            return Misfit(wrong: nil, acts: acts, back: ActCheck.told(tool))
+        }
+    }
+
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, /** The person wrote another day, so they are asked. */ otherDay: DayWords.Said? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, unseen: @escaping @MainActor (String) -> Void = { _ in }, pictures: @escaping @MainActor (KeptToolPicture, Data) -> Void = { _, _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, /** The call as the model made it, where another one runs in its place. */ own: ToolCall? = nil, _ steps: inout [Step], said: String? = nil, /** The person wrote another day, so they are asked. */ otherDay: DayWords.Said? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, unseen: @escaping @MainActor (String) -> Void = { _ in }, pictures: @escaping @MainActor (KeptToolPicture, Data) -> Void = { _, _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
@@ -804,8 +835,8 @@ struct Agent {
         let written = await LinkFields.plain(tool.name, args.json, known), plain = written != args.json
         if plain, let a = Arguments(json: written) { args = a; step.arguments = written.encoded }
         var alarm: UUID?
-        var events: [String]?, adds: [EventBack]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, card: FactCard?, setUp: SetUpOffer?, finds: [FoundLinks.Found]?, context = context { alarm = $0 }
-        context.events = { events = $0 }; context.adds = { adds = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onHealth = { step.health = true }; context.onCard = { [attended = context.attended && !context.scheduled] c in
+        var events: [String]?, adds: [EventBack]?, here: [EventBack]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, card: FactCard?, setUp: SetUpOffer?, finds: [FoundLinks.Found]?, context = context { alarm = $0 }
+        context.events = { events = $0 }; context.adds = { adds = $0 }; context.here = { here = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onHealth = { step.health = true }; context.onCard = { [attended = context.attended && !context.scheduled] c in
             card = c
             // What goes on after the answer is there at once, with how far it is.
             if attended, c.kind == FactCard.watch { step.card = c; show(step) }
@@ -824,6 +855,15 @@ struct Agent {
         let given = args
         var question = tool.ask(args), always = false, plan: EventPlan?, changed = ""
         if let why = await EventPlan.first(tool.name, args, ran, context) { end(.done, why); return why }
+        // A day that the person wrote themselves was looked at before.
+        let first = own.flatMap { $0.name == tool.name ? nil : Arguments($0.arguments) }
+        let amiss = otherDay != nil ? nil : await misfit(first == nil ? tool.name : own!.name, first ?? args, calls) { step.result = ActCheck.checking; show(step) }
+        if let amiss, let back = amiss.back {
+            step.corrected = ActCheck.step(amiss.wrong, amiss.acts)
+            end(.done, back)
+            return back
+        }
+        step.result = ""; context.misfit = amiss?.wrong
         if let settle = tool.settle {
             do { let s = try await settle(args, context); args = s.arguments; question = s.question; always = s.asks; plan = s.plan; step.arguments = args.json.encoded } catch let e as NothingToDo {
                 // It is so already. That is no fault, and there is nothing to ask.
@@ -836,7 +876,9 @@ struct Agent {
         }
         let doubt = context.attended && !context.scheduled ? otherDay : nil
         if let doubt { question += "\n" + DayWords.card(doubt) }
-        let open = (plan?.open ?? 0) > 0 || doubt != nil
+        let wrongDay = context.attended && !context.scheduled ? amiss?.wrong.flatMap { $0.kind == .day ? ActCheck.card($0) : nil } : nil
+        if let wrongDay { question += "\n" + wrongDay }
+        let open = (plan?.open ?? 0) > 0 || doubt != nil || wrongDay != nil
         let selfRead = selfGate != nil && selfGate?.asks != true
         // browser_open asks for the site itself on the browser card, and a job at the computer with the card of the computer, so the chat does not
         // ask for the tool first.
@@ -867,7 +909,7 @@ struct Agent {
                     let s = try await settle(a, setting)
                     return .init(arguments: s.arguments, summary: s.question, plan: s.plan)
                 }
-                switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves, once: careful || doubt != nil, call: call)) {
+                switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves, once: careful || doubt != nil || wrongDay != nil, call: call)) {
                 case .once: step.decision = .once
                 case .always: step.decision = .always
                 case .no: step.decision = .skipped; end(.skipped, DoneCheck.no); return "The user said no. Do not try it again unless they ask."
@@ -898,7 +940,7 @@ struct Agent {
             if plain, !result.lowercased().hasPrefix("error:") { result += LinkFields.note }
             if !changed.isEmpty, !result.lowercased().hasPrefix("error:") { result += "\n" + changed }
             try Task.checkCancellation()
-            step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.adds = adds; step.undo = undo
+            step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.adds = adds; step.here = here; step.undo = undo
             step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather; step.setUp = setUp; step.finds = finds
             if context.attended, !context.scheduled { step.card = card }
             end(.done, result)

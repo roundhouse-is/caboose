@@ -178,7 +178,15 @@ struct LiveCard: Identifiable, Equatable {
     /// What a step did that no card asked about: the words that its card would have had.
     private static func facts(_ s: Step) -> String { Tools.named(s.tool).flatMap { t in Arguments(s.arguments).map(t.ask) } ?? "" }
 
+    var results: [EventGroup] { chat.results }
+    var events: EventCardDesk { chat.events }
+    var written: [String: EventBack] { EventResults.last(EventResults.rows(chat.entries)) }
     private func entry(_ c: LiveCard) -> Entry? { chat.entries.last { $0.steps.contains { $0.id == c.id } } }
+    /// The card of the events that `c` is about, once the answer is in the chat. Nil when they are all taken out again.
+    func group(_ c: LiveCard, in all: [EventGroup]) -> EventGroup? {
+        guard c.back.isEmpty, let e = entry(c), let at = e.steps.firstIndex(where: { $0.id == c.id }) else { return nil }
+        return all.first { g in !g.events.isEmpty && g.rows.contains { $0.id == "\(e.id)#\(at)" } }
+    }
     /// Undo needs the answer in the chat, where the next turn reads what became of it.
     func undoes(_ c: LiveCard) -> Bool {
         guard !c.asks, c.back.isEmpty, c.step.state == .done else { return false }
@@ -190,7 +198,7 @@ struct LiveCard: Identifiable, Equatable {
         // A second tap would find nothing left and say that it cannot be taken back.
         guard let c = list.first(where: { $0.id == id }), undoes(c), undoing.insert(id).inserted else { return nil }
         defer { undoing.remove(id) }
-        let e = entry(c), ok: Bool
+        let e = entry(c), ok: Bool, group = group(c, in: chat.results)
         var said = Self.back, head = LiveCard.out
         if let card = c.step.card, card.kind == FactCard.reminder {
             let now = try? await ReminderTaps.undo(app.reminders, card)
@@ -199,14 +207,20 @@ struct LiveCard: Identifiable, Equatable {
             if let now, now.state != FactCard.out { head = EventPlan.stepBack; said = head + "." }
             if let now, let e, let at = e.steps.firstIndex(where: { $0.id == id }) { chat.change(card: now, at: at, of: e) }
         } else if SelfHelp.readUndo(c.step.undo ?? "") != nil { ok = await chat.takeBackChange(c.step, e) } else if let e {
-            ok = await chat.takeBack(c.step, e)
-            let now = e.steps.first { $0.id == id }?.result ?? ""
+            var now = ""
+            if let group {
+                let rows = EventResults.places(chat.entries).filter { p in !p.tap && group.step.contains { $0.id == p.id } }
+                ok = await chat.events.back(group)
+                // The card stays, one step back.
+                if group.tapped { return ok ? EventPlan.stepBack + "." : EventCardDesk.stays }
+                now = rows.compactMap { p in p.entry.steps.indices.contains(p.at) ? p.entry.steps[p.at].result : nil }.first(where: EventPlan.isBack) ?? ""
+            } else { ok = await chat.takeBack(c.step, e); now = e.steps.first { $0.id == id }?.result ?? "" }
             if now.hasPrefix(EventPlan.out + ",") { said = now; head = Self.notAll } else if !now.hasPrefix(EventPlan.out), EventPlan.isBack(now) { said = now + "."; head = now } else if max(c.step.events?.count ?? 0, c.step.adds?.count ?? 0) > 1 { said = Self.allBack }
         } else { ok = false }
         // Later cards about the same events went with it, or have less to take back.
-        for x in list where x.id != id {
+        for x in list where x.id != id || group != nil {
             guard let s = entry(x)?.steps.first(where: { $0.id == x.id }), s != x.step else { continue }
-            put(x.id) { $0.map { var c = $0; c.step = s; if c.back.isEmpty, s.undo == nil, EventPlan.isBack(s.result) { c.back = s.result }; return c } }
+            put(x.id) { $0.map { var c = $0; c.step = s; if c.back.isEmpty, s.undo == nil, EventPlan.isBack(s.result) { c.back = group == nil ? s.result : s.result.hasPrefix(EventPlan.out + ",") ? Self.notAll : s.result.hasPrefix(EventPlan.out) ? LiveCard.out : s.result }; return c } }
         }
         guard ok else {
             guard let ids = c.step.events, !ids.isEmpty, c.step.adds?.isEmpty != false, await Phone.deleted(ids) else { return "That cannot be taken back now." }
@@ -214,7 +228,8 @@ struct LiveCard: Identifiable, Equatable {
             put(id) { $0.map { var c = $0; c.back = Self.notBack; return c } }
             return ids.count == 1 ? "It is no longer in your calendar." : "They are no longer in your calendar."
         }
-        put(id) { $0.map { var c = $0; c.back = head; return c } }
+        // One Undo of a card with two acts takes back the last of them first, whichever it goes by.
+        if group == nil { put(id) { $0.map { var c = $0; c.back = head; return c } } }
         return said
     }
     /// When `words` take back the last thing that was done in this talk, it is taken back and the answer is returned.

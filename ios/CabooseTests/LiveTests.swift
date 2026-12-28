@@ -115,12 +115,11 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         let made = try await CalendarChange.steps(try #require(Arguments(raw)), reach), back = try await CalendarChange.write(made, reach).back
         let two = Step(id: "two", tool: CalendarChange.name, arguments: raw, state: .done, result: "\(CalendarChange.done(made)).", decision: .once, undo: CalendarChange.encoded(back))
         for s in [one, two] { c.kept(asked: "Tea", said: "Done.", steps: [s]); l.cards.stepped([s]) }
+        // Both are on one card, so its Undo takes back the last step first, whichever of the two calls it goes by.
         await l.undo(first)
-        if first == "one" { #expect(l.tookBack == "It is out again." && l.cards.list.map(\.head) == ["Taken out again", "Your calendar is as it was before"]) } else {
-            #expect(l.tookBack == "This change is taken back." && l.cards.list.map(\.head) == ["In your calendar", "This change is taken back"])
-            store.reset(); #expect(store.event(withIdentifier: ids[0])?.startDate == When.date("2027-01-06T12:30"))
-            await l.undo("one"); #expect(l.tookBack == "It is out again." && l.cards.list.map(\.head) == ["Taken out again", "This change is taken back"])
-        }
+        #expect(l.tookBack == "This change is taken back." && l.cards.list.map(\.head) == ["In your calendar", "This change is taken back"])
+        store.reset(); #expect(store.event(withIdentifier: ids[0])?.startDate == When.date("2027-01-06T12:30"))
+        await l.undo("one"); #expect(l.tookBack == "It is out again." && l.cards.list.map(\.head) == ["Taken out again", "This change is taken back"])
         store.reset(); #expect(store.event(withIdentifier: ids[0]) == nil && l.cards.list.allSatisfy { !l.cards.undoes($0) })
     }
     /// Red while the card said that an event was in the calendar which somebody had deleted there, and while an undo spoke for a call after it with the same id.

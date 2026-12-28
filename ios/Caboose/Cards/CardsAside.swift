@@ -8,8 +8,18 @@ nonisolated enum CardsAside {
             [s.weather.map { _ in FactCards.Drawn(id: "\(i)", kind: "weather", card: nil) }, s.card.map { FactCards.Drawn(id: "\(i)", kind: $0.kind, card: $0) }].compactMap(\.self)
         }
     }
-    /// The cards of an answer that are shown, in their order.
-    static func placed(_ steps: [Step], _ said: String) -> [FactCards.Placed] { FactCards.arrange(drawn(steps), said) }
+    /// The cards of an answer that are shown, in their order. A list stands there only when it is the answer, and of each kind only the last look.
+    /// What was looked up for something that the answer did is in the steps, see `behind`.
+    static func placed(_ steps: [Step], _ said: String) -> [FactCards.Placed] {
+        let all = drawn(steps), acts = DoneCheck.changed(steps)
+        return FactCards.arrange(all.enumerated().filter { i, d in !list(d) || !acts && !all[(i + 1)...].contains { $0.kind == d.kind } }.map(\.element), said)
+    }
+    private static func list(_ d: FactCards.Drawn) -> Bool { [FactCard.day, FactCard.mails, FactCard.contacts].contains(d.kind) }
+    /// The places of the steps whose list is not under the answer.
+    static func behind(_ steps: [Step]) -> Set<Int> {
+        let shown = Set(placed(steps, "").map(\.id))
+        return Set(drawn(steps).filter { list($0) && !shown.contains($0.id) }.compactMap { Int($0.id) })
+    }
 
     /// All cards under an answer as plain lines, also those that are folded: a copy cannot be opened. `locked` closes the rows of a health folder.
     static func lines(_ steps: [Step], _ said: String, locked: Bool, now: Date = .now, zone: TimeZone = .current, twelve: Bool = Weather.twelve()) -> String {

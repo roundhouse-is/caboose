@@ -182,7 +182,7 @@ extension EventPlan {
         return reminder(at: h * 60 + n, e)
     }
 
-    private func timed(_ n: inout PlannedEvent, _ c: EventChange) throws {
+    func timed(_ n: inout PlannedEvent, _ c: EventChange) throws {
         let was = n.span, first = day(of: n), day = c.day ?? first
         if was.allDay, c.start == nil, c.allDay != false {
             guard c.end == nil, c.minutes == nil, c.by == nil else { throw ToolFault("\(EventWords.quoted(n.title)) is all day. Give it a time first.") }

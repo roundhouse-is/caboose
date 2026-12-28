@@ -50,6 +50,10 @@ struct TrackView: View {
     var add: ((Step, Folder) -> Void)?
     var temporary = false
     var privateBrowser = false
+    /// The steps whose list is not under the answer, and what draws it.
+    var behind: [Step] = []
+    var list: ((Step) -> AnyView)?
+    @State private var lists: Set<String> = []
     @State private var adding: Step?
     @State private var picks = false
     @Environment(\.dynamicTypeSize) private var type
@@ -83,7 +87,7 @@ struct TrackView: View {
                 .target()
             }
             .buttonStyle(.plain).accessibilityValue(open ? "Expanded" : "Collapsed")
-            if !open, live { ForEach(shown.filter { $0.state == .running && $0.tool == FolderTool.tool.name && !$0.result.isEmpty }) { doing($0.result) } }
+            if !open, live { ForEach(shown.filter { $0.state == .running && ($0.tool == FolderTool.tool.name && !$0.result.isEmpty || $0.result == ActCheck.checking) }) { doing($0.result) } }
             if open {
                 VStack(alignment: .leading, spacing: 12) {
                     let quiet = JobTold.quiet(shown, live: live)
@@ -91,12 +95,12 @@ struct TrackView: View {
                         let failedRead = ReadPageCard.failedCard(s)
                         VStack(alignment: .leading, spacing: 2) {
                             line {
-                                Text(s.heading).voice(.smallStrong)
-                                Text(failedRead != nil ? "failed" : quiet.contains(s.id) ? "tried" : s.word).voice(.small, Ink.faint)
+                                Text(s.corrected == nil ? s.heading : ActCheck.titled(s.tool)).voice(.smallStrong)
+                                if s.corrected == nil { Text(failedRead != nil ? "failed" : quiet.contains(s.id) ? "tried" : s.word).voice(.small, Ink.faint) }
                             }
                             // What the model wrote before this call: the model at work, quiet and under the step it led to.
                             if let said = s.said, !said.isEmpty { Text(IdWords.plain(said, IdWords.names("", shown, folders))).voice(.small, Ink.soft).lineLimit(4) }
-                            if let failedRead {
+                            if let why = s.corrected { Text(why).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) } else if let failedRead {
                                 Text(failedRead.host).voice(.mono, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
                                 Text(failedRead.reason.isEmpty ? "Could not read this page." : failedRead.reason).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                                 ReadStepActions(card: failedRead, temporary: temporary, privateBrowser: privateBrowser)
@@ -110,12 +114,17 @@ struct TrackView: View {
                                     if !shown.isEmpty { Text(shown).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? nil : 4) }
                                 }
                                 ChatLinks(ways: ways)
+                                if let list, behind.contains(s) {
+                                    let on = lists.contains(s.id)
+                                    Button(on ? "Hide them" : "Show them") { if on { lists.remove(s.id) } else { lists.insert(s.id) } }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("\(on ? "Hide" : "Show") what was looked up")
+                                    if on { list(s) }
+                                }
                                 if let track, MailTools.mail(of: s) != nil { Button("Keep track of this") { track(s) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Makes a folder for the matter of this mail") }
                                 if add != nil, !folders.isEmpty, MailTools.mail(of: s) != nil { Button("Add to a folder") { adding = s; picks = true }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Puts this mail into a folder you have") }
                             }
                         }
-                        .accessibilityElement(children: failedRead == nil && PastChats.ways(s).isEmpty && (track == nil && (add == nil || folders.isEmpty) || MailTools.mail(of: s) == nil) ? .combine : .contain)
-                        .overlay(alignment: .topLeading) { Lamp(color: failedRead != nil ? Ink.red : quiet.contains(s.id) ? Ink.faint : s.color, pulse: s.state == .running, size: 11).offset(x: -25.5, y: 4) }
+                        .accessibilityElement(children: !behind.contains(s) && failedRead == nil && PastChats.ways(s).isEmpty && (track == nil && (add == nil || folders.isEmpty) || MailTools.mail(of: s) == nil) ? .combine : .contain)
+                        .overlay(alignment: .topLeading) { Lamp(color: failedRead != nil ? Ink.red : s.corrected != nil ? Ink.amber : quiet.contains(s.id) ? Ink.faint : s.color, pulse: s.state == .running, size: 11).offset(x: -25.5, y: 4) }
                     }
                 }
                 .padding(.leading, 28)
@@ -134,9 +143,11 @@ struct TrackView: View {
     }
     private func summary(_ list: [Step]) -> String {
         if live, let now = list.last, now.state == .running { return FolderTool.title(now) ?? now.label }
+        if live, list.last?.corrected != nil { return ActCheck.correcting }
+        let corrected = list.count { $0.corrected != nil }
         let quiet = JobTold.quiet(list, live: live)
         let failed = list.count { $0.state == .failed && !quiet.contains($0.id) || $0.readPage?.failed == true }
-        return list.count == 1 ? list[0].heading : "\(list.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
+        return list.count == 1 ? (corrected > 0 ? ActCheck.titled(list[0].tool) : list[0].heading) : "\(list.count) steps" + (failed > 0 ? ", \(failed) failed" : "") + (corrected > 0 ? ", \(corrected) corrected" : "")
     }
 }
 
@@ -503,7 +514,7 @@ struct EntryView: View {
     }
 
     /// What was taken back stands below the words, which were written before and still say that it is there.
-    @ViewBuilder private func receipts(gone: Bool) -> some View {
+    @ViewBuilder private func receipts(gone: Bool, _ told: Set<String> = []) -> some View {
         let f = chat.temporary ? nil : chat.activeOpenFolder
         // A reminder whose card is drawn has its state there.
         let drawn = Set(CardsAside.placed(entry.steps, entry.text).compactMap { Int($0.id) }.map { entry.steps[$0] }.filter { $0.card?.kind == FactCard.reminder }.map(\.id))
@@ -512,14 +523,27 @@ struct EntryView: View {
             let names = IdWords.names("", entry.steps, chat.app.store.folders)
             ForEach(entry.steps.filter { $0.state == .unsure }) { s in UnsureStep(step: s, names: names, again: chat.busy || !CutStep.whole(s) ? nil : { chat.doAgain(s, entry) }).padding(.vertical, 4) }
         }
-        ForEach(entry.steps.filter { $0.receipted && $0.state != .unsure && !quiet.contains($0.id) && !drawn.contains($0.id) && ($0.events?.isEmpty == true) == gone }) { s in
+        // One Undo, one note.
+        let steps = entry.steps, back = gone ? steps.filter { EventPlan.isBack($0.result) } : [], note = back.first { $0.result == EventPlan.out } ?? back.last
+        ForEach(steps.enumerated().filter { i, s in s.receipted && s.state != .unsure && s.corrected == nil && !told.contains("\(entry.id)#\(i)") && !quiet.contains(s.id) && !drawn.contains(s.id) && (s.events?.isEmpty == true) == gone
+            && (note == nil || s == note || !back.contains(s) || back.contains { $0.result.hasPrefix(EventPlan.out + ",") }) }.map(\.element)) { s in
             ReceiptView(step: s, undo: { await chat.takeBack($0, entry) }, change: { await chat.takeBackChange($0, entry) }, folder: f, addToFolder: { chat.addCalendarReceiptToFolder($0, to: $1) }).padding(.bottom, 4)
         }
     }
+    /// The events that the answer wrote, as they stand now.
+    private func result(_ g: EventGroup) -> some View {
+        let steps = EventResults.places(chat.entries).filter { p in !p.tap && g.rows.contains { $0.id == p.id } }, mine = Set(g.step.map(\.id))
+        let f = chat.temporary || g.events.contains(where: \.gone) || !g.rows.flatMap(\.made).allSatisfy({ $0.how == .added }) ? nil : chat.activeOpenFolder
+        return EventResultView(group: g, desk: chat.events, auto: steps.contains { mine.contains($0.id) && $0.step.decision == .auto }, written: EventResults.last(EventResults.rows(chat.entries)),
+                               folder: f.map { "Also add to \($0.shown)" } ?? "", onFolder: { if let f { for p in steps { chat.addCalendarReceiptToFolder(p.step, to: f) } } })
+            .padding(.vertical, 4)
+    }
     private var answer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !entry.steps.isEmpty, !WeatherTool.alone(entry.steps) { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser) }
-            receipts(gone: false)
+            let results = EventResults.may(entry) ? chat.results : [], behind = CardsAside.behind(entry.steps)
+            if !entry.steps.isEmpty, !WeatherTool.alone(entry.steps) { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, behind: behind.sorted().map { entry.steps[$0] }) { s in AnyView(AnswerCards(steps: [s], said: "", chat: chat) { _, _ in }) } }
+            ForEach(results.filter { $0.home == entry.id.uuidString && !$0.events.isEmpty }) { result($0) }
+            receipts(gone: false, Set(results.flatMap(\.rows).map(\.id)))
             if !entry.text.isEmpty { let shown = IdWords.plain(entry.text, IdWords.names(entry.text, entry.steps, chat.app.store.folders)); WithAnswerPlaces(answer: shown, steps: entry.steps) { MarkdownView(text: CalendarText.shown(shown), charts: true) } }
             AnswerCards(steps: entry.steps, said: entry.text, chat: chat) { chat.change(card: $1, at: $0, of: entry) }
             ForEach(SetUpLinkTool.offers(entry.steps)) { s in if let o = s.setUp { SetUpCardView(step: s, offer: o, chat: chat, entry: entry).padding(.vertical, 4) } }

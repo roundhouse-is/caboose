@@ -46,7 +46,8 @@ nonisolated struct EventEdit: Equatable { var id: String, title = "", start = ""
 nonisolated struct NothingToDo: Error { let message: String }
 
 /// One event that is to become `now`, or to go when that is nil. `all`: every day of a series.
-nonisolated struct EventStep: Equatable, Sendable { let was: Occurrence, now: Occurrence?, facts: EventFacts, all: Bool }
+/// `remind`: its new reminder in minutes before the start or `EventPlan.none`, nil when that stays. `had`: the one it has.
+nonisolated struct EventStep: Equatable, Sendable { let was: Occurrence, now: Occurrence?, facts: EventFacts, all: Bool; var remind: Int?, had: Int? }
 
 /// What a change comes to, without a calendar. The texts are those of the Android app.
 nonisolated enum EventEdits {
