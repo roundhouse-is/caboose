@@ -252,11 +252,32 @@ struct ApprovalCard: View {
     }
 }
 
-/// `content` in a scroll view that is no higher than it, or as it is.
+/// `content` in a scroll view that is no higher than it, or as it is. Where it does not fit, an arrow under it says so and goes there.
 private struct Scrolled<Content: View>: View {
     let on: Bool
     @ViewBuilder let content: Content
-    var body: some View { if on { Snug { ScrollView { content }.scrollBounceBehavior(.basedOnSize).fades() } } else { content } }
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var more = false
+    @State private var end = false
+    var body: some View {
+        if on {
+            Snug {
+                ScrollView { content }.scrollPosition($position).scrollBounceBehavior(.basedOnSize).fades()
+                    .onScrollGeometryChange(for: [Bool].self) { g in
+                        [g.contentSize.height > g.containerSize.height + 1, g.contentOffset.y + g.containerSize.height >= g.contentSize.height - 1]
+                    } action: { _, now in more = now[0]; end = now[1] }
+                ZStack {
+                    if more {
+                        Button { withAnimation { position.scrollTo(edge: end ? .top : .bottom) } } label: {
+                            Image(systemName: end ? "chevron.up" : "chevron.down").font(.system(size: 20, weight: .bold)).foregroundStyle(Ink.amberText)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle().inset(by: -8))
+                        }
+                        .buttonStyle(.plain).accessibilityLabel(end ? "Back to the top" : "More below")
+                    }
+                }
+            }
+        } else { content }
+    }
 }
 
 /// A step that was cut in the middle, and nobody can tell whether it was done. Only the person can look, so only they can have it done again.

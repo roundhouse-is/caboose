@@ -251,10 +251,11 @@ fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: 
             if (stealFocus) liveRegion = LiveRegionMode.Assertive
             contentDescription = "Permission request. ${picked?.let { "${EventCardWords.title(g.card, it)} ${g.card.facts()}" } ?: many?.let { (top, to, rest) -> "$top\nTo ${to.size} addresses\n$rest" } ?: g.summary}" + if (picked != null && picked.open > 0) " ${EventCard.asks(picked.open)}" else ""
         }) {
-        val scroll = rememberScrollState()
-        val room = if (fits && !named) Modifier.weight(1f, fill = false).fades(scroll).verticalScroll(scroll) else Modifier
-        val whole = if (named) Modifier.weight(1f, fill = false).fades(scroll).verticalScroll(scroll) else if (fits) Modifier.weight(1f, fill = false) else Modifier
-        Column((if (stealFocus && g.secret == null) Modifier.bringIntoViewRequester(top) else Modifier).then(whole)) {
+        /** What scrolls in Live. */
+        val room: @Composable ColumnScope.(on: Boolean, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) -> Unit = { on, m, content ->
+            if (on) ScrollsWithSign(m.weight(1f, fill = false), content) else Column(m, content = content)
+        }
+        room(named, (if (stealFocus && g.secret == null) Modifier.bringIntoViewRequester(top) else Modifier).then(if (fits && !named) Modifier.weight(1f, fill = false) else Modifier)) {
             Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(C.amber, pulse = true)
                 if (g.card != null && picked != null) Text(EventCardWords.title(g.card, picked), style = T.bold, color = C.text)
@@ -268,19 +269,23 @@ fun GateCard(asked: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: 
                 val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.18f).coerceIn(96f, 140f).dp
                 Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())
             } else Modifier
-            if (g.card != null) Column(room) { EventCardBody(g.card, always.takeIf { ready }, onAlways) }
-            else Column(room.padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
+            if (g.card != null) room(fits && !named, Modifier) { EventCardBody(g.card, always.takeIf { ready }, onAlways) }
+            else room(fits && !named, Modifier) { Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
                 if (!named) Text(title, style = T.bold, color = C.text)
-                if (!events && !named && g.secret == null) gateToolLine(title, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
+                val tool = if (!events && !named && g.secret == null) gateToolLine(title, g.step.name) else null
+                val own: @Composable () -> Unit = { if (tool != null) Text(tool, style = T.small, color = C.text2) }
+                // In Live the day and the time come first, as the room may end there.
+                if (!fits) own()
                 if (events) EventLines(g.summary)
                 else if (many != null) {
                     GateLines(many.first.substringAfter('\n', ""))
                     ToMany(many.second)
                     GateLines(many.third)
                 } else GateLines(g.summary.substringAfter('\n', ""))
+                if (fits) own()
                 // Under the buttons it would take the room of the question.
                 if (low && always != null) Box(Modifier.offset(x = (-8).dp)) { TextAction(always, C.text, onClick = onAlways) }
-            }
+            } }
         }
         g.secret?.let { SecretEntry(it) }
         ApprovalButtons(if (g.card != null) Modifier.padding(top = 12.dp) else Modifier, always.takeIf { g.card == null && !low }, if (g.card != null && picked != null) EventCardWords.yes(g.card, picked) else g.yes, ready, onDeny, onAlways, onAllow)

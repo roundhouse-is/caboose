@@ -27,7 +27,7 @@ Live had four things that wanted the same height: the turntable, the answer, a c
 
 `LiveRoom` takes the heights and gives each part its share. It knows no screen. Both phones have it, and `live-room.json` holds them to the same numbers.
 
-1. A card that asks gets its height first, up to where two lines of the answer are left. It never has to do with less than 60 percent of the room, or 340 in the largest text. Its buttons are always whole. When its words have no room, they scroll inside the card.
+1. A card that asks gets its height first, up to where two lines of the answer are left. It gets 250 even when less than that is left, and in the largest text all of the room, so that the day and the time are seen before the yes. Its buttons are always whole. When its words have no room, they scroll inside the card, and an arrow over the buttons says that there is more and goes there.
 2. Three lines of the answer stay in sight, or two in a window under 700 high.
 3. The other cards get what is left, and scroll when that is too little.
 4. Of the words of an answer there is a whole line or nothing over a card that asks. In the largest text the bar of that card says what the yes is for.
@@ -48,6 +48,6 @@ A growing answer is followed to its end. When you scroll back, it stays where yo
 | Landscape phone | Head, turntable and buttons stand on the left, the words and cards on the right |
 | Small phone | The turntable beside the words is 72 across instead of 96. The picture of the camera is 96 high, so turning it on moves the words down once |
 | Camera on | The picture of the camera takes the place of the small turntable |
-| Largest text | No turntable beside the words. The words, the cards and the switch of the camera scroll as one. A card that asks still stands on the buttons, with **Allow once** above **Not now** |
+| Largest text | No turntable beside the words. The words, the cards and the switch of the camera scroll as one. A card that asks still stands on the buttons, with **Allow once** above **Not now**. While it asks, **Look** and the switch of the camera are not there |
 
-With reduced motion the turntable is small at once. A screen reader goes from the head over the state, the words and the card to the buttons, and hears nothing of the turntable. [The wave](live-wave.md) in it is a page of its own.
+With reduced motion the turntable is small at once. A screen reader goes from the head over the state, the words and the card to the buttons, and hears nothing of the turntable. In landscape the left side comes first. [The wave](live-wave.md) in it is a page of its own.

@@ -5,12 +5,23 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -20,10 +31,14 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -42,16 +57,16 @@ internal object LiveRoom {
     fun dial(window: Float, big: Boolean) = if (big) 0f else if (window < LOW) 72f else 96f
     /** So many lines of the words stay in sight whatever card stands under them, as long as there is room for it. */
     fun lines(window: Float) = if (window < LOW) FEW else 3
-    /** What a card that asks needs in the largest text to say what the yes is for. */
-    private const val LARGE = 340f
+    /** What a card that asks needs to say what the yes is for, over its buttons. */
+    private const val NEEDS = 250f
     private const val FEW = 2
 
     /** [picture] is false when the turntable, or the picture of the camera, gives way. [top] is where the words start. */
     data class Place(val picture: Boolean, val top: Float, val words: Float, val rest: Float)
 
     private fun top(picture: Float, tag: Float) = max(picture, tag).let { if (it > 0) it + GAP else 0f }
-    /** The most that a card that asks may have. Then its own words scroll, and its buttons stay whole. In the largest text they need more, or nothing would say what the yes is for. */
-    fun most(room: Float, tag: Float, line: Float, big: Boolean) = (room - top(0f, tag)).let { max(it - GAP - FEW * line, if (big) min(it, LARGE) else room * 0.6f) }
+    /** The most that a card that asks may have. Then its own words scroll, and its buttons stay whole. In the largest text it may have all of the room, or the day and the time would not be seen. */
+    fun most(room: Float, tag: Float, line: Float, big: Boolean) = (room - top(0f, tag)).let { max(it - GAP - FEW * line, if (big) it else min(it, NEEDS)) }
 
     /** [tag] is the height of the state and of what the person said, beside the [picture]. [asks] is the card that asks, [rest] are the other ones. */
     fun place(room: Float, picture: Float, tag: Float, line: Float, lines: Int, asks: Float, rest: Float): Place {
@@ -99,7 +114,8 @@ internal fun LiveStage(
         val high = max(if (picture != null) d.height else 0, if (small > 0.dp) (small + if (still) LEVEL_DP.dp else 0.dp).roundToPx() else 0)
         fun Int.f() = this / density
         val room = h.f(); val guess = tags.minIntrinsicHeight(beside).f()
-        val p = pins.measure(loose.copy(maxHeight = min(h, (LiveRoom.most(room, guess, line.value, big) * density).toInt())))
+        // Where the card needs it the picture goes, and the state has the whole width.
+        val p = pins.measure(loose.copy(maxHeight = min(h, (LiveRoom.most(room, tags.minIntrinsicHeight(w).f(), line.value, big) * density).toInt())))
         val shown = LiveRoom.place(room, high.f(), guess, line.value, lines, p.height.f(), 0f).picture
         // Without the picture beside it the state has the whole width.
         val g = tags.measure(Constraints(maxWidth = if (shown) beside else w, maxHeight = h)); val tall = g.height.f()
@@ -118,6 +134,26 @@ internal fun LiveStage(
     }
 }
 private val FADE = 28.dp
+private val SIGN = 28.dp
+
+/** [content] scrolls when it has less room than it needs. Then an arrow under it says that there is more, and goes there. */
+@Composable
+internal fun ScrollsWithSign(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState(); val scope = rememberCoroutineScope()
+    Layout({
+        Column(Modifier.fades(scroll).verticalScroll(scroll), content = content)
+        val end = scroll.value >= scroll.maxValue
+        Box(Modifier.fillMaxWidth().height(SIGN).clickable(role = Role.Button) { scope.launch { scroll.animateScrollTo(if (end) 0 else scroll.maxValue) } }
+            .semantics { contentDescription = if (end) "Back to the top" else "More below" }, contentAlignment = Alignment.Center) {
+            Icon(Ic.Down, null, Modifier.size(22.dp).rotate(if (end) 180f else 0f), tint = C.amber)
+        }
+    }, modifier.clipToBounds()) { (words, sign), c ->
+        val more = c.hasBoundedHeight && words.maxIntrinsicHeight(c.maxWidth) > c.maxHeight
+        val s = if (more) sign.measure(Constraints(maxWidth = c.maxWidth)) else null
+        val w = words.measure(c.copy(minHeight = 0, maxHeight = if (more) max(0, c.maxHeight - s!!.height) else c.maxHeight))
+        layout(w.width, w.height + (s?.height ?: 0)) { w.place(0, 0); s?.place(0, w.height) }
+    }
+}
 /** Over the large turntable. */
 internal val START_TOP = 10.dp
 

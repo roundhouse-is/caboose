@@ -70,6 +70,20 @@ final class LiveRoomShotsUITests: ScreenTest {
         XCTAssertEqual(got, want, "\(Array(live))")
     }
 
+    /// In the largest text the words of the card scroll over its buttons: the day and the time stand there, or an arrow says that more is
+    /// below and goes there. In landscape there is only the arrow.
+    private func toldWhole(side: Bool) {
+        let more = app.buttons["More below"].firstMatch, always = app.buttons["Always for this tool"].firstMatch
+        XCTAssert(more.waitForExistence(timeout: patience), "nothing says that there is more")
+        let words = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Permission request.'")).firstMatch.frame
+        if !side { XCTAssertGreaterThanOrEqual(more.frame.minY - words.minY, 90, "two lines with the day and the time") }
+        XCTAssertLessThanOrEqual(more.frame.maxY, app.buttons["Allow once"].firstMatch.frame.minY + 9, "the arrow is over the buttons")
+        more.tap()
+        XCTAssert(app.buttons["Back to the top"].waitForExistence(timeout: patience)); settled(always)
+        XCTAssert(always.isHittable, "the end of the card cannot be reached"); whole("Allow once")
+        app.buttons["Back to the top"].tap(); XCTAssert(more.waitForExistence(timeout: patience))
+    }
+
     private func talk(_ size: String, side: Bool = false) throws {
         let wav = URL.temporaryDirectory.appending(path: "live-room.wav"), picture = URL.temporaryDirectory.appending(path: "live-room.jpg"), tag = side ? size == "largest" ? "ios-sidebig" : "ios-side" : "ios-\(size)"
         let mouth = Mouth(["Will it stay dry in Ostrelde today?", "Then remind me tomorrow at six to water the plants.", "Yes, please.", "And the bins, the day after at seven.", "Yes, please.", "And the dentist, at three."])
@@ -95,7 +109,7 @@ final class LiveRoomShotsUITests: ScreenTest {
         XCTAssertFalse(word.exists && word.isHittable, word.debugDescription)
         mouth.goOn(); says("Water the plants, "); XCTAssert(button("Allow once").waitForExistence(timeout: slowPatience)); shot("\(tag)-6-asks"); still("it asks"); whole("Not now"); whole("Allow once")
         if !side { try reads(["New chat", "Listening", "Water the plants", size == "largest" ? "Allow once" : "Not now", size == "largest" ? "Not now" : "Allow once", "Camera", "Mute microphone", "End Live"]) }
-        if size == "largest" { XCTAssertLessThan(app.buttons["Allow once"].firstMatch.frame.minY, app.buttons["Not now"].firstMatch.frame.minY, "the main button is on top") }
+        if size == "largest" { XCTAssertLessThan(app.buttons["Allow once"].firstMatch.frame.minY, app.buttons["Not now"].firstMatch.frame.minY, "the main button is on top"); toldWhole(side: side) }
         mouth.goOn(); says("It is set."); XCTAssert(app.buttons["Undo, take back this change"].waitForExistence(timeout: patience)); shot("\(tag)-7-done"); still("it is done")
         mouth.goOn(); says("Take out the bins, "); whole("Allow once"); still("the second asks")
         mouth.goOn(); says("on your list too."); XCTAssert(app.buttons["Undo, take back this change"].firstMatch.waitForExistence(timeout: patience)); shot("\(tag)-8-two"); still("two cards")

@@ -9,8 +9,8 @@ nonisolated enum LiveRoom {
     /// What is lower than this shows nothing of a card.
     private static let least: CGFloat = 48
     private static let few = 2
-    /// What a card that asks needs in the largest text to say what the yes is for.
-    private static let large: CGFloat = 340
+    /// What a card that asks needs to say what the yes is for, over its buttons.
+    private static let needs: CGFloat = 250
     /// The turntable beside the words. In the largest text it goes.
     static func dial(_ window: CGFloat, big: Bool) -> CGFloat { big ? 0 : window < low ? 72 : 96 }
     /// So many lines of the words stay in sight whatever card stands under them, as long as there is room for it.
@@ -20,10 +20,10 @@ nonisolated enum LiveRoom {
     struct Place: Equatable { var picture: Bool, top: CGFloat, words: CGFloat, rest: CGFloat }
 
     private static func top(_ picture: CGFloat, _ tag: CGFloat) -> CGFloat { let h = max(picture, tag); return h > 0 ? h + gap : 0 }
-    /// The most that a card that asks may have. Then its own words scroll, and its buttons stay whole. In the largest text they need more, or nothing would say what the yes is for.
+    /// The most that a card that asks may have. Then its own words scroll, and its buttons stay whole. In the largest text it may have all of the room, or the day and the time would not be seen.
     static func most(room: CGFloat, tag: CGFloat, line: CGFloat, big: Bool) -> CGFloat {
         let free = room - top(0, tag)
-        return max(free - gap - CGFloat(few) * line, big ? min(free, large) : room * 0.6)
+        return max(free - gap - CGFloat(few) * line, big ? free : min(free, needs))
     }
 
     /// `tag` is the height of the state and of what the person said, beside the `picture`. `asks` is the card that asks, `rest` are the others.
@@ -69,7 +69,8 @@ nonisolated struct LiveStage: Layout {
         // While it moves the turntable is larger than its place.
         let own = films ? first.width : small, high = max(films ? first.height : 0, small > 0 ? small + level : 0)
         let beside = ProposedViewSize(width: max(0, own > 0 ? b.width - own - LiveRoom.gap - 2 : b.width), height: nil), guess = tag.sizeThatFits(beside)
-        let asks = pin.sizeThatFits(ProposedViewSize(width: b.width, height: LiveRoom.most(room: b.height, tag: guess.height, line: line, big: big))).height
+        // Where the card needs it the picture goes, and the state has the whole width.
+        let asks = pin.sizeThatFits(ProposedViewSize(width: b.width, height: LiveRoom.most(room: b.height, tag: tag.sizeThatFits(ProposedViewSize(width: b.width, height: nil)).height, line: line, big: big))).height
         let shown = LiveRoom.place(room: b.height, picture: high, tag: guess.height, line: line, lines: lines, asks: asks, rest: 0).picture
         // Without the picture beside it the state has the whole width.
         let wide = shown ? beside : ProposedViewSize(width: b.width, height: nil), g = tag.sizeThatFits(wide)
@@ -84,14 +85,21 @@ nonisolated struct LiveStage: Layout {
     }
 }
 
-/// A scroll view that is as high as what is in it, until it has less room. By itself it takes all the room there is.
+/// A scroll view that is as high as what is in it, until it has less room. By itself it takes all the room there is. A second view is the
+/// sign that there is more, and stands under the first one then.
 nonisolated struct Snug: Layout {
+    static let sign: CGFloat = 28
     func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let s = subviews.first else { return .zero }
         let all = s.sizeThatFits(ProposedViewSize(width: p.width, height: nil))
         return CGSize(width: p.width ?? all.width, height: min(all.height, p.height ?? all.height))
     }
-    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { subviews.first?.place(at: b.origin, proposal: ProposedViewSize(b.size)) }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let s = subviews.first else { return }
+        let more = subviews.count > 1 && s.sizeThatFits(ProposedViewSize(width: b.width, height: nil)).height > b.height + 0.5
+        s.place(at: b.origin, proposal: ProposedViewSize(width: b.width, height: max(0, b.height - (more ? Self.sign : 0))))
+        if subviews.count > 1 { subviews[1].place(at: CGPoint(x: b.minX, y: b.maxY - Self.sign), proposal: ProposedViewSize(width: b.width, height: Self.sign)) }
+    }
 }
 
 /// What scrolls fades out at the edge where there is more of it. What does not scroll is whole. Where only two lines have room both stay legible.

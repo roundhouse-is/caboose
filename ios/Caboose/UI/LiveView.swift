@@ -295,9 +295,9 @@ struct LiveView: View {
     @ViewBuilder private var more: some View { if choice { chip }; if sees, question == nil { LookWords(look: live.look) } }
     @ViewBuilder private var camera: some View {
         if sees {
-            // A short window has the height for one row of it only.
+            // A short window has the height for one row of it only. In the largest text a card that asks needs the room of the button.
             let row = short && !big ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 8))
-            row { if !big { LookWords(look: live.look) }; if filming { LookButton(look: live.look) } }
+            row { if !big { LookWords(look: live.look) }; if filming, !(big && question != nil) { LookButton(look: live.look) } }
         }
     }
     private func tell(_ words: String) { AccessibilityNotification.Announcement(words).post() }

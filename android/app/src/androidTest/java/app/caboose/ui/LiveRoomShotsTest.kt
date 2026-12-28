@@ -120,6 +120,15 @@ class LiveRoomShotsTest {
     private fun box(name: String): Rect = page.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot
     /** All of it is on the screen, and nothing cuts through it. */
     private fun whole(text: String) = page.onAllNodesWithText(text).fetchSemanticsNodes().last().let { n -> assertTrue("$text is cut: ${n.boundsInRoot}, ${n.size}", n.size.height > 0 && n.boundsInRoot.height >= n.size.height - 1) }
+    /** What the yes is for stands over the buttons. In the largest text an arrow says that more is below, and goes there. */
+    private fun toldWhole(time: String, big: Boolean) {
+        if (!big) return whole(time)
+        if (page.onAllNodesWithContentDescription("More below").fetchSemanticsNodes().isEmpty()) { whole(time); return whole("Always for this tool") }
+        val more = page.onNodeWithContentDescription("More below").assertIsDisplayed()
+        assertTrue("the arrow is over the buttons", box("More below").bottom <= page.onNodeWithText("Allow once").fetchSemanticsNode().boundsInRoot.top + 1)
+        more.performClick(); page.waitForIdle(); page.onNodeWithText("Always for this tool").assertIsDisplayed(); whole("Allow once")
+        page.onNodeWithText(time).performScrollTo(); whole(time)
+    }
     private val controls = listOf("Mute microphone", "End live session", "Camera")
     private lateinit var rest: List<Rect>
     private var answer = 0f
@@ -168,7 +177,7 @@ class LiveRoomShotsTest {
 
         say(LivePhase.Listening, "Then remind me at six to water the plants.", question)
         val yes = asks("r1", "Remind you: Water the plants\nToday, 18:00\nCaboose shows a notice then."); shot("$tag-6-asks"); still("it asks", words = tag != "small")
-        whole("Not now"); whole("Allow once")
+        whole("Not now"); whole("Allow once"); toldWhole("Today, 18:00", big)
         yes.complete(true); show { cards.stepped(listOf(reminder("r1", "done"))) }; say(LivePhase.Speaking, "Yes, please.", "It is set."); shot("$tag-7-done"); still("it is done"); whole("It is set.")
         val two = asks("r2", "Remind you: Take out the bins\nTomorrow, 07:00\nCaboose shows a notice then."); whole("Allow once"); still("the second asks", words = tag != "small")
         two.complete(true); show { cards.stepped(listOf(reminder("r2", "done"))) }; say(LivePhase.Listening, "And the bins, tomorrow at seven.", "Done. I will remind you tomorrow at seven."); shot("$tag-8-two"); still("two cards")
@@ -176,7 +185,7 @@ class LiveRoomShotsTest {
         page.onNodeWithContentDescription("Camera").performClick(); waitFor("the camera") { page.onAllNodesWithContentDescription("Camera preview").fetchSemanticsNodes().isNotEmpty() || big }
         page.waitForIdle(); still("the camera is on", words = !big && tag != "small")
         asks("r3", "Remind you: Call the dentist\nTomorrow, 15:00\nCaboose shows a notice then."); say(LivePhase.Listening, "And the dentist, tomorrow at three.", "Shall I remind you to call the dentist, tomorrow at three?")
-        shot("$tag-9-camera"); whole("Not now"); whole("Allow once"); still("it asks beside the camera", words = false)
+        shot("$tag-9-camera"); whole("Not now"); whole("Allow once"); toldWhole("Tomorrow, 15:00", big); still("it asks beside the camera", words = false)
     }
 
     @Test fun normal() { window(1f, null, null, UiAutomation.ROTATION_FREEZE_0); talk("normal") }
