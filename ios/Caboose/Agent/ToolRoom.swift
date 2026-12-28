@@ -83,8 +83,10 @@ struct ToolShape {
         let first = packed ? own + smallTools(all, budget) : (budget.allBuiltIn ? own : own.filter { safeCore.contains($0.name) })
         let room = budget.toolTokens
         var core = first
+        // Another tool is left out before the names are, as on Android: by its name it is one request away, without the names every tool is two.
+        var named = budget.allBuiltIn && !packed
         while true {
-            if let s = fitted(all, budget, core, leaving, room) { return s }
+            if let s = fitted(all, budget, core, leaving, room, onlyNamed: named) { return s }
             if packed {
                 // Drop a small connected service before any built-in tool, and never a built-in tool for one.
                 guard let drop = core.lastIndex(where: { !$0.server.isEmpty }) else {
@@ -95,7 +97,11 @@ struct ToolShape {
                 continue
             }
             // Where every built-in tool is on, the one for the folders goes after all others that can be asked for.
-            guard let drop = core.lastIndex(where: { budget.allBuiltIn && !always.contains($0.name) && $0.name != MailTools.folder }) ?? core.lastIndex(where: { !always.contains($0.name) }) else { break }
+            guard let drop = core.lastIndex(where: { budget.allBuiltIn && !always.contains($0.name) && $0.name != MailTools.folder }) ?? core.lastIndex(where: { !always.contains($0.name) }) else {
+                guard named else { break }
+                named = false; core = first
+                continue
+            }
             core.remove(at: drop)
         }
         // No tool can be added beside the smallest set: the set alone, without a way to ask for more.
@@ -104,14 +110,14 @@ struct ToolShape {
         return ToolShape(core: core, more: nil, coreCost: cost(core, budget), moreCost: 0, listed: [])
     }
 
-    private static func fitted(_ all: [Tool], _ budget: Budget, _ core: [Tool], _ leaving: Set<String>, _ room: Int) -> ToolShape? {
+    private static func fitted(_ all: [Tool], _ budget: Budget, _ core: [Tool], _ leaving: Set<String>, _ room: Int, onlyNamed: Bool) -> ToolShape? {
         let names = Set(core.map(\.name)), rest = all.filter { !names.contains($0.name) && !leaving.contains($0.name) }
         let coreCost = cost(core, budget)
         // Nothing is left to ask for.
         if rest.isEmpty {
             return coreCost + ToolRoom.margin(coreCost, budget) <= room ? ToolShape(core: core, more: nil, coreCost: coreCost, moreCost: 0, listed: []) : nil
         }
-        for named in [true, false] {
+        for named in onlyNamed ? [true] : [true, false] {
             let moreCost = Budget.tokens(MoreTools.spec(rest, budget.tier, named: named).encoded)
             let left = room - coreCost - moreCost - ToolRoom.margin(coreCost + moreCost, budget)
             let listed = rest.filter { cost([$0], budget) <= left }

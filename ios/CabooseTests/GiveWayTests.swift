@@ -61,6 +61,18 @@ import Testing
         #expect(bytes(next) == bytes(kit(b, next.order, marked: next.markedNames)))
     }
 
+    /// Without the names the model has to ask for the group first. A few more tokens in the text of a tool took them away at 61,440 and 65,536.
+    @Test func whatIsOffIsNamedInEveryWindow() throws {
+        let named = try #require(try vectors("give-way")["named"]), stays = Set(try #require(named["stays"]?.items).compactMap(\.text) + ["calendar_add", "reminder_add"])
+        for w in try #require(named["windows"]?.items).compactMap(\.count) + Array(stride(from: 40_000, to: 128_000, by: 160)) {
+            let b = Budget.of(window: w), k = kit(b), there = Set(k.tools.map(\.name)), more = k.next().last?.encoded ?? ""
+            // A tool of a server is named only where it could be added.
+            let off = all.filter { $0.server.isEmpty }.map(\.name).filter { !there.contains($0) }
+            #expect(off.allSatisfy(more.contains), "\(w): \(off)")
+            #expect(w < 60_000 || there.isSuperset(of: stays), "\(w): \(stays.subtracting(there))")
+        }
+    }
+
     @Test func aToolInUseOrOfAnOpenCardOrAskedForWithItNeverGivesWay() throws {
         let b = Budget.of(window: 61_440), k = kit(b, needed: ["shop"]), every = all.map(\.name)
         use(k, "document_write"); use(k, "shop")

@@ -1,6 +1,11 @@
 {
   "about": "Ordinary requests that need several tools, with all tools of the phone on, a mailbox, folders and a trip. Each finds room for all its tools in a window of 64k.",
   "given": ["email_search", "email_read", "email_verification_code", "folder", "calendar_read"],
+  "named": {
+    "about": "What a chat starts without is named in more_tools, and what is asked for every day is there from the start in every window from 60k. The iPhone has calendar_add and reminder_add there too.",
+    "windows": [32768, 61440, 65536, 131072],
+    "stays": ["web_search", "memory_save", "calendar_read", "email_search", "email_read", "folder"]
+  },
   "requests": [
     {"say": "Find the mail about the boiler and put the visit in my calendar if I am free. Remind me the evening before.", "tools": ["email_search", "email_read", "folder", "calendar_read", "calendar_add", "reminder_add"]},
     {"say": "What does the folder of the boiler say, and does that day fit my calendar?", "tools": ["folder", "calendar_read"]},

@@ -46,6 +46,17 @@ class GiveWayTest {
         for (ctx in listOf(61_440, 65_536)) { val b = Budget.forCtx(ctx); val k = kit(b); assertTrue("$ctx ${k.names()}", k.names().containsAll(given)); assertTrue(cost(k, b) <= b.toolTokens) }
     }
 
+    /** Without the names the model has to ask for the group first. A few more tokens in the text of a tool took them away on the iPhone. */
+    @Test fun whatIsOffIsNamedInEveryWindow() {
+        val named = doc.getValue("named").jsonObject
+        for (ctx in named.getValue("windows").jsonArray.map { it.jsonPrimitive.int }) {
+            val b = Budget.forCtx(ctx); val k = kit(b, if (b.allBuiltIn) given else emptyList()); val more = k.spec.last().toString()
+            val off = all.map { it.name } - k.names().toSet()
+            assertTrue("$ctx: $off in $more", off.all { it in more })
+            if (b.allBuiltIn) assertTrue("$ctx: ${k.names()}", k.names().containsAll(named.names("stays")))
+        }
+    }
+
     /** The head of the prompt is the same in the next turn, and a tool that gave way can be asked for again. */
     @Test fun theNextTurnStartsWithTheSameBytes() {
         val b = Budget.forCtx(61_440); val k = kit(b); val said = requests.first().names("tools").mapNotNull { k.use(it) }
