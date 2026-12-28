@@ -233,6 +233,8 @@ The tools name a file as `folder/path`, and the phone finds the folder. What com
 
 The own folder is called "Caboose's folder" everywhere, in the answers of the tools as on the page. Its word in the contract, `own`, is understood from older chats and never shown. Nothing syncs, and the tools say so: a folder that is not in the list is not there. After a job, "that folder" is the one that the person spoke of, then the one with the new files. When both fit, the assistant asks.
 
+Models often take one of the two without asking. So where a sort right after a job is about one of them, and the words of the person name neither, the card has one more button for the other: "Sort Holiday instead". A tap does nothing in the first folder and shows the card of the second, with its own list. Only a computer with `sortInside` gets it. At large text the card says the folder once more above its buttons, because the title is out of sight there.
+
 | What shall be sorted | A computer with `sortInside` | One without it |
 |---|---|---|
 | A whole shared folder | It sorts it | The same |

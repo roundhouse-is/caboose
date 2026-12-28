@@ -5,13 +5,13 @@ class PretendJobs {
     private val now = System.currentTimeMillis() / 1000
     private val photos = (1..12).map { ComputerPick("f-1", "Lake in summer/Picture $it.jpg") }
     private fun file(name: String, bytes: Long) = ComputerItem(name, name, null, bytes, now)
-    private fun moves(ok: String) = ComputerWorkState.NeedsOk(ComputerOkCard(ok, ComputerDeed.Move, "photos", ComputerPlace.Folder(ComputerPlaceFolderInner("f-1", "Photos 2026")), 48, 5,
+    private fun moves(ok: String, inside: String? = null) = ComputerWorkState.NeedsOk(ComputerOkCard(ok, ComputerDeed.Move, "photos", ComputerPlace.Folder(ComputerPlaceFolderInner("f-1", inside ?: "Photos 2026", inside)), 48, 5,
         (1..20).map { ComputerOkItem("Picture $it.jpg") }, now + 86_400))
     private fun work(id: String, kind: ComputerWorkKind, place: String, state: ComputerWorkState, tried: ComputerTried? = null) = ComputerWork(id, kind, place, now - 120, null, state, tried)
 
     val notes = listOf(
         JobNote("pretend-1", work = "w-going", what = job(ComputerJob.SmallerPhotos(ComputerJobSmallerPhotosInner(1600)), photos), loses = listOf("otherPictures", "motion")),
-        JobNote("pretend-1", work = "w-asks", what = ComputerWhat.Sort(ComputerWhatSortInner("f-1", by = ComputerSortBy.Month)), folder = "Photos 2026"),
+        JobNote("pretend-1", work = "w-asks", what = ComputerWhat.Sort(ComputerWhatSortInner("f-1", "Best", ComputerSortBy.Month)), folder = "Best in Photos 2026"),
         JobNote("pretend-1", work = "w-press", press = PressNote("Renew all", "library.example", "Renews the three books that you have borrowed.")),
         JobNote("pretend-1", work = "w-done", what = job(ComputerJob.SmallerPhotos(ComputerJobSmallerPhotosInner(1600)), photos.take(3)), byRule = true),
         JobNote("pretend-1", work = "w-put", what = ComputerWhat.Put(ComputerWhatPutInner("w-done", "f-1", "")), folder = "Photos 2026"),
@@ -22,7 +22,7 @@ class PretendJobs {
 
     @Volatile var works = listOf(
         work("w-going", ComputerWorkKind.Job, "Photos 2026", ComputerWorkState.Going),
-        work("w-asks", ComputerWorkKind.Sort, "Photos 2026", moves("o-1")),
+        work("w-asks", ComputerWorkKind.Sort, "Photos 2026", moves("o-1", "Best")),
         work("w-press", ComputerWorkKind.Act, "library.example", ComputerWorkState.NeedsOk(ComputerOkCard("o-2", ComputerDeed.Press, "Renew all", ComputerPlace.Website(ComputerPlaceWebsiteInner("library.example", "https://library.example/loans")), 1, null,
             listOf(ComputerOkItem("Renews the three books that you have borrowed.", "2.50 EUR")), now + 300))),
         work("w-done", ComputerWorkKind.Job, "Photos 2026", ComputerWorkState.Ended(ComputerOutcome(listOf(file("Picture 1.jpg", 410_000), file("Picture 2.jpg", 388_000), file("Müller at the lake.jpg", 402_000)), 3, emptyList(), bytesBefore = 14_200_000, leftBehind = listOf("motion")))),

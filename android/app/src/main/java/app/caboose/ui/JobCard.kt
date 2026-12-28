@@ -81,12 +81,12 @@ fun JobCardRow(m: Message) {
             else said = JobNotes.tap(ctx, m, note, t, list)
         } finally { busy = null } }
     }
-    JobCard(face, yes = card?.let(ComputerTools::yes), always = gates.firstOrNull { it.gate.work == note.work && it.gate.tool.isNotEmpty() }?.let { "Always for this tool" }, busy = busy, list = list,
-        fault = said?.let { ComputerPageWords.said(it, ComputerWords.name(note.name), now) }?.let { "${it.title} ${it.rest}".trim() }, onAlways = { JobNotes.always(ctx, note.work) }, onTap = ::tap)
+    JobCard(face, yes = card?.let(ComputerTools::yes), always = gates.firstOrNull { it.gate.work == note.work && it.gate.tool.isNotEmpty() }?.let { "Always for this tool" }, other = gates.firstOrNull { it.gate.work == note.work }?.gate?.other?.label, busy = busy, list = list,
+        fault = said?.let { ComputerPageWords.said(it, ComputerWords.name(note.name), now) }?.let { "${it.title} ${it.rest}".trim() }, onAlways = { JobNotes.always(ctx, note.work) }, onOther = { JobNotes.other(note.work) }, onTap = ::tap)
 }
 
 @Composable
-fun JobCard(face: JobFace, yes: String? = null, always: String? = null, busy: JobTap? = null, list: CardList? = null, fault: String? = null, onAlways: () -> Unit = {}, onTap: (JobTap) -> Unit = {}) {
+fun JobCard(face: JobFace, yes: String? = null, always: String? = null, /** The other folder that may be meant. */ other: String? = null, busy: JobTap? = null, list: CardList? = null, fault: String? = null, onAlways: () -> Unit = {}, onOther: () -> Unit = {}, onTap: (JobTap) -> Unit = {}) {
     val asks = face.tone == JobFace.Tone.Asks
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(if (asks) 2.dp else 1.dp, if (asks) C.amber else C.edge, CardShape)
         .semantics { if (asks) liveRegion = LiveRegionMode.Polite }) {
@@ -103,6 +103,8 @@ fun JobCard(face: JobFace, yes: String? = null, always: String? = null, busy: Jo
         if (rows.isNotEmpty() && (more || face.taps.isNotEmpty() || fault != null)) Rule()
         fault?.let { Text(it, style = T.small, color = C.accentText, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) }
         if (more) Row(Modifier.padding(horizontal = 6.dp)) { TextAction(if (busy == JobTap.ShowList) "Getting the list" else if (list == null) "Show the whole list" else "Show more", C.text) { onTap(JobTap.ShowList) } }
+        if (other != null && JobTap.Yes in face.taps) Row(Modifier.padding(horizontal = 6.dp)) { TextAction(other, C.text) { if (busy == null) onOther() } }
+        if (JobTap.Yes in face.taps && rows.isNotEmpty() && face.at.isNotEmpty() && Adaptive.bigFont(androidx.compose.ui.platform.LocalDensity.current.fontScale)) Text(face.at, style = T.small, color = C.text, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp))
         if (JobTap.Yes in face.taps) ApprovalButtons(Modifier.padding(top = 10.dp), always, yes ?: "Go on", ready = busy == null, onNo = { onTap(JobTap.No) }, onAlways = onAlways, onYes = { onTap(JobTap.Yes) })
         val others = face.taps.filter { it != JobTap.Yes && it != JobTap.No && it != JobTap.ShowList }
         if (others.isNotEmpty()) ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, top = if (rows.isEmpty()) 0.dp else 12.dp, bottom = 14.dp)) {

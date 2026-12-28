@@ -17,6 +17,8 @@ struct Approval: Identifiable, Equatable {
     var work: ComputerId?
     /// What the person types on the card before this can be allowed.
     var secret: TypedSecret?
+    /// The other folder that the card of a sort offers.
+    var other: OtherFolder?
     /// The call as the card shows it, where a spoken change can alter it.
     var call: GateCall?
     /// What the card says now.

@@ -1,6 +1,14 @@
 import Foundation
 import SwiftData
 
+/// The other folder that a card offers, see `JobArgs.other`. `taken` by a tap, which is a no to the one of the card.
+@MainActor final class OtherFolder: Equatable {
+    let label: String
+    var taken = false
+    init(_ label: String) { self.label = label }
+    nonisolated static func == (a: OtherFolder, b: OtherFolder) -> Bool { a === b }
+}
+
 /// The cards of jobs in the chats: what is written on them, and what a tap on one does.
 enum JobNotes {
     private static func row(_ context: ModelContext, _ work: ComputerId) -> (Entry, JobNote)? {
@@ -18,6 +26,13 @@ enum JobNotes {
 
     /// The chat that waits for the answer to the card of this work.
     static func waiting(_ work: ComputerId) -> ChatModel? { Router.models.first { $0.approval?.work == work } }
+
+    /// The person takes the other folder of a card that a chat waits for.
+    static func other(_ work: ComputerId) {
+        guard let chat = waiting(work), let other = chat.approval?.other else { return }
+        other.taken = true
+        chat.resolve(.no)
+    }
 
     /// Nil when it was done.
     static func tap(_ entry: Entry, _ note: JobNote, _ tap: JobTap, _ list: CardList? = nil) async -> ComputerDesk.Said? {

@@ -32,7 +32,10 @@ import app.caboose.computer.ComputerAllow
 import app.caboose.computer.ComputerBuild
 import app.caboose.computer.ComputerCall
 import app.caboose.computer.ComputerDesk
+import app.caboose.computer.ComputerSortBy
 import app.caboose.computer.ComputerStore
+import app.caboose.computer.ComputerWhat
+import app.caboose.computer.ComputerWhatSortInner
 import app.caboose.computer.ComputerWorkState
 import app.caboose.computer.JobNote
 import app.caboose.data.AppDb
@@ -545,7 +548,7 @@ class RunToldTest {
         try {
             val book = ComputerStore.get(app); val line = ComputerBuild.pretend!!.line("pretend-1")
             book.connected("pretend-1", book.meets("pretend-1", "key-1", typed = false), line.hello()!!, 1000)
-            val note = ComputerBuild.pretend!!.jobs.notes.single { it.work == "w-asks" }
+            val note = ComputerBuild.pretend!!.jobs.notes.single { it.work == "w-asks" }.copy(what = ComputerWhat.Sort(ComputerWhatSortInner("f-1", by = ComputerSortBy.Month)), folder = "Photos 2026")
             ComputerBuild.pretend!!.jobs.call(ComputerCall.Allow(ComputerAllow("w-asks", "o-1", yes = true, rule = false)))
             ComputerDesk.of(app, "pretend-1").refresh()
             db.dao().upsert(Conversation("c-again", "Photos", 1, 1))

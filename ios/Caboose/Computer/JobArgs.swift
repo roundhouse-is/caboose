@@ -34,14 +34,15 @@ nonisolated enum JobArgs {
     }
     static func bare(_ path: String) -> String { var p = path; while p.hasSuffix("/") { p.removeLast() }; return p }
 
-    /// "Holiday/2024/a.jpg" as the folder and the path in it. A name may have a slash, so the longest one that fits counts.
+    /// "Holiday/2024/a.jpg" as the folder and the path in it. A name may have a slash, so the longest one that fits counts, and of two that
+    /// differ in capitals the one spelled so.
     static func pick(_ ref: String, _ folders: [SharedFolder]) -> ComputerPick? {
         var r = String(ref.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == "/" })
         if r.hasPrefix("Caboose’s") { r = "Caboose's" + r.dropFirst(9) }
         let low = r.lowercased()
         // An older chat still has the word of the contract.
         let fits = (folders.map { ($0.name, $0.id) } + [(ours, own), (own, own)]).filter { n, _ in low == n.lowercased() || low.hasPrefix(n.lowercased() + "/") }
-        guard let (name, id) = fits.max(by: { $0.0.count < $1.0.count }) else { return nil }
+        guard let (name, id) = fits.max(by: { ($0.0.count, r.hasPrefix($0.0) ? 1 : 0) < ($1.0.count, r.hasPrefix($1.0) ? 1 : 0) }) else { return nil }
         let rest = r.dropFirst(name.count)
         return ComputerPick(folder: id, path: String(rest.hasPrefix("/") ? rest.dropFirst() : rest))
     }
@@ -51,6 +52,13 @@ nonisolated enum JobArgs {
         let bare = name.trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: "/")))
         let all = places.flatMap { at, items in items.filter { $0.files != nil && $0.name.caseInsensitiveCompare(bare) == .orderedSame }.map { ref(at, $0.path) } }
         return all.count == 1 ? all[0] : nil
+    }
+
+    /// `name` as it is spelled among `items`. A disk may tell capitals apart, and a model or a person does not.
+    static func spelled(_ name: String, _ items: [ComputerItem]) -> String {
+        if items.contains(where: { $0.name == name }) { return name }
+        let same = items.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        return same.count == 1 ? same[0].name : name
     }
 
     /// The other way round, so that the model can send back what it read.
@@ -128,14 +136,47 @@ nonisolated enum JobArgs {
         return .what(.job(.init(job: job, from: from)), folder: "")
     }
 
+    /// The folder with the old files and the one with the new ones of a job.
+    struct Made: Equatable, Sendable { let old: ComputerPick, new: ComputerPick }
+    /// Those of the job that the chat did last. Nil when that was something else, or it was not one folder each.
+    static func made(_ notes: [JobNote]) -> Made? {
+        func one(_ l: [ComputerPick]) -> ComputerPick? {
+            let all = Set(l.map { p in ComputerPick(folder: p.folder, path: p.path.lastIndex(of: "/").map { String(p.path[..<$0]) } ?? "") })
+            return all.count == 1 ? all.first : nil
+        }
+        guard let note = notes.last, case .job(let job)? = note.what, case .ended(let out)? = note.last?.state,
+              let old = one(job.from), let new = one(out.files.map { ComputerPick(folder: own, path: $0.path) }), !new.path.isEmpty else { return nil }
+        return Made(old: old, new: new)
+    }
+
+    /// "That folder" can be the one with the old files or the one with the new ones. When `sort` takes one of the two of `made` and the person,
+    /// who `said` it, named neither, the card offers the other.
+    static func other(_ sort: Read, _ made: Made?, said: String, _ folders: [SharedFolder]) -> (what: ComputerWhat, folder: String)? {
+        guard case .what(.sort(let s), _) = sort, let made else { return nil }
+        let named = ComputerPick(folder: s.folder, path: s.inside ?? "")
+        guard let it = named == made.old ? made.new : named == made.new ? made.old : nil else { return nil }
+        for p in [made.old, made.new] {
+            let root = name(p.folder, folders), last = p.path.split(separator: "/").last.map(String.init) ?? root
+            if root.isEmpty || said.range(of: last, options: .caseInsensitive) != nil { return nil }
+        }
+        let root = name(it.folder, folders)
+        return (.sort(.init(folder: it.folder, inside: it.path.isEmpty ? nil : it.path, by: s.by)), it.path.isEmpty ? root : "\(it.path) in \(root)")
+    }
+    /// The words on the card for `other`.
+    static func instead(_ other: (what: ComputerWhat, folder: String)) -> String {
+        let inside: String? = if case .sort(let s) = other.what { s.inside } else { nil }
+        return "Sort \(inside?.split(separator: "/").last.map(String.init) ?? other.folder) instead"
+    }
+
     /// `inside`: this computer, called `at`, sorts more than whole folders that were added. An older one leaves out what it does not know, and would
-    /// sort all of the folder.
-    static func sort(_ a: Arguments, _ folders: [SharedFolder], inside: Bool, at: String) -> Read {
+    /// sort all of the folder. `made`: see there, so that the person hears which folder they may have meant.
+    static func sort(_ a: Arguments, _ folders: [SharedFolder], inside: Bool, at: String, made: Made? = nil) -> Read {
         guard let to = pick(a.text("folder"), folders) else { return noFolder(a.text("folder"), folders) }
         let path = bare(to.path), root = name(to.folder, folders)
         if !inside, to.folder == own {
-            return .not("Sort no other folder in its place. computer_job with do=put and the work that made the files puts them into a folder, when the user wants that.",
-                        said: "These are new files from a job, in \(ours). \(at) sorts only a whole folder that was added to it, so they can't be sorted here. I can put them into one of your folders.")
+            let old = made.flatMap { $0.old.folder != own && $0.old.path.isEmpty ? name($0.old.folder, folders) : nil } ?? ""
+            return .not("Sort no other folder in its place without a yes. The user may mean the folder that the old files are in: ask in the same short answer if that one is to be sorted. computer_job with do=put and the work that made the files puts them into a folder, when the user wants that.",
+                        said: "These are new files from a job, in \(ours). \(at) sorts only a whole folder that was added to it, so they can't be sorted here. I can \(old.isEmpty ? "" : "sort \(old), where the old ones are, or ")put them into one of your folders.")
         }
         if !inside, !path.isEmpty {
             return .not("Do not sort \(root) in its place, that would move other files. The user can add \(path) as a folder of its own at the computer.",

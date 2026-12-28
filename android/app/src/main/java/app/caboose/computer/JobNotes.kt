@@ -12,6 +12,9 @@ import app.caboose.data.Prefs
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** The other folder that a card offers, see [JobArgs.other]. [taken] by a tap, which is a no to the one of the card. */
+class OtherFolder(val label: String) { @Volatile var taken = false }
+
 /** The cards of jobs in the chats: what is written on them, and what a tap on one does. */
 object JobNotes {
     private val one = Mutex()
@@ -98,6 +101,9 @@ object JobNotes {
             dao.deleteMessage(m.id); dao.insert(m.copy(id = 0, content = people?.text() ?: m.content))
         }
     } }
+
+    /** The person takes the other folder of a card that a chat waits for. */
+    fun other(work: ComputerId): Boolean = Gates.openFlow.value.firstOrNull { it.gate.work == work }?.let { g -> g.gate.other?.taken = true; Gates.resolve(g.id, allow = false) } == true
 
     /** "Always" of a card that a chat waits for: the tool is not asked about any more. */
     fun always(ctx: Context, work: ComputerId): Boolean = Gates.openFlow.value.firstOrNull { it.gate.work == work }?.let { Gates.resolve(it.id, allow = true, always = true, prefs = Prefs.get(ctx)) } == true

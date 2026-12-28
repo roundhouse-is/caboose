@@ -37,6 +37,7 @@ import Testing
             try await happens("timePasses", #","seconds":10"#); _ = try await RealLineTalkTests.soon { try await step("kind")?.text == "works" ? true : nil }; try await intends("yes")
         }
         func isPriyas() async throws { try await intends("join", #","name":"Priya","firstName":null,"may":{"kind":"ownThings","fetch":false},"leaves":false"#) }
+        func cannotUse() async throws -> [String] { (try await ask("view")?["phones"]?.items?.first?["cannotUse"]?.items ?? []).compactMap(\.text) }
         func phone() async throws -> Int { try #require(try await ask("view")?["phones"]?.items?.first?["id"]?.count) }
     }
     private struct Hand: PickKey {
@@ -166,7 +167,17 @@ import Testing
         try await one.files("folderIsAdded", #","phone":\#(phone),"name":"Holiday","photos":3"#)
         try await one.files("fileIsAdded", #","phone":\#(phone),"folder":"f-1","path":"Best/Lake.jpg""#)
         var env = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
-        env.computer.ask = { self.says("asks: \($0.summary.split(separator: "\n").first ?? "")"); return true }
+        var asked: [String] = []
+        var swaps = false, notes: [JobNote] = []
+        env.userText = "Sort that folder by month."
+        env.computer.notes = { notes }; env.computer.post = { notes.append($0) }
+        env.computer.change = { work, f in if let i = notes.firstIndex(where: { $0.work == work }) { f(&notes[i]) } }
+        env.computer.ask = {
+            asked.append(String($0.summary.split(separator: "\n").first ?? "")); self.says("asks: \(asked.last ?? "") \($0.other?.label ?? "")")
+            guard swaps, let other = $0.other else { return true }
+            other.taken = true
+            return false
+        }
         func tool(_ name: String, _ args: String) async throws -> String {
             let said: String
             do { said = try await #require(ComputerTools.named(name)).run(#require(JSON.parse(args).flatMap { Arguments(json: $0) }), env) } catch let f as ToolFault { said = "Error: \(f.errorDescription ?? "")" }
@@ -182,19 +193,53 @@ import Testing
         has(try await tool(ComputerTools.files, "{}"), "that Caboose made: \(new)/ (3 files)")
         has(try await tool(ComputerTools.files, #"{"folder":"Caboose's folder/\#(new)"}"#), "Caboose's folder/\(new)/")
 
+        // The pages there know by now what this app can use. An older computer has no such list.
+        let lacks: [String] = try await Self.soon { let all = try await one.cannotUse(); return all.contains { ComputerCan.uses.contains($0) } ? nil : all }
+        says("cannot use: \(lacks)")
+
         // A folder is found by its name wherever it is, and nothing else is taken for one that is not there.
         has(try await tool(ComputerTools.files, #"{"find":"best"}"#), "Holiday/Best/ (folder, 1 file)")
+        has(try await tool(ComputerTools.files, #"{"find":"holi"}"#), "Holiday/ (folder)")
+        has(try await tool(ComputerTools.files, #"{"folder":"Caboose's folder","find":"best"}"#), "Not in Caboose's folder, but here:", "Holiday/Best/ (folder, 1 file)")
         has(try await tool(ComputerTools.files, #"{"find":"Summer house"}"#), "Nothing there has \"Summer house\" in its name.")
 
         // This computer sorts only whole folders that were added, and says no by itself as well.
         if shelf.desk(id).view.computer?.state?.can.contains("sortInside") != true {
             let before = try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#)
-            has(try await tool(ComputerTools.sort, #"{"folder":"Caboose's folder/\#(new)","by":"month"}"#), "can't be sorted here. I can put them into one of your folders.")
+            has(try await tool(ComputerTools.sort, #"{"folder":"Caboose's folder/\#(new)","by":"month"}"#), "can't be sorted here. I can sort Holiday, where the old ones are, or put them into one of your folders.")
             has(try await tool(ComputerTools.sort, #"{"folder":"Holiday/Best","by":"month"}"#), "sorts only a whole folder that was added to it. Best is inside Holiday, so nothing was sorted.")
             has(try await tool(ComputerTools.sort, #"{"folder":"Best","by":"month"}"#), "Best is inside Holiday, so nothing was sorted.")
             #expect(try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#) == before)
             let said = await shelf.desk(id).hear(.start(.init(work: RequestId.new(), what: .sort(.init(folder: "own", by: .month)))))
             if case .fault(let f)? = said.result { #expect(f.why == .notFound) } else { Issue.record("the computer sorts its own folder: \(String(describing: said.result))") }
+        } else {
+            // The card names the folder before anything is moved, and the files around it stay where they are. Undo brings each back.
+            func sorts(_ folder: String, _ at: String, _ says: String, _ question: String) async throws {
+                let before = try await tool(ComputerTools.files, #"{"folder":"\#(at)"}"#), around = try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#)
+                let said = try await tool(ComputerTools.sort, #"{"folder":"\#(folder)","by":"month"}"#)
+                has(said, says); #expect(asked.last == question)
+                #expect(try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#) == around); #expect(try await tool(ComputerTools.files, #"{"folder":"\#(at)"}"#) != before)
+                let work = try String(#require(said.firstMatch(of: /It is work ([a-z0-9-]+)/)).1), done = try #require(shelf.desk(id).work(work)), undo = try #require(WorkRules.undo(done))
+                let back = await shelf.desk(id).hear(.undo(.init(did: undo))).result; env.computer.change(work) { $0.undone = 0 }
+                self.says("undo of \(folder): \(String(describing: back))"); #expect(try await tool(ComputerTools.files, #"{"folder":"\#(at)"}"#) == before)
+            }
+            // Right after the job either folder may be meant. A tap on the other one leaves the first as it was.
+            swaps = true
+            let old = try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#), fresh = try await tool(ComputerTools.files, #"{"folder":"Caboose's folder/\#(new)"}"#)
+            let other = try await tool(ComputerTools.sort, #"{"folder":"Caboose's folder/\#(new)","by":"month"}"#); swaps = false
+            has(other, "3 files went into", "this is about Holiday. Nothing was done in \(new) in Caboose's folder.")
+            #expect(asked.suffix(2) == ["Move 3 files into 1 folder in \(new), inside Caboose's folder?", "Move 3 files into 1 folder in Holiday?"])
+            #expect(try await tool(ComputerTools.files, #"{"folder":"Caboose's folder/\#(new)"}"#) == fresh); #expect(try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#) != old)
+            let took = try String(#require(other.firstMatch(of: /It is work ([a-z0-9-]+)/)).1), sorted = try #require(shelf.desk(id).work(took)), did = try #require(WorkRules.undo(sorted))
+            _ = await shelf.desk(id).hear(.undo(.init(did: did))); env.computer.change(took) { $0.undone = 0 }
+            #expect(try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#) == old)
+            // No way round leads to the folder around it.
+            let cards = asked.count
+            for trick in ["Holiday/Best/..", "Holiday/.", "Holiday/Best/../..", "Holiday/Gone", "Holiday/Best/Gone", "Bes", "Holiday Best"] { has(try await tool(ComputerTools.sort, #"{"folder":"\#(trick)","by":"month"}"#), "Error: ") }
+            #expect(try await tool(ComputerTools.files, #"{"folder":"Holiday"}"#) == old); #expect(asked.count == cards)
+            try await sorts("best", "Holiday/Best", "1 file went into", "Move 1 file into 1 folder in Best, inside Holiday?")
+            try await sorts("holiday/BEST", "Holiday/Best", "1 file went into", "Move 1 file into 1 folder in Best, inside Holiday?")
+            try await sorts("Caboose's folder/\(new)", "Caboose's folder/\(new)", "3 files went into", "Move 3 files into 1 folder in \(new), inside Caboose's folder?")
         }
         has(try await tool(ComputerTools.job, #"{"do":"put","work":"\#(work)","folder":"Holiday"}"#), "3 files")
         has(try await tool(ComputerTools.sort, #"{"folder":"Holiday","by":"month"}"#), "went into")
@@ -346,6 +391,12 @@ import Testing
         guard case .found(let found) = await desk.find("contract", pickKey: open), found.files.count > 1 else { Issue.record("nothing was found"); return }
         says("found: \(found.files.map { ComputerPageWords.detail($0) })"); let any = found.files[0]
         let wrong = try #require(ContractRules.pickText(computer: id, list: found.list, file: found.files[1].file)), proof = try #require(await hand.sign(wrong, id, .init(title: "")))
+        // The app starts anew and says what it can use. That replaces the key there, so it brings the same one, and the pick goes on.
+        let read = Watched(false)
+        let anew = ComputerDesk(store, id, line: { [lines] in lines.line($0, $1) }, hasKey: { read.change { $0 = true }; return await hand.kept(id) }, now: { Int(Date().timeIntervalSince1970) }); await anew.refresh()
+        _ = try await Self.soon { read.value ? true : nil }
+        // One more round, which ends after that word has arrived.
+        await anew.refresh()
         // Its words send the person back to search again, which also tells the computer the key of now.
         #expect(await desk.take(found.list, any.file, proof: proof) == .tooOld, "a proof for another one")
         let fetch = ComputerFetch(desk, computer: id, words: "contract", list: found.list, any, key: hand, from: "Home computer"); await fetch.go()

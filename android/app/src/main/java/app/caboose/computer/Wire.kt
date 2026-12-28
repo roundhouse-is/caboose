@@ -1416,8 +1416,8 @@ data class ComputerHello (
 	val language: String,
 	val standing: ComputerStanding,
 	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "findInFolders", "jobs",
-	/// "sort", "lookInto", "websites", "actOnWebsites", "signIns", "mcp", "terminal", "setUpMcp",
-	/// "screen", "workOnScreen". An unknown word is ignored. Which job of the AI somebody does here
+	/// "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns", "mcp", "terminal",
+	/// "setUpMcp", "screen", "workOnScreen". An unknown word is ignored. Which job of the AI somebody does here
 	/// stands in `Ai` alone. The last four stand there only while they are switched on for this phone. "setUpMcp" has the
 	/// switch of "terminal", and is never there on Windows.
 	val can: List<String>
@@ -1694,6 +1694,8 @@ data class ComputerNumbered (
 @Serializable
 data class ComputerPlaceFolderInner (
 	val folder: ComputerId,
+	/// Of a sort the name of the folder that is sorted, also when that is `inside` another one.
+	/// Empty for the phone's own.
 	val name: String,
 	/// A folder inside it.
 	val inside: String? = null
@@ -2230,9 +2232,10 @@ data class ComputerWhatPutInner (
 /// Generated type representing the anonymous struct variant `Sort` of the `What` Rust enum
 @Serializable
 data class ComputerWhatSortInner (
+	/// "own" only with "sortInside" in `Hello.can`.
 	val folder: ComputerId,
-	/// A folder inside it. Missing for the folder itself. Only for a computer that can `sortInside`: an
-	/// older one does not know it and would sort the whole folder.
+	/// A folder inside it, which has to be there. Missing or empty for the folder itself. Never
+	/// without "sortInside" in `Hello.can`: an older computer sorts the whole folder then.
 	val inside: String? = null,
 	val by: ComputerSortBy
 )
@@ -2390,7 +2393,7 @@ data class ComputerTried (
 data class ComputerWork (
 	val work: ComputerId,
 	val kind: ComputerWorkKind,
-	/// The name of the folder.
+	/// The name of the folder: of a sort the one that is sorted. Empty for the phone's own.
 	val place: String,
 	val started: ComputerTime,
 	val doing: ComputerDoing? = null,

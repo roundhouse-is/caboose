@@ -147,27 +147,32 @@ object ComputerTools {
         // Words without a folder are looked for in all of them.
         val at = if (named.isEmpty()) places(desk) else listOf(JobArgs.pick(named, folders) ?: throw Not("There is no folder \"$named\". The folders: ${(folders.map { it.name } + JobArgs.OURS).joinToString(", ")}."))
         var more: String? = null
-        val lines = at.flatMap { pick ->
+        suspend fun look(pick: ComputerPick, alone: Boolean): List<String> {
             val shown = shown(pick, folders); val path = pick.path.trimEnd('/')
-            when (val said = desk.list(pick.folder, path, find, a.text("after").ifEmpty { null })) {
-                is ComputerDesk.Said.Page -> {
-                    if (at.size == 1) more = said.more
-                    // The computer looks at the names of files alone.
-                    val inName = if (find.isEmpty()) emptyList() else list(desk, ComputerPick(pick.folder, path)).orEmpty().filter { it.files != null && it.name.contains(find, ignoreCase = true) }
-                    (inName + said.items).map { i -> JobArgs.ref(shown, i.path) + if (i.files != null) "/ (folder, ${JobWords.files(i.files)})" else " (${ComputerPageWords.size(i.bytes)}, ${day(i.changed)})" }
-                }
-                else -> if (at.size == 1) throw Not(why(said, desk)) else listOf("$shown: ${why(said, desk)}")
-            }
+            val said = desk.list(pick.folder, path, find, a.text("after").ifEmpty { null })
+            if (said !is ComputerDesk.Said.Page) { if (alone) throw Not(why(said, desk)); return listOf("$shown: ${why(said, desk)}") }
+            if (alone) more = said.more
+            // The computer looks at the names of files alone.
+            val inName = if (find.isEmpty()) emptyList() else list(desk, ComputerPick(pick.folder, path)).orEmpty().filter { it.files != null && it.name.contains(find, ignoreCase = true) }
+            val itself = if (alone || !shown.contains(find, ignoreCase = true)) emptyList() else listOf("$shown/ (folder)")
+            return itself + (inName + said.items).map { i -> JobArgs.ref(shown, i.path) + if (i.files != null) "/ (folder, ${JobWords.files(i.files)})" else " (${ComputerPageWords.size(i.bytes)}, ${day(i.changed)})" }
         }
+        var lines = at.flatMap { look(it, alone = named.isNotEmpty()) }
+        // Somebody who looks in the wrong folder hears where it is.
+        if (lines.isEmpty() && find.isNotEmpty() && named.isNotEmpty()) lines = places(desk).filter { it != at.single() }.flatMap { look(it, alone = false) }.let { l -> if (l.isEmpty()) l else listOf("Not in $named, but here:") + l }
         if (lines.isEmpty() && find.isNotEmpty()) JobTold.both("Nothing there has \"$find\" in its name.", "Say so to the user. Take no other folder in its place.")
         else outside(lines.joinToString("\n").ifEmpty { "There is nothing in it." }) + more?.let { StepText.forModel("There is more: the same again with after=\"$it\".") }.orEmpty()
     }
     private fun places(desk: ComputerDesk) = desk.view.value.folders.orEmpty().filter { it.away == null }.map { ComputerPick(it.id, "") } + ComputerPick(JobArgs.OWN, "")
     private fun shown(pick: ComputerPick, folders: List<SharedFolder>) = folders.firstOrNull { it.id == pick.folder }?.name ?: JobArgs.OURS
-    /** The folder with the one around it, when somebody gave only the name of one inside. */
+    /** The folder as the computer spells it, with the one around it when somebody gave only the name of one inside. */
     private suspend fun known(desk: ComputerDesk, folder: String): String {
         val folders = desk.view.value.folders.orEmpty()
-        if (folder.isEmpty() || JobArgs.pick(folder, folders) != null) return folder
+        if (folder.isEmpty()) return folder
+        JobArgs.pick(folder, folders)?.let { pick ->
+            val path = pick.path.trim('/').split('/').filter { it.isNotEmpty() }.fold("") { at, name -> JobArgs.ref(at, JobArgs.spelled(name, list(desk, ComputerPick(pick.folder, at)).orEmpty())).trimStart('/') }
+            return JobArgs.ref(shown(pick, folders), path)
+        }
         return JobArgs.within(folder, places(desk).map { shown(it, folders) to list(desk, it).orEmpty() }) ?: folder
     }
     private fun day(at: Long) = java.time.Instant.ofEpochSecond(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
@@ -187,14 +192,19 @@ object ComputerTools {
     }
     private suspend fun sort(a: JsonObject, env: ToolEnv): String = told {
         val desk = desk(a, env, ComputerCan.Sort)
-        begin(JobArgs.sort(JsonObject(a + ("folder" to JsonPrimitive(known(desk, a.text("folder"))))), desk.view.value.folders.orEmpty(), ComputerCan.SortInside in ComputerCan.read(desk.view.value.computer?.can.orEmpty()), name(desk)), desk, env, SORT)
+        val folders = desk.view.value.folders.orEmpty(); val inside = ComputerCan.SortInside in ComputerCan.read(desk.view.value.computer?.can.orEmpty())
+        val made = JobArgs.made(env.db.dao().messagesOnce(env.chat).mapNotNull(::note).filter { it.computer == desk.id })
+        val read = JobArgs.sort(JsonObject(a + ("folder" to JsonPrimitive(known(desk, a.text("folder"))))), folders, inside, name(desk), made)
+        begin(read, desk, env, SORT, if (inside) JobArgs.other(read, made, env.userText, folders) else null)
     }
-    private suspend fun begin(read: JobArgs.Read, desk: ComputerDesk, env: ToolEnv, tool: String): String = when (read) {
+    /** [other] is another folder that may be meant. The card offers it, and it gets a card of its own. */
+    private suspend fun begin(read: JobArgs.Read, desk: ComputerDesk, env: ToolEnv, tool: String, other: JobArgs.Read.What? = null): String = when (read) {
         is JobArgs.Read.Not -> throw Not(read.said.ifEmpty { UNCLEAR }, read.why)
         is JobArgs.Read.Step, is JobArgs.Read.Secret -> throw Not(UNCLEAR)
         is JobArgs.Read.What -> {
             // An answer that was cut off asks for the same once more. It goes on with the one that is there.
-            val run = run(desk, env, tool); val rows = env.db.dao().messagesOnce(env.chat)
+            val offer = other?.let { OtherFolder(JobArgs.instead(it)) }
+            val run = run(desk, env, tool, offer); val rows = env.db.dao().messagesOnce(env.chat)
             val before = JobRun.before(rows.mapNotNull(::note), read.what, desk.id, now(), desk::work) { n -> n.work in JobRun.handed || heard(n, rows, env) }
             val end = when (before?.then) {
                 null -> run.start(read.what, read.folder)
@@ -203,7 +213,8 @@ object ComputerTools {
                 JobRun.Companion.Then.Over -> JobRun.End.Over(before.note, before.work!!).also { JobRun.handed += before.note.work }
             }
             if (done(end)) env.acted()
-            tell(end, env, before = before?.then == JobRun.Companion.Then.Over)
+            if (other != null && offer?.taken == true && end is JobRun.End.Over) begin(other, desk, env, tool) + JobTold.instead(other.folder, read.folder)
+            else tell(end, env, before = before?.then == JobRun.Companion.Then.Over)
         }
     }
 
@@ -220,23 +231,23 @@ object ComputerTools {
 
     private fun done(end: JobRun.End) = end is JobRun.End.Over && end.work.state is ComputerWorkState.Ended && end.note.yes != false
 
-    private fun run(desk: ComputerDesk, env: ToolEnv, tool: String) = JobRun(
+    private fun run(desk: ComputerDesk, env: ToolEnv, tool: String, other: OtherFolder? = null) = JobRun(
         desk,
         auto = { env.prefs.value.autoMode || ToolLevels.of(env.prefs.value, all.first { it.name == tool }) == "auto" },
         post = { env.show(AgentEvent.AtComputer(it)) },
         change = { work, f -> JobNotes.change(env.ctx, work, f) },
-        ask = { note, card -> ask(note, card, env, tool) },
+        ask = { note, card -> ask(note, card, env, tool, other) },
         now = { System.currentTimeMillis() / 1000 },
         patience = if (env.alone) JobRun.ALONE else JobRun.PATIENCE,
     )
 
     /** The question of the card, on the ways of every other approval: Your turn, a notice while the app is away, and in Live. In a chat the card of the job asks it. */
-    private suspend fun ask(note: JobNote, card: ComputerOkCard, env: ToolEnv, tool: String): Boolean? {
-        val q = JobWords.question(card)
+    private suspend fun ask(note: JobNote, card: ComputerOkCard, env: ToolEnv, tool: String, other: OtherFolder? = null): Boolean? {
+        val q = JobWords.question(card, note.folder)
         val press = card.deed == ComputerDeed.Press
         val step = ToolStep(env.call, all.first { it.name == tool }.label, "", "waiting", risk = "remote")
         // A press is always a tap, so "Always" would promise too much.
-        val gate = AgentEvent.Gate(step, (listOf(q.title) + q.lines + q.rows).filter { it.isNotEmpty() }.joinToString("\n"), CompletableDeferred(), if (press) "" else tool, yes(card), own = tool, work = note.work)
+        val gate = AgentEvent.Gate(step, (listOf(q.title) + q.lines + q.rows).filter { it.isNotEmpty() }.joinToString("\n"), CompletableDeferred(), if (press) "" else tool, yes(card), own = tool, work = note.work, other = other)
         val title = AppDb.get(env.ctx).dao().conversation(env.chat)?.title.orEmpty()
         val yes = Gates.ask(gate, chatId = env.chat, chatTitle = title, isRun = env.alone, temporary = env.temporary) { env.show(gate) }
         return if (yes) true else false.takeIf { gate.answer == Answer.No || gate.answer == Answer.Stopped }

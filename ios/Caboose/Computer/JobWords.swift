@@ -2,7 +2,11 @@ import Foundation
 
 /// The words of a job at the computer, for its card and for the model. The Android app says the same, held by `computer/jobs.json`.
 nonisolated enum JobWords {
-    struct Question { let title: String, lines: [String], rows: [String] }
+    struct Question {
+        let title: String, lines: [String], rows: [String]
+        /// The folder once more, for beside the buttons where large text moves the title out of sight.
+        var at = ""
+    }
 
     private static let undo = "You can undo it for 7 days."
     static let noPaying = "Caboose never buys or pays."
@@ -61,12 +65,17 @@ nonisolated enum JobWords {
         }
     }
 
-    static func question(_ card: ComputerOkCard) -> Question {
+    /// `named` is the folder of the note. For a folder inside another one the computer gives the name of the one it sorts, and not of the one around it.
+    static func question(_ card: ComputerOkCard, named: String = "") -> Question {
         var folder = "", around = "", site = "", page = ""
         switch card.place {
         case .folder(let p):
-            let root = p.folder == JobArgs.own ? JobArgs.ours : p.name, inside = p.inside ?? ""
-            folder = inside.isEmpty ? root : inside; around = inside.isEmpty ? "" : ", inside \(root)"
+            let inside = p.inside ?? "", within = "\(inside) in "
+            let same = named.range(of: within, options: [.caseInsensitive, .anchored])
+            // Without the folder around it the card says only what it knows, and never a folder twice.
+            let known = inside.split(separator: "/").last.map(String.init) == p.name ? "" : p.name
+            let root = p.folder == JobArgs.own ? JobArgs.ours : inside.isEmpty ? p.name : same.map { String(named[$0.upperBound...]) } ?? known
+            folder = inside.isEmpty ? root : inside; around = inside.isEmpty || root.isEmpty ? "" : ", inside \(root)"
         case .website(let p): site = p.website; page = website(p.address)
         }
         let rows = card.items.map(\.title).filter { !$0.isBlank }
@@ -80,10 +89,10 @@ nonisolated enum JobWords {
                 means.isBlank ? "Caboose does not know what it does." : "What it should do: \(means)",
                 sum.map { "This page shows \($0). \(noPaying)" } ?? "",
                 "A press cannot be taken back."].filter { !$0.isEmpty }, rows: [])
-        case .move: return Question(title: "Move \(files(card.count)) into \(count(card.folders ?? 1, "folder")) in \(folder)\(around)?", lines: ["Nothing is deleted. \(undo)"], rows: some(rows, card.count))
-        case .put: return Question(title: "Put \(files(card.count)) into \(folder)?", lines: ["The files that are there stay as they are. \(undo)"], rows: some(rows, card.count))
-        case .delete: return Question(title: "Delete \(files(card.count)) in \(folder)?", lines: [undo], rows: some(rows, card.count))
-        case .copy, .undo: return Question(title: "Go on with \(files(card.count)) in \(folder)?", lines: [undo], rows: some(rows, card.count))
+        case .move: return Question(title: "Move \(files(card.count)) into \(count(card.folders ?? 1, "folder")) in \(folder)\(around)?", lines: ["Nothing is deleted. \(undo)"], rows: some(rows, card.count), at: "In \(folder)\(around)")
+        case .put: return Question(title: "Put \(files(card.count)) into \(folder)?", lines: ["The files that are there stay as they are. \(undo)"], rows: some(rows, card.count), at: "Into \(folder)")
+        case .delete: return Question(title: "Delete \(files(card.count)) in \(folder)?", lines: [undo], rows: some(rows, card.count), at: "In \(folder)")
+        case .copy, .undo: return Question(title: "Go on with \(files(card.count)) in \(folder)?", lines: [undo], rows: some(rows, card.count), at: "In \(folder)")
         }
     }
 

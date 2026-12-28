@@ -3596,7 +3596,7 @@ enum Debug {
             let asked = Entry(order: 0, role: .user, text: "Make my holiday photos smaller and sort them.")
             ctx.insert(asked); asked.chat = chat
             let only = env["CABOOSE_SEED_JOB"]
-            for (i, note) in PretendJobs.notes.enumerated() where only == nil || note.work == only {
+            for (i, note) in PretendJobs.notes.enumerated() where only == nil || note.work == only || only == "w-other" && note.work == "w-asks" {
                 let e = Entry(order: i + 1, role: .system, kind: .computerJob, text: note.encode())
                 ctx.insert(e); e.chat = chat
             }
@@ -3617,6 +3617,7 @@ enum Debug {
                 await ComputerShelf.shared.desk(id).refresh()
                 let model = router.model(chat)
                 router.open(model)
+                if only == "w-other" { model.seedApproval("", tool: ComputerTools.sort, work: "w-asks", other: OtherFolder("Sort Smaller photos instead")) }
                 if only == "w-secret" { model.seedApproval(JobWords.secret(code: false, website: "library.example", field: "Password", at: "Home computer"), tool: ComputerTools.act, secret: TypedSecret(code: false, website: "library.example")) }
             }
         case "weather", "weatherfail":

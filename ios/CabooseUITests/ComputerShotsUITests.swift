@@ -180,12 +180,13 @@ final class ComputerShotsUITests: ScreenTest {
     /// Each card of a job by itself in a chat, see `PretendJobs`.
     private func jobs() {
         app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "jobs"
-        for (n, (work, says)) in [("w-asks", "Move 48 files into 5 folders in Photos 2026?"), ("w-press", "Caboose never buys or pays."), ("w-going", "Home computer works on it."), ("w-done", "3 new files at"), ("w-put", "Undo"), ("w-stopped", "Somebody stopped it"), ("w-failed", "did not work"), ("w-secret", "Type the password for library.example")].enumerated() {
+        for (n, (work, says)) in [("w-asks", "Move 48 files into 5 folders in Best, inside Photos 2026?"), ("w-press", "Caboose never buys or pays."), ("w-going", "Home computer works on it."), ("w-done", "3 new files at"), ("w-put", "Undo"), ("w-stopped", "Somebody stopped it"), ("w-failed", "did not work"), ("w-secret", "Type the password for library.example"), ("w-other", "Sort Smaller photos instead")].enumerated() {
             app.terminate()
             app.launchEnvironment["CABOOSE_SEED_JOB"] = work; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme; app.launchEnvironment["CABOOSE_COMPUTER_DOOR"] = "pretend:jobs"
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
             app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url; app.launch(); seen(says); shots("\(130 + n)-\(work)")
             if work == "w-asks" { tap("Show the whole list"); seen("Picture 8.jpg to June/Picture 8.jpg"); shots("137-list"); tap("Move them"); seen("48 files went into 5 folders."); shots("138-moved"); tap("Undo"); seen("Everything is back.") }
+            if work == "w-other" { tap("Sort Smaller photos instead"); XCTAssert(button("Sort Smaller photos instead").waitForNonExistence(timeout: patience)) }
             if work == "w-done" { tap("2 steps"); seen("tried"); shot("139-tried") }
             if work == "w-secret" {
                 XCTAssertFalse(button("Fill it in").isEnabled)

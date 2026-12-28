@@ -40,15 +40,34 @@ private final class Here {}
         func list(_ at: ComputerPick) -> [ComputerItem]? {
             given.first { $0.key == at.folder }?.value["files"]?.items?.map { .init(name: $0.items?[0].text ?? "", path: $0.items?[0].text ?? "", files: $0.items?[1].count.map { .init($0) }, bytes: 1, changed: 1) }
         }
-        for c in try cases("args", 28) {
+        for c in try cases("args", 30) {
             let a = try #require(c["args"].flatMap { Arguments(json: $0) })
-            let read: JobArgs.Read = switch c["tool"]?.text { case "job": await JobArgs.job(a, folders) { list($0) }; case "sort": JobArgs.sort(a, folders, inside: c["inside"]?.flag ?? false, at: "Work PC"); default: JobArgs.step(a) }
+            let read: JobArgs.Read = switch c["tool"]?.text { case "job": await JobArgs.job(a, folders) { list($0) }; case "sort": JobArgs.sort(a, folders, inside: c["inside"]?.flag ?? false, at: "Work PC", made: c["old"]?.items.map { .init(old: pick($0[0]), new: pick($0[1])) }); default: JobArgs.step(a) }
             let want: JobArgs.Read = if let not = c["not"]?.text { .not(not, said: c["said"]?.text ?? "") } else if let n = c["secret"]?.count { .secret(n) } else if let s = c["step"] { try .step(s["number"]?.count ?? -1, #require(ContractReading.read(ComputerStep.self, s["step"]?.encoded ?? ""))) }
                 else { try .what(#require(ContractReading.read(ComputerWhat.self, c["what"]?.encoded ?? "")), folder: c["folder"]?.text ?? "") }
             #expect(read == want, name(c))
         }
         for w in try cases("websites", 4) { let r = JobArgs.website(w.items?[0].text ?? ""); #expect(r.website == w.items?[1].text && r.page == w.items?[2].text) }
         for w in try cases("yes", 3) { #expect(try JobWords.yes(card(#require(ComputerDeed(rawValue: w.items?[0].text ?? "")))) == w.items?[1].text) }
+    }
+
+    private func pick(_ p: JSON) -> ComputerPick { ComputerPick(folder: p.items?[0].text ?? "", path: p.items?[1].text ?? "") }
+
+    /// After a job "that folder" can be two, and the card offers the other. Never when the person named one, and never a third.
+    @Test func theCardOffersTheOtherFolderOfTheJob() throws {
+        let folders = try #require(vector("jobs")["folders"]?.fields).map { SharedFolder(id: $0.key, name: $0.value["name"]?.text ?? "", files: 1) }
+        for c in try cases("others", 10) {
+            let files = (c["files"]?.items ?? []).compactMap(\.text).map { ComputerItem(name: $0, path: $0, files: nil, bytes: 1, changed: 1) }
+            var note = JobNote(computer: "c-1", work: "w-1", what: .job(.init(job: .unzip, from: (c["from"]?.items ?? []).map(pick))))
+            note.last = ComputerWork(work: "w-1", kind: .job, place: "", started: 1, doing: nil, state: .ended(.init(files: files, count: files.count, parcels: [])), tried: nil)
+            let at = try pick(#require(c["sorts"])), said = c["said"]?.text ?? "", want = c["other"]?.items?.map(\.text)
+            let sort = JobArgs.Read.what(.sort(.init(folder: at.folder, inside: at.path.isEmpty ? nil : at.path, by: .month)), folder: "")
+            let other = JobArgs.other(sort, JobArgs.made([note]), said: said, folders)
+            #expect(other?.what == want.map { .sort(.init(folder: $0[0] ?? "", inside: $0[1], by: .month)) }, name(c))
+            #expect(other?.folder == want?[2] && other.map(JobArgs.instead) == want?[3], name(c))
+            // Something else came after the job, so "that folder" is not one of its.
+            #expect(JobArgs.other(sort, JobArgs.made([note, JobNote(computer: "c-1", work: "w-2", what: .sort(.init(folder: "f-1", by: .month)))]), said: said, folders) == nil, name(c))
+        }
     }
 
     /// The own folder has the name that a person knows, with what is in it, and no word of the contract gets out.
@@ -65,6 +84,10 @@ private final class Here {}
             #expect(source == c.items?[0].text)
             #expect(JobTold.made("w-1", source).contains(source.map { "the one they spoke of, \($0), and only then Caboose's folder" } ?? "the one they spoke of, and only then Caboose's folder"))
         }
+        let twins = [SharedFolder(id: "f-1", name: "Photos", files: 1), SharedFolder(id: "f-2", name: "photos", files: 1)]
+        #expect(["Photos/a.jpg", "photos/a.jpg", "photos"].map { JobArgs.pick($0, twins)?.folder } == ["f-1", "f-2", "f-2"])
+        let best = ["Best", "a", "A"].map { ComputerItem(name: $0, path: $0, files: 1, bytes: 1, changed: 1) }
+        #expect(["best", "a", "A", "other"].map { JobArgs.spelled($0, best) } == ["Best", "a", "A", "other"])
         for c in try cases("within", 6) {
             let places = (c.items?[1].items ?? []).map { p in
                 (p.items?[0].text ?? "", (p.items?[1].items ?? []).map { ComputerItem(name: $0.text ?? "", path: $0.text ?? "", files: 1, bytes: 1, changed: 1) } + [ComputerItem(name: "a.jpg", path: "a.jpg", files: nil, bytes: 1, changed: 1)])
@@ -79,11 +102,16 @@ private final class Here {}
         func out(_ inside: String?) throws -> JSON? { try JSON.parse(String(decoding: JSONEncoder().encode(ComputerWhat.sort(.init(folder: "f-1", inside: inside, by: .month))), as: UTF8.self)) }
         #expect(try out(nil)?["content"]?["folder"]?.text == "f-1" && out(nil)?["content"]?.fields?.count == 2)
         #expect(try out("Best")?["content"]?["inside"]?.text == "Best")
-        func asks(_ id: String, _ name: String, _ inside: String?) -> String {
-            JobWords.question(.init(ok: "o-1", deed: .move, thing: "photos", place: .folder(.init(folder: id, name: name, inside: inside)), count: 3, folders: 2, items: [], until: 1)).title
+        func asks(_ id: String, _ name: String, _ inside: String?, _ named: String = "") -> String {
+            JobWords.question(.init(ok: "o-1", deed: .move, thing: "photos", place: .folder(.init(folder: id, name: name, inside: inside)), count: 3, folders: 2, items: [], until: 1), named: named).title
         }
         #expect(asks("f-1", "Holiday", nil) == "Move 3 files into 2 folders in Holiday?"); #expect(asks("f-1", "Holiday", "Best") == "Move 3 files into 2 folders in Best, inside Holiday?")
         #expect(asks("own", "own", "Smaller photos") == "Move 3 files into 2 folders in Smaller photos, inside Caboose's folder?")
+        #expect(asks("f-1", "Best", "Best", "Best in Holiday") == "Move 3 files into 2 folders in Best, inside Holiday?", "a computer names the one that it sorts")
+        #expect(asks("f-1", "Best", "Best", "best in Holiday") == "Move 3 files into 2 folders in Best, inside Holiday?", "other capitals")
+        #expect(asks("f-1", "Best", "2026/Best") == "Move 3 files into 2 folders in 2026/Best?", "never a folder twice")
+        #expect(JobWords.question(.init(ok: "o-1", deed: .move, thing: "photos", place: .folder(.init(folder: "f-1", name: "Best", inside: "Best")), count: 3, folders: 2, items: [], until: 1), named: "Best in Holiday").at == "In Best, inside Holiday")
+        #expect(asks("own", "", nil) == "Move 3 files into 2 folders in Caboose's folder?", "the own one has no name")
     }
 
     @Test func aWebsiteThatIsNotOpenYetSaysWhereItIsAdded() throws {

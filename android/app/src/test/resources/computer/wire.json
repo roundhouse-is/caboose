@@ -2960,7 +2960,8 @@
           "what": {
             "content": {
               "by": "day",
-              "folder": "f-1"
+              "folder": "f-1",
+              "inside": null
             },
             "type": "sort"
           },
@@ -3186,7 +3187,8 @@
           "what": {
             "content": {
               "by": "day",
-              "folder": "f-1"
+              "folder": "f-1",
+              "inside": null
             },
             "type": "sort"
           },
@@ -3202,7 +3204,8 @@
           "what": {
             "content": {
               "by": "month",
-              "folder": "f-1"
+              "folder": "f-1",
+              "inside": null
             },
             "type": "sort"
           },
@@ -3218,7 +3221,8 @@
           "what": {
             "content": {
               "by": "year",
-              "folder": "f-1"
+              "folder": "f-1",
+              "inside": null
             },
             "type": "sort"
           },
@@ -3234,7 +3238,8 @@
           "what": {
             "content": {
               "by": "kind",
-              "folder": "f-1"
+              "folder": "f-1",
+              "inside": null
             },
             "type": "sort"
           },
@@ -3243,6 +3248,23 @@
         "type": "start"
       },
       "id": "k-92"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "by": "kind",
+              "folder": "own",
+              "inside": "Smaller photos"
+            },
+            "type": "sort"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-93"
     }
   ],
   "Fault": [

@@ -50,6 +50,9 @@ nonisolated enum JobTold {
             + "By \"that folder\" the user means the one they spoke of\(source.map { ", \($0)" } ?? ""), and only then \(JobArgs.ours). When both fit, ask in one short sentence which."
     }
 
+    /// The person took the `other` folder on the card, in place of the one that the call named.
+    static func instead(_ other: String, _ named: String) -> String { StepText.forModel("On the card the user chose another folder: this is about \(other). Nothing was done in \(named).") }
+
     /// For the end of the newest message: what the person took back by a tap after `since`. The start of the prompt stays as it is.
     static func tail(_ notes: [JobNote], since: Int64) -> String {
         let l = notes.filter { ($0.undoneAt ?? 0) > since }

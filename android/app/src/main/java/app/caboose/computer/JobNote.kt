@@ -55,7 +55,7 @@ data class JobNote(
 enum class JobTap { No, Yes, ShowList, Stop, Undo, GoOn, TryAgain, Without }
 
 /** The card of a job: what it is, how it stands, what is lost, and what can be tapped. The iPhone app draws the same, held by `computer/jobs.json`. */
-data class JobFace(val title: String, val tone: Tone, val lines: List<String>, val taps: List<JobTap> = emptyList(), /** The files or folders by name, below the lines. */ val rows: List<String> = emptyList()) {
+data class JobFace(val title: String, val tone: Tone, val lines: List<String>, val taps: List<JobTap> = emptyList(), /** The files or folders by name, below the lines. */ val rows: List<String> = emptyList(), /** See [JobWords.Question.at]. */ val at: String = "") {
     enum class Tone { Going, Asks, Done, Bad, Over }
 
     companion object {
@@ -84,8 +84,8 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
                 is ComputerWorkState.NeedsOk -> {
                     val card = s.content
                     if (card.until <= now) return face(Tone.Over, listOf("Nobody answered in time, so nothing was done."))
-                    val q = JobWords.question(card)
-                    JobFace(q.title, Tone.Asks, listOf(if (note.yes == true && note.answered != null && note.answered != card.ok) JobWords.CHANGED else "").filter { it.isNotEmpty() } + q.lines + listOf(away).filter { it.isNotEmpty() }, if (!paired || !here) emptyList() else listOfNotNull(JobTap.ShowList.takeIf { card.deed != ComputerDeed.Press && card.count != q.rows.size }, JobTap.No, JobTap.Yes), q.rows)
+                    val q = JobWords.question(card, note.folder)
+                    JobFace(q.title, Tone.Asks, listOf(if (note.yes == true && note.answered != null && note.answered != card.ok) JobWords.CHANGED else "").filter { it.isNotEmpty() } + q.lines + listOf(away).filter { it.isNotEmpty() }, if (!paired || !here) emptyList() else listOfNotNull(JobTap.ShowList.takeIf { card.deed != ComputerDeed.Press && card.count != q.rows.size }, JobTap.No, JobTap.Yes), q.rows, q.at)
                 }
                 is ComputerWorkState.Stopped -> {
                     val go = if (note.wentOn || note.yes == false) emptyList() else listOfNotNull(JobTap.GoOn.takeIf { note.what?.let { WorkRules.next(known, it) } != null })

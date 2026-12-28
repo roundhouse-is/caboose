@@ -49,6 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.actions.ActionBoard
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.Answer
+import app.caboose.agent.Gates
+import app.caboose.agent.OpenGate
 import app.caboose.agent.ToolStep
 import app.caboose.computer.ComputerBuild
 import app.caboose.computer.ComputerDesk
@@ -61,6 +65,7 @@ import app.caboose.computer.ComputerWhose
 import app.caboose.computer.ComputerWords
 import app.caboose.computer.JobNote
 import app.caboose.computer.JobWords
+import app.caboose.computer.OtherFolder
 import app.caboose.computer.PretendComputers
 import app.caboose.computer.PretendJobs
 import app.caboose.computer.TypedSecret
@@ -347,7 +352,7 @@ class ComputerShotsTest {
         lateinit var chats: ChatVm; page.runOnIdle { chats = ChatVm(app, SavedStateHandle()) }
         full.value = true
         val dao = AppDb.get(ctx).dao()
-        for ((n, c) in listOf("w-asks" to "Move 48 files into 5 folders in Photos 2026?", "w-press" to "Caboose never buys or pays.", "w-going" to "works on it.", "w-done" to "3 new files at", "w-put" to "Undo", "w-stopped" to "Somebody stopped it", "w-failed" to "did not work").withIndex()) {
+        for ((n, c) in listOf("w-asks" to "Move 48 files into 5 folders in Best, inside Photos 2026?", "w-press" to "Caboose never buys or pays.", "w-going" to "works on it.", "w-done" to "3 new files at", "w-put" to "Undo", "w-stopped" to "Somebody stopped it", "w-failed" to "did not work").withIndex()) {
             val id = "shots-${c.first}-$look-${ctx.resources.configuration.fontScale}"; val at = System.currentTimeMillis()
             runBlocking {
                 dao.upsert(Conversation(id, "Photos and papers", at, at)); dao.insert(Message(conversationId = id, role = "user", content = "Make my holiday photos smaller and sort them.", createdAt = at))
@@ -355,7 +360,13 @@ class ComputerShotsTest {
             }
             page.runOnIdle { only.value = null; chats.open(id); only.value = { ChatScreen(chats, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } }
             wait(c.second); shot("${130 + n}-${c.first}")
-            if (c.first == "w-asks") { tap("Show the whole list"); wait("Picture 8.jpg to June/Picture 8.jpg"); shot("137-list"); tap("Move them"); wait("48 files went into 5 folders."); shot("138-moved"); tap("Undo"); wait("Everything is back.") }
+            if (c.first == "w-asks") {
+                val gate = AgentEvent.Gate(ToolStep("s-0", "computer.sort", "", "waiting", risk = "remote"), "", kotlinx.coroutines.CompletableDeferred(), tool = "computer.sort", work = c.first, other = OtherFolder("Sort Smaller photos instead"))
+                Gates.put(OpenGate("g-other", id, "", false, false, at, gate)); wait("Sort Smaller photos instead"); shot("141-other")
+                tap("Sort Smaller photos instead"); page.waitUntil(5_000) { gate.decide.isCompleted }; assertTrue(gate.other!!.taken && gate.answer == Answer.No)
+                page.waitUntil(5_000) { !has("Sort Smaller photos instead") }
+                tap("Show the whole list"); wait("Picture 8.jpg to June/Picture 8.jpg"); shot("137-list"); tap("Move them"); wait("48 files went into 5 folders."); shot("138-moved"); tap("Undo"); wait("Everything is back.")
+            }
         }
         val asks = GateReq(ToolStep("s-1", "computer.act", "", "waiting", risk = "remote"), JobWords.secret(false, "library.example", "Password", "Home computer"), kotlinx.coroutines.CompletableDeferred(), yes = JobWords.FILL, secret = TypedSecret(false))
         page.runOnIdle { only.value = { Column(Modifier.fillMaxSize().background(C.bg).padding(horizontal = 16.dp, vertical = 60.dp).verticalScroll(rememberScrollState())) { GateCard(asks, {}, {}, stealFocus = false) } } }

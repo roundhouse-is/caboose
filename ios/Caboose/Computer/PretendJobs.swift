@@ -7,8 +7,8 @@ import Foundation
     private static let photos = (1...12).map { ComputerPick(folder: "f-1", path: "Lake in summer/Picture \($0).jpg") }
     private static func job(_ job: ComputerJob, _ from: [ComputerPick]) -> ComputerWhat { .job(.init(job: job, from: from)) }
     private static func file(_ name: String, _ bytes: Int64) -> ComputerItem { .init(name: name, path: name, bytes: bytes, changed: now) }
-    private static func moves(_ ok: String) -> ComputerWorkState {
-        .needsOk(.init(ok: ok, deed: .move, thing: "photos", place: .folder(.init(folder: "f-1", name: "Photos 2026")), count: 48, folders: 5,
+    private static func moves(_ ok: String, inside: String? = nil) -> ComputerWorkState {
+        .needsOk(.init(ok: ok, deed: .move, thing: "photos", place: .folder(.init(folder: "f-1", name: inside ?? "Photos 2026", inside: inside)), count: 48, folders: 5,
                        items: (1...20).map { .init(title: "Picture \($0).jpg") }, until: now + 86_400))
     }
     private static func work(_ id: String, _ kind: ComputerWorkKind, _ place: String, _ state: ComputerWorkState, _ tried: ComputerTried? = nil) -> ComputerWork {
@@ -17,7 +17,7 @@ import Foundation
 
     static let notes: [JobNote] = [
         JobNote(computer: "pretend-1", work: "w-going", what: job(.smallerPhotos(.init(side: 1600)), photos), loses: ["otherPictures", "motion"]),
-        JobNote(computer: "pretend-1", work: "w-asks", what: .sort(.init(folder: "f-1", by: .month)), folder: "Photos 2026"),
+        JobNote(computer: "pretend-1", work: "w-asks", what: .sort(.init(folder: "f-1", inside: "Best", by: .month)), folder: "Best in Photos 2026"),
         JobNote(computer: "pretend-1", work: "w-press", press: PressNote(label: "Renew all", website: "library.example", means: "Renews the three books that you have borrowed.")),
         JobNote(computer: "pretend-1", work: "w-done", what: job(.smallerPhotos(.init(side: 1600)), Array(photos.prefix(3))), byRule: true),
         JobNote(computer: "pretend-1", work: "w-put", what: .put(.init(work: "w-done", folder: "f-1", inside: "")), folder: "Photos 2026"),
@@ -27,7 +27,7 @@ import Foundation
 
     private(set) var works: [ComputerWork] = [
         work("w-going", .job, "Photos 2026", .going),
-        work("w-asks", .sort, "Photos 2026", moves("o-1")),
+        work("w-asks", .sort, "Photos 2026", moves("o-1", inside: "Best")),
         work("w-press", .act, "library.example", .needsOk(.init(ok: "o-2", deed: .press, thing: "Renew all", place: .website(.init(website: "library.example", address: "https://library.example/loans")), count: 1,
                                                                 items: [.init(title: "Renews the three books that you have borrowed.", note: "2.50 EUR")], until: now + 300))),
         work("w-done", .job, "Photos 2026", .ended(.init(files: [file("Picture 1.jpg", 410_000), file("Picture 2.jpg", 388_000), file("Müller at the lake.jpg", 402_000)], count: 3, parcels: [], bytesBefore: 14_200_000, leftBehind: ["motion"]))),

@@ -62,7 +62,10 @@ enum ComputerTools {
              description: "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. Name exactly the folder that is meant, also when it is inside another, and never the one around it. The user sees the list first and can undo it for 7 days.", usual: .ask, parameters: [],
              schema: schema(("folder", field("string", "The folder, or one inside it, such as Holiday/2024")), ("by", field("string", "What decides the folder", ["day", "month", "year", "kind"])), required: ["folder", "by"])) { a, c in
             let desk = try await desk(a, c, .sort)
-            return try await begin(JobArgs.sort(a.with("folder", await known(desk, a.text("folder"))), desk.view.folders ?? [], inside: ComputerCan.read(desk.view.computer?.can ?? []).contains(.sortInside), at: name(desk)), desk, c, sort)
+            let folders = desk.view.folders ?? [], inside = ComputerCan.read(desk.view.computer?.can ?? []).contains(.sortInside)
+            let made = JobArgs.made(c.computer.notes().filter { $0.computer == desk.id })
+            let read = JobArgs.sort(a.with("folder", await known(desk, a.text("folder"))), folders, inside: inside, at: name(desk), made: made)
+            return try await begin(read, desk, c, sort, other: inside ? JobArgs.other(read, made, said: c.userText, folders) : nil)
         },
         Tool(name: site, label: "Read a website on your computer", icon: "macwindow",
              description: "Read a website on the user's computer, for pages that need their sign-in there. open an address, look again, follow a link by its number, back, close. A bank, a payment service or a device at home opens only after they added it there. For a page that needs no sign-in use web_fetch.", usual: .auto, parameters: [],
@@ -143,32 +146,47 @@ enum ComputerTools {
         }
         let desk = try await desk(a, c, .folders), folders = desk.view.folders ?? [], find = a.text("find"), named = await known(desk, a.text("folder")), after = a.text("after")
         // Words without a folder are looked for in all of them.
-        var at = places(desk), lines: [String] = [], more: String?
+        var at = places(desk), more: String?
         if !named.isEmpty {
             guard let pick = JobArgs.pick(named, folders) else { throw ToolFault("There is no folder \"\(named)\". The folders: \((folders.map(\.name) + [JobArgs.ours]).joined(separator: ", ")).") }
             at = [pick]
         }
-        for pick in at {
+        func look(_ pick: ComputerPick, alone: Bool) async throws -> [String] {
             let shown = shown(pick, folders), path = JobArgs.bare(pick.path), said = await desk.list(pick.folder, path, find: find, after: after.isEmpty ? nil : after)
             guard case .page(let items, let next) = said else {
-                if at.count == 1 { throw ToolFault(why(said, desk)) }
-                lines.append("\(shown): \(why(said, desk))")
-                continue
+                if alone { throw ToolFault(why(said, desk)) }
+                return ["\(shown): \(why(said, desk))"]
             }
-            if at.count == 1 { more = next }
+            if alone { more = next }
             // The computer looks at the names of files alone.
             let inName = find.isEmpty ? [] : (await list(desk, ComputerPick(folder: pick.folder, path: path)) ?? []).filter { $0.files != nil && $0.name.range(of: find, options: .caseInsensitive) != nil }
-            lines += (inName + items).map { i in JobArgs.ref(shown, i.path) + (i.files.map { "/ (folder, \(JobWords.files(Int($0))))" } ?? " (\(ComputerPageWords.size(i.bytes)), \(Day(Date(timeIntervalSince1970: Double(i.changed)), .current).iso))") }
+            let itself = alone || shown.range(of: find, options: .caseInsensitive) == nil ? [] : ["\(shown)/ (folder)"]
+            return itself + (inName + items).map { i in JobArgs.ref(shown, i.path) + (i.files.map { "/ (folder, \(JobWords.files(Int($0))))" } ?? " (\(ComputerPageWords.size(i.bytes)), \(Day(Date(timeIntervalSince1970: Double(i.changed)), .current).iso))") }
+        }
+        var lines: [String] = []
+        for pick in at { lines += try await look(pick, alone: !named.isEmpty) }
+        if lines.isEmpty, !find.isEmpty, !named.isEmpty {
+            // Somebody who looks in the wrong folder hears where it is.
+            for pick in places(desk) where pick != at.first { lines += try await look(pick, alone: false) }
+            if !lines.isEmpty { lines.insert("Not in \(named), but here:", at: 0) }
         }
         if lines.isEmpty, !find.isEmpty { return JobTold.both("Nothing there has \"\(find)\" in its name.", "Say so to the user. Take no other folder in its place.") }
         return outside(lines.isEmpty ? "There is nothing in it." : lines.joined(separator: "\n")) + (more.map { StepText.forModel("There is more: the same again with after=\"\($0)\".") } ?? "")
     }
     private static func places(_ desk: ComputerDesk) -> [ComputerPick] { (desk.view.folders ?? []).filter { $0.away == nil }.map { ComputerPick(folder: $0.id, path: "") } + [ComputerPick(folder: JobArgs.own, path: "")] }
     private static func shown(_ pick: ComputerPick, _ folders: [SharedFolder]) -> String { folders.first { $0.id == pick.folder }?.name ?? JobArgs.ours }
-    /// The folder with the one around it, when somebody gave only the name of one inside.
+    /// The folder as the computer spells it, with the one around it when somebody gave only the name of one inside.
     private static func known(_ desk: ComputerDesk, _ folder: String) async -> String {
         let folders = desk.view.folders ?? []
-        if folder.isEmpty || JobArgs.pick(folder, folders) != nil { return folder }
+        if folder.isEmpty { return folder }
+        if let pick = JobArgs.pick(folder, folders) {
+            var path = ""
+            for name in pick.path.split(separator: "/") {
+                let there = JobArgs.spelled(String(name), await list(desk, ComputerPick(folder: pick.folder, path: path)) ?? [])
+                path = path.isEmpty ? there : "\(path)/\(there)"
+            }
+            return JobArgs.ref(shown(pick, folders), path)
+        }
         var all: [(String, [ComputerItem])] = []
         for place in places(desk) { all.append((shown(place, folders), await list(desk, place) ?? [])) }
         return JobArgs.within(folder, all) ?? folder
@@ -185,12 +203,14 @@ enum ComputerTools {
 
     // MARK: Jobs
 
-    private static func begin(_ read: JobArgs.Read, _ desk: ComputerDesk, _ c: ToolContext, _ tool: String) async throws -> String {
+    /// `other` is another folder that may be meant. The card offers it, and it gets a card of its own.
+    private static func begin(_ read: JobArgs.Read, _ desk: ComputerDesk, _ c: ToolContext, _ tool: String, other: (what: ComputerWhat, folder: String)? = nil) async throws -> String {
         switch read {
         case .not(let why, let said): throw not(said.isEmpty ? unclear : said, why)
         case .step, .secret: throw not(unclear)
         case .what(let what, let folder):
-            let run = run(desk, c, tool)
+            let offer = other.map { OtherFolder(JobArgs.instead($0)) }
+            let run = run(desk, c, tool, offer)
             // An answer that was cut off asks for the same once more. It goes on with the one that is there.
             let before = JobRun.before(c.computer.notes(), what, desk.id, now: now, work: desk.work) { JobRun.handed.contains($0.work) || c.computer.heard($0) }
             var over = false
@@ -202,20 +222,23 @@ enum ComputerTools {
             case .over(let work)?: end = .over(before!.note, work); over = true; JobRun.handed.insert(before!.note.work)
             }
             if end.acted { c.acted() }
+            if let other, offer?.taken == true, case .over = end {
+                return try await begin(.what(other.what, folder: other.folder), desk, c, tool) + JobTold.instead(other.folder, folder)
+            }
             return try tell(end, desk, c, before: over)
         }
     }
 
-    private static func run(_ desk: ComputerDesk, _ c: ToolContext, _ tool: String) -> JobRun {
+    private static func run(_ desk: ComputerDesk, _ c: ToolContext, _ tool: String, _ other: OtherFolder? = nil) -> JobRun {
         let way = c.computer, call = c.call
-        return JobRun(desk: desk, auto: { way.auto(tool) }, post: way.post, change: way.change, ask: { note, card in await way.ask(approval(note, card, call, tool)) }, now: { now }, patience: way.alone ? JobRun.alone : JobRun.patience)
+        return JobRun(desk: desk, auto: { way.auto(tool) }, post: way.post, change: way.change, ask: { note, card in await way.ask(approval(note, card, call, tool, other)) }, now: { now }, patience: way.alone ? JobRun.alone : JobRun.patience)
     }
 
     /// The question of the card, on the ways of every other approval: Your turn, a notice while the app is away, and in Live. In a chat the card of
     /// the job asks it. A press is always a tap, so "Always" would promise too much.
-    static func approval(_ note: JobNote, _ card: ComputerOkCard, _ call: String, _ tool: String) -> Approval {
-        let q = JobWords.question(card)
-        return Approval(step: Step(id: call, tool: tool, arguments: "{}", state: .waiting), summary: ([q.title] + q.lines + q.rows).joined(separator: "\n"), saves: [tool], yes: JobWords.yes(card), once: card.deed == .press, work: note.work)
+    static func approval(_ note: JobNote, _ card: ComputerOkCard, _ call: String, _ tool: String, _ other: OtherFolder? = nil) -> Approval {
+        let q = JobWords.question(card, named: note.folder ?? "")
+        return Approval(step: Step(id: call, tool: tool, arguments: "{}", state: .waiting), summary: ([q.title] + q.lines + q.rows).joined(separator: "\n"), saves: [tool], yes: JobWords.yes(card), once: card.deed == .press, work: note.work, other: other)
     }
 
     /// The end of a work is told once: from then on the chat has it.

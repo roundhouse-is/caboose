@@ -770,10 +770,12 @@ import SwiftData
     }
     #if DEBUG
     /// Opens a pending approval for the self-help and approval-card screenshots.
-    func seedApproval(_ summary: String, tool: String = SelfHelp.changeName, saves: [String] = [], secret: TypedSecret? = nil) {
+    func seedApproval(_ summary: String, tool: String = SelfHelp.changeName, saves: [String] = [], secret: TypedSecret? = nil, work of: ComputerId? = nil, other: OtherFolder? = nil) {
         let arguments = tool == SelfHelp.changeName ? "{\"action\":\"use_builtin_search\"}" : "{\"source\":\"https://example.org/harbour\"}"
         let step = Step(id: "seed-change", tool: tool, arguments: arguments, state: .waiting)
-        approval = secret == nil ? Approval(step: step, summary: summary, plan: nil, saves: saves) : Approval(step: step, summary: summary, yes: JobWords.fill, once: true, secret: secret)
+        approval = secret == nil ? Approval(step: step, summary: summary, plan: nil, saves: saves, work: of, other: other) : Approval(step: step, summary: summary, yes: JobWords.fill, once: true, secret: secret)
+        // Its card can be answered, as when the chat waits for it.
+        if of != nil { Task { _ = await withCheckedContinuation { self.waiting = $0 } } }
         approvalAt = .now
         work = Task { try? await Task.sleep(for: .seconds(3600)) }
     }

@@ -2264,8 +2264,8 @@ nonisolated public struct ComputerHello: Codable, Sendable, Equatable, Hashable 
 	public let language: String
 	public let standing: ComputerStanding
 	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "findInFolders", "jobs",
-	/// "sort", "lookInto", "websites", "actOnWebsites", "signIns", "mcp", "terminal", "setUpMcp",
-	/// "screen", "workOnScreen". An unknown word is ignored. Which job of the AI somebody does here
+	/// "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns", "mcp", "terminal",
+	/// "setUpMcp", "screen", "workOnScreen". An unknown word is ignored. Which job of the AI somebody does here
 	/// stands in `Ai` alone. The last four stand there only while they are switched on for this phone. "setUpMcp" has the
 	/// switch of "terminal", and is never there on Windows.
 	public let can: [String]
@@ -2773,6 +2773,8 @@ nonisolated public struct ComputerNumbered: Codable, Sendable, Equatable, Hashab
 /// Generated type representing the anonymous struct variant `Folder` of the `Place` Rust enum
 nonisolated public struct ComputerPlaceFolderInner: Codable, Sendable, Equatable, Hashable {
 	public let folder: ComputerId
+	/// Of a sort the name of the folder that is sorted, also when that is `inside` another one.
+	/// Empty for the phone's own.
 	public let name: String
 	/// A folder inside it.
 	public let inside: String?
@@ -3614,9 +3616,10 @@ nonisolated public struct ComputerWhatPutInner: Codable, Sendable, Equatable, Ha
 
 /// Generated type representing the anonymous struct variant `Sort` of the `What` Rust enum
 nonisolated public struct ComputerWhatSortInner: Codable, Sendable, Equatable, Hashable {
+	/// "own" only with "sortInside" in `Hello.can`.
 	public let folder: ComputerId
-	/// A folder inside it. Missing for the folder itself. Only for a computer that can `sortInside`: an
-	/// older one does not know it and would sort the whole folder.
+	/// A folder inside it, which has to be there. Missing or empty for the folder itself. Never
+	/// without "sortInside" in `Hello.can`: an older computer sorts the whole folder then.
 	public let inside: String?
 	public let by: ComputerSortBy
 
@@ -3940,7 +3943,7 @@ nonisolated public struct ComputerTried: Codable, Sendable, Equatable, Hashable 
 nonisolated public struct ComputerWork: Codable, Sendable, Equatable, Hashable {
 	public let work: ComputerId
 	public let kind: ComputerWorkKind
-	/// The name of the folder.
+	/// The name of the folder: of a sort the one that is sorted. Empty for the phone's own.
 	public let place: String
 	public let started: ComputerTime
 	public let doing: ComputerDoing?

@@ -19,9 +19,9 @@ struct JobCardRow: View {
         let open = desk.view.computer != nil && (face.tone == .going || face.tone == .asks || note.refused != nil && work == nil)
         let gate = JobNotes.waiting(note.work)?.approval
         let mine = list?.ok == card?.ok ? list : nil
-        JobCard(face: face, yes: card.map(JobWords.yes), always: gate.flatMap { $0.once ? nil : $0.alwaysLabel }, busy: busy, list: mine,
+        JobCard(face: face, yes: card.map(JobWords.yes), always: gate.flatMap { $0.once ? nil : $0.alwaysLabel }, other: gate?.other?.label, busy: busy, list: mine,
                 fault: said.flatMap { ComputerPageWords.said($0, ComputerWords.name(note.name), now: now) }.map { "\($0.title) \($0.rest)".trimmingCharacters(in: .whitespaces) },
-                onAlways: { JobNotes.waiting(note.work)?.resolve(.always) }) { tap in
+                onAlways: { JobNotes.waiting(note.work)?.resolve(.always) }, onOther: { JobNotes.other(note.work) }) { tap in
             guard busy == nil else { return }
             busy = tap; said = nil
             // It goes on when the chat is left: a yes must reach the computer.
@@ -46,8 +46,10 @@ struct JobCardRow: View {
 
 struct JobCard: View {
     let face: JobFace
-    var yes: String?, always: String?, busy: JobTap?, list: CardList?, fault: String?
+    /// `other` is the other folder that may be meant.
+    var yes: String?, always: String?, other: String?, busy: JobTap?, list: CardList?, fault: String?
     var onAlways: () -> Void = {}
+    var onOther: () -> Void = {}
     var onTap: (JobTap) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var type
 
@@ -80,6 +82,8 @@ struct JobCard: View {
                 Button(busy == .showList ? "Getting the list" : list == nil ? "Show the whole list" : "Show more") { onTap(.showList) }
                     .buttonStyle(WordButton(color: Ink.text)).disabled(busy != nil).padding(.horizontal, 14)
             }
+            if let other, face.taps.contains(.yes) { Button(other, action: onOther).buttonStyle(WordButton(color: Ink.text)).disabled(busy != nil).padding(.horizontal, 14) }
+            if type.isAccessibilitySize, !rows.isEmpty, !face.at.isEmpty, face.taps.contains(.yes) { Text(face.at).voice(.small).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 8) }
             if face.taps.contains(.yes) {
                 VStack(spacing: type.isAccessibilitySize ? 0 : 2) {
                     Pair {

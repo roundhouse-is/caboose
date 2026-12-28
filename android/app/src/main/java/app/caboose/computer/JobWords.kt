@@ -2,7 +2,7 @@ package app.caboose.computer
 
 /** The words of a job at the computer, for its card and for the model. The iPhone app says the same, held by `computer/jobs.json`. */
 object JobWords {
-    data class Question(val title: String, val lines: List<String>, val rows: List<String>)
+    data class Question(val title: String, val lines: List<String>, val rows: List<String>, /** The folder once more, for beside the buttons where large text moves the title out of sight. */ val at: String = "")
 
     private const val UNDO = "You can undo it for 7 days."
     const val NO_PAYING = "Caboose never buys or pays."
@@ -50,10 +50,13 @@ object JobWords {
         ComputerJob.Unzip -> "Unpack ${count(n, "zip")}"
     }
 
-    fun question(card: ComputerOkCard): Question {
+    /** [named] is the folder of the note. For a folder inside another one the computer gives the name of the one it sorts, and not of the one around it. */
+    fun question(card: ComputerOkCard, named: String = ""): Question {
         val place = (card.place as? ComputerPlace.Folder)?.content
-        val root = place?.let { if (it.folder == JobArgs.OWN) JobArgs.OURS else it.name }.orEmpty(); val inside = place?.inside.orEmpty()
+        val inside = place?.inside.orEmpty(); val within = "$inside in "
+        val root = place?.let { if (it.folder == JobArgs.OWN) JobArgs.OURS else if (inside.isNotEmpty() && named.startsWith(within, ignoreCase = true)) named.drop(within.length) else it.name.takeIf { n -> n != inside.substringAfterLast('/') }.orEmpty() }.orEmpty()
         val folder = inside.ifEmpty { root }
+        val around = if (inside.isEmpty() || root.isEmpty()) "" else ", inside $root"
         val rows = card.items.map { it.title }.filter { it.isNotBlank() }
         return when (card.deed) {
             ComputerDeed.Press -> {
@@ -68,10 +71,10 @@ object JobWords {
                     sum?.let { "This page shows $it. $NO_PAYING" }.orEmpty(),
                     "A press cannot be taken back.").filter { it.isNotEmpty() }, emptyList())
             }
-            ComputerDeed.Move -> Question("Move ${files(card.count)} into ${count(card.folders ?: 1, "folder")} in $folder${if (inside.isEmpty()) "" else ", inside $root"}?", listOf("Nothing is deleted. $UNDO"), some(rows, card.count))
-            ComputerDeed.Put -> Question("Put ${files(card.count)} into $folder?", listOf("The files that are there stay as they are. $UNDO"), some(rows, card.count))
-            ComputerDeed.Delete -> Question("Delete ${files(card.count)} in $folder?", listOf(UNDO), some(rows, card.count))
-            ComputerDeed.Copy, ComputerDeed.Undo -> Question("Go on with ${files(card.count)} in $folder?", listOf(UNDO), some(rows, card.count))
+            ComputerDeed.Move -> Question("Move ${files(card.count)} into ${count(card.folders ?: 1, "folder")} in $folder$around?", listOf("Nothing is deleted. $UNDO"), some(rows, card.count), "In $folder$around")
+            ComputerDeed.Put -> Question("Put ${files(card.count)} into $folder?", listOf("The files that are there stay as they are. $UNDO"), some(rows, card.count), "Into $folder")
+            ComputerDeed.Delete -> Question("Delete ${files(card.count)} in $folder?", listOf(UNDO), some(rows, card.count), "In $folder")
+            ComputerDeed.Copy, ComputerDeed.Undo -> Question("Go on with ${files(card.count)} in $folder?", listOf(UNDO), some(rows, card.count), "In $folder")
         }
     }
 

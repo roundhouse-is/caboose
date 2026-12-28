@@ -33,18 +33,22 @@ object JobArgs {
 
     private fun JsonObject.texts(k: String) = when (val e = this[k]) { is JsonArray -> e.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }; is JsonPrimitive -> listOf(e.contentOrNull?.trim().orEmpty()); else -> emptyList() }.filter { it.isNotEmpty() }
 
-    /** "Holiday/2024/a.jpg" as the folder and the path in it. A name may have a slash, so the longest one that fits counts. */
+    /** "Holiday/2024/a.jpg" as the folder and the path in it. A name may have a slash, so the longest one that fits counts, and of two that differ in capitals the one spelled so. */
     fun pick(ref: String, folders: List<SharedFolder>): ComputerPick? {
         val r = ref.trim().trimStart('/').let { if (it.startsWith("Caboose’s")) it.replaceFirst('’', '\'') else it }
         // An older chat still has the word of the contract.
         val all = folders.map { it.name to it.id } + (OURS to OWN) + (OWN to OWN)
-        val (name, id) = all.filter { (n, _) -> r.equals(n, ignoreCase = true) || r.startsWith("$n/", ignoreCase = true) }.maxByOrNull { it.first.length } ?: return null
+        val (name, id) = all.filter { (n, _) -> r.equals(n, ignoreCase = true) || r.startsWith("$n/", ignoreCase = true) }.maxWithOrNull(compareBy({ it.first.length }, { r.startsWith(it.first) })) ?: return null
         return ComputerPick(id, r.drop(name.length).removePrefix("/"))
     }
 
     /** "Best" as "Holiday/Best", for a name alone, which is what people say. Null when no folder in [places] has it, or more than one. */
     fun within(ref: String, places: List<Pair<String, List<ComputerItem>>>): String? =
         places.flatMap { (at, items) -> items.filter { it.files != null && it.name.equals(ref.trim().trim('/'), ignoreCase = true) }.map { ref(at, it.path) } }.singleOrNull()
+
+    /** [name] as it is spelled among [items]. A disk may tell capitals apart, and a model or a person does not. */
+    fun spelled(name: String, items: List<ComputerItem>): String =
+        if (items.any { it.name == name }) name else items.filter { it.name.equals(name, ignoreCase = true) }.map { it.name }.singleOrNull() ?: name
 
     /** The other way round, so that the model can send back what it read. */
     fun ref(folder: String, path: String) = if (path.isEmpty()) folder else "$folder/$path"
@@ -104,12 +108,35 @@ object JobArgs {
         }
     }
 
-    /** [inside]: this computer, called [at], sorts more than whole folders that were added. An older one leaves out what it does not know, and would sort all of the folder. */
-    fun sort(a: JsonObject, folders: List<SharedFolder>, inside: Boolean, at: String): Read {
+    /** The folder with the old files and the one with the new ones of the job that the chat did last. Null when that was something else, or it was not one folder each. */
+    fun made(notes: List<JobNote>): Pair<ComputerPick, ComputerPick>? {
+        fun one(l: List<ComputerPick>) = l.map { it.copy(path = it.path.substringBeforeLast('/', "")) }.distinct().singleOrNull()
+        val note = notes.lastOrNull(); val from = (note?.what as? ComputerWhat.Job)?.content?.from ?: return null
+        val new = (note.last?.state as? ComputerWorkState.Ended)?.content?.files.orEmpty().map { ComputerPick(OWN, it.path) }
+        return (one(from) ?: return null) to (one(new)?.takeIf { it.path.isNotEmpty() } ?: return null)
+    }
+
+    /** "That folder" can be the one with the old files or the one with the new ones. When [sort] takes one of the two of [made] and the person, who [said] it, named neither, the card offers the other. */
+    fun other(sort: Read, made: Pair<ComputerPick, ComputerPick>?, said: String, folders: List<SharedFolder>): Read.What? {
+        val s = ((sort as? Read.What)?.what as? ComputerWhat.Sort)?.content ?: return null
+        val (old, new) = made ?: return null
+        val it = when (ComputerPick(s.folder, s.inside.orEmpty())) { old -> new; new -> old; else -> return null }
+        if (listOf(old, new).any { p -> last(p, folders).let { n -> n.isEmpty() || said.contains(n, ignoreCase = true) } }) return null
+        return Read.What(ComputerWhat.Sort(s.copy(folder = it.folder, inside = it.path.ifEmpty { null })), if (it.path.isEmpty()) name(it.folder, folders) else "${it.path} in ${name(it.folder, folders)}")
+    }
+    private fun last(p: ComputerPick, folders: List<SharedFolder>) = name(p.folder, folders).let { root -> if (root.isEmpty()) "" else p.path.substringAfterLast('/').ifEmpty { root } }
+    /** The words on the card for [other]. */
+    fun instead(other: Read.What): String = "Sort ${other.folder.let { f -> (other.what as? ComputerWhat.Sort)?.content?.inside?.substringAfterLast('/') ?: f }} instead"
+
+    /**
+     * [inside]: this computer, called [at], sorts more than whole folders that were added. An older one leaves out what it does not know, and would
+     * sort all of the folder. [made]: see there, so that the person hears which folder they may have meant.
+     */
+    fun sort(a: JsonObject, folders: List<SharedFolder>, inside: Boolean, at: String, made: Pair<ComputerPick, ComputerPick>? = null): Read {
         val to = pick(a.text("folder"), folders) ?: return noFolder(a.text("folder"), folders)
         val path = to.path.trimEnd('/'); val root = name(to.folder, folders)
-        if (!inside && to.folder == OWN) return Read.Not("Sort no other folder in its place. computer_job with do=put and the work that made the files puts them into a folder, when the user wants that.",
-            "These are new files from a job, in $OURS. $at sorts only a whole folder that was added to it, so they can't be sorted here. I can put them into one of your folders.")
+        if (!inside && to.folder == OWN) return Read.Not("Sort no other folder in its place without a yes. The user may mean the folder that the old files are in: ask in the same short answer if that one is to be sorted. computer_job with do=put and the work that made the files puts them into a folder, when the user wants that.",
+            "These are new files from a job, in $OURS. $at sorts only a whole folder that was added to it, so they can't be sorted here. I can ${made?.first?.takeIf { it.folder != OWN && it.path.isEmpty() }?.let { name(it.folder, folders) }?.ifEmpty { null }?.let { "sort $it, where the old ones are, or " }.orEmpty()}put them into one of your folders.")
         if (!inside && path.isNotEmpty()) return Read.Not("Do not sort $root in its place, that would move other files. The user can add $path as a folder of its own at the computer.",
             "$at sorts only a whole folder that was added to it. $path is inside $root, so nothing was sorted.")
         val by = ComputerSortBy.entries.firstOrNull { it.string == a.text("by") } ?: return Read.Not("\"by\" is day, month, year or kind.")

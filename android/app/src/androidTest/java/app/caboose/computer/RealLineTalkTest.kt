@@ -139,7 +139,12 @@ class RealLineTalkTest {
             val phone = one.phones.first()
             one.files("folderIsAdded", ""","phone":$phone,"name":"Holiday","photos":3""")
             one.files("fileIsAdded", ""","phone":$phone,"folder":"f-1","path":"Best/Lake.jpg"""")
-            val env = app.caboose.agent.ToolEnv(ctx, app.caboose.data.AppDb.get(ctx), app.caboose.data.Prefs.get(ctx), { if (it is app.caboose.agent.AgentEvent.Gate) { says("asks: ${it.summary.lines().first()}"); it.decide.complete(true) } }, chat = "line-new-files", call = "call-1")
+            val asked = mutableListOf<String>(); var swaps = false; val chat = "line-new-files-${now()}"; val db = app.caboose.data.AppDb.get(ctx)
+            db.dao().upsert(app.caboose.data.Conversation(chat, "New files", now(), now()))
+            val env = app.caboose.agent.ToolEnv(ctx, db, app.caboose.data.Prefs.get(ctx), { e ->
+                app.caboose.agent.MadeRows.row(e, chat, System.currentTimeMillis())?.let { db.dao().insert(it) }
+                if (e is app.caboose.agent.AgentEvent.Gate) { asked += e.summary.lines().first(); says("asks: ${asked.last()} ${e.other?.label.orEmpty()}"); if (swaps && e.other != null) JobNotes.other(e.work) else e.decide.complete(true) }
+            }, chat = chat, call = "call-1", userText = "Sort that folder by month.")
             suspend fun tool(name: String, args: String) = ComputerTools.all.first { it.name == name }.run(Json.parseToJsonElement(args).jsonObject, env).also { says("$name $args: ${it.replace('\n', ' ')}"); assertTrue(it, "own/" !in it && "\"own\"" !in it) }
             fun has(said: String, vararg words: String) = words.forEach { assertTrue("$it is not in: $said", it in said) }
 
@@ -150,19 +155,53 @@ class RealLineTalkTest {
             has(tool(ComputerTools.FILES, "{}"), "that Caboose made: $new/ (3 files)")
             has(tool(ComputerTools.FILES, """{"folder":"Caboose's folder/$new"}"""), "Caboose's folder/$new/")
 
+            // The pages there know by now what this app can use. An older computer has no such list.
+            fun lacks() = one.view.getValue("phones").jsonArray.first().jsonObject["cannotUse"]?.jsonArray?.map { it.jsonPrimitive.content }
+            withTimeout(20_000) { while (lacks().orEmpty().any { it in ComputerCan.USES }) delay(200) }; says("cannot use: ${lacks()}")
+
             // A folder is found by its name wherever it is, and nothing else is taken for one that is not there.
             has(tool(ComputerTools.FILES, """{"find":"best"}"""), "Holiday/Best/ (folder, 1 file)")
+            has(tool(ComputerTools.FILES, """{"find":"holi"}"""), "Holiday/ (folder)")
+            has(tool(ComputerTools.FILES, """{"folder":"Caboose's folder","find":"best"}"""), "Not in Caboose's folder, but here:", "Holiday/Best/ (folder, 1 file)")
             has(tool(ComputerTools.FILES, """{"find":"Summer house"}"""), "Nothing there has \"Summer house\" in its name.")
 
             // This computer sorts only whole folders that were added, and says no by itself as well.
             if ("sortInside" !in ComputerDesk.of(ctx, shelf.book.computers.single().id).view.value.computer!!.state!!.can) {
                 val before = tool(ComputerTools.FILES, """{"folder":"Holiday"}""")
-                has(tool(ComputerTools.SORT, """{"folder":"Caboose's folder/$new","by":"month"}"""), "can't be sorted here. I can put them into one of your folders.")
+                has(tool(ComputerTools.SORT, """{"folder":"Caboose's folder/$new","by":"month"}"""), "can't be sorted here. I can sort Holiday, where the old ones are, or put them into one of your folders.")
                 has(tool(ComputerTools.SORT, """{"folder":"Holiday/Best","by":"month"}"""), "sorts only a whole folder that was added to it. Best is inside Holiday, so nothing was sorted.")
                 has(tool(ComputerTools.SORT, """{"folder":"Best","by":"month"}"""), "Best is inside Holiday, so nothing was sorted.")
                 assertEquals(before, tool(ComputerTools.FILES, """{"folder":"Holiday"}"""))
                 val said = ComputerDesk.of(ctx, shelf.book.computers.single().id).hear(ComputerCall.Start(ComputerStart(RequestId.new(), ComputerWhat.Sort(ComputerWhatSortInner("own", by = ComputerSortBy.Month)))))
                 says("the computer itself, asked to sort the own folder: ${said.result}"); assertEquals(ComputerWhy.NotFound, (said.result as ComputerCallResult.Fault).content.why)
+            } else {
+                // The card names the folder before anything is moved, and the files around it stay where they are. Undo brings each back.
+                val desk = ComputerDesk.of(ctx, shelf.book.computers.single().id)
+                suspend fun sorts(folder: String, at: String, says: String, question: String) {
+                    val before = tool(ComputerTools.FILES, """{"folder":"$at"}"""); val around = tool(ComputerTools.FILES, """{"folder":"Holiday"}""")
+                    val said = tool(ComputerTools.SORT, """{"folder":"$folder","by":"month"}"""); has(said, says); assertEquals(question, asked.last())
+                    assertEquals(around, tool(ComputerTools.FILES, """{"folder":"Holiday"}""")); assertNotEquals(before, tool(ComputerTools.FILES, """{"folder":"$at"}"""))
+                    val work = Regex("It is work ([a-z0-9-]+)").find(said)!!.groupValues[1]
+                    val back = desk.hear(ComputerCall.Undo(ComputerCallUndoInner(WorkRules.undo(desk.work(work)!!)!!))).result; JobNotes.change(ctx, work) { it.copy(undone = 0) }
+                    says("undo of $folder: $back"); assertEquals(before, tool(ComputerTools.FILES, """{"folder":"$at"}"""))
+                }
+                // Right after the job either folder may be meant. A tap on the other one leaves the first as it was.
+                swaps = true
+                val one = tool(ComputerTools.FILES, """{"folder":"Holiday"}"""); val two = tool(ComputerTools.FILES, """{"folder":"Caboose's folder/$new"}""")
+                val other = tool(ComputerTools.SORT, """{"folder":"Caboose's folder/$new","by":"month"}"""); swaps = false
+                has(other, "3 files went into", "this is about Holiday. Nothing was done in $new in Caboose's folder.")
+                assertEquals(listOf("Move 3 files into 1 folder in $new, inside Caboose's folder?", "Move 3 files into 1 folder in Holiday?"), asked.takeLast(2))
+                assertEquals(two, tool(ComputerTools.FILES, """{"folder":"Caboose's folder/$new"}""")); assertNotEquals(one, tool(ComputerTools.FILES, """{"folder":"Holiday"}"""))
+                val took = Regex("It is work ([a-z0-9-]+)").find(other)!!.groupValues[1]
+                desk.hear(ComputerCall.Undo(ComputerCallUndoInner(WorkRules.undo(desk.work(took)!!)!!))); JobNotes.change(ctx, took) { it.copy(undone = 0) }
+                assertEquals(one, tool(ComputerTools.FILES, """{"folder":"Holiday"}"""))
+                // No way round leads to the folder around it.
+                val cards = asked.size
+                for (trick in listOf("Holiday/Best/..", "Holiday/.", "Holiday/Best/../..", "Holiday/Gone", "Holiday/Best/Gone", "Bes", "Holiday Best")) has(tool(ComputerTools.SORT, """{"folder":"$trick","by":"month"}"""), "Error: ")
+                assertEquals(one, tool(ComputerTools.FILES, """{"folder":"Holiday"}""")); assertEquals(cards, asked.size)
+                sorts("best", "Holiday/Best", "1 file went into", "Move 1 file into 1 folder in Best, inside Holiday?")
+                sorts("holiday/BEST", "Holiday/Best", "1 file went into", "Move 1 file into 1 folder in Best, inside Holiday?")
+                sorts("Caboose's folder/$new", "Caboose's folder/$new", "3 files went into", "Move 3 files into 1 folder in $new, inside Caboose's folder?")
             }
             has(tool(ComputerTools.JOB, """{"do":"put","work":"$work","folder":"Holiday"}"""), "3 files")
             has(tool(ComputerTools.SORT, """{"folder":"Holiday","by":"month"}"""), "went into")
@@ -297,6 +336,11 @@ class RealLineTalkTest {
         assertEquals(false, desk.view.value.allFiles); assertEquals(emptyList<ComputerFoundFile>(), (desk.find("contract", hand.public(id)) as ComputerDesk.Said.Found).found.files)
         one.intends("setFetch", ""","phone":$phone,"on":true"""); one.intends("yes"); one.intends("no"); until("all my files is on") { it.allFiles == true }
         val found = (desk.find("contract", hand.public(id)) as ComputerDesk.Said.Found).found; says("found: ${found.files.map(ComputerPageWords::detail)}"); val one1 = found.files.first()
+        // The app starts anew and says what it can use. That replaces the key there, so it brings the same one, and the pick goes on.
+        val read = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val anew = ComputerDesk(store, id, lines::line, hasKey = { read.complete(Unit); hand.kept(id) }, now = ::now); anew.refresh()
+        // One more round, which ends after that word has arrived.
+        withTimeout(20_000) { read.await() }; anew.refresh()
         // Its words send the person back to search again, which also tells the computer the key of now.
         assertEquals("a proof for another one", ComputerDesk.Said.TooOld, desk.take(found.list, one1.file, hand.sign(ContractRules.pickText(id, found.list, found.files[1].file)!!, id, ComputerPageWords.Line(""))))
         val any = ComputerFetch.of(ctx, desk, id, "contract", found.list, one1, hand, "Home computer"); any.go()

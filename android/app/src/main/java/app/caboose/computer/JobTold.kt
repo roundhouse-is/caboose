@@ -42,6 +42,9 @@ object JobTold {
     fun made(work: ComputerId, source: String?) = " computer_job with do=put and work=$work puts them into a folder, when the user wants that. " +
         "By \"that folder\" the user means the one they spoke of${source?.let { ", $it" }.orEmpty()}, and only then ${JobArgs.OURS}. When both fit, ask in one short sentence which."
 
+    /** The person took the [other] folder on the card, in place of the one that the call named. */
+    fun instead(other: String, named: String) = StepText.forModel("On the card the user chose another folder: this is about $other. Nothing was done in $named.")
+
     /** For the end of the newest message: what the person took back by a tap after [since]. The start of the prompt stays as it is. */
     fun tail(notes: List<JobNote>, since: Long): String {
         val l = notes.filter { (it.undoneAt ?: 0) > since }
