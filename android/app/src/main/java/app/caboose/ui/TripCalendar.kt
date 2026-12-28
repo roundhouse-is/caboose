@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.ToolEnv
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.EventCard
 import app.caboose.calendar.NothingToDo
 import app.caboose.calendar.Written
 import app.caboose.data.AppDb
@@ -38,13 +39,13 @@ internal fun tripCalendarOn(): Boolean { val ctx = LocalContext.current; return 
 @Composable
 internal fun TripCalendar(stops: List<Stop>, onClose: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var call by remember { mutableStateOf<JsonObject?>(null) }; var shown by remember { mutableStateOf("") }; var fault by remember { mutableStateOf("") }
+    var call by remember { mutableStateOf<JsonObject?>(null) }; var card by remember { mutableStateOf<EventCard?>(null) }; var fault by remember { mutableStateOf("") }
     var made by remember { mutableStateOf<AgentEvent.Events?>(null) }; var busy by remember { mutableStateOf(false) }; var out by remember { mutableStateOf("") }
     var wait by remember { mutableStateOf("") }
     // Without a calendar that Caboose may write to, the calendar app takes them one at a time.
     var handed by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        try { val a = CalendarAdd.pin(ctx, CalendarAdd.NAME, TripEvents.call(stops), attended = true); shown = CalendarAdd.summary(ctx, a); call = a }
+        try { val a = CalendarAdd.pin(ctx, CalendarAdd.NAME, TripEvents.call(stops), attended = true); card = CalendarAdd.cardOf(ctx, a); call = a }
         catch (e: CancellationException) { throw e } catch (e: NothingToDo) { fault = "${CalendarAdd.THERE}." } catch (e: Exception) { fault = e.told("The calendar could not be asked.") }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
@@ -63,15 +64,15 @@ internal fun TripCalendar(stops: List<Stop>, onClose: () -> Unit) {
                         if (wait.isNotEmpty()) Text(wait, style = T.body, color = C.text, modifier = Told)
                     }
                     call == null -> TaskLine("Looking at your calendar")
-                    else -> { if (handed > 0) Text("$handed of ${(call!!["events"] as JsonArray).size} opened in your calendar app.", style = T.body, color = C.text, modifier = Told); Text(shown.lines().first(), style = T.bold, color = C.text); EventLines(shown) }
+                    else -> { if (handed > 0) Text("$handed of ${(call!!["events"] as JsonArray).size} opened in your calendar app.", style = T.body, color = C.text, modifier = Told); card?.let { c -> val s = c.state.collectAsStateWithLifecycle().value; Text(EventCardWords.title(c, s), style = T.bold, color = C.text); EventCardBody(c) } }
                 }
                 Spacer(Modifier.height(8.dp))
             }
             val a = call
             if (a != null && made == null && fault.isEmpty() && out.isEmpty()) ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 OutlineButton("Not now", Modifier.heightIn(min = 52.dp), onClick = onClose)
-                val all = (a["events"] as JsonArray).size
-                PrimaryButton(if (handed == 0) "Add" else "Open the next one", enabled = !busy) { busy = true; scope.launch {
+                val c = card ?: return@ButtonPair; val s = c.state.collectAsStateWithLifecycle().value; val all = s.kept.size
+                PrimaryButton(if (handed == 0) EventCardWords.yes(c, s) else "Open the next one", enabled = !busy && s.ready) { val a = c.add() ?: return@PrimaryButton; call = a; busy = true; scope.launch {
                     try {
                         var got: AgentEvent.Events? = null
                         val one = JsonObject(a + ("events" to JsonArray((a["events"] as JsonArray).drop(handed))))

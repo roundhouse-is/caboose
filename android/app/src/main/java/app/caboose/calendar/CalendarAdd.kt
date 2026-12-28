@@ -34,6 +34,8 @@ data class NewEvent(
     /** The weekday the source names beside the date. */ val said: String = "",
     /** The clocks go forward over the time that was asked for, so it is an hour later. */ val moved: Boolean = false,
     /** The source has no end, so an hour is taken. */ val assumed: Boolean = false,
+    /** Minutes before the start that the person asked for, [EventCard.NONE] or [EventCard.EVENING]. Null leaves it to the calendar. */ val reminder: Int? = null,
+    /** The person wants no kind and no reason in the calendar. */ val private: Boolean = false,
 ) {
     val first: LocalDate get() = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else zone).toLocalDate()
     val last: LocalDate get() = if (allDay) Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate().minusDays(1) else Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
@@ -73,6 +75,9 @@ object CalendarAdd {
     /** Set by the app before it asks, so that the calendar on the card is the one that is written to. */
     private const val INTO = "calendar_id"
     private const val REMOTE = "calendar_ref"
+    /** What the person asked for with the event, in the chat or on the card, see [EventCard]. */
+    const val REMINDER = "reminder"
+    const val PRIVATE = "hide_title"
     private const val HOUR = 3_600_000L
 
     private val day = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
@@ -80,7 +85,7 @@ object CalendarAdd {
 
     private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
     /** On the card a line is the app's own, so no text of an event may start another one. */
-    private fun flat(s: String, max: Int) = MailText.clean(s).replace(Regex("\\s+"), " ").trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
+    internal fun flat(s: String, max: Int) = MailText.clean(s).replace(Regex("\\s+"), " ").trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
 
     /** "Always" from before, or from a backup of that time, was given when this only opened the calendar app. Writing by itself is more, so it is asked again. */
     fun askAgain(perms: Map<String, String>) = if (perms[NAME] == "auto") perms - NAME else perms
@@ -100,18 +105,37 @@ object CalendarAdd {
         val zone = a.word("zone").let { z -> if (z.isEmpty()) here else runCatching { ZoneId.of(z) }.getOrElse { throw RhException("I do not know the time zone \"${z.take(60)}\". Use its name in the time zone database, or leave it out.") } }
         val start = a.word("start").replace(' ', 'T'); val end = a.word("end").replace(' ', 'T')
         val place = flat(a.word("location"), 300); val notes = MailText.clean(a.word("notes")).take(2_000)
+        val private = a.word(PRIVATE).lowercase() == "true"; val ask = a.word(REMINDER)
         fun date(s: String) = runCatching { LocalDate.parse(s) }.getOrNull()
         date(start)?.let { d ->
             val last = if (end.isEmpty()) d else date(end.substringBefore('T')) ?: throw RhException("I could not read the date \"${end.take(40)}\". Use 2026-12-19.")
             if (last.isBefore(d)) throw RhException("\"$title\" ends before it starts.")
-            return NewEvent(title, utc(d), utc(last.plusDays(1)), true, zone, place, notes, a.word("weekday"))
+            return NewEvent(title, utc(d), utc(last.plusDays(1)), true, zone, place, notes, a.word("weekday"), private = private).let { it.copy(reminder = reminder(ask, it)) }
         }
         val b = Builtins.parseTime(start, zone)
         val asked = runCatching { LocalDateTime.parse(start) }.getOrNull()
         val moved = asked != null && Instant.ofEpochMilli(b).atZone(zone).toLocalDateTime() != asked
         val given = end.ifEmpty { null }?.let { Builtins.parseTime(it, zone) }
-        return NewEvent(title, b, Builtins.eventEnd(b, given), false, zone, place, notes, a.word("weekday"), moved, assumed = given == null || given <= b)
+        return NewEvent(title, b, Builtins.eventEnd(b, given), false, zone, place, notes, a.word("weekday"), moved, assumed = given == null || given <= b, private = private).let { it.copy(reminder = reminder(ask, it)) }
     }
+    /** The reminder that a call names for [e]. One that cannot be read is told, or it would be lost in silence. */
+    private fun reminder(said: String, e: NewEvent): Int? {
+        val w = said.lowercase().removePrefix("at ").trim(); if (w.isEmpty() || w == "null") return null
+        // The card writes the minutes after midnight of a whole day below zero.
+        if (e.allDay) w.toIntOrNull()?.takeIf { it < EventCard.NONE }?.let { return it }
+        // Small models write the whole moment.
+        if (moment.containsMatchIn(w)) runCatching { Builtins.parseTime(w.uppercase().replace(' ', 'T'), e.zone) }.getOrNull()?.let { at ->
+            val m = ((if (e.allDay) e.first.atStartOfDay(e.zone).toInstant().toEpochMilli() else e.begin) - at) / 60_000
+            if (m in (if (e.allDay) -1_440 else 0)..80_640) return if (e.allDay && m == 360L) EventCard.EVENING else m.toInt()
+        }
+        return EventCard.asked(w)?.let { EventCard.asked(it, e) } ?: EventCard.at(runCatching { LocalTime.parse(if (w.indexOf(':') == 1) "0$w" else w) }.getOrElse { throw RhException("I could not read the reminder \"${flat(said, 40)}\". Use how long before the start, such as 1 hour, \"evening before\" or a time such as 08:00.") }, e)
+    }
+    private val moment = Regex("^\\d{4}-\\d{2}-\\d{2}[t ]\\d{2}:")
+    /** [e] as it goes into the calendar. The card has done this already, so it is for a call that nobody saw a card of. */
+    internal fun covered(e: NewEvent): NewEvent = if (e.private) e.copy(title = EventCard.APPOINTMENT, notes = "") else e
+    internal fun kept(l: List<NewEvent>) = "${l.joinToString(", ") { "\"${flat(it.title, 80)}\"" }} ${if (l.size == 1) "is" else "are"} private, as the user asked: no kind and no reason in the title or notes. Keep that in later changes."
+    /** The reminder of [e] for a line about it, when the person asked for one. */
+    private fun reminded(e: NewEvent) = e.reminder?.let { "Reminder: ${EventCard.remind(it, e.allDay).replaceFirstChar(Char::lowercase)}" }
     private fun utc(d: LocalDate) = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
     // ---- what is checked before anybody is asked ----
@@ -139,7 +163,7 @@ object CalendarAdd {
     /** Whether the call changes an event that is there and has other people. Who lets Caboose add events by itself was never told that they may get a mail. */
     suspend fun tells(ctx: Context, tool: String, a: JsonObject): Boolean = tool == NAME && withContext(Dispatchers.IO) {
         try {
-            val new = events(a); val far = farOf(ctx, new)
+            val new = events(a).map(::covered); val far = farOf(ctx, new)
             new.any { e -> again(e, near(ctx, e.begin, e.end, far)) { o -> CalendarChange.facts(ctx, o) }?.let { it.facts.guests > 0 } == true }
         } catch (e: RhException) { false } // The call itself says what is wrong.
     }
@@ -153,23 +177,18 @@ object CalendarAdd {
         return listOfNotNull(d, near, year).distinct()
     }
 
-    /** The call with the days that were picked, by position in the list. The start and the end move together, and the weekday is settled. */
-    fun settled(a: JsonObject, picks: Map<Int, LocalDate>): JsonObject {
-        if (picks.isEmpty()) return a
-        val all = events(a)
-        fun move(s: String, by: Long) = runCatching { LocalDate.parse(s.take(10)).plusDays(by).toString() + s.drop(10) }.getOrDefault(s)
-        fun fix(o: JsonObject, i: Int): JsonObject {
-            val day = picks[i] ?: return o; val by = java.time.temporal.ChronoUnit.DAYS.between(all[i].first, day)
-            return JsonObject(o.filterKeys { it != "weekday" } + listOf("start", "end").mapNotNull { k -> o.word(k).takeIf { it.isNotEmpty() }?.let { k to JsonPrimitive(move(it, by)) } })
-        }
-        val list = a["events"] as? JsonArray ?: return fix(a, 0)
-        return JsonObject(a + ("events" to JsonArray(list.mapIndexed { i, o -> fix(o as JsonObject, i) })))
-    }
-
-    /** Null when no event is in doubt. */
-    suspend fun picks(ctx: Context, a: JsonObject): DayPicks? = withContext(Dispatchers.IO) {
-        val into = into(ctx, a); val far = if (into == null) emptyList() else farOf(ctx, events(a))
-        DayPicks(a, into?.name, ZoneId.systemDefault(), System.currentTimeMillis(), { o -> CalendarChange.facts(ctx, o) }) { e -> if (into == null) emptyList() else near(ctx, e.begin, e.end, far) }.takeIf { p -> p.choices.any { it.isNotEmpty() } }
+    /** The card for the call [a], with what the calendars have at its times. Nothing is written by it. */
+    suspend fun cardOf(ctx: Context, a: JsonObject): EventCard = withContext(Dispatchers.IO) {
+        val into = into(ctx, a); val new = events(a); val here = ZoneId.systemDefault()
+        var far = if (into == null) emptyList() else farOf(ctx, new); var from = new.minOf { it.begin }; var to = new.maxOf { it.end }
+        EventCard(a, into?.name, here, System.currentTimeMillis(), (into as? WriteInto.Remote)?.entry?.calendar?.usual ?: UsualReminder(), facts = { o -> CalendarChange.facts(ctx, o) }) { e ->
+            withContext(Dispatchers.IO) {
+                if (into == null) return@withContext emptyList()
+                // The person moved it out of what was asked for.
+                if (e.begin < from || e.end > to) { val more = farOf(ctx, listOf(e)); far = (far + more).distinct(); from = minOf(from, e.begin); to = maxOf(to, e.end) }
+                near(ctx, e.begin, e.end, far)
+            }
+        }.also { it.look() }
     }
 
     private fun days(o: Occurrence, here: ZoneId): ClosedRange<LocalDate> =
@@ -177,7 +196,7 @@ object CalendarAdd {
         else Instant.ofEpochMilli(o.begin).atZone(here).toLocalDate()..Instant.ofEpochMilli(maxOf(o.begin, o.end - 1)).atZone(here).toLocalDate()
 
     fun there(e: NewEvent, all: List<Occurrence>): Boolean = same(e, all).isNotEmpty()
-    private fun same(e: NewEvent, all: List<Occurrence>) = all.filter { it.begin == e.begin && it.allDay == e.allDay && flat(it.title, 200).equals(e.title, true) }
+    internal fun same(e: NewEvent, all: List<Occurrence>) = all.filter { it.begin == e.begin && it.allDay == e.allDay && flat(it.title, 200).equals(e.title, true) }
 
     /** The event that is there already, with what the call says of it that is new: a place, an end, notes. Null when nothing is, or when it can only be read. */
     fun again(e: NewEvent, all: List<Occurrence>, facts: (Occurrence) -> EventFacts?): EventStep? {
@@ -247,7 +266,7 @@ object CalendarAdd {
     suspend fun pin(ctx: Context, tool: String, a: JsonObject, attended: Boolean): JsonObject {
         if (tool != NAME) return a
         val plain = homed(ctx, MapPlaces.named(JsonObject(a.filter { (k, v) -> k != INTO && k != REMOTE && (k != "calendar" || (v as? JsonPrimitive)?.content?.lowercase() !in setOf("none", "null")) })) { Position.place(ctx, it) })
-        val new = events(plain)
+        val new = events(plain).map(::covered)
         val named = plain.word("calendar")
         val remotes = CalendarHub.writable(ctx)
         // A named calendar through an account is written there without asking for the phone's calendar permission.
@@ -287,7 +306,7 @@ object CalendarAdd {
 
     /** The question, then for each event its title and its lines, with an empty line before each. */
     suspend fun summary(ctx: Context, a: JsonObject): String = withContext(Dispatchers.IO) {
-        val new = events(a); val into = into(ctx, a); val far = if (into == null) emptyList() else farOf(ctx, new)
+        val new = events(a).map(::covered); val into = into(ctx, a); val far = if (into == null) emptyList() else farOf(ctx, new)
         card(new, into?.name, ZoneId.systemDefault(), System.currentTimeMillis(), { o -> CalendarChange.facts(ctx, o) }) { e -> if (into == null) emptyList() else near(ctx, e.begin, e.end, far) }
     }
 
@@ -304,7 +323,7 @@ object CalendarAdd {
         return head + (if (into == null) "\nNothing is saved until you tap Save there." else "") + new.withIndex().joinToString("") { (i, e) ->
             val all = close[i]; again[i]?.let { return@joinToString CalendarChange.lines(listOf(it), here) { emptyList() } }
             "\n\n" + (listOf(e.title, time(e, here)) + listOfNotNull(
-                e.place.ifEmpty { null }?.let { "At $it" }, e.notes.ifEmpty { null }?.let { "Note: ${flat(it, 300)}" },
+                e.place.ifEmpty { null }?.let { "At $it" }, e.notes.ifEmpty { null }?.let { "Note: ${flat(it, 300)}" }, reminded(e),
                 if (doubtful(e)) "$CHECK The source says ${flat(e.said, 20)}, but the date is a ${e.first.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}. Which day is it?" else null,
                 if (e.moved) "$CHECK The clocks go forward that night, so the time asked for does not exist." else null,
                 if (e.end <= now) "$CHECK This is over already." else null,
@@ -333,7 +352,7 @@ object CalendarAdd {
     // ---- writing ----
 
     suspend fun run(a: JsonObject, env: ToolEnv): String {
-        val new = events(a); val target = withContext(Dispatchers.IO) { into(env.ctx, a) } ?: return editor(new, env)
+        val new = events(a).map(::covered); val target = withContext(Dispatchers.IO) { into(env.ctx, a) } ?: return editor(new, env)
         val here = ZoneId.systemDefault(); val steps = ArrayList<EventStep>(); val left = ArrayList<NewEvent>(); val fresh = ArrayList<NewEvent>()
         val (done, changed) = withContext(Dispatchers.IO) {
             val far = farOf(env.ctx, new)
@@ -356,11 +375,12 @@ object CalendarAdd {
         val name = flat(target.name, 60)
         if (done.isEmpty() && changed.isEmpty()) return alreadyThere(new)
         val head = if (done.isEmpty()) CalendarChange.done(steps) else "Added ${if (done.size == 1) "1 event" else "${done.size} events"} to $name" + if (changed.isEmpty()) "" else " and changed ${changed.size}"
-        env.show(AgentEvent.Events("$head\n" + (fresh.map { "${it.title}, ${time(it, here)}" } + steps.map { CalendarChange.receipt(it, here) }).joinToString("\n"), Json.encodeToString(changed + done)))
+        env.show(AgentEvent.Events("$head\n" + (fresh.map { e -> "${e.title}, ${time(e, here)}" + reminded(e)?.let { ". $it" }.orEmpty() } + steps.map { CalendarChange.receipt(it, here) }).joinToString("\n"), Json.encodeToString(changed + done)))
         val bare = fresh.filter { it.place.isEmpty() && !it.allDay }
-        return "$head.\n" + (fresh.zip(done).map { (e, w) -> "- ${e.title}, ${time(e, here)} {id: ${EventId.of(if (w.remoteHref.isEmpty()) "phone:${w.id}" else w.uid, e.title, e.begin)}}" } + steps.zip(changed).map { (s, w) -> CalendarChange.told(s, w, here) }).joinToString("\n") +
+        return "$head.\n" + (fresh.zip(done).map { (e, w) -> "- ${e.title}, ${time(e, here)}${reminded(e)?.let { ". $it" }.orEmpty()} {id: ${EventId.of(if (w.remoteHref.isEmpty()) "phone:${w.id}" else w.uid, e.title, e.begin)}}" } + steps.zip(changed).map { (s, w) -> CalendarChange.told(s, w, here) }).joinToString("\n") +
             (if (left.isEmpty()) "" else "\nNot added again, because it was there: ${left.joinToString(", ") { it.title }}.") +
-            (if (bare.isEmpty()) "" else "\nWithout a place: ${bare.joinToString(", ") { it.title }}. If the source has one, add it with $CHANGE. If not, say so in one short line and offer to add it.") + "\nThe user sees an Undo button for this."
+            (if (bare.isEmpty()) "" else "\nWithout a place: ${bare.joinToString(", ") { it.title }}. If the source has one, add it with $CHANGE. If not, say so in one short line and offer to add it.") +
+            fresh.filter { it.private }.let { if (it.isEmpty()) "" else "\n${kept(it)}" } + "\nThe user sees an Undo button for this."
     }
     /** How the result begins when every event was there. */
     const val THERE = "Already in the calendar"
@@ -379,7 +399,7 @@ object CalendarAdd {
             .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.begin).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e.end).putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, e.allDay)
             .putExtra(Events.EVENT_LOCATION, e.place).putExtra(Events.DESCRIPTION, e.notes)
         val rest = if (new.size == 1) "" else " It takes one event at a time. When the user has saved this one, call this again with the other ${new.size - 1}."
-        return PhoneStart.open(env.ctx, i, "open the new event \"${flat(e.title, 80)}\"", "Opened the calendar editor for \"${e.title}\". The user still has to tap Save there.$rest")
+        return PhoneStart.open(env.ctx, i, "open the new event \"${flat(e.title, 80)}\"", "Opened the calendar editor for \"${e.title}\". The user still has to tap Save there.${reminded(e)?.let { " $it. The user has to set that there too." }.orEmpty()}$rest")
     }
 
     private sealed interface WriteInto {
@@ -433,7 +453,7 @@ object CalendarAdd {
         try {
             for (e in new) {
                 val uid = java.util.UUID.randomUUID().toString() + "@caboose"
-                val ics = IcalWrite.event(uid, e.title, e.begin, e.end, e.allDay, e.place, e.notes, if (e.allDay) ZoneId.systemDefault() else e.zone)
+                val ics = IcalWrite.event(uid, e.title, e.begin, e.end, e.allDay, e.place, e.notes, if (e.allDay) ZoneId.systemDefault() else e.zone, alarm(e, entry.calendar.usual ?: UsualReminder()))
                 val done = CalendarHub.asked(core, cred, at, alone = alone) { client.put(entry.calendar, uid, ics, cred.user, cred.password, hosts = cred.hosts) }
                 // A server that does not say the tag is asked, or Undo could not tell whether somebody changed the event since.
                 val tag = done.etag.ifBlank { runCatching { CalendarHub.asked(core, cred, at, alone = alone) { client.find(entry.calendar, uid, cred.user, cred.password, cred.hosts) } }.getOrNull()?.takeIf { Ical.uidOf(it.ics) == uid }?.etag.orEmpty() }
@@ -447,17 +467,25 @@ object CalendarAdd {
         return made
     }
 
-    /** All of them or none. An event gets no alert, because every calendar has its own idea of a default and none tells it here. */
+    /** The reminder that is written, as minutes before the start: what the person asked for, or what the calendar gives. Null for none. */
+    private fun alarm(e: NewEvent, usual: UsualReminder): Int? = (EventCard.minutes(e.reminder, e) ?: if (e.allDay) usual.allDay else usual.timed)?.takeIf { it != EventCard.NONE }
+
+    /** All of them or none. When the person asked for none no reminder is written, since no calendar of the phone tells its default. */
     private fun write(ctx: Context, calendar: Long, new: List<NewEvent>, call: String): List<Written> {
         if (new.isEmpty()) return emptyList()
-        val ops = new.map { e ->
-            ContentProviderOperation.newInsert(Events.CONTENT_URI).withValue(Events.CALENDAR_ID, calendar).withValue(Events.TITLE, e.title)
+        val at = IntArray(new.size)
+        val ops = ArrayList<ContentProviderOperation>()
+        for ((i, e) in new.withIndex()) {
+            at[i] = ops.size
+            ops += ContentProviderOperation.newInsert(Events.CONTENT_URI).withValue(Events.CALENDAR_ID, calendar).withValue(Events.TITLE, e.title)
                 .withValue(Events.DTSTART, e.begin).withValue(Events.DTEND, e.end).withValue(Events.ALL_DAY, if (e.allDay) 1 else 0)
                 .withValue(Events.EVENT_TIMEZONE, if (e.allDay) "UTC" else e.zone.id)
                 .withValue(Events.EVENT_LOCATION, e.place.ifEmpty { null }).withValue(Events.DESCRIPTION, e.notes.ifEmpty { null }).build()
+            alarm(e, UsualReminder())?.let { m -> ops += ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI).withValueBackReference(CalendarContract.Reminders.EVENT_ID, at[i])
+                .withValue(CalendarContract.Reminders.MINUTES, m).withValue(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT).build() }
         }
-        val rows = try { ctx.contentResolver.applyBatch(CalendarContract.AUTHORITY, ArrayList(ops)) } catch (_: Exception) { throw RhException("The calendar did not take it. Nothing was added.") }
-        return rows.mapIndexedNotNull { i, r -> r.uri?.let { Written(ContentUris.parseId(it), new[i].title, new[i].begin, call) } }
+        val rows = try { ctx.contentResolver.applyBatch(CalendarContract.AUTHORITY, ops) } catch (_: Exception) { throw RhException("The calendar did not take it. Nothing was added.") }
+        return new.indices.mapNotNull { i -> rows[at[i]].uri?.let { Written(ContentUris.parseId(it), new[i].title, new[i].begin, call) } }
     }
 
     /** What the address of an event ends in that Caboose made itself, in every version. */
@@ -563,6 +591,9 @@ object CalendarAdd {
     fun added(result: String): String? = result.lineSequence().first().takeIf { first.matches(it) }?.removeSuffix(".")
     private val first = Regex("(?:Added \\d+ events? to .+|Changed \\d+ events?.*|Took \\d+ events? out of the calendar)\\.")
 
+    const val REMIND = "Only when the user asks to be reminded of this event, in place of reminder_add: how long before like 1 hour, evening before, or a time like 08:00. Leave it out when they name no reminder"
+    const val HIDE = "True only when the user asks to keep the event private or its title hidden from others. Then it is called Appointment, without the notes"
+
     val schema: JsonObject = buildJsonObject {
         fun p(d: String = "") = buildJsonObject { put("type", "string"); if (d.isNotEmpty()) put("description", d) }
         put("type", "object")
@@ -575,6 +606,7 @@ object CalendarAdd {
                         put("title", p()); put("start", p("Local, like 2026-12-19T21:40, or only the date for all day")); put("end", p("Only from the source, also when it says how long. Never guess it: leave it out. For all day the last day"))
                         put("weekday", p("Only if the source writes one beside the date: that word")); put("location", p("Address, room or online link, from the source or the signature under it")); put("notes", p())
                         put("zone", p("IANA name, only when the source places the event abroad or gives another zone's time. A flight's end takes its own UTC offset"))
+                        put(REMINDER, p(REMIND)); put(PRIVATE, buildJsonObject { put("type", "boolean"); put("description", HIDE) })
                     })
                     put("required", JsonArray(listOf("title", "start").map(::JsonPrimitive)))
                 })
@@ -593,7 +625,7 @@ object CalendarAdd {
                 put("type", "array")
                 put("items", buildJsonObject {
                     put("type", "object")
-                    put("properties", buildJsonObject { put("title", p()); put("start", p()); put("end", p()); put("location", p()) })
+                    put("properties", buildJsonObject { put("title", p()); put("start", p()); put("end", p()); put("location", p()); put(REMINDER, p()); put(PRIVATE, buildJsonObject { put("type", "boolean") }) })
                     put("required", JsonArray(listOf("title", "start").map(::JsonPrimitive)))
                 })
             })

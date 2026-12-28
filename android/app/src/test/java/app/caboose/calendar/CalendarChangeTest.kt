@@ -212,11 +212,41 @@ class CalendarChangeTest {
         back(); assertEquals(listOf("Dentist 2027-01-07T15:00"), days())
     }
 
+    /** The reminder that the person asked for, in the chat or on the card, is written, and one that nobody asked for is not made up. */
+    @Test fun aNewEventGetsTheReminderOfTheCard() = runBlocking {
+        val a = CalendarAdd.pin(app, CalendarAdd.NAME, args("""{"events":[{"title":"Choir","start":"2027-01-07T18:00","reminder":"5"},{"title":"Swimming","start":"2027-01-08T10:00"},{"title":"Fair","start":"2027-01-09","reminder":"08:00"},{"title":"Lunch","start":"2027-01-10T12:00"}]}"""), true)
+        val card = CalendarAdd.cardOf(app, a)
+        assertEquals(listOf("5 min before", "Up to the calendar", "On the day at 08:00", "Up to the calendar"), card.state.value.events.map(card::reminder))
+        card.change(EventChange(event = 1, reminder = 60)); CalendarAdd.run(card.add()!!, env)
+        assertEquals(listOf("Choir 5", "Swimming 60", "Fair -480"), phone.db.rawQuery("SELECT title, minutes FROM reminders JOIN events ON events._id = event_id", null).use { c -> buildList { while (c.moveToNext()) add("${c.getString(0)} ${c.getInt(1)}") } })
+        assertEquals(4, CalendarAdd.takeOut(app, shown!!.made)!!.size)
+    }
+
+    /** In auto mode nobody sees the card, so the write itself keeps the kind and the reason out and says what it did. */
+    @Test fun aCallWithoutACardIsWrittenAsItWasAsked(): Unit = runBlocking {
+        val said = CalendarAdd.run(CalendarAdd.pin(app, CalendarAdd.NAME, args("""{"events":[{"title":"Cardiology, Dr Miller","start":"2027-01-07T18:00","notes":"The heart","hide_title":true,"reminder":"1 hour before"}]}"""), true), env)
+        assertEquals(listOf("Appointment 2027-01-07T18:00"), days())
+        assertFalse("${phone.rows("description")}", "heart" in "${phone.rows("description")}")
+        assertTrue(said, "Appointment" in said && "Reminder: 1 hour before" in said && "is private, as the user asked" in said && "heart" !in said && "Cardiology" !in said)
+        assertTrue(shown!!.text, "Reminder: 1 hour before" in shown!!.text)
+        assertThrows(RhException::class.java) { CalendarAdd.events(args("""{"events":[{"title":"Choir","start":"2027-01-07T18:00","reminder":"soon"}]}""")) }
+    }
+
     // ---- through an account ----
 
-    private fun account(dav: DavServer) {
+    /** A calendar that says which reminder it gives new events gets that one, also where no card asked. "No reminder" takes it off. */
+    @Test fun aNewEventOfAnAccountGetsTheReminderOfItsCalendar() = runBlocking {
+        val dav = DavServer(); account(dav, dav.calendar.copy(usual = UsualReminder(30)))
+        val a = CalendarAdd.pin(app, CalendarAdd.NAME, args("""{"calendar":"Work","events":[{"title":"Choir","start":"2027-01-07T18:00"},{"title":"Swimming","start":"2027-01-08T10:00"},{"title":"Fair","start":"2027-01-09"}]}"""), true)
+        val card = CalendarAdd.cardOf(app, a); assertEquals("30 min before", card.reminder(card.state.value.events[0]))
+        card.change(EventChange(event = 1, reminder = EventCard.NONE)); CalendarAdd.run(card.add()!!, env)
+        assertEquals(mapOf("Choir" to 30, "Swimming" to null, "Fair" to null), dav.events.values.associate { Regex("SUMMARY:(.*)").find(it)!!.groupValues[1].trim() to IcalWrite.minutes(it) })
+        assertEquals("the reminder is no change of somebody else", 3, CalendarAdd.takeOut(app, shown!!.made)!!.size)
+    }
+
+    private fun account(dav: DavServer, calendar: RemoteCalendar = dav.calendar) {
         val core = MailHub.accounts(app).save(MailAccount(address = "me@example.test", imapHost = "imap.example.test", smtpHost = "smtp.example.test", secret = "x"), "", 1)
-        core.store.update { MailPrefs(state = MailState.write(MailState.Connected), caldavCalendars = listOf(dav.calendar)) }
+        core.store.update { MailPrefs(state = MailState.write(MailState.Connected), caldavCalendars = listOf(calendar)) }
     }
     private val rich get() = text("One day of a series gets a text of its own")
 

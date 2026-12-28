@@ -700,7 +700,7 @@ class TurnLoopTest {
                 if (e is AgentEvent.Gate && !resolved) {
                     resolved = true
                     assertEquals("the gate names the tool that asked", "web_fetch", e.tool)
-                    app.caboose.ui.rememberApproval(prefs, app.caboose.ui.GateReq(e.step, e.summary, e.decide, e.tool, e.yes, e.picks))
+                    app.caboose.ui.rememberApproval(prefs, app.caboose.ui.GateReq(e.step, e.summary, e.decide, e.tool, e.yes, e.card))
                     e.decide.complete(true)
                 }
             }
@@ -939,7 +939,7 @@ class TurnLoopTest {
                 if (e is AgentEvent.Gate && !resolved) {
                     resolved = true
                     assertEquals("the gate names both tools it saves", setOf("web_fetch", "read_out"), e.saves.toSet())
-                    app.caboose.ui.rememberApproval(prefs, app.caboose.ui.GateReq(e.step, e.summary, e.decide, e.tool, e.yes, e.picks, e.saves))
+                    app.caboose.ui.rememberApproval(prefs, app.caboose.ui.GateReq(e.step, e.summary, e.decide, e.tool, e.yes, e.card, e.saves))
                     e.decide.complete(true)
                 }
             }

@@ -78,7 +78,7 @@ class CalendarAddTest {
         assertEquals(listOf(listOf("2026-12-18", "2026-12-17")), others(trip("2026-12-18T15:00", ""","end":"2026-12-18T16:00","weekday":"Thursday"""")))
         assertEquals("the same date in another year, as that is the usual mistake", listOf(listOf("2026-01-14", "2027-01-14")), others(trip("2026-01-14T19:00", ""","weekday":"Thursday"""")))
         assertEquals("a day that fits needs no pick", listOf(listOf("2026-12-19")), others(trip("2026-12-19", ""","weekday":"Saturday"""")).map { it.take(1) })
-        assertTrue(DayPicks(args("""{"events":[${trip("2026-12-19", ""","weekday":"Saturday"""")}]}"""), null, berlin, today) { emptyList() }.choices.single().isEmpty())
+        assertTrue(EventCard(args("""{"events":[${trip("2026-12-19", ""","weekday":"Saturday"""")}]}"""), null, berlin, today) { emptyList() }.state.value.events.single().days.isEmpty())
     }
 
     @Test fun noOtherDayIsOver() {
@@ -86,34 +86,37 @@ class CalendarAddTest {
         assertEquals(listOf(listOf("2026-12-12", "2026-12-14")), others(trip("2026-12-12", ""","weekday":"Monday"""")))
     }
 
+    private fun settled(a: kotlinx.serialization.json.JsonObject, picks: Map<Int, LocalDate>) = EventCard(a, "Family", berlin, today) { emptyList() }.also { p -> picks.forEach { (i, d) -> p.change(EventChange(i, day = d)) } }.add()!!
+
     @Test fun aPickMovesTheStartAndTheEndTogether() {
         val a = args("""{"events":[${trip("2026-12-18T15:00", ""","end":"2026-12-18T16:00","weekday":"Thursday"""")},{"title":"Day","start":"2026-12-19","end":"2026-12-20","weekday":"Sat"}],"calendar":"Family"}""")
-        val s = CalendarAdd.settled(a, mapOf(0 to LocalDate.parse("2026-12-17")))
+        val s = settled(a, mapOf(0 to LocalDate.parse("2026-12-17")))
         val e = CalendarAdd.events(s, berlin)
         assertEquals(ms("2026-12-17T15:00"), e[0].begin); assertEquals(ms("2026-12-17T16:00"), e[0].end)
         assertFalse("the day is settled", CalendarAdd.doubtful(e[0])); assertEquals(CalendarAdd.events(a, berlin)[1].begin, e[1].begin)
         assertEquals("Family", (s["calendar"] as kotlinx.serialization.json.JsonPrimitive).content)
-        assertSame(a, CalendarAdd.settled(a, emptyMap()))
+        assertNull("the day is still open", EventCard(a, "Family", berlin, today) { emptyList() }.add())
+        val clear = args(trip("2026-12-18T15:00", "")); assertEquals("nothing changed", clear, settled(clear, emptyMap()))
         // The clock stays right over the change of clocks.
-        val c = CalendarAdd.settled(args(trip("2027-03-28T09:00", ""","weekday":"Saturday"""")), mapOf(0 to LocalDate.parse("2027-03-27")))
+        val c = settled(args(trip("2027-03-28T09:00", ""","weekday":"Saturday"""")), mapOf(0 to LocalDate.parse("2027-03-27")))
         assertEquals(ms("2027-03-27T09:00"), CalendarAdd.events(c, berlin)[0].begin)
         // A call that is one event itself.
-        assertEquals(utc("2026-12-17"), CalendarAdd.events(CalendarAdd.settled(args(trip("2026-12-18", ""","weekday":"Thursday"""")), mapOf(0 to LocalDate.parse("2026-12-17"))), berlin)[0].begin)
+        assertEquals(utc("2026-12-17"), CalendarAdd.events(settled(args(trip("2026-12-18", ""","weekday":"Thursday"""")), mapOf(0 to LocalDate.parse("2026-12-17"))), berlin)[0].begin)
     }
 
     @Test fun theMainButtonWaitsForADayAndTheCalendarIsLookedAtAgain() = kotlinx.coroutines.runBlocking {
         val call = args("""{"events":[${trip("2026-12-18T15:00", ""","weekday":"Thursday"""")}]}""")
         val clash = at("Dentist", "2026-12-17T15:30", "2026-12-17T16:30")
-        val p = DayPicks(call, "Family", berlin, today) { e -> if (e.begin == clash.begin - 1_800_000L) listOf(clash) else emptyList() }
-        assertEquals(1, p.state.value.open); assertNull(p.settled())
-        assertTrue(p.state.value.summary.contains("Check: The source says Thursday, but the date is a Friday. Which day is it?"))
-        p.pick(0, LocalDate.parse("2026-12-30")); assertEquals("only one of its days", 1, p.state.value.open)
-        p.pick(0, LocalDate.parse("2026-12-17"))
-        assertEquals(0, p.state.value.open); assertNotNull(p.settled())
-        assertTrue(p.state.value.summary.contains("Same time as Dentist")); assertFalse(p.state.value.summary.contains("Which day"))
-        assertEquals(ms("2026-12-17T15:00"), CalendarAdd.events(p.settled()!!, berlin)[0].begin)
-        p.pick(0, LocalDate.parse("2026-12-18")); assertEquals(ms("2026-12-18T15:00"), CalendarAdd.events(p.settled()!!, berlin)[0].begin)
-        assertFalse(CalendarAdd.mustAsk("calendar_add", p.settled()!!))
+        fun card() = EventCard(call, "Family", berlin, today) { e -> if (e.begin == clash.begin - 1_800_000L) listOf(clash) else emptyList() }
+        val p = card(); p.look()
+        assertEquals(1, p.state.value.open); assertNull(p.add())
+        assertTrue(p.summary().contains("Check: The source says Thursday, but the date is a Friday. Which day is it?"))
+        p.change(EventChange(day = LocalDate.parse("2026-12-17"))); p.look()
+        assertEquals(0, p.state.value.open)
+        assertTrue(p.summary().contains("Same time as Dentist")); assertFalse(p.summary().contains("Which day"))
+        assertEquals(ms("2026-12-17T15:00"), CalendarAdd.events(p.add()!!, berlin)[0].begin)
+        val q = card(); q.change(EventChange(day = LocalDate.parse("2026-12-18"))); assertEquals(ms("2026-12-18T15:00"), CalendarAdd.events(q.add()!!, berlin)[0].begin)
+        assertFalse(CalendarAdd.mustAsk("calendar_add", q.add()!!))
     }
 
     @Test fun theModelReadsThatTheEventsAreOutAgain() {

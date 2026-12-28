@@ -9,15 +9,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import app.caboose.calendar.DayPicks
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import androidx.compose.runtime.*
@@ -69,14 +65,9 @@ fun CalendarAccessRow() {
     }
 }
 
-/** The events on the card that asks, see [CalendarAdd.card]: a title, then its lines. With [picks], an event in doubt shows its days to pick from. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The changes on the card of `calendar_change`: a title, then its lines. New events have [EventCardBody]. */
 @Composable
-fun EventLines(shown: String, picks: DayPicks? = null) {
-    val state = picks?.state?.collectAsState()?.value
-    val scope = rememberCoroutineScope()
-    val now = remember { System.currentTimeMillis() }; val here = remember { ZoneId.systemDefault() }
-    (state?.summary ?: shown).split("\n\n").forEachIndexed { i, part ->
+fun EventLines(shown: String) = shown.split("\n\n").forEachIndexed { i, part ->
     val lines = part.lines().filter { it.isNotBlank() }
     if (lines.isEmpty()) return@forEachIndexed
     // What comes before the first event is the question, which stands over this, and a word about all of them.
@@ -85,16 +76,7 @@ fun EventLines(shown: String, picks: DayPicks? = null) {
         Rule(); Spacer(Modifier.height(6.dp))
         Text(lines[0], style = T.bold, color = C.text)
         lines.drop(1).forEach { l -> Text(l, style = T.small, color = if (l.startsWith(CalendarAdd.CHECK) || l.startsWith(CalendarAdd.SAME)) C.amberText else C.text) }
-        val days = picks?.choices?.getOrNull(i - 1).orEmpty()
-        if (days.isNotEmpty()) FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            days.forEach { d ->
-                val on = state?.picks?.get(i - 1) == d
-                Chip(DayPicks.name(d, now, here), on, Modifier.semantics { contentDescription = DayPicks.spoken(d) }) { scope.launch { picks?.pick(i - 1, d) } }
-            }
-        }
     }
-    }
-    if (state != null && state.open > 0) Text(DayPicks.asks(state.open), style = T.small.copy(fontWeight = FontWeight.Bold), color = C.text, modifier = Modifier.padding(top = 10.dp))
 }
 
 /** Events that were added in the chat, with the way back. [onUndo] is null when there is none. [text]: what was done, then one line for each. */

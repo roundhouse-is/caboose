@@ -13,7 +13,7 @@ object ToolShort {
         "memory_search" to "Search what is remembered about the user.",
         "image_generate" to "Draw an image from a description, or change the last one.",
         "device_info" to "Power and network status of this phone.",
-        "calendar_add" to "Add events to the calendar in one call. For a folder or trip use folder. Guess no day.",
+        "calendar_add" to "Add events. For a trip use folder. Guess no day. Set reminder, hide_title only if asked.",
         "calendar_change" to "Change, move or remove calendar events by the id from calendar_read. Never ask for it.",
         "alarm_set" to "Set an alarm on the phone.",
         "timer_set" to "Start a countdown timer on the phone.",

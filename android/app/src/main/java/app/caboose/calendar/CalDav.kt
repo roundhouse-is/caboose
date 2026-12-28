@@ -32,6 +32,8 @@ data class RemoteCalendar(
     val writable: Boolean = true,
     val color: String = "",
     val account: String = "",
+    /** The reminders that this calendar gives new events. Null when the server does not say. */
+    val usual: UsualReminder? = null,
 )
 
 /** One calendar object as the server holds it. */
@@ -242,7 +244,7 @@ class CalDav(private val http: OkHttpClient = Http.client) {
 <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/">
   <d:prop>
     <d:resourcetype/><d:displayname/><c:supported-calendar-component-set/><d:current-user-privilege-set/>
-    <cs:calendar-color/><d:getetag/>
+    <cs:calendar-color/><d:getetag/><c:default-alarm-vevent-datetime/><c:default-alarm-vevent-date/>
   </d:prop>
 </d:propfind>"""
 
@@ -337,7 +339,9 @@ class CalDav(private val http: OkHttpClient = Http.client) {
             val name = props.firstOrNull { local(it) == "displayname" }?.textContent?.let(CalendarLabels::name)?.takeIf { it.isNotEmpty() }
                 ?: path.substringAfterLast('/').let(CalendarLabels::name).ifEmpty { "Calendar" }
             val color = props.firstOrNull { local(it) == "calendar-color" }?.textContent?.trim().orEmpty()
-            out += RemoteCalendar(id = abs, name = name, href = abs, writable = writable, color = color)
+            fun alarm(n: String) = props.firstOrNull { local(it) == n }?.textContent?.let(IcalWrite::usual)
+            val usual = UsualReminder(alarm("default-alarm-vevent-datetime"), alarm("default-alarm-vevent-date")).takeIf { it != UsualReminder() }
+            out += RemoteCalendar(id = abs, name = name, href = abs, writable = writable, color = color, usual = usual)
         }
         return out
     }
@@ -345,7 +349,7 @@ class CalDav(private val http: OkHttpClient = Http.client) {
 
 /** Serializes one event as an RFC 5545 VCALENDAR for a CalDAV PUT. */
 object IcalWrite {
-    fun event(uid: String, title: String, begin: Long, end: Long, allDay: Boolean, place: String, notes: String, zone: ZoneId = ZoneId.systemDefault()): String {
+    fun event(uid: String, title: String, begin: Long, end: Long, allDay: Boolean, place: String, notes: String, zone: ZoneId = ZoneId.systemDefault(), remind: Int? = null): String {
         fun escape(s: String) = s.replace("\\", "\\\\").replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;")
         val fmtDate = DateTimeFormatter.ofPattern("yyyyMMdd")
         val fmtStamp = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
@@ -369,7 +373,20 @@ object IcalWrite {
             append("SUMMARY:").append(escape(title)).append("\r\n")
             if (place.isNotBlank()) append("LOCATION:").append(escape(place)).append("\r\n")
             if (notes.isNotBlank()) append("DESCRIPTION:").append(escape(notes)).append("\r\n")
+            if (remind != null) append("BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:${escape(title)}\r\nTRIGGER:${if (remind < 0) "" else "-"}PT${kotlin.math.abs(remind)}M\r\nEND:VALARM\r\n")
             append("END:VEVENT\r\nEND:VCALENDAR\r\n")
         }
+    }
+
+    private val trigger = Regex("^TRIGGER((?:;[^:\\r\\n]*)?):([+-]?)P(?:(\\d+)W)?(?:(\\d+)D)?(?:T(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?)?\\s*$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+    private val noAlarm = Regex("^ACTION:NONE", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+    /** The same with [EventCard.NONE] for a calendar that says it gives none. */
+    fun usual(alarm: String): Int? = minutes(alarm) ?: EventCard.NONE.takeIf { noAlarm.containsMatchIn(alarm) }
+    /** How many minutes before the start the first reminder of [alarm] comes, a VALARM as a server states its default. Null when it has none. */
+    fun minutes(alarm: String): Int? = alarm.split("BEGIN:VALARM").drop(1).filterNot { noAlarm.containsMatchIn(it) }.firstNotNullOfOrNull { a ->
+        val m = trigger.find(a)?.groupValues?.takeUnless { "RELATED=END" in it[1].uppercase() } ?: return@firstNotNullOfOrNull null
+        fun n(i: Int) = m[i].toIntOrNull() ?: 0
+        val all = n(3) * 10_080 + n(4) * 1_440 + n(5) * 60 + n(6)
+        if (m[2] == "-") all else -all
     }
 }

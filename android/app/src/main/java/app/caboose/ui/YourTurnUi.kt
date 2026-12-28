@@ -309,7 +309,7 @@ private fun ApprovalActionRow(
             decide = g?.decide ?: CompletableDeferred(),
             tool = g?.tool ?: row.input.gateTool,
             yes = g?.yes ?: row.input.gateYes,
-            picks = g?.picks,
+            card = g?.card,
             saves = g?.saves ?: emptyList(),
             own = g?.own.orEmpty(),
             secret = g?.secret,

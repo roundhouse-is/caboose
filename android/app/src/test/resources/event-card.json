@@ -1,0 +1,290 @@
+{
+ "about": "The card that asks before calendar_add. Times are in Europe/Berlin and now is 2027-03-01T09:00. 'event' of a change is the place in the call, from 0. Without it the change is for the only event, or for all of them where that makes sense. 'said' is what one hears of the change and 'no' why it was not taken. 'want' are the events of the call that is written, by their start; null means that nothing can be written yet. 'usual' is the reminder that the calendar gives new events, in minutes; without it nobody knows of one. 'told' is what the model reads beside the result.",
+ "now": "2027-03-01T09:00",
+ "there": [
+  {"title": "Call with Ida", "start": "2027-03-04T15:00", "end": "2027-03-04T16:00"},
+  {"title": "Choir", "start": "2027-03-04T18:00", "end": "2027-03-04T19:00"}
+ ],
+ "alarms": [
+   {"alarm": "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM", "minutes": 15},
+   {"alarm": "BEGIN:VALARM\r\nACTION:AUDIO\r\nTRIGGER;VALUE=DURATION:-PT1H30M\r\nEND:VALARM", "minutes": 90},
+   {"alarm": "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=START:-P1DT2H\r\nEND:VALARM", "minutes": 1560},
+   {"alarm": "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-P1W\r\nEND:VALARM", "minutes": 10080},
+   {"alarm": "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT9H\r\nEND:VALARM", "minutes": -540},
+   {"alarm": "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0S\r\nEND:VALARM", "minutes": 0},
+   {"alarm": "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=END:-PT5M\r\nEND:VALARM", "minutes": null},
+   {"alarm": "BEGIN:VALARM\r\nACTION:NONE\r\nTRIGGER:-PT15M\r\nEND:VALARM", "minutes": null},
+   {"alarm": "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;VALUE=DATE-TIME:19760401T005545Z\r\nEND:VALARM", "minutes": null},
+   {"alarm": "", "minutes": null},
+   {"alarm": "BEGIN:VALARM\r\nACTION:NONE\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT30M\r\nEND:VALARM", "minutes": 30}
+ ],
+ "cases": [
+  {
+   "say": "Nothing is changed, so the call stays as it is",
+   "events": [{"title": "Viewing the flat, K. Dorn", "start": "2027-03-04T14:30", "location": "22 Weir Lane, Wexcombe"}],
+   "changes": [],
+   "want": [{"title": "Viewing the flat, K. Dorn", "start": "2027-03-04T14:30", "location": "22 Weir Lane, Wexcombe"}],
+   "spoken": "Viewing the flat, K. Dorn, Thursday 4 March, 14:30, for 1 hour, which is assumed. At the same time: Call with Ida. Shall I add it?",
+   "told": ""
+  },
+  {
+   "say": "Later by a quick step, and an assumed hour stays assumed",
+   "events": [{"title": "Viewing the flat", "start": "2027-03-04T14:30"}],
+   "changes": [{"by": 30, "said": "Moved to 15:00."}, {"by": 60, "said": "Moved to 16:00."}],
+   "want": [{"title": "Viewing the flat", "start": "2027-03-04T16:00"}],
+   "spoken": "Viewing the flat, Thursday 4 March, 16:00, for 1 hour, which is assumed. Shall I add it?",
+   "told": "The user changed this on the card before it was saved, so it differs from the call: the time of \"Viewing the flat\"."
+  },
+  {
+   "say": "Another day keeps the time and the length",
+   "events": [{"title": "Dentist", "start": "2027-03-04T08:40", "end": "2027-03-04T09:30"}],
+   "changes": [{"day": "2027-03-12", "said": "Moved to Friday 12 March, 08:40."}],
+   "want": [{"title": "Dentist", "start": "2027-03-12T08:40", "end": "2027-03-12T09:30"}],
+   "told": "The user changed this on the card before it was saved, so it differs from the call: the time of \"Dentist\"."
+  },
+  {
+   "say": "A start of its own moves the end along, and a length ends the guess",
+   "events": [{"title": "Dentist", "start": "2027-03-05T08:40"}],
+   "changes": [{"start": "16:00", "said": "Moved to 16:00."}, {"minutes": 90, "said": "Now 1 hour 30 minutes, until 17:30."}],
+   "want": [{"title": "Dentist", "start": "2027-03-05T16:00", "end": "2027-03-05T17:30"}],
+   "spoken": "Dentist, Friday 5 March, 16:00, for 1 hour 30 minutes. Shall I add it?"
+  },
+  {
+   "say": "Day and start in one sentence",
+   "events": [{"title": "Dentist", "start": "2027-03-04T08:40", "end": "2027-03-04T09:30"}],
+   "changes": [{"day": "2027-03-05", "start": "15:00", "said": "Moved to Friday 5 March, 15:00."}],
+   "want": [{"title": "Dentist", "start": "2027-03-05T15:00", "end": "2027-03-05T15:50"}]
+  },
+  {
+   "say": "An end over midnight is the next day, and one shortly before the start is a slip",
+   "events": [{"title": "Night train", "start": "2027-03-05T22:00", "end": "2027-03-05T23:00"}],
+   "changes": [{"end": "01:15", "said": "Now 3 hours 15 minutes, until Saturday 6 March, 01:15."}, {"end": "21:30", "no": "The end is before the start."}, {"end": "23:30", "said": "Now 1 hour 30 minutes, until 23:30."}],
+   "want": [{"title": "Night train", "start": "2027-03-05T22:00", "end": "2027-03-05T23:30"}]
+  },
+  {
+   "say": "Earlier over midnight is the day before",
+   "events": [{"title": "Night train", "start": "2027-03-05T00:10", "end": "2027-03-05T01:00"}],
+   "changes": [{"by": -30, "said": "Moved to Thursday 4 March, 23:40."}],
+   "want": [{"title": "Night train", "start": "2027-03-04T23:40", "end": "2027-03-05T00:30"}]
+  },
+  {
+   "say": "Title and place, cleaned like those of a call",
+   "events": [{"title": "Appointment", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Bring the card"}],
+   "changes": [{"title": "  Café Müller,\n東京 ", "said": "Now called \"Café Müller, 東京\"."}, {"title": "  ", "no": "An event needs a title."}, {"place": "Straße 5", "said": "The place is Straße 5."}],
+   "want": [{"title": "Café Müller, 東京", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "location": "Straße 5", "notes": "Bring the card"}],
+   "told": "The user changed this on the card before it was saved, so it differs from the call: the title and the place of \"Café Müller, 東京\"."
+  },
+  {
+   "say": "A place is taken away",
+   "events": [{"title": "Lunch", "start": "2027-03-05T12:00", "end": "2027-03-05T13:00", "location": "Old Boathouse"}],
+   "changes": [{"place": "", "said": "The place is taken off."}],
+   "want": [{"title": "Lunch", "start": "2027-03-05T12:00", "end": "2027-03-05T13:00"}]
+  },
+  {
+   "say": "Private hides the title and the note, and keeps the place",
+   "events": [{"title": "Doctor's appointment, cardiology, Dr Miller", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "location": "9 Linden Street", "notes": "Because of the heart"}],
+   "changes": [{"private": true, "said": "Private: it is called \"Appointment\", without a note."}],
+   "want": [{"title": "Appointment", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "location": "9 Linden Street"}],
+   "spoken": "Appointment, Friday 5 March, 10:00, for 1 hour. Shall I add it?",
+   "told": "The user made \"Appointment\" private: no kind and no reason in its title or notes. Keep that in later changes."
+  },
+  {
+   "say": "Private off again brings the title and the note back",
+   "events": [{"title": "Dentist, Dr Miller", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Upper left"}],
+   "changes": [{"private": true}, {"private": false, "said": "Not private: it is called \"Dentist, Dr Miller\"."}],
+   "want": [{"title": "Dentist, Dr Miller", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Upper left"}],
+   "told": ""
+  },
+  {
+   "say": "A title that the person writes on a private event stays, and the note stays out",
+   "events": [{"title": "Dentist, Dr Miller", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Upper left"}],
+   "changes": [{"private": true}, {"title": "In town", "said": "Now called \"In town\"."}],
+   "want": [{"title": "In town", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}]
+  },
+  {
+   "say": "The reminder of the calendar is shown and not written, one of the person's own is",
+   "usual": 30,
+   "events": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}],
+   "changes": [],
+   "reminder": "30 min before",
+   "want": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}]
+  },
+  {
+   "say": "Another reminder for this event",
+   "usual": 30,
+   "events": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}],
+   "changes": [{"reminder": 60, "said": "Reminder: 1 hour before."}],
+   "reminder": "1 hour before",
+   "want": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "reminder": 60}],
+   "told": "The user changed this on the card before it was saved, so it differs from the call: the reminder of \"Dentist\"."
+  },
+  {
+   "say": "No reminder is a choice too",
+   "usual": 30,
+   "events": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}],
+   "changes": [{"reminder": "none", "said": "No reminder."}],
+   "reminder": "No reminder",
+   "want": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "reminder": "none"}]
+  },
+  {
+   "say": "The evening before is at 18:00, also after the event was moved",
+   "events": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}],
+   "changes": [{"reminder": "evening", "said": "Reminder: the evening before."}, {"start": "09:00"}],
+   "reminder": "The evening before",
+   "want": [{"title": "Dentist", "start": "2027-03-05T09:00", "end": "2027-03-05T10:00", "reminder": "evening"}]
+  },
+  {
+   "say": "What the person asked for in the chat is on the card, and nothing differs from the call",
+   "events": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "reminder": "1 hour before"}],
+   "changes": [],
+   "reminder": "1 hour before",
+   "want": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "reminder": "1 hour before"}],
+   "told": ""
+  },
+  {
+   "say": "A reminder at a time of day is the last such time before the start, and stays as long before when the event moves",
+   "events": [{"title": "Flight", "start": "2027-03-05T06:00", "end": "2027-03-05T08:00", "reminder": "20:00"}],
+   "changes": [{"by": 30}],
+   "reminder": "10 hours before",
+   "want": [{"title": "Flight", "start": "2027-03-05T06:30", "end": "2027-03-05T08:30", "reminder": 600}]
+  },
+  {
+   "say": "In the morning of a whole day",
+   "events": [{"title": "Jumble sale", "start": "2027-03-05", "reminder": "08:00"}],
+   "changes": [],
+   "reminder": "On the day at 08:00",
+   "want": [{"title": "Jumble sale", "start": "2027-03-05", "reminder": "08:00"}]
+  },
+  {
+   "say": "A small model writes the whole moment",
+   "events": [{"title": "Birthday", "start": "2027-03-05", "reminder": "2027-03-05T08:00"}, {"title": "Vet", "start": "2027-03-06T16:30", "end": "2027-03-06T17:00", "reminder": "2027-03-06T08:00:00"}],
+   "changes": [{"event": 1, "by": 15}, {"place": "Kornmark"}],
+   "reminder": "On the day at 08:00",
+   "spoken": "2 events: Birthday, Friday 5 March, all day; Vet, Saturday 6 March, 16:45. Shall I add them?",
+   "want": [{"title": "Birthday", "start": "2027-03-05", "location": "Kornmark", "reminder": -480}, {"title": "Vet", "start": "2027-03-06T16:45", "end": "2027-03-06T17:15", "location": "Kornmark", "reminder": 510}]
+  },
+  {
+   "say": "In the morning of a whole day, by voice, and a week before it",
+   "events": [{"title": "Jumble sale", "start": "2027-03-05"}],
+   "changes": [{"reminder": 10080, "said": "Reminder: 7 days before at 18:00."}, {"reminder": 1440, "said": "Reminder: the evening before."}, {"reminder": "7:30", "said": "Reminder: on the day at 07:30."}],
+   "reminder": "On the day at 07:30",
+   "want": [{"title": "Jumble sale", "start": "2027-03-05", "reminder": -450}]
+  },
+  {
+   "say": "A reminder of the chat is taken back to that of the calendar",
+   "usual": 30,
+   "events": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "reminder": "evening"}],
+   "changes": [{"reminder": "own", "said": "Reminder: 30 min before."}],
+   "reminder": "30 min before",
+   "want": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}],
+   "told": "The user changed this on the card before it was saved, so it differs from the call: the reminder of \"Dentist\"."
+  },
+  {
+   "say": "Private, as the person said in the chat",
+   "events": [{"title": "Dentist, Dr Miller", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Upper left", "hide_title": true}],
+   "changes": [],
+   "want": [{"title": "Appointment", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}],
+   "spoken": "Appointment, Friday 5 March, 10:00, for 1 hour. Shall I add it?",
+   "told": "\"Appointment\" is private, as the user asked: no kind and no reason in the title or notes. Keep that in later changes."
+  },
+  {
+   "say": "Private from the chat goes off on the card",
+   "events": [{"title": "Dentist, Dr Miller", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Upper left", "hide_title": true}],
+   "changes": [{"private": false, "said": "Not private: it is called \"Dentist, Dr Miller\"."}],
+   "want": [{"title": "Dentist, Dr Miller", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00", "notes": "Upper left"}],
+   "told": "The user changed this on the card before it was saved, so it differs from the call: the private setting of \"Dentist, Dr Miller\"."
+  },
+  {
+   "say": "The hour that the clocks skip in March is the next one, and the length stays",
+   "events": [{"title": "Night bus", "start": "2027-03-27T02:30", "end": "2027-03-27T03:15"}],
+   "changes": [{"day": "2027-03-28", "said": "Moved to Sunday 28 March, 03:30."}],
+   "want": [{"title": "Night bus", "start": "2027-03-28T03:30", "end": "2027-03-28T04:15"}]
+  },
+  {
+   "say": "A day without a time",
+   "events": [{"title": "Jumble sale", "start": "2027-03-05"}],
+   "changes": [{"by": 15, "no": "\"Jumble sale\" is all day. Give it a time first."}, {"day": "2027-03-06", "said": "Moved to Saturday 6 March."}, {"reminder": 60, "no": "It is all day, so its reminder is the evening before or at a time, such as 08:00."}, {"reminder": "evening"}],
+   "want": [{"title": "Jumble sale", "start": "2027-03-06", "reminder": "evening"}],
+   "spoken": "Jumble sale, Saturday 6 March, all day. Shall I add it?"
+  },
+  {
+   "say": "A whole day gets a time, and back",
+   "events": [{"title": "Jumble sale", "start": "2027-03-05"}],
+   "changes": [{"start": "10:00", "said": "Now at 10:00."}, {"minutes": 240, "said": "Now 4 hours, until 14:00."}],
+   "want": [{"title": "Jumble sale", "start": "2027-03-05T10:00", "end": "2027-03-05T14:00"}]
+  },
+  {
+   "say": "A time becomes a whole day",
+   "events": [{"title": "Jumble sale", "start": "2027-03-05T10:00"}],
+   "changes": [{"reminder": 60}, {"all_day": true, "said": "Now all day. Reminder: up to the calendar."}],
+   "reminder": "Up to the calendar",
+   "want": [{"title": "Jumble sale", "start": "2027-03-05"}]
+  },
+  {
+   "say": "Several days keep their number",
+   "events": [{"title": "Trip to Kornmark", "start": "2027-03-05", "end": "2027-03-08"}],
+   "changes": [{"day": "2027-03-12"}],
+   "want": [{"title": "Trip to Kornmark", "start": "2027-03-12", "end": "2027-03-15"}],
+   "spoken": "Trip to Kornmark, Friday 12 March to Monday 15 March, all day. Shall I add it?"
+  },
+  {
+   "say": "The weekday of the source does not fit, so a day has to be picked first",
+   "events": [{"title": "Dentist", "start": "2027-03-10T10:00", "end": "2027-03-10T11:00", "weekday": "Friday"}],
+   "changes": [],
+   "want": null,
+   "spoken": "Dentist, 10:00, for 1 hour. The source says Friday, but the date is a Wednesday. Which day is it: Wednesday 10 March, Friday 12 March or Friday 10 March 2028?"
+  },
+  {
+   "say": "Any day of the person's own settles the doubt",
+   "events": [{"title": "Dentist", "start": "2027-03-10T10:00", "end": "2027-03-10T11:00", "weekday": "Friday"}],
+   "changes": [{"start": "12:00", "said": "Moved to 12:00."}, {"day": "2027-03-19", "said": "Moved to Friday 19 March, 12:00."}],
+   "want": [{"title": "Dentist", "start": "2027-03-19T12:00", "end": "2027-03-19T13:00"}]
+  },
+  {
+   "say": "The date itself was right",
+   "events": [{"title": "Dentist", "start": "2027-03-10T10:00", "end": "2027-03-10T11:00", "weekday": "Friday"}],
+   "changes": [{"day": "2027-03-10", "said": "It stays on Wednesday 10 March, 10:00."}],
+   "want": [{"title": "Dentist", "start": "2027-03-10T10:00", "end": "2027-03-10T11:00"}],
+   "told": ""
+  },
+  {
+   "say": "One of several is left out and another moved",
+   "events": [{"title": "Rehearsal", "start": "2027-03-12T18:00", "end": "2027-03-12T20:00"}, {"title": "Long rehearsal", "start": "2027-03-13T10:00", "end": "2027-03-13T13:00"}, {"title": "Concert", "start": "2027-03-14T17:00"}],
+   "changes": [{"event": 1, "out": true, "said": "\"Long rehearsal\" is left out."}, {"event": 2, "by": 60, "said": "\"Concert\": Moved to 18:00."}, {"by": 15, "no": "Which of the 3 events?"}, {"event": 7, "by": 15, "no": "There are only 3 events."}],
+   "want": [{"title": "Rehearsal", "start": "2027-03-12T18:00", "end": "2027-03-12T20:00"}, {"title": "Concert", "start": "2027-03-14T18:00"}],
+   "spoken": "2 events: Rehearsal, Friday 12 March, 18:00; Concert, Sunday 14 March, 18:00. Shall I add them?",
+   "told": "The user changed this on the card before it was saved, so it differs from the call: the time of \"Concert\". Left out by the user, so do not add it again unasked: \"Long rehearsal\"."
+  },
+  {
+   "say": "A place and a reminder for all of them",
+   "events": [{"title": "Rehearsal", "start": "2027-03-12T18:00", "end": "2027-03-12T20:00"}, {"title": "Concert", "start": "2027-03-14T17:00", "end": "2027-03-14T18:00"}],
+   "changes": [{"place": "St Anne's Hall", "said": "The place of all 2 is St Anne's Hall."}, {"reminder": 60, "said": "Reminder for all 2: 1 hour before."}],
+   "want": [{"title": "Rehearsal", "start": "2027-03-12T18:00", "end": "2027-03-12T20:00", "location": "St Anne's Hall", "reminder": 60}, {"title": "Concert", "start": "2027-03-14T17:00", "end": "2027-03-14T18:00", "location": "St Anne's Hall", "reminder": 60}]
+  },
+  {
+   "say": "With all of them left out there is nothing to add, and one comes back",
+   "events": [{"title": "Rehearsal", "start": "2027-03-12T18:00", "end": "2027-03-12T20:00"}, {"title": "Concert", "start": "2027-03-14T17:00", "end": "2027-03-14T18:00"}],
+   "changes": [{"event": 0, "out": true}, {"event": 1, "out": true}],
+   "want": null
+  },
+  {
+   "say": "The only event is not left out but refused",
+   "events": [{"title": "Concert", "start": "2027-03-14T17:00", "end": "2027-03-14T18:00"}],
+   "changes": [{"out": true, "no": "It is the only event. Say no to the card instead."}],
+   "want": [{"title": "Concert", "start": "2027-03-14T17:00", "end": "2027-03-14T18:00"}]
+  },
+  {
+   "say": "A time from another zone keeps it",
+   "events": [{"title": "Call to Osaka", "start": "2027-03-05T17:00+09:00", "end": "2027-03-05T18:00+09:00"}],
+   "changes": [{"by": 30, "said": "Moved to 09:30."}],
+   "want": [{"title": "Call to Osaka", "start": "2027-03-05T17:30+09:00", "end": "2027-03-05T18:30+09:00"}]
+  },
+  {
+   "say": "Words that are no change are told",
+   "events": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}],
+   "changes": [{"start": "half past", "no": "I could not read the time \"half past\". Use 14:30."}, {"day": "Friday", "no": "I could not read the day \"Friday\". Use 2027-03-05."}, {"minutes": 0, "no": "An event lasts at least a minute."}, {}],
+   "want": [{"title": "Dentist", "start": "2027-03-05T10:00", "end": "2027-03-05T11:00"}],
+   "told": ""
+  }
+ ]
+}

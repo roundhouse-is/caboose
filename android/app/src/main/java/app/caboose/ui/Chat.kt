@@ -72,7 +72,7 @@ import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.CalendarChange
 import app.caboose.cards.CardsAside
 import app.caboose.cards.FactCard
-import app.caboose.calendar.DayPicks
+import app.caboose.calendar.EventCard
 import app.caboose.remind.Reminders
 import app.caboose.work.Notif
 import app.caboose.agent.Catalog
@@ -229,9 +229,9 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
     val top = remember { BringIntoViewRequester() }
     if (stealFocus) InViewOnceTheKeyboardLeaves(top, rememberWin())
     val always = gateAlwaysText(g)
-    val picked = g.picks?.state?.collectAsState()?.value
+    val picked = g.card?.state?.collectAsState()?.value
     val typed = g.secret?.text?.collectAsState()?.value
-    val ready = (picked == null || picked.open == 0) && typed != ""
+    val ready = (picked == null || picked.ready) && typed != ""
     val many = remember(g.step.name, g.summary) { MailGate.folded(g.step.name, g.summary) }
     Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape)
         .then(if (stealFocus) Modifier.asksNow() else Modifier)
@@ -239,12 +239,13 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
         .then(if (stealFocus && g.secret != null) Modifier.bringIntoViewRequester(top) else Modifier)
         .semantics {
             if (stealFocus) liveRegion = LiveRegionMode.Assertive
-            contentDescription = "Permission request. ${picked?.summary ?: many?.let { (top, to, rest) -> "$top\nTo ${to.size} addresses\n$rest" } ?: g.summary}" + if (picked != null && !ready) " ${DayPicks.asks(picked.open)}" else ""
+            contentDescription = "Permission request. ${picked?.let { "${EventCardWords.title(g.card, it)} ${g.card.facts()}" } ?: many?.let { (top, to, rest) -> "$top\nTo ${to.size} addresses\n$rest" } ?: g.summary}" + if (picked != null && picked.open > 0) " ${EventCard.asks(picked.open)}" else ""
         }) {
         Column(if (stealFocus && g.secret == null) Modifier.bringIntoViewRequester(top) else Modifier) {
             Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(C.amber, pulse = true)
-                Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
+                if (g.card != null && picked != null) Text(EventCardWords.title(g.card, picked), style = T.bold, color = C.text)
+                else Stencil(if (g.step.risk == "phone") "Phone action · needs your OK" else "Needs your OK", color = C.text)
             }
             // Where a password goes and what happens in the calendar is read whole before the answer, so nothing of it hides in a part that scrolls.
             val events = g.step.name == CalendarAdd.LABEL || g.step.name == CalendarChange.LABEL
@@ -253,11 +254,12 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
                 val cap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.18f).coerceIn(96f, 140f).dp
                 Modifier.heightIn(max = cap).verticalScroll(rememberScrollState())
             } else Modifier
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
-                val head = (picked?.summary ?: g.summary).substringBefore('\n')
+            if (g.card != null) EventCardBody(g.card, always.takeIf { ready }, onAlways)
+            else Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).then(body)) {
+                val head = g.summary.substringBefore('\n')
                 Text(head, style = T.bold, color = C.text)
                 if (!events && g.secret == null) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
-                if (events) EventLines(g.summary, g.picks)
+                if (events) EventLines(g.summary)
                 else if (many != null) {
                     GateLines(many.first.substringAfter('\n', ""))
                     ToMany(many.second)
@@ -266,7 +268,7 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
             }
         }
         g.secret?.let { SecretEntry(it) }
-        ApprovalButtons(Modifier, always, g.yes, ready, onDeny, onAlways, onAllow)
+        ApprovalButtons(if (g.card != null) Modifier.padding(top = 12.dp) else Modifier, always.takeIf { g.card == null }, if (g.card != null && picked != null) EventCardWords.yes(g.card, picked) else g.yes, ready, onDeny, onAlways, onAllow)
     }
 }
 
