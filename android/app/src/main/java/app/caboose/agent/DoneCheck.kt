@@ -62,6 +62,8 @@ object DoneCheck {
     /** An earlier answer of the chat may have done something, so "it is already set" can be true. */
     fun changed(before: List<ToolStep>) = before.any(::acted)
     private fun acted(s: ToolStep) = s.status == "done" && s.risk != "read" && !AboutMe.unkept(s.name, s.result) && !(s.name == "folder" && RunCheck.op(s.args) == "read")
+    /** It did something, or nobody can tell whether it did. */
+    fun mayHave(s: ToolStep) = s.status == CutStep.UNSURE || acted(s)
     private val end = Regex("[.!?:]\\s|\\n")
     /** A sentence of [answer], which still comes, is whole. A claim stands in the first. */
     fun begun(answer: String) = end.find(answer.trimStart()) != null

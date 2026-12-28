@@ -56,6 +56,19 @@ enum GoOn {
         if let k = before.last(where: { $0.role == .user })?.kept, k.rest(e.text) != e.text, k.rest(stays) == stays { return Broken(entry: e, text: e.text, stays: e.text, whole: false) }
         return Broken(entry: e, text: e.text, stays: stays, whole: whole)
     }
+    /// What the newest message goes on with: the `question`, its place in the chat, and what came for it so far in words and steps. Itself and nothing when it asks for something of its own.
+    struct Begun {
+        var at = 0, question = "", said: [String] = [], steps: [Step] = []
+        var read: Bool { !said.isEmpty }
+        /// The answer from its beginning, with `more` at its end.
+        func whole(_ more: String) -> String { said.map { $0 + (GoOn.whole($0).whole ? "\n" : " ") }.joined() + more }
+    }
+    static func begun(_ entries: [Entry], at last: Int, _ broken: Broken?) -> Begun {
+        var at = last
+        while at > 0, entries[at].text == ChatModel.goOn, let q = entries[..<at].lastIndex(where: { $0.role == .user }) { at = q }
+        let rows = at < last ? entries[(at + 1)..<last].filter { $0.role == .assistant } : []
+        return Begun(at: at, question: entries[at].text, said: rows.filter { $0.kind == .text && !$0.text.isBlank }.map { $0 === broken?.entry ? broken!.stays : $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }, steps: rows.flatMap(\.steps))
+    }
     /// The answer that a card of a cut stands under, at the end of `before`.
     private static func cut(_ before: ArraySlice<Entry>) -> Entry? {
         guard let at = before.lastIndex(where: { $0.role != .system || $0.kind == .fault }), before[at].kind == .fault, before[at].cut, before[at].another == nil,

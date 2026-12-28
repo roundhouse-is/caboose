@@ -967,6 +967,38 @@ class TurnLoopTest {
         chats.clear(); decide = picks("tells" to "none", "asks" to "other"); chat = written("Paris."); say("fact", "What is the capital of France?"); assertEquals(1, chats.size)
     }
 
+    private suspend fun cut(chat: String, question: String, part: String, steps: List<ToolStep> = emptyList()) {
+        val dao = db.dao(); if (dao.conversation(chat) == null) dao.upsert(Conversation(chat, "Turn loop", 1, 1))
+        dao.insert(Message(conversationId = chat, role = "user", content = question, createdAt = 1))
+        dao.insert(Message(conversationId = chat, role = "assistant", content = part, createdAt = 2, toolJson = steps.takeIf { it.isNotEmpty() }?.let(app.caboose.data.SavedSteps::encode)))
+        dao.insert(Fault.row(chat, "The connection was lost.", partial = true).copy(createdAt = 3))
+    }
+    /** Red while an answer that reached the length limit was judged, taken back and asked for again. */
+    @Test fun anAnswerThatWasStoppedIsNotJudged() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); val seen = mutableListOf<JsonObject>(); decide = picks("tells" to "done", "who" to "me", "asks" to "act", seen = seen)
+        chat = { _, _ -> stream(delta { put("content", "It is saved. And the") }, finish = "length") }
+        assertEquals("It is saved. And the", say("stopped", "Remember my shoe size").text); assertEquals(1, chats.size)
+        assertTrue("$seen", seen.none { "tells" in it["questions"]!!.jsonObject })
+    }
+    /** Red while only the second part was judged, against "Go on" in place of the question. What the person has read stays, so it gets a line. */
+    @Test fun anAnswerThatGoesOnIsJudgedOnceAsAWhole() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); val seen = mutableListOf<JsonObject>(); decide = picks("tells" to "done", "who" to "me", "asks" to "act", seen = seen)
+        cut("whole", "Remember my shoe size", "I have saved your shoe size. It helps wh"); chat = written("It helps when you buy shoes.")
+        assertEquals("It helps when you buy shoes.\n\n${DoneCheck.UNDONE}", say("whole", Fault.GO_ON).text); assertEquals(1, chats.size)
+        val state = seen.single { "tells" in it["questions"]!!.jsonObject }["state"]!!.jsonObject
+        assertEquals("Remember my shoe size", state.str("message")); assertEquals("I have saved your shoe size.\nIt helps when you buy shoes.", state.str("answer")); assertFalse("$state", "before" in state)
+        assertEquals("Remember my shoe size", seen.single { "asks" in it["questions"]!!.jsonObject }["state"]!!.jsonObject.str("message"))
+    }
+    /** What the first part did, or may have done, was done. */
+    @Test fun whatTheFirstPartDidIsNotDoubted() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); decide = picks("tells" to "done", "more" to "more", "who" to "me", "asks" to "act")
+        val s = ToolStep("c1", "reminder.add", "{}", "done", "Reminder set for tomorrow, 17:00: Call Nadia", risk = "act")
+        for (step in listOf(s, CutStep.unsure(s))) {
+            chats.clear(); cut("did-${step.status}", "Remind me to call Nadia", "I look. It is", listOf(step)); chat = written("The reminder is set.")
+            assertEquals(step.status, "The reminder is set.", say("did-${step.status}", Fault.GO_ON).text); assertEquals(1, chats.size)
+        }
+    }
+
     @Test fun aQuoteOfTheAnswerIsNotWhatThePersonSays() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION, perm = mapOf("memory_save" to "auto")); prefs.update { it.copy(aboutOff = false) }
         var state = ""

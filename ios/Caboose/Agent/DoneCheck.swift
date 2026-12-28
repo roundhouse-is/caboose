@@ -48,6 +48,8 @@ nonisolated enum DoneCheck {
     /// An earlier answer of the chat may have done something, so "it is already set" can be true.
     static func changed(_ before: [Step]) -> Bool { before.contains(where: changes) }
     private static func changes(_ s: Step) -> Bool { s.state == .done && !["more_tools", "app_status", "ui_show"].contains(s.tool) && !AboutMe.unkept(s.tool, s.result) && !RunCheck.reads(s.tool, op: RunCheck.op(s.arguments), marked: false, billed: false) }
+    /// It did something, or nobody can tell whether it did.
+    static func mayHave(_ s: Step) -> Bool { s.state == .unsure || changes(s) }
     /// What was done, as the tools said it, for `saysAfter`.
     static func earlier(_ before: [Step]) -> String {
         before.filter(changes).suffix(8).map { String(($0.result.split(separator: "\n", omittingEmptySubsequences: false).first ?? "").prefix(200)) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)

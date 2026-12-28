@@ -328,8 +328,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var held = false
         /** The first sentence of an answer that still comes, asked about where no decision model said what the person wants. */
         private var firstWords: Deferred<Boolean>? = null
+        /** An answer that goes on with one that was cut is judged as a whole, against the question it began with. */
+        private val onward by lazy { GoOn.begun(history) }
+        private val questionAt by lazy { history.take(onward.at + 1).count { it.role == "user" } - 1 }
         private val stepsBefore by lazy { history.flatMap { m -> m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty() } }
-        private val saidBefore by lazy { DoneCheck.before(userTexts.getOrNull(userTexts.size - 2).orEmpty(), history.take(history.indexOfLast { it.role == "user" }.coerceAtLeast(0)).lastOrNull { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() }?.content.orEmpty()) }
+        private val saidBefore by lazy { DoneCheck.before(userTexts.getOrNull(questionAt - 1).orEmpty(), history.take(onward.at.coerceAtLeast(0)).lastOrNull { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() }?.content.orEmpty()) }
         private val changedBefore by lazy { DoneCheck.changed(stepsBefore) }
         /** A card, a picture or the like came, see [RunCheck.shows]. */
         private var drew = false
@@ -987,6 +990,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
          * does any in Live.
          */
         private suspend fun claims(): Boolean {
+            // A written answer that was cut is judged once it is whole, see [GoOn].
+            if (!spoken && Fault.cut(finish) != null) return false
             val refused = DoneCheck.refused(steps)
             if (refused.isNotEmpty()) {
                 if (!tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || !againstNo(refused)) return false
@@ -997,13 +1002,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.DENIED) }
                 return true
             }
-            if (!claimed && !did && !spoken && tooled() && !changedBefore && history.none { it.kind == "memory" } && text.isNotBlank() && DoneCheck.fits(text.toString()) && outside(steps) != null && DoneCheck.saysKept(Decide.of(usual).scores(DoneCheck.keptQuestion(), DoneCheck.state(userTexts.lastOrNull().orEmpty(), text.toString()), DoneCheck.WAIT_MS, "interactive"))) {
+            if (!onward.read && !claimed && !did && !spoken && tooled() && !changedBefore && history.none { it.kind == "memory" } && text.isNotBlank() && DoneCheck.fits(text.toString()) && outside(steps) != null && DoneCheck.saysKept(Decide.of(usual).scores(DoneCheck.keptQuestion(), DoneCheck.state(userTexts.lastOrNull().orEmpty(), text.toString()), DoneCheck.WAIT_MS, "interactive"))) {
                 unsay(); claimed = true
                 msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
                 msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.NOT_KEPT) }
                 return true
             }
-            if (!spoken) { amiss = ""; return !did && tooled() && text.isNotBlank() && writes() }
+            if (!spoken) { amiss = ""; return !did && onward.steps.none(DoneCheck::mayHave) && steps.none { it.status == CutStep.UNSURE } && tooled() && text.isNotBlank() && writes() }
             if (did || !tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || !lies(text.toString())) return false
             unsay()
             if (claimed) { say(DoneCheck.PLAIN); text = StringBuilder(DoneCheck.PLAIN); return false }
@@ -1015,10 +1020,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         /**
          * [claims] for a written answer, which the person sees come. A short one that says too much, or that tells of the person's own things
-         * without a look, goes back once. A long one stays, since they read it already, and so does one that says it again: both get a last line.
+         * without a look, goes back once. A long one stays, since they read it already, and so does one that goes on or says it again: these get a last line.
          */
         private suspend fun writes(): Boolean {
-            val answer = text.toString(); val message = userTexts.lastOrNull().orEmpty(); val decide = Decide.of(usual)
+            val answer = text.toString(); val whole = onward.whole(answer); val message = userTexts.getOrNull(questionAt).orEmpty(); val decide = Decide.of(usual)
             suspend fun ask(q: JsonObject, state: JsonObject) = decide.scores(q, state, DoneCheck.WAIT_MS, "interactive")
             suspend fun back(note: String): Boolean {
                 unsay()
@@ -1026,16 +1031,16 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 msgs += buildJsonObject { put("role", "user"); put("content", note) }
                 return true
             }
-            val again = !claimed && !unread && DoneCheck.fits(answer)
+            val again = !onward.read && !claimed && !unread && DoneCheck.fits(answer)
             // What the person kept with a tap is done as well.
             val done = (listOf(DoneCheck.earlier(stepsBefore)) + history.filter { it.kind == "memory" }.takeLast(4).map { AboutMe.KEPT + it.content.take(200) }).filter { it.isNotEmpty() }.joinToString("\n")
-            val said = if (changedBefore && done.isEmpty()) return false else ask(DoneCheck.tells(done.isNotEmpty()), DoneCheck.told(done, message, answer, saidBefore))
+            val said = if (changedBefore && done.isEmpty()) return false else ask(DoneCheck.tells(done.isNotEmpty()), DoneCheck.told(done, message, whole, saidBefore))
             if (said == Scored.Silent) return false
-            val tells = DoneCheck.tellsDone(said); val looks = again && !DoneCheck.tellsSame(said) && mayLook()
-            if (!tells && unread && !DoneCheck.looked(steps) && !DoneCheck.tellsOpen(said)) amiss = DoneCheck.UNREAD
+            val read = DoneCheck.looked(onward.steps + steps); val tells = DoneCheck.tellsDone(said); val looks = again && !DoneCheck.tellsSame(said) && mayLook()
+            if (!tells && unread && !read && !DoneCheck.tellsOpen(said)) amiss = DoneCheck.UNREAD
             if (!tells && !looks) return false
             val asks = soon?.await() as? Scored.Of ?: asks()
-            if (tells && DoneCheck.mayClaim(said, asks, DoneCheck.looked(steps))) {
+            if (tells && DoneCheck.mayClaim(said, asks, read)) {
                 if (!again) { if (DoneCheck.sure(said, asks)) amiss = DoneCheck.UNDONE; return false }
                 claimed = true; return back(DoneCheck.AGAIN + if (done.isEmpty()) "" else "\nThis was done earlier in the chat, and must not be done again:\n$done")
             }
@@ -1045,12 +1050,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         private var came = false
         private var soon: Deferred<Scored>? = null
-        private suspend fun asks(): Scored = Decide.of(usual).scores(DoneCheck.asks(), DoneCheck.asked(userTexts.lastOrNull().orEmpty(), saidBefore), DoneCheck.WAIT_MS, "interactive")
+        private suspend fun asks(): Scored = Decide.of(usual).scores(DoneCheck.asks(), DoneCheck.asked(userTexts.getOrNull(questionAt).orEmpty(), saidBefore), DoneCheck.WAIT_MS, "interactive")
         /** What the person wants is asked while the answer still comes, so that the end of the turn does not wait for it. */
         private fun early() { if (!did && tooled() && mayLook()) soon = asking?.async { asks() } }
 
-        /** Nothing in this answer or the one before looked at the person's own things, no folder and no file came with the message, and a tool could look. */
-        private fun mayLook(): Boolean = (action == Action.Main || inChat) && interactive && !DoneCheck.looked(steps) && !folders.meant && !wantsImage && usable.any { it.name in DoneCheck.own } &&
+        /** This is no answer that goes on, nothing in it or the one before looked at the person's own things, no folder and no file came with the message, and a tool could look. */
+        private fun mayLook(): Boolean = !onward.read && (action == Action.Main || inChat) && interactive && !DoneCheck.looked(onward.steps + steps) && !folders.meant && !wantsImage && usable.any { it.name in DoneCheck.own } &&
             history.filter { it.role == "user" }.takeLast(2).none { it.kind == "image" || splitDocs(it.content).second.isNotEmpty() || app.caboose.docs.DocMessage.gone(it.content) } &&
             !DoneCheck.looked(history.lastOrNull { it.role == "assistant" }?.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty())
 

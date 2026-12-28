@@ -3,6 +3,7 @@ package app.caboose.agent
 import androidx.room.withTransaction
 import app.caboose.data.AppDb
 import app.caboose.data.Message
+import app.caboose.net.Json
 
 /**
  * "Go on" under an answer that was cut in the middle. A model seldom goes on at the very word: it begins a new part, and the broken
@@ -60,6 +61,19 @@ object GoOn {
         // The words of the calls before are left out by their beginning, which has to stay whole.
         val turn = history.take(history.indexOf(m)).lastOrNull { it.role == "user" }?.let { db.dao().turnRounds(it.id) }?.let(KeptTurn::decode)
         return if (turn != null && turn.rest(m.content) != m.content && turn.rest(stays) == stays) Broken(m, m.content, false) else Broken(m, stays, whole)
+    }
+    /** What the newest message goes on with: the question [at] its place in the chat, and the [rows] that came for it so far. Itself and none when it asks for something of its own. */
+    class Begun(val at: Int, private val rows: List<Message>) {
+        val steps: List<ToolStep> by lazy { rows.flatMap { m -> m.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty() } }
+        val read: Boolean get() = said.isNotEmpty()
+        private val said = rows.filter { it.role == "assistant" && it.kind == "text" && it.content.isNotBlank() }.map { it.content.trim() }
+        /** The answer from its beginning, with [more] at its end. */
+        fun whole(more: String): String = said.joinToString("") { it + if (GoOn.whole(it).second) "\n" else " " } + more
+    }
+    fun begun(history: List<Message>): Begun {
+        val last = history.indexOfLast { it.role == "user" }; var at = last
+        while (at > 0 && history[at].content == Fault.GO_ON) at = history.subList(0, at).indexOfLast { it.role == "user" }.takeIf { it >= 0 } ?: break
+        return Begun(at, if (at == last) emptyList() else history.subList(at + 1, last))
     }
     /** The answer that a card of a cut stands under. */
     private fun cut(before: List<Message>): Message? {

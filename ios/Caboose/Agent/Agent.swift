@@ -133,6 +133,8 @@ struct Agent {
     var doneBefore = ""
     /// The message came without a folder, a file or a photo, and the answer before it looked at nothing of the person's own.
     var mayLook = false
+    /// An answer that goes on with one that was cut is judged as a whole, against the question it began with. Nil for any other.
+    var begun: GoOn.Begun?
     /// The words just before the message, see `DoneCheck.before`.
     var saidBefore = ""
     /// The answer is spoken, so what is not true is not said first and put right after.
@@ -258,15 +260,15 @@ struct Agent {
                 f.task = Task { let no = await !falsely(text); if !Task.isCancelled { f.no = no } }
             }
         }
-        func mayAsk() -> Bool { mayLook && scheduled == nil && !DoneCheck.looked(steps) && tools.contains { DoneCheck.own.contains($0.name) } }
+        func mayAsk() -> Bool { begun?.read != true && mayLook && scheduled == nil && !DoneCheck.looked((begun?.steps ?? []) + steps) && tools.contains { DoneCheck.own.contains($0.name) } }
         func early() {
             guard !spoken, !came else { return }
             came = true
             guard !did, !spec.isEmpty || inWords, mayAsk() else { return }
-            soon = Task { [decide, question, saidBefore] in await decide([DoneCheck.asks], DoneCheck.asked(question, before: saidBefore), DoneCheck.seconds) }
+            soon = Task { [decide, question = begun?.question ?? question, saidBefore] in await decide([DoneCheck.asks], DoneCheck.asked(question, before: saidBefore), DoneCheck.seconds) }
         }
         /// `claims` for a written answer, which the person sees come. A short one that says too much, or that tells of the person's own things
-        /// without a look, goes back once. A long one stays, since they read it already, and so does one that says it again: both get a last line.
+        /// without a look, goes back once. A long one stays, since they read it already, and so does one that goes on or says it again: these get a last line.
         func writes(_ text: String) async throws -> Bool {
             func back(_ note: String) -> Bool {
                 unsay()
@@ -278,17 +280,18 @@ struct Agent {
                 try Task.checkCancellation()
                 return s
             }
-            let again = !claimed && !unread && DoneCheck.fits(text)
+            let question = begun?.question ?? question, read = DoneCheck.looked((begun?.steps ?? []) + steps), goesOn = begun?.read == true
+            let again = !goesOn && !claimed && !unread && DoneCheck.fits(text)
             if changedBefore, doneBefore.isEmpty { return false }
-            let said = try await ask([DoneCheck.who, doneBefore.isEmpty ? DoneCheck.tells : DoneCheck.more], DoneCheck.told(doneBefore, question, text, before: saidBefore))
+            let said = try await ask([DoneCheck.who, doneBefore.isEmpty ? DoneCheck.tells : DoneCheck.more], DoneCheck.told(doneBefore, question, begun?.whole(text) ?? text, before: saidBefore))
             if said == .silent { return false }
             let tells = DoneCheck.tellsDone(said), looks = again && !DoneCheck.tellsSame(said) && mayAsk()
-            if !tells, unread, !DoneCheck.looked(steps), !DoneCheck.tellsOpen(said) { amiss = DoneCheck.unread }
+            if !tells, unread, !read, !DoneCheck.tellsOpen(said) { amiss = DoneCheck.unread }
             guard tells || looks else { return false }
             let before = await soon?.value, asks: Scored
             try Task.checkCancellation()
             if let before, case .of = before { asks = before } else { asks = try await ask([DoneCheck.asks], DoneCheck.asked(question, before: saidBefore)) }
-            if tells, DoneCheck.mayClaim(said, asks, looked: DoneCheck.looked(steps)) {
+            if tells, DoneCheck.mayClaim(said, asks, looked: read) {
                 if !again { if DoneCheck.sure(said, asks) { amiss = DoneCheck.undone }; return false }
                 claimed = true; return back(DoneCheck.again + (doneBefore.isEmpty ? "" : "\nThis was done earlier in the chat, and must not be done again:\n" + doneBefore))
             }
@@ -299,6 +302,8 @@ struct Agent {
         /// when the model goes on. An answer that says it again after a no gives way to the words of the app, and so
         /// does any in Live.
         func claims(_ text: String) async throws -> Bool {
+            // A written answer that was cut is judged once it is whole, see `GoOn`.
+            if !spoken, Self.cut(finish) != nil { return false }
             let refused = scheduled == nil ? DoneCheck.refused(steps) : []
             if !refused.isEmpty {
                 guard !spec.isEmpty || inWords, DoneCheck.fits(text) else { return false }
@@ -312,13 +317,13 @@ struct Agent {
                 messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.denied))
                 return true
             }
-            if !claimed, !did, !spoken, !keptBefore, !changedBefore, !spec.isEmpty || inWords, DoneCheck.fits(text), outside(steps) != nil, DoneCheck.saysKept(await decide([DoneCheck.kept], DoneCheck.state(question, text), DoneCheck.seconds)) {
+            if begun?.read != true, !claimed, !did, !spoken, !keptBefore, !changedBefore, !spec.isEmpty || inWords, DoneCheck.fits(text), outside(steps) != nil, DoneCheck.saysKept(await decide([DoneCheck.kept], DoneCheck.state(question, text), DoneCheck.seconds)) {
                 try Task.checkCancellation()
                 unsay(); claimed = true
                 messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.notKept))
                 return true
             }
-            if !spoken { amiss = ""; return if !did, !spec.isEmpty || inWords, !text.isBlank, !steps.contains(where: RunCheck.shows) { try await writes(text) } else { false } }
+            if !spoken { amiss = ""; return if !did, begun?.steps.contains(where: DoneCheck.mayHave) != true, !steps.contains(where: { $0.state == .unsure }), !spec.isEmpty || inWords, !text.isBlank, !steps.contains(where: RunCheck.shows) { try await writes(text) } else { false } }
             guard !did, !spec.isEmpty || inWords, DoneCheck.fits(text), !steps.contains(where: RunCheck.shows) else { return false }
             let no = await !lies(text)
             try Task.checkCancellation()
