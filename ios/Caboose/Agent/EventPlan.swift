@@ -276,7 +276,8 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     static func back(_ made: [EventBack]) -> String { made.contains { $0.how == .changed } ? stepBack : (made.count == 1 ? "The event is" : "\(made.count) events are") + inside }
     /// A series that was put back. The days that were changed alone went with it, and nothing of them is kept.
     static let bare = "The series is back, without the days that were changed alone"
-    private static let stepBack = "This change is taken back", inside = " back in your calendar"
+    static let stepBack = "This change is taken back"
+    private static let inside = " back in your calendar"
     /// Whether the result of a step says what became of its Undo.
     static func isBack(_ s: String) -> Bool { s.hasPrefix(out) || [before, stepBack, bare].contains(s) || s.hasSuffix(inside) }
     /// The same for the receipt when only some of them are, with the names of those that stay where the call tells them.
@@ -368,7 +369,8 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
 
     /// The change that a call to add is when it is about an event that the `steps` have put in just now, see `EventEdits.corrects`. Nil for any other.
     static func corrects(_ a: Arguments, _ steps: [Step], _ c: ToolContext) async -> JSON? {
-        let made = Set(steps.filter { $0.state == .done && ($0.tool == name || $0.tool == CalendarChange.name) && !$0.result.hasPrefix(notYet) }.flatMap { $0.result.matches(of: /\{id: ([^}]+)\}/).map { EventId.now(String($0.1)) } })
+        // The name it was given and the one since a change, which an Undo of that change takes away again.
+        let made = Set(steps.filter { $0.state == .done && ($0.tool == name || $0.tool == CalendarChange.name) && !$0.result.hasPrefix(notYet) }.flatMap { $0.result.matches(of: /\{id: ([^}]+)\}/).flatMap { [String($0.1), EventId.now(String($0.1))] } })
         guard !made.isEmpty, let there = c.calendars?.there(off: c.calendarsOff) ?? CalendarRead.there(off: c.calendarsOff), let p = try? EventPlan(a), p.events.count == 1, let e = p.events.first else { return nil }
         let time = e.span.range(p.calendar), day = p.calendar.startOfDay(for: time.lowerBound)
         guard let all = await there(day, day + 86_400), let o = EventEdits.corrects(e.title, time, allDay: e.span.allDay, all, made: made, p.calendar) else { return nil }

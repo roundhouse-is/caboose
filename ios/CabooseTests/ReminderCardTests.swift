@@ -73,6 +73,23 @@ struct ReminderCardTests {
         #expect(try await book.find(id) == PlainReminder(id: id, title: "Pack the train tickets", due: at(18)))
         #expect(try await say("And at 7 to call Nadia", "Call Nadia", 19, after: [first.steps], corrects: 0.05).steps[0].card?.ref != id)
     }
+    /// `undo-halves.json`: the second half gives the reminder of the first its name, and each card has its Undo. The Android app runs the same.
+    @Test func twoHalvesOfOneReminderAreTakenBack() async throws {
+        for c in try #require(try vectors("undo-halves")["reminders"]?.items) {
+            let name = c["name"]?.text ?? "", hand = c["hand"]?.count, when = c["when"]?.text
+            let first = try await say("Remind me tomorrow at 6 in the evening.", "Reminder", 18), id = try #require(first.steps[0].card?.ref)
+            func byHand(_ now: String) async throws { if when == now, let hand { let r = try #require(try await book.find(id)); #expect(try await book.change(id, r.title, at(hand))) } }
+            try await byHand("between")
+            let next = try await say("To pack the train tickets.", "Pack the train tickets", 18, after: [first.steps], corrects: 0.05)
+            try await byHand("after")
+            var cards = [try #require(first.steps[0].card), try #require(next.steps[0].card)], took: [Bool] = []
+            for i in (c["undo"]?.items ?? []).compactMap(\.count) { let now = try await ReminderTaps.undo(book, cards[i]); took.append(now != nil); if let now { cards[i] = now } }
+            #expect(took == (c["took"]?.items ?? []).map { $0.flag == true }, "\(name)")
+            var left: [String] = []
+            for ref in Set(cards.map(\.ref)) { if let r = try await book.find(ref) { left.append("\(r.title) \(Calendar.current.component(.hour, from: try #require(r.due)))"); _ = try await book.remove(ref) } }
+            #expect(left == (c["end"]?.items ?? []).compactMap(\.text), "\(name)")
+        }
+    }
     @Test func oneMoreReminderIsOneMore() async throws {
         let first = try await say("Remind me tomorrow at 6 to take the cake out", cake, 18), id = try #require(first.steps[0].card?.ref)
         let next = try await say("And at 5 to call Nadia", "Call Nadia", 17, after: [first.steps], corrects: 0.05)

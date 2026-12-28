@@ -166,6 +166,22 @@ class ReminderTurnTest {
         assertEquals(2, held().size)
     }
 
+    /** `undo-halves.json`: the second half gives the reminder of the first its name, and each card has its Undo. The iPhone app runs the same. */
+    @Test fun twoHalvesOfOneReminderAreTakenBack() = runBlocking {
+        corrects = 0.05; val store = AppDb.get(ctx).reminders()
+        for (c in Json.parseToJsonElement(javaClass.getResource("/undo-halves.json")!!.readText()).jsonObject["reminders"]!!.jsonArray.map { it.jsonObject }) {
+            val name = c["name"]!!.jsonPrimitive.content; val hand = c["hand"]?.jsonPrimitive?.int; val at = c["when"]?.jsonPrimitive?.content
+            store.clear(); db.dao().clearMessages()
+            suspend fun byHand(now: String) { if (at == now) store.move(store.allOnce().single().id, at(hand!!)) }
+            val cards = ArrayList<app.caboose.cards.FactCard>()
+            cards += say("Remind me tomorrow at 6 in the evening.", "Reminder", 18).single().card!!; byHand("between")
+            cards += say("To pack the train tickets.", "Pack the train tickets", 18).single().card!!; byHand("after")
+            val took = c["undo"]!!.jsonArray.map { i -> val n = i.jsonPrimitive.int; app.caboose.ui.ReminderTaps.undo(ctx, cards[n], System.currentTimeMillis())?.also { cards[n] = it } != null }
+            assertEquals(name, c["took"]!!.jsonArray.map { it.jsonPrimitive.content.toBoolean() }, took)
+            assertEquals(name, c["end"]!!.jsonArray.map { it.jsonPrimitive.content }, held().map { (t, ms) -> "$t ${java.time.Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).hour}" })
+        }
+    }
+
     /** Both calls could be taken for the correction of the one that is set. It is moved once, and the other one is new. */
     @Test fun twoRemindersOfOneTurnNeverTakeTheSamePlace() = runBlocking {
         say("Remind me tomorrow at 6 to take the cake out", CAKE, 18)

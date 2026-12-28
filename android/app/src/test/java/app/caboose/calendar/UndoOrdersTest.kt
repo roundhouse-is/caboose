@@ -20,7 +20,9 @@ import app.caboose.mail.MailState
 import app.caboose.net.Json
 import app.caboose.ui.undoEvents
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -146,6 +148,38 @@ class UndoOrdersTest {
             if (!(if ("place" in name) "Garden" in lesson else "T17:00" in lesson)) wrong += "$where, $name, $order: $now, said $said"
             if (now.any { it.startsWith("Lesson 2") }) wrong += "$where, $name, $order: the other one is still there: $now"
             if (said.none { "left alone: Lesson 1" in it }) wrong += "$where, $name, $order: nothing says that it stays: $said"
+        }
+        assertTrue("${wrong.size} wrong:\n" + wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    /** `undo-halves.json`: the second half of an order changes the event that the first one added. The iPhone app runs the same. */
+    @Test fun twoHalvesOfOneOrderAreTakenBackInAnyOrder() = runBlocking {
+        val wrong = ArrayList<String>(); val cases = Json.parseToJsonElement(javaClass.getResource("/undo-halves.json")!!.readText()).jsonObject["events"]!!.jsonArray.map { it.jsonObject }
+        suspend fun now() = events().filter { it.title != "Choir" }.map { val at = java.time.Instant.ofEpochMilli(it.begin); "${it.title} ${if (it.allDay) at.atZone(java.time.ZoneOffset.UTC).toLocalDate() else at.atZone(zone).toLocalDateTime()} ${it.place}" }
+        for (where in Where.entries) for (c in cases) for (order in orders(2)) {
+            fun s(k: String) = c[k]?.jsonPrimitive?.content.orEmpty()
+            fun l(k: String) = c[k]!!.jsonArray.map { it.jsonPrimitive.content }
+            val name = "$where, ${s("name")}, $order"; start(where)
+            fun same(what: String, want: List<String>, got: List<String>) { if (want != got) wrong += "$name, $what: $got" }
+            suspend fun say(words: String) = dao.insert(Message(conversationId = "c", role = "user", content = words, createdAt = calls.toLong()))
+            say("Put a haircut in my calendar"); act(CalendarAdd.NAME, """{"events":[{"title":"${s("title")}","start":"${s("first")}","location":"Room 1"}]}""")
+            if (s("when") == "between") byHand(s("title"), place = s("hand"))
+            say("At three"); val said = args("""{"events":[{"title":"${s("title").lowercase()}","start":"${s("then")}"}]}""")
+            val change = CalendarAdd.corrects(app, CalendarAdd.NAME, said, CalendarAdd.made(emptyList(), dao.messagesOnce("c")))
+            if (change == null) { wrong += "$name: a second event"; continue }
+            act(CalendarChange.NAME, change.toString()); if (s("when") == "after") byHand(s("title"), place = s("hand"))
+            same("both halves", l("whole"), now()); val all = cards(); val told = ArrayList<String>()
+            for (i in order) {
+                if (cards().none { it.id == all[i].id }) continue
+                told += undoEvents(app, dao, all[i])!!.said
+                // Red while the event had only its name since the change, so the half said again put a second one beside it.
+                if (order[0] == 1 && told.size == 1 && s("when") != "after" && CalendarAdd.corrects(app, CalendarAdd.NAME, said, CalendarAdd.made(emptyList(), dao.messagesOnce("c"))) == null) wrong += "$name: said again, a second event"
+                if (order[0] == 1 && told.size == 1 && s("when") != "after") same("the second is back", l("half"), now())
+            }
+            same("both back", if (where == Where.Phone && "or" in c) l("or") else l("end"), now())
+            // With nothing changed by hand every word is known. Else the first half names what it leaves alone.
+            if (s("hand").isEmpty()) same("words", if (order[0] == 1) listOf("This change is taken back.", "The event is out of your calendar again.") else listOf("The event is out of your calendar again."), told)
+            else if (told.none { "left alone: ${s("title")}" in it }) wrong += "$name, words: $told"
         }
         assertTrue("${wrong.size} wrong:\n" + wrong.joinToString("\n"), wrong.isEmpty())
     }

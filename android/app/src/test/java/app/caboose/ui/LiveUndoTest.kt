@@ -6,19 +6,31 @@ import android.provider.CalendarContract
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.TestKeyStore
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.ToolEnv
 import app.caboose.agent.ToolStep
 import app.caboose.audio.Speaker
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.CalendarChange
+import app.caboose.calendar.EventId
 import app.caboose.calendar.PhoneCalendars
 import app.caboose.calendar.Written
+import app.caboose.cards.FactCard
+import app.caboose.cards.FactCards
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Message
+import app.caboose.data.Prefs
 import app.caboose.data.SavedSteps
+import app.caboose.remind.PlainReminder
+import app.caboose.remind.Reminders
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -105,5 +117,51 @@ class LiveUndoTest {
         assertEquals("Android no longer lets Caboose change the calendar. Delete the events there.", live.tookBack.value)
         assertEquals("In your calendar", c.head); assertTrue(c.undoes()); assertTrue(c.lines.first().startsWith("Added 1 event"))
         assertEquals(step.result, stored().result); assertEquals(listOf(step), live.cards.now(listOf(step)))
+    }
+
+    private fun tap(live: LiveVm, id: String): String { live.tookBack.value = ""
+        live.undo(id); val end = System.nanoTime() + 10_000_000_000L
+        while (live.tookBack.value.isEmpty()) { check(System.nanoTime() < end) { "nothing was said in 10 s" }; shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)) }
+        return live.tookBack.value
+    }
+
+    /** Added in one turn of Live and changed in the next: what each card says after the Undo of either. */
+    @Test fun anEventAndItsChange() {
+        for (first in listOf("call", "call2")) {
+            phone.db.execSQL("DELETE FROM events"); runBlocking { dao.clearMessages() }
+            val (live) = talk("Dinner"); val id = phone.rows("_id").single().first()
+            val made = runBlocking {
+                var shown: AgentEvent.Events? = null
+                val env = ToolEnv(app, AppDb.get(app), Prefs.get(app), { if (it is AgentEvent.Events) shown = it }, call = "call2")
+                val ref = EventId.of("phone:$id", "Dinner", at); val a = Json.parseToJsonElement("""{"changes":[{"id":"$ref","start":"${Instant.ofEpochMilli(at + 1_800_000).atZone(ZoneId.systemDefault()).toLocalDateTime()}"}]}""") as JsonObject
+                val said = CalendarChange.run(CalendarChange.pin(app, CalendarChange.NAME, a, true), env)
+                val step = ToolStep(id = "call2", name = CalendarChange.LABEL, args = "{}", status = "done", result = said, decision = "once")
+                val row = Message(conversationId = "c", role = "system", content = shown!!.text, createdAt = 3, kind = CalendarAdd.KIND, made = shown!!.made); val n = dao.insert(row)
+                dao.insert(Message(conversationId = "c", role = "assistant", content = "It is at half past eight.", createdAt = 4, toolJson = SavedSteps.encode(listOf(step))))
+                live.cards.stepped(listOf(step)); live.cards.wrote(row.copy(id = n), listOf(step)); step
+            }
+            fun heads() = live.cards.list.value.map { it.head }
+            assertEquals(listOf("In your calendar", "Changed 1 event"), heads()); assertEquals("calendar.change", made.name)
+            if (first == "call") {
+                assertEquals("It is out again.", tap(live, "call")); assertEquals(listOf("Taken out again", "Your calendar is as it was before"), heads())
+            } else {
+                assertEquals("This change is taken back.", tap(live, "call2")); assertEquals(listOf("In your calendar", "This change is taken back"), heads())
+                assertEquals(listOf(listOf("$at")), phone.rows("dtstart"))
+                assertEquals("It is out again.", tap(live, "call")); assertEquals(listOf("Taken out again", "This change is taken back"), heads())
+            }
+            assertTrue(phone.rows("title").isEmpty()); assertTrue(live.cards.list.value.none { it.undoes() }); assertTrue(live.cards.list.value.flatMap { it.lines }.none { it.startsWith("Added") || it.startsWith("Changed") })
+        }
+    }
+
+    /** Red while Live said "It is out again" of a reminder that still stood, with its earlier words. */
+    @Test fun aReminderThatGotItsNameLater() {
+        val due = System.currentTimeMillis() + 86_400_000; val store = AppDb.get(app).reminders()
+        val id = runBlocking { store.clear(); Reminders.add(app, PlainReminder(text = "Pack the train tickets", at = due)) }
+        fun step(call: String, title: String, state: String) = ToolStep(id = call, name = "reminder.add", args = "{}", status = "done", result = "Reminder set", decision = "once",
+            card = FactCard(FactCard.REMINDER, title = title, ref = "$id", due = due, state = state, was = if (state == FactCard.CHANGED) due else 0, had = if (state == FactCard.CHANGED) "Reminder" else ""))
+        val live = LiveVm(app, Speaker()); live.cards.stepped(listOf(step("call", "Reminder", FactCard.SET))); live.cards.stepped(listOf(step("call2", "Pack the train tickets", FactCard.CHANGED)))
+        assertEquals(FactCards.SINCE, tap(live, "call"))
+        assertEquals("This change is taken back.", tap(live, "call2")); assertEquals("This change is taken back", live.cards.list.value[1].head); assertEquals("Reminder", runBlocking { store.allOnce() }.single().text)
+        assertEquals("It is out again.", tap(live, "call")); assertEquals("Taken out again", live.cards.list.value[0].head); assertTrue(runBlocking { store.allOnce() }.isEmpty())
     }
 }

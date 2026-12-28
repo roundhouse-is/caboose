@@ -1,0 +1,18 @@
+{
+  "about": "An order said in two halves: the second one changes what the first one added, and each has its own Undo. Both apps read this. An event is its title, its day or time, and its place. `half` is what stands after the first half, `whole` after the second one, `hand` what the person writes by hand and `when` they do, and `end` what stands after both Undos, in any order. `or`: a calendar of the phone itself can take back the time alone and leave the place of the person.",
+  "events": [
+    {"name": "a day, then the time", "title": "Haircut", "first": "2027-01-11", "then": "2027-01-11T15:00", "half": ["Haircut 2027-01-11 Room 1"], "whole": ["Haircut 2027-01-11T15:00 Room 1"], "end": []},
+    {"name": "a time, then the right one", "title": "Haircut", "first": "2027-01-11T15:00", "then": "2027-01-11T15:30", "half": ["Haircut 2027-01-11T15:00 Room 1"], "whole": ["Haircut 2027-01-11T15:30 Room 1"], "end": []},
+    {"name": "a place by hand in between", "title": "Haircut", "first": "2027-01-11", "then": "2027-01-11T15:00", "hand": "Garden", "when": "between", "half": ["Haircut 2027-01-11 Garden"], "whole": ["Haircut 2027-01-11T15:00 Garden"], "end": ["Haircut 2027-01-11 Garden"]},
+    {"name": "a place by hand at the end", "title": "Haircut", "first": "2027-01-11", "then": "2027-01-11T15:00", "hand": "Garden", "when": "after", "half": ["Haircut 2027-01-11 Room 1"], "whole": ["Haircut 2027-01-11T15:00 Garden"], "end": ["Haircut 2027-01-11T15:00 Garden"], "or": ["Haircut 2027-01-11 Garden"]}
+  ],
+  "reminders": [
+    {"name": "the second first", "undo": [1, 0], "took": [true, true], "end": []},
+    {"name": "the first waits for the second", "undo": [0, 1, 0], "took": [false, true, true], "end": []},
+    {"name": "only the second", "undo": [1], "took": [true], "end": ["Reminder 18"]},
+    {"name": "another time by hand in between makes it one more", "hand": 17, "when": "between", "undo": [0, 1], "took": [false, true], "end": ["Reminder 17"]},
+    {"name": "another time by hand in between, the second first", "hand": 17, "when": "between", "undo": [1, 0], "took": [true, false], "end": ["Reminder 17"]},
+    {"name": "another time by hand at the end", "hand": 17, "when": "after", "undo": [1, 0], "took": [false, false], "end": ["Pack the train tickets 17"]},
+    {"name": "another time by hand at the end, the first first", "hand": 17, "when": "after", "undo": [0, 1], "took": [false, false], "end": ["Pack the train tickets 17"]}
+  ]
+}

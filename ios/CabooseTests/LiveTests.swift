@@ -86,6 +86,43 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         #expect(c.entries.last?.steps.first?.result == (n == 3 ? said : EventPlan.out), "the step under the answer says it too")
         l.heard("And now?"); #expect(l.tookBack == nil)
     }
+    /// Red while Live said "It is out again" of a reminder that still stood, with its earlier words.
+    @Test func aReminderThatGotItsNameLater() async throws {
+        let (a, c) = try saved(try StandIn()), (l, _, _) = live(c), due = Date.now + 86_400
+        a.reminders = .inMemory()
+        let id = try await a.reminders.add("Pack the train tickets", due).id
+        func step(_ call: String, _ title: String, _ state: String) -> Step {
+            var card = FactCard(FactCard.reminder); card.title = title; card.ref = id; card.due = due.ms; card.state = state
+            if state == FactCard.changed { card.was = due.ms; card.had = "Reminder" }
+            return Step(id: call, tool: "reminder_add", arguments: "{}", state: .done, result: "Added.", decision: .once, card: card)
+        }
+        for s in [step("one", "Reminder", FactCard.set), step("two", "Pack the train tickets", FactCard.changed)] { c.kept(asked: "Remind me", said: "It is set.", steps: [s]); l.cards.stepped([s]) }
+        await l.undo("one"); #expect(l.tookBack == "That cannot be taken back now.")
+        await l.undo("two"); #expect(l.tookBack == "This change is taken back." && l.cards.list[1].head == "This change is taken back")
+        #expect(try await a.reminders.find(id)?.title == "Reminder")
+        await l.undo("one"); #expect(l.tookBack == "It is out again." && l.cards.list[0].head == "Taken out again")
+        #expect(try await a.reminders.find(id) == nil)
+    }
+    /// An event that one turn of Live added and the next one changed. Needs the calendar of the simulator.
+    @Test(.enabled(if: CalendarRead.allowed), arguments: ["one", "two"]) func anEventAndItsChange(_ first: String) async throws {
+        let (_, c) = try saved(try StandIn()), (l, _, _) = live(c), store = EKEventStore(), tea = "Tea \(UUID().uuidString.prefix(6))"
+        let call = #"{"events":[{"title":"\#(tea)","start":"2027-01-06T12:30","end":"2027-01-06T13:30"}]}"#, reach = CalendarChange.Reach(desk: nil)
+        var ids: [String] = []
+        let said = try await Phone.addEvents(try #require(Arguments(call))) { ids = $0 }
+        defer { store.reset(); for id in ids { if let e = store.event(withIdentifier: id) { try? store.remove(e, span: .thisEvent) } } }
+        let one = Step(id: "one", tool: EventPlan.name, arguments: call, state: .done, result: said, decision: .once, events: ids)
+        let ref = try #require(said.firstMatch(of: /\{id: ([^}]+)\}/)?.1), raw = "{\"changes\":[{\"id\":\"\(ref)\",\"start\":\"2027-01-06T15:00\"}]}"
+        let made = try await CalendarChange.steps(try #require(Arguments(raw)), reach), back = try await CalendarChange.write(made, reach).back
+        let two = Step(id: "two", tool: CalendarChange.name, arguments: raw, state: .done, result: "\(CalendarChange.done(made)).", decision: .once, undo: CalendarChange.encoded(back))
+        for s in [one, two] { c.kept(asked: "Tea", said: "Done.", steps: [s]); l.cards.stepped([s]) }
+        await l.undo(first)
+        if first == "one" { #expect(l.tookBack == "It is out again." && l.cards.list.map(\.head) == ["Taken out again", "Your calendar is as it was before"]) } else {
+            #expect(l.tookBack == "This change is taken back." && l.cards.list.map(\.head) == ["In your calendar", "This change is taken back"])
+            store.reset(); #expect(store.event(withIdentifier: ids[0])?.startDate == When.date("2027-01-06T12:30"))
+            await l.undo("one"); #expect(l.tookBack == "It is out again." && l.cards.list.map(\.head) == ["Taken out again", "This change is taken back"])
+        }
+        store.reset(); #expect(store.event(withIdentifier: ids[0]) == nil && l.cards.list.allSatisfy { !l.cards.undoes($0) })
+    }
     /// Red while the card said that an event was in the calendar which somebody had deleted there, and while an undo spoke for a call after it with the same id.
     @Test(.enabled(if: CalendarRead.allowed)) func whatWasDeletedInCalendarIsNotToldAsThere() async throws {
         let (_, c) = try saved(try StandIn()), (l, _, _) = live(c), store = EKEventStore(), call = #"{"events":[{"title":"Tea \#(UUID().uuidString.prefix(6))","start":"2027-01-06T12:30","end":"2027-01-06T13:30"}]}"#

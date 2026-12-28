@@ -20,6 +20,7 @@ import app.caboose.agent.SelfHelpApp
 import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolStep
 import app.caboose.asks.*
+import app.caboose.calendar.CalendarAdd
 import app.caboose.cards.FactCard
 import app.caboose.cards.FactCards
 import app.caboose.data.AppDb
@@ -204,7 +205,9 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
                 }
             }
             c.step.undo.isNotEmpty() -> { out = SelfHelp.readUndo(c.step.undo)?.let { SelfHelpApp.undo(ctx, it) } != null; said = if (out) BACK else FactCards.SINCE }
-            else -> { val now = ReminderTaps.undo(ctx, c.step.card!!, System.currentTimeMillis()); out = now != null; said = if (out) BACK else FactCards.SINCE; if (now != null) put(id) { it?.copy(step = it.step.copy(card = now)) } }
+            else -> { val now = ReminderTaps.undo(ctx, c.step.card!!, System.currentTimeMillis()); out = now != null; said = if (now == null) FactCards.SINCE else if (now.state == FactCard.OUT) BACK else CalendarAdd.STEP_BACK
+                // One that was changed is still set, as it was before.
+                if (now != null) { if (now.state != FactCard.OUT) head = CalendarAdd.STEP_BACK.removeSuffix("."); put(id) { it?.copy(step = it.step.copy(card = now)) } } }
         }
         if (out) put(id) { it?.copy(back = head) }
         return said

@@ -585,6 +585,25 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
             let back = try await CalendarChange.write(made, reach).back
             try keep(Step(id: "c\(steps.count)", tool: CalendarChange.name, arguments: raw, state: .done, result: "\(CalendarChange.done(made)).\n" + made.map { "- \($0.was.title)" }.joined(separator: "\n"), undo: CalendarChange.encoded(back)))
         }
+        /// One event as a call to add it says it, and the second half of the same order, which changes that one. False when it would be a second event.
+        func half(_ title: String, _ start: String, place: String) async throws {
+            let raw = "{" + (far ? #""calendar":"Work","# : "") + #""events":[{"title":"\#(title) \#(tag)","start":"\#(start)","location":"\#(place)"}]}"#, call = try #require(Arguments(raw))
+            var s = Step(id: "c\(steps.count)", tool: EventPlan.name, arguments: raw, state: .done)
+            s.result = far ? try await #require(reach.desk).addEvents(call, off: [], far: { s.adds = $0 }) { s.events = $0 } : try await Phone.addEvents(call) { s.events = $0 }
+            try keep(s)
+        }
+        private func corrects(_ call: Arguments) async -> JSON? { await EventPlan.corrects(call, steps, ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }, calendars: reach.desk)) }
+        private func other(_ title: String, _ start: String) throws -> Arguments { try #require(Arguments(#"{"events":[{"title":"\#(title.lowercased()) \#(tag)","start":"\#(start)"}]}"#)) }
+        func meansIt(_ title: String, _ start: String) async throws -> Bool { await corrects(try other(title, start)) != nil }
+        func otherHalf(_ title: String, _ start: String) async throws -> Bool {
+            let call = try other(title, start)
+            guard let now = await corrects(call) else { return false }
+            let a = try #require(Arguments(now.encoded)), made = try await CalendarChange.steps(a, reach), back = try await CalendarChange.write(made, reach).back
+            try keep(Step(id: "c\(steps.count)", tool: CalendarChange.name, arguments: now.encoded, state: .done, result: "\(CalendarChange.done(made)).", undo: CalendarChange.encoded(back)))
+            return true
+        }
+        /// Each event with its day, or its time when it has one.
+        func plain() async -> [String] { await events().map { "\($0.title.dropLast(7)) \($0.allDay ? Day($0.begin, .current).iso : FactCards.iso($0.begin, .current)) \($0.place)" } }
         func out(_ t: String...) async throws { try await change(t.map { ($0, #""remove":true"#) }) }
         /// Whether the step can still be taken back.
         func offers(_ i: Int) -> Bool { steps[i].undo != nil || steps[i].events?.isEmpty == false || steps[i].adds?.isEmpty == false }
@@ -678,6 +697,32 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
             let now = await t.calendar()
             #expect(now.count == 1 && now[0].hasPrefix("Lesson 1") && now[0].contains(name.hasPrefix("place") ? "Garden" : "T17:00"), "\(name), \(order): \(now)")
             #expect(t.steps[0].result.contains("but not Lesson 1"), "\(name), \(order): \(t.steps[0].result)")
+        } }
+    }
+
+    /// `undo-halves.json`: the second half of an order changes the event that the first one added. The Android app runs the same.
+    @Test(arguments: places) func twoHalvesOfOneOrderAreTakenBackInAnyOrder(_ place: String) async throws {
+        for c in try #require(try vectors("undo-halves")["events"]?.items) { for order in orders(2) {
+            func s(_ k: String) -> String { c[k]?.text ?? "" }
+            func l(_ k: String) -> [String] { (c[k]?.items ?? []).compactMap(\.text) }
+            let t = turn(place != "iPhone"), name = "\(s("name")), \(order)"
+            t.clear(); web.tells = place != "quiet"
+            defer { t.clear() }
+            try await t.half(s("title"), s("first"), place: "Room 1")
+            if s("when") == "between" { try t.byHand(s("title"), place: s("hand")) }
+            try #require(try await t.otherHalf(s("title"), s("then")), "\(name): a second event")
+            if s("when") == "after" { try t.byHand(s("title"), place: s("hand")) }
+            #expect(await t.plain() == l("whole"), "\(name)")
+            for (n, i) in order.enumerated() where t.offers(i) {
+                try await t.undo(i)
+                if n == 0, i == 1, s("when") != "after" { #expect(await t.plain() == l("half"), "\(name)") }
+                // Red while the event had only its name since the change, so the half said again put a second one beside it.
+                if n == 0, i == 1, s("when") != "after" { #expect(try await t.meansIt(s("title"), s("then")), "\(name): said again") }
+            }
+            let end = await t.plain()
+            #expect(end == l("end") || place == "iPhone" && c["or"] != nil && end == l("or"), "\(name): \(end) \(t.steps.map(\.result))")
+            // With nothing changed by hand every word is known. Else the first half is not told as taken back.
+            if s("hand").isEmpty { #expect(t.steps.map(\.result) == [EventPlan.out, order[0] == 1 ? EventPlan.stepBack : EventPlan.before], "\(name)") } else { #expect(!EventPlan.isBack(t.steps[0].result), "\(name): \(t.steps[0].result)") }
         } }
     }
 

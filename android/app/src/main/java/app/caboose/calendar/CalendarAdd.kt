@@ -244,12 +244,12 @@ object CalendarAdd {
     }
 
     private val named = Regex("\\{id: ([^}]+)\\}")
-    /** The events that Caboose wrote in the [steps] of this turn, and before the newest message of [chat]. Live keeps the receipt of an event before the words that asked for it, so one message more is looked at. */
+    /** The events that Caboose wrote in the [steps] of this turn, and before the newest message of [chat]. Live keeps the receipt of an event before the words that asked for it, so one message more is looked at. Each has the name it was given and the one since a change, which an Undo of that change takes away again. */
     fun made(steps: List<ToolStep>, chat: List<app.caboose.data.Message>): Set<String> {
         val before = chat.dropLastWhile { it.role != "user" }.dropLast(1); val from = before.withIndex().filter { it.value.role == "user" }.takeLast(2).firstOrNull()?.index ?: 0
         val rows = before.drop(from).filter { it.kind == KIND }.flatMap { m -> runCatching { Json.decodeFromString<List<Written>>(m.made.orEmpty()) }.getOrDefault(emptyList()) }
         return (steps.filter { it.status == "done" && (it.name == LABEL || it.name == CalendarChange.LABEL) && !it.result.startsWith(NOT_YET) }.flatMap { s -> named.findAll(s.result).map { it.groupValues[1] } } +
-            rows.map { w -> EventId.of(if (w.remoteHref.isEmpty()) "phone:${w.id}" else w.uid, w.title, w.begin) }).map(EventId::now).toSet()
+            rows.map { w -> EventId.of(if (w.remoteHref.isEmpty()) "phone:${w.id}" else w.uid, w.title, w.begin) }).flatMap { listOf(it, EventId.now(it)) }.toSet()
     }
     /** The events that [steps] wrote, a line for each with the name that calendar_change takes. */
     fun did(steps: List<ToolStep>): String = steps.filter { it.status == "done" && (it.name == LABEL || it.name == CalendarChange.LABEL) && !it.result.startsWith(NOT_YET) }.flatMap { s -> s.result.lines().filter { it.startsWith("- ") && named.containsMatchIn(it) } }
@@ -623,7 +623,7 @@ object CalendarAdd {
     }
     /** All of a card that changed events is taken back. [between]: what a card before it did to them still stands, so the calendar is not yet as it was. */
     private fun wholly(all: List<Written>, between: Boolean) = if (!between) BACK else if (all.any { it.how != Written.OUT && it.how != Written.HIDDEN }) STEP_BACK else if (all.size == 1) "The event is back in your calendar." else "${all.size} events are back in your calendar."
-    private const val STEP_BACK = "This change is taken back."
+    internal const val STEP_BACK = "This change is taken back."
     /** A series that was put back. The days that were changed alone went with it, and nothing of them is kept. */
     private const val BARE = "The series is back, without the days that were changed alone."
     /** For a card whose events all went with the Undo of another. */

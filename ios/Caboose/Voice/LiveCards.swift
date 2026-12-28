@@ -195,6 +195,8 @@ struct LiveCard: Identifiable, Equatable {
         if let card = c.step.card, card.kind == FactCard.reminder {
             let now = try? await ReminderTaps.undo(app.reminders, card)
             ok = now != nil
+            // One that was changed is still set, as it was before.
+            if let now, now.state != FactCard.out { head = EventPlan.stepBack; said = head + "." }
             if let now, let e, let at = e.steps.firstIndex(where: { $0.id == id }) { chat.change(card: now, at: at, of: e) }
         } else if SelfHelp.readUndo(c.step.undo ?? "") != nil { ok = await chat.takeBackChange(c.step, e) } else if let e {
             ok = await chat.takeBack(c.step, e)
