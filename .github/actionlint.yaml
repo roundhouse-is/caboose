@@ -1,3 +1,3 @@
 self-hosted-runner:
-  # Not one of GitHub's standard labels: the Mac with Xcode 27 that release.yml asks for.
-  labels: [xcode-27]
+  # Not standard labels of GitHub: the Mac with Xcode 27 that release.yml asks for, and the rented one of ci.yml.
+  labels: [xcode-27, avrea-macos-27-8-vcpu]

@@ -16,6 +16,7 @@ tags: [ci, github, contribution]
 | `android`, once for each flavor | `make android/check/play` and `make android/check/full`, the two halves of `make android/check`: lint, unit tests, interface test compiles and the release compile. The `play` half compiles all unit tests and runs only those that `play` has for itself | Something in `android/`, `line/`, the `Makefile` or the workflow changed |
 | `line` | `make line/check`, that the generated calls and licences are up to date, and the build for the four Android processors, see [The line to a computer](computer-line.md) | Something in `line/`, the generated calls or the build of the Android app changed |
 | `ios` | The unit tests and the first screens of the iPhone app on a Mac. All interface tests when started by hand with **everything** ticked | Something in `ios/` or `line/`, or what it reads from `android/`, changed. In a private repository only when started by hand, because a Mac costs ten times the minutes |
+| `mac` | Chooses between a Mac of GitHub and a [rented one](#rented-macs) for `ios` | Only for the pull request of a release |
 | `gate` | Fails when one of the others failed, was cancelled, or was skipped although something of it changed | Always. This is the one to require before a merge |
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.
@@ -75,6 +76,19 @@ GitHub cancels a job that got no machine after about 15 minutes, with the words 
 | Rights | `actions: write` and `checks: read`. It checks nothing out, runs nothing of a pull request and has no secret. A job that is started again has the rights of its first start |
 
 Each start is a notice in the summary of its run: `gh run list --workflow mac-again.yml`, then `gh run view <id>`. The run that it started shows a second attempt. To stop it, use `gh workflow disable mac-again.yml`.
+
+## Rented Macs
+
+The pull request of a release can take its iPhone tests to a rented Mac of Avrea at once, because a release waits for them. The job `mac` of its run sends `ios` there, and `gate` counts as always.
+
+| Question | Answer |
+|---|---|
+| The switch | The repository variable `CI_RUNNERS`. Only the value `avrea` rents a Mac. Without it, or with `github`, everything stays at GitHub |
+| How often | Only the first start of `ios` in a run, and a new commit is a new run. Every later start is at GitHub |
+| Time and price, 28 December 2026 | One Mac: 19 to 23 minutes and 1.53 to 1.86 USD, at 0.08 USD a minute. The same tests took 79 minutes at GitHub. A run that hangs is stopped after 45 minutes, or 3.60 USD, and `ios` then starts at GitHub |
+| The money of the month is used up, or no Mac comes | Avrea cancels the job and with it the whole run, or the next pass of `mac-again` does after 10 minutes. Then `mac-again` starts all that was cancelled again, with `ios` at GitHub. Checks that have passed are kept. Beside a red check only `ios` starts again, and a run that a person cancelled is left alone |
+| What may not be built there | Anything that ships. The machines send compilers and package tools to caches and mirrors of Avrea, and their Xcode 27.2 was beta 3 (27B5038j) where GitHub has the final one (27B52). `release.yml` names only machines of GitHub, and reads no cache |
+| Pull requests from outside | This workflow never rents for them. But such a pull request can change the workflow and name the rented machine itself, and it then runs at our cost without approval once its author has had one pull request merged. Set **Require approval for all external contributors** in the settings for Actions, and look at changes under `.github/` before approving a run. The limit of the month at Avrea is the last stop |
 
 ## Tools
 

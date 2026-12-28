@@ -205,17 +205,46 @@ jobs:
       - name: Build for every processor
         run: make line/android
 
+  # Chooses the Mac of the pull request of a release: a rented one for the first start of `ios` in this run, and one of
+  # GitHub for each later start. It costs money, so the repository variable CI_RUNNERS has to be `avrea`. It has to be
+  # this run and not one started by hand, because GitHub does not count the checks of such a run for a pull request. The
+  # answer is the number of the attempt, so a start of `ios` in a later attempt goes to GitHub without a new choice.
+  # mac-again.yml makes that start when Avrea sends no Mac.
+  mac:
+    if: >-
+      ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      && startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      rented: ${{ steps.choose.outputs.attempt }}
+    steps:
+      - id: choose
+        if: ${{ vars.CI_RUNNERS == 'avrea' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" \
+            --jq '.jobs[] | select(.name == "ios")' > earlier
+          if jq -se 'all(.[]; .labels | index("avrea-macos-27-8-vcpu") | not)' earlier; then
+            echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          fi
+
   # A Mac costs ten times the minutes of Linux while the repository is private, so there this job runs
   # only when it is started by hand. In a public repository it runs like the others.
   ios:
-    needs: changes
+    needs: [changes, mac]
     if: >-
       ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.ios != 'false'
       && (!github.event.repository.private || github.event_name == 'workflow_dispatch') }}
     # The machine and the Xcode of the build-ios job in release.yml, so the tests compile what ships. Xcode 26
     # refuses Swift that Xcode 27 takes, such as a memberwise init beside a private stored property.
-    runs-on: xcode-27
-    timeout-minutes: 120
+    # A rented Mac has the same tests and steps, and a shorter limit, which bounds the price of a run that hangs.
+    runs-on: ${{ needs.mac.outputs.rented == github.run_attempt && 'avrea-macos-27-8-vcpu' || 'xcode-27' }}
+    timeout-minutes: ${{ needs.mac.outputs.rented == github.run_attempt && 45 || 120 }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: "1"
