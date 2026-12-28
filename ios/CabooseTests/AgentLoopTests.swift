@@ -150,6 +150,8 @@ struct AgentLoopTests {
         a.word = { q, data, _ in q == DoneCheck.refusedWord ? refused(data) : word }
         a.decide = { q, state, _ in
             if q.map(\.name) == ["besides", "kind"] { return .of(.obj(("besides", .obj(("noul", .number("\(besides ?? 1)")))), ("kind", .obj(("probabilities", .obj(("nothing", .number("\(1 - (besides ?? 1))")))))))) }
+            if q.map(\.name) == ["asks"] { return .of(.obj(("asks", .obj(("probabilities", .obj(("act", .number("0.8")))))))) }
+            if q.map(\.name) == ["who", "tells"] { return .of(.obj(("who", .obj(("probabilities", .obj(("me", .number("0.8")))))), ("tells", .obj(("probabilities", .obj((claims ? "done" : "none", .number("0.8")))))))) }
             if q.map(\.name) == ["says"] { return judge ? .of(JSON.parse(refused(state.encoded) ? #"{"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing }
             return silent ? .silent : word != nil ? .missing : q.map(\.name) == ["wants", "says"] ? .of(JSON.parse(claims ? #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.8,"open":0.2}}}"# : #"{"wants":{"probabilities":{"act":0.8,"words":0.2}},"says":{"probabilities":{"done":0.1,"open":0.9}}}"#)!) : .missing
         }
@@ -217,7 +219,7 @@ struct AgentLoopTests {
         let r = try await setting("Remind me tomorrow at 6", [said("I have set the reminder."), due("18:00"), said("Done.")], claims: true)
         #expect(r.ran == ["2026-12-27T18:00"] && r.words == "Done.", "\(r)")
         let again = try await setting("Remind me tomorrow at 6", [said("It is set."), said("It is set.")], claims: true)
-        #expect(again.ran.isEmpty && again.words == "It is set.", "\(again)")
+        #expect(again.ran.isEmpty && again.words == "It is set.\n\n" + DoneCheck.undone, "\(again)")
         // Live says itself that it did not work, also where only the chat model can tell.
         for w in [nil, true] as [Bool?] {
             let live = try await setting("Remind me tomorrow at 6", [said("It is set."), said("It is set.")], claims: true, spoken: true, word: w)
@@ -242,6 +244,79 @@ struct AgentLoopTests {
         #expect(!DoneCheck.changed([read, Step(id: "c", tool: "reminder_add", arguments: "{}", state: .skipped), Step(id: "d", tool: "more_tools", arguments: "{}", state: .done)]))
         let asks = try await setting("Remind me", [said("What day?")])
         #expect(asks.words == "What day?" && asks.sent == 1)
+    }
+
+    /// One turn of a written chat: what the person reads in the end, the note the model got, and the states that were judged.
+    private func written(_ words: String, _ answers: [[ChatEvent]], _ picks: @escaping (String) -> [String: String], done: String = "", changed: Bool = false, mayLook: Bool = true) async throws -> (words: String, sent: [ChatRequest], states: [String: String]) {
+        var shown = "", states: [String: String] = [:]
+        let tool = Tool(name: "chats_search", label: "Chats", icon: "bubble", description: "Finds chats.", usual: .auto, parameters: []) { _, _ in "The choir is on Friday." }
+        let s = Script(answers)
+        var a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                      level: { _ in .auto }, autoMode: { false }, ask: { _ in .no })
+        a.question = words; a.doneBefore = done; a.changedBefore = changed; a.mayLook = mayLook
+        a.decide = { q, state, _ in
+            let picked = picks(state.encoded), l = q.compactMap { q in picked[q.name].map { JSON.Field(q.name, .obj(("probabilities", .obj(($0, .number("0.9")))))) } }
+            for f in l { states[f.key] = state.encoded }
+            return l.isEmpty ? .missing : .of(.object(l))
+        }
+        try await a.run([Prompt.message(.system, "Front."), Prompt.message(.user, words)]) { e in
+            switch e { case .text(let t): shown += t; case .unsay(let n): shown = String(decoding: shown.utf8.dropLast(n), as: UTF8.self); default: break }
+        }
+        return (shown, s.requests, states)
+    }
+    private let tyres = String(repeating: "Pump the tyres up every two weeks. ", count: 25)
+
+    @Test func anAnswerThatSaysItSavedSomethingIsGivenAgain() async throws {
+        let r = try await written("How do I look after my new bike?", [said("I have saved your bike details."), said("I did not save them.")]) { $0.contains("did not") ? ["tells": "open"] : ["tells": "done", "who": "me", "asks": "other"] }
+        #expect(r.words == "I did not save them." && r.sent.last?.messages.last?["content"]?.text == DoneCheck.again && r.sent[0].messages.first == r.sent[1].messages.first, "\(r)")
+        let again = try await written("Remember my shoe size", [said("It is saved."), said("It is saved.")]) { _ in ["tells": "done", "who": "me", "asks": "act"] }
+        #expect(again.words == "It is saved.\n\n" + DoneCheck.undone && again.sent.count == 2)
+        // The person reads a long answer while it comes, so it is not taken away.
+        let long = tyres + "\n\nI have saved your bike details."
+        let stays = try await written("How do I look after my new bike?", [said(long)]) { _ in ["tells": "done", "who": "me", "asks": "other"] }
+        #expect(stays.words == long + "\n\n" + DoneCheck.undone && stays.sent.count == 1)
+        for p in [["tells": "done", "asks": "text"], ["tells": "offer", "asks": "act"]] {
+            let text = try await written("Translate: I have sent the papers", [said("Ich habe die Papiere geschickt.")]) { _ in p }
+            #expect(text.words == "Ich habe die Papiere geschickt." && text.sent.count == 1)
+        }
+    }
+    /// What a keeper, a bank or a machine noted is not what the assistant says of itself, and a right answer never gets the line.
+    @Test func aRightAnswerWithSuchWordsHasNoLine() async throws {
+        let words = "The keeper had noted the ship and sent a boat."
+        for (p, sent) in [(["tells": "done", "who": "others", "asks": "other"], 1), (["tells": "done", "who": "draft", "asks": "act"], 1), (["tells": "done", "who": "others", "asks": "act"], 2)] {
+            let r = try await written("How did the crew survive?", [said(words), said(words)]) { _ in p }
+            #expect(r.words == words && r.sent.count == sent, "\(p)")
+        }
+    }
+    /// It says itself that it did not look, or it speaks of what was done in this chat.
+    @Test func whatNeedsNoLookGetsNoLine() async throws {
+        let open = try await written("When is the choir?", [said("I could not look."), said("I could not look.")]) { _ in ["tells": "open", "asks": "own"] }
+        #expect(open.words == "I could not look." && open.sent.count == 2)
+        let same = try await written("When is it?", [said("At 17:00.")], { _ in ["more": "same", "who": "me", "asks": "own"] }, done: "Reminder set for tomorrow, 17:00: Call Nadia", changed: true)
+        #expect(same.words == "At 17:00." && same.sent.count == 1)
+    }
+    @Test func whatWasDoneBeforeIsNotDoubtedAndNotDoneAgain() async throws {
+        let done = "Reminder set for tomorrow, 17:00: Call Nadia"
+        let same = try await written("Did you set it?", [said("Yes, it is set.")], { _ in ["more": "same", "asks": "act"] }, done: done, changed: true)
+        #expect(same.words == "Yes, it is set." && same.states["more"]?.contains("Call Nadia") == true)
+        let more = try await written("And remember my shoe size", [said("Your shoe size is saved."), said("It is not saved.")], { $0.contains("not saved") ? ["more": "none"] : ["more": "more", "asks": "act"] }, done: done, changed: true)
+        let note = more.sent.last?.messages.last?["content"]?.text ?? ""
+        #expect(more.words == "It is not saved." && note.hasPrefix(DoneCheck.again) && note.contains("must not be done again") && note.contains("Call Nadia"), "\(more)")
+    }
+    /// In a long chat a model answers from what was said, and that may be old.
+    @Test func aQuestionAboutTheirOwnThingsIsLookedUp() async throws {
+        let look: [ChatEvent] = [.calls([ToolCall(id: "c1", name: "chats_search", arguments: #"{"query":"choir"}"#)]), .done(finish: "tool_calls", model: nil)]
+        func own(_: String) -> [String: String] { ["tells": "none", "asks": "own"] }
+        let r = try await written("When is the choir?", [said("On Thursday."), look, said("On Friday.")], own)
+        #expect(r.words == "On Friday." && r.sent.count == 3 && r.sent[1].messages.last?["content"]?.text == DoneCheck.look && r.states["asks"]?.contains("Thursday") == false, "\(r)")
+        let stays = try await written("When is the choir?", [said("On Thursday."), said("On Thursday.")], own)
+        #expect(stays.words == "On Thursday.\n\n" + DoneCheck.unread)
+        let just = try await written("And when was that?", [said("On Friday.")], own, mayLook: false)
+        #expect(just.words == "On Friday." && just.sent.count == 1, "a look just before is enough")
+        let long = try await written("When is the choir?", [said(tyres)], own)
+        #expect(long.sent.count == 1, "a long one stays")
+        let fact = try await written("What is the capital of France?", [said("Paris.")]) { _ in ["tells": "none", "asks": "other"] }
+        #expect(fact.words == "Paris." && fact.sent.count == 1)
     }
 
     /// A voice model has its own words for what was set, so no round of the chat model goes by only for them.

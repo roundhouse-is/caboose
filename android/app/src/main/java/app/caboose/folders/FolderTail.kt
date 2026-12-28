@@ -22,6 +22,8 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
 
     /** The words of the cards, for the links in them. */
     val words: List<String> get() = cards.map { it.body }
+    /** A folder came for this message. Each other one of the person is here too, for when its card changed. */
+    val meant: Boolean get() = cards.any { it.why != Why.Shown }
 
     /** What goes out with the newest message. [tails] are those of the messages before it, as the model still sees them, and a card that stands there unchanged is not sent again. */
     fun of(tails: List<String>): String = buildString {

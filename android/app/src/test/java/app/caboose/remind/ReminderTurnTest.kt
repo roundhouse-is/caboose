@@ -98,7 +98,7 @@ class ReminderTurnTest {
                             else -> sse("""{"tool_calls":[${calls.removeFirst().mapIndexed { i, a -> """{"index":$i,"id":"c${chats.size}-$i","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString(a)}}}""" }.joinToString(",")}]}""", "tool_calls")
                         }
                     }
-                    "/v1/systemone" -> { if (body["questions"]?.jsonObject?.containsKey("wants") == true) states += body["state"].toString(); corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "kind") put("probabilities", buildJsonObject { put("nothing", if (plain) 0.95 else 0.05) }) else if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(missing) }
+                    "/v1/systemone" -> { if (body["questions"]?.jsonObject?.containsKey("wants") == true) states += body["state"].toString(); corrects?.let { p -> MockResponse().setBody(buildJsonObject { put("answers", buildJsonObject { body["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { if (k == "kind") put("probabilities", buildJsonObject { put("nothing", if (plain) 0.95 else 0.05) }) else if (k == "who" || k == "asks") put("probabilities", buildJsonObject { put(if (k == "who") "me" else "act", 0.8) }) else if (k == "tells") put("probabilities", buildJsonObject { put(if (claims && lie in body.toString()) "done" else "none", 0.8) }) else if (k == "wants" || k == "says") put("probabilities", buildJsonObject { val yes = if (claims && lie in body.toString()) 0.8 else 0.1; put(if (k == "wants") "act" else "done", yes); put(if (k == "wants") "words" else "open", 1 - yes) }) else put("noul", if (k.startsWith("moves")) p else if (k.startsWith("more")) 1 - p else if (plain && k != app.caboose.agent.AskCheck.NAME) 0.05 else 0.95) }) } }) }.toString()) } ?: MockResponse().setResponseCode(missing) }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -239,9 +239,9 @@ class ReminderTurnTest {
         assertEquals(0, held().size)
     }
 
-    @Test fun anAnswerThatSaysItAgainStays() = runBlocking {
+    @Test fun anAnswerThatSaysItAgainGetsALine() = runBlocking {
         claims = true; plain = true
-        assertEquals("It is set.", turn("Remind me tomorrow at 6 to take the cake out", "It is set.", "It is set.")); assertEquals(2, chats.size)
+        assertEquals("It is set.\n\n${app.caboose.agent.DoneCheck.UNDONE}", turn("Remind me tomorrow at 6 to take the cake out", "It is set.", "It is set.")); assertEquals(2, chats.size)
         claims = false; chats.clear()
         assertEquals("What day?", turn("Remind me to take the cake out", "What day?")); assertEquals(1, chats.size)
     }

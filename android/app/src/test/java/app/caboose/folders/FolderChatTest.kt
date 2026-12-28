@@ -167,6 +167,8 @@ class FolderChatTest {
         assertNull("no chat binding, no active folder", FolderTool.active("", listOf(trip)))
         assertNull("unbound, a guessed name gets the list", FolderTool.meant("Lyon Trip", listOf(trip), null))
         assertEquals(7L, FolderTool.active(FolderTool.card(trip.folder), listOf(trip))?.folder?.id)
+        // Every folder has a card here, and only one that the message is about lets an answer do without a look, see `DoneCheck`.
+        for (w in FolderTail.Why.entries) assertEquals("$w", w != FolderTail.Why.Shown, FolderTail(listOf(FolderTail.card(trip, w, "", 32_000, true))).meant)
         assertEquals("a card alone is not an active folder", "", FolderTail(listOf(FolderTail.card(trip, FolderTail.Why.Shown, "", 32_000, true)), active = null).of(emptyList()))
     }
 

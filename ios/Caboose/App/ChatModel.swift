@@ -1046,7 +1046,9 @@ import SwiftData
             }
             agent.made = wants?.0; agent.alone = wants.map { !$0.1 }
             agent.spoken = spokenTurn; agent.heard = own; agent.retold = LiveText.retold
-            if spokenTurn { agent.doneBefore = DoneCheck.earlier(entries[..<at].flatMap(\.steps)) }
+            let above = entries[..<at], kept = spokenTurn ? [] : above.filter { $0.kind == .memory }.suffix(4).map { AboutMe.kept + $0.text.prefix(200) }
+            agent.doneBefore = ([DoneCheck.earlier(above.flatMap(\.steps))] + kept).filter { !$0.isEmpty }.joined(separator: "\n")
+            agent.mayLook = folders.isEmpty && seeing == nil && !DoneCheck.looked(above.last { $0.role == .assistant }?.steps ?? []) && entries[...at].filter { $0.role == .user }.suffix(2).allSatisfy { $0.kind != .photo && $0.files.isEmpty }
             agent.language = { [own = app.phone.own] in PhoneVoices.tell($0, own: own) ?? "en" }
             agent.saidBefore = DoneCheck.before(entries[..<at].last { $0.role == .user && !$0.text.isBlank }?.text ?? "", earlier ?? "")
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))

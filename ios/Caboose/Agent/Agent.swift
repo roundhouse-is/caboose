@@ -131,6 +131,8 @@ struct Agent {
     var changedBefore = false
     /// What it did, see `DoneCheck.earlier`.
     var doneBefore = ""
+    /// The message came without a folder, a file or a photo, and the answer before it looked at nothing of the person's own.
+    var mayLook = false
     /// The words just before the message, see `DoneCheck.before`.
     var saidBefore = ""
     /// The answer is spoken, so what is not true is not said first and put right after.
@@ -207,12 +209,14 @@ struct Agent {
             return RunCheck.asks(scored)
         }
         // `did`: a tool ran that may have changed, sent or made something. `claimed`: the answer said that something is done and nothing was. `timed`: a call was given back because of its time.
+        // `unread`: the answer went back because nobody had looked, see `DoneCheck.look`. `amiss`: the last line of an answer that said it again.
+        var unread = false, amiss = ""
         var did = false, claimed = false, timed = false, dayed = false, looked = false
         // What the calls of this turn that set, changed or sent something were for, see `DueDay`. Nil for one without a day.
         var dues: [DueDay.Due?] = []
         // What the person wants, asked while the model begins, and only while the voice waits for it. `onlyWords`: an answer in words, so nothing in it can be a false claim.
         let wish = Wish()
-        var onlyWords = false, unread = false, firstWords: Wish?
+        var onlyWords = false, untold = false, firstWords: Wish?
         func hold(_ on: Bool) { if wish.open != on { wish.open = on; emit(.hold(on)) } }
         if spoken, !spec.isEmpty || inWords {
             hold(true)
@@ -223,7 +227,7 @@ struct Agent {
             }
         }
         defer { wish.task?.cancel(); firstWords?.task?.cancel() }
-        func wished() { if wish.told { wish.told = false; onlyWords = wish.act == false; unread = wish.act == nil } }
+        func wished() { if wish.told { wish.told = false; onlyWords = wish.act == false; untold = wish.act == nil } }
         /// `falsely`, unless they want nothing done. What they want can still be asked when a short answer is there, and the first of the two that settles it counts.
         func lies(_ text: String) async -> Bool {
             wished()
@@ -245,11 +249,39 @@ struct Agent {
                 guard dues.count == 1, dues[0] != nil else { return hold(false) }
                 if DoneCheck.begun(text), !text.contains("http"), DueDay.names(text, DueDay.names(language(text))) { sameDay(text); hold(false) }
             } else if onlyWords { hold(false) }
-            else if unread, !changedBefore, DoneCheck.begun(text) {
+            else if untold, !changedBefore, DoneCheck.begun(text) {
                 if let f = firstWords { if f.no { hold(false) }; return }
                 let f = Wish(); firstWords = f
                 f.task = Task { let no = await !falsely(text); if !Task.isCancelled { f.no = no } }
             }
+        }
+        /// `claims` for a written answer, which the person sees come. A short one that says too much, or that tells of the person's own things
+        /// without a look, goes back once. A long one stays, since they read it already, and so does one that says it again: both get a last line.
+        func writes(_ text: String) async throws -> Bool {
+            func back(_ note: String) -> Bool {
+                unsay()
+                messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, note))
+                return true
+            }
+            func ask(_ q: [Question], _ state: JSON) async throws -> Scored {
+                let s = await decide(q, state, DoneCheck.seconds)
+                try Task.checkCancellation()
+                return s
+            }
+            let again = !claimed && !unread && DoneCheck.fits(text)
+            if changedBefore, doneBefore.isEmpty { return false }
+            let said = try await ask([DoneCheck.who, doneBefore.isEmpty ? DoneCheck.tells : DoneCheck.more], DoneCheck.told(doneBefore, question, text, before: saidBefore))
+            if said == .silent { return false }
+            let tells = DoneCheck.tellsDone(said), looks = again && !DoneCheck.tellsSame(said) && mayLook && scheduled == nil && !DoneCheck.looked(steps) && tools.contains { DoneCheck.own.contains($0.name) }
+            if !tells, unread, !DoneCheck.looked(steps), !DoneCheck.tellsOpen(said) { amiss = DoneCheck.unread }
+            guard tells || looks else { return false }
+            let asks = try await ask([DoneCheck.asks], DoneCheck.asked(question, before: saidBefore))
+            if tells, DoneCheck.mayClaim(said, asks, looked: DoneCheck.looked(steps)) {
+                if !again { if DoneCheck.sure(said, asks) { amiss = DoneCheck.undone }; return false }
+                claimed = true; return back(DoneCheck.again + (doneBefore.isEmpty ? "" : "\nThis was done earlier in the chat, and must not be done again:\n" + doneBefore))
+            }
+            guard looks, DoneCheck.wantsOwn(asks) else { return false }
+            unread = true; return back(DoneCheck.look)
         }
         /// Takes an answer back that says something is done when no tool did anything or the person said no, and lets the model go on once. True
         /// when the model goes on. An answer that says it again after a no gives way to the words of the app, and so
@@ -274,7 +306,8 @@ struct Agent {
                 messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, DoneCheck.notKept))
                 return true
             }
-            guard !claimed || spoken, !did, !changedBefore || spoken, !spec.isEmpty || inWords, DoneCheck.fits(text), !steps.contains(where: RunCheck.shows) else { return false }
+            if !spoken { amiss = ""; return if !did, !spec.isEmpty || inWords, !text.isBlank, !steps.contains(where: RunCheck.shows) { try await writes(text) } else { false } }
+            guard !did, !spec.isEmpty || inWords, DoneCheck.fits(text), !steps.contains(where: RunCheck.shows) else { return false }
             let no = await !lies(text)
             try Task.checkCancellation()
             if no { return false }
@@ -570,6 +603,7 @@ struct Agent {
             if stays { asks = try await asksOnly() }
         }
         if !unseen.isEmpty, !unseenBefore, scheduled == nil, !said.text.isBlank, !said.text.contains(AskedTime.unseen) { say("\n\n" + unseen, &said, emit) }
+        if !amiss.isEmpty, !said.text.isBlank { say("\n\n" + amiss, &said, emit) }
         // What a tool said is cut from a long chat, but its steps stay. So a link of the answer stays with the last of them, with who gave it.
         if !links.kept.isEmpty, let at = steps.lastIndex(where: { $0.state == .done && !["image_generate", Cards.name, DocWrite.name].contains($0.tool) }) {
             let there = FoundLinks.Known(FoundLinks.of(steps.map(Kept.saved), [], person: [question], papers: []))

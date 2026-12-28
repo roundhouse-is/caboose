@@ -891,6 +891,81 @@ class TurnLoopTest {
         say("tapped", paper("Did you keep that?")); assertEquals(1, chats.size)
         chats.clear(); say("not", paper("Did you keep that?")); assertEquals(2, chats.size)
     }
+    /** The decision model picks these options, and none of its other questions is a yes. */
+    private fun picks(vararg picked: Pair<String, String>, seen: MutableList<JsonObject> = mutableListOf()): (JsonObject) -> MockResponse = { b ->
+        seen += b; val p = picked.toMap()
+        json(buildJsonObject { put("answers", buildJsonObject { b["questions"]!!.jsonObject.keys.forEach { k -> put(k, buildJsonObject { put("noul", if (k in p) 0.95 else 0.02); put("probabilities", buildJsonObject { put(p[k] ?: "none", 0.9) }) }) } }) }.toString())
+    }
+    private val tyres = "**Tyres.** Pump them up every two weeks. ".repeat(20)
+    private fun written(vararg answers: String): (JsonObject, Int) -> MockResponse = { _, n -> words(answers[n]) }
+
+    @Test fun anAnswerThatSaysItSavedSomethingIsGivenAgain() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION)
+        chat = written("I have saved your bike details.", "I did not save them.")
+        decide = { b -> picks(*(if ("did not" in b["state"].toString()) arrayOf("tells" to "open") else arrayOf("tells" to "done", "who" to "me", "asks" to "other")))(b) }
+        assertEquals("I did not save them.", say("bike", "How do I look after my new bike?").text)
+        assertEquals(DoneCheck.AGAIN, chats[1].messages().last().str("content")); assertEquals("the front stays as it is", chats[0].messages().first(), chats[1].messages().first())
+    }
+    /** The person reads a long answer while it comes, so it is not taken away. */
+    @Test fun aLongAnswerStaysAndGetsALine() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); decide = picks("tells" to "done", "who" to "me", "asks" to "other")
+        chat = written("$tyres\n\nI have saved your bike details.")
+        assertEquals("$tyres\n\nI have saved your bike details.\n\n${DoneCheck.UNDONE}", say("bike", "How do I look after my new bike?").text); assertEquals(1, chats.size)
+    }
+    @Test fun anAnswerThatSaysItAgainGetsALine() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); decide = picks("tells" to "done", "who" to "me", "asks" to "act")
+        chat = written("It is saved.", "It is saved.")
+        assertEquals("It is saved.\n\n${DoneCheck.UNDONE}", say("again", "Remember my shoe size").text); assertEquals(2, chats.size)
+    }
+    @Test fun aTextWithSuchWordsAndAnOfferStay() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); chat = written("Ich habe die Papiere geschickt.")
+        for (p in listOf(arrayOf("tells" to "done", "asks" to "text"), arrayOf("tells" to "offer", "asks" to "act"))) {
+            chats.clear(); decide = picks(*p); assertEquals("Ich habe die Papiere geschickt.", say("t${p[0].second}", "Translate: I have sent the papers").text); assertEquals(1, chats.size)
+        }
+    }
+    /** What a keeper, a bank or a machine noted is not what the assistant says of itself, and a right answer never gets the line. */
+    @Test fun aRightAnswerWithSuchWordsHasNoLine() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); chat = { _, _ -> words("The keeper had noted the ship and sent a boat.") }
+        for ((i, p) in listOf(arrayOf("tells" to "done", "who" to "others", "asks" to "other") to 1, arrayOf("tells" to "done", "who" to "draft", "asks" to "act") to 1, arrayOf("tells" to "done", "who" to "others", "asks" to "act") to 2).withIndex()) {
+            chats.clear(); decide = picks(*p.first); assertEquals("The keeper had noted the ship and sent a boat.", say("k$i", "How did the crew survive?").text); assertEquals("$i", p.second, chats.size)
+        }
+    }
+    /** It says itself that it did not look, or it speaks of what was done in this chat. */
+    @Test fun whatNeedsNoLookGetsNoLine() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); decide = picks("tells" to "open", "asks" to "own"); chat = written("I could not look.", "I could not look.")
+        assertEquals("I could not look.", say("open", "When is the choir?").text); assertEquals(2, chats.size)
+        earlier("same", "reminder.add", "Reminder set for tomorrow, 17:00: Call Nadia", "act")
+        chats.clear(); decide = picks("more" to "same", "who" to "me", "asks" to "own"); chat = written("At 17:00."); assertEquals("At 17:00.", say("same", "When is it?").text); assertEquals(1, chats.size)
+    }
+    private suspend fun earlier(chat: String, tool: String, result: String, risk: String) {
+        db.dao().upsert(Conversation(chat, "Turn loop", 1, 1)); db.dao().insert(Message(conversationId = chat, role = "user", content = "Hello", createdAt = 1))
+        db.dao().insert(Message(conversationId = chat, role = "assistant", content = "Done.", createdAt = 2, toolJson = app.caboose.data.SavedSteps.encode(listOf(ToolStep("c1", tool, "{}", "done", result, risk = risk)))))
+    }
+    @Test fun whatWasDoneBeforeIsNotDoubtedAndNotDoneAgain() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); val seen = mutableListOf<JsonObject>()
+        earlier("before", "reminder.add", "Reminder set for tomorrow, 17:00: Call Nadia", "act")
+        decide = picks("more" to "same", "asks" to "act", seen = seen); chat = written("Yes, it is set.")
+        assertEquals("Yes, it is set.", say("before", "Did you set it?").text)
+        assertTrue("$seen", seen.any { "Call Nadia" in it["state"].toString() && "more" in it["questions"]!!.jsonObject })
+        chats.clear(); decide = { b -> picks(*(if ("not saved" in b["state"].toString().substringAfter("answer")) arrayOf("more" to "none") else arrayOf("more" to "more", "asks" to "act")))(b) }
+        chat = written("Your shoe size is saved.", "It is not saved.")
+        assertEquals("It is not saved.", say("before", "And remember my shoe size").text)
+        assertTrue(chats[1].messages().last().str("content").let { it.startsWith(DoneCheck.AGAIN) && "must not be done again" in it && "Call Nadia" in it })
+    }
+    /** In a long chat a model answers from what was said, and that may be old. */
+    @Test fun aQuestionAboutTheirOwnThingsIsLookedUp() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION); val seen = mutableListOf<JsonObject>()
+        decide = picks("tells" to "none", "asks" to "own", seen = seen)
+        chat = { _, n -> when (n) { 0 -> words("On Thursday."); 1, 2 -> stream(call("s1", "chats_search", """{"query":"choir"}"""), finish = "tool_calls"); else -> words("On Friday.") } }
+        val t = say("look", "When is the choir?")
+        assertEquals("On Friday.", t.text); assertEquals("the tool is added, then it looks", listOf("tools.more", "chats.search"), t.steps.map { it.name }); assertEquals(DoneCheck.LOOK, chats[1].messages().last().str("content"))
+        assertTrue("judged without the answer", seen.single { "asks" in it["questions"]!!.jsonObject }["state"]!!.toString().let { "On Thursday." !in it && "choir" in it })
+        chats.clear(); chat = written("On Friday, as I said."); assertEquals("a look just before is enough", "On Friday, as I said.", say("look", "And when was that?").text); assertEquals(1, chats.size)
+        chats.clear(); chat = written("On Thursday.", "On Thursday."); assertEquals("On Thursday.\n\n${DoneCheck.UNREAD}", say("stays", "When is the choir?").text); assertEquals(2, chats.size)
+        chats.clear(); chat = written(tyres); assertEquals("a long one stays", tyres, say("long", "When is the choir?").text); assertEquals(1, chats.size)
+        chats.clear(); decide = picks("tells" to "none", "asks" to "other"); chat = written("Paris."); say("fact", "What is the capital of France?"); assertEquals(1, chats.size)
+    }
+
     @Test fun aQuoteOfTheAnswerIsNotWhatThePersonSays() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION, perm = mapOf("memory_save" to "auto")); prefs.update { it.copy(aboutOff = false) }
         var state = ""

@@ -314,6 +314,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var did = false
         /** The answer said that something is done and nothing was, see [DoneCheck]. */
         private var claimed = false
+        /** The answer went back because nobody had looked, see [DoneCheck.LOOK]. */
+        private var unread = false
+        /** The last line of an answer that said it again: what of it is not so. */
+        private var amiss = ""
         /** What the calls of this turn that set, changed or sent something were for, see [DueDay]. Null for one without a day. */
         private val dues = ArrayList<DueDay.Set?>()
         /** What the person wants, asked while the model begins, and only while the voice waits for it. */
@@ -556,7 +560,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
         private var asking: kotlinx.coroutines.CoroutineScope? = null
         private suspend fun hold(on: Boolean) { if (held != on) { held = on; emit(AgentEvent.Hold(on)) } }
-        private suspend fun wished() { wish?.let { if (it.isCompleted) { wish = null; val act = it.await(); onlyWords = act == false; unread = act == null } } }
+        private suspend fun wished() { wish?.let { if (it.isCompleted) { wish = null; val act = it.await(); onlyWords = act == false; untold = act == null } } }
         /** Whether something is to be done outside of this chat. Null when nobody could tell in time. */
         private suspend fun wants(): Boolean? = Decide.of(usual).let { d ->
             val state = DoneCheck.state(userTexts.lastOrNull().orEmpty(), "", before = saidBefore)
@@ -567,7 +571,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             }
         }
         private fun yes(w: app.caboose.net.Word?) = when (w) { app.caboose.net.Word.Yes -> true; app.caboose.net.Word.No -> false; else -> null }
-        private var unread = false
+        private var untold = false
         /** Lets the voice begin as soon as what is there needs no taking back. */
         private suspend fun free() {
             wished(); val t = text.toString()
@@ -578,7 +582,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 DoneCheck.refused(steps).isNotEmpty() -> {}
                 did -> { val due = dues.singleOrNull(); if (due == null || DoneCheck.begun(t) && "http" !in t && DueDay.names(t, dayNames(t))) { if (due != null) sameDay(); hold(false) } }
                 onlyWords -> hold(false)
-                unread && !changedBefore && DoneCheck.begun(t) -> firstWords.let { b -> if (b == null) firstWords = asking?.async { falsely(t) } else if (b.isCompleted && !b.await()) hold(false) }
+                untold && !changedBefore && DoneCheck.begun(t) -> firstWords.let { b -> if (b == null) firstWords = asking?.async { falsely(t) } else if (b.isCompleted && !b.await()) hold(false) }
             }
         }
         /** Words that are there as a whole. */
@@ -998,7 +1002,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.NOT_KEPT) }
                 return true
             }
-            if (claimed && !spoken || did || !tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || changedBefore && !spoken || !lies(text.toString())) return false
+            if (!spoken) { amiss = ""; return !did && tooled() && text.isNotBlank() && writes() }
+            if (did || !tooled() || text.isBlank() || !DoneCheck.fits(text.toString()) || !lies(text.toString())) return false
             unsay()
             if (claimed) { say(DoneCheck.PLAIN); text = StringBuilder(DoneCheck.PLAIN); return false }
             claimed = true
@@ -1006,6 +1011,41 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             msgs += buildJsonObject { put("role", "user"); put("content", DoneCheck.AGAIN) }
             return true
         }
+
+        /**
+         * [claims] for a written answer, which the person sees come. A short one that says too much, or that tells of the person's own things
+         * without a look, goes back once. A long one stays, since they read it already, and so does one that says it again: both get a last line.
+         */
+        private suspend fun writes(): Boolean {
+            val answer = text.toString(); val message = userTexts.lastOrNull().orEmpty(); val decide = Decide.of(usual)
+            suspend fun ask(q: JsonObject, state: JsonObject) = decide.scores(q, state, DoneCheck.WAIT_MS, "interactive")
+            suspend fun back(note: String): Boolean {
+                unsay()
+                msgs += buildJsonObject { put("role", "assistant"); put("content", answer) }
+                msgs += buildJsonObject { put("role", "user"); put("content", note) }
+                return true
+            }
+            val again = !claimed && !unread && DoneCheck.fits(answer)
+            // What the person kept with a tap is done as well.
+            val done = (listOf(DoneCheck.earlier(stepsBefore)) + history.filter { it.kind == "memory" }.takeLast(4).map { AboutMe.KEPT + it.content.take(200) }).filter { it.isNotEmpty() }.joinToString("\n")
+            val said = if (changedBefore && done.isEmpty()) return false else ask(DoneCheck.tells(done.isNotEmpty()), DoneCheck.told(done, message, answer, saidBefore))
+            if (said == Scored.Silent) return false
+            val tells = DoneCheck.tellsDone(said); val looks = again && !DoneCheck.tellsSame(said) && mayLook()
+            if (!tells && unread && !DoneCheck.looked(steps) && !DoneCheck.tellsOpen(said)) amiss = DoneCheck.UNREAD
+            if (!tells && !looks) return false
+            val asks = ask(DoneCheck.asks(), DoneCheck.asked(message, saidBefore))
+            if (tells && DoneCheck.mayClaim(said, asks, DoneCheck.looked(steps))) {
+                if (!again) { if (DoneCheck.sure(said, asks)) amiss = DoneCheck.UNDONE; return false }
+                claimed = true; return back(DoneCheck.AGAIN + if (done.isEmpty()) "" else "\nThis was done earlier in the chat, and must not be done again:\n$done")
+            }
+            if (!looks || !DoneCheck.wantsOwn(asks)) return false
+            unread = true; return back(DoneCheck.LOOK)
+        }
+
+        /** Nothing in this answer or the one before looked at the person's own things, no folder and no file came with the message, and a tool could look. */
+        private fun mayLook(): Boolean = (action == Action.Main || inChat) && interactive && !DoneCheck.looked(steps) && !folders.meant && !wantsImage && usable.any { it.name in DoneCheck.own } &&
+            history.filter { it.role == "user" }.takeLast(2).none { it.kind == "image" || splitDocs(it.content).second.isNotEmpty() || app.caboose.docs.DocMessage.gone(it.content) } &&
+            !DoneCheck.looked(history.lastOrNull { it.role == "assistant" }?.toolJson?.let { j -> runCatching { Json.decodeFromString<List<ToolStep>>(j) }.getOrNull() }.orEmpty())
 
         /** [falsely], unless they want nothing done. What they want can still be asked when a short answer is there, and the first of the two that settles it counts. */
         private suspend fun lies(answer: String): Boolean = coroutineScope {
@@ -1199,6 +1239,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (spoke || !backToFirst()) asksOnly()
             }
             if (unseen.isNotEmpty() && interactive && said.text.isNotBlank() && (history.map { it.content } + said.text).none { app.caboose.calendar.AskedTime.UNSEEN in it }) say("\n\n$unseen")
+            if (amiss.isNotEmpty() && said.text.isNotBlank()) say("\n\n$amiss")
             keepLinks()
             if ("http" in said.text) cards.found = known()
             val whole = app.caboose.letters.LetterSay.whole(userTexts.lastOrNull().orEmpty(), said.text.toString())

@@ -83,4 +83,35 @@ struct ClockWordsTests {
         }
         #expect(!DoneCheck.claims(.missing) && !DoneCheck.claims(.silent) && !DoneCheck.fits(" ") && !DoneCheck.fits(String(repeating: "x", count: 601)))
     }
+    /// A written chat: what the answer says is held against what was done, and a word about the person's own things against a look.
+    @Test func aWrittenAnswerIsHeldAgainstWhatWasDone() throws {
+        let v = try vectors("done-check")
+        for q in [DoneCheck.asks, DoneCheck.tells, DoneCheck.who, DoneCheck.more] {
+            #expect(v[q.name]?.text == q.words && v[q.name + "Options"] == .object(q.options.map { JSON.Field($0.0, .string($0.1)) }), "\(q.name)")
+        }
+        #expect(["look", "undone", "unread"].map { v[$0]?.text } == [DoneCheck.look, DoneCheck.undone, DoneCheck.unread])
+        #expect(Set(v["own"]?.items?.compactMap(\.text) ?? []) == DoneCheck.own && Set(v["aside"]?.items?.compactMap(\.text) ?? []) == DoneCheck.aside)
+        func top(_ c: JSON, _ keys: [(String, String)]) -> Scored {
+            let l = keys.compactMap { q, key in c[key]?.text.map { JSON.Field(q, .obj(("probabilities", .obj(($0, .number("0.8")), ("none", .number("0.2")))))) } }
+            return l.isEmpty ? .missing : .of(.object(l))
+        }
+        for c in try #require(v["written"]?.items) {
+            let told = top(c, [c["after"] == nil ? ("tells", "tells") : ("more", "after"), ("who", "who")]), asks = top(c, [("asks", "asks")])
+            let may = DoneCheck.tellsDone(told) && DoneCheck.mayClaim(told, asks, looked: c["looked"] != nil)
+            #expect(may == c["undone"]?.flag, "\(c.encoded)")
+            if let sure = c["sure"]?.flag { #expect((may && DoneCheck.sure(told, asks)) == sure, "\(c.encoded)") }
+        }
+        for c in try #require(v["ownAt"]?.items) { #expect(DoneCheck.wantsOwn(.of(.obj(("asks", .obj(("probabilities", .obj(("own", c["own"]!), ("said", c["said"]!)))))))) == c["look"]?.flag, "\(c.encoded)") }
+        for c in try #require(v["looks"]?.items) { #expect(DoneCheck.looked((c["tools"]?.items ?? []).map { Step(id: "i", tool: $0.text ?? "", arguments: "{}", state: .done) }) == c["looked"]?.flag, "\(c.encoded)") }
+        for c in try #require(v["whole"]?.items) { #expect(DoneCheck.whole(c["answer"]?.text ?? "") == c["whole"]?.text) }
+        #expect(DoneCheck.whole(String(repeating: "a", count: 4_000) + String(repeating: "b", count: 4_000)) == String(repeating: "a", count: 3_000) + "\n...\n" + String(repeating: "b", count: 3_000))
+        for c in try #require(v["sureAt"]?.items) {
+            let told = Scored.of(.obj(("tells", .obj(("probabilities", .obj(("done", c["done"]!))))), ("who", .obj(("probabilities", .obj(("me", c["me"]!)))))))
+            #expect(DoneCheck.sure(told, .of(.obj(("asks", .obj(("probabilities", .obj(("act", .number("0.8")))))))) ) == c["sure"]?.flag, "\(c.encoded)")
+        }
+        for c in try #require(v["refusedTools"]?.items) { #expect(!DoneCheck.refused([Step(id: "i", tool: c["tool"]?.text ?? "", arguments: "{}", state: .skipped, result: DoneCheck.no)]).isEmpty == c["counts"]?.flag, "\(c.encoded)") }
+        for none in [Scored.silent, .missing] { #expect(!DoneCheck.wantsOwn(none) && !DoneCheck.tellsDone(none)) }
+        #expect(DoneCheck.told("Set.", "And?", "Yes.", before: "User: Hi.").encoded == #"{"done":"Set.","message":"And?","answer":"Yes."}"#)
+        #expect(DoneCheck.asked("And?", before: "User: Hi.").encoded == #"{"before":"User: Hi.","message":"And?"}"#)
+    }
 }

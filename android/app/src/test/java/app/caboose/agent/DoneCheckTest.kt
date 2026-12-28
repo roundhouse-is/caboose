@@ -54,4 +54,28 @@ class DoneCheckTest {
         assertFalse(DoneCheck.changed(listOf(step("folder", "done", """{"action":"read"}""")))); assertTrue(DoneCheck.changed(listOf(step("folder", "done", """{"action":"add"}"""))))
         assertTrue(RunCheck.reads("folder", "read", marked = false, billed = false)); assertFalse(RunCheck.reads("folder", "note", marked = false, billed = false))
     }
+
+    /** A written chat: what the answer says is held against what was done, and a word about the person's own things against a look. */
+    @Test fun aWrittenAnswerIsHeldAgainstWhatWasDone() {
+        assertEquals(listOf("asks", "tells", "who", "more", "look", "undone", "unread").map { v[it]!!.jsonPrimitive.content }, listOf(DoneCheck.ASKS, DoneCheck.TELLS, DoneCheck.WHO, DoneCheck.MORE, DoneCheck.LOOK, DoneCheck.UNDONE, DoneCheck.UNREAD))
+        assertEquals(listOf("asksOptions", "tellsOptions", "whoOptions", "moreOptions").map(::options), listOf(DoneCheck.ASKS_OPTIONS, DoneCheck.TELLS_OPTIONS, DoneCheck.WHO_OPTIONS, DoneCheck.MORE_OPTIONS))
+        for ((k, set) in listOf("own" to DoneCheck.own, "aside" to DoneCheck.aside)) assertEquals(k, v[k]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(), set)
+        fun top(q: String, c: JsonObject, k: String = q) = c[k]?.jsonPrimitive?.content?.let { t -> Scored.Of(buildJsonObject { putJsonObject(q) { putJsonObject("probabilities") { put(t, 0.8); put("none", 0.2) } } }) } ?: Scored.Missing
+        for (c in v["written"]!!.jsonArray.map { it.jsonObject }) {
+            val told = listOf(if ("after" in c) top("more", c, "after") else top("tells", c), top("who", c)).filterIsInstance<Scored.Of>().let { l -> if (l.isEmpty()) Scored.Missing else Scored.Of(JsonObject(l.flatMap { it.answers.entries }.associate { it.key to it.value })) }
+            val may = DoneCheck.tellsDone(told) && DoneCheck.mayClaim(told, top("asks", c), "looked" in c)
+            assertEquals("$c", c["undone"]!!.jsonPrimitive.boolean, may); c["sure"]?.let { assertEquals("$c", it.jsonPrimitive.boolean, may && DoneCheck.sure(told, top("asks", c))) }
+        }
+        for (c in v["ownAt"]!!.jsonArray.map { it.jsonObject }) assertEquals("$c", c["look"]!!.jsonPrimitive.boolean, DoneCheck.wantsOwn(Scored.Of(buildJsonObject { putJsonObject("asks") { putJsonObject("probabilities") { put("own", c["own"]!!); put("said", c["said"]!!) } } })))
+        for (c in v["looks"]!!.jsonArray.map { it.jsonObject }) assertEquals("$c", c["looked"]!!.jsonPrimitive.boolean, DoneCheck.looked(c["tools"]!!.jsonArray.map { ToolStep("i", it.jsonPrimitive.content, status = "done") }))
+        for (c in v["whole"]!!.jsonArray.map { it.jsonObject }) assertEquals(c["whole"]!!.jsonPrimitive.content, DoneCheck.whole(c["answer"]!!.jsonPrimitive.content))
+        assertEquals("a".repeat(3_000) + "\n...\n" + "b".repeat(3_000), DoneCheck.whole("a".repeat(4_000) + "b".repeat(4_000)))
+        for (c in v["sureAt"]!!.jsonArray.map { it.jsonObject }) assertEquals("$c", c["sure"]!!.jsonPrimitive.boolean, DoneCheck.sure(Scored.Of(buildJsonObject {
+            putJsonObject("tells") { putJsonObject("probabilities") { put("done", c["done"]!!) } }; putJsonObject("who") { putJsonObject("probabilities") { put("me", c["me"]!!) } }
+        }), top("asks", buildJsonObject { put("asks", "act") })))
+        for (c in v["refusedTools"]!!.jsonArray.map { it.jsonObject }) assertEquals("$c", c["counts"]!!.jsonPrimitive.boolean, DoneCheck.refused(listOf(ToolStep("i", c["tool"]!!.jsonPrimitive.content.replace('_', '.'), status = "denied", result = Answer.No.line))).isNotEmpty())
+        for (none in listOf(Scored.Silent, Scored.Missing)) assertFalse(DoneCheck.wantsOwn(none) || DoneCheck.tellsDone(none))
+        assertEquals("""{"done":"Set.","message":"And?","answer":"Yes."}""", DoneCheck.told("Set.", "And?", "Yes.", "User: Hi.").toString())
+        assertEquals("""{"before":"User: Hi.","message":"And?"}""", DoneCheck.asked("And?", "User: Hi.").toString())
+    }
 }

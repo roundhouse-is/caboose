@@ -233,3 +233,4 @@ Entries from December 2026.
 - [A late line moves no button](28-a-late-line-moves-no-button.md)
 - [No answer of iOS is no refusal](28-no-answer-is-no-refusal.md)
 - [Go on finishes the sentence](28-go-on-finishes-the-sentence.md)
+- [An answer says what was not done](28-an-answer-says-what-was-not-done.md)
