@@ -1768,7 +1768,7 @@ dependencies = [
 [[package]]
 name = "tendril-core"
 version = "0.5.0"
-source = "git+https://github.com/agync/tendril?rev=ebc6bc63f00c36a622eeea4baa22197fddbd476a#ebc6bc63f00c36a622eeea4baa22197fddbd476a"
+source = "git+https://github.com/agync/tendril?rev=9681526433e7fce4024450780638fdcc04806bc4#9681526433e7fce4024450780638fdcc04806bc4"
 dependencies = [
  "argon2",
  "base64",
@@ -1795,7 +1795,7 @@ dependencies = [
 [[package]]
 name = "tendril-relay"
 version = "0.5.0"
-source = "git+https://github.com/agync/tendril?rev=ebc6bc63f00c36a622eeea4baa22197fddbd476a#ebc6bc63f00c36a622eeea4baa22197fddbd476a"
+source = "git+https://github.com/agync/tendril?rev=9681526433e7fce4024450780638fdcc04806bc4#9681526433e7fce4024450780638fdcc04806bc4"
 dependencies = [
  "clap",
  "ed25519-dalek",
@@ -1818,7 +1818,7 @@ dependencies = [
 [[package]]
 name = "tendril-runtime"
 version = "0.5.0"
-source = "git+https://github.com/agync/tendril?rev=ebc6bc63f00c36a622eeea4baa22197fddbd476a#ebc6bc63f00c36a622eeea4baa22197fddbd476a"
+source = "git+https://github.com/agync/tendril?rev=9681526433e7fce4024450780638fdcc04806bc4#9681526433e7fce4024450780638fdcc04806bc4"
 dependencies = [
  "async-trait",
  "bytes",
