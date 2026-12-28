@@ -116,6 +116,28 @@ final class EverydayTests: ScreenTest {
         XCTAssert(end.waitForNonExistence(timeout: 5))
     }
 
+    /// Red while the switch and the way to the end floated over the page: words and buttons of the answer stood under them.
+    func testTheSwitchAndTheWayToTheEndShareOneRow() {
+        for (size, look) in [("L", "light"), ("AccessibilityXXXL", "dark")] {
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
+            server.add(.words((1...30).map { "Idea \($0): walk along the river and stop for a warm drink on the way back." }.joined(separator: "\n\n") + "\n\nThat is all."))
+            open(); switchLook(look)
+            say("What can we do with Tom in Bremen?"); seen("That is all.")
+            chatMenu("Auto mode")
+            let auto = app.switches["Auto mode"], end = app.buttons["Go to the end"], box = app.buttons["Add to your message"]
+            XCTAssert(auto.waitForExistence(timeout: patience))
+            app.swipeDown()
+            XCTAssert(end.waitForExistence(timeout: patience))
+            XCTAssert(auto.frame.maxX <= end.frame.minX && auto.frame.minY < end.frame.maxY && end.frame.minY < auto.frame.maxY, "they stand beside each other")
+            XCTAssert(end.frame.maxY <= box.frame.minY)
+            let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); picture.name = "chat-foot-\(look)-\(size)"; picture.lifetime = .keepAlways; add(picture)
+            end.tap(); XCTAssert(end.waitForNonExistence(timeout: 5))
+            let last = app.staticTexts["That is all."].firstMatch
+            XCTAssert(last.isHittable && last.frame.maxY <= auto.frame.minY, "the end of the answer stands over the row")
+            auto.tap(); XCTAssert(auto.waitForNonExistence(timeout: 5))
+        }
+    }
+
     func testAChatThatFitsHasNoWayToTheEnd() {
         server.add(.words("In May."))
         open(); say("When do beans go in?"); seen("In May.")

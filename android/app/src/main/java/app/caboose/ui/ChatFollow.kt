@@ -162,10 +162,9 @@ fun rememberFollowScroll(f: Follow, list: LazyListState): NestedScrollConnection
     }
 }
 
-/** The way back down, shown only while there is something below. */
+/** The way back down, for while there is something below. */
 @Composable
 fun JumpDown(f: Follow, list: LazyListState, modifier: Modifier = Modifier) {
-    if (f.on || !list.canScrollForward) return
     val scope = rememberCoroutineScope()
     Box(modifier.clip(CircleShape).background(C.bg).border(2.dp, C.edge, CircleShape)) {
         IconBtn(Ic.Down, "To the newest message") { f.toEnd(); scope.launch { list.toEnd() } }

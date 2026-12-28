@@ -164,20 +164,17 @@ struct ChatScreen: View {
 
     /// The end of the thread is out of sight, and there is a way to it.
     private var awayFromEnd: Bool { !follows && !close && !chat.empty && approvalAnchor == nil }
+    /// The box has its row of switches on top, see `Composer.row`.
+    @State private var row = false
     /// What lies over the end of the thread: the box with its lines, and over them what comes and goes.
     private var foot: some View {
         VStack(spacing: 0) {
             if let computer, let by = computer.asks, roomToAsk { ComputerAsks(computer: computer, by: by) }
-            Composer(chat: chat, typing: $typing, atEnd: !awayFromEnd, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) }
+            Composer(chat: chat, typing: $typing, atEnd: !awayFromEnd, toEnd: awayFromEnd ? { follow(); withAnimation { toEnd() } } : nil, row: $row, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) }
         }
-        .boxGround()
+        .boxGround(row: row)
         .overlay(alignment: .top) {
             VStack(alignment: .trailing, spacing: 8) {
-                // It stands over the box and over a line that passes, so it covers no button of theirs.
-                if awayFromEnd {
-                    Button("Go to the end", systemImage: "arrow.down") { follow(); withAnimation { toEnd() } }.labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                        .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.padding(.trailing, 14)
-                }
                 PrivateSaid(); AboutSaid(back: $chat.aboutBack)
             }
             // An overlay gets the height of the box, which cuts a line in large text.
@@ -621,6 +618,10 @@ private struct Composer: View {
     var typing: FocusState<Bool>.Binding
     /// The end of the chat is in sight.
     let atEnd: Bool
+    /// Goes there, nil while there is nothing below.
+    let toEnd: (() -> Void)?
+    /// There is a row of switches on the box, or the way to the end.
+    @Binding var row: Bool
     var onConnections: (() -> Void)? = nil
     let goLive: () -> Void
     @Environment(AppModel.self) private var app
@@ -659,8 +660,16 @@ private struct Composer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             // At the largest text the keyboard leaves room for the pictures and the words only. The names say what is made.
-            if lit, !(typing.wrappedValue && type.isAccessibilitySize && PictureRoles.shows(chat)) {
-                Wrap { chips }.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
+            if rowed {
+                HStack(alignment: .center, spacing: 8) {
+                    Wrap { if lit { chips } }.frame(maxWidth: .infinity, alignment: .leading)
+                    // Floating over the page, it hid words and buttons.
+                    if let toEnd {
+                        Button("Go to the end", systemImage: "arrow.down", action: toEnd).labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
+                            .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }
+                    }
+                }
+                .padding(.horizontal, 14).padding(.top, 6)
             }
             if app.onPlan, !lit, atEnd { PlanLine().padding(.vertical, type.isAccessibilitySize ? 10 : 0).card().padding(.horizontal, 12) }
             if let link = chat.sharedLink {
@@ -708,6 +717,7 @@ private struct Composer: View {
         }
         .padding(.top, type.isAccessibilitySize ? 12 : 8)
         .sheetUnderLock(isPresented: Binding(get: { chat.pickingMails }, set: { chat.pickingMails = $0 })) { ChatMailPick(chat: chat) }
+        .onChange(of: rowed, initial: true) { row = rowed }
         .onChange(of: chat.part) { if !chat.part.isEmpty { typing.wrappedValue = true } }
         .onChange(of: chat.tapped) { if chat.tapped != nil { typing.wrappedValue = true } }
         .onChange(of: caps) { if !caps.images, chat.mode == .image { chat.mode = .text }; if !has(Research.name), chat.mode == .research { chat.mode = .text } }
@@ -772,6 +782,7 @@ private struct Composer: View {
     private var auto: Bool { caps.tools && app.settings.autoMode }
     private var aloud: Bool { caps.aloud && app.settings.readAnswers }
     private var lit: Bool { auto || aloud || chat.mode != .text }
+    private var rowed: Bool { (lit || toEnd != nil) && !(typing.wrappedValue && type.isAccessibilitySize && PictureRoles.shows(chat)) }
     /// What to attach first, then what to do. The names and the order are those of Android.
     private var additions: [Choice] {
         var all: [Choice] = []

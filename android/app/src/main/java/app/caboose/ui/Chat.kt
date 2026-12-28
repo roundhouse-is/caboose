@@ -812,7 +812,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val density = LocalDensity.current
     // What stands at the foot lies over the page, which leaves room for it at its end, or ends above it where the ground is solid.
     // The thread waits for its height, so that it opens at its place and does not move by it.
-    var foot by remember { mutableIntStateOf(-1) }; var said by remember { mutableIntStateOf(0) }
+    var foot by remember { mutableIntStateOf(-1) }
     val links by GatewayLink.all.collectAsStateWithLifecycle()
     val network by GatewayLink.network.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
@@ -1288,13 +1288,22 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             } }
         }
         } }
-        // A waiting approval needs its words. The way down stands clear of the box and of a passing message.
-        if (!blank && live?.gate == null) JumpDown(follow, list, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = high + with(density) { said.toDp() } + 6.dp))
+        // A waiting approval needs its words. The way down stands in the row of the switches: floating over the page, it hid words and buttons.
+        val down by remember(follow, list) { derivedStateOf { !follow.on && list.canScrollForward } }; val jump = down && !blank && live?.gate == null && !crowded
+        val aloudOn = s.speakReplies && caps.tts && roomy && !crowded && mode != "Image"; val again = retry.takeIf { crowded && computer?.asks != true && link == Link.Down && helped.isEmpty() }
+        val row = jump || s.autoMode || aloudOn || again != null
 
         // A passing message stands above all of this: the switches that are on, the text box and Send are never covered.
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { foot = it.height }.boxGround(solid).semantics { isTraversalGroup = true; traversalIndex = 1f }) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { foot = it.height }.boxGround(solid || row).semantics { isTraversalGroup = true; traversalIndex = 1f }) {
         // Auto mode is always seen while it is on, so nobody forgets that nothing asks first.
-        LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, s.speakReplies && caps.tts && roomy && !crowded && mode != "Image", { app.prefs.update { it.copy(speakReplies = false) } }, retry.takeIf { crowded && computer?.asks != true && link == Link.Down && helped.isEmpty() })
+        if (row) {
+            // The page ends above this row, so nothing of it stands under a switch or beside one.
+            Rule(color = C.line)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, aloudOn, { app.prefs.update { it.copy(speakReplies = false) } }, again) }
+                if (jump) JumpDown(follow, list, Modifier.padding(end = 16.dp, bottom = 4.dp))
+            }
+        }
         if (!crowded && sheet == null) Box(Modifier.holdsTouch()) { NoticeOffer() }
         if (askMic && !crowded) Box(Modifier.floats(C.surface2)) { Notice(C.surface2, C.amber, { Text(NoticeAsk.MIC, style = T.small, color = C.text) }) {
             TextAction("Not now", C.text2) { askMic = false }
@@ -1399,7 +1408,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         }
         }
     }
-    PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.coerceAtLeast(0).toDp() }).onSizeChanged { said = it.height })
+    PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.coerceAtLeast(0).toDp() }))
     }
     if (showAttach) AddSheet({ showAttach = false }, attach.own().size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
         { camBill = false; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.own().size)) },

@@ -51,7 +51,8 @@ struct Rule: View {
 extension View {
     /// Under the box at the foot and the lines on it. The page shows right above and beside the first of them, and goes out behind its upper part,
     /// so that no cut line of words stands between two of them or under the box. The whole ground stays for a person who asked iOS for less transparency or for more contrast.
-    func boxGround() -> some View { modifier(BoxGround()) }
+    /// With a `row` of switches on top the ground is whole there: the page ends above it, so nothing of it stands under a switch or beside one.
+    func boxGround(row: Bool = false) -> some View { modifier(BoxGround(row: row)) }
     /// The box with its edge. A finger on it does not reach what lies under it.
     func box(typing: Bool = false) -> some View {
         background(Ink.surface, in: .rect(cornerRadius: 27, style: .circular)).overlay { RoundedRectangle(cornerRadius: 27, style: .circular).strokeBorder(typing ? Ink.text : Ink.edge, lineWidth: 2) }
@@ -67,10 +68,11 @@ extension View {
     func cutAbove(box: Bool) -> some View { clipShape(Cut(box: box)) }
 }
 private struct BoxGround: ViewModifier {
+    let row: Bool
     @Environment(\.accessibilityReduceTransparency) private var plain
     @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
-        let solid = plain || contrast == .increased
+        let solid = row || plain || contrast == .increased
         content.background {
             VStack(spacing: 0) {
                 if solid { Rule() } else { LinearGradient(colors: [Ink.ground.opacity(0), Ink.ground], startPoint: .top, endPoint: .bottom).frame(height: 16).padding(.top, 8) }
