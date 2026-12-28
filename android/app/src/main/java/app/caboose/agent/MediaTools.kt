@@ -30,7 +30,8 @@ object ImageTool {
             return ImageChange.said(d.made)
         }
         env.progress("Drawing ${r.n} images")
-        val now = try { takes(maker, r, ::file) } catch (e: NoEdits) { takes(maker, maker.without(r, env.model), ::file) } catch (e: NeedsPicture) { takes(maker, maker.instead(r) ?: throw e, ::file) }
+        suspend fun all(r: Redraw): Pair<Redraw, List<Tile>> = try { takes(maker, r, ::file) } catch (e: NoEdits) { if (r.source == null) throw e; all(maker.without(r, env.model)) } catch (e: NeedsPicture) { takes(maker, maker.instead(r) ?: throw e, ::file) }
+        val now = all(r)
         env.show(AgentEvent.Image("", now.first.prompt, now.first.model, ImageChange.encode(now.first.made), Tiles.encode(now.second)))
         return said(now.first.made, now.second.count { it.state == Tile.READY }, now.second.size)
     }

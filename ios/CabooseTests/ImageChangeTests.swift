@@ -163,6 +163,47 @@ struct ImageChangeTests {
         #expect(e.model == by && e.made?.how == .edited && e.foot.hasPrefix(by))
         #expect(sent("/v1/images/edits").last?.contains("name=\"model\"\r\n\r\n\(by)\r\n") == true)
     }
+    /// A server with flux, which takes pictures too, and with image-edit, which answers `code` to a change.
+    private func named(_ code: Int, flux takes: Bool = true) throws -> ChatModel {
+        let image = image
+        s.on("/v1/images/edits") { r in r.body.contains("\r\n\r\nimage-edit\r\n") ? .json(code, "{}") : .json(200, image) }
+        let list = ModelList(models: [
+            ServerModel(id: "m", tools: true, vision: true), ServerModel(id: "a-inpaint", kind: "image_generation", vision: takes), ServerModel(id: "flux", kind: "image_generation", vision: takes),
+            ServerModel(id: "image-edit", kind: "image_generation", vision: true), ServerModel(id: "decision", kind: "decision", decision: true),
+        ], roundhouse: true, url: s.url)
+        try a.connect(url: s.url, key: "", list: list, chatModel: "m")
+        a.choose(.images, "flux")
+        return ChatModel(a)
+    }
+    /// It is listed and cannot after all, so the model that did it before still does. Only a missing one is remembered.
+    @Test(arguments: [400, 404, 500, 503]) func whenTheNamedModelFailsTheChosenOneChangesThePicture(_ code: Int) async throws {
+        let c = try named(code)
+        c.photos = [jpeg]; c.mode = .image; c.draft = "riding on an aeroplane"; c.send(); await c.wait()
+        let e = try #require(c.entries.last)
+        #expect(e.model == "flux" && e.made?.how == .edited && ImageChange.note(e.made) == nil && sent("/v1/images/edits").count == 2)
+        c.regenerate(); await c.wait()
+        #expect(c.entries.last?.model == "flux" && sent("/v1/images/edits").count == (code == 404 ? 3 : 4))
+    }
+    @Test(arguments: [(429, true), (401, true), (500, false)]) func aLimitOrAnOnlyEditorThatFailsIsSaid(_ code: Int, _ takes: Bool) async throws {
+        let c = try named(code, flux: takes)
+        c.photos = [jpeg]; c.mode = .image; c.draft = "riding on an aeroplane"; c.send(); await c.wait()
+        #expect(c.entries.last?.kind == .fault && sent("/v1/images/edits").count == 1 && sent("/v1/images/generations").isEmpty)
+    }
+    /// A picture from before, made by the model that draws, is made anew by the one for changes.
+    @Test func anOldEditedPictureIsDrawnAgainByTheNamedModel() async throws {
+        set(edits: 200)
+        let (c, _) = try await cat(drawsTakesPictures: true), old = try await change(c, "make the hat red")
+        #expect(old.model == "flux")
+        let list = ModelList(models: [
+            ServerModel(id: "m", tools: true, vision: true), ServerModel(id: "flux", kind: "image_generation", vision: true, seed: true),
+            ServerModel(id: "image-edit", kind: "image_generation", vision: true), ServerModel(id: "decision", kind: "decision", decision: true),
+        ], roundhouse: true, url: s.url)
+        try a.connect(url: s.url, key: "", list: list, chatModel: "m")
+        a.choose(.images, "flux")
+        c.regenerate(); await c.wait()
+        let e = try #require(c.entries.last)
+        #expect(e.model == "image-edit" && e.made?.how == .edited && sent("/v1/images/edits").last?.contains("\r\n\r\nimage-edit\r\n") == true)
+    }
     @Test func anEditTurnedDownIsDrawnAgainInsteadAndRemembered() async throws {
         let (c, _) = try await cat(drawsTakesPictures: true), e = try await change(c, "make the hat red")
         #expect(sent("/v1/images/edits").count == 1 && e.made?.how == .redrawn)

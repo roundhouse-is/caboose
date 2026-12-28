@@ -27,16 +27,18 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     /** The model that drew a picture, as long as the server lists it. When another one drew some of its takes, the last is taken. */
     private fun listed(drew: String?) = drew?.substringAfterLast(", ")?.takeIf { (models.isEmpty() || find(it) != null) && Jobs.use(s, ModelJob.Images) != null } ?: current
     /** The same to draw from words. The model that changed the picture may not be able to. */
-    private fun drawer(drew: String?) = listed(drew).takeIf(::draws) ?: current
+    fun drawer(drew: String?) = listed(drew).takeIf { it != EDITOR && draws(it) } ?: current
     private fun draws(id: String) = find(id)?.needsPicture != true
 
     /**
      * The model that would change a picture drawn by [drew], or null when this server cannot. The one that the server itself names for
      * changes comes first, then one that lists image input. The model chosen to draw may take a picture and still give it back as it was.
      */
-    suspend fun editor(drew: String?): RhModel? {
-        val own = find(listed(drew)); val named = images.firstOrNull { it.id == EDITOR && it.vision == true }
-        return listOfNotNull(named, own?.takeIf { it.vision == true } ?: images.firstOrNull { it.vision == true }, own).distinct().firstOrNull { edits.can(it) }
+    suspend fun editor(drew: String?): RhModel? = editor(drew, true)
+    private suspend fun editor(drew: String?, byName: Boolean): RhModel? {
+        val own = find(listed(drew)); val open = images.filter { byName || it.id != EDITOR }
+        val named = open.firstOrNull { it.id == EDITOR && it.vision == true }
+        return listOfNotNull(named, own?.takeIf { it.vision == true } ?: open.firstOrNull { it.vision == true }, own).distinct().firstOrNull { (byName || it.id != EDITOR) && edits.can(it) }
     }
 
     /** [chatModel] looks at a photo when the server cannot edit one. [step] names what is going on. */
@@ -76,9 +78,13 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
         return ImageAsk(prompt, source = ImageChange.latest(messages), said = said?.content?.ifBlank { null } ?: prompt)
     }
 
-    /** The same request without an edit, after the server turned one down. */
+    /** After the server's own model for changes failed: the one that would change the picture without it. */
+    private suspend fun next(r: Redraw): RhModel? = if (r.model != EDITOR || r.source == null) null else editor(r.source.model?.takeIf { listed(it) != EDITOR }, false)
+
+    /** The same request after the server turned an edit down: by the next model that can, else without an edit. */
     suspend fun without(r: Redraw, chatModel: String): Redraw {
         val src = r.source ?: return r
+        next(r)?.let { return r.copy(model = it.id) }
         if (src.photo) note(ImageChange.NO_PHOTO_EDITS)
         return if (src.photo) described(src, r.made.words, r.n, chatModel) else Redraw(r.prompt, drawer(src.model), r.n, r.made.copy(how = Made.REDRAWN))
     }
@@ -93,7 +99,11 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
         if (r.made.how == Made.EDITED && r.source == null) throw NoEdits(NoEdits.GONE)
         val src = r.source ?: return fromWords(r, seed)
         val file = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes() } ?: throw NoEdits(NoEdits.GONE)
-        return edits.edit(find(r.model) ?: RhModel(r.model, "image_generation", r.model, false), file, r.made.words, seed)
+        return try { edits.edit(find(r.model) ?: RhModel(r.model, "image_generation", r.model, false), file, r.made.words, seed) } catch (e: RhException) {
+            // The key, the credit and a limit are the same for every model there.
+            if (e.code in setOf(0, 401, 402, 429) || next(r) == null) throw e
+            throw NoEdits(NoEdits.OTHER)
+        }
     }
 
     /**
@@ -113,7 +123,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     fun instead(r: Redraw): Redraw? = if (r.source != null || draws(r.model)) null else Jobs.use(s, ModelJob.Images)?.model?.takeIf(::draws)?.let { r.copy(model = it) }
 
     /** Draws one picture, from words when an edit is turned down. */
-    suspend fun one(r: Redraw, chatModel: String): Drawn = try { able(r) } catch (e: NoEdits) { if (r.source == null) throw e; able(without(r, chatModel)) }
+    suspend fun one(r: Redraw, chatModel: String): Drawn = try { able(r) } catch (e: NoEdits) { if (r.source == null) throw e; one(without(r, chatModel), chatModel) }
     /** Nothing was made when a model turns out to need a picture, so another one draws it, once. */
     private suspend fun able(r: Redraw): Drawn = try { drawn(r) } catch (e: NeedsPicture) { drawn(instead(r) ?: throw e) }
     private suspend fun drawn(r: Redraw): Drawn { val seed = seeds(r).first(); return Drawn(bytes(r, seed), r.prompt, r.model, r.made.copy(seed = seed)) }

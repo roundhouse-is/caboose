@@ -11,6 +11,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.MockWebServer
 import app.caboose.TestKeyStore
 import app.caboose.agent.Answer
+import app.caboose.agent.Catalog
+import app.caboose.agent.ImageChange
+import app.caboose.agent.Made
+import app.caboose.agent.SavedList
 import app.caboose.agent.ToolStep
 import app.caboose.audio.Listen
 import app.caboose.calendar.CalendarAdd
@@ -33,6 +37,7 @@ import app.caboose.mail.MailHub
 import app.caboose.mail.MailPrefs
 import app.caboose.mail.MailState
 import app.caboose.net.Json
+import app.caboose.net.RhModel
 import app.caboose.shop.GiftChats
 import app.caboose.shop.GiftTarget
 import app.caboose.turns.Away
@@ -123,6 +128,40 @@ class ChatVmNavTest {
             assertEquals(listOf("The event is out of your calendar again."), said); assertEquals(1, dav.writes.size)
             assertEquals(CalendarAdd.OUT, runBlocking { dao.messagesOnce("c") }.single().kind)
         } finally { hears.cancel(); MailHub.accounts(app).remove(core.id); dav.web.shutdown() }
+    }
+
+    /** An image from before, edited by the model that draws, is made anew by the one that the server names for changes. */
+    @Test fun anOldEditedImageIsRegeneratedByTheModelForChanges() {
+        val web = MockWebServer(); val sent = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+        web.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+                val path = request.path.orEmpty()
+                if (!path.startsWith("/v1/images/")) return okhttp3.mockwebserver.MockResponse().setResponseCode(404)
+                sent += path to request.body.readString(Charsets.ISO_8859_1)
+                return okhttp3.mockwebserver.MockResponse().setBody("""{"data":[{"b64_json":"AQI="}]}""")
+            }
+        }
+        web.start()
+        val saved = Prefs.get(app).value; val dao = AppDb.get(app).dao(); val url = web.url("/").toString()
+        val photo = java.io.File(app.filesDir, "invented.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        fun edited(id: Long, from: Long) = Message(id, "c", "assistant", "a cat with a red hat", id, "image", "/none.png", model = "flux", made = ImageChange.encode(Made(42, Made.EDITED, from, words = "make the hat red", photo = true)))
+        fun draws(id: String) = RhModel(id, "image_generation", id, false, vision = true)
+        try {
+            runBlocking {
+                Prefs.get(app).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, key = "stand-in")), jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a"), ModelJob.Images to JobPick("", "flux")), onboarded = true) }
+                dao.upsert(Conversation("c", "Cat", 1, 1))
+                dao.insert(Message(1, "c", "user", "make the hat red", 1, "image", photo.path)); dao.insert(edited(2, 1)); dao.insert(edited(3, 99))
+            }
+            Catalog.put(ModelServer.FIRST, SavedList(listOf(draws("flux"), draws("image-edit")), url = url, roundhouse = true), keep = false)
+            val chat = vm(); chat.open("c"); until { chat.convId.value == "c" }
+            fun again(m: Message): Message { val had = runBlocking { dao.messagesOnce("c") }.size; chat.drawAgain(m); until { runBlocking { dao.messagesOnce("c") }.size > had && !chat.busy }; return runBlocking { dao.messagesOnce("c") }.maxBy { it.id } }
+            val new = again(edited(2, 1))
+            assertEquals("image-edit" to Made.EDITED, new.model to ImageChange.decode(new.made)!!.how)
+            assertTrue(sent.single().let { it.first == "/v1/images/edits" && "\r\n\r\nimage-edit\r\n" in it.second })
+            // Without the photo only the words are left, and the model that was chosen draws them.
+            val words = again(edited(3, 99).copy(model = "image-edit"))
+            assertEquals("flux" to Made.REDRAWN, words.model to ImageChange.decode(words.made)!!.how); assertEquals("/v1/images/generations", sent.last().first)
+        } finally { runBlocking { Prefs.get(app).update { saved } }; Catalog.forget(ModelServer.FIRST); GatewayLink.forget(ModelServer.FIRST); photo.delete(); web.shutdown() }
     }
 
     @Test fun aTemporaryChatStaysUntilAnotherChatOpens() {

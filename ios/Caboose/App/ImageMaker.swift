@@ -1,7 +1,11 @@
 import Foundation
 
 /// The server cannot change a picture with this model after all. The caller draws from words instead.
-struct NoEdits: Told { var errorDescription: String? { "This server cannot edit an image." } }
+struct NoEdits: Told {
+    /// One model could not, and there is another.
+    static let other = "The server's model for changes could not do it."
+    var errorDescription: String? = "This server cannot edit an image."
+}
 
 /// What is drawn. With a `source` it is an edit of that picture.
 struct Redraw: Equatable { var prompt: String, model: String, made = Made(), source: PictureSource? = nil }
@@ -21,15 +25,18 @@ struct ImageMaker {
     private func find(_ id: String) -> ServerModel? { list?.models.first { $0.id == id } }
     /// The model that drew a picture, as long as the server lists it.
     private func listed(_ drew: String?) -> String { drew.flatMap { list?.models.isEmpty != false || find($0) != nil ? $0 : nil } ?? app.model(.images) }
+    /// The same to draw from words. The model that changed the picture may not be able to.
+    private func drawer(_ drew: String?) -> String { let m = listed(drew); return m == Self.editor ? app.model(.images) : m }
 
     /// The name under which a server offers its model for changes, as `image` is the one that draws.
     static let editor = "image-edit"
     /// The model that would change a picture that `drew` made, or nil when this server cannot. The one that the server itself names for
     /// changes comes first, then one that lists image input. The model chosen to draw may take a picture and still give it back as it was.
-    func editor(_ drew: String? = nil) async -> String? {
-        let open = list?.models(for: .images) ?? [], named = open.first { $0.id == Self.editor && $0.vision == true }?.id
+    func editor(_ drew: String? = nil) async -> String? { await editor(drew, byName: true) }
+    private func editor(_ drew: String?, byName: Bool) async -> String? {
+        let open = (list?.models(for: .images) ?? []).filter { byName || $0.id != Self.editor }, named = open.first { $0.id == Self.editor && $0.vision == true }?.id
         let own = listed(drew), reads = find(own)?.vision == true ? own : open.first { $0.vision == true }?.id
-        for m in [named, reads, own].compactMap(\.self) where !m.isEmpty { if await app.edits(with: m) { return m } }
+        for m in [named, reads, own].compactMap(\.self) where !m.isEmpty && (byName || m != Self.editor) { if await app.edits(with: m) { return m } }
         return nil
     }
 
@@ -83,14 +90,17 @@ struct ImageMaker {
             return Redraw(prompt: await rewrite(src.prompt, a.words), model: by, made: made, source: src)
         }
         let prompt = if let seen = await seen(src, a.words) { seen } else { await rewrite(src.prompt, a.words) }
-        return Redraw(prompt: prompt, model: listed(src.model), made: made)
+        return Redraw(prompt: prompt, model: drawer(src.model), made: made)
     }
-    /// The same request without an edit, after the server turned one down.
+    /// After the server's own model for changes failed: the one that would change the picture without it.
+    private func next(_ r: Redraw) async -> String? { if r.model == Self.editor, let src = r.source { await editor(listed(src.model) == Self.editor ? nil : src.model, byName: false) } else { nil } }
+    /// The same request after the server turned an edit down: by the next model that can, else without an edit.
     private func without(_ r: Redraw, _ src: PictureSource) async throws -> Redraw {
+        if let by = await next(r) { var r = r; r.model = by; return r }
         if src.photo { return try await described(src, r.made.words) }
         var made = r.made
         made.how = .redrawn
-        return Redraw(prompt: r.prompt, model: listed(src.model), made: made)
+        return Redraw(prompt: r.prompt, model: drawer(src.model), made: made)
     }
     private func described(_ src: PictureSource, _ words: String) async throws -> Redraw {
         note(ImageChange.noEdits); step("Looking at the photo")
@@ -106,9 +116,12 @@ struct ImageMaker {
     /// the others did not come, and fails when none did.
     func draw(_ r: Redraw, _ n: Int = 1, each: (Data, Redraw) throws -> Void) async throws -> [Error] {
         do {
-            do { return try await takes(r, n, each) } catch is NoEdits {
-                guard let src = r.source else { throw NoEdits() }
-                return try await takes(without(r, src), n, each)
+            var r = r
+            while true {
+                do { return try await takes(r, n, each) } catch let e as NoEdits {
+                    guard let src = r.source else { throw e }
+                    r = try await without(r, src)
+                }
             }
         } catch let e as ServerError where e.kind == .unreachable {
             // So that its button says so at once.
@@ -147,7 +160,13 @@ struct ImageMaker {
         r.made.seed = r.made.seed != nil && takes != false ? r.made.seed : takes == true ? seed() : nil
         guard let src = r.source else { return (try await app.client(place).image(r.prompt, model: r.model, seed: r.made.seed), r) }
         guard let data = store.data(src.file) else { throw NoEdits() }
-        do { return (try await app.client(place).edit(data, r.made.words, model: r.model, seed: r.made.seed), r) } catch let e as ServerError where app.refusedEdit(r.model, e.code) { throw NoEdits() }
+        do { return (try await app.client(place).edit(data, r.made.words, model: r.model, seed: r.made.seed), r) } catch let e as ServerError {
+            if app.refusedEdit(r.model, e.code) { throw NoEdits() }
+            // The key, the credit and a limit are the same for every model there.
+            if [0, 401, 402, 429].contains(e.code) { throw e }
+            guard await next(r) != nil else { throw e }
+            throw NoEdits(errorDescription: NoEdits.other)
+        }
     }
 
     // MARK: Asking

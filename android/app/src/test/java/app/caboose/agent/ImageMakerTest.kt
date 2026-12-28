@@ -26,6 +26,8 @@ class ImageMakerTest {
     private val seen = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     private var change = 0.9
     private var edits = 404
+    /** What the model that is named for changes answers, 0 for the same as the others. */
+    private var refuses = 0
     private var reply = "a cat with a red hat"
     private val image = """{"data":[{"b64_json":"AQI="}]}"""
     private val flux = RhModel("flux", "image_generation", "flux", false, seed = true)
@@ -42,7 +44,7 @@ class ImageMakerTest {
                     "POST /v1/systemone" -> MockResponse().setBody("""{"answers":{"answer":{"type":"noul","noul":$change}}}""")
                     "POST /v1/chat/completions" -> MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":${JsonPrimitive(reply)}}}]}\n\ndata: [DONE]\n\n")
                     "POST /v1/images/generations" -> MockResponse().setBody(image)
-                    "POST /v1/images/edits" -> if (edits == 200) MockResponse().setBody(image) else MockResponse().setResponseCode(edits)
+                    "POST /v1/images/edits" -> if (refuses != 0 && "\r\n\r\nimage-edit\r\n" in seen.last().second) MockResponse().setResponseCode(refuses) else if (edits == 200) MockResponse().setBody(image) else MockResponse().setResponseCode(edits)
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -123,6 +125,27 @@ class ImageMakerTest {
         // Words alone still go to the chosen one, and a name without image input says nothing.
         assertEquals("flux", run(ImageAsk("a fox"), all).model)
         assertEquals("flux", runBlocking { maker(all.map { if (it.id == "image-edit") it.copy(vision = false) else it }).editor("flux") }!!.id)
+    }
+    /** It is listed and cannot after all, so the model that did it before still does. Only a missing one is remembered. */
+    @Test fun whenTheNamedModelFailsTheChosenOneChangesThePicture() {
+        val all = listOf(flux.copy(vision = true), RhModel("image-edit", "image_generation", "Image-edit", true, vision = true)) + models.drop(1)
+        for ((code, asked) in listOf(400 to 2, 500 to 2, 503 to 2, 404 to 2, 404 to 1)) {
+            seen.clear(); notes.clear(); edits = 200; refuses = code
+            val d = run(ImageAsk("riding on an aeroplane", source = Source(3, null, file()), sure = true), all)
+            assertEquals("$code", listOf("flux", Made.EDITED, asked), listOf(d.model, d.made.how, sent("/v1/images/edits").size)); assertTrue(notes.isEmpty())
+        }
+        // One that image-edit changed before goes to the chosen model too, not to the first in the list.
+        Decide.memory = Decide.InMemory(); refuses = 500
+        assertEquals("flux", run(ImageAsk("make the hat red", source = cat().copy(model = "image-edit")), listOf(RhModel("a-inpaint", "image_generation", "a", false, vision = true)) + all).model)
+        // The words are drawn by the chosen one when no model can.
+        edits = 404; refuses = 404; val none = run(ImageAsk("make the hat red", source = cat().copy(model = "image-edit")), all)
+        assertEquals(listOf("flux", Made.REDRAWN), listOf(none.model, none.made.how))
+    }
+    @Test fun aLimitOrAnOnlyEditorThatFailsIsSaidAndNothingIsDrawn() {
+        edits = 200; val all = listOf(flux.copy(vision = true), RhModel("image-edit", "image_generation", "Image-edit", true, vision = true)) + models.drop(1)
+        fun fails(code: Int, m: List<RhModel>) { refuses = code; assertEquals(code, assertThrows(RhException::class.java) { run(ImageAsk("make the hat red", source = cat()), m) }.code) }
+        fails(429, all); fails(401, all); fails(500, all.map { if (it.id == "flux") flux else it })
+        assertEquals(3, sent("/v1/images/edits").size); assertTrue(sent("/v1/images/generations").isEmpty())
     }
     @Test fun anEditTurnedDownIsDrawnAgainInstead() {
         val d = run(ImageAsk("make the hat red", source = cat()), listOf(flux.copy(vision = true)) + models.drop(1))

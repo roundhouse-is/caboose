@@ -10,7 +10,12 @@ import kotlinx.coroutines.CancellationException
 
 /** The server cannot change a picture with this model after all. The caller draws from words instead. */
 class NoEdits(why: String = CANNOT) : java.io.IOException(why), Told {
-    companion object { const val CANNOT = "This server cannot edit an image."; const val GONE = "The picture to edit is no longer on this phone." }
+    companion object {
+        const val CANNOT = "This server cannot edit an image."; const val GONE = "The picture to edit is no longer on this phone."
+        /** One model could not, and there is another. */
+        const val OTHER = "The server's model for changes could not do it."
+        val all = setOf(CANNOT, GONE, OTHER)
+    }
 }
 
 /** [model] only changes pictures, so it was not asked to draw from words, or it refused and nothing was made. */

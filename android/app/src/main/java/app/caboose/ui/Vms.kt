@@ -1056,8 +1056,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val why = Tiles.failure(end) ?: return
         s.dao.deleteMessage(row.id)
         maker(s).instead(r)?.let { draw(s, id, it); return }
-        // Every edit was turned down, so the server has none after all.
-        if (r.source != null && (why == NoEdits.CANNOT || why == NoEdits.GONE)) draw(s, id, maker(s).without(r, prefs.value.chatModel)) else throw RhException(why)
+        // Every edit was turned down, so another model changes it, or the server has none after all.
+        if (r.source != null && why in NoEdits.all) draw(s, id, maker(s).without(r, prefs.value.chatModel)) else throw RhException(why)
     }
 
     /** Makes the takes at [which], each as its own request, and stores every one as it ends. */
@@ -1117,7 +1117,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val r = Tiles.again(m.copy(model = m.model?.substringAfterLast(", ")), Catalog.lists.value[now.server.id]?.models.orEmpty(), now.model) ?: return
         redraw(m.conversationId, null) { s, id ->
             val from = editSource(s.dao.messagesOnce(id), r.made)
-            draw(s, id, if (r.made.how == Made.EDITED && from == null) r.copy(made = r.made.copy(how = Made.REDRAWN)) else r.copy(source = from, model = from?.let { maker(s).editor(r.model)?.id } ?: r.model))
+            draw(s, id, if (r.made.how == Made.EDITED && from == null) r.copy(made = r.made.copy(how = Made.REDRAWN), model = maker(s).drawer(r.model)) else r.copy(source = from, model = from?.let { maker(s).editor(r.model)?.id } ?: r.model))
         }
     }
 
