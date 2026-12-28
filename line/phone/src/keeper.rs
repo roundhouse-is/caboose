@@ -208,9 +208,15 @@ async fn over(line: &Line, streams: &mut Receiver<Stream>) -> Ended {
         ended = line.wait_end() => return ended,
         () = broke => {}
     }
-    // Without effect when a reason stands there already.
-    line.end(Ended::Path);
-    line.wait_end().await
+    // The last word of the computer may be right behind the end of its streams. A wish of the app
+    // does not wait for it. The line says that this side ended it when that word never came.
+    match timeout(LAST_WORD, line.wait_end()).await {
+        Ok(ended) if ended != Ended::Here => ended,
+        _ => {
+            line.end(Ended::Path);
+            Ended::Path
+        }
+    }
 }
 
 /// Every end means dial again, also a removal: the next line says in `hello` what became of this phone.
@@ -278,6 +284,102 @@ mod tests {
         keeper.stop();
     }
 
+    /// A computer that has ended all of its streams, and has not said why yet.
+    struct Leaving {
+        keeper: Arc<Keeper>,
+        heard: mpsc::Receiver<LineState>,
+        computer: Session,
+    }
+
+    impl Leaving {
+        async fn new() -> Self {
+            let (there, computer) = Pair::new().await.sessions().await;
+            let there = Mutex::new(Some(there));
+            // There is one line. Who dials again waits.
+            let dial = move || -> Dialed {
+                let session = lock(&there).take();
+                Box::pin(async {
+                    match session {
+                        Some(session) => Ok(session),
+                        None => std::future::pending().await,
+                    }
+                })
+            };
+            let (tell, heard) = mpsc::channel();
+            let events = Arc::new(Tells(tell));
+            let keeper = Keeper::start(&Handle::current(), Box::new(dial), events);
+            keeper.connect();
+            let mut open = keeper.open.subscribe();
+            let line = open.wait_for(Option::is_some).await.unwrap().clone();
+            // The kind of message for bytes of streams, and the frame of yamux that says goodbye.
+            let mut goodbye = [0; 13];
+            (goodbye[0], goodbye[2]) = (caboose_line::BYTES, 3);
+            computer.link.send_data(&goodbye).await.unwrap();
+            let line = line.unwrap();
+            let gone = async { while line.open().await.is_ok() {} };
+            timeout(Duration::from_secs(10), gone).await.unwrap();
+            Self {
+                keeper,
+                heard,
+                computer,
+            }
+        }
+    }
+
+    const OPEN: (LineIs, WhyNot) = (LineIs::Open, WhyNot::Nothing);
+
+    #[tokio::test]
+    async fn the_last_word_counts_when_it_comes_after_the_end_of_the_streams() {
+        for (number, why) in [
+            (TAKEN_OUT, WhyNot::TakenOut),
+            (TOO_MUCH, WhyNot::TooMuch),
+            (1000, WhyNot::ClosedThere),
+        ] {
+            let leaving = Leaving::new().await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let said = leaving.computer.link.send_close(number, "a word").await;
+            said.unwrap();
+            let states = first(leaving.heard, 3).await;
+            assert_eq!(states, [DIALING, OPEN, (LineIs::Waiting, why)]);
+            leaving.keeper.stop();
+        }
+    }
+
+    #[tokio::test]
+    async fn without_a_last_word_the_line_is_broken_soon() {
+        let leaving = Leaving::new().await;
+        let since = Instant::now();
+        let states = first(leaving.heard, 3).await;
+        assert_eq!(states, [DIALING, OPEN, WAITING]);
+        // Some time more for a busy machine. Without any bound it would be silent after 5 seconds.
+        assert!(since.elapsed() < LAST_WORD * 3);
+        leaving.keeper.stop();
+    }
+
+    /// It would be broken first if anything waited for the word.
+    #[tokio::test]
+    async fn nothing_that_the_app_wants_waits_for_the_last_word() {
+        let leaving = Leaving::new().await;
+        leaving.keeper.dial_again();
+        let states = first(leaving.heard, 3).await;
+        assert_eq!(states, [DIALING, OPEN, DIALING]);
+        leaving.keeper.stop();
+
+        let leaving = Leaving::new().await;
+        leaving.keeper.rest();
+        let resting = tokio::task::spawn_blocking(move || {
+            let states = leaving.heard.iter().map(|state| (state.line, state.why));
+            let states = states.skip_while(|state| *state != OPEN).skip(1);
+            states.take(1).collect::<Vec<_>>()
+        });
+        let resting = timeout(Duration::from_secs(10), resting).await;
+        assert_eq!(
+            resting.unwrap().unwrap(),
+            [(LineIs::Resting, WhyNot::Nothing)]
+        );
+        leaving.keeper.stop();
+    }
+
     struct Breaks;
 
     impl Wake for Breaks {
@@ -309,8 +411,7 @@ mod tests {
         let asked = asks.as_mut().poll(&mut Context::from_waker(&waker));
         assert!(asked.is_pending());
         let states = first(heard, 4).await;
-        let open = (LineIs::Open, WhyNot::Nothing);
-        assert_eq!(states, [DIALING, open, WAITING, DIALING]);
+        assert_eq!(states, [DIALING, OPEN, WAITING, DIALING]);
         keeper.stop();
     }
 }
