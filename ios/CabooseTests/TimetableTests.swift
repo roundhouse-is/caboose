@@ -342,7 +342,8 @@ import UserNotifications
         return (r, t, seen, a)
     }
     private func messages(_ s: StandIn, _ n: Int) throws -> [JSON] { try #require(s.chats.count > n ? JSON.parse(s.chats[n].body)?["messages"]?.items : nil) }
-    private func judged(_ s: StandIn) -> [JSON] { s.requests.filter { $0.path == "/v1/systemone" }.compactMap { JSON.parse($0.body) }.filter { $0["questions"]?[RunCheck.name] != nil } }
+    /// `DoneCheck` has a question of the same name about a message of the person.
+    private func judged(_ s: StandIn) -> [JSON] { s.requests.filter { $0.path == "/v1/systemone" }.compactMap { JSON.parse($0.body) }.filter { $0["questions"]?[RunCheck.name] != nil && $0["state"]?["task"] != nil } }
 
     @Test func theRequestOfARunCarriesTheLineAndALaterMessageDoesNot() async throws {
         let s = try StandIn(.words("Two articles were saved."), .words("You are welcome."), models: Self.deciding), (r, t, seen, a) = try morning(s)

@@ -152,7 +152,8 @@ class RunToldTest {
 
     /** Only the question about a run is answered. The other features take their own fallback. */
     private fun decide(body: JsonObject): MockResponse {
-        if (body["questions"]?.jsonObject?.containsKey(RunCheck.NAME) != true) return MockResponse().setResponseCode(503)
+        // `DoneCheck` has a question of the same name about a message of the person.
+        if (body["questions"]?.jsonObject?.containsKey(RunCheck.NAME) != true || "task" !in body["state"]!!.jsonObject) return MockResponse().setResponseCode(503)
         judged += body
         val p = chance(body["state"]!!.jsonObject.text("answer")) ?: return MockResponse().setResponseCode(503)
         return json("""{"answers":{"${RunCheck.NAME}":{"probabilities":{"asks":$p,"result":${1 - p}}}}}""")

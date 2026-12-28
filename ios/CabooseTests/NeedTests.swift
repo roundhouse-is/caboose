@@ -84,8 +84,8 @@ struct NeedTests {
         await a.refresh()
         return (a, c)
     }
-    /// Questions about the message, not those about an answer: the gift offer, and whether it says that something is done.
-    private func asked(_ s: StandIn) -> Int { s.requests.filter { $0.path == "/v1/systemone" && !$0.body.contains("gift_idea") && !$0.body.contains(#""says""#) }.count }
+    /// Questions about the message, not those about an answer: the gift offer, and those of `DoneCheck`.
+    private func asked(_ s: StandIn) -> Int { s.requests.filter { $0.path == "/v1/systemone" && !$0.body.contains("gift_idea") && ![#""says""#, #""tells""#, #""asks""#].contains(where: $0.body.contains) }.count }
 
     @Test func anAnswerFromMemoryWaitsForTheSearchItNeeds() async throws {
         let s = try server(0.9, 0, .words("From memory."), .words("From the web."), .words("You are welcome."))
