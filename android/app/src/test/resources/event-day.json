@@ -17,14 +17,23 @@
  ],
  "sources": [
   {"name": "plain speech", "chat": ["ask"], "read": false},
-  {"name": "a photo of the message itself", "chat": ["ask", "file"], "read": true},
-  {"name": "the order comes one message after the photo of the letter", "chat": ["ask", "file", "ask"], "read": true},
-  {"name": "two messages after it", "chat": ["ask", "file", "ask", "ask"], "read": true},
-  {"name": "three messages after it", "chat": ["ask", "file", "ask", "ask", "ask"], "read": false},
+  {"name": "a photo of the message itself", "chat": ["ask", "photo"], "read": true},
+  {"name": "the order comes one message after the photo of the letter", "chat": ["ask", "photo", "ask"], "read": true},
+  {"name": "two messages after it", "chat": ["ask", "photo", "ask", "ask"], "read": true},
+  {"name": "three messages after it", "chat": ["ask", "photo", "ask", "ask", "ask"], "read": false},
   {"name": "a mail that was read just now", "chat": ["ask", "mail_read"], "read": true},
   {"name": "a mail that the answer before had read", "chat": ["ask", "mail_read", "ask"], "read": true},
   {"name": "a mail that was read before that", "chat": ["ask", "mail_read", "ask", "ask", "ask", "calendar_read"], "read": false},
-  {"name": "only the person's own days", "chat": ["ask", "calendar_read", "calendar_add", "ask", "calendar_change", "reminder_add", "ask"], "read": false}
+  {"name": "only the person's own days", "chat": ["ask", "calendar_read", "calendar_add", "ask", "calendar_change", "reminder_add", "ask"], "read": false},
+  {"name": "a paper of the message itself", "chat": ["ask", "file"], "read": true},
+  {"name": "the weather and the time of the phone say no day of an event", "chat": ["ask", "weather", "device_info"], "read": false}
+ ],
+ "pictured": [
+  {"name": "a photo of the message itself", "chat": ["ask", "photo"], "names": true, "is": true},
+  {"name": "the order comes one message after the photo", "chat": ["ask", "photo", "ask"], "names": false, "is": true},
+  {"name": "that message names a day of its own", "chat": ["ask", "photo", "ask"], "names": true, "is": false},
+  {"name": "three messages after it", "chat": ["ask", "photo", "ask", "ask", "ask"], "names": false, "is": false},
+  {"name": "a paper is read by code", "chat": ["ask", "file"], "names": false, "is": false}
  ],
  "clock": [
   {"now": "13:50", "at": "2026-12-28T13:50", "say": "Put a dentist appointment in my calendar.", "only": true},

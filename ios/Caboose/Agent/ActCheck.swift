@@ -482,9 +482,8 @@ nonisolated enum ActCheck {
 
     /// The sources of a chat: what tools read, apart from the person's own days, which are where a wrong time comes from.
     static func source(_ c: KeptCall) -> Source? {
-        if own.contains(c.name) || c.result.hasPrefix("Error:") { return nil }
+        if !EventDay.source(c.name) || c.result.hasPrefix("Error:") { return nil }
         let n = c.name
         return Source(name: n.contains("mail") ? "The mail" : n.contains("web") || n.contains("browser") ? "The page" : n == DocRead.name ? "The paper" : "The source", text: c.result)
     }
-    private static let own: Set = [EventPlan.name, CalendarChange.name, CalendarRead.name, reminder, "device_info", "weather", "chats_search", "more_tools", "memory_save", "skill", "code_run", "ui_show"]
 }

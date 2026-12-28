@@ -1132,7 +1132,6 @@ import SwiftData
             agent.justBefore = above.last { $0.role == .assistant }?.steps ?? []
             agent.came = entries.prefix(at + 1).flatMap(\.came)
             agent.answerBefore = above.last { $0.role == .assistant && $0.kind == .text }?.text ?? ""
-            agent.photo = entries.indices.contains(at) && entries[at].kind == .photo
             agent.asking = spokenTurn && !own.isEmpty
             agent.changedBefore = DoneCheck.changed(entries[..<at].flatMap(\.steps))
             agent.keptBefore = entries.contains { $0.kind == .memory }

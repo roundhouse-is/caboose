@@ -412,6 +412,5 @@ object ActCheck {
     fun wrong(s: Scored): Boolean = ((s as? Scored.Of)?.odds("fits")?.get("not") ?: 0.0) >= SURE
 
     /** The sources of a chat: what tools read, apart from the person's own days, which are where a wrong time comes from. */
-    fun source(c: KeptCall): Source? = if (c.name in OWN || c.result.startsWith("Error:")) null else Source(if ("email" in c.name || "mail" in c.name) "The mail" else if ("web" in c.name || "browser" in c.name) "The page" else if (c.name == app.caboose.docs.DocTool.NAME) "The paper" else "The source", c.result)
-    private val OWN = setOf(CalendarAdd.NAME, CalendarChange.NAME, app.caboose.calendar.CalendarRead.NAME, Reminders.NAME, "device_info", "weather", "chats_search", "more_tools", "memory_save", "skill", "code_run", "ui_show")
+    fun source(c: KeptCall): Source? = if (!app.caboose.calendar.EventDay.source(c.name) || c.result.startsWith("Error:")) null else Source(if ("email" in c.name || "mail" in c.name) "The mail" else if ("web" in c.name || "browser" in c.name) "The page" else if (c.name == app.caboose.docs.DocTool.NAME) "The paper" else "The source", c.result)
 }

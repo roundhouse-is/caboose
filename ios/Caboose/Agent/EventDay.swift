@@ -19,14 +19,22 @@ nonisolated enum EventDay {
     private static func events(_ tool: String, _ a: JSON) -> [JSON]? { list(tool).flatMap { a[$0]?.items ?? (a["start"] == nil ? nil : [a]) } }
 
     /// A message of the person in `read`, and what came along with it: a photo or a file.
-    static let ask = "ask", file = "file"
-    /// The steps that read nothing but the person's own days, so the day of an event is still from their words.
-    private static let own: Set = [EventPlan.name, CalendarChange.name, CalendarRead.name, "reminder_add"]
+    /// `photo`: nobody but the model reads what is on it.
+    static let ask = "ask", file = "file", photo = "photo"
+    /// The tools that read nothing from which a new event can have its day: the person's own days, which are where a wrong one comes from, and what
+    /// says no day at all. This is the one list of it, also for `ActCheck`.
+    private static let own: Set = [EventPlan.name, CalendarChange.name, CalendarRead.name, "reminder_add", "device_info", "weather", "chats_search", "more_tools", "memory_save", "skill", "code_run", "ui_show"]
+    /// Whether what `tool` gives can have the day of a new event.
+    static func source(_ tool: String) -> Bool { !own.contains(tool) }
     /// Whether something else than the person's own words may have the day: a page, a mail, a picture, a file. `chat` has the messages and what came
     /// with or after each, the newest last. "Put the dates into my calendar" is often a message after the photo, so the two messages before count too.
     static func read(_ chat: [String]) -> Bool {
-        chat.dropFirst(chat.indices.filter { chat[$0] == ask }.suffix(3).first ?? 0).contains { $0 != ask && !own.contains($0) }
+        lately(chat, 3).contains { $0 != ask && source($0) }
     }
+    /// Whether the day and the time can be on a photo, so that no words can be held against them. A message that `names` a day or a time itself
+    /// speaks of no earlier photo.
+    static func pictured(_ chat: [String], names: Bool) -> Bool { lately(chat, names ? 1 : 3).contains(photo) }
+    private static func lately(_ chat: [String], _ asks: Int) -> ArraySlice<String> { chat.dropFirst(chat.indices.filter { chat[$0] == ask }.suffix(asks).first ?? 0) }
 
     /// `said`: what the person wrote lately. `sourced`: something was read or sent along for the event, whose own words count, so the call stays as it is.
     static func settle(_ tool: String, _ a: JSON, said: [String], sourced: Bool, today: Day) -> JSON {

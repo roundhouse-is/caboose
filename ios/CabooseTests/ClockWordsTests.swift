@@ -76,13 +76,14 @@ struct ClockWordsTests {
     /// Red while only what came with the last message counted: the weekday of a letter from one message before was dropped, and nobody was asked.
     @Test func aLetterOfAnEarlierMessageStillHasItsOwnDays() throws {
         for c in try #require(try vectors("event-day")["sources"]?.items) { #expect(EventDay.read((c["chat"]?.items ?? []).compactMap(\.text)) == c["read"]?.flag, "\(c.encoded)") }
+        for c in try #require(try vectors("event-day")["pictured"]?.items) { #expect(EventDay.pictured((c["chat"]?.items ?? []).compactMap(\.text), names: c["names"]?.flag == true) == c["is"]?.flag, "\(c.encoded)") }
     }
     /// One photo stands on the question itself and none before it. Red while that one did not count.
     @Test @MainActor func whatCameWithAMessageIsKnown() {
         let photo = Entry(order: 0, role: .user, text: "What is this?", file: "letter.jpg"), heard = Entry(order: 1, role: .user, text: LiveText.noTranscript)
         let gone = Entry(order: 2, role: .user, text: "And this?"); gone.gone = true
-        #expect([photo, heard, gone].map(\.came) == [["ask", "file"], [], ["ask", "file"]])
-        #expect([Entry(order: 0, role: .user, kind: .photo, text: "", file: "a.jpg"), Entry(order: 1, role: .user, text: "Lunch")].map(\.came) == [["file"], ["ask"]])
+        #expect([photo, heard, gone].map(\.came) == [["ask", "photo"], [], ["ask", "photo"]])
+        #expect([Entry(order: 0, role: .user, kind: .photo, text: "", file: "a.jpg"), Entry(order: 1, role: .user, text: "Lunch")].map(\.came) == [["photo"], ["ask"]])
     }
     /// "On Friday at ten", said on a Monday to a card, moved the event to the Thursday before.
     @Test func aChangeOfACardGoesToTheDayThatWasSaid() throws {

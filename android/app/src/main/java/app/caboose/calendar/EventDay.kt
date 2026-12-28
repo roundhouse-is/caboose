@@ -31,15 +31,25 @@ object EventDay {
 
     /** A message of the person in [read]. */
     const val ASK = "ask"
-    /** What came along with it: a photo or a file. */
+    /** A file that came along with it. */
     const val FILE = "file"
-    /** The steps that read nothing but the person's own days, so the day of an event is still from their words. */
-    private val own = setOf(CalendarAdd.LABEL, CalendarChange.LABEL, "calendar.read", app.caboose.remind.Reminders.LABEL)
+    /** A photo that came along: nobody but the model reads what is on it. */
+    const val PHOTO = "photo"
+    /**
+     * The tools that read nothing from which a new event can have its day: the person's own days, which are where a wrong one comes from, and what
+     * says no day at all. This is the one list of it, also for [app.caboose.agent.ActCheck].
+     */
+    private val own = setOf(CalendarAdd.NAME, CalendarChange.NAME, CalendarRead.NAME, app.caboose.remind.Reminders.NAME, "device_info", "weather", "chats_search", "more_tools", "memory_save", "skill", "code_run", "ui_show")
+    /** Whether what [tool] gives can have the day of a new event. [tool] is its name or its label. */
+    fun source(tool: String): Boolean = tool.replace('.', '_') !in own
     /**
      * Whether something else than the person's own words may have the day: a page, a mail, a picture, a file. [chat] has the messages and what came with
      * or after each, the newest last. "Put the dates into my calendar" is often a message after the photo, so the two messages before count too.
      */
-    fun read(chat: List<String>): Boolean = chat.drop(chat.indices.filter { chat[it] == ASK }.takeLast(3).firstOrNull() ?: 0).any { it != ASK && it !in own }
+    fun read(chat: List<String>): Boolean = lately(chat, 3).any { it != ASK && source(it) }
+    /** Whether the day and the time can be on a photo, so that no words can be held against them. A message that [names] a day or a time itself speaks of no earlier photo. */
+    fun pictured(chat: List<String>, names: Boolean): Boolean = PHOTO in lately(chat, if (names) 1 else 3)
+    private fun lately(chat: List<String>, asks: Int) = chat.drop(chat.indices.filter { chat[it] == ASK }.takeLast(asks).firstOrNull() ?: 0)
 
     /** [said]: what the person wrote lately. [sourced]: something was read or sent along for the event, whose own words count, so the call stays as it is. */
     fun settle(tool: String, a: JsonObject, said: List<String>, sourced: Boolean, today: LocalDate): JsonObject {

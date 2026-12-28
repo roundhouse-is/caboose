@@ -45,6 +45,21 @@ private final class ActCheckBundle {}
         #expect(ActCheck.agreed(lunch, "The café opens at 13:00. Shall I take 13:00?") && !ActCheck.agreed(lunch, "Shall I put it in?"))
     }
 
+    /// What a folder takes from the subject of a calendar mail, see `Invites`, is never sent back when a chat adds it, also where another zone moves
+    /// it to the next day. The day on which the mail came does not pass, unless the subject names a zone: there the check says nothing.
+    @Test func aCalendarMailSaysTheSameDayHereAsInAFolder() throws {
+        let doc = try vectors("invites"), sent = try #require(Day(String((doc["sent"]?.text ?? "").prefix(10)))); var seen = 0
+        for c in try #require(doc["cases"]?.items) where c["ics"] == nil {
+            guard let e = c["event"], let start = e["start"]?.text else { continue }
+            let subject = c["subject"]?.text ?? "", day = try #require(Day(String(start.prefix(10)))), clock = start.dropFirst(11).split(separator: ":").compactMap { Int($0) }, last = e["last"]?.text.flatMap { Day($0) } ?? day
+            let mail = [ActCheck.Source(name: "The mail", text: "From: Mara Example <mara@post.example>\nDate: Mon, 11 Jan 2027 11:00\nSubject: \(subject)\n\nSee you then.")]
+            func of(_ d: Day, _ l: Day) -> ActCheck.Verdict { ActCheck.of([.init(e["title"]?.text ?? "", d, clock.count == 2 ? clock[0] * 60 + clock[1] : nil, last: l)], "Put it in my calendar", mail, sent, EventPlan.name) }
+            if case .wrong(let w) = of(day, last) { Issue.record("\(subject): \(w)") }
+            seen += 1; if subject.contains(try Regex("\\((?!Mara)")) { continue }
+            #expect(of(sent, sent.plus(days: EventPlan.days(day.iso, last.iso))) != .fits, "\(subject): the day of the mail fits")
+        }
+        #expect(seen > 20)
+    }
     /// The person's own days are where a wrong time comes from, so they are no source.
     @Test func theCalendarIsNoSource() {
         func source(_ name: String, _ result: String) -> ActCheck.Source? { ActCheck.source(KeptCall(id: "1", name: name, arguments: "{}", result: result)) }
@@ -82,14 +97,14 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
     private var lesson: String { "Hello, there is an extra cello lesson on \(said), 16:15 to 17:00, room 2.\nMs Adler" }
 
     /// Each message has a number: without one, a start that is the minute of the clock counts as a guess, and the test would fail at that time of day.
-    private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "", minute: Int? = nil, touch: EventChange? = nil, together: [[String]]? = nil) async throws -> Seen {
+    private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "", came: [String] = [], minute: Int? = nil, touch: EventChange? = nil, together: [[String]]? = nil) async throws -> Seen {
         let seen = Seen(), b = Calls(together ?? calls.map { [$0] })
         // Stands in for the calendar: it keeps what would be written.
         var tool = Tool(name: EventPlan.name, label: "Add", icon: "calendar", description: "d", usual: .ask, parameters: []) { _, c in seen.misfit.append(c.misfit); return "Added." }
         if touch != nil { tool.settle = { a, _ in Settled(arguments: a, question: "Add?", plan: try EventPlan(a)) } }
         var a = Agent(backend: b, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
                       level: { _ in .ask }, autoMode: { touch == nil }, ask: { if let touch { _ = $0.plan?.change(touch) }; seen.asked.append($0.summary); return .once })
-        a.question = words; a.answerBefore = before
+        a.question = words; a.answerBefore = before; a.came = came
         if let minute { a.minute = { minute } }
         a.sources = { _, _ in [ActCheck.Source(name: "The paper", text: paper)] }
         a.decide = { _, _, _ in seen.judged += 1; return .of(.obj(("fits", .obj(("probabilities", .obj(("fits", .of(right)), ("not", .of(1 - right)))))))) }
@@ -153,6 +168,11 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
         #expect(yes.rounds == 2 && yes.misfit == [nil], "\(yes.told)")
         let guess = try await now("Put the lesson in my calendar", "Hello, there is an extra cello lesson on \(said).\nMs Adler")
         #expect(guess.misfit.isEmpty && guess.told == EventDay.noTime)
+    }
+    /// The photo of a letter counts for the check as long as it counts for the weekday, see `EventDay`. Red while only a photo of the newest message did.
+    @Test func aPhotoOfTheMessageBeforeCanHaveTheDay() async throws {
+        let s = try await turn("Put trip 2 in my calendar", "My dentist is on \(said) at 09:00. What is on photo 1?", [add("14:30-15:30", title: "Swimming trip")], came: ["ask", "photo", "ask"])
+        #expect(s.rounds == 2 && s.judged == 0 && s.steps.map(\.corrected) == [nil], "\(s.steps.map(\.corrected))")
     }
     /// Whoever says yes to a time in the answer before has settled it, whatever the paper says.
     @Test func aYesSettlesTheTime() async throws {

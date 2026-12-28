@@ -61,7 +61,7 @@ These are never held up:
 - A start near the minute of the clock that a source or the answer before names. Without one, and with no digit in the message, that minute counts as a guess, and the person is asked for the time
 - A yes to a time that the answer before had, such as "Shall I put in 16:00?"
 - A time that the person chose on a card
-- A message with a photo, whose words only the model has read. Only one thing that came several times is found there
+- A message with a photo, whose words only the model has read, or one that names no day and no time within two messages after such a photo. Only one thing that came several times is found there
 - A run of the timetable, which has nobody to ask, never asks about the day
 
 ## How good it is

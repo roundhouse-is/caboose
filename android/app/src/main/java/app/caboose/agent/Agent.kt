@@ -581,11 +581,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         /** What the person said last, for the day and the year they name. */
         private suspend fun saidLately(): List<String> = (userTexts.dropLast(1).takeLast(2) + OwnWords.now().ifEmpty { userTexts.lastOrNull().orEmpty() }).filter { it != LiveText.NO_TRANSCRIPT }
         /** The messages of the chat and what came with or after each, see [app.caboose.calendar.EventDay.read]. */
-        private fun sourced() = app.caboose.calendar.EventDay.read(history.flatMap { m ->
+        private fun chat() = history.flatMap { m ->
             if (m.role != "user") return@flatMap ran(stepsOf(m))
-            val file = m.kind == "image" || m.mediaPath != null || splitDocs(m.content).second.isNotEmpty() || app.caboose.docs.DocMessage.gone(m.content)
-            listOfNotNull(app.caboose.calendar.EventDay.ASK.takeIf { m.content != LiveText.NO_TRANSCRIPT && (m.content.isNotBlank() || !file) }, app.caboose.calendar.EventDay.FILE.takeIf { file })
-        } + ran(steps.dropLast(1)))
+            val photo = m.kind == "image"; val file = splitDocs(m.content).second.isNotEmpty() || app.caboose.docs.DocMessage.gone(m.content)
+            listOfNotNull(app.caboose.calendar.EventDay.ASK.takeIf { m.content != LiveText.NO_TRANSCRIPT && (m.content.isNotBlank() || !photo && !file) }, app.caboose.calendar.EventDay.PHOTO.takeIf { photo }, app.caboose.calendar.EventDay.FILE.takeIf { file })
+        } + ran(steps.dropLast(1))
         private fun ran(l: List<ToolStep>) = l.filter { it.status == "done" }.map { it.name }
         private suspend fun hold(on: Boolean) { if (held != on) { held = on; emit(AgentEvent.Hold(on)) } }
         private suspend fun wished() { wish?.let { if (it.isCompleted) { wish = null; val act = it.await(); onlyWords = act == false; untold = act == null } } }
@@ -667,7 +667,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             // The person said yes to a time that the answer before had.
             if (!ActCheck.names(message) && ActCheck.agreed(acts, history.lastOrNull { it.role == "assistant" && it.kind == "text" }?.content.orEmpty())) return null
             // Nobody read the times of a picture but the model.
-            if (history.lastOrNull { it.role == "user" }?.mediaPath != null && ActCheck.twice(acts).isEmpty()) return null
+            if (app.caboose.calendar.EventDay.pictured(chat(), ActCheck.names(message)) && ActCheck.twice(acts).isEmpty()) return null
             val from = sources(message); val key = ActCheck.key(acts); val again = sentBack.any { (k, r) -> r < round && ActCheck.same(k, key) } || sentBack.size >= ActCheck.MOST
             return when (val v = ActCheck.of(acts, message, from, today, reminder)) {
                 ActCheck.Verdict.Fits -> null
@@ -688,7 +688,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var gotPictures: List<KeptToolPicture> = emptyList()
             var ran: JsonObject? = null; var times = emptyMap<Int, Int>()
             val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g ->
-                app.caboose.calendar.EventDay.settle(def.name, EventZones.settle(def.name, Unsaid.drop(def.name, g), { EventZones.texts(db, conversationId, log.now) }, zoned(usual)), saidLately(), sourced(), java.time.LocalDate.now())
+                app.caboose.calendar.EventDay.settle(def.name, EventZones.settle(def.name, Unsaid.drop(def.name, g), { EventZones.texts(db, conversationId, log.now) }, zoned(usual)), saidLately(), app.caboose.calendar.EventDay.read(chat()), java.time.LocalDate.now())
             }
             var answers = ""
             val attended = action != Action.Scheduled && action != Action.Background

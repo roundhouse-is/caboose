@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
@@ -40,6 +41,24 @@ class ActCheckTest {
         val lunch = listOf(ActCheck.Act("Lunch", today.plusDays(2), LocalTime.of(13, 0)))
         assertFalse(ActCheck.names("Yes, put it in")); assertTrue(ActCheck.names("Yes, but at 14:00")); assertTrue(ActCheck.names("Yes, on Friday"))
         assertTrue(ActCheck.agreed(lunch, "The café opens at 13:00. Shall I take 13:00?")); assertFalse(ActCheck.agreed(lunch, "Shall I put it in?"))
+    }
+
+    /**
+     * What a folder takes from the subject of a calendar mail, see [app.caboose.folders.Invites], is never sent back when a chat adds it, also where
+     * another zone moves it to the next day. The day on which the mail came does not pass, unless the subject names a zone: there the check says nothing.
+     */
+    @Test fun aCalendarMailSaysTheSameDayHereAsInAFolder() {
+        val doc = Json.parseToJsonElement(javaClass.getResource("/invites.json")!!.readText()).jsonObject; val sent = LocalDate.parse(doc.s("sent").take(10)); var seen = 0; val wrong = ArrayList<String>()
+        for (c in doc["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val e = c["event"] as? JsonObject ?: continue; if ("ics" in c) continue
+            val day = LocalDate.parse(e.s("start").take(10)); val start = e.s("start").drop(11).takeIf { it.isNotEmpty() }?.let(LocalTime::parse); val last = e.s("last").ifEmpty { null }?.let(LocalDate::parse) ?: day
+            val mail = listOf(ActCheck.Source("The mail", "From: Mara Example <mara@post.example>\nDate: Mon, 11 Jan 2027 11:00\nSubject: ${c.s("subject")}\n\nSee you then."))
+            fun of(d: LocalDate, l: LocalDate) = ActCheck.of(listOf(ActCheck.Act(e.s("title"), d, start, null, l)), "Put it in my calendar", mail, sent)
+            of(day, last).let { if (it is ActCheck.Verdict.Wrong) wrong += "${c.s("subject")}: $it" }; seen++
+            if (Regex("\\((?!Mara)") in c.s("subject")) continue
+            of(sent, sent.plusDays(java.time.temporal.ChronoUnit.DAYS.between(day, last))).let { if (it == ActCheck.Verdict.Fits) wrong += "${c.s("subject")}: the day of the mail fits" }
+        }
+        assertTrue("$seen", seen > 20); assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
     /** The person's own days are where a wrong time comes from, so they are no source. */

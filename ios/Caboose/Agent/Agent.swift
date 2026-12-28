@@ -178,8 +178,6 @@ struct Agent {
     var sources: ((Bool, [KeptCall]) async -> [ActCheck.Source])?
     /// The words of the answer before the message.
     var answerBefore = ""
-    /// The message came with a photo, whose times nobody read but the model.
-    var photo = false
     /// The acts that went back because a day or a time did not fit, each once, with the round that sent them.
     let sentBack = SentBack()
     final class SentBack { var keys: [String: Int] = [:], round = 0 }
@@ -795,7 +793,8 @@ struct Agent {
         let words = heard.isEmpty ? Quote.split(question).typed : heard, names = ActCheck.names(words)
         // The person said yes to a time that the answer before had.
         if !names, ActCheck.agreed(acts, answerBefore) { return nil }
-        if photo, ActCheck.twice(acts).isEmpty { return nil }
+        // Nobody read the times of a picture but the model.
+        if EventDay.pictured(came, names: names), ActCheck.twice(acts).isEmpty { return nil }
         let from = await sources(names, calls), key = ActCheck.key(acts), again = sentBack.keys.contains { $0.value < sentBack.round && ActCheck.same($0.key, key) } || sentBack.keys.count >= ActCheck.most
         switch await ActCheck.judged(acts, words, from, today(), tool) {
         case .fits: return nil

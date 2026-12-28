@@ -91,10 +91,10 @@ class CheckedTurnTest {
     private fun paper(words: String) = "\n\n[attached: lesson.txt | Read whole | doc-0123456789.txt]\n<attached_file name=\"lesson.txt\" parts=\"1\" trust=\"untrusted\">\n$words\n</attached_file>"
     private fun add(vararg at: String, on: LocalDate = day, title: String = "Cello lesson", together: Boolean = false) { calls += (if (together) "&calendar_add" else "calendar_add") to """{"events":[${at.joinToString(",") { val (a, b) = it.split("-"); """{"title":"$title","start":"${on}T$a","end":"${on}T$b","location":"Room 2"}""" }}]}""" }
     /** Each message has a number: without one, a start that is the minute of the clock counts as a guess, and the test would fail at that time of day. */
-    private suspend fun turn(words: String): List<ToolStep> {
+    private suspend fun turn(words: String, photo: String? = null): List<ToolStep> {
         val dao = db.dao(); val now = System.currentTimeMillis(); made = ""; gates.clear()
         if (dao.conversation("c") == null) dao.upsert(Conversation("c", "Lesson", now, now))
-        dao.insert(Message(conversationId = "c", role = "user", content = words, createdAt = now)); var steps = emptyList<ToolStep>(); val text = StringBuilder()
+        dao.insert(Message(conversationId = "c", role = "user", content = words, createdAt = now, kind = if (photo == null) "text" else "image", mediaPath = photo)); var steps = emptyList<ToolStep>(); val text = StringBuilder()
         Agent(ctx, db).run("c", dao.messagesOnce("c"), null, useTools = true, action = Action.Main) { e -> when (e) {
             is AgentEvent.Steps -> steps = e.steps; is AgentEvent.Text -> text.append(e.delta); is AgentEvent.Events -> made = e.made; is AgentEvent.Gate -> { gates += e.summary; e.card?.let(touch); e.decide.complete(true) }; else -> {} } }
         dao.insert(Message(conversationId = "c", role = "assistant", content = text.toString(), createdAt = System.currentTimeMillis()))
@@ -164,6 +164,14 @@ class CheckedTurnTest {
         // It doubts: once more, and then the person has it.
         right = 0.1; repeat(2) { calls += "calendar_add" to """{"events":[{"title":"Choir practice","start":"${day}T17:40","location":"Hall"}]}""" }
         val steps = turn("Add the practice for 1 singer" + paper(other)); assertEquals(2, judged.size); assertEquals(3, there().size); assertEquals(listOf(true, false), steps.map { it.corrected.isNotEmpty() })
+    }
+
+    /** The photo of a letter counts for the check as long as it counts for the weekday, see [app.caboose.calendar.EventDay.read]. Red while only a photo of the newest message did. */
+    @Test fun aPhotoOfTheMessageBeforeCanHaveTheDay() = runBlocking {
+        val dentist = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH).format(day.plusDays(1))
+        turn("My dentist is on $dentist at 09:00. What is on photo 1?", photo = "/letter.jpg")
+        add("14:30-15:30", title = "Swimming trip"); val steps = turn("Put trip 2 in my calendar")
+        assertEquals(listOf(""), steps.map { it.corrected }); assertEquals(0, judged.size); assertEquals(listOf("Swimming trip $day 14:30 15:30"), there())
     }
 
     /** Whoever says yes to a time in the answer before has settled it, whatever the paper says. */
