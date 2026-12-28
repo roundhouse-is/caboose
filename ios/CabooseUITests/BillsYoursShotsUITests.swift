@@ -28,7 +28,7 @@ final class BillsYoursShotsUITests: BillsWalk {
     private func run(_ size: String) {
         tag = size
         open("yours", "To pay next", served: true)
-        bill("Stromwerk Beispiel"); shot("case-open"); tap("I paid it", then: "Marked paid"); shot("case-paid")
+        bill("Stromwerk Beispiel"); shot("case-open"); tap("I paid it", then: "marked paid"); shot("case-paid")
         app.buttons["More for this bill"].tap(); XCTAssert(with("Not paid after all").waitForExistence(timeout: patience), "a paid bill can be opened again"); shot("case-paid-more")
         tap("Not paid after all", then: "I paid it")
         // New folder, step 1, before Your bills is started.

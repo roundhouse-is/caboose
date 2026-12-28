@@ -134,7 +134,7 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
     private func hides(_ c: BillCase) -> Bool { view?.hidden.contains(c.id) != false }
     private func go(_ c: BillCase) { router.path.append(.bill(BillPlace(folder: folder.id, step: c.id))) }
     private func go(_ w: BillsPlace.What) { router.path.append(.bills(BillsPlace(folder: folder.id, what: w))) }
-    private func paid(_ l: [BillCase], _ said: String) { BillsPaid.mark(app, folder, l).map { say(said, $0) } }
+    private func paid(_ l: [BillCase]) { BillsPaid.mark(app, folder, l).map { say(BillsPage.didPay(l.map(\.name)), $0) } }
 
     @ViewBuilder private func part(_ p: RecipeParts.Part) -> some View {
         switch p {
@@ -152,7 +152,7 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
                 Text(BillsPage.oldLine(l, today)).voice(.body).fixedSize(horizontal: false, vertical: true)
                 if open {
                     ActionPair {
-                        Button(BillsPage.oldPaid(l.count)) { paid(l, l.count == 1 ? "Marked paid" : "Marked \(l.count) bills paid") }.buttonStyle(OutlineButton())
+                        Button(BillsPage.oldPaid(l.count)) { paid(l) }.buttonStyle(OutlineButton())
                     } main: {
                         Button(l.count == 1 ? "Look at it" : "Look at them") { if l.count == 1 { go(l[0]) } else { go(.old) } }.buttonStyle(MainButton())
                     }
@@ -161,7 +161,7 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.text).block()
         case .due(let l, let show, let card):
             BillsHead("To pay next", looking ? "\(l.count) so far" : "", ruled: !card)
-            if card, let c = l.first { DueCard(c: c, today: today, hidden: hides(c), open: open, tap: { go(c) }) { paid([c], "Marked paid") }.padding(.bottom, 6).plainRow().listRowSeparator(.hidden) }
+            if card, let c = l.first { DueCard(c: c, today: today, hidden: hides(c), open: open, tap: { go(c) }) { paid([c]) }.padding(.bottom, 6).plainRow().listRowSeparator(.hidden) }
             Listed(all: Array(l.dropFirst(card ? 1 : 0)), most: card ? show - 1 : show, says: { BillsPage.days($0, today) }) { c in BillRow(c: c, today: today, hidden: hides(c)) { go(c) } }
             if missing { GoRow(title: BillWords.missing, line: BillWords.missingNote, tap: add).plainRow() }
         case .look(let l, let senders):
@@ -186,6 +186,7 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
                     VStack(alignment: .leading, spacing: 2) { Text(BillWords.glue(c.month)).voice(.strong).fixedSize(horizontal: false, vertical: true); Text(BillWords.glue(c.year)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                         .accessibilityElement(children: .combine).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).plainRow()
                 }
+                if !BillsPage.notInCosts(l).isEmpty { Text(BillsPage.notInCosts(l)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).plainRow() }
             }
             Listed(all: l, most: BillsPage.rows) { s in
                 MoneyRow(name: s.sub.name, amount: s.sub.case.amount, line: s.line, lamp: s.lamp, spoken: [s.sub.name, BillCases.spokenAmount(s.sub.case.info) ?? "", s.line].filter { !$0.isEmpty }.joined(separator: ". ") + ".") { go(s.sub.case) }
@@ -554,7 +555,7 @@ struct BillsSubPage: View {
                 Covered(covered: view.hidden.contains(c.id)) { old(c, shut: false) } shut: { old(c, shut: true) }
             }
             if f.state == .kept, l.count > 1 {
-                Button(BillsPage.oldPaid(l.count)) { if let undo = BillsPaid.mark(app, f, l) { back = Back(said: "Marked \(l.count) bills paid", undo: undo) } }.buttonStyle(OutlineButton()).padding(.vertical, 12).plainRow().listRowSeparator(.hidden)
+                Button(BillsPage.oldPaid(l.count)) { if let undo = BillsPaid.mark(app, f, l) { back = Back(said: BillsPage.didPay(l.map(\.name)), undo: undo) } }.buttonStyle(OutlineButton()).padding(.vertical, 12).plainRow().listRowSeparator(.hidden)
             }
         }
     }
@@ -675,22 +676,22 @@ struct BillCasePage: View {
 
     private func takeBack(_ f: Folder, _ c: BillCase) {
         let old = desk.word(f) { $0.takeBack(f, c.id) }
-        if !old.isEmpty { back = Back(said: BillVendor.tookBack) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
+        if !old.isEmpty { back = Back(said: BillsPage.did(c.name, BillVendor.tookBack)) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
     }
 
     private func coin(_ f: Folder, _ c: BillCase, _ code: String) {
         asksCoin = false
         guard let old = desk.word(f, { $0.fillBill(f, step: c.id, currency: code) }) else { return }
-        back = Back(said: "Saved: \(code)") { Task { await desk.act(f) { await $0.undo(f, entries: [old]) } } }
+        back = Back(said: BillsPage.did(c.name, "Currency \(code) saved")) { Task { await desk.act(f) { await $0.undo(f, entries: [old]) } } }
     }
 
     private func name(_ f: Folder, _ c: BillCase, _ typed: String) {
         naming = false
         let old = desk.word(f) { $0.nameBill(f, step: c.id, name: typed) }
-        if !old.isEmpty { back = Back(said: BillsPage.renamed(typed)) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
+        if !old.isEmpty { back = Back(said: BillsPage.did(c.name, BillsPage.renamed(typed))) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
     }
     private func notBill(_ f: Folder, _ c: BillCase) {
-        leave(f, desk.word(f) { $0.notBill(f, step: c.id) }, "Not a bill. It is under Read, but no bill")
+        leave(f, desk.word(f) { $0.notBill(f, step: c.id) }, BillsPage.did(c.name, "Not a bill. It is under Read, but no bill"))
     }
     /// The bill is none any more, so its page closes, and the page of bills under it says what was done, with the way back. From anywhere else Your bills comes in its place.
     private func leave(_ f: Folder, _ old: [FolderEntry], _ said: String) {
@@ -710,7 +711,7 @@ struct BillCasePage: View {
     private func sent(_ f: Folder, _ c: BillCase) {
         Task {
             let old = await desk.act(f) { await $0.sentBill(f, c.id, sent: true) }
-            leave(f, old, BillVendor.receipt("Kept under Invoices you sent", desk.work.others(f, c.id), FolderBill.who(c.info.payee)))
+            leave(f, old, BillsPage.did(c.name, BillVendor.receipt("Kept under Invoices you sent", desk.work.others(f, c.id), FolderBill.who(c.info.payee))))
         }
     }
 
@@ -877,34 +878,34 @@ struct BillCasePage: View {
 
     // MARK: What the person says of it
 
-    private func paid(_ f: Folder, _ c: BillCase) { if let undo = BillsPaid.mark(app, f, [c]) { back = Back(said: "Marked paid", undo: undo) } }
+    private func paid(_ f: Folder, _ c: BillCase) { if let undo = BillsPaid.mark(app, f, [c]) { back = Back(said: BillsPage.didPay([c.name]), undo: undo) } }
     /// The whole of what is left is no part, so that marks the bill paid.
     private func part(_ f: Folder, _ c: BillCase, _ amount: String) {
         asksPart = false
         if BillTotals.cents(amount) == BillTotals.cents(c.info.amount) { paid(f, c) }
-        else if let old = desk.word(f, { $0.partBill(f, step: c.id, amount: amount) }) { back = Back(said: "\(BillTotals.shown(amount, c.info.currency)) marked paid") { undo(f, [old]) } }
+        else if let old = desk.word(f, { $0.partBill(f, step: c.id, amount: amount) }) { back = Back(said: BillsPage.did(c.name, "\(BillTotals.shown(amount, c.info.currency)) marked paid")) { undo(f, [old]) } }
     }
     private func partBack(_ f: Folder, _ c: BillCase) {
         let old = desk.word(f) { $0.partBack(f, step: c.id) }
-        if !old.isEmpty { back = Back(said: "Taken back") { undo(f, old) } }
+        if !old.isEmpty { back = Back(said: BillsPage.did(c.name, "Payment taken back")) { undo(f, old) } }
     }
     private func owed(_ f: Folder, _ c: BillCase) {
-        if let old = desk.word(f, { $0.notPaidYet(f, step: c.id) }) { back = Back(said: "Marked not paid yet") { undo(f, [old]) } }
+        if let old = desk.word(f, { $0.notPaidYet(f, step: c.id) }) { back = Back(said: BillsPage.did(c.name, "Marked not paid yet")) { undo(f, [old]) } }
     }
     private func undo(_ f: Folder, _ old: [FolderEntry]) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
     private func move(_ f: Folder, _ c: BillCase, _ section: String) {
         let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) })
-        if !old.isEmpty { back = Back(said: "Moved to \(BillSections.heading(section))") { undo(f, old) } }
+        if !old.isEmpty { back = Back(said: BillsPage.did(c.name, "Moved to \(BillSections.heading(section))")) { undo(f, old) } }
     }
     private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
         let asked = c.question
         let old = desk.word(f, { $0.joinBill(f, step: asked?.step ?? c.id, same: same, other: asked?.there.step ?? 0) })
-        if !old.isEmpty { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, old) } }
+        if !old.isEmpty { back = Back(said: BillsPage.did(c.name, same ? "Joined to the bill" : "Kept apart")) { undo(f, old) } }
     }
     private func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) {
         Task {
             let old = await desk.act(f) { await $0.unpaid(f, c, done) }
-            if !old.isEmpty { back = Back(said: "Marked unpaid") { undo(f, old) } }
+            if !old.isEmpty { back = Back(said: BillsPage.did(c.name, "Marked unpaid")) { undo(f, old) } }
         }
     }
 

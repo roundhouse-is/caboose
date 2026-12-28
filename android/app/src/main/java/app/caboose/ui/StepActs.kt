@@ -19,6 +19,7 @@ import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderPapers
+import app.caboose.folders.BillSubs
 import app.caboose.folders.FolderRemind
 import app.caboose.folders.FolderSpot
 import app.caboose.messages.MessagesActivity
@@ -182,8 +183,8 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         if (row.kind == ActionKind.SUBSCRIPTION_CANCEL) {
             scope.launch {
                 val undo = ActionsStore.keepCancel(ctx, row) ?: return@launch
-                view.announceForAccessibility("Kept it")
-                if (snack.offerUndo(ctx, "Kept it")) { undo(); ActionsStore.bump() }
+                val said = BillSubs.kept(row.title); view.announceForAccessibility("$said. Undo is in the bar")
+                if (snack.offerUndo(ctx, said)) { undo(); ActionsStore.bump() }
             }
             return
         }

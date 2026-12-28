@@ -75,6 +75,17 @@
         "month": "December: 2 bills still need a check, so they are not in this total. 1 old bill may be paid already, so it is not in this total."
       }
     },
+    {
+      "id": "subscriptions-say-what-their-sum-leaves-out",
+      "bills": [
+        {"id": 1, "day": "2026-12-01", "info": {"paid": "2026-12-01", "payee": "Bluebird Mobile", "amount": "799.00", "currency": "INR", "due": "2026-12-01", "section": "subscriptions", "how": "model", "paper": "debit", "sub": {"what": "phone plan", "billing": "month"}}},
+        {"id": 2, "day": "2026-12-02", "info": {"paid": "2026-12-02", "payee": "Harbour Music", "amount": "9.99", "due": "2026-12-02", "section": "subscriptions", "how": "model", "paper": "debit", "sub": {"what": "music", "billing": "month"}}},
+        {"id": 3, "day": "2026-12-03", "info": {"paid": "2026-12-03", "payee": "Quill Letters", "amount": "36.00", "currency": "EUR", "due": "2026-12-03", "section": "subscriptions", "how": "model", "paper": "debit", "sub": {"what": "newsletter"}}}
+      ],
+      "expect": {"next": [], "needs": [], "old": [], "taken": [{"id": 1, "line": "Last taken Tue 1 Dec", "lamp": "", "older": []}, {"id": 2, "line": "Last taken Wed 2 Dec", "lamp": "", "older": []}, {"id": 3, "line": "Last taken Thu 3 Dec", "lamp": "", "older": []}],
+        "costs": [["799.00 INR a month", "9,588.00 INR a year"], ["9.99 a month, currency not read", "Harbour Music"]], "notInCosts": "1 subscription is not counted: its sum or how often it is paid is not certain.",
+        "shelves": {}, "all": null, "done": "All read: 0 bills, 3 subscriptions", "notCounted": ""}
+    },
     {"id": "nothing", "bills": [], "expect": {"next": [], "needs": [], "old": [], "taken": [], "costs": [], "shelves": {}, "all": null, "done": "All read: 0 bills", "notCounted": ""}}
   ],
   "older": [
@@ -134,6 +145,17 @@
     {"name": "lena@choir.example", "from": "lena@choir.example", "sender": "choir.example"},
     {"name": "Lena (lena＠choir.example)", "from": "lena@choir.example", "sender": "choir.example"}
   ],
+  "did": [
+    {"name": "Water works", "said": "Pay by Tue 24 Nov", "line": "Water works: pay by Tue 24 Nov"},
+    {"name": "Dune Books", "said": "49.90 EUR marked paid", "line": "Dune Books: 49.90 EUR marked paid"},
+    {"name": "A bill", "said": "Marked paid", "line": "A bill: marked paid"}
+  ],
+  "didPay": [
+    {"names": ["Water works"], "line": "Water works: marked paid"},
+    {"names": ["Water works", "A bill"], "line": "Marked 2 bills paid: Water works and A bill"},
+    {"names": ["Water works", "Dune Books", "Phone works", "Town hall"], "line": "Marked 4 bills paid: Water works, Dune Books and 2 more"}
+  ],
+  "kept": [{"title": "Cancel Cloud by Night by Thu 31 Dec, if you want to", "line": "Cloud by Night: kept"}],
   "typed": [
     {"info": {"typed": ["amount"]}, "words": "The amount: you typed it."},
     {"info": {"typed": ["day"]}, "words": "The day: you typed it."},

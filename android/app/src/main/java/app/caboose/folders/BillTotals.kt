@@ -62,7 +62,7 @@ object BillTotals {
         return (listOfNotNull(if (sums.isEmpty()) null else "$sums.") + notes).joinToString(" ")
     }
 
-    private const val NO_COIN = "currency not read"
+    internal const val NO_COIN = "currency not read"
     private fun plain(c: BillCase) = text(Money("", cents(c.info.amount) ?: 0))
     /** The row of a bill whose sum has no currency: "1,199.00, currency not read" and "Paid: Quill Books". */
     fun coinless(c: BillCase): Pair<String, String> = "${plain(c)}, $NO_COIN" to "${if (c.open) "To pay" else "Paid"}: ${c.name}"

@@ -256,6 +256,12 @@ nonisolated enum BillSubs {
         return kept.contains(id) ? nil : CancelRow(id: id, title: "Cancel \(s.name) by \(shortDay(by, today)), if you want to", dueDay: by.plus(days: -14), cancelBy: by)
     }
 
+    /// The line with Undo once the person keeps the subscription of a `cancelRow` with this `title`: "Cloud Vault: kept".
+    static func kept(_ title: String) -> String {
+        let name = title.dropFirst("Cancel ".count)
+        return BillsPage.did(String(name.range(of: " by ", options: .backwards).map { name[..<$0.lowerBound] } ?? name), "Kept")
+    }
+
     /// The cancellation mail written from the contract: subject and body. Sent only through email.send and its ask.
     static func cancelDraft(_ s: Sub) -> (subject: String, body: String) {
         ("Cancel \(s.name)", "Hello,\n\nI would like to cancel my subscription, \(s.name).\n\nPlease confirm the cancellation and tell me when it ends.\n\nThank you.")

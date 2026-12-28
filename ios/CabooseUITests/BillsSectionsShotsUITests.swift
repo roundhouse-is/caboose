@@ -9,7 +9,7 @@ final class BillsSectionsShotsUITests: BillsWalk {
         tap("All bills", then: "Power, phone, rent"); shot("sections"); bring(any("Fines and fees")); shot("sections-2"); back()
         bill("Malerbetrieb Lindner", then: "Section not sure"); shot("section-unsure")
         app.buttons["More for this bill"].tap(); tap("Move to another section", then: "Move the bill to Fines and fees"); shot("section-move")
-        tap("Move the bill to Fines and fees", then: "Moved to Fines and fees"); shot("section-moved")
+        tap("Move the bill to Fines and fees", then: "moved to Fines and fees"); shot("section-moved")
         XCTAssertFalse(any("Section not sure").exists, "the person said the section, so it is sure")
     }
 

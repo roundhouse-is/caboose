@@ -89,13 +89,13 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
     /** [counts] when the answer may count for the other bills of the company too, which the receipt says then. */
     suspend fun receipt(said: String, w: FolderWork, counts: Boolean) = if (counts) BillVendor.receipt(said, w.others(f.id, c.id), FolderBill.who(c.info.payee)) else said
     fun say(said: String, more: Boolean, counts: Boolean = false, word: suspend (FolderWork) -> List<FolderEntry>) {
-        FolderDesk.word(ctx, f.id) { w -> val old = word(w).ifEmpty { return@word }; val all = receipt(said, w, counts); scope.launch { if (snack.offerUndo(ctx, all)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } } }
+        FolderDesk.word(ctx, f.id) { w -> val old = word(w).ifEmpty { return@word }; val all = receipt(said, w, counts); scope.launch { if (snack.offerUndo(ctx, BillsPage.did(c.name, all))) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } } }
         // With the day missing too the page goes on to that.
         if (!more) onBack()
     }
     fun fill(said: String, more: Boolean, counts: Boolean = false, word: suspend (FolderWork) -> FolderEntry?) = say(said, more, counts) { listOfNotNull(word(it)) }
     fun paid() {
-        FolderDesk.word(ctx, f.id) { w -> val ids = w.oldPaid(f.id, setOf(c.id)).ifEmpty { return@word }; scope.launch { if (snack.offerUndo(ctx, "Marked paid")) FolderDesk.word(ctx, f.id) { it.untell(f.id, ids) } } }
+        FolderDesk.word(ctx, f.id) { w -> val ids = w.oldPaid(f.id, setOf(c.id)).ifEmpty { return@word }; scope.launch { if (snack.offerUndo(ctx, BillsPage.didPay(listOf(c.name)))) FolderDesk.word(ctx, f.id) { it.untell(f.id, ids) } } }
         onBack()
     }
     var naming by rememberSaveable(c.id) { mutableStateOf(false) }
@@ -166,7 +166,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
             }
             ButtonPair {
                 OutlineButton("Later", onClick = onBack)
-                PrimaryButton("Save", enabled = ok) { fill("Saved: $t $currency", FolderBill.DAY in c.info.missing) { it.fillBill(f.id, c.id, amount = t, currency = currency) } }
+                PrimaryButton("Save", enabled = ok) { fill("${BillTotals.shown(BillMail.normalizeAmount(t) ?: t, currency)} saved", FolderBill.DAY in c.info.missing) { it.fillBill(f.id, c.id, amount = t, currency = currency) } }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -207,7 +207,7 @@ internal fun SentPage(f: Folder, sent: List<BillsPage.Sent>, /** The rows under 
     val ctx = LocalContext.current; var shown by remember { mutableIntStateOf(BillsPage.MORE) }
     fun back(s: BillsPage.Sent) = FolderDesk.word(ctx, f.id) { w ->
         val old = w.sentBill(f.id, s.id, sent = false).ifEmpty { return@word }
-        scope.launch { if (snack.offerUndo(ctx, "It is a bill to pay")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
+        scope.launch { if (snack.offerUndo(ctx, BillsPage.did(s.name, "It is a bill to pay"))) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
     }
     Shown("Invoices you sent", onBack, snack = snack) {
         Text(if (sent.isEmpty()) "Nothing here any more." else "Others pay these to you, so there is nothing to pay.", style = T.body, color = C.text)
@@ -224,15 +224,16 @@ internal fun SentPage(f: Folder, sent: List<BillsPage.Sent>, /** The rows under 
 internal fun NoBillPage(f: Folder, state: FolderState, today: LocalDate, /** Those under the lock now, each with the name of its bill, which is all that its row says. */ locked: Map<Long, String>, onOpen: (FolderMail) -> Unit, onAgain: (FolderMail) -> Unit, onNotThis: (FolderMail) -> Unit, snack: SnackbarHostState, scope: CoroutineScope, onBack: () -> Unit) {
     val ctx = LocalContext.current; val zone = remember { ZoneId.systemDefault() }; val none = remember(state) { BillsPage.noBill(state) }
     fun day(at: Long) = FolderBill.day(Instant.ofEpochMilli(at).atZone(zone).toLocalDate(), today)
-    fun takeBack(e: FolderEntry) = FolderDesk.word(ctx, f.id) { w -> val old = w.takeBack(f.id, e.id).ifEmpty { return@word }
-        scope.launch { if (snack.offerUndo(ctx, BillVendor.TOOK_BACK)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } } }
+    fun name(m: FolderMail) = locked[m.id] ?: BillMail.cleanWho(m.senderName).ifEmpty { "A paper" }
+    fun takeBack(m: FolderMail, e: FolderEntry) = FolderDesk.word(ctx, f.id) { w -> val old = w.takeBack(f.id, e.id).ifEmpty { return@word }
+        scope.launch { if (snack.offerUndo(ctx, BillsPage.did(name(m), BillVendor.TOOK_BACK))) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } } }
     Shown("Read, but no bill", onBack, snack = snack) {
         if (none.isEmpty()) Text("Nothing here any more.", style = T.body, color = C.text)
         else {
             var shown by remember { mutableIntStateOf(BillsPage.MORE) }
             Panel { none.take(shown).forEachIndexed { i, m -> if (i > 0) Rule()
                 val said = state.nothing[m.id]
-                WithMenu(listOfNotNull(said?.let { e -> MsgAction(BillVendor.TAKE_BACK, note = FolderBill.of(e)?.let(BillVendor::returns).orEmpty()) { takeBack(e) } }, MsgAction("Read it again", note = "Your server looks for a bill once more") { onAgain(m) }, MsgAction("Take it out", note = "It goes from this folder") { onNotThis(m) }), "More for ${locked[m.id] ?: m.subject}") { mod -> Box(mod) { MailRow(locked[m.id] ?: BillMail.cleanWho(m.senderName).ifEmpty { "A paper" }, if (m.id in locked) "Unlock to read it" else m.subject, day(m.at) + (said?.takeIf { m.id !in locked }?.let(FolderBill::of)?.let { ". " + BillVendor.none(it) }.orEmpty())) { onOpen(m) } } }
+                WithMenu(listOfNotNull(said?.let { e -> MsgAction(BillVendor.TAKE_BACK, note = FolderBill.of(e)?.let(BillVendor::returns).orEmpty()) { takeBack(m, e) } }, MsgAction("Read it again", note = "Your server looks for a bill once more") { onAgain(m) }, MsgAction("Take it out", note = "It goes from this folder") { onNotThis(m) }), "More for ${locked[m.id] ?: m.subject}") { mod -> Box(mod) { MailRow(name(m), if (m.id in locked) "Unlock to read it" else m.subject, day(m.at) + (said?.takeIf { m.id !in locked }?.let(FolderBill::of)?.let { ". " + BillVendor.none(it) }.orEmpty())) { onOpen(m) } } }
             }; if (none.size > shown) { Rule(); GoRow("${none.size - shown} more") { shown += BillsPage.MORE } } }
         }
     }
@@ -245,7 +246,7 @@ internal fun AddedCard(f: Folder, a: BillsPage.Added, locked: Map<Long, String>,
     fun done() = FolderDesk.word(ctx, f.id) { FolderCare(it).tell(f.id) { t -> t.copy(added = emptyList()) } }
     fun isBill(m: FolderMail) = FolderDesk.word(ctx, f.id) { w ->
         val undo = w.answerBills(f.id, setOf(m.id), true); FolderDesk.look(ctx, f.id, now = true)
-        scope.launch { if (snack.offerUndo(ctx, "Caboose reads it as a bill")) FolderDesk.word(ctx, f.id) { it.undoAnswer(f.id, undo) } }
+        scope.launch { if (snack.offerUndo(ctx, BillsPage.did(locked[m.id] ?: BillMail.cleanWho(m.senderName).ifEmpty { "A paper" }, "Read as a bill"))) FolderDesk.word(ctx, f.id) { it.undoAnswer(f.id, undo) } }
     }
     Panel(border = if (a.reading > 0) C.amber else C.line, fill = if (a.reading > 0) C.amberBg else C.surface) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(a.title, style = T.bold, color = C.text, modifier = Told)

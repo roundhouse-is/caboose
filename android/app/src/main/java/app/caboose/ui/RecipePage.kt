@@ -135,10 +135,11 @@ internal fun RecipePage(
     val parts = remember(recipe, cases, today, senders, first, sent.size) { RecipeParts.of(recipe, cases, today, senders, first, sent.size) } ?: return false
     LaunchedEffect(startCase) { if (startCase != null && nav.at.isEmpty()) nav.go("bill:$startCase") }
     val open = { c: BillCase -> nav.go("bill:${c.id}") }
-    fun paid(steps: Set<Long>, said: String) = FolderDesk.word(ctx, f.id) { w ->
+    fun paid(bills: List<BillCase>) = FolderDesk.word(ctx, f.id) { w ->
+        val steps = bills.map { it.id }.toSet()
         val old = steps.filter { s -> cases.any { it.id == s && it.unknown } }.toSet()
         val ids = w.oldPaid(f.id, old) + (steps - old).mapNotNull { FolderCare(w).done(f.id, it) }
-        if (ids.isNotEmpty()) scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { it.untell(f.id, ids) } }
+        if (ids.isNotEmpty()) scope.launch { if (snack.offerUndo(ctx, BillsPage.didPay(bills.map { it.name }))) FolderDesk.word(ctx, f.id) { it.untell(f.id, ids) } }
     }
     val mail = view?.mail; val since = remember(f.told) { FolderCheck.date(FolderTold.of(f).billsSince) }
     // The box that says that all is read shows from the visit that sees it first until the page is left.
@@ -166,13 +167,13 @@ internal fun RecipePage(
                 BillsPage.oldMore(p.cases.size).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.body, color = C.text) }
                 Text(BillsPage.oldLine(p.cases, today), style = T.body, color = C.text)
                 if (!closed) ButtonPair {
-                    OutlineButton(BillsPage.oldPaid(p.cases.size)) { paid(p.cases.map { it.id }.toSet(), if (p.cases.size == 1) "Marked paid" else "Marked ${p.cases.size} bills paid") }
+                    OutlineButton(BillsPage.oldPaid(p.cases.size)) { paid(p.cases) }
                     PrimaryButton(if (p.cases.size == 1) "Look at it" else "Look at them") { if (p.cases.size == 1) open(p.cases[0]) else nav.go("old") }
                 }
             } }
             is RecipeParts.Due -> Titled("To pay next", if (first) "${p.cases.size} so far" else "") {
                 val cards = if (p.card) 1 else 0
-                p.cases.take(cards).forEach { c -> DueCard(c, today, covered, closed, onOpen = { open(c) }) { paid(setOf(c.id), "Marked paid") } }
+                p.cases.take(cards).forEach { c -> DueCard(c, today, covered, closed, onOpen = { open(c) }) { paid(listOf(c)) } }
                 val rows = p.cases.drop(cards)
                 if (rows.isNotEmpty() || missing) Panel {
                     if (rows.isNotEmpty()) Listed(nav, "due", rows, p.show - cards, { BillsPage.days(it, today) }) { c -> BillRow(c, today, covered) { open(c) } }
@@ -196,6 +197,7 @@ internal fun RecipePage(
                 if (!first) costs.forEach { (month, year) -> Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(glue(month), style = T.bold, color = C.text); Text(glue(year), style = T.small, color = C.text2)
                 }; Rule() }
+                if (!first) BillsPage.notInCosts(p.subs).let { left -> if (left.isNotEmpty()) { Text(left, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), style = T.small, color = C.text2); Rule() } }
                 Listed(nav, "subs", p.subs, BillsPage.ROWS) { s -> MoneyRow(s.sub.name, s.sub.case.amount, s.line, s.lamp, "", "${s.sub.name}. ${BillCases.spokenAmount(s.sub.case.info).orEmpty()}. ${s.line}.") { open(s.sub.case) } }
             } }
             is RecipeParts.All -> Panel { GoRow("All bills", p.line) { nav.go("all") } }
@@ -235,7 +237,7 @@ internal fun RecipePage(
             Shown("Older bills", { nav.back() }) {
                 Text(BillsPage.oldLine(old, today), style = T.body, color = C.text)
                 Panel { Listed(nav, "old", old, BillsPage.MORE) { c -> val shut = billLocked(c, covered); MoneyRow(c.name, BillsPage.sum(c), BillsPage.oldDay(c, today), Lamp.none, BillsPage.about(c, today, shut), BillsPage.spoken(c, today, shut)) { open(c) } } }
-                if (!closed && old.size > 1) OutlineButton(BillsPage.oldPaid(old.size), Modifier.fillMaxWidth()) { nav.back(); paid(old.map { it.id }.toSet(), "Marked ${old.size} bills paid") }
+                if (!closed && old.size > 1) OutlineButton(BillsPage.oldPaid(old.size), Modifier.fillMaxWidth()) { nav.back(); paid(old) }
             } }
         at.startsWith("older:") -> BillsPage.taken(cases, today).firstOrNull { "older:${it.sub.id}" == at }?.let { t -> Shown(t.sub.name, { nav.back() }) { Panel { Listed(nav, at, t.older, BillsPage.MORE) { c -> BillRow(c, today, covered) { open(c) } } } } }
         at == "maybe" && view != null -> MaybePage(f, view, nav, state, today, locked, onOpen = { onOpenPaper(it.id) }, onFill = open) { nav.back() }

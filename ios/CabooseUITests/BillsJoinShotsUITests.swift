@@ -11,7 +11,7 @@ final class BillsJoinShotsUITests: BillsWalk {
             bill(who); XCTAssert(any(says).exists, "the page of \(who) does not say \(says)"); whole("join-\(name)")
         }
         open("join", "To pay next", served: true); tap("May be the same bill as another one", then: "Is this the same bill?"); shot("join-compare")
-        tap("These papers are the same bill", then: "Joined to the bill"); shot("join-joined")
+        tap("These papers are the same bill", then: "joined to the bill"); shot("join-joined")
     }
 
     func testNormal() { run("normal") }

@@ -190,8 +190,15 @@ object BillsPage {
     /** The day of the next charge, when a paper names one that is still to come. No day is worked out. */
     private fun charge(c: BillCase, today: LocalDate): LocalDate? = listOfNotNull(c.paid, c.due).filter { it >= today }.minOrNull()
 
-    /** What the subscriptions cost in a month and in a year, for each currency. One whose paper names no period is not in it. */
-    fun costs(l: List<Taken>): List<Pair<String, String>> = l.map { it.sub.case.info }.filter { !it.check && it.sub.billing.isNotEmpty() && BillTotals.cents(it.amount) != null }.groupBy { it.currency }.toSortedMap().map { (currency, some) ->
+    /** True when the paper of [t] names what it costs and how often. */
+    private fun counted(t: Taken) = t.sub.case.info.let { !it.check && it.sub.billing.isNotEmpty() && BillTotals.cents(it.amount) != null }
+    /** What the subscriptions cost in a month and in a year, for each currency. One without a currency stands by itself with its name, as in the sums of the month. [notInCosts] says what is left out. */
+    fun costs(l: List<Taken>): List<Pair<String, String>> = l.filter(::counted).let { all -> sums(all.map { it.sub.case.info }.filter { it.currency.isNotEmpty() }) + all.filter { it.sub.case.info.currency.isEmpty() }.map { t ->
+        "${BillTotals.shown(t.sub.case.info.amount, "")} a ${if (t.sub.case.info.sub.billing == BillSubs.YEAR) "year" else "month"}, ${BillTotals.NO_COIN}" to t.sub.name } }
+    /** What [costs] leaves out, or blank. */
+    fun notInCosts(l: List<Taken>): String { val n = l.count { !counted(it) }
+        return if (n == 0 || n == l.size) "" else if (n == 1) "1 subscription is not counted: its sum or how often it is paid is not certain." else "$n subscriptions are not counted: their sums or how often they are paid are not certain." }
+    private fun sums(l: List<FolderBill.Info>) = l.groupBy { it.currency }.toSortedMap().map { (currency, some) ->
         val month = some.sumOf { i -> BillTotals.cents(i.amount)!!.let { if (i.sub.billing == BillSubs.YEAR) (it + 6) / 12 else it } }
         val year = some.sumOf { i -> BillTotals.cents(i.amount)!!.let { if (i.sub.billing == BillSubs.YEAR) it else it * 12 } }
         "${BillTotals.text(BillTotals.Money(currency, month))} a month" to "${BillTotals.text(BillTotals.Money(currency, year))} a year"
@@ -371,6 +378,11 @@ object BillsPage {
         val l = c.info.lines.map { x -> (when (x.label) { "claim" -> "Bill"; "fee" -> "reminder fee"; else -> x.label }) to x.amount.split(' ').firstOrNull { it.any(Char::isDigit) }.orEmpty() }
         return if (l.size < 2 || l.first().first != "Bill" || l.any { it.second.isEmpty() }) "" else l.dropLast(1).joinToString(", ") { "${it.first} ${it.second}" } + " and ${l.last().first} ${l.last().second}."
     }
+    /** The line with Undo: the bill as its row names it, and what was done: "Water works: marked paid". */
+    fun did(name: String, said: String): String = "$name: ${said.replaceFirstChar { it.lowercase() }}"
+    /** The same for bills that were marked paid at once: "Marked 3 bills paid: Water works, Phone works and 1 more". */
+    fun didPay(names: List<String>): String = names.singleOrNull()?.let { did(it, "Marked paid") }
+        ?: ("Marked ${names.size} bills paid: " + if (names.size == 2) names.joinToString(" and ") else "${names.take(2).joinToString(", ")} and ${names.size - 2} more")
     /** The receipt of a typed name. */
     fun renamed(name: String): String = if (name.isEmpty()) "The name of the paper is back" else "Named $name"
     /** That the person typed the name, and what the paper says, so that nobody takes it for the owner of the account. */

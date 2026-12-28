@@ -195,10 +195,23 @@ nonisolated enum BillsPage {
     /// The day of the next charge, when a paper names one that is still to come. No day is worked out.
     private static func charge(_ c: BillCase, _ today: Day) -> Day? { [c.paid, c.due].compactMap(\.self).filter { $0 >= today }.min() }
 
-    /// What the subscriptions cost in a month and in a year, for each currency. One whose paper names no period is not in it.
+    /// True when the paper of `t` names what it costs and how often.
+    private static func counted(_ t: Taken) -> Bool { let i = t.sub.case.info; return !i.check && !i.sub.billing.isEmpty && BillTotals.cents(i.amount) != nil }
+    /// What the subscriptions cost in a month and in a year, for each currency. One without a currency stands by itself with its name, as in the sums of the month. `notInCosts` says what is left out.
     static func costs(_ l: [Taken]) -> [(month: String, year: String)] {
-        let some = l.map(\.sub.case.info).filter { !$0.check && !$0.sub.billing.isEmpty && BillTotals.cents($0.amount) != nil }
-        return Dictionary(grouping: some, by: \.currency).sorted { $0.key < $1.key }.map { currency, l in
+        let all = l.filter(counted)
+        return sums(all.map(\.sub.case.info).filter { !$0.currency.isEmpty }) + all.filter(\.sub.case.info.currency.isEmpty).map { t in
+            let i = t.sub.case.info
+            return ("\(BillTotals.shown(i.amount, "")) a \(i.sub.billing == BillSubs.year ? "year" : "month"), \(BillTotals.noCoin)", t.sub.name)
+        }
+    }
+    /// What `costs` leaves out, or blank.
+    static func notInCosts(_ l: [Taken]) -> String {
+        let n = l.count { !counted($0) }
+        return n == 0 || n == l.count ? "" : n == 1 ? "1 subscription is not counted: its sum or how often it is paid is not certain." : "\(n) subscriptions are not counted: their sums or how often they are paid are not certain."
+    }
+    private static func sums(_ some: [FolderBill.Info]) -> [(month: String, year: String)] {
+        Dictionary(grouping: some, by: \.currency).sorted { $0.key < $1.key }.map { currency, l in
             let month = l.reduce(0) { n, i in n + (i.sub.billing == BillSubs.year ? (BillTotals.cents(i.amount)! + 6) / 12 : BillTotals.cents(i.amount)!) }
             let year = l.reduce(0) { n, i in n + BillTotals.cents(i.amount)! * (i.sub.billing == BillSubs.year ? 1 : 12) }
             return ("\(BillTotals.text(.init(currency: currency, cents: month))) a month", "\(BillTotals.text(.init(currency: currency, cents: year))) a year")
@@ -449,6 +462,13 @@ nonisolated enum BillsPage {
         let l = c.info.lines.map { x in (word: x.label == "claim" ? "Bill" : x.label == "fee" ? "reminder fee" : x.label, sum: x.amount.split(separator: " ").first { $0.contains(where: \.isNumber) }.map(String.init) ?? "") }
         guard l.count > 1, l[0].word == "Bill", !l.contains(where: \.sum.isEmpty), let last = l.last else { return "" }
         return l.dropLast().map { "\($0.word) \($0.sum)" }.joined(separator: ", ") + " and \(last.word) \(last.sum)."
+    }
+    /// The line with Undo: the bill as its row names it, and what was done: "Water works: marked paid".
+    static func did(_ name: String, _ said: String) -> String { "\(name): \(said.prefix(1).lowercased())\(said.dropFirst())" }
+    /// The same for bills that were marked paid at once: "Marked 3 bills paid: Water works, Phone works and 1 more".
+    static func didPay(_ names: [String]) -> String {
+        if names.count == 1 { return did(names[0], "Marked paid") }
+        return "Marked \(names.count) bills paid: " + (names.count == 2 ? names.joined(separator: " and ") : "\(names.prefix(2).joined(separator: ", ")) and \(names.count - 2) more")
     }
     /// The receipt of a typed name.
     static func renamed(_ name: String) -> String { name.isEmpty ? "The name of the paper is back" : "Named \(name)" }

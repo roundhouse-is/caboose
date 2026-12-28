@@ -35,11 +35,19 @@ class BillsPageTest {
             val taken = BillsPage.taken(l, today)
             assertEquals(id, e.getValue("taken").jsonArray.map { it.jsonObject }.map { t -> listOf(t.str("id"), t.str("line"), t.str("lamp"), "${t.ids("older")}") }, taken.map { t -> listOf("${t.sub.id}", t.line, t.lamp.word, "${t.older.map { it.id }}") })
             assertEquals(id, e.getValue("costs").jsonArray.map { r -> r.jsonArray.map { it.jsonPrimitive.content } }, BillsPage.costs(taken).map { it.toList() })
+            assertEquals(id, e.str("notInCosts").orEmpty(), BillsPage.notInCosts(taken))
             assertEquals(id, e.getValue("shelves").jsonObject.map { (k, v) -> k to v.jsonArray.map { it.jsonPrimitive.long } }, BillsPage.shelves(l, today).map { s -> s.key to s.cases.map { it.id } })
             assertEquals(id, e.str("all"), BillsPage.allLine(l, today)); assertEquals(id, e.str("done"), BillsPage.done(l, today)); assertEquals(id, e.str("notCounted"), BillsPage.notCounted(l))
             e.str("month")?.let { assertEquals(id, it, BillTotals.line(BillTotals.month(l, today))) }
             for ((k, first) in listOf("ways" to false, "waysCodeFirst" to true)) e[k]?.jsonObject?.forEach { (n, w) -> assertEquals("$id $k $n", w.jsonArray.map { it.jsonPrimitive.content }, BillsPage.ways(by.getValue(n), first).map { it.name }) }
         }
+    }
+
+    @Test fun `the line with Undo names the bill`() {
+        fun each(k: String, f: (JsonObject) -> String) = all.getValue(k).jsonArray.map { it.jsonObject }.forEach { assertEquals(it.str("line"), f(it)) }
+        each("did") { BillsPage.did(it.str("name")!!, it.str("said")!!) }
+        each("didPay") { o -> BillsPage.didPay(o.getValue("names").jsonArray.map { it.jsonPrimitive.content }) }
+        each("kept") { BillSubs.kept(it.str("title")!!) }
     }
 
     @Test fun `the card about older bills names them`() {

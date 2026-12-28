@@ -116,7 +116,7 @@ class BillsPageShotsUiTest {
         open(BillsPageSeed.Mode.CHECKS); waits("Have a look"); shot("21-page"); down("not counted"); shot("21-page-2")
         for ((n, bill, says) in listOf(Triple("21-plain", "Fennel Dental", "Papers"), Triple("22-readings", "Marsh Energy", "two different totals"), Triple("23-currency", "Cliff Telecom", "two different currencies"), Triple("24-totals", "Stone Builders", "more than one total"), Triple("29-sums", "Oak Kennels", "more than one sum"), Triple("25-several", "Vale Water", "more than one payment"), Triple("26-account", "Reed Insurance", "two different accounts"), Triple("27-credit", "Dune Books", "credit note"), Triple("28-collected", "Moor Gym", "taken from your account"))) { open(BillsPageSeed.Mode.CHECKS, bill); waits(says); shot(n) }
         open(BillsPageSeed.Mode.CHECKS); runBlocking { seed.copy("Fennel Dental"); seed.step("Fennel Dental") }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }
-        waits("the same day to pay by"); shot("30-copy"); down("Same bill"); shot("30-copy-2"); tap("Same bill"); waits("Joined to the bill"); shot("30-joined")
+        waits("the same day to pay by"); shot("30-copy"); down("Same bill"); shot("30-copy-2"); tap("Same bill"); waits("joined to the bill"); shot("30-joined")
         fun ask(says: String, shot: String, seed: suspend () -> Long) { open(BillsPageSeed.Mode.CHECKS); runBlocking { seed() }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }; waits(says); shot(shot); down("Same bill"); shot("$shot-2") }
         // The receipt of a bill.
         ask("for the same amount.", "31-receipt") { seed.receipt("Fennel Dental") }
@@ -143,7 +143,7 @@ class BillsPageShotsUiTest {
         val bill = Bill(payee = "Fennel Dental", account = "DE89370400440532013000", amount = "48.50", currency = "EUR", due = "2026-12-30", marks = Marks(Mark.sum, Mark.sum, Mark.sum, Mark.sum, Mark.printed))
         page.runOnIdle { card = BillNote(bill, keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper).row("chat", 0, null).copy(id = 1) }
         waits("Another paper may be about this bill"); shot("33-card"); assertEquals(emptyList<String>(), ways())
-        page.runOnIdle { card = null }; go(FolderSpot.bill(step())); tap("Same bill"); waits("Joined to the bill"); waits("New account. Last time it ended in 000."); waits("Open in my bank app"); shot("33-account-same")
+        page.runOnIdle { card = null }; go(FolderSpot.bill(step())); tap("Same bill"); waits("joined to the bill"); waits("New account. Last time it ended in 000."); waits("Open in my bank app"); shot("33-account-same")
         // Where the account is copied or shown as a code, the same warning stands beside it.
         fun warned() = page.waitUntil("the warning stands beside the account", 10_000) { page.onAllNodesWithText("New account. Last time it ended in 000. Call them on a number you already have.").fetchSemanticsNodes().size == 2 }
         fun shut() { inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); page.waitForIdle() }
@@ -217,7 +217,7 @@ class BillsPageShotsUiTest {
         page.runOnUiThread { page.activity.enableEdgeToEdge() }
         page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.CHECKS); val step = runBlocking { seed.copy("Fennel Dental", 1) { it.copy(account = "FR1420041010050500013M02606") }; dao.setState(at.first, Folder.CLOSED); seed.step("Fennel Dental") }
-        page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ }; waits("Is this the same bill?"); shot("62-closed"); down("Same bill"); shot("62-closed-2"); tap("Same bill"); waits("Joined to the bill"); shot("62-closed-joined")
+        page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ }; waits("Is this the same bill?"); shot("62-closed"); down("Same bill"); shot("62-closed-2"); tap("Same bill"); waits("joined to the bill"); shot("62-closed-joined")
     }
     /** Is it the same bill as a medical one? While the lock is shut neither page names the treatment or opens a paper. */
     private fun medical(size: Float, name: String) {
@@ -249,10 +249,10 @@ class BillsPageShotsUiTest {
         open(BillsPageSeed.Mode.SENT, "Beispiel Studio OU"); waits("Did you send this invoice?"); assertTrue(!there("bank app") && !there("Other ways")); shot("37-question"); down("Yes, I sent it"); shot("37-question-2")
         tap("No, I have to pay it"); waits("Pay by ${FolderBill.day(BillsPageSeed.SENT_DUE, LocalDate.now())}"); shot("37-no"); tap("Undo"); waits("Did you send this invoice?")
         tap("Did you send this invoice?"); tap("Yes, I sent it"); waits("2 invoices, nothing to pay"); assertTrue(!there("Did you send this invoice?")); page.noMessage(); down("Invoices you sent"); tap("Invoices you sent"); waits("From Beispiel Studio OU"); shot("38-sent")
-        page.onAllNodesWithContentDescription("The invoice to Muster GmbH is a bill I have to pay").onFirst().performScrollTo().performClick(); waits("It is a bill to pay"); shot("38-sent-back"); back(); waits("Beispiel Studio OU")
+        page.onAllNodesWithContentDescription("The invoice to Muster GmbH is a bill I have to pay").onFirst().performScrollTo().performClick(); waits("it is a bill to pay"); shot("38-sent-back"); back(); waits("Beispiel Studio OU")
         open(BillsPageSeed.Mode.SENT, ""); waits("Caboose could not read who it is from"); shot("39-nameless"); down("Other ways"); shot("39-nameless-2")
         open(BillsPageSeed.Mode.SENT, "Harbour Print"); waits("Do you have to pay this?"); waits("This may be paid already."); assertTrue(!there("bank app")); shot("41-paid-already"); down("I have to pay it"); shot("41-paid-already-2")
-        tap("I have to pay it"); waits("It is a bill to pay"); open(BillsPageSeed.Mode.SENT, "Harbour Print"); tap("It is paid"); waits("Marked paid")
+        tap("I have to pay it"); waits("it is a bill to pay"); open(BillsPageSeed.Mode.SENT, "Harbour Print"); tap("It is paid"); waits("marked paid")
         open(BillsPageSeed.Mode.SENT, "Gable Roofing"); waits("12,450.00"); shot("40-large"); tap("More for this bill"); waits("I sent this invoice"); sheet = true; shot("40-menu"); sheet = false; tap("I sent this invoice"); waits("2 invoices, nothing to pay")
     }
     /** An answer about one bill counts for the others of the company: the receipt, the bill that follows, its menu and the way back. */
@@ -262,11 +262,11 @@ class BillsPageShotsUiTest {
         page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.ANSWERS, "Riverside Energy"); tap("There is no day"); waits("Also for 2 other bills of Riverside Energy"); shot("50-receipt")
         tap("91.20"); waits("as you said for another bill of Riverside Energy"); shot("51-follows"); tap("More for this bill"); waits("Take back your answer"); sheet = true; shot("51-menu"); sheet = false
-        tap("Take back your answer"); waits("Your answer is taken back"); shot("51-back"); tap("Undo"); waits("as you said for another bill of Riverside Energy")
+        tap("Take back your answer"); waits("your answer is taken back"); shot("51-back"); tap("Undo"); waits("as you said for another bill of Riverside Energy")
         open(BillsPageSeed.Mode.ANSWERS, "Moor Gym"); tap("It is taken by itself"); waits("Also for 1 other bill of Moor Gym"); shot("52-taken")
         open(BillsPageSeed.Mode.ANSWERS, "Dune Books"); tap("Nothing to pay"); waits("Also for 1 other bill of Dune Books"); shot("53-nothing")
         page.runOnIdle { at = at.first to ""; turn++ }; tap("Mail checked"); waits("Where to look"); tap("Read, but no bill"); waits("Nothing to pay, as you said"); shot("53-no-bill")
-        page.onAllNodesWithContentDescription("More for Your bill").onLast().performScrollTo().performClick(); waits("Take back your answer"); sheet = true; shot("53-menu"); sheet = false; tap("Take back your answer"); waits("Your answer is taken back"); shot("53-back"); tap("Undo"); page.waitUntil("both are none again", 10_000) { page.onAllNodesWithContentDescription("More for Your bill").fetchSemanticsNodes().size == 2 }
+        page.onAllNodesWithContentDescription("More for Your bill").onLast().performScrollTo().performClick(); waits("Take back your answer"); sheet = true; shot("53-menu"); sheet = false; tap("Take back your answer"); waits("your answer is taken back"); shot("53-back"); tap("Undo"); page.waitUntil("both are none again", 10_000) { page.onAllNodesWithContentDescription("More for Your bill").fetchSemanticsNodes().size == 2 }
     }
     /** The older bill is named on its card, and a sum without a currency stands by itself and opens the bill where it is typed. */
     private fun names(size: Float, name: String) {
@@ -275,7 +275,7 @@ class BillsPageShotsUiTest {
         page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.NAMES); waits("Is this paid?"); waits("Nordlicht Strom"); down("Is this paid?"); shot("60-older"); down("It is paid"); shot("60-older-2"); down("currency not read"); shot("61-coinless")
         tap("currency not read"); waits("Add the currency"); shot("62-coinless-bill"); tap("Add the currency"); waits("Which currency is it?"); page.onNodeWithContentDescription("The currency, three letters").performTextInput("eur"); shot("62-currency")
-        page.onNodeWithText("Save").performScrollTo().performClick(); waits("Saved: EUR"); waits("The currency: you typed it."); waits("Paid 11 Dec"); shot("62-saved")
+        page.onNodeWithText("Save").performScrollTo().performClick(); waits("currency EUR saved"); waits("The currency: you typed it."); waits("Paid 11 Dec"); shot("62-saved")
     }
     /** A bill that names nobody gets a name, is called no bill and stands where it can come back, and two ways of writing one company are asked about. */
     private fun noBill(size: Float, name: String) {
@@ -283,10 +283,10 @@ class BillsPageShotsUiTest {
         page.runOnUiThread { page.activity.enableEdgeToEdge() }
         page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.NAMES, ""); waits("Nobody could read whom this bill is from."); shot("63-nameless"); tap("Add the name"); waits("Whom is this bill from?")
-        page.onNodeWithContentDescription("The name of the bill").performTextInput("Harbour Works"); shot("64-name"); page.onNodeWithText("Save").performScrollTo().performClick(); waits("Named Harbour Works"); waits("You typed the name."); shot("64-named")
+        page.onNodeWithContentDescription("The name of the bill").performTextInput("Harbour Works"); shot("64-name"); page.onNodeWithText("Save").performScrollTo().performClick(); waits("named Harbour Works"); waits("You typed the name."); shot("64-named")
         tap("More for this bill"); waits("It leaves your bills and the sums"); sheet = true; shot("65-menu"); sheet = false; tap("Not a bill"); waits("It is under Read, but no bill"); shot("65-gone"); assertTrue(!there("currency not read"))
         page.noMessage(); tap("Mail checked"); waits("Where to look"); tap("Read, but no bill"); waits("Not a bill, as you said."); shot("66-no-bill")
-        open(BillsPageSeed.Mode.NAMES, "Harbour Print Limited"); waits("Is this the same bill?"); shot("67-twice"); down("Not the same"); shot("67-twice-2"); tap("Same bill"); waits("Joined to the bill"); shot("67-joined")
+        open(BillsPageSeed.Mode.NAMES, "Harbour Print Limited"); waits("Is this the same bill?"); shot("67-twice"); down("Not the same"); shot("67-twice-2"); tap("Same bill"); waits("joined to the bill"); shot("67-joined")
     }
     @Test fun noBillNormal() = noBill(1f, "normal")
     @Test fun noBillLargest() = noBill(2f, "large")

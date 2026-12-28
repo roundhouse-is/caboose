@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.bills.BillTold
 import app.caboose.folders.BillPaid
 import app.caboose.share.ShareFiles
 import app.caboose.folders.FolderPapers
@@ -247,7 +248,11 @@ fun TimetableScreen(
             }
             }
             ReminderList(futureReminders, anyReminders = reminders.any { it.id !in quiet }) { r ->
-                scope.launch { Reminders.done(ctx, r.id); if (snack.offerUndo(ctx, "Deleted: ${shorten(r.text, 40)}")) Reminders.add(ctx, r) }
+                scope.launch {
+                    // A bill is named as its row names it.
+                    val words = withContext(kotlinx.coroutines.Dispatchers.IO) { BillTold.words(ctx, setOf(r.id), LocalDate.now()) }[r.id] ?: r.text
+                    Reminders.done(ctx, r.id); if (snack.offerUndo(ctx, "Deleted: ${shorten(words, 60)}")) Reminders.add(ctx, r)
+                }
             }
             // The + of the bar does the same. Here it says what a run is made of.
             OutlineButton("Describe a new run") { sheet = true }

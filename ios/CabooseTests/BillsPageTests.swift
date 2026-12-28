@@ -59,12 +59,20 @@ struct BillsPageTests {
             #expect(taken.map { ["\($0.sub.id)", $0.line, $0.lamp.rawValue] } == e["taken"]?.items?.map { [$0["id"]?.encoded, $0["line"]?.text, $0["lamp"]?.text] }, "\(id)")
             #expect(taken.map { $0.older.map { "\($0.id)" } } == e["taken"]?.items?.map { ids($0["older"]) }, "\(id)")
             #expect(BillsPage.costs(taken).map { [$0.month, $0.year] } == e["costs"]?.items?.map { $0.items?.compactMap(\.text) }, "\(id)")
+            #expect(BillsPage.notInCosts(taken) == e["notInCosts"]?.text ?? "", "\(id)")
             let shelves = BillsPage.shelves(l, today)
             #expect(shelves.map(\.key) == e["shelves"]?.fields?.map(\.key) && shelves.map { $0.cases.map { "\($0.id)" } } == e["shelves"]?.fields?.map { ids($0.value) }, "\(id)")
             #expect(BillsPage.allLine(l, today) == e["all"]?.text && BillsPage.done(l, today) == e["done"]?.text && BillsPage.notCounted(l) == e["notCounted"]?.text, "\(id)")
             if let month = e["month"]?.text { #expect(BillTotals.line(BillTotals.month(l, today: today)) == month, "\(id)") }
             for (k, first) in [("ways", false), ("waysCodeFirst", true)] { for x in e[k]?.fields ?? [] { #expect(BillsPage.ways(try #require(by[x.key]), codeFirst: first).map(\.rawValue) == x.value.items?.compactMap(\.text), "\(id) \(k) \(x.key)") } }
         }
+    }
+
+    @Test func theLineWithUndoNamesTheBill() throws {
+        let all = try vectors("bills-page")
+        for o in try #require(all["did"]?.items) { #expect(BillsPage.did(o["name"]?.text ?? "", o["said"]?.text ?? "") == o["line"]?.text) }
+        for o in try #require(all["didPay"]?.items) { #expect(BillsPage.didPay(o["names"]?.items?.compactMap(\.text) ?? []) == o["line"]?.text) }
+        for o in try #require(all["kept"]?.items) { #expect(BillSubs.kept(o["title"]?.text ?? "") == o["line"]?.text) }
     }
 
     @Test func theLineOfTheLookCountsMailsAndSaysHowFarBackItIs() throws {

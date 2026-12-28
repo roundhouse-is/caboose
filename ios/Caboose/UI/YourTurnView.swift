@@ -341,7 +341,7 @@ struct YourTurnSection: View {
         if row.kind == .gift { markGiftSkipped(row, said: "No gift this year"); return }
         if row.kind == .watchStill { stopStill(row); return }
         if row.kind == .subscriptionCancel {
-            if let undo = router.actions.keepCancel(row, store: app.store) { onUndo("Kept it", undo) }
+            if let undo = router.actions.keepCancel(row, store: app.store) { onUndo(BillSubs.kept(row.title), undo) }
             router.actions.sync(board: router.actionsBoard())
             return
         }
@@ -354,7 +354,7 @@ struct YourTurnSection: View {
 
     private func runDone(_ row: ActionRow) {
         if let undo = router.actions.done(row, store: app.store, folders: app.folders) {
-            onUndo(row.kind == .folderSilence ? FolderRemind.notNeeded : "Done", undo)
+            onUndo(row.kind == .folderSilence ? FolderRemind.notNeeded : "\(row.title) marked done.", undo)
         }
         router.actions.sync(board: router.actionsBoard())
     }
@@ -363,10 +363,10 @@ struct YourTurnSection: View {
         if row.kind == .deal {
             if let undo = router.actions.snoozeDeal(row, store: app.store) {
                 app.shop.bump()
-                onUndo("Moved to tomorrow") { undo(); app.shop.bump() }
+                onUndo("\(row.title) moved to tomorrow.") { undo(); app.shop.bump() }
             }
         } else if let undo = router.actions.later(row, store: app.store, folders: app.folders) {
-            onUndo(MorningNotice.moved(row.input.dueDay, Moment(.now, .current)), undo)
+            onUndo("\(row.title) \(MorningNotice.moved(row.input.dueDay, Moment(.now, .current)).lowercased()).", undo)
         }
         router.actions.sync(board: router.actionsBoard())
     }

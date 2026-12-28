@@ -202,24 +202,24 @@ struct MissingPart: View {
     }
     private func paid() {
         let ids = app.folders.word(folder) { $0.oldPaid(folder, [bill.id]) }
-        if !ids.isEmpty { say("Marked paid") { app.folders.word(folder) { $0.untell(folder, ids) } } }
+        if !ids.isEmpty { say(BillsPage.didPay([bill.name])) { app.folders.word(folder) { $0.untell(folder, ids) } } }
     }
     /// After a no the page stays and asks what else is in doubt.
     private func sent(_ yes: Bool) {
         Task {
             let old = await app.folders.act(folder) { await $0.sentBill(folder, bill.id, sent: yes) }
             guard !old.isEmpty else { return }
-            if yes { return leave(old, receipt("Kept under Invoices you sent")) }
-            say("It is a bill to pay") { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } }
+            if yes { return leave(old, BillsPage.did(bill.name, receipt("Kept under Invoices you sent"))) }
+            say(BillsPage.did(bill.name, "It is a bill to pay")) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } }
         }
     }
     private func right(_ account: String) { fill("Account saved") { $0.fillBill(folder, step: bill.id, account: account) } }
-    private func save() { typing = false; fill("Saved: \(total) \(currency)") { $0.fillBill(folder, step: bill.id, amount: total, currency: currency) } }
+    private func save() { typing = false; fill("\(BillTotals.shown(BillMail.typedAmount(total) ?? total, currency)) saved") { $0.fillBill(folder, step: bill.id, amount: total, currency: currency) } }
     /// The receipt of an answer that may count for the other bills of the company too.
     private func receipt(_ said: String) -> String { BillVendor.receipt(said, app.folders.work.others(folder, bill.id), FolderBill.who(bill.info.payee)) }
     private func fill(_ said: String, counts: Bool = false, _ word: (FolderWork) -> FolderEntry?) {
         guard let old = app.folders.word(folder, word) else { return }
-        say(counts ? receipt(said) : said) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: [old]) } } }
+        say(BillsPage.did(bill.name, counts ? receipt(said) : said)) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: [old]) } } }
     }
 }
 
@@ -249,7 +249,7 @@ struct SentRows: View {
     private func back(_ s: BillsPage.Sent) {
         Task {
             let old = await app.folders.act(folder) { await $0.sentBill(folder, s.id, sent: false) }
-            if !old.isEmpty { say("It is a bill to pay") { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } } }
+            if !old.isEmpty { say(BillsPage.did(s.name, "It is a bill to pay")) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } } }
         }
     }
 }
@@ -303,7 +303,7 @@ struct NoBillPage: View {
                     if !none.isEmpty {
                         Listed(all: none, most: BillsPage.more) { m in
                             let name = locked[m.id]
-                            row(name ?? { let w = BillMail.cleanWho(m.name, fallback: ""); return w.isEmpty ? "A paper" : w }(), name == nil ? m.subject : "Unlock to read it", day(m.at) + (name == nil ? said[m.id].flatMap(FolderBill.of).map { ". " + BillVendor.none($0) } ?? "" : "")) {
+                            row(name ?? who(m), name == nil ? m.subject : "Unlock to read it", day(m.at) + (name == nil ? said[m.id].flatMap(FolderBill.of).map { ". " + BillVendor.none($0) } ?? "" : "")) {
                                 if name != nil { Task { _ = await app.lock.unlock() } } else if m.isPaper { ticket = m } else { router.path.append(.mail(FolderPlace(folder: folder.id, mail: m.id, locked: medical[m.id] != nil))) }
                             }
                             .swipeActions { if folder.state == .kept { Button("More") { about = m }.tint(Ink.button) } }
@@ -322,6 +322,7 @@ struct NoBillPage: View {
         .background(Ink.ground).navigationTitle("Read, but no bill").toolbarTitleDisplayMode(.inline)
     }
     private func day(_ at: Date) -> String { FolderBill.day(Day(at, .current), today) }
+    private func who(_ m: FolderMail) -> String { let w = BillMail.cleanWho(m.name, fallback: ""); return w.isEmpty ? "A paper" : w }
     private func row(_ who: String, _ subject: String, _ line: String, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             VStack(alignment: .leading, spacing: 2) {
@@ -337,7 +338,7 @@ struct NoBillPage: View {
         let said = BillVendor.nothing(state.mails, state.given)[m.id]
         return (said.map { e in [Choice(label: BillVendor.takeBack, detail: FolderBill.of(e).map(BillVendor.returns) ?? "", icon: "arrow.uturn.backward") {
             let old = app.folders.word(folder) { $0.takeBack(folder, e.id) }
-            if !old.isEmpty { back = Back(said: BillVendor.tookBack) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } } }
+            if !old.isEmpty { back = Back(said: BillsPage.did(app.lock.hides(view.medical, away: phase == .background)[m.id] ?? who(m), BillVendor.tookBack)) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } } }
         }] } ?? []) + [Choice(label: "Read it again", detail: "Your server looks for a bill once more", icon: "arrow.clockwise") {
             let p = m.isPaper ? FolderPapers.speaker(m, folder.mails) : m
             app.folders.work.readAgain(folder.id, p.id)
@@ -370,7 +371,7 @@ struct AddedCard: View {
                     Button("It is a bill") {
                         let was = app.folders.word(folder) { $0.answerBills(folder, [m.id], bill: true) }
                         app.folders.look(folder.id, asked: true)
-                        say("Caboose reads it as a bill") { Task { await app.folders.act(folder) { await $0.undoAnswer(folder, was) } } }
+                        say(BillsPage.did(name, "Read as a bill")) { Task { await app.folders.act(folder) { await $0.undoAnswer(folder, was) } } }
                     }
                     .buttonStyle(OutlineButton()).accessibilityLabel("It is a bill: \(name)")
                 }

@@ -64,7 +64,7 @@ nonisolated enum BillTotals {
         return ((sums.isEmpty ? [] : ["\(sums)."]) + notes).joined(separator: " ")
     }
 
-    private static let noCoin = "currency not read"
+    static let noCoin = "currency not read"
     private static func plain(_ c: BillCase) -> String { text(Money(currency: "", cents: cents(c.info.amount) ?? 0)) }
     /// The row of a bill whose sum has no currency: "1,199.00, currency not read" and "Paid: Quill Books".
     static func coinless(_ c: BillCase) -> (sum: String, whose: String) { ("\(plain(c)), \(noCoin)", "\(c.open ? "To pay" : "Paid"): \(c.name)") }

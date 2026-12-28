@@ -285,6 +285,9 @@ object BillSubs {
         return CancelRow(id, "Cancel ${s.name} by ${shortDay(by, today)}, if you want to", by.minusDays(14), by)
     }
 
+    /** The line with Undo once the person keeps the subscription of a [cancelRow] with this [title]: "Cloud Vault: kept". */
+    fun kept(title: String): String = BillsPage.did(title.removePrefix("Cancel ").substringBeforeLast(" by "), "Kept")
+
     /** The cancellation mail written from the contract: subject and body. Sent only through email.send and its ask. */
     fun cancelDraft(s: Sub): Pair<String, String> =
         "Cancel ${s.name}" to "Hello,\n\nI would like to cancel my subscription, ${s.name}.\n\nPlease confirm the cancellation and tell me when it ends.\n\nThank you."

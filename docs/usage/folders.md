@@ -241,7 +241,7 @@ To find bills, your server sees the name, the domain and the subjects of everyon
 
 | On the page | What you can do |
 |---|---|
-| **To pay next** | **Pay** opens the bill with the best way to pay it. Caboose never pays by itself. **I paid it** marks it, with **Undo** |
+| **To pay next** | **Pay** opens the bill with the best way to pay it. Caboose never pays by itself. **I paid it** marks it, with **Undo**. The line with Undo always names the bill: "Water works: marked paid" |
 | **Is this paid?** | Asked once after the first look, about bills long past their day, with their names and sums. **All 5 paid** marks those it counted, **Look at them** opens the list. On one bill, tap **I paid it** or **Not paid yet** |
 | **Have a look** | Type an amount or a day that could not be read, or say whether a mail is a bill. Your answers help with the next mails of that kind, and no sender is ever blocked |
 | The month | What is to pay and what you paid, for each currency. It comes after the first look. A sum without a currency stands by itself. Tap it, then **Add the currency** |

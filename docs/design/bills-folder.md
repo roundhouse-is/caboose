@@ -69,6 +69,7 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | Have a look | Bills that lack an amount or a day, or need an answer, and the senders that may have sent bills. Absent when empty |
 | The month | What is to pay and what was paid, a row for each currency, never added up, and what is not counted. A sum without a currency gets the one that its papers name, or that all the other bills of the company name, when that is a single one. Else it is in no sum: it has a row of its own, "1,199.00, currency not read", that opens its bill, where **Add the currency** ends it. Hidden until the first look is done, because half a sum is a wrong sum |
 | Subscriptions | Only what is taken by itself, one row for each provider, the ones to cancel soon first |
+| The line with Undo | The bill as its row names it, then what was done: "Water works: marked paid". It is the same in the questions, and on the row of Your turn |
 | All bills | One row. Its page has the [sections](#sections), open bills first |
 | Mail checked | Small, at the foot. On top only when something is wrong. A tap opens **Where to look** |
 
@@ -396,7 +397,7 @@ One line under **To pay next**, for the current month, per currency, counting on
 
 "December: 234.89 EUR due, 211.85 EUR paid. Fees 7.50 EUR."
 
-Tapping it opens the month: what was paid, what is open, subscriptions per month, fees. Subscriptions also show "168.88 EUR a month, 2,026.56 EUR a year" at the top of their section. A case marked **Compare** is not counted, and the line says "1 bill to check is not counted". No budget, no chart of spending, no advice.
+Tapping it opens the month: what was paid, what is open, subscriptions per month, fees. Subscriptions also show "168.88 EUR a month, 2,026.56 EUR a year" at the top of their section, a row for each currency. One without a currency stands by itself, as "9.99 a month, currency not read" with its name, and a line says how many are not counted because their sum or how often they are paid is not certain. A case marked **Compare** is not counted, and the line says "1 bill to check is not counted". No budget, no chart of spending, no advice.
 
 ## Your turn and the Timetable
 

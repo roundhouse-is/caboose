@@ -57,13 +57,13 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     fun say(said: String, word: suspend (FolderWork) -> (suspend (FolderWork) -> Unit)?) = FolderDesk.word(ctx, f.id) { w ->
         val back = word(w) ?: return@word
         scope.launch { scroll.animateScrollTo(0) }
-        scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { back(it) } }
+        scope.launch { if (snack.offerUndo(ctx, BillsPage.did(c.name, said))) FolderDesk.word(ctx, f.id) { back(it) } }
     }
     fun paid() { say("Marked paid") { w -> (if (c.unknown) w.oldPaid(f.id, setOf(c.id)) else listOfNotNull(FolderCare(w).done(f.id, c.id))).takeIf { it.isNotEmpty() }?.let { ids -> { x: FolderWork -> x.untell(f.id, ids) } } } }
     // The whole of what is left is no part, so that marks the bill paid.
     fun part(amount: String) { asksPart = false; if (BillTotals.cents(amount) == BillTotals.cents(c.info.amount)) paid() else say("$amount ${c.info.currency}".trim() + " marked paid") { w -> w.partBill(f.id, c.id, amount)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
-    fun coin(code: String) { asksCoin = false; say("Saved: $code") { w -> w.fillBill(f.id, c.id, currency = code)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
-    fun partBack() = say("Taken back") { w -> w.partBack(f.id, c.id).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } }
+    fun coin(code: String) { asksCoin = false; say("Currency $code saved") { w -> w.fillBill(f.id, c.id, currency = code)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun partBack() = say("Payment taken back") { w -> w.partBack(f.id, c.id).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } }
     fun owed() { say("Marked not paid yet") { w -> w.notPaidYet(f.id, c.id)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     // Both bills ask which of two accounts is right, since neither can be paid before.
@@ -75,7 +75,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     fun leave(word: suspend (FolderWork) -> Pair<List<FolderEntry>, String>) = FolderDesk.word(ctx, f.id) { w ->
         val (old, said) = word(w); if (old.isEmpty()) return@word
         scope.launch { onBack() }
-        scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
+        scope.launch { if (snack.offerUndo(ctx, BillsPage.did(c.name, said))) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
     }
     fun sent() = leave { w -> w.sentBill(f.id, c.id, sent = true) to BillVendor.receipt("Kept under Invoices you sent", w.others(f.id, c.id), FolderBill.who(c.info.payee)) }
     fun notBill() = leave { w -> w.notBill(f.id, c.id) to NOT_A_BILL }
