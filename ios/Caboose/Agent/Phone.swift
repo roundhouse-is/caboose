@@ -29,6 +29,11 @@ enum Phone {
     }
     nonisolated static let unsureEvents = ToolFault("I could not confirm it was saved. The calendar of this iPhone did not answer in time, so it may be there or not. Do not say that it was added or that it failed. A new try looks first and does not add it twice.")
     private static let eventSaves = Unsure<Made>(unsureEvents)
+    /// The calendar that takes new events, or "" where iOS does not tell.
+    static func calendarName() async -> String {
+        guard CalendarRead.allowed else { return "" }
+        return (try? await CalendarRead.bounded { CalendarRead.flat(events.defaultCalendarForNewEvents?.title ?? "", 60) }) ?? ""
+    }
     nonisolated private static func key(_ p: PlannedEvent) -> String { "\(p.title)|\(p.span.start.timeIntervalSince1970)|\(p.span.end.timeIntervalSince1970)|\(p.span.allDay)" }
 
     /// Writes all of them or none. Those that an earlier try wrote late are not written again.
@@ -36,20 +41,21 @@ enum Phone {
         let plan = try EventPlan(a)
         guard plan.open == 0 else { throw ToolFault("The day of an event is not clear. Nothing was added. Ask the user.") }
         guard try await events.requestWriteOnlyAccessToEvents() else { throw refused("the calendar") }
+        let alarms = Dictionary(plan.events.compactMap { e in plan.alarm(e).map { (key(e), $0) } }, uniquingKeysWith: { a, _ in a })
         let all = plan.events, byKey = Dictionary(all.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
         let got = try await eventSaves.save(all.map(key), within: within, there: { made in
             // Access that can only add cannot look, and what iOS took then is trusted.
             guard CalendarRead.allowed else { return Set(made) }
             return try? await CalendarRead.bounded { Set(made.filter { events.event(withIdentifier: $0.id) != nil }) }
-        }) { keys in try await Patience.on(CalendarRead.queue) { try write(keys.compactMap { byKey[$0] }) } }
+        }) { keys in try await Patience.on(CalendarRead.queue) { try write(keys.compactMap { byKey[$0] }, alarms) } }
         let made = all.compactMap { got.new[key($0)] ?? got.before[key($0)] }
         for m in made { added[m.id] = m.event }
         done(made.map(\.id))
         let late = got.before.isEmpty ? "" : got.new.isEmpty ? " An earlier try had added it after all, so nothing was added twice." : " \(got.before.count) of them an earlier try had added after all, and they were not added twice."
-        return (all.count == 1 ? "Added \"\(all[0].title)\" to the calendar for \(plan.when(all[0])) {id: \(short(made[0].id, all[0]))}." : "Added \(all.count) events to the calendar:\n" + zip(all, made).map { "- \($0.title), \(plan.when($0)) {id: \(short($1.id, $0))}" }.joined(separator: "\n")) + late
+        return (all.count == 1 ? "Added \"\(all[0].title)\" to the calendar for \(plan.when(all[0]))\(plan.more(all[0])) {id: \(short(made[0].id, all[0]))}." : "Added \(all.count) events to the calendar:\n" + zip(all, made).map { "- \($0.title), \(plan.when($0))\(plan.more($0)) {id: \(short($1.id, $0))}" }.joined(separator: "\n")) + late + plan.hides
     }
     /// On the calendar's queue.
-    nonisolated private static func write(_ plan: [PlannedEvent]) throws -> [String: Made] {
+    nonisolated private static func write(_ plan: [PlannedEvent], _ alarms: [String: Int]) throws -> [String: Made] {
         guard let calendar = events.defaultCalendarForNewEvents else { throw ToolFault("This iPhone has no calendar to add to.") }
         var new: [(String, EKEvent)] = []
         do {
@@ -64,6 +70,8 @@ enum Phone {
                 e.endDate = p.span.end
                 e.location = p.place.isEmpty ? nil : p.place
                 e.notes = p.notes.isEmpty ? nil : p.notes
+                // Only what the person chose. A reminder of the calendar itself is up to iOS.
+                if let m = alarms[key(p)] { e.alarms = [EKAlarm(relativeOffset: Double(-m) * 60)] }
                 try events.save(e, span: .thisEvent, commit: false)
                 new.append((key(p), e))
             }

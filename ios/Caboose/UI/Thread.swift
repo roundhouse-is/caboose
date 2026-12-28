@@ -179,10 +179,10 @@ struct ApprovalCard: View {
     var body: some View {
         let lines = approval.summary.split(separator: "\n", maxSplits: 1).map(String.init)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label); Stencil("Needs your OK", Ink.text); Spacer(minLength: 0) }
+            HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label); if let plan = approval.plan { Text(plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Permission request. \(plan.title) \(plan.steps.isEmpty ? plan.facts : "")").accessibilityFocused($focus) } else { Stencil("Needs your OK", Ink.text) }; Spacer(minLength: 0) }
                 .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 10).background(Ink.amberFill)
             if let plan = approval.plan {
-                EventPlanView(plan: plan, focus: $focus)
+                EventPlanView(plan: plan, always: open || approval.once ? nil : approval.alwaysLabel) { answer(.always) }.id(ObjectIdentifier(plan))
             } else {
                 let many = MailTools.folded(approval.step.tool, approval.summary)
                 // Text that is large folds as a whole, so one tap shows the addresses too.
@@ -209,11 +209,12 @@ struct ApprovalCard: View {
             }
             if let secret = approval.secret { SecretEntry(secret: secret) { answer(.once) }.padding(.horizontal, 14).padding(.bottom, 12) }
             VStack(spacing: type.isAccessibilitySize ? 0 : 2) {
-                Pair {
+                ActionPair {
                     Button("Not now") { answer(.no) }.buttonStyle(OutlineButton())
-                    Button(approval.yes) { answer(.once) }.buttonStyle(MainButton()).disabled(open)
+                } main: {
+                    Button(approval.plan.flatMap { $0.steps.isEmpty ? $0.yes : nil } ?? approval.yes) { answer(.once) }.buttonStyle(MainButton()).disabled(open)
                 }
-                if !open, !approval.once { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
+                if !open, !approval.once, approval.plan?.steps.isEmpty != true { Button(approval.alwaysLabel) { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
             }
             .padding([.horizontal, .bottom], type.isAccessibilitySize ? 10 : 14).padding(.bottom, -8)
         }

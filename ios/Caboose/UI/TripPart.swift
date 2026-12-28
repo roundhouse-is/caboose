@@ -839,10 +839,15 @@ struct TripCalendar: View {
                 Text(fault).voice(.body)
                 Button("Close") { dismiss() }.buttonStyle(OutlineButton())
             } else if let plan {
-                EventPlanView(plan: plan, focus: $focus).card()
-                Pair {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(plan.title).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityFocused($focus).padding([.horizontal, .top], 14)
+                    EventPlanView(plan: plan)
+                }
+                .card()
+                ActionPair {
                     Button("Not now") { dismiss() }.buttonStyle(OutlineButton())
-                    Button("Add") { Task { await add(plan) } }.buttonStyle(MainButton()).disabled(busy || plan.open > 0)
+                } main: {
+                    Button(plan.yes) { Task { await add(plan) } }.buttonStyle(MainButton()).disabled(busy || !plan.ready)
                 }
             }
         }
@@ -850,14 +855,14 @@ struct TripCalendar: View {
     }
     private func look() async {
         guard plan == nil, let a = TripEvents.arguments(stops) else { return }
-        do { let p = try EventPlan(a, there: CalendarRead.there(off: app.settings.calendarsOff)); plan = p; call = a; await p.look() } catch { fault = error.localizedDescription }
+        do { let p = try EventPlan(a, there: CalendarRead.there(off: app.settings.calendarsOff)); p.into = await Phone.calendarName(); plan = p; await p.look() } catch { fault = error.localizedDescription }
     }
     private func add(_ p: EventPlan) async {
-        guard let call else { return }
+        guard let settled = p.add() else { return }
         busy = true
         defer { busy = false }
-        self.call = p.settled(call)
-        do { done = try await Phone.addEvents(p.settled(call)) { made = $0 } } catch { fault = error.localizedDescription }
+        call = settled
+        do { done = try await Phone.addEvents(settled) { made = $0 } } catch { fault = error.localizedDescription }
     }
     private func takeBack() async {
         let n = made.count

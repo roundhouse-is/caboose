@@ -235,7 +235,7 @@ final class EverydayTests: ScreenTest {
         app.resetAuthorizationStatus(for: .calendar)
         server.add(.call("calendar_add", #"{"title":"Dentist","start":"\#(Self.day(17, "yyyy-MM-dd"))T09:00"}"#), .words("It was not added."))
         open(); say("Dentist on \(Self.day(17, "d MMMM")) at nine")
-        tap("Allow once")
+        yes("Add")
         allow("Don\u{2019}t Allow")
         seen("It was not added.")
         tap("Open Settings")
@@ -258,11 +258,11 @@ final class EverydayTests: ScreenTest {
         server.add(.call("calendar_add", Self.letter), .words("Both are in your calendar."), .words("They are out again."))
         open(); say("Put the dates of this letter into my calendar")
         seen("Add 2 events to your calendar?")
-        XCTAssertFalse(app.buttons["Allow once"].isEnabled, "the day is asked first")
+        XCTAssertFalse(app.buttons["Add 2 events"].isEnabled, "the day is asked first")
         shot("events-open")
         tap(Self.named)
         shot("events-picked")
-        tap("Allow once")
+        tap("Add 2 events")
         allow("Allow")
         seen("Both are in your calendar.")
         seen("2 events added to your calendar")
@@ -281,7 +281,7 @@ final class EverydayTests: ScreenTest {
         app.resetAuthorizationStatus(for: .calendar)
         server.add(.call("calendar_add", #"{"title":"Dentist","start":"\#(Self.day(17, "yyyy-MM-dd"))T09:00"}"#), .words("It is in your calendar."))
         open(); say("Dentist on \(Self.day(17, "d MMMM")) at nine")
-        tap("Allow once")
+        yes("Add")
         allow("Allow")
         seen("It is in your calendar.")
         let id = String(try XCTUnwrap(server.chats[1].body.firstMatch(of: /\{id: ([a-z0-9-]+)\}/)).1)
@@ -298,7 +298,7 @@ final class EverydayTests: ScreenTest {
         app.resetAuthorizationStatus(for: .calendar)
         server.add(.call("calendar_add", #"{"title":"Piano recital","start":"\#(day)T09:00"}"#), .words("It is in your calendar."))
         open(); say("Piano recital on \(Self.day(17, "d MMMM")) at nine")
-        tap("Allow once")
+        yes("Add")
         allow("Allow")
         seen("It is in your calendar.")
         server.add(.call("calendar_read", #"{"from":"\#(day)","to":"\#(day)"}"#), .words("There is the recital."))
@@ -309,6 +309,27 @@ final class EverydayTests: ScreenTest {
         XCTAssert(server.chats[3].body.contains(": Piano recital"), "the answer of the calendar has the event with its time")
         tap("Undo")
         seen("Taken out of your calendar again")
+        app.resetAuthorizationStatus(for: .calendar)
+    }
+    /// The button with just these words, since others on the card begin with them.
+    private func yes(_ words: String) { let b = app.buttons[words].firstMatch; XCTAssert(b.waitForExistence(timeout: patience), words); b.tap() }
+    /// The time, the place and the title are put right on the card, and what is written is what it shows.
+    func testAnEventIsPutRightOnTheCard() {
+        app.resetAuthorizationStatus(for: .calendar)
+        server.add(.call("calendar_add", #"{"title":"Dentist","start":"\#(Self.day(17, "yyyy-MM-dd"))T14:30"}"#), .words("It is in your calendar."))
+        open(); say("Dentist on \(Self.day(17, "d MMMM")) at half past two")
+        seen("Add this to your calendar?")
+        tap("14:30 to 15:30. Change the time"); tap("30 minutes earlier"); yes("30 minutes")
+        XCTAssert(app.buttons["14:00 to 14:30. Change the time"].waitForExistence(timeout: patience))
+        tap("Add a place"); app.typeText("Lindenweg 4"); tap("Done")
+        let hide = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Private'")).firstMatch
+        XCTAssert(hide.waitForExistence(timeout: patience)); hide.tap()
+        XCTAssert(app.buttons["Title, Appointment"].waitForExistence(timeout: patience))
+        shot("event-put-right")
+        yes("Add"); allow("Allow")
+        seen("It is in your calendar.")
+        let told = server.chats[1].body
+        XCTAssert(told.contains("Appointment") && told.contains("14:00") && told.contains("The user changed this on the card"), told)
         app.resetAuthorizationStatus(for: .calendar)
     }
     func testTheEventsAreReadInTheLargestText() {

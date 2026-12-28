@@ -334,10 +334,8 @@ nonisolated enum CalendarLabels {
         }
     }
 
-    /// Adds events through the usual approval: to the phone's calendar when it has access, else to a writable calendar of an account.
-    func addEvents(_ a: Arguments, off: Set<String>, alone: Bool = false, far: ([EventBack]) -> Void = { _ in }, _ done: @escaping ([String]) -> Void) async throws -> String {
-        let plan = try EventPlan(a)
-        guard plan.open == 0 else { throw ToolFault("The day of an event is not clear. Nothing was added. Ask the user.") }
+    /// The calendar through an account that takes the events of `a`, or nil when they go to the calendar of this iPhone.
+    func target(_ a: Arguments, off: Set<String>) throws -> RemoteEntry? {
         let named = ["none", "null"].contains(a.text("calendar").lowercased()) ? "" : a.text("calendar")
         let writable = entries.filter { !off.contains($0.key) && $0.calendar.writable && mail[$0.accountId].flatMap(credential) != nil }
         let match = named.isEmpty ? nil : writable.first { $0.calendar.name.caseInsensitiveCompare(named) == .orderedSame } ?? writable.first { $0.calendar.name.localizedCaseInsensitiveContains(named) || $0.accountLabel.localizedCaseInsensitiveContains(named) || $0.calendar.account.localizedCaseInsensitiveContains(named) }
@@ -346,17 +344,23 @@ nonisolated enum CalendarLabels {
         }
         let status = EKEventStore.authorizationStatus(for: .event)
         let phoneLikely = Phone.mayWriteEvents || status == .fullAccess || status == .writeOnly
-        let target = match ?? ((!phoneLikely && !writable.isEmpty) ? writable.first : nil)
-        guard let t = target else { return try await Phone.addEvents(a, done) }
+        return match ?? ((!phoneLikely && !writable.isEmpty) ? writable.first : nil)
+    }
+    /// Adds events through the usual approval: to the phone's calendar when it has access, else to a writable calendar of an account.
+    func addEvents(_ a: Arguments, off: Set<String>, alone: Bool = false, far: ([EventBack]) -> Void = { _ in }, _ done: @escaping ([String]) -> Void) async throws -> String {
+        let plan = try EventPlan(a)
+        guard plan.open == 0 else { throw ToolFault("The day of an event is not clear. Nothing was added. Ask the user.") }
+        guard let t = try target(a, off: off) else { return try await Phone.addEvents(a, done) }
+        plan.usual = t.calendar.usual ?? UsualReminder()
         let made = try await addRemote(plan, in: t.calendar, account: t.accountId, calendarName: t.calendar.name, alone: alone)
         done(made.map(\.id)); far(made)
         func short(_ n: Int) -> String { EventId.of(made[n].uid, plan.events[n].title, plan.events[n].span.range(.current).lowerBound) }
         let name = t.calendar.name.isEmpty ? "the calendar" : t.calendar.name
         let when = plan.events.map { plan.when($0) }
         if plan.events.count == 1 {
-            return "Added \"\(plan.events[0].title)\" to \(name) for \(when[0]) {id: \(short(0))}."
+            return "Added \"\(plan.events[0].title)\" to \(name) for \(when[0])\(plan.more(plan.events[0])) {id: \(short(0))}." + plan.hides
         }
-        return "Added \(plan.events.count) events to \(name):\n" + plan.events.enumerated().map { "- \($0.element.title), \(when[$0.offset]) {id: \(short($0.offset))}" }.joined(separator: "\n")
+        return "Added \(plan.events.count) events to \(name):\n" + plan.events.enumerated().map { "- \($0.element.title), \(when[$0.offset])\(plan.more($0.element)) {id: \(short($0.offset))}" }.joined(separator: "\n") + plan.hides
     }
 
     /// Adds events to a remote calendar through CalDAV. All or none. Gives what `takeOut` needs of each.
@@ -368,7 +372,7 @@ nonisolated enum CalendarLabels {
         do {
             for p in events {
                 let uid = UUID().uuidString.lowercased() + "@caboose"
-                let ics = IcalWrite.event(uid: uid, title: p.title, begin: p.span.start, end: p.span.end, allDay: p.span.allDay, place: p.place, notes: p.notes, zone: .current)
+                let ics = IcalWrite.event(uid: uid, title: p.title, begin: p.span.start, end: p.span.end, allDay: p.span.allDay, place: p.place, notes: p.notes, zone: .current, remind: plan.alarm(p))
                 let done = try await asked(id, began, at, alone: alone) { try await client.put(calendar: calendar, uid: uid, ics: ics, user: cred.0, password: cred.1, hosts: hosts) }
                 written.append(done)
                 // A server that does not say the tag is asked, or Undo could not tell whether somebody changed the event since.

@@ -43,12 +43,11 @@ import Testing
         let p = try plan(one("2026-12-18T15:00", #","end":"2026-12-18T16:00","weekday":"Thursday""#), one("2026-12-19", #","weekday":"Sat""#))
         #expect(p.open == 1 && p.events[0].days == ["2026-12-18", "2026-12-17"])
         #expect(p.notes(p.events[0]).first == "The source says Thursday, but the date is a Friday. Which day is it?")
-        p.pick(0, "2026-12-30"); #expect(p.open == 1, "only one of its days")
-        p.pick(0, "2026-12-17")
+        p.change(EventChange(event: 0, day: "2026-12-17"))
         #expect(p.open == 0 && p.events[0].span.start == at("2026-12-17T15:00") && p.events[0].span.end == at("2026-12-17T16:00") && p.notes(p.events[0]).isEmpty)
         let sent = p.settled(try #require(Arguments("{}"))), again = try EventPlan(sent, now: at("2026-12-14T10:00"), calendar: berlin)
         #expect(again.open == 0 && again.events.map(\.span) == p.events.map(\.span), "what is written is what was on the card")
-        p.pick(0, "2026-12-18"); #expect(p.events[0].span.start == at("2026-12-18T15:00"))
+        p.change(EventChange(event: 0, day: "2026-12-18")); #expect(p.events[0].span.start == at("2026-12-18T15:00"))
     }
     /// The usual mistake after a page that names no year.
     @Test func theSameDateInAnotherYearIsOffered() throws {
@@ -71,7 +70,7 @@ import Testing
         #expect(berlin.component(.hour, from: p.events[2].span.start) == 9)
         // A day that is moved over the change keeps its time on the clock.
         let q = try plan(one("2027-03-28T09:00", #","weekday":"Saturday""#))
-        q.pick(0, "2027-03-27"); #expect(q.events[0].span.start == at("2027-03-27T09:00"))
+        q.change(EventChange(day: "2027-03-27")); #expect(q.events[0].span.start == at("2027-03-27T09:00"))
     }
     /// The weekday of the source is that of the place, also when it is another day here.
     @Test func aTimeElsewhereIsShownHereAndThere() throws {

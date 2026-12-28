@@ -225,3 +225,4 @@ Entries from December 2026.
 - [Live answers sooner](27-live-answers-sooner.md)
 - [A pass with its times in a row](28-a-pass-with-its-times-in-a-row.md)
 - [A bill is paid everywhere or nowhere](27-paid-in-one-place.md)
+- [An event is put right on the card before it is added](27-put-an-event-right-before-adding.md)

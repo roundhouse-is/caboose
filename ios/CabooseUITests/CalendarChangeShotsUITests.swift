@@ -44,7 +44,7 @@ final class CalendarChangeShotsUITests: ScreenTest {
         seen("Add 3 events to your calendar?")
         shot("1-add")
         higher("1-add")
-        tap("Allow once")
+        tap("Add 3 events")
         allow("Allow")
         seen("All three are in your calendar.")
         shot("2-added")

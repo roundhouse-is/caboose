@@ -18,9 +18,9 @@ struct Approval: Identifiable, Equatable {
     /// What the person types on the card before this can be allowed.
     var secret: TypedSecret?
     /// Something on the card is still missing.
-    var open: Bool { (plan?.open ?? 0) > 0 || secret?.ready == false }
+    var open: Bool { plan?.ready == false || secret?.ready == false }
     /// Only the card itself can say yes.
-    var onCard: Bool { (plan?.open ?? 0) > 0 || secret != nil }
+    var onCard: Bool { plan?.ready == false || secret != nil }
     /// "Always for this tool" when it saves only its own step's tool, else the plain names of the tools it allows.
     var alwaysLabel: String {
         var saved: [String] = []
@@ -707,7 +707,7 @@ struct Agent {
             if let r = g.refused { end(.failed, r); return "Error: \(r)" }
             selfGate = g
         }
-        var question = tool.ask(args), always = false, plan: EventPlan?
+        var question = tool.ask(args), always = false, plan: EventPlan?, changed = ""
         if let why = await EventPlan.first(tool.name, args, ran, context) { end(.done, why); return why }
         if let settle = tool.settle {
             do { let s = try await settle(args, context); args = s.arguments; question = s.question; always = s.asks; plan = s.plan; step.arguments = args.json.encoded } catch let e as NothingToDo {
@@ -753,7 +753,11 @@ struct Agent {
         }
         if let plan {
             guard plan.open == 0 else { end(.skipped, "The day was not picked."); return "The user has not said which day is right. Nothing was added. Ask them." }
-            args = plan.settled(args); step.arguments = args.json.encoded
+            // What is written is what the card showed.
+            if plan.steps.isEmpty {
+                guard let a = plan.add() else { end(.skipped, "Nothing was left to add."); return "The user left out every event. Nothing was added." }
+                args = a; step.arguments = a.json.encoded; changed = plan.told
+            }
         }
         if tool.name == "memory_save", step.decision != .once, step.decision != .always { context.outside = outside(ran) }
         context.heard = heard; context.mayRemember = { emit(.mayRemember($0)) }
@@ -763,6 +767,7 @@ struct Agent {
         do {
             var result = try await tool.run(args, context)
             if plain, !result.lowercased().hasPrefix("error:") { result += LinkFields.note }
+            if !changed.isEmpty { result += "\n" + changed }
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.adds = adds; step.undo = undo
             step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather; step.setUp = setUp; step.finds = finds

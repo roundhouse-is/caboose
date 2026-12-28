@@ -30,7 +30,7 @@ When you add a mail account with an app password, Caboose looks for its calendar
 
 The account page then lists each calendar with a switch: **Work**, **Family**, and whether it is read only. A calendar that is shared with you read only is never written to. **Read and search**, **Send** and the calendar switches can be changed there. Removing the account removes its calendars too; the app password is sealed on the phone like the other keys and is not in a backup.
 
-Reading a calendar through an account expands repeats on the phone, keeps each event's own time zone and all-day dates, and shows them in the calendar tools, a scheduled run and the dates a letter or trip puts into the calendar. Adding or changing an event goes through the same card and **Allow once** as the phone's calendar, and the card names the calendar. **Undo** takes back what was added. A calendar that cannot be reached is named in the answer while the others still answer.
+Reading a calendar through an account expands repeats on the phone, keeps each event's own time zone and all-day dates, and shows them in the calendar tools, a scheduled run and the dates a letter or trip puts into the calendar. Adding or changing an event goes through the same card as the phone's calendar, and the card names the calendar. **Undo** takes back what was added. A calendar that cannot be reached is named in the answer while the others still answer.
 
 ## Proton calendar by link
 
@@ -42,8 +42,8 @@ The first time, Caboose says why it wants to add events, and then Android asks. 
 
 | On the card | What it says |
 |---|---|
-| Calendar | Its name, in the question: "Add 3 events to Family?" |
-| Each event | Title, weekday with date, time or "all day", place and note. When the source names no end, it says "No end is given, so it is 1 hour.", and "No place is given." when there is none. A map link becomes the name and address of the place |
+| Calendar | Its name and the reminder, in the last line |
+| Each event | Title, weekday with date, time or "all day", place and note. When the source names no end, it says "1 hour is assumed", and **Add a place** when there is none. A map link becomes the name and address of the place |
 | Same time as | What is in your calendars at that time, those through a mail account or Proton link included |
 | Which day is it? | The weekday in the source does not fit the date, such as "Friday 20 January" on a Wednesday. Caboose then always asks, also in auto mode or when the tool is always allowed. The event shows the days it can be as buttons: the date itself, the nearest day with that weekday, and the same date in another year when the weekday fits there. None of the others is over already. Pick one, and the event moves with its end and is checked for the same time again. The main button waits until a day is picked for each such event |
 | Check | The event is over already, or the hour does not exist because the clocks change |
@@ -52,9 +52,26 @@ The first time, Caboose says why it wants to add events, and then Android asks. 
 
 Caboose picks the calendar by itself: the one it used before, or else the one with the most events of yours among those that can be written to. Name another in the chat, and it takes that one for these events.
 
+### Put it right first
+
+Everything on the card can be changed with a tap before you say yes. Only that event changes, and nothing is in your calendar until you tap **Add**.
+
+| Tap | To change |
+|---|---|
+| The day | The day, in the calendar of your phone |
+| The time | Start and end, 15 or 30 minutes earlier or later, how long, or all day |
+| The title or the place | What it says |
+| **Private** | The event is called "Appointment", and its note stays out of your calendar. Switch it on where others see your calendar |
+| The last line | The reminder: what your calendar gives, none, 15 minutes, 1 hour or the evening before. For a whole day: what your calendar gives, none or the evening before. **Always add without asking** is there too |
+| The tick beside one of several | Leaves that one out |
+
+"Reminder up to the calendar" means that Caboose sets none and your calendar does not say whether it adds one of its own. Some calendars through a mail account do say, and then the card shows it.
+
+You can also say it at once: "Dentist on Thursday at 3, remind me an hour before and keep it private". Another time works in words too, such as "remind me at 8 in the morning" for a birthday. The card shows both as set, and nothing is written before **Add**.
+
 If the question comes as a notification, or anywhere else that cannot show the days, it only leads into the chat. A date that is in doubt is never written without a day picked there.
 
-**Undo** stands in the chat under what was added. It takes out those events, except for one that was changed since. An event that a version before 0.21.0 changed has no **Undo**: change it back in your calendar. A short note below the answer then says that they are out, and the next answer knows that they are not in the calendar, and which are, if some could not be taken out. Events come without an alert, and Caboose does not invite guests or set repeats. Asking to add something to a folder or a trip puts it in the [folder](folders.md#ask-and-tell) instead, unless you also name the calendar; when an event is added to your calendar inside a folder chat, its receipt offers **Also add to ...**.
+**Undo** stands in the chat under what was added. It takes out those events, except for one that was changed since. An event that a version before 0.21.0 changed has no **Undo**: change it back in your calendar. A short note below the answer then says that they are out, and the next answer knows that they are not in the calendar, and which are, if some could not be taken out. Caboose does not invite guests or set repeats. Asking to add something to a folder or a trip puts it in the [folder](folders.md#ask-and-tell) instead, unless you also name the calendar; when an event is added to your calendar inside a folder chat, its receipt offers **Also add to ...**.
 
 Say **Not now** to the question about adding, and it goes as before: your calendar app opens with each event filled in, one after the other, and you save it there. **Allow adding** on the Calendar row in Tools changes that later.
 
@@ -106,11 +123,11 @@ The questions and the answers are the same. These parts differ:
 
 ### Several events with one OK
 
-Photograph a letter, attach it or ask about a mail, and say "put the dates into my calendar". One card lists every event with its day and weekday, time, place and note. **Allow once** writes all of them, or none when iOS refuses one.
+Photograph a letter, attach it or ask about a mail, and say "put the dates into my calendar". One card lists every event with its day and weekday, time, place and note, and each can be [put right first](#put-it-right-first). **Add** writes all of them, or none when iOS refuses one.
 
 | The card says | When |
 |---|---|
-| "The source says Thursday, but the date is a Friday. Which day is it?" | The weekday beside the date is another one. You pick the day: the date, the nearest Thursday, or the same date in another year when that is one. **Allow once** waits for it, and it is asked in auto mode too |
+| "The source says Thursday, but the date is a Friday. Which day is it?" | The weekday beside the date is another one. You pick the day: the date, the nearest Thursday, or the same date in another year when that is one. **Add** waits for it, and it is asked in auto mode too |
 | "At the same time" and what is there | Something in your calendar has that time, including calendars through a mail account or Proton link. Declined events, what is marked as free, holidays and birthdays do not count. An unread repeat shows its mark only when its shown first date has that time |
 | "This is already in your calendar." | An event with that name and start is there |
 | "This is over." | The time has passed, which can mean a wrong year |

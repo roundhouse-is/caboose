@@ -17,7 +17,7 @@ Code: `calendar/CalendarAdd.kt` and `calendar/CalendarChange.kt`, with the rules
 | Step | What happens |
 |---|---|
 | `pin`, before the card | Asks for `WRITE_CALENDAR` with its reason, when it is missing and somebody is there. Settles the calendar and puts it in the arguments, so the card and the write use the same one |
-| `summary` | The card. Title, time, place, note, what is at the same time, and what is doubtful |
+| The card | Title, time, place, note, what is at the same time, what is doubtful, and the reminder. Each can be put right there, see [the card](#the-card) |
 | `run` | One batch: all events or none. An event that is there with the same name and start takes the new place, end or notes, see [change](#change-move-and-take-out). With nothing new it is left out |
 | Row in the chat | A message of the kind `events` holds the ids. It carries **Undo**, **Also add to ...** when added inside a folder chat that it fits, and is not sent to the model |
 
@@ -29,9 +29,71 @@ A mail search gives the model a part of each mail, and an address in a signature
 
 The same way, a new event with the name of another on that day is answered once with that event and its id (`first`, `EventEdits.kin`): "choir starts at 20:00 on Monday" means the choir that is there. A call that is answered so gets steps of its own, so that the turn does not end on them. A time zone that nobody named is dropped before that, see [days and time zones](#days-and-time-zones).
 
-The card says what the source left open, in one line each: "No end is given, so it is 1 hour." and "No place is given." The answer offers to add a place.
+The card says what the source left open: "1 hour is assumed" under the time, and **Add a place**. The answer offers to add a place that is still missing.
 
 A map link as the place is settled in code before the card: its words take its place, see [page reading](page-reading.md#map-links). A model does not have to open it.
+
+## The card
+
+`EventCard` (Android) and `EventPlan` (iPhone) hold what is on the card, outside of any view. The view draws it and has no argument of its own. A tap and a spoken change go the same way, and both apps run the cases of `event-card.json`.
+
+| Part | What it does |
+|---|---|
+| `change(EventChange)` | Changes the day, start, end, length, title, place, reminder, Private, or leaves one of several out. It answers at once with one sentence of what is new, or why not, and then nothing has changed |
+| `EventChange` from JSON | The same change by voice: `event`, `day`, `start`, `end`, `minutes`, `by`, `all_day`, `title`, `place`, `reminder` (minutes, a time like `08:00`, `evening`, `none`, or `own` for what the calendar gives), `private`, `out` |
+| `look` | Looks at the calendars again for what changed. The iPhone does it by itself |
+| `spoken`, `facts` | The card as one hears it, with and without the question. The screen reader hears `facts` |
+| `add(revision)` | The yes. It gives the call that is written, once. With the `revision` that was read aloud it counts only while nothing has changed since |
+| `close` | The no |
+| `told` | What the model reads beside the result, as it only knows its own call |
+| `ready` | False while a day is open or every event is left out |
+
+```mermaid
+flowchart LR
+  tap[Tap] --> change
+  voice[Spoken change] --> change
+  change --> state[State, revision + 1]
+  state --> view[Card]
+  state --> spoken
+  view -->|Add| add
+  yes[Spoken yes] -->|revision| add
+  add --> call[The call that is written]
+```
+
+Only `add` leads to a write, and it does not write itself. `run` does that with the call it gives, so what is written is what the card showed. Auto mode and "Always add without asking" write without a card, as before.
+
+| Rule | Detail |
+|---|---|
+| The end | Moves along with the start. A new end changes the length. Of an event of several days, a new end changes the hour of the last one |
+| Time zone | An offset or zone of the call stays, and its clock is the one that is changed |
+| Private | The title becomes "Appointment", or what the person writes then, and the note stays out. The model is told to keep it so. Off brings both back |
+| An event that is there | Its new place, end or note is shown as before and after and cannot be edited here. An event that was edited is never turned into a change of one that is there |
+| Several | A place, a reminder or Private without `event` is for all that are not left out. Else the change asks which one |
+| Said in the chat | A call carries `reminder` and `hide_title`, when the person asked for them in words. The card shows both as set, and each can be taken back. In auto mode they are written as they are, and the receipt and the result name them. A reminder that cannot be read is answered to the model, so it is never lost in silence |
+| In the call that is written | The title and the note are the private ones already, so `hide_title` is gone |
+
+To use the card elsewhere, make the state from a call in the form of `calendar_add`, show `EventCardBody` (Android) or `EventPlanView` (iPhone) in a frame with a question and two buttons, and write what `add` gives. The calendar sheet of a trip does that.
+
+### Reminders
+
+The card names the reminder that the event will have. Where nobody can know it, the card says "Reminder up to the calendar": many calendars add one of their own later, so "No reminder" would be a guess. Nothing is remembered from the last choice.
+
+| Calendar | What it gives a new event | Written without a choice |
+|---|---|---|
+| Of the phone, Android | Cannot be read: the calendar provider has no field for it | None by Caboose |
+| Of the iPhone | Cannot be read: EventKit does not tell it | None by Caboose |
+| Through an account | `default-alarm-vevent-datetime` and `default-alarm-vevent-date` of CalDAV, where the server states them. The first reminder of each counts, and `ACTION:NONE` is "No reminder" | That one, also without a card, since a calendar server leaves it to the app that writes |
+
+What the person asks for is written in each of them. The calendar app that opens without the permission takes no reminder, so the card and the result say to set it there.
+
+| Asked for | Meant |
+|---|---|
+| A time, with a time of the event | The last such time before the start |
+| A time, for a whole day | On the day itself |
+| "A day before" a whole day | The evening before, at 18:00, and not midnight |
+| "An hour before" a whole day | Asked back, as a whole day has no hour |
+
+The field is called `hide_title`, because models read `private` as a kind of event and set it for a bin collection. With 20 invented wishes that name no reminder, two models set one in 0 or 1 of them: "I must not forget the vet". The card shows it.
 
 ## Change, move and take out
 
@@ -80,13 +142,13 @@ A weekday that does not fit the date raises the card also in auto mode and for a
 
 ## Which day
 
-An event whose weekday does not fit asks "The source says Friday, but the date is a Wednesday. Which day is it?" and shows its days as buttons (`DayPicks`, `CalendarAdd.others`): the date itself, the nearest day with that weekday (a day before or after, then two, then three), and the same date a year later or earlier when the weekday fits there. Only the date itself may be over.
+An event whose weekday does not fit asks "The source says Friday, but the date is a Wednesday. Which day is it?" and shows its days as buttons (`CardEvent.days`, `CalendarAdd.others`): the date itself, the nearest day with that weekday (a day before or after, then two, then three), and the same date a year later or earlier when the weekday fits there. Only the date itself may be over.
 
 | Rule | Detail |
 |---|---|
 | A pick | Moves start and end by the same days, keeps the clock time, and looks at the calendar again for what is at the same time |
 | The main button | Waits until each such event has a day, and the card says "Pick the day of 1 event first." |
-| What is written | `CalendarAdd.settled` gives the call with the picked days and without the weekday of those events. That call is written, and the model reads its dates in the result |
+| What is written | `add` gives the call with the picked days and without the weekday of those events. The model reads the dates in the result |
 | No card to pick on | A notification only leads into the chat, and a scheduled run cannot ask. Neither writes the date in doubt |
 
 There is no "Add anyway" any more, since a doubtful date is never written as it is.

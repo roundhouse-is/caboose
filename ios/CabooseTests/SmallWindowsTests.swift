@@ -154,6 +154,6 @@ struct SmallWindowsTests {
         }
         for t in Tools.all + big { #expect(!words(t.spec(.minimal)["function"]!["parameters"]!), "\(t.name)") }
         #expect(Budget.tokens(Tools.all.first { $0.name == Cards.name }!.spec(.minimal).encoded) <= 160)
-        #expect(Budget.tokens(Tools.all.first { $0.name == EventPlan.name }!.spec(.minimal).encoded) <= 120)
+        #expect(Budget.tokens(Tools.all.first { $0.name == EventPlan.name }!.spec(.minimal).encoded) <= 140)
     }
 }

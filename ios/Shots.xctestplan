@@ -38,6 +38,7 @@
         "ClearBoxShotsUITests",
         "ContactsShotsUITests",
         "CutStepShotsUITests",
+        "EventCardShotsUITests",
         "DayPlanShotsUITests",
         "EarShotsUITests",
         "Finding4ShotsUITests",

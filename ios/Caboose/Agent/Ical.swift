@@ -702,7 +702,7 @@ nonisolated enum Ical {
 
 /// Serializes one event as an RFC 5545 VCALENDAR for a CalDAV PUT.
 nonisolated enum IcalWrite {
-    static func event(uid: String, title: String, begin: Date, end: Date, allDay: Bool, place: String, notes: String, zone: TimeZone = .current) -> String {
+    static func event(uid: String, title: String, begin: Date, end: Date, allDay: Bool, place: String, notes: String, zone: TimeZone = .current, remind: Int? = nil) -> String {
         func escape(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\n", with: "\\n").replacingOccurrences(of: ",", with: "\\,").replacingOccurrences(of: ";", with: "\\;") }
         func stamp(_ d: Date) -> String {
             var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -734,7 +734,20 @@ nonisolated enum IcalWrite {
         out += "UID:\(uid)\r\nDTSTAMP:\(stamp(.now))\r\n\(start)\r\n\(stop)\r\nSUMMARY:\(escape(title))\r\n"
         if !place.isEmpty { out += "LOCATION:\(escape(place))\r\n" }
         if !notes.isEmpty { out += "DESCRIPTION:\(escape(notes))\r\n" }
+        if let m = remind { out += "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:\(escape(title))\r\nTRIGGER:\(m < 0 ? "" : "-")PT\(abs(m))M\r\nEND:VALARM\r\n" }
         out += "END:VEVENT\r\nEND:VCALENDAR\r\n"
         return out
+    }
+    /// The same with `EventPlan.none` for a calendar that says it gives none.
+    static func usual(alarm: String) -> Int? { minutes(alarm: alarm) ?? (alarm.firstMatch(of: /(?im)^ACTION:NONE/) == nil ? nil : EventPlan.none) }
+    /// How many minutes before the start the first reminder of `alarm` comes, a VALARM as a server states its default. Nil when it has none.
+    static func minutes(alarm: String) -> Int? {
+        for a in alarm.components(separatedBy: "BEGIN:VALARM").dropFirst() where a.firstMatch(of: /(?im)^ACTION:NONE/) == nil {
+            guard let m = a.firstMatch(of: /(?im)^TRIGGER((?:;[^:\r\n]*)?):([+-]?)P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?\s*$/), !m.1.uppercased().contains("RELATED=END") else { continue }
+            func n(_ s: Substring?) -> Int { s.flatMap { Int($0) } ?? 0 }
+            let all = n(m.3) * 10_080 + n(m.4) * 1_440 + n(m.5) * 60 + n(m.6)
+            return m.2 == "-" ? all : -all
+        }
+        return nil
     }
 }

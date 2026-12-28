@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Monochrome switch matching Android's SwitchMark and docs/design/foundations.md.
-private struct MonochromeSwitchStyle: ToggleStyle {
+struct MonochromeSwitchStyle: ToggleStyle {
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.isEnabled) private var enabled
 

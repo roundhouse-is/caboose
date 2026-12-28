@@ -63,6 +63,7 @@ struct CalDavTests {
             let list = try await client.discover(base: stand.base, user: user, password: password)
             #expect(list.map(\.name) == ["Work", "Family"])
             #expect(list.map(\.writable) == [true, false])
+            #expect(list.map(\.usual) == [UsualReminder(timed: 30), nil], "the reminder of each calendar")
             #expect(list[0].href.hasSuffix("/calendars/alex/work/") || list[0].href.hasSuffix("/calendars/alex/work"))
             #expect(stand.requests.contains("PROPFIND /.well-known/caldav") && stand.requests.contains("PROPFIND /principals/alex/") && stand.requests.contains("PROPFIND /calendars/alex/"))
         }

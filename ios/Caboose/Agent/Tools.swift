@@ -346,7 +346,7 @@ enum Tools {
         },
         Tool(name: EventPlan.name, label: "Add to calendar", icon: "calendar", description: EventPlan.description, usual: .ask, parameters: [],
              ask: { EventPlan.about($0) }, settle: { try await EventPlan.settle($0, $1) }, receipt: "Added to your calendar", schema: EventPlan.schema, lean: EventPlan.lean) { a, c in try await CalendarChange.add(a, c) },
-        Tool(name: "reminder_add", label: "Add a reminder", icon: "checklist", description: "Add a reminder to the user's list. Give a time only when the user wants one. Times are local, like 2026-12-19T21:40.", usual: .ask,
+        Tool(name: "reminder_add", label: "Add a reminder", icon: "checklist", description: "Add a reminder to the user's list. Give a time only when the user wants one. Times are local, like 2026-12-19T21:40. For a calendar event being added use the reminder of calendar_add.", usual: .ask,
              parameters: [("title", "What to be reminded of", true), ("due", "When, local ISO time (optional)", false)],
              ask: { a in "Remind you: \(a.text("title"))" + (a.text("due").isEmpty ? "" : "\n\(When.words(a.text("due")))") + "\nCaboose shows a notice then." },
              check: { a in

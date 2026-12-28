@@ -8,6 +8,8 @@ nonisolated struct RemoteCalendar: Codable, Identifiable, Equatable, Hashable, S
     var writable = true
     var color = ""
     var account = ""
+    /// The reminders that this calendar gives new events. Nil when the server does not say.
+    var usual: UsualReminder?
 }
 
 /// One calendar object as the server holds it.
@@ -224,7 +226,7 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         <d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/">
           <d:prop>
             <d:resourcetype/><d:displayname/><c:supported-calendar-component-set/><d:current-user-privilege-set/>
-            <cs:calendar-color/><d:getetag/>
+            <cs:calendar-color/><d:getetag/><c:default-alarm-vevent-datetime/><c:default-alarm-vevent-date/>
           </d:prop>
         </d:propfind>
         """#
@@ -376,8 +378,11 @@ nonisolated final class CalDavClient: @unchecked Sendable {
             } else { writable = true }
             let name = props.first(where: { $0.name == "displayname" }).map { CalendarLabels.name($0.allText) }
             let color = props.first(where: { $0.name == "calendar-color" })?.allText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let alarm = { (n: String) in props.first { $0.name == n }.flatMap { IcalWrite.usual(alarm: $0.allText) } }
+            let told = UsualReminder(timed: alarm("default-alarm-vevent-datetime"), allDay: alarm("default-alarm-vevent-date"))
+            let usual = told == UsualReminder() ? nil : told
             let finalName = (name?.isEmpty == false ? name! : abs.lastPathComponent.isEmpty ? "Calendar" : CalendarLabels.name(abs.lastPathComponent))
-            out.append(RemoteCalendar(id: abs.absoluteString, name: finalName, href: abs.absoluteString, writable: writable, color: color))
+            out.append(RemoteCalendar(id: abs.absoluteString, name: finalName, href: abs.absoluteString, writable: writable, color: color, usual: usual))
         }
         return out
     }

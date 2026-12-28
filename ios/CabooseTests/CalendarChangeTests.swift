@@ -347,6 +347,22 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         }
     }
 
+    /// A calendar that says which reminder it gives new events gets that one, also where no card asked. "No reminder" takes it off.
+    @Test func aNewEventOfAnAccountGetsTheReminderOfItsCalendar() async throws {
+        for tells in [true, false] {
+            DavWeb.clear(); web.tells = tells
+            let cal = try #require(desk.entries.first); var into = cal.calendar; into.usual = UsualReminder(timed: 30)
+            let p = try EventPlan(try args(#"{"events":[{"title":"Choir","start":"2036-12-28T18:00","end":"2036-12-28T19:00"},{"title":"Swimming","start":"2036-12-29T10:00"},{"title":"Fair","start":"2036-12-30"}]}"#))
+            p.usual = try #require(into.usual); #expect(p.reminder(p.events[0]) == "30 min before")
+            p.change(EventChange(event: 1, reminder: EventPlan.none))
+            let written = try EventPlan(try #require(p.add())); written.usual = p.usual
+            let made = try await desk.addRemote(written, in: into, account: cal.accountId, calendarName: "Work")
+            func reminder(_ t: String) -> Int? { web.events.values.first { $0.contains("SUMMARY:\(t)") }.flatMap { IcalWrite.minutes(alarm: $0) } }
+            #expect(web.events.count == 3 && reminder("Choir") == 30 && reminder("Swimming") == nil && reminder("Fair") == nil)
+            #expect(await desk.takeOut(made) == made, "the reminder is no change of somebody else")
+        }
+    }
+
     /// Red while a server that gives no ETag after a write made an Undo that could only fail.
     @Test func whatWasAddedWithoutATagIsTakenOutUnlessItChangedSince() async throws {
         for changed in [false, true] {
@@ -425,6 +441,17 @@ private nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
         #expect(EventPlan.out(but: ["Lunch", "Müller"]) == "Taken out of your calendar again, but not Lunch or Müller. What was changed or deleted since is left alone.")
         #expect(EventPlan.out(but: []) == "Taken out of your calendar again, but not all of them. What was changed or deleted since is left alone.")
         #expect(EventPlan.out(1, of: 3, but: ["Lunch", "Müller"]) == "Added, but the user took 1 of 3 out of the calendar again. Still there: Lunch, Müller.")
+    }
+
+    /// The reminder that the person chose is written, and one that nobody chose is not made up. Needs the calendar of the simulator.
+    @Test(.enabled(if: CalendarRead.allowed)) func anEventOfTheIPhoneGetsTheReminderOfTheCard() async throws {
+        let p = try EventPlan(args(#"{"events":[{"title":"Choir","start":"2027-01-06T18:00"},{"title":"Swimming","start":"2027-01-07T10:00"},{"title":"Fair","start":"2027-01-08"},{"title":"Lunch","start":"2027-01-09T12:00","reminder":"15"},{"title":"Market","start":"2027-01-10","reminder":"08:00"}]}"#))
+        p.change(EventChange(event: 1, reminder: 60)); p.change(EventChange(event: 2, reminder: EventPlan.evening))
+        let call = try #require(p.add()); var ids: [String] = []
+        _ = try await Phone.addEvents(call) { ids = $0 }
+        let store = EKEventStore(), offsets = ids.map { store.event(withIdentifier: $0)?.alarms?.map(\.relativeOffset) ?? [] }
+        #expect(offsets == [[], [-3_600], [-21_600], [-900], [28_800]])
+        _ = await Phone.takeBack(ids, call: call)
     }
 
     /// Red while Undo on a card took out an event that repeats by now. Runs where the simulator may read the calendar.
