@@ -287,14 +287,16 @@ import Testing
         #expect(who(knew) == .known(model: model)); let then = await knew.ask("q-3", question) { _ in }
         #expect(who(knew) != .known(model: model), "the state is a new one"); says("a question for one that is gone: \(then)")
 
-        // "All my files" is off until somebody there switches it on, and then works at once.
+        // "All my files" is off until somebody there switches it on, and then works at once. Until then the computer looks only into the folders of
+        // this phone, which hold no such file.
         let hand = Hand(), open = try #require(await hand.open(id))
-        #expect(desk.view.allFiles == false); #expect(await desk.find("contract", pickKey: open) == .notSwitchedOn)
+        #expect(desk.view.allFiles == false); if case .found(let own) = await desk.find("contract", pickKey: open) { #expect(own.files.isEmpty) } else { Issue.record("it did not look") }
         try await one.intends("setFetch", #","phone":\#(phone),"on":true"#); try await one.intends("yes"); try await one.intends("no"); try await until("all my files is on") { desk.view.allFiles == true }
         guard case .found(let found) = await desk.find("contract", pickKey: open), found.files.count > 1 else { Issue.record("nothing was found"); return }
         says("found: \(found.files.map { ComputerPageWords.detail($0) })"); let any = found.files[0]
         let wrong = try #require(ContractRules.pickText(computer: id, list: found.list, file: found.files[1].file)), proof = try #require(await hand.sign(wrong, id, .init(title: "")))
-        #expect(await desk.take(found.list, any.file, proof: proof) == .failed, "a proof for another one")
+        // Its words send the person back to search again, which also tells the computer the key of now.
+        #expect(await desk.take(found.list, any.file, proof: proof) == .tooOld, "a proof for another one")
         let fetch = ComputerFetch(desk, computer: id, words: "contract", list: found.list, any, key: hand, from: "Home computer"); await fetch.go()
         if case .here(_, _, let bytes) = fetch.step { #expect(bytes == any.bytes); says("a file from anywhere: \(bytes) bytes") } else { Issue.record("\(fetch.step)") }
         await fetch.close()

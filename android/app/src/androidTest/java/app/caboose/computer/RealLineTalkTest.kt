@@ -245,16 +245,18 @@ class RealLineTalkTest {
         assertEquals(WhoAnswers.Known(model), WhoAnswers.of(knew.view.value.computer!!)); val then = asks("q-3", knew)
         assertNotEquals("the state is a new one", WhoAnswers.Known(model), WhoAnswers.of(knew.view.value.computer!!)); says("a question for one that is gone: $then")
 
-        // "All my files" is off until somebody there switches it on, and then works at once.
+        // "All my files" is off until somebody there switches it on, and then works at once. Until then the computer looks only into the folders of
+        // this phone, which hold no such file.
         val pair = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(java.security.spec.ECGenParameterSpec("secp256r1")) }.generateKeyPair(); val code = java.util.Base64.getEncoder()
         val hand = object : PickKey {
             override suspend fun public(computer: ComputerId) = code.encodeToString(pair.public.encoded)
             override suspend fun sign(text: String, computer: ComputerId, reads: ComputerPageWords.Line) = code.encodeToString(java.security.Signature.getInstance("SHA256withECDSA").run { initSign(pair.private); update(text.toByteArray()); sign() })
         }
-        assertEquals(false, desk.view.value.allFiles); assertEquals(ComputerDesk.Said.NotSwitchedOn, desk.find("contract", hand.public(id)))
+        assertEquals(false, desk.view.value.allFiles); assertEquals(emptyList<ComputerFoundFile>(), (desk.find("contract", hand.public(id)) as ComputerDesk.Said.Found).found.files)
         one.intends("setFetch", ""","phone":$phone,"on":true"""); one.intends("yes"); one.intends("no"); until("all my files is on") { it.allFiles == true }
         val found = (desk.find("contract", hand.public(id)) as ComputerDesk.Said.Found).found; says("found: ${found.files.map(ComputerPageWords::detail)}"); val one1 = found.files.first()
-        assertEquals("a proof for another one", ComputerDesk.Said.Failed, desk.take(found.list, one1.file, hand.sign(ContractRules.pickText(id, found.list, found.files[1].file)!!, id, ComputerPageWords.Line(""))))
+        // Its words send the person back to search again, which also tells the computer the key of now.
+        assertEquals("a proof for another one", ComputerDesk.Said.TooOld, desk.take(found.list, one1.file, hand.sign(ContractRules.pickText(id, found.list, found.files[1].file)!!, id, ComputerPageWords.Line(""))))
         val any = ComputerFetch.of(ctx, desk, id, "contract", found.list, one1, hand, "Home computer"); any.go()
         assertEquals("${any.step.value}", one1.bytes, (any.step.value as? ComputerFetch.Step.Here)?.bytes); any.close(); says("a file from anywhere: ${one1.bytes} bytes")
         one.intends("setFetch", ""","phone":$phone,"on":false"""); until("all my files is off") { it.allFiles == false }
