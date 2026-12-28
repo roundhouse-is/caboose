@@ -1,5 +1,19 @@
 # What's new
 
+## 0.24.0 (28 December 2026)
+
+### New
+
+- The notice in the morning leads with what is due today.
+- Change a picture together with a second one.
+- Ask for news: only where an answer is owed, and Not needed ends it.
+
+### Fixed
+
+- iPhone: a very deeply nested mail no longer closes the app.
+- Pictures are changed by the server's own editor, and it goes on when that fails.
+- Undo names the bill it brings back.
+
 ## 0.23.0 (28 December 2026)
 
 ### New
