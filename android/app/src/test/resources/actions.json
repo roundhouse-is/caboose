@@ -897,7 +897,7 @@
     "folder_silence": {
       "primary": "Write the mail",
       "menu": [
-        "Done",
+        "Not needed",
         "Later"
       ]
     },

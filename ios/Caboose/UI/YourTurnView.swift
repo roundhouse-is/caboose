@@ -354,7 +354,7 @@ struct YourTurnSection: View {
 
     private func runDone(_ row: ActionRow) {
         if let undo = router.actions.done(row, store: app.store, folders: app.folders) {
-            onUndo("Done", undo)
+            onUndo(row.kind == .folderSilence ? FolderRemind.notNeeded : "Done", undo)
         }
         router.actions.sync(board: router.actionsBoard())
     }
@@ -551,6 +551,9 @@ private struct YourTurnRowCard: View {
             }
             if row.menu.contains("Done") {
                 Button("Done", systemImage: "checkmark", action: onDone)
+            }
+            if row.menu.contains(FolderRemind.notNeeded) {
+                Button(FolderRemind.notNeeded, systemImage: "bell.slash", action: onDone)
             }
             if row.menu.contains("Later") {
                 Button("Later", systemImage: "clock.arrow.circlepath", action: onLater)

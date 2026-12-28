@@ -16,6 +16,7 @@ import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -89,7 +90,7 @@ class FollowUpUiTest {
 
     private fun label(day: LocalDate) = "${day.dayOfMonth} ${day.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}"
 
-    private fun tour(theme: String, scale: Float, tag: String) {
+    private fun show(theme: String, scale: Float, spot: String = FolderSpot.READ) {
         lateinit var vmApp: AppVm
         page.runOnIdle { vmApp = AppVm(app).withPage() }
         page.setContent {
@@ -98,11 +99,36 @@ class FollowUpUiTest {
                 CabooseTheme(theme) {
                     when (screen.value) {
                         "timetable" -> TimetableScreen(vmApp, Win(411, 900, scale), onSettings = {}, onOpenChat = {})
-                        else -> FolderPage(id, FolderSpot.READ) {}
+                        else -> FolderPage(id, spot) {}
                     }
                 }
             }
         }
+    }
+    private fun asked() = runBlocking { FolderRemind(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone), FolderTold.of(dao.one(id)!!), System.currentTimeMillis(), ZonedDateTime.now(zone)).open(Nudge.Kind.Silence) != null }
+
+    /** The way out stands on the card and in the menu of the row, and Undo brings the ask back. */
+    private fun ends(theme: String, scale: Float, tag: String) {
+        show(theme, scale, FolderSpot.QUIET)
+        waitText("Ask Kestrel Laptops for news")
+        page.onNodeWithContentDescription("More for Ask Kestrel Laptops for news").performClick()
+        waitText("Not needed"); page.onAllNodesWithText("Done").assertCountEquals(0); shot("notneeded-menu-$tag")
+        page.onNodeWithText("Not needed").performClick()
+        page.waitUntil(10_000) { !asked() }
+        waitText("Undo"); shot("notneeded-row-undo-$tag"); page.onNodeWithText("Undo").performClick()
+        page.waitUntil(10_000) { asked() }
+        page.runOnUiThread { screen.value = "folder" }
+        waitText("Check the mail")
+        page.onNodeWithText("Not needed").performScrollTo(); shot("notneeded-card-$tag")
+        page.onNodeWithText("Not needed").performClick()
+        page.waitUntil(10_000) { !asked() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("Check the mail").fetchSemanticsNodes().isEmpty() }
+        waitText("Undo"); shot("notneeded-card-undo-$tag"); page.onNodeWithText("Undo").performClick()
+        waitText("Check the mail"); assertTrue(asked())
+    }
+
+    private fun tour(theme: String, scale: Float, tag: String) {
+        show(theme, scale)
         val spoken = "Ask Kestrel Laptops for news. No news since ${label(sinceDay)} · Laptop repair. Check the mail."
         waitText("Ask Kestrel Laptops for news")
         waitText("No news since ${label(sinceDay)} · Laptop repair")
@@ -122,6 +148,8 @@ class FollowUpUiTest {
         shot("followup-draft-$tag")
     }
 
+    @Test fun notNeededLightNormal() = ends("light", 1f, "light-normal")
+    @Test fun notNeededDarkLargest() = ends("dark", 2f, "dark-largest")
     @Test fun lightNormal() = tour("light", 1f, "light-normal")
     @Test fun darkNormal() = tour("dark", 1f, "dark-normal")
     @Test fun lightLargest() = tour("light", 2f, "light-largest")

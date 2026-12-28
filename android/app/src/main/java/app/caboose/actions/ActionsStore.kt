@@ -975,12 +975,9 @@ object ActionsStore {
                 suspend { FolderDesk.work(ctx).restoreEntry(t.folderId, old); FolderWatch.refresh(ctx) }
             }
             is ActionTarget.FolderSilence -> {
-                val work = FolderDesk.work(ctx)
-                var prev = emptyMap<String, String>()
-                val care = FolderCare(work)
-                care.tell(t.folderId) { prev = it.moved; it.move(t.about, today.plusDays(3650)) }
+                val was = FolderCare(FolderDesk.work(ctx)).notNeeded(t.folderId) ?: return@withContext null
                 FolderWatch.refresh(ctx)
-                suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(moved = prev) }; FolderWatch.refresh(ctx) }
+                suspend { FolderCare(FolderDesk.work(ctx)).neededAgain(t.folderId, was); FolderWatch.refresh(ctx) }
             }
             is ActionTarget.LetterStep -> letterDone(ctx, db, t, today) ?: return@withContext null
             is ActionTarget.BillPay -> {

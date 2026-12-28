@@ -472,6 +472,7 @@ On a locked phone a notice says only "Reminder". The two of what is booked say w
 |---|---|
 | **Done** | You did your part, and the page waits for the others. Also on the page, with **Undo** |
 | **Later** | Asks again tomorrow. Also on the page |
+| **Not needed** | On the page and in the menu of the row in Timetable: Caboose stops asking for this news. **Undo** is there for a few seconds. It asks again only when they write and owe you something new |
 | **Check the mail** | Opens the mail that asks for news, when a draft is ready. **Write the mail** asks your server for it |
 | **Close folder** | Ends everything for this folder. **Open again** in its menu brings it back |
 
@@ -480,6 +481,8 @@ Before Caboose says that no answer came, it looks in your mailbox. It says nothi
 Caboose asks once whether it may show notices, at the first item that comes due. If you say no, the page still shows everything, and a quiet line where the switch stands says notices are off. The switch **Reminders** at the end of the page turns them off for one folder.
 
 ## A mail that asks for news
+
+Caboose offers this only while somebody still owes you something: money, an answer, a decision or a thing. After a check-in or an advert it does not, and the page then does not say that you wait for them. An advert that comes while you wait does not count as an answer. When you do not want the news, tap **Not needed**.
 
 When no answer came, your server writes a short mail from what is in the folder, in the language of the matter. The card asks you to **Check the mail** when the draft is ready, or **Write the mail** when it is not. You can change the address, the subject and the text.
 

@@ -39,7 +39,7 @@ An item is something the person, and only the person, can move forward. Each one
 | Your turn | A dated step of a letter | A letter in a chat, or kept in a folder | **Done** | **Later**, **Open the letter** |
 | Your turn | A bill to pay, with its last day | [Pay a bill](pay-a-bill.md) | **Open**, the filled-in bill. **Pay** from its last day on | **Done**, **Later** |
 | Reminder | A reminder that is due, or due today | Timetable | **Done** | **Later** |
-| Reminder | No reply came | A mail reply reminder, or a folder waiting for news | **Check the mail** when the draft is ready, else **Write the mail** | **Done**, **Later** |
+| Reminder | No reply came | A mail reply reminder, or a folder waiting for news | **Check the mail** when the draft is ready, else **Write the mail** | **Done**, **Later**. For a folder **Not needed**, **Later** |
 | Your turn | A folder asks **You decide**: keep yours or take theirs | A folder | **Open** | |
 
 **Bookings** stand in the list beside these: the next one of today as the card of [On the ball](on-the-ball.md), the others as one line each. A booking is no task, so it adds nothing to the count. A step and a booking about the same thing show once, as the step. A booking of Your health says only "An appointment", and a closed folder, a closed booking or a planned stop of a trip has no line.

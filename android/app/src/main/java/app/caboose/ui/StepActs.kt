@@ -18,6 +18,7 @@ import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderPapers
+import app.caboose.folders.FolderRemind
 import app.caboose.folders.FolderSpot
 import app.caboose.messages.MessagesActivity
 import app.caboose.share.ShareFiles
@@ -77,6 +78,7 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     override fun menu(row: ActionRow, choice: String) {
         when (choice) {
             "Done" -> done(row)
+            FolderRemind.NOT_NEEDED -> notNeeded(row)
             "Later" -> markLater(row)
             "Open the run" -> (row.input.target as? ActionTarget.RunStop)?.automationId?.let(go.run)
             "Dismiss" -> { ActionsStore.dismissDraft(ctx, row); open(row) }
@@ -188,6 +190,14 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             val undo = ActionsStore.markOrderReceived(ctx, row) ?: return@launch
             view.announceForAccessibility("${row.title}, marked received. Undo is in the bar")
             if (snack.offerUndo(ctx, "Marked received")) undo()
+        }
+    }
+
+    private fun notNeeded(row: ActionRow) {
+        scope.launch {
+            val undo = ActionsStore.done(ctx, row) ?: return@launch
+            view.announceForAccessibility("${row.title}, not needed. Undo is in the bar")
+            if (snack.offerUndo(ctx, FolderRemind.NOT_NEEDED)) { undo(); ActionsStore.bump() }
         }
     }
 

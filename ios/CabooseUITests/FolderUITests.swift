@@ -560,7 +560,7 @@ final class FolderUITests: ScreenTest {
             let t = button("Timetable")
             if t.exists && t.isHittable { return }
             let b = app.buttons["BackButton"].firstMatch
-            if b.exists && b.isHittable { b.tap() } else { app.swipeDown(velocity: .slow) }
+            if b.exists && b.isHittable { b.tap(); _ = t.waitForExistence(timeout: 2) } else { app.swipeDown(velocity: .slow) }
         }
         let t = button("Timetable")
         for _ in 0..<6 where !t.exists || !t.isHittable { app.swipeUp(velocity: .slow) }
@@ -603,6 +603,38 @@ final class FolderUITests: ScreenTest {
         XCTAssertFalse(app.staticTexts["Send this email?"].exists)
         tap("Close")
         seen("Check the mail")
+    }
+
+    /// The way out stands on the card and in the menu of the row, and Undo brings the ask back.
+    func testNotNeededEndsTheAskNormal() throws { try notNeeded("normal") }
+    func testNotNeededEndsTheAskLargest() throws { try notNeeded("largest") }
+
+    private func notNeeded(_ size: String) throws {
+        app.launchArguments = textSize("normal")
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        try start(true, silent(), sends: true)
+        find("Keep this folder").tap()
+        seen("No news since")
+        if size == "largest" { XCUIDevice.shared.appearance = .dark; relaunchLargest(); openFolder() }
+        defer { XCUIDevice.shared.appearance = .light }
+        let end = find("Not needed, stop asking for this")
+        saveShot("notneeded-card-\(size)")
+        end.tap()
+        XCTAssert(button("Write the mail").waitForNonExistence(timeout: patience))
+        saveShot("notneeded-card-undo-\(size)")
+        button("Undo").tap()
+        _ = find("Write the mail")
+        toChats()
+        tapFirst(button("Timetable"), until: app.buttons["Write the mail"])
+        app.staticTexts["Ask Kestrel Laptops for news"].firstMatch.press(forDuration: 1.2)
+        XCTAssert(button("Not needed").waitForExistence(timeout: patience)); XCTAssertFalse(app.buttons["Done"].exists)
+        saveShot("notneeded-menu-\(size)")
+        button("Not needed").tap()
+        XCTAssert(app.buttons["Write the mail"].waitForNonExistence(timeout: patience))
+        saveShot("notneeded-row-undo-\(size)")
+        button("Undo").tap()
+        XCTAssert(app.buttons["Write the mail"].waitForExistence(timeout: patience))
     }
 
     // MARK: The person's language

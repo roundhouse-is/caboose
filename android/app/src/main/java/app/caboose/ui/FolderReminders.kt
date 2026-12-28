@@ -92,6 +92,8 @@ fun folderReminders(f: Folder?, state: FolderState): FolderRemind? {
 
 internal fun later(id: Long, n: Nudge, away: Away) = away("Moved to tomorrow") { w -> val c = FolderCare(w); var was = FolderTold(); c.tell(id) { was = it; it }; c.later(id, n.about); { FolderCare(it).tell(id) { t -> t.copy(moved = was.moved) } } }
 
+private fun notNeeded(id: Long, away: Away) = away(FolderRemind.NOT_NEEDED) { w -> FolderCare(w).notNeeded(id)?.let { was -> { FolderCare(it).neededAgain(id, was) } } }
+
 /** What the person can do about their step: say that it is done, or be reminded again tomorrow. */
 @Composable
 internal fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
@@ -116,9 +118,11 @@ internal fun ReminderParts(f: Folder, mails: List<FolderMail>, entries: List<Fol
             Text(r.ask, style = T.bold.copy(fontSize = T.body.fontSize * 1.1f), color = C.text)
             Text(r.newsLine(f.shown), style = T.body, color = C.text2)
             if (to != null) Text(if (ready) "A mail that asks for news is ready." else "Your server can write a mail that asks for news.", style = T.small, color = C.text2)
-            ButtonPair {
-                OutlineButton("Later", spoken = "Later, remind me tomorrow") { later(f.id, quiet, away) }
-                if (to != null) PrimaryButton(FolderRemind.mailButton(ready)) { onRead() }
+            val end = @Composable { OutlineButton(FolderRemind.NOT_NEEDED, spoken = "Not needed, stop asking for this") { notNeeded(f.id, away) } }
+            if (to == null) ButtonPair { OutlineButton("Later", spoken = "Later, remind me tomorrow") { later(f.id, quiet, away) }; end() }
+            else {
+                ButtonPair { end(); PrimaryButton(FolderRemind.mailButton(ready)) { onRead() } }
+                TextAction("Later", C.text, "Later, remind me tomorrow") { later(f.id, quiet, away) }
             }
         } }
     }

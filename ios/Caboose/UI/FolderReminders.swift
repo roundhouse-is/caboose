@@ -3,8 +3,10 @@ import UserNotifications
 
 /// What stands open on the page of a folder besides the next step: a silence with the mail that ends it.
 struct FolderOpen: View {
-    let folder: Folder, remind: FolderRemind, quiet: Nudge?, later: (Nudge) -> Void, write: () -> Void
+    let folder: Folder, remind: FolderRemind, quiet: Nudge?, later: (Nudge) -> Void, end: () -> Void, write: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
+    private var done: some View { Button(FolderRemind.notNeeded, action: end).buttonStyle(OutlineButton()).accessibilityLabel("Not needed, stop asking for this") }
 
     var body: some View {
         if let quiet {
@@ -13,9 +15,17 @@ struct FolderOpen: View {
                 Text(remind.ask).voice(.lead).fixedSize(horizontal: false, vertical: true)
                 Text(remind.newsLine(folder.shown)).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 if to { Text(ready ? "A mail that asks for news is ready." : "Your server can write a mail that asks for news.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                Pair {
-                    Button("Later") { later(quiet) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow")
-                    if to { Button(FolderRemind.mailButton(ready: ready), action: write).buttonStyle(MainButton()) }
+                if to {
+                    ButtonRowLayout(stacked: type.isAccessibilitySize, mainLast: true) {
+                        done
+                        Button(FolderRemind.mailButton(ready: ready), action: write).buttonStyle(MainButton())
+                    }
+                    Button("Later") { later(quiet) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Later, remind me tomorrow")
+                } else {
+                    Pair {
+                        Button("Later") { later(quiet) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow")
+                        done
+                    }
                 }
             }
             .folderPanel()

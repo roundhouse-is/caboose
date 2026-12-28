@@ -658,14 +658,11 @@ final class ActionsDesk {
                 self?.laterStore.set(row.id, until: nil)
                 self?.bump()
             }
-        case .folderSilence(let fid, let about):
+        case .folderSilence(let fid, _):
             guard let f = store.folder(fid) else { return nil }
-            let prev = f.told.moved
-            folders.work.later(f, [about], days: 7)
+            let back = folders.work.notNeeded(f)
             undo = { [weak self] in
-                if let f = store.folder(fid) {
-                    folders.work.moved(f, prev)
-                }
+                back()
                 self?.bump()
             }
         case .letterStep(let entryId, let idx, _):

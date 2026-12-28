@@ -898,6 +898,10 @@ struct FolderPage: View {
         let was = desk.work.later(folder, [n.about])
         back = Back(said: "Moved to tomorrow") { desk.work.moved(folder, was) }
     }
+    private func notNeeded() {
+        guard let folder else { return }
+        back = Back(said: FolderRemind.notNeeded, undo: desk.work.notNeeded(folder))
+    }
     /// The person says that the moment of `c` is done. The words are as on the notice: "Picked up at 11:52".
     private func close(_ f: Folder, _ c: MomentCard.Card) {
         if let done = desk.closed(f, c) { back = Back(said: done.said, undo: done.undo) }
@@ -1579,7 +1583,7 @@ struct FolderPage: View {
             FolderWorkPart(asking)
             if open {
                 if let remind {
-                    FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
+                    FolderOpen(folder: f, remind: remind, quiet: quiet, later: later, end: notNeeded) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
                 }
                 Rows(of: f) { asked(acts); news(acts) }
             }
