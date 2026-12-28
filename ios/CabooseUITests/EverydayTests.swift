@@ -398,7 +398,7 @@ final class EverydayTests: ScreenTest {
         app.launchEnvironment["CABOOSE_KEPT_NOTICES"] = "1"
         app.resetAuthorizationStatus(for: .location)
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 46.9480, longitude: 7.4474))
-        server.add(.call("trip_follow", #"{"to":"47.3779, 8.5403","metres_n":500}"#), .words("I will tell you."))
+        server.add(.call("trip_follow", #"{"to":"47.3779, 8.5403","user_on_way":"yes","metres_n":500}"#), .words("I will tell you."))
         open(); say("Tell me when I am near the station")
         seen("Needs your OK"); seen("or this ends when you leave Caboose"); tap("Allow once")
         allow("Allow While Using App")

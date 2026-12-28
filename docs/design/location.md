@@ -86,6 +86,10 @@ Android gives an app its position only while it is on the screen or runs a foreg
 
 `trip_follow` starts a foreground service while Caboose is on the screen. The service compares each new position with one place, on the phone. Nothing goes to the server while it runs. It ends at the place, after two hours, or with Stop, and does not start again by itself.
 
+It follows only the phone it runs on. Caboose has no source for where a flight or a train is. So a call has to say whether it is the user who comes close (`user_on_way`), and for a flight, a train or a person that they wait for the app starts nothing, asks nothing and answers what can be done: a connected service that follows it, else its times on the web and the plain word that nobody keeps checking.
+
+Words in the description alone did not do. Two home models used the tool for the flight of a friend in 12 of 24 orders. With "never for a flight or a train" they used it for none, but also refused people who sat in a train themselves, in 3 of 16. With the answer in the call, everybody on their own way got their notice (66 of 66, three runs each), and nothing was started for others (0 of 90). One answer of those 90 still promised to tell when the flight lands, without a call.
+
 While it runs, `location_read` also works with the screen off, so "am I there yet?" in Live is answered from the pocket.
 
 ## Left out

@@ -91,19 +91,32 @@ struct NearPhone {
 /// The tool. Its name, its words and the 300 m are those of Android.
 enum NearTool {
     nonisolated static let name = "trip_follow"
+    /// Whether it is the user who is on the way. The model says it, and the app answers for a flight or a friend: words in the description alone
+    /// kept some models from using this for the user's own train as well.
+    nonisolated static let ownWay = "user_on_way"
+    /// Whether `said`, the value of `ownWay`, is a clear yes.
+    nonisolated static func theirs(_ said: String) -> Bool { ["yes", "true"].contains(said.lowercased()) }
+    /// The answer for what is not the user. The Android app has the same words.
+    static let others = "Not started: this sees only where this phone is." + StepText.forModel("When the user is in it or on the way there themselves, also with others or to meet somebody, call this again now with user_on_way yes. Otherwise nothing can be started: this sees only where this phone is, so it cannot follow a flight, a train or a person that the user waits for. Use a tool of a connected service that follows it, when there is one. Without one search the web for its status and times now, tell the user what you found, and say plainly that you cannot keep checking and will not tell them when it arrives.")
     static let usual = 300.0
     /// Apple counts somebody as inside about 200 m behind the edge, so a smaller circle may never ring.
     static let least = 200.0
     static let farthest = 20_000.0
+    /// Ends what the model reads once it is on: a model took this for the tracking of a friend's flight. The Android app has the same words.
+    static let own = "It watches only where the user is, not a flight, a train or another person: never say that one of those is tracked."
     static let late = "It can come some minutes late, or miss a short stop."
     static let approximate = ToolFault("Not started. It needs the precise location. Turn on Precise Location in the Settings app under Caboose, Location.", settings: true)
     static let silent = ToolFault("Not started. iOS does not let Caboose show notifications. Allow them in the Settings app under Caboose, Notifications.", settings: true)
 
     static let tool = Tool(
         name: name, label: "Tell you when you are near", icon: "mappin.circle",
-        description: "Follow the user's trip and tell them with a notification when they are close to a place. Only when the user asks to be told. It works with the screen off and ends by itself. It knows the straight distance, not streets or turns.", usual: .ask,
-        parameters: [("to", "Place, address or coordinates they are going to, or stop to end it. With more than one place, stop and its name, like stop Bern", true), ("metres_n", "How close is close, in metres. 300 when left out", false)],
-        ask: { question($0, allowed: true) }, settle: { a, c in Settled(arguments: a, question: question(a, allowed: c.position.allowed())) }
+        description: "Follow the user's trip and tell them with a notification when they are close to a place. Only when the user asks to be told. It works with the screen off and ends by itself. It knows the straight distance, not streets or turns. It sees only where this phone is. When they want to be told or kept posted about a flight, a train or a person that they wait for, call it with user_on_way no before you answer: it says what is possible. Without a connected service nothing keeps checking those: give the times from the web and say so.", usual: .ask,
+        parameters: [("to", "Place, address or coordinates they are going to, or stop to end it. With more than one place, stop and its name, like stop Bern", true), (ownWay, "yes only when it is the user who comes close: also in the train, bus or car that they name, with others, or to meet somebody. no when it is somebody or something else, such as a friend, a child, a flight or a train, also when they come to the user", true), ("metres_n", "How close is close, in metres. 300 when left out", false)],
+        ask: { question($0, allowed: true) }, settle: { a, c in
+            // Nobody is asked about what cannot start.
+            if ending(a.text("to")) == nil, !a.text("to").isEmpty, !theirs(a.text(ownWay)) { throw NothingToDo(message: others) }
+            return Settled(arguments: a, question: question(a, allowed: c.position.allowed()))
+        }
     ) { a, c in try await run(a.text("to"), Double(a.text("metres_n")), c) }
 
     /// Nil when `to` is a place, "" when all of them end.
@@ -139,7 +152,7 @@ enum NearTool {
         c.alarm(a.id); c.acted()
         return "Active\(again ? ", in the place of the earlier one for it" : ""): iOS tells the user once when they come within \(PlaceText.length(m)) of \(a.full). It works with Caboose closed and ends by itself then. "
             + (metres.map { $0 < least } == true ? "\(PlaceText.length(least)) is the least that iOS is good for. " : "") + (here == nil ? "There is no position right now. If they are already there, nothing comes. " : "")
-            + "\(late) Tell the user where it is, and that they can end it with End below or by asking."
+            + "\(late) Tell the user where it is, and that they can end it with End below or by asking. \(own)"
     }
     private static func stop(_ name: String, _ c: ToolContext) async -> String {
         let near = c.near

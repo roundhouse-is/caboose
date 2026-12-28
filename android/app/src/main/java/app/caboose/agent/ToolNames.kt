@@ -101,8 +101,9 @@ object ToolNames {
     }.getOrDefault(json).take(160)
 
     /** The arguments that say something: an empty text, an empty list and a switch left off are what the call does without them. */
-    fun given(a: JsonObject): List<Map.Entry<String, JsonElement>> = a.entries.filter { (_, v) ->
-        when (v) {
+    fun given(a: JsonObject): List<Map.Entry<String, JsonElement>> = a.entries.filter { (k, v) ->
+        // What the tool does says that already.
+        if (k == app.caboose.place.PlaceTools.OWN_WAY) false else when (v) {
             is kotlinx.serialization.json.JsonNull -> false
             is JsonPrimitive -> if (v.isString) v.content.isNotBlank() else v.booleanOrNull != false
             is kotlinx.serialization.json.JsonArray -> v.isNotEmpty()

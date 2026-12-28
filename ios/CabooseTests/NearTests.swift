@@ -141,7 +141,7 @@ private final class Mute: NoticeCenter {
         g.list = []; await again.look(); #expect(again.all.isEmpty)
     }
     @Test func theRequestIsTheSameBeforeAndAfter() async throws {
-        let s = try StandIn(.call(NearTool.name, #"{"to":"Bern"}"#), .words("I will tell you."), .words("Yes.")), (a, c) = try saved(s), g = Given()
+        let s = try StandIn(.call(NearTool.name, #"{"to":"Bern","user_on_way":"yes"}"#), .words("I will tell you."), .words("Yes.")), (a, c) = try saved(s), g = Given()
         let (stand, _) = context(g)
         a.position = stand.position; a.near.phone = g.phone; a.settings.autoMode = true
         c.submit("Tell me when I am near Bern"); await c.wait()
@@ -151,5 +151,18 @@ private final class Mute: NoticeCenter {
         let all = s.chats.map { JSON.parse($0.body) }
         #expect(all.count == 3 && all.allSatisfy { $0?["tools"] == all[0]?["tools"] && $0?["messages"]?.items?.first == all[0]?["messages"]?.items?.first })
         #expect(!Tools.offered(Caps(), { $0.usual }, temporary: true).contains { $0.name == NearTool.name })
+    }
+
+    /// Red while only the words of the description kept a model from using it for the flight of a friend.
+    @Test func whatIsNotTheUserIsAnsweredWithoutAQuestion() async throws {
+        for who in ["no", "", "VX 482"] {
+            let s = try StandIn(.call(NearTool.name, "{\"to\":\"Bern\",\"user_on_way\":\"\(who)\"}"), .words("I cannot keep checking it.")), (a, c) = try saved(s), g = Given()
+            a.position = context(g).0.position; a.near.phone = g.phone
+            c.submit("Tell me when Tom's flight is in Bern"); await c.wait()
+            let step = try #require(c.entries.last?.steps.first)
+            #expect(g.list.isEmpty && g.asked == 0 && step.decision == nil && step.state == .done && !step.receipted, "\(who)")
+            #expect(s.chats.last.map { $0.body.contains("cannot follow a flight, a train or a person") } == true)
+        }
+        #expect(NearTool.theirs("Yes") && !NearTool.theirs("no"))
     }
 }

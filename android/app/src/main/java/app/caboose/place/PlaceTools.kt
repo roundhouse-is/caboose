@@ -3,6 +3,7 @@ package app.caboose.place
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.caboose.agent.StepText
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.obj
@@ -28,6 +29,12 @@ object PlaceTools {
     const val LABEL = "location.read"
     const val MAPS = "maps_open"
     const val FOLLOW = "trip_follow"
+    /** Whether it is the user who is on the way. The model says it, and the app answers for a flight or a friend: words in the description alone kept some models from using this for the user's own train as well. */
+    const val OWN_WAY = "user_on_way"
+    /** Whether [said], the value of [OWN_WAY], is a clear yes. */
+    fun theirs(said: String) = said.lowercase() in setOf("yes", "true")
+    /** The answer for what is not the user. The iPhone app has the same words. */
+    internal val OTHERS = "Not started: this sees only where this phone is." + StepText.forModel("When the user is in it or on the way there themselves, also with others or to meet somebody, call this again now with user_on_way yes. Otherwise nothing can be started: this sees only where this phone is, so it cannot follow a flight, a train or a person that the user waits for. Use a tool of a connected service that follows it, when there is one. Without one search the web for its status and times now, tell the user what you found, and say plainly that you cannot keep checking and will not tell them when it arrives.")
     /** Android gives no position to an app that is not on the screen, so a scheduled run is not offered these. */
     val needScreen = setOf(READ, FOLLOW)
 
@@ -40,9 +47,9 @@ object PlaceTools {
         ToolDef(MAPS, "maps.open", "Open the maps app with the way to a place, or with a search near the user such as pharmacies. It shows the route, travel time and turns, which you cannot see.",
             obj("to" to "Place, address or coordinates to go to", "by" to "walk, bike, transit or drive (optional)", "search" to "Instead of to: what to look for near the user, such as pharmacy", required = emptyList()),
             "phone", "ask", "Phone") { a, env -> maps(a.text("to"), a.text("by"), a.text("search"), env) },
-        ToolDef(FOLLOW, "trip.follow", "Follow the user's trip and tell them with a notification when they are close to a place. Only when the user asks to be told. It works with the screen off and ends by itself. It knows the straight distance, not streets or turns.",
-            obj("to" to "Place, address or coordinates they are going to, or stop to end it", "metres_n" to "How close is close, in metres. 300 when left out", required = listOf("to")),
-            "read", "auto", "Phone") { a, env -> follow(a.text("to"), a.text("metres_n").toDoubleOrNull(), env) },
+        ToolDef(FOLLOW, "trip.follow", "Follow the user's trip and tell them with a notification when they are close to a place. Only when the user asks to be told. It works with the screen off and ends by itself. It knows the straight distance, not streets or turns. It sees only where this phone is. When they want to be told or kept posted about a flight, a train or a person that they wait for, call it with user_on_way no before you answer: it says what is possible. Without a connected service nothing keeps checking those: give the times from the web and say so.",
+            obj("to" to "Place, address or coordinates they are going to, or stop to end it", OWN_WAY to "yes only when it is the user who comes close: also in the train, bus or car that they name, with others, or to meet somebody. no when it is somebody or something else, such as a friend, a child, a flight or a train, also when they come to the user", "metres_n" to "How close is close, in metres. 300 when left out", required = listOf("to", OWN_WAY)),
+            "read", "auto", "Phone") { a, env -> follow(a.text("to"), a.text(OWN_WAY), a.text("metres_n").toDoubleOrNull(), env) },
     )
 
     private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
@@ -118,10 +125,11 @@ object PlaceTools {
             ?: throw RhException("No position after ${Position.LIMIT_MS / 1000} seconds, and the phone has no earlier one. This is common indoors. Ask the user to go near a window or outside and try again, or to say where they are.")
     }
 
-    private suspend fun follow(to: String, metres: Double?, env: ToolEnv): String {
+    private suspend fun follow(to: String, ownWay: String, metres: Double?, env: ToolEnv): String {
         val ctx = env.ctx
         if (to.lowercase() in setOf("stop", "end", "cancel")) return if (TripFollow.stop(ctx)) { env.acted(); "Stopped following the trip." } else "No trip was being followed."
         if (to.isEmpty()) throw RhException("Give to: the place the user is going to.")
+        if (!theirs(ownWay)) return OTHERS
         LocationAccess.ready(ctx, env.attended, env.voice, env.userText)
         if (!LocationAccess.ensure(ctx, Need.Precise, env.attended, env.voice, env.userText)) throw RhException(LocationAccess.APPROXIMATE)
         if (!LocationAccess.ensure(ctx, Need.Notices, env.attended, env.voice, env.userText)) throw RhException(LocationAccess.NO_NOTICES)

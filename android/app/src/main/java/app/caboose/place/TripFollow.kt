@@ -45,6 +45,8 @@ object TripFollow {
     internal const val SLOW_MS = 120_000L
     /** A position worse than this would call out too early or not at all. */
     private const val SHARP_M = 200f
+    /** Ends what the model reads once it is on: a model took this for the tracking of a friend's flight. The iPhone app has the same words. */
+    internal const val OWN = "It watches only where the user is, not a flight, a train or another person: never say that one of those is tracked."
     val trip = MutableStateFlow<Trip?>(null)
     /** Answered by the service: whether Android let it start. */
     @Volatile internal var started: CompletableDeferred<Boolean>? = null
@@ -63,8 +65,8 @@ object TripFollow {
         val ok = runCatching { ContextCompat.startForegroundService(env.ctx, Intent(env.ctx, TripService::class.java)) }.isSuccess && withTimeoutOrNull(5_000) { d.await() } == true
         if (!ok) { trip.value = null; throw RhException("Not started. Android allows it only while Caboose is on the screen.") }
         env.acted()
-        return "Following the way to ${to.name}" + (left?.let { ", ${PlaceText.length(it)} from here in a straight line" } ?: "") +
-            ". A notification shows the distance and tells the user within ${PlaceText.length(n)}. It ends there, when they tap Stop, or after ${MAX_MS / 3_600_000} hours."
+        return "Following the user's own way to ${to.name}" + (left?.let { ", ${PlaceText.length(it)} from here in a straight line" } ?: "") +
+            ". A notification shows the distance and tells the user within ${PlaceText.length(n)}. It ends there, when they tap Stop, or after ${MAX_MS / 3_600_000} hours. $OWN"
     }
 
     /**
