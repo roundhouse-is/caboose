@@ -369,7 +369,7 @@ The microphone in the text box is a third thing: it writes down what you say, fo
 
 The top line reads ON AIR with the timer, MUTED in amber, or MIC OFF after a microphone error, with the reason and **Try again**. A phone cue marks listening, thinking and speaking. The last three tool calls show as a slim track under the caption. Where both ways of talking can run, a chip says which one is in use, see below.
 
-Back in Live follows one rule for both ways. An open sheet, such as the voice choice or camera question, closes first and the talk goes on. A question waiting for your OK closes its sheet and stays unanswered: back is never a yes or a no. Otherwise back ends the talk like **End**, turns the camera off and keeps the words said so far. A talk opened in a chat returns to that chat; a talk opened from the **Live** tab, the icon menu or the widget lands on **Chats** with the saved talk's row marked on top, in place of a "Transcript saved" notice. With a vision model the camera button shows a preview and a Look button: see [Look in Live](live-vision.md).
+Back in Live follows one rule for both ways. An open sheet, such as the voice choice or camera question, closes first and the talk goes on. Otherwise back ends the talk like **End**, turns the camera off and keeps the words said so far. A question that still waits for your OK is not done then, and the chat says so. A talk opened in a chat returns to that chat; a talk opened from the **Live** tab, the icon menu or the widget lands on **Chats** with the saved talk's row marked on top, in place of a "Transcript saved" notice. With a vision model the camera button shows a preview and a Look button: see [Look in Live](live-vision.md).
 
 | Action | Effect |
 |---|---|
@@ -403,6 +403,28 @@ With **Talk anytime**:
 See [realtime voice](../architecture/realtime-voice.md) for how it works.
 
 When nobody can make the speech, the answer stays on the screen with the reason under it.
+
+### Your OK by voice
+
+When something needs your OK, its card stands in Live and Caboose asks you aloud: "Dentist, Friday 12 February, three o'clock. Shall I add it?" Say it or tap it, in any language and in both ways of talking.
+
+| You say | What happens |
+|---|---|
+| "Yes", "Send it" | It is done, and the card stays with **Undo** where there is one |
+| "No", "Not now" | It is not done |
+| "Make it four" | The card changes, and only the change is said: "Four o'clock. Shall I add it?" |
+| Something unclear | Caboose asks once more, then says that the button works too, and the card waits quietly |
+| Something else, such as "What is the weather?" | You get your answer, and Caboose says that the card still waits |
+| "Undo that" | The last thing done in this Live is taken back |
+
+- Speak after the question, not into it. A yes that comes while Caboose still talks does not count, so nothing that is read aloud can say yes for you.
+- A mail, a message or a deletion needs a plainer yes than a reminder or an event, which **Undo** takes back. When Caboose is not sure, it asks again.
+- With several cards, Caboose asks one at a time.
+- A long mail or message is not read out by itself. Caboose says whom it is for and asks "Shall I read it to you?"
+- Passwords and codes are typed on the card and never spoken. Of a chat in a locked folder, Caboose says only that a question waits.
+- With auto mode or a tool that is always allowed, nothing is asked. The card shows what was done.
+
+[Cards that ask by voice](../architecture/spoken-asks.md) says how a yes is told from other words.
 
 ### Live on iPhone
 

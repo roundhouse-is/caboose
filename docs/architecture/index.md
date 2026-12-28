@@ -25,6 +25,7 @@
 - [Temporary chat](temporary-chat.md) - How a temporary chat swaps in an in-memory store and closes each path to memory, files and telemetry.
 - [Speech](speech.md) - How an answer becomes sound: the words a voice says, parts a speech model can take, and what happens when it refuses one.
 - [Realtime voice](realtime-voice.md) - How Live talks to a model that hears and speaks in one session: finding it from the list, the session, speaking over, the same prompt, tools and gate, saving and falling back to the loop.
+- [Cards that ask by voice](spoken-asks.md) - How a card is asked aloud in Live, how a spoken yes, no or change is judged, and why only the person can give the OK.
 - [Live vision](live-vision.md) - How Look takes a camera frame, bounds it, sends it with one Live turn and keeps nothing.
 - [Bills](bills.md) - How a bill is read on the phone, what is checked by rule, how the card reaches the bank app, and what is kept.
 - [Letters](letters.md) - How the apps find out what a letter wants and by when, how days are counted for Germany and the UK, and what is kept.

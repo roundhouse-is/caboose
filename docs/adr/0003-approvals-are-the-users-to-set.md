@@ -14,6 +14,8 @@ Tools that touch the phone, write to other services or send ask first by default
 
 Auto mode is auto mode: it grants. An exception needs a harm that has a name, and it stands in the list [below](#where-auto-mode-asks). A place that asks in auto mode and is not in that list is a fault.
 
+In Live a spoken yes gives the same OK as a tap, once and for the card just asked about. The app judges it, and the voice model can never give it. See [Cards that ask by voice](../architecture/spoken-asks.md).
+
 Scheduled runs and the message assistant keep their own rules: a scheduled run asks like a chat. On Android a notification asks for five minutes, and without an answer the step is skipped. On iPhone the run stops there and waits for the person. A tool that is always allowed, or auto mode, needs no answer. Per-contact auto-send has its own caps and undo window. A run of the timetable that works on the person's computer starts without a tap when auto mode is on, decided on 26 December 2026. The exceptions [below](#where-auto-mode-asks) hold in such a run too.
 
 ## Why
