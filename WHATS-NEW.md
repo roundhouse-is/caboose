@@ -1,5 +1,18 @@
 # What's new
 
+## 0.25.0 (29 December 2026)
+
+### New
+
+- An event you add stands in the answer as it is in your calendar. Tap a part to change it.
+- Before it adds an event, Caboose checks the day and the time against your words, the mail or the paper.
+- Live: more room for the words, and the buttons stay where they are.
+
+### Fixed
+
+- A folder takes the day of an event from a calendar mail, not the day of the mail.
+- The switches of a chat no longer cover its words.
+
 ## 0.24.1 (29 December 2026)
 
 ### Fixed
