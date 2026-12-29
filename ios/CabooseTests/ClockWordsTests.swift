@@ -69,13 +69,13 @@ struct ClockWordsTests {
         let v = try vectors("event-day")
         for c in try #require(v["cases"]?.items) {
             let tool = c["tool"]?.text ?? EventPlan.name, list = tool == EventPlan.name ? "events" : "changes"
-            let got = EventDay.settle(tool, .obj((list, .array([c["given"]!]))), said: (c["said"]?.items ?? []).compactMap(\.text), sourced: c["sourced"]?.flag == true, today: Day(v["today"]?.text ?? "")!)
+            let got = EventDay.settle(tool, .obj((list, .array([c["given"]!]))), said: (c["said"]?.items ?? []).compactMap(\.text), sourced: c["sourced"]?.flag == true, today: Day(v["today"]?.text ?? "")!, read: (c["read"]?.items ?? []).compactMap(\.text))
             #expect(got[list]?.items == [c["settled"] ?? c["given"]!], "\(c.encoded): \(got.encoded)")
         }
     }
     /// Red while only what came with the last message counted: the weekday of a letter from one message before was dropped, and nobody was asked.
-    @Test func aLetterOfAnEarlierMessageStillHasItsOwnDays() throws {
-        for c in try #require(try vectors("event-day")["sources"]?.items) { #expect(EventDay.read((c["chat"]?.items ?? []).compactMap(\.text)) == c["read"]?.flag, "\(c.encoded)") }
+    @Test func aPhotoOfAnEarlierMessageStillHasItsOwnDays() throws {
+        for c in try #require(try vectors("event-day")["sources"]?.items) { #expect(EventDay.sent((c["chat"]?.items ?? []).compactMap(\.text)) == c["sent"]?.flag, "\(c.encoded)") }
         for c in try #require(try vectors("event-day")["pictured"]?.items) { #expect(EventDay.pictured((c["chat"]?.items ?? []).compactMap(\.text), names: c["names"]?.flag == true) == c["is"]?.flag, "\(c.encoded)") }
     }
     /// One photo stands on the question itself and none before it. Red while that one did not count.

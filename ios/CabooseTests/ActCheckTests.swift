@@ -90,7 +90,7 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
 /// Whole turns in which the model reads a paper about a lesson and takes the time of another one. The paper is invented.
 @MainActor struct CheckedTurnTests {
     private let day = Day(.now, .current).plus(days: 12)
-    private final class Seen { var misfit: [ActCheck.Wrong?] = [], asked: [String] = [], judged = 0, steps: [Step] = [], told = "", rounds = 0 }
+    private final class Seen { var misfit: [ActCheck.Wrong?] = [], asked: [String] = [], judged = 0, steps: [Step] = [], told = "", rounds = 0, args: [String] = [] }
 
     private func add(_ at: String..., on: Day? = nil, title: String = "Cello lesson") -> String {
         "{\"events\":[" + at.map { let p = $0.split(separator: "-"); return "{\"title\":\"\(title)\",\"start\":\"\((on ?? day).iso)T\(p[0])\"" + (p.count > 1 ? ",\"end\":\"\((on ?? day).iso)T\(p[1])\"" : "") + ",\"location\":\"Room 2\"}" }.joined(separator: ",") + "]}"
@@ -99,16 +99,17 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
     private var lesson: String { "Hello, there is an extra cello lesson on \(said), 16:15 to 17:00, room 2.\nMs Adler" }
 
     /// Each message has a number: without one, a start that is the minute of the clock counts as a guess, and the test would fail at that time of day.
-    private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "", came: [String] = [], minute: Int? = nil, touch: EventChange? = nil, together: [[String]]? = nil) async throws -> Seen {
+    private func turn(_ words: String, _ paper: String, _ calls: [String], right: Double = 0.9, before: String = "", came: [String] = [], minute: Int? = nil, touch: EventChange? = nil, together: [[String]]? = nil, reads: [String] = []) async throws -> Seen {
         let seen = Seen(), b = Calls(together ?? calls.map { [$0] })
         // Stands in for the calendar: it keeps what would be written.
-        var tool = Tool(name: EventPlan.name, label: "Add", icon: "calendar", description: "d", usual: .ask, parameters: []) { _, c in seen.misfit.append(c.misfit); return "Added." }
+        var tool = Tool(name: EventPlan.name, label: "Add", icon: "calendar", description: "d", usual: .ask, parameters: []) { a, c in seen.args.append(a.json.encoded); seen.misfit.append(c.misfit); return "Added." }
         if touch != nil { tool.settle = { a, _ in Settled(arguments: a, question: "Add?", plan: try EventPlan(a)) } }
         var a = Agent(backend: b, model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
                       level: { _ in .ask }, autoMode: { touch == nil }, ask: { if let touch { _ = $0.plan?.change(touch) }; seen.asked.append($0.summary); return .once })
         a.question = words; a.answerBefore = before; a.came = came
         if let minute { a.minute = { minute } }
         a.sources = { _, _ in [ActCheck.Source(name: "The paper", text: paper)] }
+        if !reads.isEmpty { a.reads = { _ in reads.map { ActCheck.Source(name: "The mail", text: $0) } } }
         a.decide = { _, _, _ in seen.judged += 1; return .of(.obj(("fits", .obj(("probabilities", .obj(("fits", .of(right)), ("not", .of(1 - right)))))))) }
         try await a.run([.object([.init("role", .string("user")), .init("content", .string(words))])]) { if case .steps(let s) = $0 { seen.steps = s } }
         seen.rounds = b.requests.count; seen.told = b.requests.dropFirst().first?.messages.last?["content"]?.text ?? ""
@@ -120,6 +121,17 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
         #expect(s.misfit == [nil] && s.asked.isEmpty && s.judged == 0 && s.told.contains("Add it once"), "\(s.told)")
         #expect(s.steps.map(\.corrected) == ["3 times for one event, \"Cello lesson\". The paper says 16:15 to 17:00.", nil])
         #expect(!DoneCheck.changed(Array(s.steps.prefix(1))) && DoneCheck.changed(s.steps), "a step that went back is no act")
+    }
+    /// "Put the choir in, but at 19:00": what an earlier turn read still has the weekday of the choir, whatever the message names. Red while only what
+    /// `sources` gave counted, which has nothing of an earlier turn for a message that names a time: the weekday was dropped and nobody was asked.
+    @Test func aMailOfAnEarlierTurnStillHasTheWeekdayWhenTheMessageNamesATime() async throws {
+        let other = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][day.weekday % 7]
+        let call = "{\"events\":[{\"title\":\"Choir\",\"start\":\"\(day.iso)T19:00\",\"weekday\":\"\(other)\"}]}"
+        let mail = "Hello, the choir sings on \(other) \(said) at 20:00.\nMs Adler"
+        let with = try await turn("Put the choir in, but at 19:00", "", [call], reads: [mail])
+        #expect(with.args.count == 1 && with.args[0].contains("weekday"), "\(with.args)")
+        let without = try await turn("Put the choir in, but at 19:00", "", [call])
+        #expect(without.args.count == 1 && !without.args[0].contains("weekday"), "\(without.args)")
     }
     @Test func aModelThatStaysWithItIsNotHeldUpAndTheCardSaysWhatTheSourceHas() async throws {
         let s = try await turn("Put lesson 2 in my calendar", lesson, [add("15:30-16:15"), add("15:30-16:15")])

@@ -203,6 +203,8 @@ object ActCheck {
     private val link = any("am|um|on|at|from|von|vom|the|den|der|die|das|is|are|ist|sind|findet|finden|takes place|take place|statt|beginnt|starts?|begins?|will be|this|next|diesen|nächsten|kommenden|tomorrow|today|tonight|morgen|heute|abend|evening|afternoon|morning|nachmittag|vormittag")
     private val leads = any("to|an|ans|for|the|den|die|das|der|a|ein|eine|einen")
     private val calls = any("remind me|reminder|erinnere? mich|erinnerung")
+    /** Whether [text] holds a word of [title] that names the thing: a number and the small words of a language do not. */
+    fun holds(title: String, text: String): Boolean = (bare(title) - small).filter { w -> w.any(Char::isLetter) }.let { w -> w.isNotEmpty() && bare(text).any { it in w } }
     private val small = setOf("the", "a", "an", "of", "with", "at", "in", "on", "to", "and", "my", "der", "die", "das", "den", "dem", "des", "mit", "im", "am", "und", "bei", "ein", "eine")
     /** One of these, and the words can mean another time than the one they have. */
     private val open = any("early|or|oder|not|nicht|nicht wie|sorry|sondern|but|aber|doors?|einlass|nights?|nächte|second|zweite[nr]?|last|letzte[nr]?")

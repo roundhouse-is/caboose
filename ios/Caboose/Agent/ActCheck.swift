@@ -180,6 +180,11 @@ nonisolated enum ActCheck {
     // MARK: The check
 
     private static func bare(_ s: String) -> Set<String> { Set(parts.groups(s.lowercased()).compactMap { $0[0] }) }
+    /// Whether `text` holds a word of `title` that names the thing: a number and the small words of a language do not.
+    static func holds(_ title: String, _ text: String) -> Bool {
+        let w = bare(title).subtracting(small).filter { $0.contains(where: \.isLetter) }
+        return !w.isEmpty && !w.isDisjoint(with: bare(text))
+    }
     /// The places of the acts that are one thing at several times of a day.
     static func twice(_ acts: [Act]) -> [Int] {
         func span(_ a: Act) -> (Int, Int) { let s = a.start ?? 0; return (s, a.end.map { a.last > a.day ? 1_440 : $0 } ?? s + 60) }

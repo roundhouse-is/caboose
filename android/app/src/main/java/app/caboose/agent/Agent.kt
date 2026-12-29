@@ -586,12 +586,20 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         }
         /** What the person said last, for the day and the year they name. */
         private suspend fun saidLately(): List<String> = (userTexts.dropLast(1).takeLast(2) + OwnWords.now().ifEmpty { userTexts.lastOrNull().orEmpty() }).filter { it != LiveText.NO_TRANSCRIPT }
-        /** The messages of the chat and what came with or after each, see [app.caboose.calendar.EventDay.read]. */
+        /** The messages of the chat and what came with or after each, see [app.caboose.calendar.EventDay.sent]. */
         private fun chat() = history.flatMap { m ->
             if (m.role != "user") return@flatMap ran(stepsOf(m))
             val photo = m.kind == "image"; val file = splitDocs(m.content).second.isNotEmpty() || app.caboose.docs.DocMessage.gone(m.content)
             listOfNotNull(app.caboose.calendar.EventDay.ASK.takeIf { m.content != LiveText.NO_TRANSCRIPT && (m.content.isNotBlank() || !photo && !file) }, app.caboose.calendar.EventDay.PHOTO.takeIf { photo }, app.caboose.calendar.EventDay.FILE.takeIf { file })
         } + ran(steps.dropLast(1))
+        /**
+         * What pages, mails and the like gave for an event of [tool], to hold its day against, see [app.caboose.calendar.EventDay.settle]: this turn and
+         * the two before it, whatever the message names. "Put the choir in, but at 19:00" is still about the mail of the turn before.
+         */
+        private suspend fun readLately(tool: String): List<String> =
+            if (tool != CalendarAdd.NAME && tool != CalendarChange.NAME) emptyList() else (log.now.mapNotNull(ActCheck::source) + readBefore()).map { it.text }
+        /** What the two turns before this one read, for what is held against them. */
+        private suspend fun readBefore() = db.turns().of(conversationId).takeLast(2).flatMap { KeptTurn.decode(it.rounds)?.rounds.orEmpty() }.flatMap { it.calls }.mapNotNull(ActCheck::source)
         private fun ran(l: List<ToolStep>) = l.filter { it.status == "done" }.map { it.name }
         private suspend fun hold(on: Boolean) { if (held != on) { held = on; emit(AgentEvent.Hold(on)) } }
         private suspend fun wished() { wish?.let { if (it.isCompleted) { wish = null; val act = it.await(); onlyWords = act == false; untold = act == null } } }
@@ -656,7 +664,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (ActCheck.names(message)) return now
             val before = asked.dropLast(1)
             return now + before.map { ActCheck.Source(ActCheck.MESSAGE, splitDocs(it).first) } +
-                if (now.isNotEmpty()) emptyList() else before.mapNotNull(::papers) + db.turns().of(conversationId).takeLast(2).flatMap { KeptTurn.decode(it.rounds)?.rounds.orEmpty() }.flatMap { it.calls }.mapNotNull(ActCheck::source)
+                if (now.isNotEmpty()) emptyList() else before.mapNotNull(::papers) + readBefore()
         }
         /** What does not fit in the acts of a call, see [ActCheck]. [back]: the call goes back to the model with these words, else the model stays with it. */
         private inner class Misfit(val wrong: ActCheck.Verdict.Wrong?, val acts: List<ActCheck.Act>, val back: String?)
@@ -694,7 +702,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             var gotPictures: List<KeptToolPicture> = emptyList()
             var ran: JsonObject? = null; var times = emptyMap<Int, Int>()
             val given = runCatching { Json.parseToJsonElement(c.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g ->
-                app.caboose.calendar.EventDay.settle(def.name, EventZones.settle(def.name, Unsaid.drop(def.name, g), { EventZones.texts(db, conversationId, log.now) }, zoned(usual)), saidLately(), app.caboose.calendar.EventDay.read(chat()), java.time.LocalDate.now())
+                app.caboose.calendar.EventDay.settle(def.name, EventZones.settle(def.name, Unsaid.drop(def.name, g), { EventZones.texts(db, conversationId, log.now) }, zoned(usual)), saidLately(), app.caboose.calendar.EventDay.sent(chat()), java.time.LocalDate.now(), readLately(def.name))
             }
             var answers = ""
             val attended = action != Action.Scheduled && action != Action.Background

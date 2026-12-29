@@ -43,31 +43,51 @@ object EventDay {
     /** Whether what [tool] gives can have the day of a new event. [tool] is its name or its label. */
     fun source(tool: String): Boolean = tool.replace('.', '_') !in own
     /**
-     * Whether something else than the person's own words may have the day: a page, a mail, a picture, a file. [chat] has the messages and what came with
-     * or after each, the newest last. "Put the dates into my calendar" is often a message after the photo, so the two messages before count too.
+     * Whether the person sent a photo or a file along, whose words nobody can hold the event against: then the call stays as it is. [chat] has the
+     * messages and what came with or after each, the newest last. "Put the dates into my calendar" is often a message after the photo, so the two
+     * messages before count too. What a page or a mail gave counts for an event only where it has dates of its own, see [settle].
      */
-    fun read(chat: List<String>): Boolean = lately(chat, 3).any { it != ASK && source(it) }
+    fun sent(chat: List<String>): Boolean = lately(chat, 3).any { it == PHOTO || it == FILE }
     /** Whether the day and the time can be on a photo, so that no words can be held against them. A message that [names] a day or a time itself speaks of no earlier photo. */
     fun pictured(chat: List<String>, names: Boolean): Boolean = PHOTO in lately(chat, if (names) 1 else 3)
     private fun lately(chat: List<String>, asks: Int) = chat.drop(chat.indices.filter { chat[it] == ASK }.takeLast(asks).firstOrNull() ?: 0)
 
-    /** [said]: what the person wrote lately. [sourced]: something was read or sent along for the event, whose own words count, so the call stays as it is. */
-    fun settle(tool: String, a: JsonObject, said: List<String>, sourced: Boolean, today: LocalDate): JsonObject {
+    /**
+     * [said]: what the person wrote lately. [sourced]: a photo or a file was sent along for the event, whose own words count, so the call stays as it is.
+     * [read]: what pages, mails and the like gave lately. One of them counts for an event only where it has dates of its own and holds a word of
+     * the title or the day of the event, or names its weekday beside a word of the title: a search for the weather or a page on another thing
+     * says nothing of it.
+     */
+    fun settle(tool: String, a: JsonObject, said: List<String>, sourced: Boolean, today: LocalDate, read: List<String> = emptyList()): JsonObject {
         val all = list(tool, a)?.takeUnless { sourced } ?: return a
         val named = said.flatMap(FolderDates::weekdays).toSet()
-        return JsonObject(a + ((if (tool == CalendarAdd.NAME) "events" else "changes") to JsonArray(all.map { e -> (e as? JsonObject)?.let { one(it, said, named, today) } ?: e })))
+        return JsonObject(a + ((if (tool == CalendarAdd.NAME) "events" else "changes") to JsonArray(all.map { e -> (e as? JsonObject)?.let { one(it, said, read, named, today) } ?: e })))
     }
 
-    private fun one(e: JsonObject, said: List<String>, named: Set<java.time.DayOfWeek>, today: LocalDate): JsonObject {
+    /**
+     * Whether [text] is about [e] and says its day: it has dates of its own and holds a word of the title or the day [d], or it holds a word of the
+     * title and names the weekday that the call has ("Rehearsal on Thursday, 20:00"), which then stays for the card to ask about.
+     */
+    private fun backs(text: String, e: JsonObject, d: LocalDate?): Boolean {
+        val titled = app.caboose.agent.ActCheck.holds(e.word("title"), text); val seen = FolderDates.find(text)
+        return titled && CalendarAdd.weekday(e.word("weekday")).any { it in FolderDates.weekdays(text) } ||
+            seen.isNotEmpty() && (titled || d != null && seen.any { it.day == d.dayOfMonth && it.month == d.monthValue })
+    }
+
+    private fun one(e: JsonObject, said: List<String>, read: List<String>, named: Set<java.time.DayOfWeek>, today: LocalDate): JsonObject {
+        val d = day(e.word("start")); val backed = read.filter { backs(it, e, d) }
         val want = CalendarAdd.weekday(e.word("weekday")).filter { it in named }
-        val out = if ("weekday" in e && want.isEmpty()) JsonObject(e - "weekday") else e
-        val d = day(e.word("start")) ?: return out; val next = d.plusYears(1)
-        // Nearer to today a year later: nobody plans what was months ago. Who names the year means it.
-        if (next.dayOfMonth != d.dayOfMonth || ChronoUnit.DAYS.between(today, next) >= ChronoUnit.DAYS.between(d, today) || said.any { Regex("(?<!\\d)${d.year}(?!\\d)").containsMatchIn(it) }) return out
+        // The weekday of what was read is its own, and what nobody said is made up.
+        val out = if ("weekday" in e && want.isEmpty() && backed.isEmpty()) JsonObject(e - "weekday") else e
+        if (d == null) return out; val next = d.plusYears(1)
+        // Nearer to today a year later: nobody plans what was months ago. Who names the year means it, and so does a source that has the event.
+        if (next.dayOfMonth != d.dayOfMonth || ChronoUnit.DAYS.between(today, next) >= ChronoUnit.DAYS.between(d, today) || (said + backed).any { Regex("(?<!\\d)${d.year}(?!\\d)").containsMatchIn(it) }) return out
         // The weekday is what the person said, and the date is what the model made of it in the wrong year.
         val right = if (want.isEmpty() || next.dayOfWeek in want) next else listOf(-1L, 1L, -2L, 2L, -3L, 3L).map(next::plusDays).firstOrNull { it.dayOfWeek in want && !it.isBefore(today) } ?: return out
         val by = ChronoUnit.DAYS.between(d, right)
-        return JsonObject(out.mapValues { (k, v) -> if (k in MOVED) day(e.word(k))?.let { JsonPrimitive(it.plusDays(by).toString() + e.word(k).drop(10)) } ?: v else v })
+        val moved = JsonObject(out.mapValues { (k, v) -> if (k in MOVED) day(e.word(k))?.let { JsonPrimitive(it.plusDays(by).toString() + e.word(k).drop(10)) } ?: v else v })
+        // A weekday that a source gave goes with the old date.
+        return if ("weekday" in moved && right.dayOfWeek !in CalendarAdd.weekday(moved.word("weekday"))) JsonObject(moved - "weekday") else moved
     }
     private val MOVED = setOf("start", "end", CalendarAdd.REMINDER)
 

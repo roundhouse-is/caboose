@@ -143,7 +143,7 @@ struct Agent {
     var saidLately: [String] = []
     /// The steps of the answer before the message.
     var justBefore: [Step] = []
-    /// The messages up to this one and what came with or after each, see `EventDay.read`.
+    /// The messages up to this one and what came with or after each, see `EventDay.sent`.
     var came: [String] = []
     /// A look-up of a voice model, which cannot say an answer without end.
     var asking = false
@@ -176,6 +176,9 @@ struct Agent {
     /// The words that an act can come from, see `ActCheck`: what this turn read, and where the message names no day and no time what was said and
     /// read before it. Nil for a call that the app made itself.
     var sources: ((Bool, [KeptCall]) async -> [ActCheck.Source])?
+    /// What pages, mails and the like gave, to hold the day of an event against, see `EventDay.settle`: this turn and the two before it, whatever
+    /// the message names.
+    var reads: (([KeptCall]) -> [ActCheck.Source])?
     /// The words of the answer before the message.
     var answerBefore = ""
     /// The acts that went back because a day or a time did not fit, each once, with the round that sent them.
@@ -553,7 +556,7 @@ struct Agent {
             var results: [String] = [], roundPictures: [KeptToolPicture] = [], roundBytes: [String: Data] = [:]
             for (i, sent) in calls.enumerated() {
                 turn.at(steps)
-                let c = planned(sent, steps)
+                let c = planned(sent, steps, turn.calls)
                 var gotPictures: [(KeptToolPicture, Data)] = []
                 func answer(_ words: String, pictures: [KeptToolPicture] = [], bytes: [String: Data] = [:]) {
                     let shown = Prompt.withPictures(words, pictures, sees: sees && !inWords)
@@ -700,11 +703,14 @@ struct Agent {
 
     private var theirs: String { wish.isEmpty ? question : wish }
     /// The call with the day of its event put right, see `EventDay`.
-    private func planned(_ c: ToolCall, _ before: [Step]) -> ToolCall {
+    private func planned(_ c: ToolCall, _ before: [Step], _ calls: [KeptCall]) -> ToolCall {
         guard let given = JSON.parse(c.arguments) else { return c }
         let a = Unsaid.drop(c.name, given)
-        let read = EventDay.read(came + before.filter { $0.state == .done }.map(\.tool))
-        let to = EventDay.settle(c.name, a, said: saidLately + [heard.isEmpty ? question : heard], sourced: read, today: today())
+        let sent = EventDay.sent(came + before.filter { $0.state == .done }.map(\.tool))
+        // What pages and mails gave, to hold the day against: only for an event.
+        var read: [String] = []
+        if c.name == EventPlan.name || c.name == CalendarChange.name, let reads { read = reads(calls).map(\.text) }
+        let to = EventDay.settle(c.name, a, said: saidLately + [heard.isEmpty ? question : heard], sourced: sent, today: today(), read: read)
         return to == given ? c : ToolCall(id: c.id, name: c.name, arguments: to.encoded, guardTool: c.guardTool)
     }
     /// When the reminder or the one event of a call begins.

@@ -166,12 +166,27 @@ class CheckedTurnTest {
         val steps = turn("Add the practice for 1 singer" + paper(other)); assertEquals(2, judged.size); assertEquals(3, there().size); assertEquals(listOf(true, false), steps.map { it.corrected.isNotEmpty() })
     }
 
-    /** The photo of a letter counts for the check as long as it counts for the weekday, see [app.caboose.calendar.EventDay.read]. Red while only a photo of the newest message did. */
+    /** The photo of a letter counts for the check as long as it counts for the weekday, see [app.caboose.calendar.EventDay.sent]. Red while only a photo of the newest message did. */
     @Test fun aPhotoOfTheMessageBeforeCanHaveTheDay() = runBlocking {
         val dentist = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH).format(day.plusDays(1))
         turn("My dentist is on $dentist at 09:00. What is on photo 1?", photo = "/letter.jpg")
         add("14:30-15:30", title = "Swimming trip"); val steps = turn("Put trip 2 in my calendar")
         assertEquals(listOf(""), steps.map { it.corrected }); assertEquals(0, judged.size); assertEquals(listOf("Swimming trip $day 14:30 15:30"), there())
+    }
+
+    /**
+     * "Put the choir in, but at 19:00" after a turn that read the mail of the choir: the mail still has the weekday of the choir, and the date does not
+     * fit it, so the card asks. Red while a message that names a time left out what an earlier turn read: the weekday was dropped and nobody was asked.
+     */
+    @Test fun aMailOfTheTurnBeforeStillHasTheWeekdayWhenTheMessageNamesATime() = runBlocking {
+        val other = day.dayOfWeek.plus(1).getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
+        val dao = db.dao(); val now = System.currentTimeMillis(); dao.upsert(Conversation("c", "Choir", now, now))
+        val first = dao.insert(Message(conversationId = "c", role = "user", content = "What does the mail from Ms Adler say?", createdAt = now))
+        db.turns().put(app.caboose.data.TurnLog(first, "c", rounds = KeptTurn(rounds = listOf(KeptRound("", listOf(KeptCall("1", "web_fetch", "{}", "Hello, the choir sings on $other $said at 20:00.\nMs Adler"))))).encode()))
+        dao.insert(Message(conversationId = "c", role = "assistant", content = "The choir sings at 20:00.", createdAt = now + 1))
+        calls += "calendar_add" to """{"events":[{"title":"Choir","start":"${day}T19:00","weekday":"$other","location":"Hall"}]}"""
+        turn("Put the choir in, but at 19:00")
+        assertEquals(gates.toString(), 1, gates.size); assertTrue(gates[0], "The source says $other" in gates[0])
     }
 
     /** Whoever says yes to a time in the answer before has settled it, whatever the paper says. */

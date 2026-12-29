@@ -1,5 +1,5 @@
 {
- "about": "The day of an event in a call, against what the person said, before anybody is asked. today is Mon 28 Dec 2026. given is one event of the call, and settled is what becomes of it; without it the event stays. sources: a chat, the newest last, with ask for a message of the person, file for what came with it and the name of a tool that ran, and whether a day may be from something that was read. Both apps read this.",
+ "about": "The day of an event in a call, against what the person said, before anybody is asked. today is Mon 28 Dec 2026. given is one event of the call, and settled is what becomes of it; without it the event stays. sourced: a photo or a file came along, so nothing is held against the call. read: the texts that pages and mails gave lately; one counts for the event only where it has dates of its own and holds a word of the title or the day. sources: a chat, the newest last, with ask for a message of the person, photo or file for what came with it and the name of a tool that ran, and whether a photo or a file was sent along (sent). Both apps read this.",
  "today": "2026-12-28",
  "cases": [
   {"name": "the old year for a day of January", "said": ["Schedule a car inspection on the fifth at nine."], "given": {"title": "Car inspection", "start": "2026-01-05T09:00"}, "settled": {"title": "Car inspection", "start": "2027-01-05T09:00"}},
@@ -10,23 +10,32 @@
   {"name": "a weekday that was said and does not fit is for the card", "said": ["Dentist on Friday the fifth at nine."], "given": {"title": "Dentist", "start": "2027-01-05T09:00", "weekday": "Friday"}},
   {"name": "the person names the year", "said": ["Note that I was at the doctor on 5 January 2026 at nine."], "given": {"title": "Doctor", "start": "2026-01-05T09:00"}},
   {"name": "last week", "said": ["Note the haircut of last Monday at nine."], "given": {"title": "Haircut", "start": "2026-12-21T09:00"}},
-  {"name": "a mail was read for it", "said": ["Add the event from the mail."], "sourced": true, "given": {"title": "Fair", "start": "2026-01-05T09:00", "weekday": "Monday"}},
+  {"name": "a photo or a file came along for it", "said": ["Add the event from the photo."], "sourced": true, "given": {"title": "Fair", "start": "2026-01-05T09:00", "weekday": "Monday"}},
   {"name": "a change to a day of January", "tool": "calendar_change", "said": ["Move the haircut to Saturday."], "given": {"id": "a1b2", "start": "2026-01-02T10:00"}, "settled": {"id": "a1b2", "start": "2027-01-02T10:00"}},
   {"name": "a change that names no day", "tool": "calendar_change", "said": ["Take it out."], "given": {"id": "a1b2", "remove": true}},
-  {"name": "words in place of a date", "said": ["Add lunch."], "given": {"title": "Lunch", "start": "tomorrow"}}
+  {"name": "words in place of a date", "said": ["Add lunch."], "given": {"title": "Lunch", "start": "tomorrow"}},
+  {"name": "a search for the weather has no day of the lunch", "said": ["What is the weather in Ostrelde?", "Lunch with Kay on the 7th"], "read": ["Ostrelde: Tue 29 Dec cloudy, 6 degrees. Wed 30 Dec rain, 4 degrees."], "given": {"title": "Lunch with Kay", "start": "2027-01-07T12:00", "weekday": "Thursday"}, "settled": {"title": "Lunch with Kay", "start": "2027-01-07T12:00"}},
+  {"name": "and the old year is put right after it", "said": ["What is the weather in Ostrelde?", "Lunch with Kay on the 7th"], "read": ["Ostrelde: Tue 29 Dec cloudy, 6 degrees. Wed 30 Dec rain, 4 degrees."], "given": {"title": "Lunch with Kay", "start": "2026-01-07T12:00", "weekday": "Wednesday"}, "settled": {"title": "Lunch with Kay", "start": "2027-01-07T12:00"}},
+  {"name": "a mail with the day and the title keeps its weekday", "said": ["Add the choir from the mail."], "read": ["Hello, the choir sings on Thursday 7 January at 20:00. Ms Adler"], "given": {"title": "Choir", "start": "2027-01-07T20:00", "weekday": "Thursday"}},
+  {"name": "a mail with the title and no date of its own does not count", "said": ["Lunch with Kay on the 7th"], "read": ["Kay likes lunch. Call her."], "given": {"title": "Lunch with Kay", "start": "2027-01-07T12:00", "weekday": "Thursday"}, "settled": {"title": "Lunch with Kay", "start": "2027-01-07T12:00"}},
+  {"name": "a page with dates on another thing does not count", "said": ["Lunch with Kay on the 7th"], "read": ["Opening hours Mon 4 Jan to Fri 8 Jan, 9:00 to 17:00."], "given": {"title": "Lunch with Kay", "start": "2027-01-07T12:00", "weekday": "Thursday"}, "settled": {"title": "Lunch with Kay", "start": "2027-01-07T12:00"}},
+  {"name": "a mail with the title and the weekday of the call and no date counts", "said": ["Add the rehearsal from the mail."], "read": ["Rehearsal on Thursday, 20:00."], "given": {"title": "Rehearsal", "start": "2027-01-08T20:00", "weekday": "Thursday"}},
+  {"name": "a mail with the title and another weekday does not count", "said": ["Add the rehearsal from the mail."], "read": ["Rehearsal on Wednesday, 20:00."], "given": {"title": "Rehearsal", "start": "2027-01-08T20:00", "weekday": "Thursday"}, "settled": {"title": "Rehearsal", "start": "2027-01-08T20:00"}},
+  {"name": "a mail with the weekday of the call and no word of the title does not count", "said": ["Add the rehearsal from the mail."], "read": ["The shop opens on Thursday, 9:00."], "given": {"title": "Rehearsal", "start": "2027-01-08T20:00", "weekday": "Thursday"}, "settled": {"title": "Rehearsal", "start": "2027-01-08T20:00"}},
+  {"name": "a mail with the title and dates counts", "said": ["Add the lunch from the mail."], "read": ["Kay: lunch on 14 January works for me."], "given": {"title": "Lunch with Kay", "start": "2027-01-07T12:00", "weekday": "Thursday"}},
+  {"name": "the old year is put right where the mail has no year", "said": ["Add the choir from the mail."], "read": ["Choir is on 7 January at 20:00."], "given": {"title": "Choir", "start": "2026-01-07T20:00", "weekday": "Wednesday"}, "settled": {"title": "Choir", "start": "2027-01-07T20:00"}},
+  {"name": "the mail names the year", "said": ["Add the choir from the mail."], "read": ["Choir was on 7 January 2026, 20:00."], "given": {"title": "Choir", "start": "2026-01-07T20:00", "weekday": "Wednesday"}}
  ],
  "sources": [
-  {"name": "plain speech", "chat": ["ask"], "read": false},
-  {"name": "a photo of the message itself", "chat": ["ask", "photo"], "read": true},
-  {"name": "the order comes one message after the photo of the letter", "chat": ["ask", "photo", "ask"], "read": true},
-  {"name": "two messages after it", "chat": ["ask", "photo", "ask", "ask"], "read": true},
-  {"name": "three messages after it", "chat": ["ask", "photo", "ask", "ask", "ask"], "read": false},
-  {"name": "a mail that was read just now", "chat": ["ask", "mail_read"], "read": true},
-  {"name": "a mail that the answer before had read", "chat": ["ask", "mail_read", "ask"], "read": true},
-  {"name": "a mail that was read before that", "chat": ["ask", "mail_read", "ask", "ask", "ask", "calendar_read"], "read": false},
-  {"name": "only the person's own days", "chat": ["ask", "calendar_read", "calendar_add", "ask", "calendar_change", "reminder_add", "ask"], "read": false},
-  {"name": "a paper of the message itself", "chat": ["ask", "file"], "read": true},
-  {"name": "the weather and the time of the phone say no day of an event", "chat": ["ask", "weather", "device_info"], "read": false}
+  {"name": "plain speech", "chat": ["ask"], "sent": false},
+  {"name": "a photo of the message itself", "chat": ["ask", "photo"], "sent": true},
+  {"name": "the order comes one message after the photo of the letter", "chat": ["ask", "photo", "ask"], "sent": true},
+  {"name": "two messages after it", "chat": ["ask", "photo", "ask", "ask"], "sent": true},
+  {"name": "three messages after it", "chat": ["ask", "photo", "ask", "ask", "ask"], "sent": false},
+  {"name": "a mail that was read just now counts by its words", "chat": ["ask", "mail_read"], "sent": false},
+  {"name": "a mail that the answer before had read", "chat": ["ask", "mail_read", "ask"], "sent": false},
+  {"name": "a paper of the message itself", "chat": ["ask", "file"], "sent": true},
+  {"name": "the weather and the time of the phone say no day of an event", "chat": ["ask", "weather", "device_info"], "sent": false}
  ],
  "pictured": [
   {"name": "a photo of the message itself", "chat": ["ask", "photo"], "names": true, "is": true},

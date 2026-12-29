@@ -1115,6 +1115,10 @@ import SwiftData
                 let said = here + asked.dropLast().map { ActCheck.Source(name: ActCheck.message, text: Quote.split($0.text).typed) }
                 return here.isEmpty ? said + asked.dropLast().compactMap(papers) + entries[..<at].compactMap(\.kept).suffix(2).flatMap(\.rounds).flatMap(\.calls).compactMap(ActCheck.source) : said
             }
+            agent.reads = { [weak self] now in
+                guard let self else { return [] }
+                return now.compactMap(ActCheck.source) + entries[..<at].compactMap(\.kept).suffix(2).flatMap(\.rounds).flatMap(\.calls).compactMap(ActCheck.source)
+            }
             agent.word = { [app, model, on, spokenTurn] q, data, seconds in
                 let server = on ?? app.settings.of(.chat), helper = spokenTurn ? nil : app.states[server.url].list?.helper
                 return switch await app.client(server).decideWord(helper ?? model, question: q, data: data, seconds: seconds) { case .yes: true; case .no: false; default: nil }
