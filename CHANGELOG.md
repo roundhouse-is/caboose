@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.26.0](https://github.com/roundhouse-is/caboose/compare/v0.25.0...v0.26.0) (2026-12-29)
+
+
+### Features
+
+* **computer:** show where to get a browser there ([1ddfd92](https://github.com/roundhouse-is/caboose/commit/1ddfd92c903f4cee3d9c48cba38fd027c0f8dbf3))
+* **computer:** tell the computer what is lacking ([44f0553](https://github.com/roundhouse-is/caboose/commit/44f0553efe056e14fe1090d1c9bbdc268c7f515c))
+
+
+### Bug Fixes
+
+* **calendar:** count a source only with dates ([0808dec](https://github.com/roundhouse-is/caboose/commit/0808dec687b7f54f6aab848b4354146812e69765)), closes [#434](https://github.com/roundhouse-is/caboose/issues/434)
+* **calendar:** doubt two times for one event ([f39c4bc](https://github.com/roundhouse-is/caboose/commit/f39c4bcae98350c835dd615a77aad54279be6e27)), closes [#433](https://github.com/roundhouse-is/caboose/issues/433)
+* **calendar:** rests of the self-check of events ([e1783af](https://github.com/roundhouse-is/caboose/commit/e1783af8e1d4ba7fcbb158fe142b79b3b3759f84)), closes [#433](https://github.com/roundhouse-is/caboose/issues/433)
+* **calendar:** say what an Undo in part left ([ea38219](https://github.com/roundhouse-is/caboose/commit/ea38219cd4a95fd3063d25599e4fee4432e1199c)), closes [#383](https://github.com/roundhouse-is/caboose/issues/383)
+* **chat:** name the computer that answered ([d9637f8](https://github.com/roundhouse-is/caboose/commit/d9637f8b362c5aec895596987d3ddc9472e50a6b))
+* **chat:** say no "answers" in the last places ([e0f78c9](https://github.com/roundhouse-is/caboose/commit/e0f78c91ce58374c6acf5831a6513396db27fcaf))
+* **computer:** ask which of two same-name folders ([13f296c](https://github.com/roundhouse-is/caboose/commit/13f296c8e84abcaa4e187944766a3cafccbda96b))
+* **computer:** count what a sleeping one shares ([e6b33fa](https://github.com/roundhouse-is/caboose/commit/e6b33fa96362d3c9d4e212493091a41cf8413661))
+* **computer:** forget a typed password in time ([9a207b8](https://github.com/roundhouse-is/caboose/commit/9a207b8c014e129ef73e2f8d93d940d4df3eaa30))
+* **computer:** one computer needs no name ([c557e01](https://github.com/roundhouse-is/caboose/commit/c557e0103cef404ffda331794a0f23dfeb9dfaa4))
+* **computer:** open there what is asked for there ([f09421e](https://github.com/roundhouse-is/caboose/commit/f09421e587413a0c36acbecaab955688b8b8b9fb))
+* **computer:** read a public page with no browser ([9dec8e4](https://github.com/roundhouse-is/caboose/commit/9dec8e43ff6d035a2160075469c08130e5f30218))
+* **computer:** say first that no page was read ([fab4506](https://github.com/roundhouse-is/caboose/commit/fab4506b0c65bd5bd4821eb70eb2e6aba0f1ecfa))
+* **computer:** say that the card has a button ([1b68f49](https://github.com/roundhouse-is/caboose/commit/1b68f49ebf1d4249d36915863fd1f787fc378aed))
+* **computer:** say what fits a code that ran out ([df8b569](https://github.com/roundhouse-is/caboose/commit/df8b56916e6ade22dae0b1074ea81760daa05a77))
+* **computer:** say what was not clear in a job ([3638a73](https://github.com/roundhouse-is/caboose/commit/3638a734de5150a9100af4729cebcfb41ab475f6))
+* **computer:** say which tool a website is for ([919435b](https://github.com/roundhouse-is/caboose/commit/919435b4f03495f4af3a7d1fc37c71b6aab9f550))
+* **computer:** take the computer that was named ([fc4ceb6](https://github.com/roundhouse-is/caboose/commit/fc4ceb6c3b3fe0da059e77f0958429a00859ed1f))
+* **folders:** ask again about grown words ([0d85974](https://github.com/roundhouse-is/caboose/commit/0d859746308b3332f1fd936aa5e9c79991cf91a1))
+* **folders:** take a folder's name as a hint ([0eecca6](https://github.com/roundhouse-is/caboose/commit/0eecca654982bc1c8e81e7aa512880f5919e9f46))
+* **live:** keep the password card above the keys ([181e5d6](https://github.com/roundhouse-is/caboose/commit/181e5d6d18c04ba6a4ea11c0479ec06850f78b8a))
+* **live:** leave air under the arrow of a card ([ab9a415](https://github.com/roundhouse-is/caboose/commit/ab9a415e07794f5619d4cc4c9600321ca4a2b93c))
+* **mail:** tell a silent server, not no network ([924df00](https://github.com/roundhouse-is/caboose/commit/924df00a9ff1193408d4ba7356449032beb00bc0)), closes [#413](https://github.com/roundhouse-is/caboose/issues/413)
+* **search:** one plain line when a search fails ([7579712](https://github.com/roundhouse-is/caboose/commit/7579712774f9ac1bf51a36d0c8cfae3876630a02)), closes [#449](https://github.com/roundhouse-is/caboose/issues/449)
+* **search:** say that country and language go too ([43a8c02](https://github.com/roundhouse-is/caboose/commit/43a8c0203cfedd22491c07bed7737f7e7500e14a))
+* **shop:** read an order mail once, not twice ([36c7f35](https://github.com/roundhouse-is/caboose/commit/36c7f35ba6612d667bdd140f15f1ce704edaa2f1)), closes [#448](https://github.com/roundhouse-is/caboose/issues/448)
+* **trip:** refuse a last day before the first ([e274a31](https://github.com/roundhouse-is/caboose/commit/e274a311fd683f01f22d2a90ca50186bcadd95c6)), closes [#400](https://github.com/roundhouse-is/caboose/issues/400)
+* **web:** read an address without its https:// ([e3d7219](https://github.com/roundhouse-is/caboose/commit/e3d721910d9a961e3238c3cb537fec86cf25b826))
+
 ## [0.25.0](https://github.com/roundhouse-is/caboose/compare/v0.24.1...v0.25.0) (2026-12-29)
 
 
