@@ -120,7 +120,8 @@ class ComputerShotsTest {
     /** The desks live as long as the app, so they have to forget it too. */
     private fun forget() = store.book.computers.map { it.id }.forEach { id -> store.disconnect(id); runBlocking { ComputerDesk.of(ctx, id).disconnect() } }
     @Before fun setUp() { runBlocking { Prefs.get(ctx).update { Settings(theme = look, onboarded = true) } }; GatewayLink.network.value = true; forget() }
-    @After fun tidy() { forget(); door("off") }
+    /** The page goes first: nothing may draw what is taken away under it while its activity ends. */
+    @After fun tidy() { page.runOnIdle { full.value = true; only.value = {} }; page.waitForIdle(); forget(); door("off") }
 
     private fun has(text: String) = page.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun wait(text: String, most: Long = 10_000) = page.waitUntil("$text did not come", most) { has(text) }

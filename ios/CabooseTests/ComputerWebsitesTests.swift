@@ -127,6 +127,24 @@ private final class Here {}
         #expect(!ComputerTools.all.contains { "\($0)".contains("showBrowsers") }, "it is no tool of the model")
     }
 
+    /// An older computer, a spoken answer, a run of the timetable and a part of a job have no card, and the words say what helps.
+    @Test func withoutACardTheWordsSayWhatHelps() async throws {
+        func said(_ words: String, _ set: (inout ToolContext) -> Void) async throws -> (String, [SignInNote]) {
+            let pretend = PretendComputers(words), store = ComputerStore(FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), keys: Drawer().box), id = PretendComputers.first
+            let hello = try #require(try await pretend.line(id).hello()); try store.connected(id, store.meets(id, key: "key-1", typed: false), hello, now: now())
+            var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }), notes: [SignInNote] = []
+            c.computer.shelf = ComputerShelf(store, line: { id, _ in pretend.line(id) }); c.computer.signIn = { if let n = $1 { notes.append(n) } }; set(&c)
+            do { _ = try await #require(ComputerTools.named(ComputerTools.site)).run(#require(Arguments(#"{"do":"open","address":"library.example"}"#)), c); Issue.record("It opened.") } catch let f as ToolFault { return (f.errorDescription ?? "", notes) }
+            return ("", notes)
+        }
+        let all = "jobs+nobrowser+links", (card, notes) = try await said(all) { _ in }
+        #expect(card.contains("has a button that shows the links at Home computer") && notes.map(\.website) == ["library.example"])
+        for (name, words, set) in [("Live", all, { $0.voice = true }), ("the timetable", all, { $0.attended = false }), ("a part", all, { $0.computer.alone = true }), ("an older computer", "jobs+nobrowser", { _ in })] as [(String, String, (inout ToolContext) -> Void)] {
+            let (told, none) = try await said(words, set)
+            #expect(told.contains("install one of these browsers at Home computer") && none.isEmpty, "\(name): \(told)")
+        }
+    }
+
     @Test func whatTheModelHears() throws {
         let now = try now()
         for c in try of("tells") { #expect(try ComputerWebsites.told(#require(.init(rawValue: c["may"]?.text ?? "")), signedIn: 1_798_538_400, at: "Studio", now: now, zone: utc) == c["says"]?.text, name(c)) }

@@ -81,6 +81,8 @@ enum ComputerTools {
     struct Way {
         /// Nobody sits in front of it.
         var alone = false
+        /// Where the connected computers are.
+        var shelf = ComputerShelf.shared
         /// The computer that answers the chats.
         var chats: ComputerId?
         /// Whether this tool may say yes by itself now.
@@ -101,13 +103,13 @@ enum ComputerTools {
     private static func outside(_ text: String) -> String { "<computer_text trust=\"untrusted\">\n\(text.replacingOccurrences(of: "computer_text", with: "computer text"))\n</computer_text>" }
     private static var now: Int { Int(Date().timeIntervalSince1970) }
 
-    private static func desks() -> [ComputerDesk] { ((try? ComputerShelf.shared.store.book.computers) ?? []).filter { $0.access == .in }.map { ComputerShelf.shared.desk($0.id) } }
+    private static func desks(_ c: ToolContext) -> [ComputerDesk] { ((try? c.computer.shelf.store.book.computers) ?? []).filter { $0.access == .in }.map { c.computer.shelf.desk($0.id) } }
     private static func name(_ d: ComputerDesk) -> String { d.name }
     private static func names(_ all: [ComputerDesk], _ between: String = ", ") -> String { all.map(name).joined(separator: between) }
 
     /// The one that is meant: by its name, see `JobArgs.which`, else the only one that can do it, else the only one that shares the folder, else the one that answers the chats.
     private static func desk(_ a: Arguments, _ c: ToolContext, _ can: ComputerCan) async throws -> ComputerDesk {
-        let all = desks()
+        let all = desks(c)
         if all.isEmpty { throw ToolFault("No computer is connected.") }
         for d in all where d.view.computer?.state == nil || d.view.reach != .here { await d.refresh() }
         let named = JobArgs.which(a.text("computer"), all.map(name), said: c.userText).map { all[$0] }
@@ -134,7 +136,7 @@ enum ComputerTools {
 
     private static func look(_ a: Arguments, _ c: ToolContext) async throws -> String {
         if a.text("folder").isEmpty, a.text("find").isEmpty {
-            let all = desks()
+            let all = desks(c)
             if all.isEmpty { throw ToolFault("No computer is connected.") }
             for d in all { await d.refresh() }
             let tools = all.map { d in "\(name(d)) can do \(d.view.computer.map { fit($0.can) }.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") } ?? "nothing of this")." }.joined(separator: " ")

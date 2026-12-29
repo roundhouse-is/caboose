@@ -40,7 +40,7 @@ nonisolated enum ComputerWebsites {
     /// For the model, where the computer called `name` has no browser that works.
     static func noBrowser(card: Bool, at name: String) -> String {
         "If the page needs no sign-in, read it on this phone with web_fetch and say that you did. Else " +
-            (card ? "say in one short sentence that the user has to install one of these browsers. A card under your answer shows the links at \(name)." : "say in one short sentence that the user has to install one of these browsers at \(name), and can then ask again.")
+            (card ? "say in one short sentence that the user has to install one of these browsers. A card under your answer has a button that shows the links at \(name)." : "say in one short sentence that the user has to install one of these browsers at \(name), and can then ask again.")
     }
 
     /// For the model, after the person typed the password on the phone: it is in the field, and only a press sends it.

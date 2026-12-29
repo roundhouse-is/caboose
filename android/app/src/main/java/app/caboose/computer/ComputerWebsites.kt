@@ -111,7 +111,7 @@ object ComputerWebsites {
 
     /** For the model, where the computer [at] has no browser that works. */
     fun noBrowser(card: Boolean, at: String) = "If the page needs no sign-in, read it on this phone with web_fetch and say that you did. Else " +
-        if (card) "say in one short sentence that the user has to install one of these browsers. A card under your answer shows the links at $at." else "say in one short sentence that the user has to install one of these browsers at $at, and can then ask again."
+        if (card) "say in one short sentence that the user has to install one of these browsers. A card under your answer has a button that shows the links at $at." else "say in one short sentence that the user has to install one of these browsers at $at, and can then ask again."
 
     /** For the model, after the person typed the password on the phone: it is in the field, and only a press sends it. */
     const val FILLED = "The password is filled in and not sent yet. If the page has another empty field, such as a user name, a code or a second password, fill that in first. Then press the button that signs in, with computer_act, and look at the page after it. Do not ask for the same password again."
