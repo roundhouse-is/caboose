@@ -67,8 +67,8 @@
     {"name": "the computer is not connected any more", "system": "mac", "connected": false, "title": "Studio has no browser that Caboose can use.", "lines": ["Studio is not connected any more."], "again": false, "show": ""}
   ],
   "noBrowser": [
-    {"card": true, "says": "If the page needs no sign-in, read it on this phone with web_fetch and say that you did. Else say in one short sentence that the user has to install one of these browsers. A card under your answer has a button that shows the links at Studio."},
-    {"card": false, "says": "If the page needs no sign-in, read it on this phone with web_fetch and say that you did. Else say in one short sentence that the user has to install one of these browsers at Studio, and can then ask again."}
+    {"card": true, "says": "Nothing of the page has been read, so you do not know what it says. Do not answer yet. Unless the page needs a sign-in, your next step is to call web_fetch with its address, and only what that brings is what the page says. If it needs a sign-in, or web_fetch brings nothing, say in one short sentence that the user has to install one of these browsers. A card under your answer has a button that shows the links at Studio."},
+    {"card": false, "says": "Nothing of the page has been read, so you do not know what it says. Do not answer yet. Unless the page needs a sign-in, your next step is to call web_fetch with its address, and only what that brings is what the page says. If it needs a sign-in, or web_fetch brings nothing, say in one short sentence that the user has to install one of these browsers at Studio, and can then ask again."}
   ],
   "filled": "The password is filled in and not sent yet. If the page has another empty field, such as a user name, a code or a second password, fill that in first. Then press the button that signs in, with computer_act, and look at the page after it. Do not ask for the same password again."
 }

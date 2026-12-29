@@ -138,6 +138,7 @@ private final class Here {}
             return ("", notes)
         }
         let all = "jobs+nobrowser+links", (card, notes) = try await said(all) { _ in }
+        #expect(card.contains("Nothing of the page has been read, ") && card.contains("your next step is to call web_fetch"), "a model said that it read the page: \(card)")
         #expect(card.contains("has a button that shows the links at Home computer") && notes.map(\.website) == ["library.example"])
         for (name, words, set) in [("Live", all, { $0.voice = true }), ("the timetable", all, { $0.attended = false }), ("a part", all, { $0.computer.alone = true }), ("an older computer", "jobs+nobrowser", { _ in })] as [(String, String, (inout ToolContext) -> Void)] {
             let (told, none) = try await said(words, set)

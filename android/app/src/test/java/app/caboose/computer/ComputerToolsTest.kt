@@ -45,7 +45,7 @@ class ComputerToolsTest {
         assertFalse(ComputerTools.all.any { t -> "showBrowsers" in t.toString() })
         val said = open()
         assertEquals("Home computer has no browser that Caboose can use. It works with Chrome, Edge, Brave or Chromium.", StepText.shown("computer.website", said))
-        assertTrue(said, "web_fetch" in said && "A card under your answer" in said); assertEquals("library.example" to ComputerSystem.Mac, note()?.let { it.website to it.noBrowser })
+        assertTrue(said, "Nothing of the page has been read, " in said && "your next step is to call web_fetch" in said && "A card under your answer" in said); assertEquals("library.example" to ComputerSystem.Mac, note()?.let { it.website to it.noBrowser })
         open(); assertEquals("nothing goes out by itself, in auto mode, or when the model tries again", 0, pretend.taps.size)
         val desk = ComputerDesk.of(app, PretendComputers.FIRST)
         pretend.set("jobs+nobrowser+links+breaks"); BrowserLinks.tap(note()!!, desk, 1000); assertEquals("a line that breaks", 1, pretend.taps.size); desk.refresh(); assertEquals(1, pretend.taps.size)
