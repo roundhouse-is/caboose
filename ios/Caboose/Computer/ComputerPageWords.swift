@@ -118,7 +118,7 @@ nonisolated enum ComputerPageWords {
 
     static func not(_ why: NotConnected) -> Line {
         switch why {
-        case .usedByAnother: Line(title: "Somebody else used this code.", rest: "Was that not you or someone you know? Then take that phone out at the computer.")
+        case .usedByAnother: Line(title: "This code no longer works.", rest: "It was used, or its time ran out. Show a new one at the computer. If a phone is connected there that you do not know, take it out.")
         case .codeOver: Line(title: "This code no longer works.", rest: "The computer shows a new one.")
         case .noSuchComputer: Line(title: "The computer cannot be reached.", rest: "Is it on, and is this phone in the same Wi-Fi? \(way)")
         case .notChecked: Line(title: "The computer could not be checked.", rest: time)

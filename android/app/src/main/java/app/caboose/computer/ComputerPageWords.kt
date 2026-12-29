@@ -136,7 +136,7 @@ object ComputerPageWords {
     fun notChecked(given: String) = Line("$given could not be checked.", "$TIME This phone keeps trying.")
 
     fun not(why: NotConnected): Line = when (why) {
-        NotConnected.UsedByAnother -> Line("Somebody else used this code.", "Was that not you or someone you know? Then take that phone out at the computer.")
+        NotConnected.UsedByAnother -> Line("This code no longer works.", "It was used, or its time ran out. Show a new one at the computer. If a phone is connected there that you do not know, take it out.")
         NotConnected.CodeOver -> Line("This code no longer works.", "The computer shows a new one.")
         NotConnected.NoSuchComputer -> Line("The computer cannot be reached.", "Is it on, and is this phone in the same Wi-Fi? $WAY")
         NotConnected.NotChecked -> Line("The computer could not be checked.", TIME)
