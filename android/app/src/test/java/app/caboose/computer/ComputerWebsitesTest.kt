@@ -83,7 +83,13 @@ class ComputerWebsitesTest {
             if ("answer" in c) { BrowserLinks.tap(note, desk, now); assertEquals("$name, once more", 2, ids.toSet().size) }
         }
         val old = SignInNote.of("""{"computer":"c-1","name":"Studio","website":"bank.example","signedIn":5}"""); assertEquals("a card of before", SignInNote("c-1", "Studio", "bank.example", 5), old); assertNull(old!!.noBrowser)
-        cases("noBrowser").forEach { assertEquals(it.word("says"), ComputerWebsites.noBrowser(it.yes("card"), "Studio")) }
+        cases("noBrowser").forEach { assertEquals(it.word("says"), ComputerWebsites.noBrowser(it.yes("card"), "Studio", it["tried"]?.jsonPrimitive?.boolean == true, it["signedIn"]?.jsonPrimitive?.boolean == true)) }
+    }
+
+    /** Where the phone reads the page in place of a browser, the first line says so, and the model is told what reading cannot do. */
+    @Test fun aPageThatThePhoneReadSaysSoFirst() = cases("readHere").forEach { c ->
+        assertEquals(c.word("name"), c.word("head"), ComputerWebsites.readHere("Studio", c.word("by")!!))
+        assertEquals(c.word("name"), c.word("model"), ComputerWebsites.readOnly(c.yes("card"), "Studio", ComputerSystem.entries.first { it.string == c.word("system") }))
     }
 
     @Test fun whatTheModelHears() {
@@ -94,7 +100,7 @@ class ComputerWebsitesTest {
     /** No word of it says that a website still knows the person, because the computer does not know that. */
     @Test fun nothingSaysMoreThanIsKnown() {
         fun texts(e: JsonElement): List<String> = when (e) { is JsonObject -> e.values.flatMap(::texts); is JsonNull -> emptyList(); else -> runCatching { e.jsonArray.flatMap(::texts) }.getOrElse { listOf(e.jsonPrimitive.content) } }
-        val said = listOf("rows", "lists", "secrets", "cards", "tells", "browsers", "noBrowser").flatMap { texts(all[it]!!) } + listOf(ComputerWebsites.NONE, ComputerWebsites.NONE_HOW, ComputerWebsites.ADD, ComputerWebsites.AGAIN_HOW, ComputerWebsites.opensWith(null))
+        val said = listOf("rows", "lists", "secrets", "cards", "tells", "browsers", "noBrowser", "readHere").flatMap { texts(all[it]!!) } + listOf(ComputerWebsites.NONE, ComputerWebsites.NONE_HOW, ComputerWebsites.ADD, ComputerWebsites.AGAIN_HOW, ComputerWebsites.opensWith(null))
         said.forEach { s -> listOf("you are signed in", "still signed in", "has ended", "signed out", "expired").forEach { assertTrue("$it in: $s", it !in s.lowercase()) } }
     }
 

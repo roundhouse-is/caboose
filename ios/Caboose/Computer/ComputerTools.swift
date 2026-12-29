@@ -284,7 +284,7 @@ enum ComputerTools {
         case "open":
             let (site, address) = JobArgs.website(a.text("address"))
             if site.isEmpty { throw not(unclear, "\"open\" needs \"address\".") }
-            return try await page(await desk.hear(.openWebsite(.init(website: site, address: address)), within: wait), desk, c, site)
+            return try await page(await desk.hear(.openWebsite(.init(website: site, address: address)), within: wait), desk, c, site, read: address ?? "https://\(site)/")
         case "look": return try await page(await desk.hear(.lookAtPage, within: wait), desk, c, here?.website ?? "", typed: here?.typed == true)
         case "follow":
             guard let here else { throw ToolFault(JobWords.why(.nothingOpen, name(desk))) }
@@ -339,23 +339,54 @@ enum ComputerTools {
         return try await page(heard, desk, c, here.website, typed: !typed.code || here.typed)
     }
 
-    private static func page(_ heard: ComputerDesk.Heard, _ desk: ComputerDesk, _ c: ToolContext, _ site: String, typed: Bool = false) async throws -> String {
+    /// `read` is the address that was asked for, which the phone reads itself where the computer has no browser, see `noBrowser`.
+    private static func page(_ heard: ComputerDesk.Heard, _ desk: ComputerDesk, _ c: ToolContext, _ site: String, typed: Bool = false, read: String? = nil) async throws -> String {
         switch heard.result {
         case .webPage(let p)?:
             // A card of before about this website says nothing that is still true.
             c.computer.signIn(p.address, nil)
             pages[at(c, desk)] = Open(stamp: p.stamp, things: p.things, website: site, address: p.address, typed: typed)
             return outside(ComputerPageText.of(p)) + (typed ? "\n" + ComputerWebsites.filled : await again(p, desk, c))
-        case .fault(let f)?: throw f.why == .noBrowser ? noBrowser(desk, c, site) : ToolFault(JobWords.why(f.why, name(desk), website: true))
+        case .fault(let f)?:
+            if f.why == .noBrowser { return try await noBrowser(desk, c, site, read) }
+            throw ToolFault(JobWords.why(f.why, name(desk), website: true))
         default: throw ToolFault(why(heard.said, desk))
         }
     }
 
     /// Where the computer can show the links to browsers, the chat gets a card with the button for it. The call itself is only for the person, see `BrowserLinks`.
-    private static func noBrowser(_ desk: ComputerDesk, _ c: ToolContext, _ site: String) -> ToolFault {
+    private static func noBrowser(_ desk: ComputerDesk, _ c: ToolContext, _ site: String, _ read: String?) async throws -> String {
         let system = desk.view.computer?.state?.computer.system, card = desk.view.can.contains(.showBrowsers) && !site.isEmpty && !c.computer.alone && c.attended && !c.voice
         if card { c.computer.signIn("https://\(site)/", SignInNote(computer: desk.id, name: name(desk), website: site, signedIn: now, noBrowser: system ?? .mac)) }
-        return not(JobWords.why(.noBrowser, name(desk), system: system), ComputerWebsites.noBrowser(card: card, at: name(desk)))
+        var tried = false, signedIn = false
+        if let read {
+            let phone = try await onPhone(read, desk, card: card, system: system, c)
+            if let text = phone.text { return text }
+            tried = phone.tried; signedIn = phone.signedIn
+        }
+        throw not(JobWords.why(.noBrowser, name(desk), system: system), ComputerWebsites.noBrowser(card: card, at: name(desk), tried: tried, signedIn: signedIn))
+    }
+
+    /// A public page is read here, in the same step, as web_fetch reads it and under its limits: it has to be set to read without asking, and the text is
+    /// marked as from outside. `text` is nil where nothing was read: where the person signed in to that website at the computer (the public page is not
+    /// what they asked for there), for a page that wants a sign-in, and for one that went through an address which is not public. Only a browser at the
+    /// computer helps there. `tried`: the phone looked, and the page did not come, so the model is not sent to web_fetch for it.
+    /// `signedIn`: the person signed in to that website at the computer, so the public page is not what they asked for, and the model is told that.
+    private static func onPhone(_ url: String, _ desk: ComputerDesk, card: Bool, system: ComputerSystem?, _ c: ToolContext) async throws -> (text: String?, tried: Bool, signedIn: Bool) {
+        guard c.mayQuietRead, PageReading.isPublic(url) else { return (nil, false, false) }
+        // The news of a sign-in may still be on its way, and what is kept will do when no answer comes.
+        if desk.view.can.contains(.signIns) { _ = await desk.askSites() }
+        func signedIn(_ addresses: [String]) -> Bool { addresses.contains { ComputerWebsites.at($0, desk.view.sites) != nil } }
+        if signedIn([url]) { return (nil, false, true) }
+        let page: Web.Page
+        do { page = try await c.quietPage(url) } catch is CancellationError { throw CancellationError() } catch { return (nil, true, false) }
+        if page.signIn || (page.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !page.cut) { return (nil, true, false) }
+        let seen = ResearchPrep.pageAddresses(page)
+        if seen.contains(where: { !PageReading.isPublic($0) }) { return (nil, true, false) }
+        if signedIn(seen) { return (nil, false, true) }
+        let head = ComputerWebsites.readHere(at: name(desk), by: page.readBy) + StepText.forModel(ComputerWebsites.readOnly(card: card, at: name(desk), system: system))
+        let shown = await WebPages.show(page, "", "", c.room - head.count - 80)
+        return (head + "\n" + WebText.web(shown), true, false)
     }
 
     /// What the model hears when the page asks for a password on a website where the person signed in before. Where the phone types nothing, the chat gets

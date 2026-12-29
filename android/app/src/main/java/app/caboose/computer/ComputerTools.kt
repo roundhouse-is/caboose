@@ -3,16 +3,23 @@ package app.caboose.computer
 import android.content.Context
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Answer
+import app.caboose.agent.Budget
 import app.caboose.agent.Gates
+import app.caboose.agent.PageReading
+import app.caboose.agent.ResearchPrep
 import app.caboose.agent.StepText
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolStep
+import app.caboose.agent.WebPages
+import app.caboose.agent.WebText
+import app.caboose.browser.QuietRead
 import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.net.Json
 import app.caboose.turns.Journal
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -288,7 +295,7 @@ object ComputerTools {
         when (a.text("do")) {
             "open" -> {
                 val (site, address) = JobArgs.website(a.text("address")).also { if (it.first.isEmpty()) throw Not(UNCLEAR, "\"open\" needs \"address\".") }
-                page(desk.hear(ComputerCall.OpenWebsite(ComputerCallOpenWebsiteInner(site, address)), PAGE), desk, env, site)
+                page(desk.hear(ComputerCall.OpenWebsite(ComputerCallOpenWebsiteInner(site, address)), PAGE), desk, env, site, read = address ?: "https://$site/")
             }
             "look" -> page(desk.hear(ComputerCall.LookAtPage, PAGE), desk, env, here?.website.orEmpty(), here?.typed == true)
             "follow" -> {
@@ -346,10 +353,11 @@ object ComputerTools {
         } finally { typed.take() }
     }
 
-    private suspend fun page(heard: ComputerDesk.Heard, desk: ComputerDesk, env: ToolEnv, site: String, typed: Boolean = false): String {
+    /** [read] is the address that was asked for, which the phone reads itself where the computer has no browser, see [noBrowser]. */
+    private suspend fun page(heard: ComputerDesk.Heard, desk: ComputerDesk, env: ToolEnv, site: String, typed: Boolean = false, read: String? = null): String {
         val p = when (val r = heard.result) {
             is ComputerCallResult.WebPage -> r.content
-            is ComputerCallResult.Fault -> throw if (r.content.why == ComputerWhy.NoBrowser) noBrowser(desk, env, site) else Not(JobWords.why(r.content.why, name(desk), website = true))
+            is ComputerCallResult.Fault -> if (r.content.why == ComputerWhy.NoBrowser) return noBrowser(desk, env, site, read) else throw Not(JobWords.why(r.content.why, name(desk), website = true))
             else -> throw Not(why(heard.said, desk))
         }
         // A card of before about this website says nothing that is still true.
@@ -359,11 +367,37 @@ object ComputerTools {
     }
 
     /** Where the computer can show the links to browsers, the chat gets a card with the button for it. The call itself is only for the person, see [BrowserLinks]. */
-    private suspend fun noBrowser(desk: ComputerDesk, env: ToolEnv, site: String): Not {
+    private suspend fun noBrowser(desk: ComputerDesk, env: ToolEnv, site: String, read: String?): String {
         val system = desk.view.value.computer?.state?.computer?.system
         val card = ComputerCan.ShowBrowsers in desk.view.value.can && site.isNotEmpty() && !env.alone && !env.part && !env.voice
         if (card) env.show(AgentEvent.SignIn("https://$site/", SignInNote(desk.id, name(desk), site, now(), system ?: ComputerSystem.Mac)))
-        return Not(JobWords.why(ComputerWhy.NoBrowser, name(desk), system = system), ComputerWebsites.noBrowser(card, name(desk)))
+        val phone = read?.let { onPhone(it, desk, card, system, env) }
+        return phone?.text ?: throw Not(JobWords.why(ComputerWhy.NoBrowser, name(desk), system = system), ComputerWebsites.noBrowser(card, name(desk), tried = phone?.tried == true, signedIn = phone?.signedIn == true))
+    }
+
+    /**
+     * [text] is the page, null where it was not read. [tried]: the phone looked, and the page did not come, so the model is not sent to web_fetch for it.
+     * [signedIn]: the person signed in to that website at the computer, so the public page is not what they asked for, and the model is told that.
+     */
+    private class Phoned(val text: String? = null, val tried: Boolean = false, val signedIn: Boolean = false)
+
+    /**
+     * A public page is read here, in the same step, as web_fetch reads it and under its limits: it has to be set to read without asking, and the
+     * text is marked as from outside. Nothing is read where the person signed in to that website at the computer: the public page is not what they
+     * asked for there. And nothing of a page that wants a sign-in, or that went through an address which is not public: only a browser at the computer helps there.
+     */
+    private suspend fun onPhone(url: String, desk: ComputerDesk, card: Boolean, system: ComputerSystem?, env: ToolEnv): Phoned {
+        if (!PageReading.isPublic(url) || (env.prefs.value.toolOn[WebPages.NAME] == false) || (env.prefs.value.toolPerm[WebPages.NAME] ?: "auto") != "auto") return Phoned()
+        // The news of a sign-in may still be on its way, and what is kept will do when no answer comes.
+        if (ComputerCan.SignIns in desk.view.value.can) desk.askSites()
+        fun signedIn(addresses: List<String>) = addresses.any { ComputerWebsites.at(it, desk.view.value.sites) != null }
+        if (signedIn(listOf(url))) return Phoned(signedIn = true)
+        val page = (try { QuietRead.look(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }) ?: return Phoned(tried = true)
+        val seen = ResearchPrep.pageAddresses(page)
+        if (seen.any { !PageReading.isPublic(it) }) return Phoned(tried = true)
+        if (signedIn(seen)) return Phoned(signedIn = true)
+        val head = ComputerWebsites.readHere(name(desk), page.readBy) + StepText.forModel(ComputerWebsites.readOnly(card, name(desk), system))
+        return Phoned(head + "\n" + WebText.web(WebPages.show(page, "", "", minOf(WebPages.room(env), Budget.forCtx(env.window).toolResultChars) - head.length - 80)))
     }
 
     /** What the model hears when the page asks for a password on a website where the person signed in before. Where the phone types nothing, the chat gets a card for it. */

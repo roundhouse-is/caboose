@@ -151,6 +151,8 @@ When a page asks for a password in the middle of a question, one card comes, and
 
 **Try again** makes that answer anew. When the chat went on since, it asks the same question at the end, and nothing of the chat is dropped.
 
+A computer with no browser that works answers a page with `noBrowser`. For a public address, which is the check of `web_fetch` and never a private or local one, the phone then reads the page itself in the same step, as `web_fetch` does and under its limits: it has to be set to read without asking, and the text is marked as from outside. The first line says that it was read on the phone, not at the computer and not signed in, and the model is told that nothing can be pressed, filled in or signed in to, and that what shows only after a sign-in is not in the text. Nothing is read where the person signed in to that website at the computer, because the public page is not what they asked for there: the model hears that what they have there shows only after the sign-in, that `web_fetch` brings only the public page, and that it is never an answer about their own things. Nor is anything read of a page that came through an address that is not public. Where nothing was read, the words say so. Where the phone looked and the page did not come, they say that the phone could not read it either, and the model does not call `web_fetch` for it again. The card with the way to a browser stays in every case.
+
 Both apps test the words with `computer/websites.json`.
 
 ## Any other file

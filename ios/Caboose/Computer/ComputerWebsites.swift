@@ -37,10 +37,27 @@ nonisolated enum ComputerWebsites {
     /// The same on the page of the websites.
     static func opensWith(_ system: ComputerSystem?) -> String { "Caboose opens websites there with \(browsers(system))." }
 
+    private static let unread = "Nothing of the page has been read, so you do not know what it says. "
     /// For the model, where the computer called `name` has no browser that works. The fact comes first: asked to say that it read the page on the phone, a model said so without a look.
-    static func noBrowser(card: Bool, at name: String) -> String {
-        "Nothing of the page has been read, so you do not know what it says. Do not answer yet. Unless the page needs a sign-in, your next step is to call web_fetch with its address, and only what that brings is what the page says. " +
-            "If it needs a sign-in, or web_fetch brings nothing, say in one short sentence that the user has to install one of these browsers" + (card ? ". A card under your answer has a button that shows the links at \(name)." : " at \(name), and can then ask again.")
+    /// `tried`: this phone looked at the page too and it did not come, so web_fetch is no way for it. `signedIn`: the person signed in to the website
+    /// at the computer, so web_fetch brings only its public page.
+    static func noBrowser(card: Bool, at name: String, tried: Bool = false, signedIn: Bool = false) -> String {
+        unread + (signedIn
+            ? "The user signed in to this website, or the one it belongs to, at the computer, and what they have there shows only after that sign-in. web_fetch reads only the public page: use it only for a question about something public, and never answer from it about the user's own things. For their own things, say in one short sentence that the user has to install one of these browsers" + install(card: card, at: name)
+            : tried
+            ? "This phone tried to read it too and could not, so do not call web_fetch for it. Say in one short sentence that the user has to install one of these browsers" + install(card: card, at: name)
+            : "Do not answer yet. Unless the page needs a sign-in, your next step is to call web_fetch with its address, and only what that brings is what the page says. " +
+                "If it needs a sign-in, or web_fetch brings nothing, say in one short sentence that the user has to install one of these browsers" + install(card: card, at: name))
+    }
+    private static func install(card: Bool, at name: String) -> String { card ? ". A card under your answer has a button that shows the links at \(name)." : " at \(name), and can then ask again." }
+
+    /// The first line of a page that the phone read in place of the computer `at`, where no browser works. `by` is what read it for the phone, empty when it did itself.
+    static func readHere(at: String, by: String) -> String { by.isEmpty ? "Read on this phone, not at \(at), not signed in." : "Read through \(by), not on this phone and not at \(at), not signed in." }
+
+    /// For the model, with that page: what reading cannot do, and what to say then.
+    static func readOnly(card: Bool, at name: String, system: ComputerSystem?) -> String {
+        "\(noneAt(name)) \(worksWith(system)) Only the words of the page came, so nothing can be pressed, filled in or signed in to. " +
+            "What shows only after a sign-in is not in this text, so it does not answer a question about the user's own things there. If the user wants any of that, say in one short sentence that the user has to install one of these browsers" + install(card: card, at: name)
     }
 
     /// For the model, after the person typed the password on the phone: it is in the field, and only a press sends it.

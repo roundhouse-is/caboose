@@ -123,7 +123,7 @@ private final class Here {}
         }
         let old = SignInNote.of(#"{"computer":"c-1","name":"Studio","website":"bank.example","signedIn":5}"#)
         #expect(old == SignInNote(computer: "c-1", name: "Studio", website: "bank.example", signedIn: 5) && old?.noBrowser == nil, "a card of before")
-        for c in try of("noBrowser") { #expect(ComputerWebsites.noBrowser(card: c["card"]?.flag == true, at: "Studio") == c["says"]?.text) }
+        for c in try of("noBrowser") { #expect(ComputerWebsites.noBrowser(card: c["card"]?.flag == true, at: "Studio", tried: c["tried"]?.flag == true, signedIn: c["signedIn"]?.flag == true) == c["says"]?.text) }
         #expect(!ComputerTools.all.contains { "\($0)".contains("showBrowsers") }, "it is no tool of the model")
     }
 
@@ -144,6 +144,88 @@ private final class Here {}
             let (told, none) = try await said(words, set)
             #expect(told.contains("install one of these browsers at Home computer") && none.isEmpty, "\(name): \(told)")
         }
+    }
+
+    /// Where the phone reads the page in place of a browser, the first line says so, and the model is told what reading cannot do.
+    @Test func aPageThatThePhoneReadSaysSoFirst() throws {
+        for c in try of("readHere") {
+            let system = try #require(ComputerSystem(rawValue: c["system"]?.text ?? ""))
+            #expect(ComputerWebsites.readHere(at: "Studio", by: c["by"]?.text ?? "") == c["head"]?.text, name(c))
+            #expect(ComputerWebsites.readOnly(card: c["card"]?.flag == true, at: "Studio", system: system) == c["model"]?.text, name(c))
+        }
+    }
+
+    @MainActor private final class Asked { var urls: [String] = [] }
+    private func hours(signIn: Bool = false) -> Web.Page { Web.Page(url: "https://library.example/", title: "Library hours", text: "The library opens at nine on weekdays and at ten on Saturday.", signIn: signIn) }
+
+    /// Opens `address` at a computer without a browser. `pages` are what the phone finds, and `set` changes what the chat allows. What comes back is what the model hears, whether the step failed or not.
+    private func opened(_ address: String, _ pages: [String: Web.Page], asked: Asked = Asked(), words: String = "jobs+nobrowser+links", _ set: (inout ToolContext) -> Void = { _ in }) async throws -> (told: String, notes: [SignInNote]) {
+        let pretend = PretendComputers(words), store = ComputerStore(FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), keys: Drawer().box), id = PretendComputers.first
+        let hello = try #require(try await pretend.line(id).hello()); try store.connected(id, store.meets(id, key: "key-1", typed: false), hello, now: now())
+        var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }), notes: [SignInNote] = []
+        c.computer.shelf = ComputerShelf(store, line: { id, _ in pretend.line(id) }); c.computer.signIn = { if let n = $1 { notes.append(n) } }
+        c.mayQuietRead = true; c.quietPage = { url in asked.urls.append(url); guard let p = pages[url] else { throw URLError(.cannotFindHost) }; return p }; set(&c)
+        let args = try #require(Arguments(#"{"do":"open","address":"\#(address)"}"#))
+        let site = try #require(ComputerTools.named(ComputerTools.site))
+        do { let told = try await site.run(args, c); return (told, notes) } catch let f as ToolFault { return (f.errorDescription ?? "", notes) }
+    }
+
+    /// Where no browser works and the address is public, the page is read on the phone in the same step, and the first line says so.
+    @Test func aPublicPageIsReadAtOnceAndSaysSo() async throws {
+        let asked = Asked()
+        let (told, notes) = try await opened("library.example", ["https://library.example/": hours(), "https://library.example/loans": Web.Page(url: "https://library.example/loans", title: "Loans", text: "Loans last four weeks.")], asked: asked)
+        #expect(StepText.shown("computer.website", told).components(separatedBy: "\n").first == "Read on this phone, not at Home computer, not signed in.", "\(told)")
+        #expect(told.contains("The library opens at nine") && told.contains(#"<web_text trust="untrusted">"#) && told.contains("nothing can be pressed") && !told.contains("Nothing of the page has been read"), "\(told)")
+        #expect(!StepText.shown("computer.website", told).contains(StepText.modelMark), "the step on the screen has no line for the model")
+        #expect(notes.map(\.website) == ["library.example"], "the card with the way to a browser stays")
+        let (more, _) = try await opened("https://library.example/loans", ["https://library.example/loans": Web.Page(url: "https://library.example/loans", title: "Loans", text: "Loans last four weeks.")], asked: asked)
+        #expect(more.contains("Loans last four weeks.")); #expect(asked.urls == ["https://library.example/", "https://library.example/loans"])
+    }
+
+    /// What reading cannot help with, or may not do, says that nothing was read. Where the phone looked and it did not come, web_fetch is no way.
+    @Test func whereReadingFailsOrIsNotAllowedNothingIsSaidToBeRead() async throws {
+        let fetch = "call web_fetch with its address"
+        func none(_ told: String, _ why: String, tried: Bool) {
+            #expect(told.contains("Nothing of the page has been read, ") && !told.contains("Read on this phone"), "\(why): \(told)")
+            #expect(told.contains("This phone tried to read it too and could not") == tried && told.contains(fetch) == !tried, "\(why): \(told)")
+        }
+        let asked = Asked()
+        try await none(opened("library.example", [:], asked: asked).told, "no page came", tried: true); #expect(asked.urls == ["https://library.example/"])
+        try await none(opened("library.example", ["https://library.example/": hours(signIn: true)]).told, "a page that wants a sign-in", tried: true)
+        let seen = Asked()
+        for a in ["192.168.1.20:8123", "nas.local/files", "http://localhost:8080/"] { try await none(opened(a, ["https://library.example/": hours()], asked: seen).told, "not public: \(a)", tried: false) }
+        #expect(seen.urls.isEmpty, "a private or local address is never read here")
+        try await none(opened("library.example", ["https://library.example/": hours()], asked: seen) { $0.mayQuietRead = false }.told, "web_fetch asks first or is off", tried: false)
+        #expect(seen.urls.isEmpty)
+    }
+
+    /// A page that came through, or is at, an address that is not public is not said. The text of it never reaches the model.
+    @Test func aPageThatWentThroughAPrivateAddressIsNotRead() async throws {
+        var a = hours(), b = hours(), c = hours()
+        a.via = ["https://library.example/", "http://192.168.1.20/start"]; b.url = "http://nas.local/hours"; c.via = ["https://library.example/", "https://short.example/x", "http://localhost:8080/"]
+        let ways = [("a redirect to a private address", a), ("a page that is at one", b), ("a long way round that ends at a local one", c)]
+        for (name, page) in ways {
+            let told = try await opened("library.example", ["https://library.example/": page]).told
+            #expect(told.contains("Nothing of the page has been read, ") && !told.contains("The library opens") && !told.contains("Read on this phone") && told.contains("This phone tried to read it too"), "\(name): \(told)")
+        }
+    }
+
+    /// Where the person signed in at the computer, the public page of that website is not what was asked for: nothing is read, and the words stay.
+    @Test func aWebsiteThatThePersonSignedInToIsNotReadOnThePhone() async throws {
+        let words = "jobs+nobrowser+links+sites", asked = Asked()
+        var museum = hours(); museum.url = "https://museum.example/"
+        let pages = ["https://library.example/": hours(), "https://www.library.example/loans": hours(), "https://museum.example/": museum]
+        for a in ["library.example", "www.library.example/loans"] {
+            let told = try await opened(a, pages, asked: asked, words: words).told
+            #expect(told.contains("Nothing of the page has been read, ") && told.contains("The user signed in to this website, or the one it belongs to, at the computer") && told.contains("never answer from it about the user's own things") && !told.contains("call web_fetch with its address") && !told.contains("Read on this phone") && !told.contains("The library opens"), "\(a): \(told)")
+        }
+        #expect(asked.urls.isEmpty, "the page of a website with a sign-in is not even asked for")
+        // A redirect to such a website counts too.
+        var moved = museum; moved.url = "https://library.example/start"; moved.via = ["https://museum.example/", "https://library.example/start"]
+        let went = try await opened("museum.example", ["https://museum.example/": moved], words: words).told
+        #expect(went.contains("Nothing of the page has been read, ") && !went.contains("The library opens"), "\(went)")
+        let told = try await opened("museum.example", pages, words: words).told
+        #expect(StepText.shown("computer.website", told).components(separatedBy: "\n").first == "Read on this phone, not at Home computer, not signed in." && told.contains("What shows only after a sign-in is not in this text"), "\(told)")
     }
 
     @Test func whatTheModelHears() throws {

@@ -14,5 +14,6 @@ status: stable
 - **A computer without a browser that works says so**: "It works with Chrome, Edge, Brave or Chromium", on Linux with Firefox too. A card under the answer has the button **Show it on** and the name of the computer. The links then open there, where the browser has to be installed.
     - Only your tap asks for it. The assistant cannot, auto mode does not, and a call that got no answer is not sent again, because a window comes to the front at the computer.
     - The page **Websites** says which browsers work.
+    - **A public page is read on the phone in the same step.** The first line says that it was read on the phone, not at the computer and not signed in. Not at a website that you signed in to at the computer, where the public page is not what you asked for. Where reading fails, or the page wants a sign-in, nothing is said to be read.
 
 See [Your computer](../../design/your-computer.md).

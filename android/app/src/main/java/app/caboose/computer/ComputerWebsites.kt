@@ -109,9 +109,24 @@ object ComputerWebsites {
     /** The same on the page of the websites. */
     fun opensWith(system: ComputerSystem?) = "Caboose opens websites there with ${browsers(system)}."
 
-    /** For the model, where the computer [at] has no browser that works. The fact comes first: asked to say that it read the page on the phone, a model said so without a look. */
-    fun noBrowser(card: Boolean, at: String) = "Nothing of the page has been read, so you do not know what it says. Do not answer yet. Unless the page needs a sign-in, your next step is to call web_fetch with its address, and only what that brings is what the page says. " +
-        "If it needs a sign-in, or web_fetch brings nothing, say in one short sentence that the user has to install one of these browsers" + if (card) ". A card under your answer has a button that shows the links at $at." else " at $at, and can then ask again."
+    private const val UNREAD = "Nothing of the page has been read, so you do not know what it says. "
+    /**
+     * For the model, where the computer [at] has no browser that works. The fact comes first: asked to say that it read the page on the phone, a model said so without a look.
+     * [tried]: this phone looked at the page too and it did not come, so web_fetch is no way for it. [signedIn]: the person signed in to the website
+     * at the computer, so web_fetch brings only its public page.
+     */
+    fun noBrowser(card: Boolean, at: String, tried: Boolean = false, signedIn: Boolean = false) = UNREAD + if (signedIn) "The user signed in to this website, or the one it belongs to, at the computer, and what they have there shows only after that sign-in. web_fetch reads only the public page: use it only for a question about something public, and never answer from it about the user's own things. For their own things, say in one short sentence that the user has to install one of these browsers" + install(card, at)
+        else if (tried) "This phone tried to read it too and could not, so do not call web_fetch for it. Say in one short sentence that the user has to install one of these browsers" + install(card, at)
+        else "Do not answer yet. Unless the page needs a sign-in, your next step is to call web_fetch with its address, and only what that brings is what the page says. " +
+            "If it needs a sign-in, or web_fetch brings nothing, say in one short sentence that the user has to install one of these browsers" + install(card, at)
+    private fun install(card: Boolean, at: String) = if (card) ". A card under your answer has a button that shows the links at $at." else " at $at, and can then ask again."
+
+    /** The first line of a page that the phone read in place of the computer [at], where no browser works. [by] is what read it for the phone, empty when it did itself. */
+    fun readHere(at: String, by: String) = if (by.isBlank()) "Read on this phone, not at $at, not signed in." else "Read through $by, not on this phone and not at $at, not signed in."
+
+    /** For the model, with that page: what reading cannot do, and what to say then. */
+    fun readOnly(card: Boolean, at: String, system: ComputerSystem?) = "${noneAt(at)} ${worksWith(system)} Only the words of the page came, so nothing can be pressed, filled in or signed in to. " +
+        "What shows only after a sign-in is not in this text, so it does not answer a question about the user's own things there. If the user wants any of that, say in one short sentence that the user has to install one of these browsers" + install(card, at)
 
     /** For the model, after the person typed the password on the phone: it is in the field, and only a press sends it. */
     const val FILLED = "The password is filled in and not sent yet. If the page has another empty field, such as a user name, a code or a second password, fill that in first. Then press the button that signs in, with computer_act, and look at the page after it. Do not ask for the same password again."
