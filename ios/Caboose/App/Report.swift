@@ -82,10 +82,13 @@ nonisolated struct Report {
 }
 
 extension Report {
+    /// Said for a computer of the person, whose name is theirs.
+    static let own = "Own computer"
     /// The server of the chats, by the names that Caboose has for what runs it. Never the name or address that the person gave it. For an
-    /// answer of another model only that model is known.
-    @MainActor static func server(_ app: AppModel, wrote: String?) -> String {
+    /// answer of another model only that model is known. `asked` is the name that was asked for, when it is known.
+    @MainActor static func server(_ app: AppModel, wrote: String?, asked: String? = nil) -> String {
         let s = app.settings.of(.chat), list = app.states[s.url].list, now = app.model(.chat), id = wrote?.isEmpty == false ? wrote! : now
+        if ComputerAsServer.row(asked ?? id) { return own }
         let kind = Service.at(s.url)?.name ?? list?.program?.label ?? (list?.roundhouse == true && list?.models.isEmpty == false ? "Roundhouse" : "")
         return server(id == now || list?.models.contains { $0.id == id } == true ? kind : "", model(app.title(id, on: s)))
     }

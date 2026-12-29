@@ -654,7 +654,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private suspend fun computer(id: ComputerId, body: JsonObject, model: String, intent: String, onEvent: suspend (ChatEvent) -> Unit) = coroutineScope {
         val desk = ComputerAsServer.desk(id) ?: throw unreachable(IOException("This phone does not know it."))
         var words = false
-        val hears = Hears(model, false, null) { if (it !is ChatEvent.Usage && it !is ChatEvent.Done) words = true; onEvent(it) }
+        val hears = Hears(model, false, null) { if (it !is ChatEvent.Usage && it !is ChatEvent.Done) words = true; onEvent(if (it is ChatEvent.Done) it.copy(model = ComputerAsServer.signed(it.model, sv.name)) else it) }
         val heardAt = kotlinx.coroutines.flow.MutableStateFlow(System.nanoTime() / 1_000_000)
         val silence = currentCoroutineContext()[Silence]?.let { s -> launch { s.watch(heardAt) } }
         // What is wrong with an answer is no fault of the line.

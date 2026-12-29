@@ -11,6 +11,14 @@ nonisolated enum ComputerAsServer {
     /// What the phone asks a computer for, and by what the computer says that it can. One more is one more row, and `Server` sends it.
     private struct Does { let can: ComputerCan, job: Job, model: String }
     private static let all = [Does(can: .chat, job: .chat, model: "answers")]
+    /// Who is named for an answer that the computer called `name` signed with `served`. The name of a row says nothing to the person, so the name
+    /// of the computer is kept with the answer, and stays when the chats move or the computer goes. The row that was asked is in `Entry.asked`.
+    static func signed(_ served: String?, _ name: String) -> String? {
+        guard let served else { return name.isEmpty ? nil : name }
+        return row(served) && !name.isEmpty ? name : served
+    }
+    /// Whether `model` is a row of a computer, and so no name to show. Answers from before `signed` have only that.
+    static func row(_ model: String?) -> Bool { all.contains { $0.model == model } }
     static func does(_ job: Job) -> Bool { all.contains { $0.job == (job == .second || job == .research ? .chat : job) } }
 
     /// The computer of this phone with that id. Nil where the app has no such part.
@@ -21,10 +29,10 @@ nonisolated enum ComputerAsServer {
         return desk.view.computer == nil ? nil : desk
     }
 
-    /// Its list of models: one row for each thing it can do. Which AI that is, the computer says with each answer.
-    static func list(_ state: ComputerState, _ url: String) -> ModelList {
+    /// Its list of models: one row for each thing it can do, called like the computer. Which AI that is, the computer says with each answer.
+    static func list(_ state: ComputerState, _ url: String, _ name: String) -> ModelList {
         let can = ComputerCan.read(state.can), photos = switch state.ai.photos { case .nobody, .thisPhone: false; default: true }
-        return ModelList(models: all.filter { can.contains($0.can) }.map { ServerModel(id: $0.model, kind: $0.job.kind, alias: true, window: Int(state.ai.room), vision: photos) }, roundhouse: false, url: url, ordered: true)
+        return ModelList(models: all.filter { can.contains($0.can) }.map { ServerModel(id: $0.model, kind: $0.job.kind, alias: true, window: Int(state.ai.room), vision: photos, title: name.isEmpty ? nil : name) }, roundhouse: false, url: url, ordered: true)
     }
 
     /// Asks the computer how it stands.
@@ -40,7 +48,7 @@ nonisolated enum ComputerAsServer {
         if view.reach == .updatePhone || view.reach == .updateComputer { return .waits(ComputerPageWords.not(view.reach == .updatePhone ? .updatePhone : .updateComputer).title) }
         if standing.question != .goesOut { return .waits(ComputerWords.line(standing, name: name, ownAi: false, now: now)?.title ?? ComputerWords.nobody(name)) }
         switch WhoAnswers.of(computer) {
-        case .known: return computer.state.map { .listed(list($0, url)) } ?? .waits(ComputerWords.nobody(name))
+        case .known: return computer.state.map { .listed(list($0, url, name)) } ?? .waits(ComputerWords.nobody(name))
         case .notSeen(let by): return .waits(ComputerWords.answers(by.service, name: name).title)
         case .nobody: return .waits(ComputerWords.nobody(name))
         case .notKnown: return .waits(ComputerWords.line(.away(since: now), name: name, ownAi: false, now: now)?.title ?? "")

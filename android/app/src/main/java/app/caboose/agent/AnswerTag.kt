@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.computer.ComputerAsServer
 import app.caboose.net.RhModel
 import app.caboose.net.Service
 
@@ -19,8 +20,8 @@ object AnswerTag {
     fun server(ref: String?): String? = other(ref)?.substringBefore('|')?.ifBlank { null }
     fun model(ref: String?): String? = added(ref) ?: ref?.let { Regex("(?:by|instead):(.+)", RegexOption.DOT_MATCHES_ALL).matchEntire(it)?.groupValues?.get(1)?.ifBlank { null } }
     private fun same(asked: String, served: String) = asked == served || asked.endsWith("/$served")
-    private fun chooses(asked: String) = Service.all.any { it.auto == asked }
-    /** Whether [served] is a name that a server chooses a model behind, not a model. */
+    private fun chooses(asked: String) = ComputerAsServer.row(asked) || Service.all.any { it.auto == asked }
+    /** Whether [served] is a name that a server chooses a model behind, or the row of a computer, not a model. */
     fun choice(served: String): Boolean = served == "auto" || chooses(served)
     /** Said on request: who wrote an answer, and how that came when the app had asked for another name. */
     fun about(ref: String?, served: String): String = "Written by $served." + model(ref).let {
@@ -31,7 +32,7 @@ object AnswerTag {
      * asked. Servers spell names in their own way, so another name is another model only when the list has both.
      */
     fun unusual(ref: String?, served: String, listed: List<RhModel>): Boolean {
-        added(ref)?.let { return !same(it, served) }
+        added(ref)?.let { return !ComputerAsServer.row(it) && !same(it, served) }
         val asked = model(ref) ?: return false
         if (ref?.startsWith("instead:") == true) return true
         return !same(asked, served) && !chooses(asked) && listed.any { it.id == served } && listed.any { it.id == asked && !it.pool && !it.alias }

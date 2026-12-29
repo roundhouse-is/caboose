@@ -30,13 +30,13 @@ extension ChatModel {
 
     /// What a tap does: it asks `ask` at once, or opens the list. `why` says why the model for second opinions is not asked.
     func second(_ o: Offer) -> (ask: JobPick?, why: String) {
-        let m = app.model(.second), s = app.settings.of(.second), server = app.called(s), listed = app.states[s.url].list?.models(for: .chat) ?? [], to = JobPick(server: s.id, model: m)
+        let m = app.model(.second), s = app.settings.of(.second), shown = Self.named(m, s), server = app.called(s), listed = app.states[s.url].list?.models(for: .chat) ?? [], to = JobPick(server: s.id, model: m)
         if m.isEmpty { return (nil, "") }
-        if o.by.contains(to) { return (nil, "\(m) was asked this already.") }
+        if o.by.contains(to) { return (nil, "\(Self.first(shown)) was asked this already.") }
         if s.needsKey { return (nil, "\(server) \(s.lacks).") }
         if app.link(of: s) == .down { return (nil, "\(server) is not answering.") }
-        if !listed.isEmpty, !listed.contains(where: { $0.id == m }) { return (nil, "\(server) does not list \(m) any more.") }
-        if o.photo, !app.caps(of: m, on: s).vision { return (nil, "\(m) cannot read photos.") }
+        if !listed.isEmpty, !listed.contains(where: { $0.id == m }) { return (nil, ComputerAsServer.row(m) ? ComputerWords.nobody(s.name) : "\(server) does not list \(m) any more.") }
+        if o.photo, !app.caps(of: m, on: s).vision { return (nil, "\(Self.first(shown)) cannot read photos.") }
         return (to, "")
     }
 
@@ -44,16 +44,25 @@ extension ChatModel {
     var next: String? {
         guard !busy, app.spare?.uses == nil, let last = entries.last(where: { !$0.beside }), last.kind == .text, last.another != nil, let at = entries.lastIndex(where: { $0.role == .user }) else { return nil }
         let n = entries[at...].dropFirst().count { $0.kind == .text && !$0.text.isEmpty }
-        return "Your next message goes to \(app.model(.chat)), as always." + (n < 2 ? "" : n == 2 ? " It reads both answers." : " It reads all \(n) answers.")
+        return "Your next message goes to \(Self.named(app.model(.chat), app.settings.of(.chat))), as always." + (n < 2 ? "" : n == 2 ? " It reads both answers." : " It reads all \(n) answers.")
     }
+    /// A computer without a name.
+    static let yours = "your computer"
+    /// What a person calls `model` of `s`: a computer by its name, because the name of its row says nothing.
+    static func named(_ model: String, _ s: ModelServer?) -> String { !ComputerAsServer.row(model) ? model : s.map(\.name).flatMap { $0.isEmpty ? nil : $0 } ?? yours }
+    /// `name` at the beginning of a sentence.
+    static func first(_ name: String) -> String { name == yours ? "Your computer" : name }
     /// A model by name, with its server when that is not the one of the chats.
     func who(_ model: String, _ s: ModelServer?) -> String {
+        if ComputerAsServer.row(model) { return Self.named(model, s ?? app.settings.of(.chat)) }
         guard let s, s.id != app.settings.of(.chat).id, case let on = app.settings.label(s), !on.isEmpty else { return model }
         return "\(model) on \(on)"
     }
     /// The model to name above `e`, where what it added begins.
     func heads(_ e: Entry) -> String? {
         guard let by = e.another, let i = entries.firstIndex(of: e), i == 0 || entries[i - 1].another != by || entries[i - 1].place != e.place else { return nil }
+        // The name that the answer keeps is there also when the computer is not.
+        if ComputerAsServer.row(by) { return ComputerAsServer.row(e.model) ? Self.yours : e.model ?? who(by, e.place.flatMap(app.settings.server(_:))) }
         return who(by, e.place.flatMap(app.settings.server(_:)))
     }
 }

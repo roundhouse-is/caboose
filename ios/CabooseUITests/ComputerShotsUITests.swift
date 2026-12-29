@@ -179,6 +179,14 @@ final class ComputerShotsUITests: ScreenTest {
         connected("ai"); tap("Use it for my chats"); back(); tap("Server"); shots("118-server")
     }
 
+    /// The computer has its name where a model has one, also while another model answers.
+    private func named() {
+        server.add(.words("Rain trousers.")); connected("ai"); tap("Use it for my chats"); XCTAssert(button("Stop using it for chats").waitForExistence(timeout: patience))
+        app.buttons["Done"].firstMatch.tap(); tap("New chat"); say("What do I pack for three rainy days?"); seen("boots and a warm layer")
+        app.buttons["More"].firstMatch.tap(); tap("Ask another model"); seen("The same question goes to one other model, once."); tap("small-9b")
+        seen("Rain trousers."); seen("Your next message goes to Home computer, as always."); shot("119-next"); XCTAssertFalse(app.staticTexts["answers"].exists)
+    }
+
     /// Each card of a job by itself in a chat, see `PretendJobs`.
     private func jobs() {
         app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "jobs"
@@ -251,6 +259,8 @@ final class ComputerShotsUITests: ScreenTest {
     func testAllMyFilesDarkLargest() { dark(); allMyFiles() }
     func testChatsLight() { chats() }
     func testChatsDarkLargest() { dark(); chats() }
+    func testNamedLight() { named() }
+    func testNamedDarkLargest() { dark(); named() }
     func testJobsLight() { jobs() }
     func testJobsDark() { theme = "dark"; jobs() }
     func testJobsLargest() { large = true; jobs() }

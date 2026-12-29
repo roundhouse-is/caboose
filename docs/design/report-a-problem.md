@@ -22,7 +22,7 @@ One page: one sentence, everything that goes with it, one button. What a person 
 | Words | Yes | Yes | Up to 10,000 characters. The field keeps up to 50,000 and the page and the mail say that the rest is left out |
 | Version, phone, system | Yes | Yes | |
 | Page | Yes | | A name from a fixed list, never a title |
-| Kind of server, name of the model | Yes | | Never address, key or the name the person gave it. Of a model that is called by its file only the name of the file |
+| Kind of server, name of the model | Yes | | Never address, key or the name the person gave it. Of a model that is called by its file only the name of the file. A computer of the person is "Own computer" |
 | Answer | From **Report this answer** | | The one answer, up to 20,000 characters on Android and 8,000 on iPhone, where the mail is one long link |
 
 ## Choices

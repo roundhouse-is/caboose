@@ -403,7 +403,9 @@ nonisolated struct Server: ChatBackend, Sendable {
             if let fault = await ComputerAsServer.fault(end, called) { try stream.rest(lost: true).forEach(emit); throw fault }
             if !came.isEmpty { try stream.read(String(decoding: came, as: UTF8.self)).forEach(heard) }
             try stream.rest().forEach(emit)
-            try stream.close().forEach(emit)
+            for e in try stream.close() {
+                if case .done(let finish, let by) = e { try emit(.done(finish: finish, model: ComputerAsServer.signed(by, called))) } else { try emit(e) }
+            }
         } onCancel: { work.cancel() }
     }
 

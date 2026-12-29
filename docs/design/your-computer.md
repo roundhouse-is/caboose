@@ -203,6 +203,8 @@ A photo, a voice, a picture or a search is one more entry in the list of what th
 | The person starts to type | The computer begins to read, when it answers itself or through a service at home. This is on Android only |
 | The list of computers cannot be read, or was damaged | The chats stay with the computer, and wait |
 | The computer is disconnected or removed for good | The chats go back to the server that had them |
+| An answer is there | With it stands who wrote it: the name of the computer, "Answered by Home computer" to a screen reader. It is kept with the answer, so it stays when the chats move, the computer gets another name or is disconnected. A model that the computer names itself is shown as it is |
+| A model would have its name there | The lists, Ask another model, "Your next message goes to Home computer" and an exported chat name the computer. The name of its row is for the machine and is never shown |
 | A backup is made | The computer is not in it. Another phone has to be let in anew, and gets the server that had the chats before |
 
 The beginning of a chat is the same to the byte with every question, so the AI of the computer can use it again.

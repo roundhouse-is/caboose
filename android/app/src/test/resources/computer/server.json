@@ -1,5 +1,5 @@
 {
-  "about": "A computer as one of the servers. 'state' is laid over the one in standing.json, or null when it has not said one. 'lists' are the models that the server shows, 'says' why a question waits.",
+  "about": "A computer as one of the servers. 'state' is laid over the one in standing.json, or null when it has not said one. 'lists' are the models that the server shows, 'says' why a question waits. 'signed' is who is named for an answer: what the computer calls itself, the name that is 'kept' with the answer, what stands at the answer and what 'Who wrote this' says. 'called' is what the person reads where a model has its name: the list of Ask another model, its sentences, an exported chat, and a report, which never has a name that the person gave.",
   "stands": [
     {"name": "the computer itself answers", "state": {}, "reach": "here", "lists": ["answers"]},
     {"name": "one at home answers, and its name is shown along the way", "state": {"can": ["chat", "services"], "ai": {"answers": {"type": "service", "content": {"service": "4"}}}, "services": [{"service": "4", "name": "Fernwood AI", "whose": {"type": "yours"}, "signedIn": true, "used": true, "runs": "homeNetwork", "addedAtComputer": true}]}, "reach": "here", "lists": ["answers"]},
@@ -11,6 +11,17 @@
     {"name": "paused", "state": {"computer": {"paused": {"until": null}}}, "reach": "here", "says": "Studio is paused."},
     {"name": "asleep or off", "state": {}, "reach": "notHere", "says": "Studio cannot be reached."},
     {"name": "not heard since the app began", "state": null, "reach": "notHere", "says": "Studio cannot be reached."}
+  ],
+  "signed": [
+    {"name": "a new answer", "served": "answers", "kept": "Studio", "shows": "Studio", "wrote": "Written by Studio."},
+    {"name": "the computer did not say who", "served": null, "kept": "Studio", "shows": "Studio", "wrote": "Written by Studio."},
+    {"name": "a shared service that says its model", "served": "fern-9b", "kept": "fern-9b", "shows": "fern-9b", "wrote": "Written by fern-9b."},
+    {"name": "a computer without a name", "served": "answers", "computer": "", "kept": "answers", "shows": null, "wrote": null},
+    {"name": "an answer from before", "old": "answers", "kept": "answers", "shows": null, "wrote": null}
+  ],
+  "called": [
+    {"name": "a computer", "computer": "Studio", "list": "Studio", "asked": "Studio was asked this already.", "photo": "Studio cannot read photos.", "next": "Your next message goes to Studio, as always.", "failed": "Studio did not answer. The connection was lost. Your first answer stands.", "export": "Another answer (Studio)", "report": "Own computer"},
+    {"name": "a computer without a name", "computer": "", "list": "your computer", "asked": "Your computer was asked this already.", "photo": "Your computer cannot read photos.", "next": "Your next message goes to your computer, as always.", "failed": "Your computer did not answer. The connection was lost. Your first answer stands.", "export": "Another answer", "report": "Own computer"}
   ],
   "pictures": [
     {"name": "chats are not with a computer", "asks": null},

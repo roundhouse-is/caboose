@@ -1,6 +1,7 @@
 package app.caboose.computer
 
 import app.caboose.data.JobPick
+import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
@@ -13,20 +14,27 @@ import app.caboose.net.Checked
 import app.caboose.net.CutOff
 import app.caboose.net.Rh
 import app.caboose.net.RhException
+import app.caboose.net.RhModel
 import app.caboose.net.Unreachable
+import app.caboose.agent.AnswerTag
 import app.caboose.agent.Catalog
 import app.caboose.agent.ImageAsk
 import app.caboose.agent.ImageMaker
 import app.caboose.agent.Jobs
 import app.caboose.agent.RunCheck
+import app.caboose.agent.SavedList
 import app.caboose.agent.Source
 import app.caboose.agent.TextCalls
 import app.caboose.agent.Wish
 import app.caboose.agent.Wishes
 import app.caboose.net.Decide
+import app.caboose.ui.AskAnother
 import app.caboose.ui.Link
 import app.caboose.ui.LinkNote
+import app.caboose.ui.Report
+import app.caboose.share.ChatText
 import app.caboose.ui.ServerLogic
+import app.caboose.ui.answerModelName
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -176,6 +184,61 @@ class ComputerChatTest {
         assertTrue(runCatching { rh.transcribe(ByteArray(2), "x") }.exceptionOrNull() is RhException)
     }
 
+    /** The answer carries the name that the person knows, and the row that was asked. */
+    @Test fun anAnswerNamesItsComputer() = soon {
+        val cases = Json.parseToJsonElement(javaClass.getResource("/computer/server.json")!!.readText()).jsonObject["signed"]!!.jsonArray.map { it.jsonObject }; assertEquals(5, cases.size)
+        for (c in cases) {
+            val name = c["name"]!!.jsonPrimitive.content; val kept = c["kept"]!!.jsonPrimitive.content
+            if ("old" !in c) {
+                val says = c["served"]!!.jsonPrimitive.contentOrNull?.let { "\"model\":\"$it\"," }.orEmpty(); var by: String? = null
+                Rh(sv.copy(name = c["computer"]?.jsonPrimitive?.content ?: "Studio")).also { rh(Keeping(answer = "data: {$says\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray())) }
+                    .chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Done) by = it.model }
+                assertEquals(name, kept, by)
+            }
+            val m = Message(conversationId = "c", role = "assistant", content = "Yes.", createdAt = 1, mediaPath = AnswerTag.by("answers"), model = kept)
+            assertEquals(name, c["shows"]!!.jsonPrimitive.contentOrNull, answerModelName(m)); c["wrote"]!!.jsonPrimitive.contentOrNull?.let { assertEquals(name, it, AnswerTag.about(m.mediaPath, m.model!!)) }
+            assertFalse(name, AnswerTag.unusual(m.mediaPath, kept, emptyList()))
+        }
+    }
+
+    /** What was asked stays the row, so the same computer is not offered for a second opinion. Moved and disconnected the answer keeps its name. */
+    @Test fun aSecondOpinionIsNotAskedOfTheSameComputer() {
+        val before = Settings(servers = listOf(ModelServer("first", "https://gateway.example", "Gateway", "key"))).choose(ModelJob.Chat, "coder"); val there = ComputerAsServer.chosen(before, "c-1", "Studio")
+        val said = listOf(Message(conversationId = "c", role = "user", content = "Is it warm?", createdAt = 1), Message(conversationId = "c", role = "assistant", content = "Yes.", createdAt = 2, mediaPath = AnswerTag.by("answers"), model = "Studio"))
+        val lists = mapOf("first" to SavedList(listOf(RhModel("coder", "text", "coder", false))), "computer-c-1" to ComputerAsServer.list(state, "Studio"))
+        fun offered(s: Settings) = AskAnother.choices(s, lists, AskAnother.offer(said, s.pick(ModelJob.Chat))!!).map { it.pick }
+        assertEquals(listOf(JobPick("first", "coder")), offered(there))
+        for (s in listOf(there.choose(ModelJob.Chat, "coder", "first"), ComputerAsServer.left(there, "c-1"))) { offered(s); assertEquals("Studio", answerModelName(said[1])) }
+    }
+
+    /** Its row has a name for the machine only. No list, sentence or export shows it, and a report has no name that the person gave. */
+    @Test fun nobodyReadsTheNameOfItsRow() {
+        val cases = Json.parseToJsonElement(javaClass.getResource("/computer/server.json")!!.readText()).jsonObject["called"]!!.jsonArray.map { it.jsonObject }; assertEquals(2, cases.size)
+        val gateway = Settings(servers = listOf(ModelServer("first", "https://gateway.example", "Orla's box", "key"))).choose(ModelJob.Chat, "coder")
+        for (c in cases) {
+            fun says(k: String) = c[k]!!.jsonPrimitive.content
+            val name = says("name"); val called = says("computer")
+            val s = ComputerAsServer.chosen(gateway, "c-1", called); val pick = JobPick("computer-c-1", "answers"); val second = gateway.put(s.server("computer-c-1")!!).choose(ModelJob.Second, "answers", "computer-c-1")
+            val lists = mapOf("first" to SavedList(listOf(RhModel("coder", "text", "coder", false))), "computer-c-1" to ComputerAsServer.list(state, called))
+            fun offer(photo: Boolean, vararg by: JobPick) = AskAnother.Offer(Message(conversationId = "c", role = "assistant", content = "Yes.", createdAt = 2), photo, by.toSet())
+            val choice = AskAnother.choices(second, lists, offer(false, JobPick("first", "coder"))).single()
+            assertEquals(name, says("list"), AskAnother.named(choice.model, choice.on)); assertEquals(name, says("list"), AskAnother.who(second, choice))
+            assertFalse(name, "Studio" in AskAnother.about(choice, JobPick())); assertEquals(emptyList<AskAnother.Choice>(), AskAnother.find(listOf(choice), "answers"))
+            assertEquals(name, says("asked"), AskAnother.tap(second, lists, offer(false, pick)).why)
+            val blind = lists + ("computer-c-1" to lists["computer-c-1"]!!.let { l -> l.copy(models = l.models.map { it.copy(vision = false) }) })
+            assertEquals(name, says("photo"), AskAnother.tap(second, blind, offer(true)).why)
+            val also = AnswerTag.also("answers", "computer-c-1"); val added = Message(conversationId = "c", role = "assistant", content = "Yes.", createdAt = 2, mediaPath = also, model = ComputerAsServer.signed("answers", called))
+            assertEquals(name, says("next"), AskAnother.next(listOf(Message(conversationId = "c", role = "user", content = "Is it warm?", createdAt = 1), added), AskAnother.named(s.chatModel, s.of(ModelJob.Chat).name)))
+            assertEquals(name, says("failed"), AskAnother.card("c", also, "The connection was lost.", partial = false, first = true, called = AskAnother.named("answers", called)).content)
+            assertEquals("nobody knows its name any more", "Your computer did not answer.", AskAnother.card("c", also, null, partial = false, first = false).content)
+            assertEquals(name, says("export"), ChatText.who(ChatText.answer(added))); assertFalse("its name stands above it", AnswerTag.unusual(also, "Studio", emptyList()))
+            assertEquals(name, says("report"), Report.server(s, lists, added.model, AnswerTag.model(also))); assertEquals(says("report"), Report.server(s, lists, "answers")); assertEquals(says("report"), Report.server(s, lists, null))
+        }
+        assertEquals("an answer from before", "Caboose", ChatText.who(ChatText.answer(Message(conversationId = "c", role = "assistant", content = "Yes.", createdAt = 2, mediaPath = AnswerTag.by("answers"), model = "answers"))))
+        // The name of any other server stays on the phone too.
+        for (l in listOf(emptyMap(), mapOf("first" to SavedList(listOf(RhModel("coder", "text", "coder", false)), url = "https://gateway.example")))) assertEquals("coder", Report.server(gateway, l, "coder").substringAfterLast(", ").also { assertFalse("Orla" in Report.server(gateway, l, null)) })
+    }
+
     /** Only the person chooses it, and what they had before comes back. */
     @Test fun theChatsGoThereAndBack() {
         val gateway = ModelServer("first", "https://gateway.example", "Gateway", "key"); val before = Settings(servers = listOf(gateway)).choose(ModelJob.Chat, "coder")
@@ -198,7 +261,7 @@ class ComputerChatTest {
         val s = ComputerAsServer.chosen(Settings(servers = listOf(gateway)).choose(ModelJob.Chat, "coder"), "c-1", "Studio")
         Decide.memory = Decide.InMemory(); Catalog.chat.value = s.of(ModelJob.Chat).id
         Catalog.put("first", app.caboose.agent.SavedList(listOf(m("coder", "text"), m("decision", "text", true), m("flux", "image_generation"), m("small-embed", "embedding"))), keep = false)
-        Catalog.put(sv.id, ComputerAsServer.list(state), keep = false)
+        Catalog.put(sv.id, ComputerAsServer.list(state, "Studio"), keep = false)
         try {
             val words = buildJsonObject { put("message", "A private word.") }; val ask = Decide.noul("Is it?")
             Wishes.of(s, "A private word.", listOf(Wish.Search), true, emptyList())
@@ -270,7 +333,7 @@ class ComputerChatTest {
     }
 
     @Test fun settingsNameWhoReallyAnswers() {
-        val before = Settings(servers = listOf(ModelServer("first", "https://gateway.example", "Gateway", "key"))).choose(ModelJob.Chat, "coder"); val there = ComputerAsServer.chosen(before, "c-1", "Studio"); val lists = mapOf(sv.id to ComputerAsServer.list(state))
+        val before = Settings(servers = listOf(ModelServer("first", "https://gateway.example", "Gateway", "key"))).choose(ModelJob.Chat, "coder"); val there = ComputerAsServer.chosen(before, "c-1", "Studio"); val lists = mapOf(sv.id to ComputerAsServer.list(state, "Studio"))
         for (job in listOf(ModelJob.Research, ModelJob.Second, ModelJob.Decisions)) assertEquals("$job", "", ServerLogic.where(there, job))
         assertEquals("it does draw", "Gateway", ServerLogic.where(there, ModelJob.Images))
         assertEquals("it does speak", "Gateway", ServerLogic.where(there, ModelJob.Tts)); assertEquals("Gateway", ServerLogic.where(there.choose(ModelJob.Research, "coder", "first"), ModelJob.Research))

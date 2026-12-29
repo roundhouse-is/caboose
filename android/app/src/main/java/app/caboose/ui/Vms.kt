@@ -1218,9 +1218,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             old.forEach { s.dao.deleteMessage(it.id) }
             val first = AskAnother.answered(all - old.toSet())
             val kept = if (s.temp) null else Turns.keep(id, s.live, tag) { c.cost.total }
+            val called = AskAnother.named(to, prefs.value.server(server.orEmpty())?.name.orEmpty())
             var fault: Throwable? = null; var stopped = false
             // Most lists do not say how long a start takes, so this only says what may be going on. A server that is known to load says it itself.
-            val slow = launch { delay(SLOW_MS); s.live.update { l -> if (l?.onlyWorking == true && l.working == working) l.copy(working = "Waiting for $to. It may still be starting.") else l } }
+            val slow = launch { delay(SLOW_MS); s.live.update { l -> if (l?.onlyWorking == true && l.working == working) l.copy(working = "Waiting for $called. It may still be starting.") else l } }
             try {
                 withContext(c.cost) { s.agent.run(id, all.subList(0, u + 1), null, useTools = true, model = to, action = Action.Second, server = server) { c.on(it) } }
             } catch (e: CancellationException) {
@@ -1234,8 +1235,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 withContext(NonCancellable) {
                     c.store(added = tag, fault = fault)
                     if (!stopped) {
-                        val card = AskAnother.end(id, tag, fault, c.cut, some = !c.nothingYet, failed = c.failed, first = first) { Turns.away(s.turn).first() }
-                        if (card != null) s.dao.insert(card) else if (c.failed) notice.tryEmit(AskAnother.failed(to, fault?.told("The connection was lost."), first))
+                        val card = AskAnother.end(id, tag, fault, c.cut, some = !c.nothingYet, failed = c.failed, first = first, called = called) { Turns.away(s.turn).first() }
+                        if (card != null) s.dao.insert(card) else if (c.failed) notice.tryEmit(AskAnother.failed(called, fault?.told("The connection was lost."), first))
                     }
                     kept?.cancelAndJoin(); Away.journal.done(id)
                     s.live.value = null; touch(s.dao, id)

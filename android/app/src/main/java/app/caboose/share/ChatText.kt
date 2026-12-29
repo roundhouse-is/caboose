@@ -5,6 +5,7 @@ import app.caboose.agent.ChartData
 import app.caboose.agent.Tiles
 import app.caboose.agent.UiShow
 import app.caboose.cards.CardsAside
+import app.caboose.computer.ComputerAsServer
 import app.caboose.data.Message
 import app.caboose.documents.DocCard
 import app.caboose.ui.Block
@@ -59,7 +60,7 @@ internal object ChatText {
     fun words(m: Message, look: CardsAside.Look, md: Boolean = true): String =
         listOf(if (md) m.content.trim() else plain(m.content.trim()), CardsAside.lines(m, look).let { if (md) CardsAside.markdown(it) else it }).filter { it.isNotBlank() }.joinToString("\n\n")
 
-    fun answer(m: Message, look: CardsAside.Look = CardsAside.Look()) = Said(false, words(m, look), model = m.model?.ifBlank { null } ?: AnswerTag.model(m.mediaPath).orEmpty(), added = AnswerTag.added(m.mediaPath) != null)
+    fun answer(m: Message, look: CardsAside.Look = CardsAside.Look()) = Said(false, words(m, look), model = listOf(m.model, AnswerTag.model(m.mediaPath)).firstOrNull { !it.isNullOrBlank() && !ComputerAsServer.row(it) }.orEmpty(), added = AnswerTag.added(m.mediaPath) != null)
 
     /** Who said it, for a heading. */
     fun who(s: Said): String = if (s.you) "You" else (if (s.added) "Another answer" else "Caboose") + if (s.model.isBlank()) "" else " (${s.model})"

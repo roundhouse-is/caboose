@@ -760,7 +760,7 @@ struct EntryView: View {
                 onDecline: { chat.declineSuggestion(activeOffer.kind, entryId: entry.id) }
             )
         } else if secondShown, let habitModel {
-            SuggestionCardView(line: "Always ask \(habitModel) for a second opinion?", button: "Always ask", onAccept: {
+            SuggestionCardView(line: "Always ask \(ChatModel.named(habitModel, habitServer)) for a second opinion?", button: "Always ask", onAccept: {
                 chat.acceptSuggestion(.second, entryId: entry.id)
                 chat.app.choose(.second, habitModel, on: habitServer)
             }, onDecline: { chat.declineSuggestion(.second, entryId: entry.id) })

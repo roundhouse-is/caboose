@@ -50,7 +50,8 @@ fun AskAnotherSheet(app: AppVm, o: AskAnother.Offer, why: String, tokens: Int, o
                 }
             }
             items(shown, key = { it.server + "\n" + it.model }) { c ->
-                Asked(c.model, AskAnother.about(c, s.lastAsked), T.monoB.copy(fontSize = 15.sp, lineHeight = 20.sp), "Ask ${c.model}") { onClose(); onAsk(c) }
+                val name = AskAnother.named(c.model, c.on)
+                Asked(name, AskAnother.about(c, s.lastAsked), T.monoB.copy(fontSize = 15.sp, lineHeight = 20.sp), "Ask $name") { onClose(); onAsk(c) }
             }
             if (!whole && few.size < all.size) item("all") { TextAction("All ${all.size} chat models") { whole = true } }
             item("foot") {

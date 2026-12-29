@@ -9,6 +9,7 @@ import app.caboose.shop.ShopDesk
 import app.caboose.shop.SharedShopRow
 import app.caboose.shop.ShopLinks
 import app.caboose.shop.ShopDraftCardRow
+import app.caboose.computer.ComputerAsServer
 import app.caboose.computer.JobNote
 import app.caboose.computer.JobTold
 import app.caboose.computer.SignInNote
@@ -523,7 +524,10 @@ private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /*
                     if (m.content.isNotBlank()) Text(m.content, style = T.small, color = C.text3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 else -> {
-                    if (added != null) AnotherAnswer(added, AnswerTag.server(m.mediaPath)?.let(onServer).orEmpty(), first)
+                    if (added != null) AnswerTag.server(m.mediaPath)?.let(onServer).orEmpty().let { on ->
+                        // A computer has one name, which the answer keeps.
+                        if (ComputerAsServer.row(added)) AnotherAnswer(m.model?.takeUnless { it.isBlank() || ComputerAsServer.row(it) } ?: AskAnother.named(added, on), "", first) else AnotherAnswer(added, on, first)
+                    }
                     val rowChat by vm.convId.collectAsStateWithLifecycle()
                     val rowTemp by vm.temporary.collectAsStateWithLifecycle()
                     val hasAnswer = m.content.isNotBlank()
@@ -665,12 +669,12 @@ private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /*
                             )
                         } else if (secondShown && habit != null) {
                             SuggestionCard(
-                                line = "Always ask ${habit.model} for a second opinion?",
+                                line = "Always ask ${AskAnother.named(habit.model, offerSettings.server(habit.server)?.name.orEmpty())} for a second opinion?",
                                 button = "Always ask",
                                 onAccept = {
                                     vm.acceptSuggestion(offerConvId, SuggestionKind.Second, m.id)
                                     app.prefs.update { it.choose(ModelJob.Second, habit.model, habit.server) }
-                                    vm.notice.tryEmit("Ask another model asks ${habit.model} now. Change it in Settings, Models.")
+                                    vm.notice.tryEmit("Ask another model asks ${AskAnother.named(habit.model, offerSettings.server(habit.server)?.name.orEmpty())} now. Change it in Settings, Models.")
                                 },
                                 onDecline = { vm.declineSuggestion(offerConvId, SuggestionKind.Second, m.id) },
                             )
@@ -896,7 +900,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val firsts = remember(messages) { AskAnother.firsts(messages) }
     val second = remember(messages, s, lists) { AskAnother.offer(messages, usual)?.takeIf { AskAnother.offered(s, lists, it) } }
     // While somebody else answers, the next message does not go to the usual model.
-    val next = if (vm.spare.collectAsStateWithLifecycle().value is Spare.Use) "" else remember(messages, shownModel) { AskAnother.next(messages, shownModel) }
+    val next = if (vm.spare.collectAsStateWithLifecycle().value is Spare.Use) "" else remember(messages, s) { AskAnother.next(messages, AskAnother.named(shownModel, s.of(ModelJob.Chat).name)) }
     /** The pasted text that is open, with its words as they are now. */
     var pasted by remember { mutableStateOf<Pair<Attachment.Doc, String>?>(null) }
     /** The mail beside the text box that is being read, and the page to pick more of them. */

@@ -33,7 +33,7 @@ struct ReportPage: View {
     @FocusState private var typing: Bool
 
     private func report(attached: Int = 0) -> Report {
-        Report(wish: wish, words: words, onlyWords: onlyWords, back: back, app: Report.thisPhone, place: place, server: Report.server(app, wrote: entry?.model),
+        Report(wish: wish, words: words, onlyWords: onlyWords, back: back, app: Report.thisPhone, place: place, server: Report.server(app, wrote: entry?.model, asked: entry?.asked),
                answer: entry.map { .init(words: PastChats.plain($0.text), picture: $0.kind == .picture, attached: attached) })
     }
 

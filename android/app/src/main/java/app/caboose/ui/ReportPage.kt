@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.BuildConfig
 import app.caboose.agent.Catalog
 import app.caboose.data.ChatFiles
+import app.caboose.agent.AnswerTag
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,7 +94,7 @@ fun ReportPage(answer: Message? = null, to: String = BuildConfig.REPORT_TO) {
     var place by rememberSaveable { mutableStateOf(places.firstOrNull()) }
     var went by rememberSaveable { mutableStateOf<Report.Went?>(null) }
     val draft = remember(wish, words.text, back, onlyWords, place, answer, settings, lists) {
-        Report.Draft(wish, words.text, onlyWords, back, thisPhone(), place, Report.server(settings, lists, answer?.model),
+        Report.Draft(wish, words.text, onlyWords, back, thisPhone(), place, Report.server(settings, lists, answer?.model, AnswerTag.model(answer?.mediaPath)),
             answer?.let { Report.Answer(Report.words(it), it.kind == "image", pictures.size) })
     }
     val typing = WindowInsets.isImeVisible

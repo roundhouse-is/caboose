@@ -156,6 +156,62 @@ private final class Here {}
         }
     }
 
+    /// The answer carries the name that the person knows, and the row that was asked.
+    @Test func anAnswerNamesItsComputer() async throws {
+        let cases = try #require(vector("server")["signed"]?.items); #expect(cases.count == 5)
+        for c in cases {
+            let name = Comment(rawValue: c["name"]?.text ?? ""), kept = c["kept"]?.text
+            if c["old"] == nil {
+                let says = c["served"]?.text.map { "\"model\":\"\($0)\"," } ?? "", body = "data: {\(says)\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+                _ = try server(line(answer: Data(body.utf8))); let desk = desk
+                let server = Server(url: ComputerAsServer.url("c-1"), key: "", name: c["computer"]?.text ?? "Studio", desks: { _ in desk }); var by: String?
+                for try await e in server.chat(ChatRequest(model: "answers", messages: hallo, session: "chat-1", maxOut: nil, intent: "interactive")) { if case .done(_, let m) = e { by = m } }
+                #expect(by == kept, name)
+            }
+            let e = Entry(order: 0, role: .assistant, text: "Yes."); e.asked = "answers"; e.model = kept
+            #expect(e.foot == c["shows"]?.text ?? "", name)
+            #expect(e.about == nil, "the line under it says it all: \(name)")
+            e.another = "answers"; #expect(e.foot == "", "its name stands above it: \(name)")
+            if let wrote = c["wrote"]?.text, kept == "Studio" { #expect(e.about?.hasPrefix(wrote) == true, name) }
+        }
+    }
+
+    /// What was asked stays the row, so the same computer is not offered for a second opinion. Moved and disconnected the answer keeps its name.
+    @Test func aSecondOpinionIsNotAskedOfTheSameComputer() throws {
+        var s = Settings(); s.servers = [ModelServer(url: "https://gateway.example", name: "Gateway")]; s = s.choosing(.chat, "coder", on: ModelServer.first)
+        let there = ComputerAsServer.chosen(s, "c-1", "Studio"), app = try fresh(), chat = ChatModel(app); app.settings = there
+        let q = Entry(order: 0, role: .user, text: "Is it warm?"), e = Entry(order: 1, role: .assistant, text: "Yes."); e.asked = "answers"; e.model = "Studio"
+        chat.add(q); chat.add(e)
+        #expect(chat.offer?.by.contains(JobPick(server: there.of(.chat).id, model: "answers")) == true)
+        for moved in [there.choosing(.chat, "coder", on: ModelServer.first), ComputerAsServer.left(there, "c-1")] { app.settings = moved; #expect(e.foot == "Studio") }
+    }
+
+    /// Its row has a name for the machine only. No list and no sentence shows it, and a report has no name that the person gave.
+    @Test func nobodyReadsTheNameOfItsRow() throws {
+        let cases = try #require(vector("server")["called"]?.items); #expect(cases.count == 2)
+        var gateway = Settings(); gateway.servers = [ModelServer(url: "https://gateway.example", name: "Orla's box")]; gateway = gateway.choosing(.chat, "coder", on: ModelServer.first)
+        for c in cases {
+            let name = Comment(rawValue: c["name"]?.text ?? ""), called = c["computer"]?.text ?? "", app = try fresh(), chat = ChatModel(app)
+            app.settings = ComputerAsServer.chosen(gateway, "c-1", called)
+            let there = app.settings.of(.chat), pick = JobPick(server: there.id, model: "answers"), list = ComputerAsServer.list(try state(), there.url, called)
+            #expect(list.models.first?.id == "answers" && list.models.first?.shown == (called.isEmpty ? "answers" : called), name)
+            #expect(ChatModel.named("answers", there) == c["list"]?.text && chat.who("answers", there) == c["list"]?.text, name)
+            app.settings = app.settings.choosing(.second, "answers", on: there.id); app.states.set(there.url, list: list)
+            #expect(chat.second(.init(by: [pick], photo: false, failed: false)).why == c["asked"]?.text, name)
+            var blind = list; blind.models[0].vision = false; app.states.set(there.url, list: blind)
+            #expect(chat.second(.init(by: [], photo: true, failed: false)).why == c["photo"]?.text, name)
+            #expect("\(ChatModel.first(ChatModel.named("answers", there))) did not answer. The connection was lost. Your first answer stands." == c["failed"]?.text, name)
+            let q = Entry(order: 0, role: .user, text: "Is it warm?"), e = Entry(order: 1, role: .assistant, text: "Yes."); e.asked = "answers"; e.model = ComputerAsServer.signed("answers", called)
+            chat.add(q); chat.add(e); e.another = "answers"; e.place = there.id
+            #expect(chat.heads(e) == c["list"]?.text, name)
+            #expect(chat.next == c["next"]?.text, name)
+            #expect(Report.server(app, wrote: e.model, asked: e.asked) == c["report"]?.text && Report.server(app, wrote: "answers") == c["report"]?.text && Report.server(app, wrote: nil) == c["report"]?.text, name)
+        }
+        // The name of any other server stays on the phone too.
+        let app = try fresh(); app.settings = gateway
+        #expect(Report.server(app, wrote: "coder") == "coder" && Report.server(app, wrote: nil) == "coder")
+    }
+
     @Test func theListSaysWhatTheComputerCan() async throws {
         let line = try line(), server = try server(line)
         guard case .listed(let list) = await server.look() else { Issue.record("no list"); return }

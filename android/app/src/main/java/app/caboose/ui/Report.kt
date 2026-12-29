@@ -6,6 +6,7 @@ import android.net.Uri
 import app.caboose.agent.KeepRules
 import app.caboose.agent.PastChats
 import app.caboose.agent.SavedList
+import app.caboose.computer.ComputerAsServer
 import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
@@ -98,9 +99,12 @@ object Report {
     fun server(kind: String, model: String) = listOf(kind, model).filter { it.isNotEmpty() }.joinToString(", ")
     /** What runs the server, by the names that Caboose has for it. Never the name or address that the person gave it. */
     private fun kind(sv: ModelServer, l: SavedList?) = sv.service?.name ?: l?.program?.label ?: if (l?.roundhouse == true && l.models.isNotEmpty()) "Roundhouse" else ""
-    /** The server of the chats. For an answer of another model only that model is known. */
-    fun server(s: Settings, lists: Map<String, SavedList>, wrote: String?): String {
+    /** Said for a computer of the person, whose name is theirs. */
+    const val OWN = "Own computer"
+    /** The server of the chats. For an answer of another model only that model is known. [asked] is the name that was asked for, when it is known. */
+    fun server(s: Settings, lists: Map<String, SavedList>, wrote: String?, asked: String? = null): String {
         val sv = s.of(ModelJob.Chat); val l = lists[sv.id]?.takeIf { it.url == sv.url }; val id = wrote?.ifBlank { null } ?: s.chatModel
+        if (ComputerAsServer.row(asked ?: id)) return OWN
         return server(if (id == s.chatModel || l?.models.orEmpty().any { it.id == id }) kind(sv, l) else "", model(l?.title(id) ?: id))
     }
 

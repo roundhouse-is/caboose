@@ -1262,7 +1262,7 @@ import SwiftData
             let stands = above.isEmpty ? "" : " Your first answer stands."
             why = reason + stands
             // Nothing came, so nothing is added to the chat.
-            if words.isEmpty, steps.isEmpty, written.cards.isEmpty { hint = (service == nil ? "\(another) did not answer. " : "Asked \(another). ") + reason + stands; why = nil }
+            if words.isEmpty, steps.isEmpty, written.cards.isEmpty { let called = Self.named(another, on ?? app.settings.of(.chat)); hint = (service == nil ? "\(Self.first(called)) did not answer. " : "Asked \(called). ") + reason + stands; why = nil }
         }
         if !words.isEmpty || !steps.isEmpty {
             let e = Entry(order: 0, role: .assistant, text: words)

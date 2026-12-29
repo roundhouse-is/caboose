@@ -34,6 +34,7 @@ import app.caboose.agent.AnswerTag
 import app.caboose.cards.CardsAside
 import app.caboose.agent.Fault
 import app.caboose.agent.ImageChange
+import app.caboose.computer.ComputerAsServer
 import app.caboose.data.Message
 import app.caboose.mem.MemHub
 import app.caboose.share.ShareSheet
@@ -90,7 +91,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
                 if (last) add(MsgAction("Save the whole chat as a skill") { vm.send("Save the steps of this chat as a skill.", emptyList(), "Text") })
             }
         }))
-        if (words) m.model?.ifBlank { null }?.let { add(MsgAction("Who wrote this") { wrote = AnswerTag.about(m.mediaPath, it) }) }
+        if (words) m.model?.takeUnless { it.isBlank() || ComputerAsServer.row(it) }?.let { add(MsgAction("Who wrote this") { wrote = AnswerTag.about(m.mediaPath, it) }) }
         if (Report.offered(m)) add(MsgAction(Report.LABEL) { ReportDesk.answer.value = m })
     }
     if (last && m.kind != "error") BoxWithConstraints {

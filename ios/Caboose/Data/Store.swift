@@ -154,14 +154,15 @@ import SwiftData
     /// What stands under an answer: the model the server named, and the price.
     var foot: String {
         // The name stands above an added answer.
-        var parts = [another != nil && same ? nil : model].compactMap(\.self)
+        var parts = [another != nil && same || ComputerAsServer.row(model) ? nil : model].compactMap(\.self)
         if let cost, cost > 0 { parts.append(Money.cost(cost)) }
         return parts.joined(separator: " · ")
     }
-    /// The server named the model that was asked for, in full or without its maker.
-    private var same: Bool { model != nil && (asked == model || asked?.hasSuffix("/\(model!)") == true) }
+    /// The server named the model that was asked for, in full or without its maker. A computer has one name for whatever it was asked.
+    private var same: Bool { model != nil && (ComputerAsServer.row(asked) || asked == model || asked?.hasSuffix("/\(model!)") == true) }
     /// Said on request: how another model than the chosen one came to write this. Nil when the line under the answer says it all.
     var about: String? {
+        if ComputerAsServer.row(model) { return nil }
         let chooses = Service.all.contains { $0.auto == asked }
         if let another, same || chooses || model == nil {
             guard let model else { return "Caboose asked \(another) for another answer. Your server did not say which model wrote it." }

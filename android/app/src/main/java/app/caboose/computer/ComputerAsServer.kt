@@ -29,6 +29,13 @@ object ComputerAsServer {
 
     /** What the phone asks a computer for, and by what the computer says that it can. One more is one more row, and [Rh] sends it. */
     private enum class Does(val can: ComputerCan, val job: ModelJob, val model: String) { Chats(ComputerCan.Chat, ModelJob.Chat, "answers") }
+    /**
+     * Who is named for an answer that the computer called [name] signed with [served]. The name of a row says nothing to the person, so the name of
+     * the computer is kept with the answer, and stays when the chats move or the computer goes. The row that was asked is in [app.caboose.agent.AnswerTag].
+     */
+    fun signed(served: String?, name: String): String? = if (served == null || row(served)) name.ifBlank { served } else served
+    /** Whether [model] is a row of a computer, and so no name to show. Answers from before [signed] have only that. */
+    fun row(model: String) = Does.entries.any { it.model == model }
     fun does(job: ModelJob) = Does.entries.any { it.job == job.at }
 
     /**
@@ -40,11 +47,11 @@ object ComputerAsServer {
     /** The computers of this phone. None where the app has no such part. */
     @Volatile var desk: (ComputerId) -> ComputerDesk? = { null }
 
-    /** Its list of models: one row for each thing it can do. Which AI that is, the computer says with each answer. */
-    fun list(state: ComputerState): SavedList {
+    /** Its list of models: one row for each thing it can do, called like the computer. Which AI that is, the computer says with each answer. */
+    fun list(state: ComputerState, name: String): SavedList {
         val can = ComputerCan.read(state.can)
         return SavedList(Does.entries.filter { it.can in can }.map { d ->
-            RhModel(d.model, d.job.kind, d.model, alias = true, ctx = state.ai.room, vision = state.ai.photos != ComputerDoer.Nobody && state.ai.photos != ComputerDoer.ThisPhone)
+            RhModel(d.model, d.job.kind, name.ifBlank { d.model }, alias = true, ctx = state.ai.room, vision = state.ai.photos != ComputerDoer.Nobody && state.ai.photos != ComputerDoer.ThisPhone)
         }, roundhouse = false, ordered = true)
     }
 
@@ -63,7 +70,7 @@ object ComputerAsServer {
         if (standing.question != Standing.Question.GoesOut) return Checked.Waits(ComputerWords.line(standing, name, ownAi = false, now)?.title ?: ComputerWords.nobody(name))
         val state = computer.state
         return when (val by = WhoAnswers.of(computer)) {
-            is WhoAnswers.Known -> Checked.Listed(list(state!!))
+            is WhoAnswers.Known -> Checked.Listed(list(state!!, name))
             is WhoAnswers.NotSeen -> Checked.Waits(ComputerWords.answers(by.service, name).title)
             WhoAnswers.Nobody -> Checked.Waits(ComputerWords.nobody(name))
             WhoAnswers.NotKnown -> Checked.Waits(ComputerWords.line(Standing.Away(now), name, ownAi = false, now)!!.title)
