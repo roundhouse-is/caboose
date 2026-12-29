@@ -34,6 +34,8 @@ A day or a time belongs to an event only when nothing but small words stands bet
 
 A span that stands elsewhere gives this event no end: "pick up the parcel at 9, the shop is open 9 to 1" has none. Words that count from a time, such as "in two weeks", "20 minutes for the way" or "2 hours ahead", make no day and no time certain either: the person counts from the time that the words have. Both are doubts.
 
+The person's own words may also give one event two times in one part of a sentence, which are no span: "Tennis at 16:00 on Friday, sorry, 17:00". Code cannot tell which one they mean, and both calls are a doubt. No list of words decides it: only the two times and where they stand. It is no doubt when something else of the answer has the other time: the end of this call, another call of the same answer, or an event that this turn added on the same day ("Ben at 14:00 and Lena at 14:30" are two calls, and each has one of the times). "Tennis at 16:00, it ends at 17:00" with a call that has no end stays a doubt, since code knows an end only in a span such as "16:00 to 17:00".
+
 A doubt goes to the decision model as one question, for at most 2 s: is there a clear mistake, none, or can it not be told. Only a clear mistake goes back. Without a decision model a doubt passes.
 
 These are never doubted:
@@ -75,5 +77,7 @@ These are never held up:
 | With a second one, `d1-omni-2b` | 0 of 64 | 5 of 34 | 1 of 34 |
 
 In the half that the rules were written with, no right one of 60 went back, and code found 13 of 30 wrong ones. Rules that find more were taken out again, since they also stopped right calls: code alone stopped 34 of the 124 before.
+
+These numbers were measured on the first 188 calls. The file holds more now, and the rules changed with them: the later calls were checked by code alone, and not one was run with a decision model. The doubt for two times of one event is not measured at all. It costs one question to the decision model for each right call that has two times in one part of a sentence of the person's words, and how the models answer to them is not known yet. A new run is to follow.
 
 A right call that goes back costs a round, so what is not certain passes. The decision model took 0.7 s in the middle and under 1 s at most.

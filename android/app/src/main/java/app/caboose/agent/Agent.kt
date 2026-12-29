@@ -673,7 +673,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val acts = ActCheck.acts(def.name, args) ?: return false
             return (sources(OwnWords.now().ifEmpty { Outside.typed(userTexts.last()) }).map { it.text } + history.lastOrNull { it.role == "assistant" && it.kind == "text" }?.content.orEmpty()).any { ActCheck.agreed(acts, it) }
         }
-        private suspend fun misfit(def: ToolDef, args: JsonObject): Misfit? {
+        /** The acts that the other calls of this answer and the events that this turn added already take, see [ActCheck.of]. */
+        private fun others(def: ToolDef, c: ToolCall): List<ActCheck.Act> {
+            fun acts(args: String) = runCatching { Json.parseToJsonElement(args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { ActCheck.acts(def.name, it) }.orEmpty()
+            return calls.filter { it !== c && it.name == def.name }.flatMap { acts(it.args) } + steps.dropLast(1).filter { it.name == def.label && it.status == "done" && it.corrected.isEmpty() }.flatMap { acts(it.args) }
+        }
+        private suspend fun misfit(def: ToolDef, args: JsonObject, c: ToolCall): Misfit? {
             val acts = ActCheck.acts(def.name, args) ?: return null
             if (userTexts.isEmpty()) return null
             val message = OwnWords.now().ifEmpty { Outside.typed(userTexts.last()) }
@@ -683,7 +688,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             // Nobody read the times of a picture but the model.
             if (app.caboose.calendar.EventDay.pictured(chat(), ActCheck.names(message)) && ActCheck.twice(acts).isEmpty()) return null
             val from = sources(message); val key = ActCheck.key(acts); val again = sentBack.any { (k, r) -> r < round && ActCheck.same(k, key) } || sentBack.size >= ActCheck.MOST
-            return when (val v = ActCheck.of(acts, message, from, today, reminder)) {
+            return when (val v = ActCheck.of(acts, message, from, today, reminder, others(def, c))) {
                 ActCheck.Verdict.Fits -> null
                 is ActCheck.Verdict.Wrong -> { sentBack.putIfAbsent(key, round); Misfit(v, acts, if (again) null else ActCheck.told(v, acts, reminder)) }
                 ActCheck.Verdict.Unsure -> if (again) null else {
@@ -774,7 +779,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     said?.takeIf { interactive }
                 }
                 // A day that the person wrote themselves was looked at above.
-                val misfit = if (cut != null || otherDay != null) null else misfit(def, args)
+                val misfit = if (cut != null || otherDay != null) null else misfit(def, args, c)
                 misfit?.back?.let { emit(AgentEvent.Working(ActCheck.CORRECTING)); return Used(step.copy(status = "done", result = it, corrected = ActCheck.step(misfit.wrong, misfit.acts)), it, t0) }
                 if (cut == null) registry.all().firstOrNull { it.name == CalendarChange.NAME && registry.enabled(it) && registry.perm(it) != "off" }?.let { change ->
                     CalendarAdd.corrects(ctx, def.name, args, CalendarAdd.made(steps.dropLast(1), history))?.let { now -> return use(change, c.copy(name = change.name, args = now.toString(), guardTool = def.name), step.copy(name = change.label, args = now.toString()), key, null, call)

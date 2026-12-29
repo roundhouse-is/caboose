@@ -206,7 +206,7 @@ nonisolated enum ActCheck {
     static let message = "Your message"
     /// What the words of `sources` say to `acts`. The first is `said`, what the person wrote. `today` is the day on which it was said. The worst
     /// comes first: something wrong, then something unsure.
-    static func of(_ acts: [Act], _ said: String, _ sources: [Source], _ today: Day, _ tool: String = EventPlan.name) -> Verdict {
+    static func of(_ acts: [Act], _ said: String, _ sources: [Source], _ today: Day, _ tool: String = EventPlan.name, others: [Act] = []) -> Verdict {
         let said = read(Source(name: message, text: said)), all = [said] + sources.filter { !$0.text.isBlank }.map(read), two = twice(acts)
         let remind = tool == reminder
         var found: [Verdict] = []
@@ -216,7 +216,7 @@ nonisolated enum ActCheck {
             let one = only(spans) ?? only(spans.filter { s in two.contains { acts[$0].start == s.0 } })
             found.append(.wrong(Wrong(at: two[0], kind: .twice, who: who, found: one.map(words) ?? "", start: one?.0, end: one?.1)))
         }
-        found += acts.enumerated().map { remind && apart($1, said, all) ? .fits : one($0, $1, said, all, today) }
+        found += acts.enumerated().map { remind && apart($1, said, all) ? .fits : one($0, $1, acts.count, said, all, today, others) }
         for case .wrong(let w) in found where certain(w, acts, two, all, remind) { return .wrong(w) }
         // No model works out a zone well, and what is done for an event has a time of its own: a doubt there would cost more right ones than it finds.
         // But a zone moves an event by one day at most, so a day further away than that is still asked about.
@@ -290,7 +290,7 @@ nonisolated enum ActCheck {
         return after || words.last { $0.upperBound <= at.location }.map { empty($0.upperBound, at.location, link, true) && enough($0.location) } == true
     }
     /// The same away from the main thread, since a mail can be long.
-    @concurrent static func judged(_ acts: [Act], _ said: String, _ sources: [Source], _ today: Day, _ tool: String) async -> Verdict { of(acts, said, sources, today, tool) }
+    @concurrent static func judged(_ acts: [Act], _ said: String, _ sources: [Source], _ today: Day, _ tool: String, others: [Act] = []) async -> Verdict { of(acts, said, sources, today, tool, others: others) }
 
     /// The times that the words have for `d`, and who has them.
     private static func own(_ all: [Read], _ d: Day) -> (String, [(Int, Int?)]) {
@@ -311,7 +311,7 @@ nonisolated enum ActCheck {
         return out
     }
 
-    private static func one(_ i: Int, _ a: Act, _ said: Read, _ all: [Read], _ today: Day) -> Verdict {
+    private static func one(_ i: Int, _ a: Act, _ of: Int, _ said: Read, _ all: [Read], _ today: Day, _ others: [Act]) -> Verdict {
         if let v = day(i, a, said, all, today) { return v }
         guard let s = a.start else { return .fits }
         let text = all.map(\.rest).joined(separator: "\n"), words = inWords.hit(long.replacing(text) { _ in " " }), other = beside.hit(text), was = moved.hit(text), long = lengths(text)
@@ -340,6 +340,8 @@ nonisolated enum ActCheck {
             let w = l.map(Self.words)
             return .wrong(Wrong(at: i, kind: .time, who: all[r].name, found: w.count < 2 ? w.joined() : w.dropLast().joined(separator: ", ") + " and " + w.last!, start: l.count == 1 ? l[0].0 : nil, end: l.count == 1 ? l[0].1 : nil))
         }
+        // "Tennis at 16:00 on Friday, sorry, 17:00": which of two times they mean, only the decision model can tell.
+        if of == 1, twoTimes(said, s, a, others) { return .unsure }
         // Twelve hours beside what is written, or in the night, with no word of an evening, or in the morning with one.
         if !hit.contains(where: { $0.c.min == s && !($0.c.half && s < 360) }) && !pm.hit(text) || s < 720 && hit.allSatisfy(\.c.half) && pm.hit(said.text) { return .unsure }
         if shift.hit(said.rest) { return .unsure }
@@ -366,6 +368,17 @@ nonisolated enum ActCheck {
         }
         if open || lasts.hit(text) { return .unsure }
         return .wrong(Wrong(at: i, kind: .end, who: p.0, found: Self.words((s, late(p.1))), start: s, end: late(p.1)))
+    }
+
+    /// Whether the person's own words give one thing two times of one day in one part of a sentence, which are no span, and `s` is one of them. The
+    /// other time is no rival when something else of the answer has it: the end of this call, another call of the answer, or an event that this turn
+    /// added on the same day (`others`). "Ben at 14:00 and Lena at 14:30" is two calls, and each has one of the times.
+    private static func twoTimes(_ said: Read, _ s: Int, _ a: Act, _ others: [Act]) -> Bool {
+        let ends = stop.places(said.text).map(\.location)
+        func part(_ c: Clock) -> Int { ends.filter { $0 < c.at.location }.count }
+        func given(_ c: Clock) -> Bool { a.end.map(c.fits) == true || others.contains { $0.day == a.day && $0.start.map(c.fits) == true } }
+        let single = said.clocks.indices.filter { k in said.clocks[k].sure && !said.spans.contains { $0.0 == said.clocks[k] || $0.1 == said.clocks[k] } }
+        return single.contains { k in said.clocks[k].fits(s) && single.contains { j in !said.clocks[j].fits(s) && !given(said.clocks[j]) && said.of[j] == said.of[k] && part(said.clocks[j]) == part(said.clocks[k]) } }
     }
 
     /// Nil when nothing speaks against the day, and then the time is looked at.

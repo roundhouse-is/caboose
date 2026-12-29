@@ -15,12 +15,13 @@ private final class ActCheckBundle {}
 
     @Test func eachActIsHeldAgainstItsWords() throws {
         let cases = try #require(all["cases"]?.items)
-        #expect(cases.count == 354)
+        #expect(cases.count == 361)
         for c in cases {
             func s(_ k: String) -> String { c[k]?.text ?? "" }
             let tool = s("tool"), call = try #require(c["call"]), acts = ActCheck.acts(tool, try #require(Arguments(json: call))) ?? [], name = "\(s("message")) \(call.encoded)"
             let from = (c["texts"]?.items ?? []).map { ActCheck.Source(name: "The mail", text: $0.text ?? "") }
-            let v = acts.isEmpty ? .fits : ActCheck.of(acts, s("message"), from, today, tool)
+            let others = c["others"].flatMap { Arguments(json: $0) }.flatMap { ActCheck.acts(tool, $0) } ?? []
+            let v = acts.isEmpty ? .fits : ActCheck.of(acts, s("message"), from, today, tool, others: others)
             guard case .wrong(let w) = v else {
                 #expect(s("is") == (v == .fits ? "fits" : "unsure"), "\(name)")
                 if let state = c["state"] { #expect(state.encoded == ActCheck.state(acts, s("message"), from, today, tool).encoded, "\(name)") }

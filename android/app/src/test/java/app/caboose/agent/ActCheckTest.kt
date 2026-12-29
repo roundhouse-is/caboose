@@ -21,11 +21,12 @@ class ActCheckTest {
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
 
     @Test fun eachActIsHeldAgainstItsWords() {
-        val wrong = ArrayList<String>(); val cases = all["cases"]!!.jsonArray.map { it.jsonObject }; assertEquals(354, cases.size)
+        val wrong = ArrayList<String>(); val cases = all["cases"]!!.jsonArray.map { it.jsonObject }; assertEquals(361, cases.size)
         for (c in cases) {
             val acts = ActCheck.acts(c.s("tool"), c["call"]!!.jsonObject).orEmpty(); val reminder = c.s("tool") == "reminder_add"
             val from = c["texts"]!!.jsonArray.map { ActCheck.Source("The mail", it.jsonPrimitive.content) }
-            val v = if (acts.isEmpty()) ActCheck.Verdict.Fits else ActCheck.of(acts, c.s("message"), from, today, reminder); val name = "${c.s("message")} ${c["call"]}"
+            val others = c["others"]?.jsonObject?.let { ActCheck.acts(c.s("tool"), it) }.orEmpty()
+            val v = if (acts.isEmpty()) ActCheck.Verdict.Fits else ActCheck.of(acts, c.s("message"), from, today, reminder, others); val name = "${c.s("message")} ${c["call"]}"
             fun same(k: String, got: String) { if (c.s(k) != got) wrong += "$name, $k: $got" }
             same("is", (v as? ActCheck.Verdict.Wrong)?.kind?.name?.lowercase() ?: v.toString().lowercase())
             // What is right never goes back for what code alone finds.

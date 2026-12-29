@@ -632,7 +632,7 @@ struct Agent {
                     if (try? EventPlan(a))?.events.contains(where: { $0.reminder != nil }) == true { more = EventPlan.noReminder }
                     run = ToolCall(id: c.id, name: change.name, arguments: now.encoded, guardTool: c.name); tool = change
                 }
-                let result = try await perform(run, tool, own: c, &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, answer: { told = $0 }, unseen: { unseen = $0 }, pictures: { gotPictures.append(($0, $1)) }, emit) + more
+                let result = try await perform(run, tool, own: c, &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, round: calls.enumerated().filter { $0.offset != i }.map(\.element), answer: { told = $0 }, unseen: { unseen = $0 }, pictures: { gotPictures.append(($0, $1)) }, emit) + more
                 if spoken, !DoneCheck.refused(steps).isEmpty { hold(true) }
                 if changes, steps.last?.state == .done, steps.last?.corrected == nil, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; let call = JSON.parse(c.arguments), ran = (steps.last?.arguments).flatMap(JSON.parse) ?? call; dues.append(ran.flatMap(DueDay.of)); if let call, let ran { retimed += MovedTimes.of(call, ran) } }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
@@ -794,7 +794,12 @@ struct Agent {
         let words = heard.isEmpty ? Quote.split(question).typed : heard, from = await sources?(ActCheck.names(words), calls) ?? []
         return await ActCheck.named(acts, from.map(\.text) + [answerBefore])
     }
-    private func misfit(_ tool: String, _ a: Arguments, _ calls: [KeptCall], _ checking: () -> Void) async -> Misfit? {
+    /// The acts that the other calls of this answer and the events that this turn added already take, see `ActCheck.of`.
+    private func others(_ tool: String, _ round: [ToolCall], _ steps: [Step]) -> [ActCheck.Act] {
+        (round.filter { $0.name == tool }.map(\.arguments) + steps.filter { $0.tool == tool && $0.state == .done && $0.corrected == nil }.map(\.arguments))
+            .flatMap { raw in Arguments(raw).flatMap { ActCheck.acts(tool, $0) } ?? [] }
+    }
+    private func misfit(_ tool: String, _ a: Arguments, _ calls: [KeptCall], others: [ActCheck.Act], _ checking: () -> Void) async -> Misfit? {
         guard let sources, let acts = ActCheck.acts(tool, a) else { return nil }
         let words = heard.isEmpty ? Quote.split(question).typed : heard, names = ActCheck.names(words)
         // The person said yes to a time that the answer before had.
@@ -802,7 +807,7 @@ struct Agent {
         // Nobody read the times of a picture but the model.
         if EventDay.pictured(came, names: names), ActCheck.twice(acts).isEmpty { return nil }
         let from = await sources(names, calls), key = ActCheck.key(acts), again = sentBack.keys.contains { $0.value < sentBack.round && ActCheck.same($0.key, key) } || sentBack.keys.count >= ActCheck.most
-        switch await ActCheck.judged(acts, words, from, today(), tool) {
+        switch await ActCheck.judged(acts, words, from, today(), tool, others: others) {
         case .fits: return nil
         case .wrong(let w): if sentBack.keys[key] == nil { sentBack.keys[key] = sentBack.round }; return Misfit(wrong: w, acts: acts, back: again ? nil : ActCheck.told(w, acts, tool))
         case .unsure:
@@ -815,7 +820,7 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, /** The call as the model made it, where another one runs in its place. */ own: ToolCall? = nil, _ steps: inout [Step], said: String? = nil, /** The person wrote another day, so they are asked. */ otherDay: DayWords.Said? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, unseen: @escaping @MainActor (String) -> Void = { _ in }, pictures: @escaping @MainActor (KeptToolPicture, Data) -> Void = { _, _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+    func perform(_ c: ToolCall, _ tool: Tool?, /** The call as the model made it, where another one runs in its place. */ own: ToolCall? = nil, _ steps: inout [Step], said: String? = nil, /** The person wrote another day, so they are asked. */ otherDay: DayWords.Said? = nil, slip: String? = nil, known: (@MainActor @Sendable () async -> FoundLinks.Known)? = nil, calls: [KeptCall] = [], /** The other calls of this answer. */ round: [ToolCall] = [], answer: @escaping @MainActor (String) -> Void = { _ in }, unseen: @escaping @MainActor (String) -> Void = { _ in }, pictures: @escaping @MainActor (KeptToolPicture, Data) -> Void = { _, _ in }, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
         var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
@@ -869,7 +874,8 @@ struct Agent {
         if let why = await EventPlan.first(tool.name, args, ran, context) { end(.done, why); return why }
         // A day that the person wrote themselves was looked at before.
         let first = own.flatMap { $0.name == tool.name ? nil : Arguments($0.arguments) }
-        let amiss = otherDay != nil ? nil : await misfit(first == nil ? tool.name : own!.name, first ?? args, calls) { step.result = ActCheck.checking; show(step) }
+        let checked = first == nil ? tool.name : own!.name
+        let amiss = otherDay != nil ? nil : await misfit(checked, first ?? args, calls, others: others(checked, round, steps)) { step.result = ActCheck.checking; show(step) }
         if let amiss, let back = amiss.back {
             step.corrected = ActCheck.step(amiss.wrong, amiss.acts)
             end(.done, back)

@@ -181,9 +181,9 @@ object ActCheck {
      * What the words of [sources] say to [acts]. The first is [message], what the person wrote. [today] is the day on which it was said. The
      * worst comes first: something wrong, then something unsure.
      */
-    fun of(acts: List<Act>, message: String, sources: List<Source>, today: LocalDate, reminder: Boolean = false): Verdict {
+    fun of(acts: List<Act>, message: String, sources: List<Source>, today: LocalDate, reminder: Boolean = false, others: List<Act> = emptyList()): Verdict {
         val said = read(Source(MESSAGE, message)); val all = listOf(said) + sources.filter { it.text.isNotBlank() }.map(::read)
-        val two = twice(acts); val each = acts.mapIndexed { i, a -> if (reminder && apart(a, said, all)) Verdict.Fits else one(i, a, acts.size, said, all, today) }
+        val two = twice(acts); val each = acts.mapIndexed { i, a -> if (reminder && apart(a, said, all)) Verdict.Fits else one(i, a, acts.size, said, all, today, others) }
         val once = if (two.isEmpty()) null else { val (who, spans) = own(all, acts[two[0]].day)
             val one = spans.singleOrNull() ?: spans.filter { s -> two.any { mins(acts[it].start!!) == s.first } }.singleOrNull()
             Verdict.Wrong(two[0], Kind.TWICE, who, one?.let(::words).orEmpty(), one?.first?.let(::clock), one?.second?.let(::clock)) }
@@ -261,7 +261,7 @@ object ActCheck {
         return out.distinct()
     }
 
-    private fun one(i: Int, a: Act, of: Int, said: Read, all: List<Read>, today: LocalDate): Verdict {
+    private fun one(i: Int, a: Act, of: Int, said: Read, all: List<Read>, today: LocalDate, others: List<Act>): Verdict {
         day(i, a, of, said, all, today)?.let { return it }
         val s = a.start?.let(::mins) ?: return Verdict.Fits
         val text = all.joinToString("\n") { it.rest }
@@ -288,6 +288,8 @@ object ActCheck {
             if (r !== said && mine.none { it.second.sure } && one == null) return Verdict.Unsure
             return Verdict.Wrong(i, Kind.TIME, r.name, l.map(::words).let { w -> if (w.size < 2) w.joinToString() else w.dropLast(1).joinToString() + " and " + w.last() }, one?.first?.let(::clock), one?.second?.let(::clock))
         }
+        // "Tennis at 16:00 on Friday, sorry, 17:00": which of two times they mean, only the decision model can tell.
+        if (of == 1 && twoTimes(said, s, a, others)) return Verdict.Unsure
         // Twelve hours beside what is written, or in the night, with no word of an evening, or in the morning with one.
         val late = pm.containsMatchIn(text)
         if (hit.none { it.second.min == s && !(it.second.half && s < 6 * 60) } && !late || s < 12 * 60 && hit.all { it.second.half } && pm.containsMatchIn(said.text)) return Verdict.Unsure
@@ -298,6 +300,19 @@ object ActCheck {
         // A text in which something was moved has the old time as well.
         if (was && all.flatMap { it.clocks }.filter { it.sure && it !in ends }.map { it.min }.distinct().size > hit.map { it.second.min }.distinct().size) return Verdict.Unsure
         return end(i, a, s, hit, words, other, was, text, long)
+    }
+
+    /**
+     * Whether the person's own words give one thing two times of one day in one part of a sentence, which are no span, and [s] is one of them. The
+     * other time is no rival when something else of the answer has it: the end of this call, another call of the answer, or an event that this turn
+     * added on the same day ([others]). "Ben at 14:00 and Lena at 14:30" is two calls, and each has one of the times.
+     */
+    private fun twoTimes(said: Read, s: Int, a: Act, others: List<Act>): Boolean {
+        val ends = stop.findAll(said.text).map { it.range.first }.toList()
+        fun part(c: Clock) = ends.count { it < c.at.first }
+        fun given(c: Clock) = a.end?.let { c.fits(mins(it)) } == true || others.any { o -> o.day == a.day && o.start?.let { c.fits(mins(it)) } == true }
+        val single = said.clocks.indices.filter { k -> val c = said.clocks[k]; c.sure && said.spans.none { it.first === c || it.second === c } }
+        return single.any { k -> said.clocks[k].fits(s) && single.any { j -> !said.clocks[j].fits(s) && !given(said.clocks[j]) && said.of[j] == said.of[k] && part(said.clocks[j]) == part(said.clocks[k]) } }
     }
 
     private fun end(i: Int, a: Act, s: Int, hit: List<Pair<Read, Clock>>, words: Boolean, other: Boolean, was: Boolean, text: String, long: List<Int>): Verdict {
