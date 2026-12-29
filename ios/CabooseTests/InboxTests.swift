@@ -43,6 +43,8 @@ import Testing
         #expect(r.now?.photos == [Data([1])] && r.now?.hint == nil)
         let blind = #"{"data":[{"id":"small-9b","modality":"text","architecture":{"input_modalities":["text"]}}]}"#
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(blind.utf8), url: s.url), chatModel: "small-9b")
+        // Unsent drafts persist across new(); clear before checking a blind-model share.
+        r.now?.clearDraft()
         r.new()
         try inbox.put("What is this?", pictures: [Data([1])])
         r.receive(inbox)

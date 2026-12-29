@@ -83,7 +83,7 @@ extension ChatModel {
     func readDraft() {
         guard scanning == nil, !busy else { return }
         let photos = shared ?? photos, files = files.take()
-        shared = nil; self.photos = []
+        shared = nil; self.photos = []; self.turned = nil
         reads("Reading the paper") { [self] in
             let pdf = await BillEye.joined((photos.isEmpty ? [] : [BillEye.pages(photos)]) + files.map(\.pdf))
             if let pdf, !temporary { store.privates.copied(photos + files.compactMap(\.pdf), pdf) }

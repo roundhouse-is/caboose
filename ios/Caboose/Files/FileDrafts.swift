@@ -13,7 +13,8 @@ import UIKit
         /// As it goes to a chat model that `sees` or not. Another one can be chosen until it is sent.
         func seen(_ sees: Bool) -> Draft { var d = self; if !sees { d.text.shown = []; d.pictures = [] }; return d }
     }
-    private(set) var all: [Draft] = []
+    @ObservationIgnored var onChange: (() -> Void)?
+    private(set) var all: [Draft] = [] { didSet { onChange?() } }
     /// What is being read now, with the page when that is known.
     private(set) var reading: String?
     /// Why the last one is not there.
@@ -26,8 +27,10 @@ import UIKit
     /// Reads files one after the other. `mine` are copies, each in a folder of its own, that go when they were read, `taken` the names that the chat has.
     /// `sees` is whether the chat model reads pictures.
     func add(_ urls: [URL], mine: Bool = false, sees: Bool, eye: (@Sendable (Data) async -> String?)? = nil, taken: [String] = []) {
+        guard !urls.isEmpty else { return }
         let before = work
         problem = nil
+        reading = "Reading \(FileMessage.name(urls[0].lastPathComponent))"
         work = Task { await before?.value; await read(urls, mine: mine, sees: sees, eye: eye, taken: taken) }
     }
     /// Photographed pages as one file. `photo` gives a page when its turn comes, because all of them at once can fill the memory. It counts
@@ -131,6 +134,8 @@ import UIKit
     }
     func stop() { work?.cancel() }
     func remove(_ d: Draft) { all.removeAll { $0.id == d.id } }
+    /// Replaces the waiting files with a restored draft.
+    func replace(_ drafts: [Draft]) { all = drafts; problem = nil }
     /// The files for a message that goes out. Nothing stays.
     func take() -> [Draft] { defer { all = []; problem = nil }; return all }
 }

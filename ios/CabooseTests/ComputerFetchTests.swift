@@ -383,6 +383,8 @@ private final class Here {}
         #expect(c.files.all.map(\.name) == ["Notes.txt"] && c.files.all[0].text.parts.joined().contains("Water the plants."))
         // The page is left, and the chat has its own.
         await notes.close(); #expect(c.files.all.count == 1 && s.chats.isEmpty)
+        // Unsent drafts persist across new(); clear before checking a fresh picture share.
+        c.clearDraft()
         r.new(); r.receive(try #require(await ComputerFileAsk.parcel(try shown(beach).file, .picture, as: "x.jpg")))
         #expect(r.now?.photos.count == 1 && r.now?.files.isEmpty == true && s.chats.isEmpty)
     }

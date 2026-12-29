@@ -263,6 +263,8 @@ final class Store {
     var context: ModelContext { container.mainContext }
     /// What the person made private. A temporary store has none of it.
     private(set) lazy var privates = PrivatePapers(self)
+    /// Unsent drafts for chats on this phone. A temporary store never writes any.
+    lazy var drafts = DraftStore(dir: temporary ? nil : home.appending(path: "drafts"))
     /// Set while rows of `Meaning` are saved, which is no change by the user.
     private(set) var savesMeanings = false
     func saveMeanings() { savesMeanings = true; try? context.save(); savesMeanings = false }
@@ -368,11 +370,18 @@ final class Store {
         return try? context.fetch(first).first
     }
     func delete(_ chat: Chat) {
+        drafts.remove(chat.id.uuidString.lowercased())
         delete(chat.entries); ComputerTools.forget(chat.id.uuidString.lowercased())
         chat.waiting.forEach(delete)
         removeLoaded(chat.id, still: [])
         context.delete(chat)
         try? context.save()
+    }
+
+    func sweepDrafts() {
+        let chatIds = Set(((try? context.fetch(FetchDescriptor<Chat>())) ?? []).map { $0.id.uuidString.lowercased() })
+        let folderIds = Set(((try? context.fetch(FetchDescriptor<Folder>())) ?? []).filter { $0.state != .removed }.map(\.id))
+        drafts.sweep { DraftStore.isKept($0, hasChat: chatIds.contains, hasFolder: folderIds.contains) }
     }
 
     /// Goes over what earlier versions saved of calls and results, once: the steps under an answer, and what the model is sent again. The

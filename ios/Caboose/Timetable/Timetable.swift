@@ -255,6 +255,7 @@ import SwiftData
             r.end = .open; r.goesOn = phone.now() + Self.pause * Double(r.starts); text = AutomationRun.away
         } else {
             c.run = nil
+            if c.draftSlot == nil, c.chat != nil { c.openDraft(keepCurrent: !c.draft.isEmpty || !c.photos.isEmpty || !c.files.isEmpty) }
             if c.stopped { r.end = .fault; text = "You stopped it." }
             else if let fault { r.end = unsure ? .unsure : .fault; text = fault.text; title = unsure ? CutStep.title(a.name) : steps.isEmpty ? title + " did not run" : CutStep.unfinished(a.name) }
             else if unsure, !c.asks { r.end = .unsure; title = CutStep.title(a.name); text = c.entries.last { $0.role == .assistant && $0.kind == .text }?.text ?? "" }

@@ -41,7 +41,7 @@ import Testing
         try r.grant(.temporary)
         r.now?.draft = "Not for the next chat"
         try r.grant(.new)
-        #expect(r.now?.temporary == false && r.now?.draft == "")
+        #expect(r.now?.temporary == false && r.now?.draft == "Half a question")
     }
     @Test func theLastChatIsTheOneUsedLast() async throws {
         let (a, _) = try saved(try StandIn(.words("One."), .words("Two."))), r = Router(a)

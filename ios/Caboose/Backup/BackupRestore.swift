@@ -86,6 +86,8 @@ struct BackupRestore {
             store.removeMedia(moved)
             throw BackupFile.full(error) ? ToolFault("This iPhone has too little free space to open the backup.") : error
         }
+        // Backups never include drafts, and restored chats can reuse pre-restore UUIDs.
+        store.drafts.clear()
         // At once after the chats, so that none of them stands in a list without its lock.
         let lost = ChatFolders.restore(doc, held: held, chats: chats, store, app.links, privates: privates)
         store.removeMedia(Array(old.subtracting(used)))

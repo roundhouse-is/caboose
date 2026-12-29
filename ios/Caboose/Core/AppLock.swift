@@ -181,8 +181,8 @@ nonisolated struct AppLockState: Equatable, Sendable {
         lockedFolder(for: chatId, about: about, store: store, links: links) != nil
     }
 
-    func covers(chatId: UUID?, about: UUID? = nil, store: Store, links: FolderLinks) -> Bool {
-        healthFolder(for: chatId, about: about, store: store, links: links) != nil
+    func covers(chatId: UUID?, about: UUID? = nil, person: Int = 0, store: Store, links: FolderLinks) -> Bool {
+        healthFolder(for: chatId, about: about, person: person, store: store, links: links) != nil
     }
 
     /// Whether the folder tool may change something in a health folder: with the lock on only in a chat begun on it, while it is open. It reads

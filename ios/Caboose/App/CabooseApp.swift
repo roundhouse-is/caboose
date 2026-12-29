@@ -1,3 +1,4 @@
+import os
 import SwiftData
 import SwiftUI
 import UserNotifications
@@ -65,7 +66,7 @@ extension ChatModel: Hashable {
     /// The router of the cover that lies over the pages, see `TidyCover`.
     @ObservationIgnored private weak var cover: Router?
     /// Keeps a chat whose answer began without being opened.
-    func hold(_ c: ChatModel) { if let under { under.hold(c); return }; running.removeAll { !$0.busy && $0.readsPeople == 0 }; if !running.contains(c) { running.append(c) } }
+    func hold(_ c: ChatModel) { if let under { under.hold(c); return }; running.removeAll { !$0.busy && $0.readsPeople == 0 && $0.files.reading == nil }; if !running.contains(c) { running.append(c) } }
     func isViewing(_ id: UUID) -> Bool { now?.chat?.id == id || exchange?.chat?.id == id || cover?.isViewing(id) == true }
     func isWriting(_ chat: Chat) -> Bool { activeChats.contains { $0.chat?.id == chat.id && $0.busy && $0.work?.isCancelled != true } }
     func markReturned(_ mark: ReturnMark?) { lastLeft = mark; if mark != nil { returned += 1 } }
@@ -443,7 +444,10 @@ extension ChatModel: Hashable {
         }
         c.startsLive = w == .live; c.liveOrigin = w == .live ? .chats : .chat; c.startsTyping = w == .new || w == .last
         // What is typed and not sent stays.
-        if w == .new, let now, now.empty, !now.temporary { c.continues(now) }
+        if w == .new {
+            if let now, now.empty, !now.temporary { c.continues(now); c.openDraft(keepCurrent: true) }
+            else { c.openDraft() }
+        }
         path = [.chat(c)]; granted += 1
         if case .ask(let q) = w { c.draft = q; c.send() }
     }
@@ -459,8 +463,9 @@ extension ChatModel: Hashable {
             c.send()
             return
         }
-        var c = ChatModel(app)
+        var c: ChatModel
         if let now, now.empty, !now.temporary { c = now }
+        else { c = ChatModel(app); c.openDraft() }
         if !Paste.long(parcel.text) || !c.paste(parcel.text) { c.draft = Inbox.join(c.draft, parcel.text) }
         if !parcel.pictures.isEmpty {
             if app.caps.vision { c.attach(photos: parcel.pictures) } else { c.hint = "Your chat model cannot read pictures, so \(parcel.pictures.count == 1 ? "the picture was" : "the pictures were") left out." }
@@ -491,17 +496,42 @@ extension ChatModel: Hashable {
                 if path.isEmpty { markReturned(.temporary) }
             }
         } else {
-            if c.busy && c.work?.isCancelled != true || c.readsPeople > 0 { hold(c) }
+            c.store.drafts.flush()
+            if c.busy && c.work?.isCancelled != true || c.readsPeople > 0 || c.files.reading != nil { hold(c) }
             if path.isEmpty {
                 markReturned(c.chat.map { .chat($0.id) })
             }
         }
     }
-    func new() { path = [.chat(ChatModel(app))] }
+    func readingDraft(exchange: UUID? = nil, secret: Int = 0) -> ChatModel? {
+        if let under { return under.readingDraft(exchange: exchange, secret: secret) }
+        return running.first {
+            $0.chat == nil && $0.exchange == exchange && $0.secret == secret && !$0.temporary && $0.run == nil && $0.files.reading != nil
+        }
+    }
+    func new() {
+        if let live = readingDraft() {
+            if live.draftSlot == nil, !live.hasUnsentDraft { live.openDraft() }
+            path = [.chat(live)]
+            return
+        }
+        let c = ChatModel(app)
+        c.openDraft()
+        path = [.chat(c)]
+    }
     /// After a start the app comes back to the chat that still has something to send.
     func start() { if let c = app.store.waits()?.chat { open(c) } else { new() } }
     /// The one that still answers or reads for Your people, or a new one.
-    func model(_ chat: Chat) -> ChatModel { if let under { return under.model(chat) }; return running.first { $0.chat?.id == chat.id && ($0.busy || $0.readsPeople > 0) } ?? ChatModel(app, chat: chat) }
+    func model(_ chat: Chat) -> ChatModel {
+        if let under { return under.model(chat) }
+        if let live = running.first(where: { $0.chat?.id == chat.id && ($0.busy || $0.readsPeople > 0 || $0.files.reading != nil) }) {
+            if live.draftSlot == nil, live.run == nil, !live.hasUnsentDraft { live.openDraft() }
+            return live
+        }
+        let c = ChatModel(app, chat: chat)
+        c.openDraft()
+        return c
+    }
     /// At the opening, when the server answers: reads once more what was not read to its end for Your people, because the app was killed or nobody
     /// answered.
     func readPeople() {
@@ -527,6 +557,10 @@ extension ChatModel: Hashable {
         open(c)
     }
     func open(_ c: ChatModel) {
+        if c.draftSlot == nil, !c.temporary, c.run == nil {
+            let hasUnsent = c.hasUnsentDraft
+            if c.chat != nil || hasUnsent { c.openDraft(keepCurrent: hasUnsent) }
+        }
         path = path.filter { if case .chat = $0 { false } else { true } } + [.chat(c)]
         timetable.opened(c)
     }
@@ -588,7 +622,13 @@ extension ChatModel: Hashable {
     func setTemporary(_ on: Bool) {
         guard let now, now.empty, now.temporary != on else { return }
         let next = ChatModel(app, store: on ? try? Store.temporary() : nil)
-        next.continues(now)
+        if on {
+            next.continues(now)
+            now.clearDraft()
+        } else {
+            next.openDraft()
+            next.merge(now)
+        }
         path = [.chat(next)]
     }
 
@@ -602,6 +642,9 @@ extension ChatModel: Hashable {
             removal.finish(); now?.removal.finish()
             dropTemporary()
             path = []
+            if let e = exchange { e.detachDraft(); exchange = nil }
+            for c in running { c.detachDraft() }
+            running.removeAll { !$0.busy && $0.readsPeople == 0 }
         }
         // Its plan sets the reminders of the bills and letters again, in the room that iOS keeps. The restore does not wait for iOS to take them.
         timetable.restored()
@@ -660,7 +703,7 @@ struct CabooseApp: App {
         #endif
         // Without its store the app has nowhere to keep a chat, so it starts with one that is not saved and not at all only when that fails too.
         guard let store = (try? Store.saved()) ?? (try? Store.temporary()) else { fatalError("No storage") }
-        store.keepHalves(); store.keepRuns(); store.sweepFolders()
+        store.keepHalves(); store.keepRuns(); store.sweepFolders(); store.sweepDrafts()
         Keychain.reopen()
         UNUserNotificationCenter.current().delegate = Bell.shared; Bell.prepare()
         let app = AppModel(store: store)
@@ -792,7 +835,21 @@ struct CabooseApp: App {
         WindowGroup {
             RootView().environment(app).environment(router).modelContainer(app.store.container)
                 .tint(Ink.redText)
-                .onChange(of: phase) { _, now in if now == .background { meanings.leave() } }
+                .onChange(of: phase) { _, now in
+                    if now == .inactive {
+                        let grace = OSAllocatedUnfairLock<UIBackgroundTaskIdentifier>(initialState: .invalid)
+                        let finish: @Sendable () -> Void = {
+                            let id = grace.withLock { let v = $0; $0 = .invalid; return v }
+                            if id != .invalid { Task { @MainActor in UIApplication.shared.endBackgroundTask(id) } }
+                        }
+                        let id = UIApplication.shared.beginBackgroundTask(expirationHandler: finish)
+                        grace.withLock { $0 = id }
+                        app.store.drafts.flush(after: finish)
+                    } else if now == .background {
+                        app.store.drafts.flush(waitUpTo: .seconds(2))
+                        meanings.leave()
+                    }
+                }
                 .preferredColorScheme(app.settings.look == .system ? nil : app.settings.look == .dark ? .dark : .light)
                 .onChange(of: app.settings.look) { _, look in OpenSheets.take(look) }
         }

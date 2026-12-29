@@ -23,8 +23,18 @@ import SwiftUI
 
     /// A fresh question. Nothing is sent.
     func ask(_ app: AppModel, _ router: Router, person: Int = 0) {
+        let targetPerson = secret == 0 ? person : secret
+        if let live = router.readingDraft(exchange: folder, secret: secret) {
+            live.person = targetPerson
+            live.startsTyping = true
+            if live.draftSlot == nil, !live.hasUnsentDraft { live.openDraft() }
+            folded = nil
+            show(live, router, new: nil)
+            return
+        }
         let c = ChatModel(app)
-        c.about = folder; c.exchange = folder; c.person = secret == 0 ? person : secret; c.secret = secret; c.startsTyping = true
+        c.about = folder; c.exchange = folder; c.person = targetPerson; c.secret = secret; c.startsTyping = true
+        c.openDraft()
         folded = nil
         show(c, router, new: nil)
     }
@@ -53,8 +63,9 @@ import SwiftUI
     }
 
     private func end(_ c: ChatModel, _ app: AppModel, _ router: Router) {
+        c.store.drafts.flush()
         if let chat = c.chat, chat.closed == nil { chat.closed = now(); try? app.store.context.save() }
-        if c.busy { router.hold(c) }
+        if c.busy || c.readsPeople > 0 || c.files.reading != nil { router.hold(c) }
     }
 
     /// Leaving the page ends every question of it that was left open.
@@ -79,6 +90,7 @@ import SwiftUI
         folded = chat.id
         let n = ChatModel(app)
         n.about = folder; n.exchange = folder; n.person = c.person; n.secret = secret; n.draft = words; n.startsTyping = true
+        n.openDraft(keepCurrent: true)
         show(n, router, new: nil)
     }
 }

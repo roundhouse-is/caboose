@@ -3,18 +3,18 @@ import SwiftData
 
 /// One open chat: its thread, the answer that is being written and the approval that waits.
 @Observable final class ChatModel: Identifiable {
-    enum Mode { case text, search, image, research }
+    enum Mode: String { case text, search, image, research }
     let id = UUID()
     let app: AppModel
     let store: Store
     private(set) var chat: Chat?
     private(set) var entries: [Entry] = []
 
-    var draft = ""
+    var draft = "" { didSet { saveDraft() } }
     /// The part of an answer that the next message is about. A picture is drawn from the words alone.
     var part = ""
     /// The folder that this chat is about, from **Ask about this** on its page. See `FolderChats`.
-    var about: UUID? { didSet { if let id = chat?.id, !temporary { FolderChats.mark(id, about, app.links) } } }
+    var about: UUID? { didSet { if let id = chat?.id, !temporary { FolderChats.mark(id, about, app.links) }; if about != oldValue, draftSlot != nil { saveDraft(immediate: true) } } }
     /// When the answer that is being written began.
     @ObservationIgnored var began: Date?
     /// The folder whose page this chat is a question from, see docs/design/folder-work.md. Its context is only the folder card and itself.
@@ -24,15 +24,18 @@ import SwiftData
     /// The person whose private notes it was begun from, see `PrivateNotes`. 0 for any other chat.
     var secret = 0
     /// What goes with the next message, see `attach`.
-    var photos: [Data] = []
+    var photos: [Data] = [] { didSet { saveDraft() } }
     /// Of several pictures for a change only the one that is changed goes with the next drawing.
     private var single = false
     /// The photo that was picked as the one to change, for Make a picture, by its place in `photos`.
-    var turned: Int?
-    private(set) var files = FileDrafts()
+    var turned: Int? { didSet { saveDraft() } }
+    private(set) var files = FileDrafts() { didSet { files.onChange = { [weak self] in self?.saveDraft() } } }
     /// How many pictures the next message with Make a picture asks for.
     var many = 1
-    var mode = Mode.text
+    var mode = Mode.text { didSet { saveDraft() } }
+    /// The draft folder this chat reads from and writes to. Nil for temporary, scheduled or non-interactive chats.
+    private(set) var draftSlot: String?
+    @ObservationIgnored private var batchingDraft = false
     /// One line over the message box, such as why a shared picture is not in it.
     var hint: String?
     /// Set when a Shortcut asked for Live. The screen of the chat takes it once.
@@ -147,7 +150,69 @@ import SwiftData
         about = FolderChats.of(chat?.id, app.links)
         exchange = chat?.folder; secret = chat?.person ?? 0; person = secret
         queue = chat?.waiting.sorted { $0.typed < $1.typed } ?? []
+        files.onChange = { [weak self] in self?.saveDraft() }
         app.research.opened(self)
+    }
+
+    private var draftProtected: Bool { app.lock.covers(chatId: chat?.id, about: about, person: secret, store: store, links: app.links) }
+
+    private func withoutSavingDraft(_ body: () -> Void) {
+        let was = batchingDraft
+        batchingDraft = true
+        body()
+        batchingDraft = was
+    }
+
+    private func draftValue() -> DraftValue {
+        DraftValue(
+            text: draft,
+            mode: mode.rawValue,
+            photos: photos.enumerated().map { DraftValue.Photo(data: $0.element, turned: turned == $0.offset) },
+            files: files.all.map { DraftValue.File(name: $0.name, text: $0.text, pictures: $0.pictures, codes: $0.codes, pdf: $0.pdf, from: $0.from) }
+        )
+    }
+
+    private func applyDraft(_ d: DraftValue) {
+        withoutSavingDraft {
+            draft = d.text
+            mode = d.isEmpty ? .text : Mode(rawValue: d.mode) ?? .text
+            photos = d.photos.map(\.data)
+            turned = d.photos.firstIndex(where: \.turned)
+            files.replace(d.files.map { FileDrafts.Draft(name: $0.name, text: $0.text, pictures: $0.pictures, codes: $0.codes, pdf: $0.pdf, from: $0.from) })
+        }
+    }
+
+    var hasUnsentDraft: Bool { !draft.isBlank || !photos.isEmpty || !files.isEmpty }
+
+    func openDraft(keepCurrent: Bool = false) {
+        guard !temporary, run == nil else { return }
+        let slot = DraftStore.key(chat: chat?.id, exchange: exchange, secret: secret)
+        if keepCurrent {
+            guard !store.drafts.isLocked(slot) else { return }
+            draftSlot = slot
+            saveDraft(immediate: true)
+        } else {
+            guard let loaded = store.drafts.loadUnlocked(slot) else { return }
+            draftSlot = slot
+            applyDraft(loaded)
+        }
+    }
+
+    func clearDraft() {
+        guard let slot = draftSlot else { return }
+        draftSlot = nil
+        store.drafts.remove(slot)
+    }
+
+    func detachDraft() {
+        draftSlot = nil
+        files.onChange = nil
+        files.stop()
+    }
+
+    func saveDraft(immediate: Bool = false) {
+        guard !batchingDraft, !temporary, run == nil, let slot = draftSlot else { return }
+        store.drafts.put(slot, draftValue(), complete: draftProtected, immediate: immediate)
     }
 
     var temporary: Bool { store.temporary }
@@ -167,10 +232,15 @@ import SwiftData
         if mode == .research, app.research.taken(chat) { hint = ResearchDesk.busy; return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), mode = mode
         let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
-        let part = alone(mode) ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg", complete: protected) }, files = alone(mode) ? [] : files.take()
-        draft = ""; self.part = ""; self.photos = []; shared = nil; sharedLink = nil; hint = nil; self.mode = .text
-        defer { many = 1 }
-        submit(text, part: part, photos: photos, files: files, mode: mode)
+        let part = alone(mode) ? "" : part, photos = photos.compactMap { try? store.keep($0, as: "jpg", complete: protected) }
+        var taken: [FileDrafts.Draft] = []
+        withoutSavingDraft {
+            if !alone(mode) { taken = files.take() }
+            draft = ""; self.part = ""; self.photos = []; shared = nil; sharedLink = nil; hint = nil; self.mode = .text
+        }
+        saveDraft(immediate: true)
+        defer { many = 1; self.turned = nil }
+        submit(text, part: part, photos: photos, files: taken, mode: mode)
     }
 
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? []) }
@@ -265,8 +335,11 @@ import SwiftData
     /// How many photos one message takes. With Make a picture no more than the model takes at once, the picture of the chat included.
     var room: Int { mode == .image && (taken ?? 0) > 1 ? min(Pictures.most, taken! - (changing == nil ? 0 : 1)) : Pictures.most }
     func drop(photo at: Int) {
-        photos.remove(at: at)
-        if let t = turned { turned = t == at ? nil : t > at ? t - 1 : t }
+        withoutSavingDraft {
+            photos.remove(at: at)
+            if let t = turned { turned = t == at ? nil : t > at ? t - 1 : t }
+        }
+        saveDraft()
     }
     func attach(photos new: [Data]) {
         let all = photos + new
@@ -316,7 +389,30 @@ import SwiftData
     }
     func paste(_ text: String) -> Bool { files.paste(text, taken: chat?.files.map(\.name) ?? []) }
     /// Takes over what is written but not sent.
-    func continues(_ c: ChatModel) { draft = c.draft; part = c.part; photos = c.photos; turned = c.turned; files = c.files; shared = c.shared; sharedLink = c.sharedLink; mode = c.mode }
+    func continues(_ c: ChatModel) {
+        withoutSavingDraft {
+            draft = c.draft; part = c.part; photos = c.photos; turned = c.turned; files = c.files; shared = c.shared; sharedLink = c.sharedLink; mode = c.mode
+            c.withoutSavingDraft { c.files = FileDrafts() }
+        }
+        saveDraft()
+    }
+    /// Appends unsent content from a temporary chat onto a saved draft without replacing what was already waiting.
+    func merge(_ c: ChatModel) {
+        if draft.isBlank && photos.isEmpty && files.isEmpty { continues(c); return }
+        withoutSavingDraft {
+            if !c.draft.isBlank { draft = Inbox.join(draft, c.draft) }
+            if !c.photos.isEmpty {
+                let base = photos.count
+                photos += c.photos
+                if turned == nil, let t = c.turned { turned = base + t }
+            }
+            if !c.files.isEmpty { files.replace(files.all + c.files.all) }
+            if part.isEmpty { part = c.part }
+            if shared == nil { shared = c.shared }
+            if sharedLink == nil { sharedLink = c.sharedLink }
+        }
+        saveDraft()
+    }
     /// The PDF of a file that has pages read from a picture, which is kept to read again. Nil for any other file.
     static func original(_ d: FileDrafts.Draft) -> Data? { d.text.by != nil || !d.text.bare.isEmpty ? d.pdf : nil }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] {
@@ -626,6 +722,7 @@ import SwiftData
     /// `system` is the prompt a realtime session was sent already.
     func begin(_ first: String, system given: String? = nil) {
         guard chat == nil else { return }
+        let oldSlot = draftSlot
         let new = Chat(title: run?.title ?? chatTitle(first), system: given ?? system(first))
         new.scheduled = run != nil
         new.folder = temporary ? nil : exchange; new.person = temporary ? 0 : secret
@@ -633,6 +730,16 @@ import SwiftData
         chat = new
         if let about, !temporary { FolderChats.mark(new.id, about, app.links) }
         if new.person != 0 { app.links.set(chat: new.id, person: new.person); app.mem.sync.skip(new, true) }
+        if !temporary, run == nil {
+            let nextSlot = DraftStore.key(chat: new.id, exchange: exchange, secret: secret)
+            if let oldSlot, nextSlot != oldSlot {
+                store.drafts.remove(oldSlot)
+            }
+            if draftSlot != nextSlot {
+                draftSlot = nextSlot
+                saveDraft(immediate: true)
+            }
+        }
     }
     /// What Nowledge Mem gave for the prompt of this chat, once it was asked.
     @ObservationIgnored private var worked: String??
@@ -1865,7 +1972,16 @@ import SwiftData
         queue.removeAll { $0 === w }
         store.delete(w)
         // A chat that never held anything else goes with it.
-        if queue.isEmpty, entries.isEmpty, let c = chat { chat = nil; store.delete(c) }
+        if queue.isEmpty, entries.isEmpty, let c = chat {
+            chat = nil
+            store.delete(c)
+            if !temporary, run == nil {
+                draftSlot = DraftStore.key(chat: nil, exchange: exchange, secret: secret)
+                if !draftValue().isEmpty { saveDraft(immediate: true) }
+            } else {
+                draftSlot = nil
+            }
+        }
         try? store.context.save()
     }
     /// Takes the question of this turn out of the thread again, when the server never saw it.
