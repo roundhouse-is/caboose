@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.25.0](https://github.com/roundhouse-is/caboose/compare/v0.24.1...v0.25.0) (2026-12-29)
+
+
+### Features
+
+* **android:** check an act before it is written ([de9efd2](https://github.com/roundhouse-is/caboose/commit/de9efd2142c03ebb85d597c477f77579cdd2fb96))
+* **android:** make the event itself the result ([fd900fd](https://github.com/roundhouse-is/caboose/commit/fd900fd669cda9c2cc301f9cb4190698d509b49f))
+* **android:** put calendar acts of a turn in one ([bd53d5b](https://github.com/roundhouse-is/caboose/commit/bd53d5b9e0f66b13e4acf5cf87c04be80e7ce54e))
+* **computer:** list your websites at the computer ([3466011](https://github.com/roundhouse-is/caboose/commit/3466011e70d0d36d482dccd02bfaed8d75f18e3e))
+* **computer:** offer the other folder of a job ([8dbe9f1](https://github.com/roundhouse-is/caboose/commit/8dbe9f1fd1cafa9f6466bdc50644350637eac4bf))
+* **ios:** make the event itself the result ([570bde5](https://github.com/roundhouse-is/caboose/commit/570bde5e120c72b1893b09ba29996c574f94c878))
+* **live:** give the words room of their own ([6f86635](https://github.com/roundhouse-is/caboose/commit/6f86635a2d61864a64e013a0ec6b41ed4d5af499))
+* take in the newest contract with a computer ([9c81a3a](https://github.com/roundhouse-is/caboose/commit/9c81a3ab8ff7f4d69987d9c32894849249359eab))
+* tell a computer what the app can use ([791cf4e](https://github.com/roundhouse-is/caboose/commit/791cf4ed4b2bb56695f50a94ede1bad95a4d4f6a))
+
+
+### Bug Fixes
+
+* **agent:** doubt a far day beside a time zone ([73df060](https://github.com/roundhouse-is/caboose/commit/73df060e7655f3f94c5ca49299f125af1aca0883))
+* **android:** keep a running card under its steps ([ab8a218](https://github.com/roundhouse-is/caboose/commit/ab8a21862178a3b88b025e1bbf44b5fdaf5d4790))
+* **android:** save and show all as on the iPhone ([7043189](https://github.com/roundhouse-is/caboose/commit/70431893b72f63a4358fa322360b3a12c6c1eb9a))
+* ask for the end that the words have ([a354e3a](https://github.com/roundhouse-is/caboose/commit/a354e3a63652b1a038978a8f8590dfefabdc2de1))
+* **chat:** let the switches cover nothing ([6ee2091](https://github.com/roundhouse-is/caboose/commit/6ee209154706ef5083f7ccb75648291eab537c15))
+* **computer:** act on the folder that is meant ([2be7cb0](https://github.com/roundhouse-is/caboose/commit/2be7cb0ba436205ccf950f42b9ea339e4a2bc128))
+* **folders:** give a calendar mail its event's day ([ce879ac](https://github.com/roundhouse-is/caboose/commit/ce879acc96983697c780b2767c82103d4d48f79a))
+* **folders:** put the picture of a chat in ([c1eb6e0](https://github.com/roundhouse-is/caboose/commit/c1eb6e086f59d5f99ee46f2457dd2692a4d299ed))
+* **ios:** keep a card in Live where it is ([f1391fa](https://github.com/roundhouse-is/caboose/commit/f1391fa2603c7c622628de4f3a476962cad333e6))
+* **ios:** keep the day leaf of an event whole ([c5df666](https://github.com/roundhouse-is/caboose/commit/c5df666f15c20fd2b348688f63d6f0cd8fa49b75))
+* **ios:** keep the place when steps are opened ([712d6c9](https://github.com/roundhouse-is/caboose/commit/712d6c9868f4fa89bc08f592f6f451e37a373894))
+* **ios:** read the buttons of Live in order ([a594231](https://github.com/roundhouse-is/caboose/commit/a5942315a1e540be5b211d2990016165db6129d9))
+* **live:** keep a card in place while it opens ([475995a](https://github.com/roundhouse-is/caboose/commit/475995a061c227fcd001e977dd8d2c3c0755ec14))
+* **live:** keep a password over the keyboard ([0b80dc0](https://github.com/roundhouse-is/caboose/commit/0b80dc0e31a45b42388885d52bb3041f013e6eb6))
+* **live:** read a card page by page ([35bc3c7](https://github.com/roundhouse-is/caboose/commit/35bc3c71e15aebf450a86e6111580940ee0987ea))
+* **live:** show names whole in the largest text ([cb949fb](https://github.com/roundhouse-is/caboose/commit/cb949fb494aa856149ae7ed2eb5aedf7744770c7))
+* **live:** show what a yes is for ([0833a53](https://github.com/roundhouse-is/caboose/commit/0833a53f04f4adbb7e8b4cd2ab48d9f8c3ada97e))
+* **live:** speak over an answer in landscape ([ba2b006](https://github.com/roundhouse-is/caboose/commit/ba2b006607ee9de54f1fe1a0c2b9260de2a54070))
+* **location:** never track a flight by the phone ([8a4172e](https://github.com/roundhouse-is/caboose/commit/8a4172e5b4f25877dda439fdd45a49f0468e5def))
+* read one list of what can have the day ([a201bc5](https://github.com/roundhouse-is/caboose/commit/a201bc5259df573987f9ad5319972f9998855ee4))
+* say wrong only where it is certain ([87c4e97](https://github.com/roundhouse-is/caboose/commit/87c4e97aed32d99ab07dd27cb8945b5f32b994ba))
+* take a start near now that a mail names ([e34625c](https://github.com/roundhouse-is/caboose/commit/e34625cd1d942f54a56a9089564f57494c13b28f))
+
 ## [0.24.1](https://github.com/roundhouse-is/caboose/compare/v0.24.0...v0.24.1) (2026-12-29)
 
 
