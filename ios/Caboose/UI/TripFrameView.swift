@@ -110,11 +110,20 @@ struct TripFrameSheet: View {
     @State private var removing: Edit.ID?
     /// Why Add did not add the stop.
     @State private var fault = ""
+    /// Why the last day was not taken: it lies before the first.
+    @State private var daysFault = ""
 
     private static let calendar: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = .current; return c }()
     private func date(_ value: String, _ fallback: Day?, _ set: @escaping (String) -> Void) -> Binding<Date> {
         let d = FolderCheck.date(value) ?? fallback ?? today
         return Binding { Self.calendar.date(from: DateComponents(year: d.year, month: d.month, day: d.day, hour: 12)) ?? .now } set: { set(Day($0, .current).iso) }
+    }
+    /// The last day that the person picked. One before the first day is not taken: the field says so.
+    private func setLast(_ day: String) {
+        let start = first.isEmpty && !frame.month ? (frame.first?.iso ?? "") : first
+        if let problem = TripKind.daysFault(first: start, last: day) { daysFault = problem; AccessibilityNotification.Announcement(problem).post(); return }
+        daysFault = ""; last = day
+        if first.isEmpty { first = frame.first.map { min($0.iso, day) } ?? day }
     }
     private func days(_ a: String, _ b: String) -> String {
         guard let x = FolderCheck.date(a) else { return "No days yet" }
@@ -176,10 +185,11 @@ struct TripFrameSheet: View {
                 }.buttonStyle(OutlineButton()).disabled(town.isBlank).accessibilityLabel("Add the stop")
                 Stencil("Days of the trip").accessibilityAddTraits(.isHeader).padding(.top, 8)
                 Text(TripFrameLine.nbsp(first.isEmpty ? "\(frame.spoken.isEmpty ? "Not known yet" : frame.spoken). \(frame.days)" : "\(days(first, last)). \(TripFrame.set)")).voice(.body).fixedSize(horizontal: false, vertical: true)
-                picker("first", "First day", "Set the first day", first.isEmpty && !frame.month ? (frame.first?.iso ?? "") : first, frame.first) { first = $0; if last < $0 { last = $0 } }
+                picker("first", "First day", "Set the first day", first.isEmpty && !frame.month ? (frame.first?.iso ?? "") : first, frame.first) { first = $0; daysFault = ""; if last < $0 { last = $0 } }
                 // The days the frame already knows show on their buttons; a month alone is not a day.
-                picker("last", "Last day", "Set the last day", last.isEmpty && !frame.month ? (frame.last?.iso ?? "") : last, frame.last) { last = $0; if first.isEmpty { first = frame.first?.iso ?? $0 } }
-                if !first.isEmpty { Button("Take the days from the bookings") { first = ""; last = "" }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48) }
+                picker("last", "Last day", "Set the last day", last.isEmpty && !frame.month ? (frame.last?.iso ?? "") : last, frame.last) { setLast($0) }
+                if !daysFault.isEmpty { Text(daysFault).voice(.body, Ink.redText).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.updatesFrequently) }
+                if !first.isEmpty { Button("Take the days from the bookings") { first = ""; last = ""; daysFault = "" }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48) }
                 Stencil("Who travels").accessibilityAddTraits(.isHeader).padding(.top, 8)
                 field("Who travels", $who, prompt: "Names, with a comma between them")
             }
@@ -226,7 +236,7 @@ struct TripFrameSheet: View {
         let named = edits.filter { $0.key.isEmpty || $0.touched }.map { TripStated(place: $0.place, from: $0.from, to: $0.to, source: $0.source == TripStated.line && !$0.touched ? TripStated.line : TripStated.mine) }
         let names = who.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var d = data
-        d.stops = named; d.from = first; d.to = first.isEmpty ? "" : (last.isEmpty ? first : last)
+        d.stops = named; d.from = first; d.to = first.isEmpty ? "" : (last.isEmpty ? first : max(first, last))
         d.who = names == frame.who && data.who.isEmpty ? [] : names
         var gone = dropped + edits.filter { $0.touched && !$0.key.isEmpty }.map(\.key)
         gone = gone.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }

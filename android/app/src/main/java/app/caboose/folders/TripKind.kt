@@ -19,6 +19,12 @@ object TripKind {
         return if (b.isBefore(a)) "Leave is before arrive. Pick a day on or after the day you arrive." else null
     }
 
+    /** What stops the last day of the trip from being set: it lies before the first day. Null when the days are fine or not both set. */
+    fun daysFault(first: String, last: String): String? {
+        val a = FolderCheck.date(first) ?: return null; val b = FolderCheck.date(last) ?: return null
+        return if (b.isBefore(a)) "The last day is before the first day. Pick a day on or after the first day." else null
+    }
+
     fun of(kind: String, tapped: Boolean, not: Boolean, line: String, place: String?, travel: Double?, held: Int, today: LocalDate): String = when {
         kind.isNotEmpty() && kind != Folder.TRIP -> kind
         tapped -> Folder.TRIP

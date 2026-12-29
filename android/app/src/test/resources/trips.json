@@ -1,5 +1,5 @@
 {
- "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place. setup: the card on top of a trip after the first look, from the same input as a frame and whether the first look is done, to none, when or known and its words. stops: TripKind.stopFault for a new stop, from the day it arrives and the day it leaves, to the refusal shown or '' when the stop may be added. steps: the steps of a new trip, from the place found in the line. search: TripSearch for a frame built as in frames: from and until of the mail window ('' for none), the words, the receipts window on the day receiptsOn (null for none); a case with booked asks outside for a booking of that place and days, and expects the question or '', and start, the line of Start a folder for it. gaps: TripPlan.of from the same input as frames and the keys the person hid, to sections (title and days with the ids of their rows, the hop's way, the gaps' words) and all gaps. phases: TripPlan.phase on each day today. day_words: the words on a day button of Change the trip, from its word, the words when no day is set and the day ('' for none). closes: whether a folder closes by itself, from the last day, today, the days of what is open ('' for one with no day) and whether receipts wait. papers: what FolderRead.parsed keeps from a model's answer about one paper the person added (added true) or one mail, received at at: one plan per booking, its start, its check, the terminal as Leg reads it and whether its day stands in the text, and the header line with the day of that paper in the request. terminals: a terminal as written and as Leg reads it. doubts: the words under a doubtful row, by its source and whether its day stands nowhere in it.",
+ "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place. setup: the card on top of a trip after the first look, from the same input as a frame and whether the first look is done, to none, when or known and its words. stops: TripKind.stopFault for a new stop, from the day it arrives and the day it leaves, to the refusal shown or '' when the stop may be added. days_fault: TripKind.daysFault for the last day of a trip, from the first day and the last day, to the refusal shown at the field or '' when the day may be set. frames also holds a last day that lies before the first, which is the first day alone. steps: the steps of a new trip, from the place found in the line. search: TripSearch for a frame built as in frames: from and until of the mail window ('' for none), the words, the receipts window on the day receiptsOn (null for none); a case with booked asks outside for a booking of that place and days, and expects the question or '', and start, the line of Start a folder for it. gaps: TripPlan.of from the same input as frames and the keys the person hid, to sections (title and days with the ids of their rows, the hop's way, the gaps' words) and all gaps. phases: TripPlan.phase on each day today. day_words: the words on a day button of Change the trip, from its word, the words when no day is set and the day ('' for none). closes: whether a folder closes by itself, from the last day, today, the days of what is open ('' for one with no day) and whether receipts wait. papers: what FolderRead.parsed keeps from a model's answer about one paper the person added (added true) or one mail, received at at: one plan per booking, its start, its check, the terminal as Leg reads it and whether its day stands in the text, and the header line with the day of that paper in the request. terminals: a terminal as written and as Leg reads it. doubts: the words under a doubtful row, by its source and whether its day stands nowhere in it.",
  "frames": [
   {
    "id": "one-place-twice-in-a-row",
@@ -1661,6 +1661,46 @@
     "asks": [],
     "added": []
    }
+  },
+  {
+   "id": "a-last-day-before-the-first",
+   "line": "Kornmark",
+   "today": "2027-02-01",
+   "stated": {
+    "from": "2027-02-09",
+    "to": "2027-02-04",
+    "stops": [
+     {
+      "place": "Kornmark",
+      "from": "2027-02-09",
+      "to": "2027-02-11"
+     }
+    ]
+   },
+   "bookings": [],
+   "expect": {
+    "stops": [
+     {
+      "place": "Kornmark",
+      "from": "2027-02-09",
+      "to": "2027-02-11",
+      "source": "You set this",
+      "bookings": [],
+      "cancelled": false
+     }
+    ],
+    "first": "2027-02-09",
+    "last": "2027-02-09",
+    "month": false,
+    "days": "You set this",
+    "places": "Kornmark",
+    "when": "Tue 9 Feb",
+    "line": "Kornmark, Tue 9 Feb",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
   }
  ],
  "kinds": [
@@ -2104,6 +2144,38 @@
    "id": "a-leave-that-is-no-date",
    "from": "2026-12-23",
    "to": "2026-12-40",
+   "expect": ""
+  }
+ ],
+ "days_fault": [
+  {
+   "id": "the-last-day-is-before-the-first",
+   "first": "2027-02-09",
+   "last": "2027-02-04",
+   "expect": "The last day is before the first day. Pick a day on or after the first day."
+  },
+  {
+   "id": "the-last-day-is-the-first",
+   "first": "2027-02-09",
+   "last": "2027-02-09",
+   "expect": ""
+  },
+  {
+   "id": "the-last-day-is-after-the-first",
+   "first": "2027-02-09",
+   "last": "2027-02-12",
+   "expect": ""
+  },
+  {
+   "id": "no-first-day-is-set",
+   "first": "",
+   "last": "2027-02-04",
+   "expect": ""
+  },
+  {
+   "id": "a-last-that-is-no-date",
+   "first": "2027-02-09",
+   "last": "2027-02-40",
    "expect": ""
   }
  ],

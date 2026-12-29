@@ -15,6 +15,12 @@ nonisolated enum TripKind {
         return b.iso < a.iso ? "Leave is before arrive. Pick a day on or after the day you arrive." : nil
     }
 
+    /// What stops the last day of the trip from being set: it lies before the first day. Nil when the days are fine or not both set.
+    static func daysFault(first: String, last: String) -> String? {
+        guard let a = FolderCheck.date(first), let b = FolderCheck.date(last) else { return nil }
+        return b < a ? "The last day is before the first day. Pick a day on or after the first day." : nil
+    }
+
     static func of(kind: String, tapped: Bool, not: Bool, line: String, place: String?, travel: Double?, held: Int, today: Day) -> String {
         if !kind.isEmpty && kind != Folder.tripKind { return kind }
         if tapped { return Folder.tripKind }

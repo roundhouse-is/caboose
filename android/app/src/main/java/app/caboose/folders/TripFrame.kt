@@ -185,7 +185,8 @@ class TripFrame(
          * line, [calendar] the person's events when the calendar is turned on for the folder, and [me] the person's own name when known.
          */
         fun of(stated: TripData, bookings: List<TripBooking>, line: String, calendar: List<TripEvent>, today: LocalDate, me: String = ""): TripFrame {
-            val setFrom = FolderCheck.date(stated.from); val setTo = FolderCheck.date(stated.to)
+            // A last day before the first (a typed one, an old save or a backup) is the first day alone: no range is made from the two.
+            val setFrom = FolderCheck.date(stated.from); val setTo = FolderCheck.date(stated.to)?.let { t -> if (setFrom != null && t < setFrom) setFrom else t }
             fun within(b: TripBooking): Boolean {
                 if (setFrom == null) return true
                 val a = b.day ?: return false

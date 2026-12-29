@@ -108,16 +108,26 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
     var first by remember { mutableStateOf(data.from) }; var last by remember { mutableStateOf(data.to) }
     var who by remember { mutableStateOf(frame.who.joinToString(", ")) }
     var removing by remember { mutableStateOf(-1) }; var fault by remember { mutableStateOf("") }
+    /** Why the last day was not taken: it lies before the first. */
+    var daysFault by remember { mutableStateOf("") }
     var town by remember { mutableStateOf("") }; var townFrom by remember { mutableStateOf("") }; var townTo by remember { mutableStateOf("") }
     fun pick(now: String, fallback: LocalDate?, set: (String) -> Unit) {
         val d = app.caboose.folders.FolderCheck.date(now) ?: fallback ?: today
         DatePickerDialog(ctx, { _, y, m, x -> set(LocalDate.of(y, m + 1, x).toString()) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
     }
+    /** The last day that the person picked. One before the first day is not taken: the field says so. */
+    fun setLast(day: String) {
+        val start = first.ifEmpty { frame.first?.takeIf { !frame.month }?.toString().orEmpty() }
+        val problem = app.caboose.folders.TripKind.daysFault(start, day)
+        if (problem != null) { daysFault = problem; return }
+        daysFault = ""; last = day
+        if (first.isEmpty()) first = frame.first?.toString()?.let { minOf(it, day) } ?: day
+    }
     fun save() {
         val named = edits.filter { it.key.isEmpty() || it.touched }.map { TripStated(it.place, it.from, it.to, if (it.source == TripStated.LINE && !it.touched) TripStated.LINE else TripStated.MINE) }
         val names = who.split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val keepWho = if (names == frame.who && data.who.isEmpty()) emptyList() else names
-        onSave(data.copy(stops = named, from = first, to = if (first.isEmpty()) "" else last.ifEmpty { first }, who = keepWho, dropped = (dropped + edits.filter { it.touched && it.key.isNotEmpty() }.map { it.key }).distinct()))
+        onSave(data.copy(stops = named, from = first, to = if (first.isEmpty()) "" else last.ifEmpty { first }.let { if (it < first) first else it }, who = keepWho, dropped = (dropped + edits.filter { it.touched && it.key.isNotEmpty() }.map { it.key }).distinct()))
     }
     val big = bigText()
     if (removing in edits.indices) AlertDialog(onDismissRequest = { removing = -1 }, containerColor = C.surface, title = { Text("Remove ${edits[removing].place}?", style = T.bold, color = C.text) },
@@ -169,13 +179,14 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
             val shownLast = last.ifEmpty { frame.last?.takeIf { !frame.month }?.toString().orEmpty() }
             Text(nbsp(if (first.isEmpty()) "${frame.spoken.ifEmpty { "Not known yet" }}. ${frame.days}".trim() else "${days(app.caboose.folders.FolderCheck.date(first), app.caboose.folders.FolderCheck.date(last))}. ${TripFrame.SET}"), style = T.body, color = C.text)
             if (big) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton(dayWords("First day", "Set the first day", shownFirst), Modifier.fillMaxWidth(), spoken = "First day of the trip") { pick(first, frame.first) { first = it; if (last < it) last = it } }
-                OutlineButton(dayWords("Last day", "Set the last day", shownLast), Modifier.fillMaxWidth(), spoken = "Last day of the trip") { pick(last, frame.last) { last = it; if (first.isEmpty()) first = frame.first?.toString() ?: it } }
+                OutlineButton(dayWords("First day", "Set the first day", shownFirst), Modifier.fillMaxWidth(), spoken = "First day of the trip") { pick(first, frame.first) { first = it; daysFault = ""; if (last < it) last = it } }
+                OutlineButton(dayWords("Last day", "Set the last day", shownLast), Modifier.fillMaxWidth(), spoken = "Last day of the trip") { pick(last, frame.last) { setLast(it) } }
             } else ButtonPair {
-                OutlineButton(dayWords("First day", "Set the first day", shownFirst), spoken = "First day of the trip") { pick(first, frame.first) { first = it; if (last < it) last = it } }
-                OutlineButton(dayWords("Last day", "Set the last day", shownLast), spoken = "Last day of the trip") { pick(last, frame.last) { last = it; if (first.isEmpty()) first = frame.first?.toString() ?: it } }
+                OutlineButton(dayWords("First day", "Set the first day", shownFirst), spoken = "First day of the trip") { pick(first, frame.first) { first = it; daysFault = ""; if (last < it) last = it } }
+                OutlineButton(dayWords("Last day", "Set the last day", shownLast), spoken = "Last day of the trip") { pick(last, frame.last) { setLast(it) } }
             }
-            if (first.isNotEmpty()) TextAction("Take the days from the bookings", C.accentText) { first = ""; last = "" }
+            if (daysFault.isNotEmpty()) Text(daysFault, style = T.body, color = C.accentText, modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+            if (first.isNotEmpty()) TextAction("Take the days from the bookings", C.accentText) { first = ""; last = ""; daysFault = "" }
             Section("Who travels")
             Field(who, "Names, with a comma between them", singleLine = false, label = "Who travels") { who = it.replace("\n", " ") }
             }

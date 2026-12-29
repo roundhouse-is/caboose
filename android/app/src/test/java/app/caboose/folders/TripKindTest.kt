@@ -94,4 +94,11 @@ class TripKindTest {
         assertTrue(stops.size >= 8)
         for (c in stops) assertEquals(c.s("id"), c.s("expect"), TripKind.stopFault(c.s("from"), c.s("to")).orEmpty())
     }
+
+    /** Red while a last day before the first was taken, and the frame made a range from the two. */
+    @Test fun aLastDayBeforeTheFirstIsRefused() {
+        val days = doc["days_fault"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(days.size >= 5)
+        for (c in days) assertEquals(c.s("id"), c.s("expect"), TripKind.daysFault(c.s("first"), c.s("last")).orEmpty())
+    }
 }

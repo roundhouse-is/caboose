@@ -54,4 +54,11 @@ struct TripKindTests {
         #expect(stops.count >= 8)
         for c in stops { #expect((TripKind.stopFault(from: s(c, "from"), to: s(c, "to")) ?? "") == s(c, "expect"), "\(s(c, "id"))") }
     }
+
+    /// Red while a last day before the first was taken, and the frame made a range from the two.
+    @Test func aLastDayBeforeTheFirstIsRefused() throws {
+        let days = try #require(try vectors("trips")["days_fault"]?.items)
+        #expect(days.count >= 5)
+        for c in days { #expect((TripKind.daysFault(first: s(c, "first"), last: s(c, "last")) ?? "") == s(c, "expect"), "\(s(c, "id"))") }
+    }
 }

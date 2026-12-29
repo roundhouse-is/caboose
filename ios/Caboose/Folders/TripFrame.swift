@@ -225,7 +225,8 @@ nonisolated struct TripFrame: Sendable {
     /// The frame of a trip. `stated` is what the person set and the stops of the line, `bookings` those of the folder, `line` the folder's
     /// line, `calendar` the person's events when the calendar is turned on for the folder, and `me` the person's own name when known.
     static func of(_ stated: TripData, _ bookings: [TripBooking], line: String, calendar: [TripEvent], today: Day, me: String = "") -> TripFrame {
-        let setFrom = FolderCheck.date(stated.from), setTo = FolderCheck.date(stated.to)
+        // A last day before the first (a typed one, an old save or a backup) is the first day alone: no range is made from the two.
+        let setFrom = FolderCheck.date(stated.from), typedTo = FolderCheck.date(stated.to), setTo = setFrom.flatMap { f in typedTo.map { max($0, f) } } ?? typedTo
         func within(_ b: TripBooking) -> Bool {
             guard let setFrom else { return true }
             guard let a = b.day else { return false }

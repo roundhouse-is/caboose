@@ -137,6 +137,15 @@ class TripReceiptsTest {
         assertEquals("no trip", days.start.minusDays(84), FolderExpenses.formDay(dao.one(none)!!, FolderState(emptyList(), emptyList(), zone), days.start.minusDays(84)))
     }
 
+    /** Red while a last day before the first, as an older save or a backup may have it, made an empty range of the two and ended the app. */
+    @Test fun theExpenseFormOfATripWhoseLastDayIsBeforeTheFirstStartsOnTheFirst() = runBlocking {
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        val state = FolderState(emptyList(), dao.entriesOnce(id), zone); val first = java.time.LocalDate.parse("2027-03-18")
+        val folder = dao.one(id)!!.copy(kind = Folder.TRIP, trip = TripData(from = "2027-03-18", to = "2027-03-10").text)
+        assertEquals(first, FolderExpenses.formDay(folder, state, first.minusDays(30)))
+        assertEquals(first, FolderExpenses.formDay(folder, state, first.plusDays(30)))
+    }
+
     @Test fun receiptOffersNeedTheDecisionModelAndWordMatchOnlyPicksCandidates() = runBlocking {
         val taxi = full(1L, "receipts@taxis.example", "Taxis Lisboa", "Your ride receipt", "2027-03-18T21:15:00+00:00", "<taxi@rides.example>", "Thank you for riding with Taxis Lisboa on 18 March 2027.\nTotal paid: 14.20 EUR.")
         val software = full(2L, "billing@software.example", "Softly", "Your software subscription receipt", "2027-03-19T09:00:00+00:00", "<soft@software.example>", "Your monthly software plan.\nTotal paid: 49.00 EUR.")

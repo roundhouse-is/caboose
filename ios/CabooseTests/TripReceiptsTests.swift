@@ -137,6 +137,16 @@ import Testing
         #expect(FolderExpenses.formDay(none, FolderState([], [], zone: zone), today: before) == before)
     }
 
+    /// Red while a last day before the first, as an older save or a backup may have it, made a range of the two and ended the app.
+    @Test func theExpenseFormOfATripWhoseLastDayIsBeforeTheFirstStartsOnTheFirst() throws {
+        let store = try Store.temporary(), f = try tripFolder(store)
+        f.kindName = Folder.tripKind
+        f.trip = TripData(from: "2027-03-18", to: "2027-03-10")
+        let state = FolderState(f.mails, f.entries, zone: zone), first = try #require(Day("2027-03-18"))
+        #expect(FolderExpenses.formDay(f, state, today: first.plus(days: -30)) == first)
+        #expect(FolderExpenses.formDay(f, state, today: first.plus(days: 30)) == first)
+    }
+
     @Test func receiptOffersNeedTheDecisionModelAndWordMatchOnlyPicksCandidates() async throws {
         let taxi = mail(1, from: "receipts@taxis.example", name: "Taxis Lisboa", subject: "Your ride receipt", at: "2027-03-18T21:15:00+00:00", id: "<taxi@rides.example>", text: "Thank you for riding with Taxis Lisboa on 18 March 2027.\nTotal paid: 14.20 EUR.")
         let software = mail(2, from: "billing@software.example", name: "Softly", subject: "Your software subscription receipt", at: "2027-03-19T09:00:00+00:00", id: "<soft@software.example>", text: "Your monthly software plan.\nTotal paid: 49.00 EUR.")
