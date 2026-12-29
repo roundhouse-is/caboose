@@ -1,6 +1,6 @@
 # What's new
 
-## 0.25.0 (28 December 2026)
+## 0.25.0 (29 December 2026)
 
 ### Fixed
 
