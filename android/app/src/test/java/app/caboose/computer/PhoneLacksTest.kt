@@ -13,6 +13,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -25,6 +26,23 @@ class PhoneLacksTest {
         val cases = all["cases"]!!.jsonArray.map { it.jsonObject }; assertEquals(12, cases.size)
         for (c in cases) assertEquals("${c["case"]}", (c["lacks"] as? JsonArray)?.let(::words),
             PhoneLacks.of(c["services"]!!.jsonArray.map { s -> s.jsonObject.mapValues { it.value.jsonPrimitive.boolean } }, c["shared"]!!.jsonArray.map { (it as? JsonArray)?.let(::words)?.toSet() }))
+    }
+
+    /** What a computer shared counts also while it is off, so that a phone whose other computer sleeps does not have a model fetched for nothing. */
+    @Test fun aComputerThatIsAway() {
+        val cases = all["away"]!!.jsonArray.map { it.jsonObject }; assertEquals(9, cases.size)
+        val reach = mapOf("asking" to ComputerDesk.Reach.Asking, "here" to ComputerDesk.Reach.Here, "away" to ComputerDesk.Reach.NotHere)
+        for (c in cases) {
+            fun jobs(k: String) = (c[k] as? JsonArray)?.let(::words)?.toSet()
+            assertEquals("${c["case"]}", jobs("counts"), PhoneLacks.counts(jobs("said"), jobs("kept"), reach.getValue(c["reach"]!!.jsonPrimitive.content), 1_000_000_000 - c["days"]!!.jsonPrimitive.long * Since.DAY, 1_000_000_000))
+        }
+    }
+
+    @Test fun whatTheListOfAServerSays() {
+        val lists = mapOf("missing" to null, "empty" to SavedList(), "none" to SavedList(state = ListState.None), "chat" to SavedList(listOf(chat)))
+        val s = Settings(servers = listOf(home())).choose(ModelJob.Chat, "m")
+        for (c in all["lists"]!!.jsonArray.map { it.jsonObject }) assertEquals("${c["case"]}", (c["lacks"] as? JsonArray)?.let(::words),
+            lacks(s, *listOfNotNull(lists.getValue(c["list"]!!.jsonPrimitive.content)?.let { "a" to it }).toTypedArray()))
     }
 
     @Test fun theLanguageIsThatOfThePerson() = all["languages"]!!.jsonArray.map { it.jsonObject }.forEach { c ->
@@ -86,7 +104,10 @@ class PhoneLacksTest {
         assertEquals(emptySet<String>(), PhoneLacks.shared(view(here, state(emptyList(), ComputerDoer.Computer, ComputerDoer.Computer))))
         assertEquals("it does not answer now, and the computer steps in", setOf("chat"), PhoneLacks.shared(view(here, state(listOf(service.copy(ended = ComputerEnded.NoCredit)), ComputerDoer.Computer, ComputerDoer.Computer))))
         assertEquals("not said yet", null, PhoneLacks.shared(view(ComputerDesk.Reach.Asking, null)))
-        assertEquals("one that is away is not waited for", emptySet<String>(), PhoneLacks.shared(view(ComputerDesk.Reach.NotHere, null)))
+        val away = view(ComputerDesk.Reach.NotHere, null); val now = 100 * Since.DAY
+        fun off(shares: Set<String>?, contact: Long) = PhoneLacks.shared(away.copy(computer = away.computer!!.copy(shares = shares, contact = contact)), now)
+        assertEquals("one that is off counts as it was", setOf("chat"), off(setOf("chat"), 0))
+        assertEquals("connected a moment ago", null, off(null, now)); assertEquals("not seen for long", emptySet<String>(), off(null, 0))
         assertEquals("one that let this phone out", emptySet<String>(), PhoneLacks.shared(view(here, state(listOf(service), by), ComputerStanding.VisitOver)))
     }
 

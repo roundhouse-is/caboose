@@ -357,10 +357,12 @@ The computer can get ready what the phone has no service for, such as a voice. O
 
 | Case | Then |
 |---|---|
-| The list of models of a server with a job has not loaded, or the computer has not said yet which services it shares | `lacks` is left out, because the phone does not know |
+| The list of models of a server with a job has not loaded, or the list came empty, or a computer is being asked which services it shares | `lacks` is left out, because the phone does not know |
 | A service does not answer, has no credit or refuses its key | It is there, so nothing is lacking |
 | The computer answers with its own AI | That is no service, so the word stays |
 | A service was added at a computer and is shared with the phone | It counts, so the word goes |
+| Another computer is off | What it shared last counts. The phone keeps that with the pairing |
+| Another computer is off, and the phone has not kept what it shared | `lacks` is left out for 7 days from when it was last heard. After that it does not count |
 | It is not known whether the chat model reads photos | Photos are not lacking |
 | A server without a job could do it | It counts when its list is known. Nobody waits for that list |
 | The line broke before the computer had it | The next greeting brings it |

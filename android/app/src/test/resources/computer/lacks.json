@@ -1,5 +1,5 @@
 {
-  "about": "What a phone tells a connected computer that it has no service for. services: each one set up on the phone, and for each job true, false, or missing when its list has not come. shared: for each computer the jobs that a service added there does, or null while that computer is being asked. lacks: null is a field that is left out.",
+  "about": "What a phone tells a connected computer that it has no service for. services: each one set up on the phone, and for each job true, false, or missing when its list has not come. shared: for each computer the jobs that a service added there does, or null when the phone does not know that, see away. lacks: null is a field that is left out.",
   "cases": [
     { "case": "nothing is set up", "services": [], "shared": [[]], "lacks": ["chat", "photos", "hearing", "speaking", "decisions", "search"] },
     { "case": "one service does it all", "services": [{ "chat": true, "photos": true, "hearing": true, "speaking": true, "decisions": true, "search": true }], "shared": [[]], "lacks": [] },
@@ -13,6 +13,23 @@
     { "case": "the computer has not said yet what is shared", "services": [], "shared": [null], "lacks": null },
     { "case": "it has not said yet, and nothing is lacking", "services": [{ "chat": true, "photos": true, "hearing": true, "speaking": true, "decisions": true, "search": true }], "shared": [null], "lacks": [] },
     { "case": "a job that nobody knows of", "services": [], "shared": [["pictures"]], "lacks": ["chat", "photos", "hearing", "speaking", "decisions", "search"] }
+  ],
+  "away": [
+    { "case": "it said it since the app started", "said": ["chat"], "kept": [], "reach": "here", "days": 0, "counts": ["chat"] },
+    { "case": "it said it, and then it went away", "said": ["chat"], "kept": ["chat"], "reach": "away", "days": 30, "counts": ["chat"] },
+    { "case": "it is being asked, and will say it in a moment", "said": null, "kept": ["chat"], "reach": "asking", "days": 0, "counts": null },
+    { "case": "it answers, and has not said it yet", "said": null, "kept": null, "reach": "here", "days": 30, "counts": null },
+    { "case": "away, and what it shared last is known", "said": null, "kept": ["chat", "photos"], "reach": "away", "days": 1, "counts": ["chat", "photos"] },
+    { "case": "away for long, and what it shared last is known", "said": null, "kept": ["chat"], "reach": "away", "days": 300, "counts": ["chat"] },
+    { "case": "away, and it shared nothing", "said": null, "kept": [], "reach": "away", "days": 1, "counts": [] },
+    { "case": "away, and nothing is known, heard a few days ago", "said": null, "kept": null, "reach": "away", "days": 6, "counts": null },
+    { "case": "away, and nothing is known, heard long ago", "said": null, "kept": null, "reach": "away", "days": 8, "counts": [] }
+  ],
+  "lists": [
+    { "case": "it has not loaded", "list": "missing", "lacks": null },
+    { "case": "it came empty, as from a server that is only starting", "list": "empty", "lacks": null },
+    { "case": "the server has no list", "list": "none", "lacks": ["hearing", "speaking", "decisions", "search"] },
+    { "case": "it names a model for chats", "list": "chat", "lacks": ["photos", "hearing", "speaking", "decisions", "search"] }
   ],
   "languages": [
     { "setting": "", "phone": "de-AT", "tag": "de-AT" },

@@ -51,7 +51,9 @@ final class ComputerShotsUITests: ScreenTest {
                                    ("lost", "The connection broke off."), ("tries", "Too many tries."), ("new", "Update Caboose on this phone first."), ("old", "Update Caboose on the computer first."), ("failed", "Something went wrong."), ("notin", "The computer did not let this phone in."), ("early", "The computer stopped answering.")].enumerated() {
             connecting(word); scan()
             if ["no", "notin", "lost", "new", "old"].contains(word) { yes() }
-            seen(words); shots("\(10 + n)-not-\(word)")
+            seen(words)
+            XCTAssertGreaterThanOrEqual(app.staticTexts["Not connected"].firstMatch.frame.minY, app.navigationBars.firstMatch.frame.maxY, "\(word) does not begin at its top")
+            shots("\(10 + n)-not-\(word)")
             XCTAssertEqual(button("Scan a new code").exists, !["new", "old"].contains(word))
         }
         tap("Scan a new code"); seen("Hold this phone")

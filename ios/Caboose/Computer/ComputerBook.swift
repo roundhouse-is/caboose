@@ -36,6 +36,9 @@ nonisolated struct KnownComputer: Sendable {
     var told: Set<ComputerId> = []
     /// What it said last that it can. Kept over a restart, because the tools of a chat depend on it before the computer has answered.
     var can: [String] = []
+    /// The jobs that a service added there did when it said its `state` last. Nil when it has not since the app can keep that. See
+    /// `PhoneLacks.shared`.
+    var shares: Set<String>?
     /// Where the person signed in there, nil until it has said that since the app started.
     var sites: [ComputerSignIn]?
 
@@ -156,7 +159,7 @@ nonisolated struct ComputerBook: Sendable {
             c.contact = now
             switch live {
             // Only a phone that is in gets a state, so this also puts it back.
-            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.can = s.can; c.stateAt = now; c.goodbye = nil; Self.sees(&c.ends, s.works); if let ways = s.ways { c.ways = ways.filter { w in Self.ways.contains { w.hasPrefix($0) } } }
+            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.can = s.can; c.shares = PhoneLacks.shared(s); c.stateAt = now; c.goodbye = nil; Self.sees(&c.ends, s.works); if let ways = s.ways { c.ways = ways.filter { w in Self.ways.contains { w.hasPrefix($0) } } }
             case .standing(let s): c.access = s
             case .goodbye(let g): c.goodbye = g.removed ? .uninstalled : .closed
             // A work that got further comes alone, without a new state.

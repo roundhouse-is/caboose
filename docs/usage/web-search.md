@@ -75,15 +75,15 @@ One line under an answer names the service that searched: "Searched with Paralle
 
 ## What leaves the phone
 
-The words searched for go from the phone to the one service that answers, and to the next only when the first fails. Never through a server of ours. Each request names Caboose with its version and project page, and never borrows another app's name, key or headers. The query is cut at 400 characters. No account and no other text of the chat is sent, and no position is read.
+The words searched for go from the phone to the one service that answers, and to the next only when the first fails. Never through a server of ours. Each request names Caboose with its version and project page, and never borrows another app's name, key or headers. The query is cut at 400 characters. No account and no other text of the chat is sent, and the search itself never sends coordinates.
 
 What goes along with the words, so that results come from the right country:
 
 | Goes along | Which one | Where it goes |
 |---|---|---|
 | A country | The region of the phone, or the country of a place that the person named | Every service that takes one. Parallel, Exa and Kagi through MCP get none, and neither does Wikipedia |
-| A language | The one the person writes in | Every service that takes one. Parallel, Exa, Firecrawl and Kagi get none |
-| A town | That of a place or postcode that the person named, in the search words | The service that answers |
+| A language | The one under **Language** in Settings, else that of the phone | Every service that takes one. Parallel, Exa, Firecrawl and Kagi get none |
+| A town | That of a place or postcode that the person named. For something nearby, the town the phone is in, if [the location](location.md) may be used. It stands in the search words | The service that answers |
 
 The page of each service says which of them it gets.
 

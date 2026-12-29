@@ -9,7 +9,7 @@ nonisolated enum PhoneLacks {
     static let all = [chat, photos, hearing, speaking, decisions, search]
 
     /// `services` has one row for each service: whether it does a job, and no entry when nobody knows yet. `shared` has one for each connected
-    /// computer: the jobs that a service added there does, and nil while it is being asked. A job that only somebody unknown may do is not
+    /// computer: the jobs that a service added there does, and nil when that is not known, see `counts`. A job that only somebody unknown may do is not
     /// called lacking, and then nothing is said at all, because the list is always the whole one.
     static func of(_ services: [[String: Bool]], shared: [Set<String>?]) -> [String]? {
         let open = all.filter { job in !services.contains { $0[job] == true } && !shared.contains { $0?.contains(job) == true } }
@@ -17,11 +17,22 @@ nonisolated enum PhoneLacks {
         return shared.contains(nil) || open.contains { job in services.contains { $0[job] == nil } } ? nil : open
     }
 
-    /// The jobs that a service added at this computer does for this phone. Nil while it is being asked. One that is away has said nothing, and is
-    /// not waited for.
-    @MainActor static func shared(_ view: ComputerDesk.View) -> Set<String>? {
-        guard let computer = view.computer, computer.access == .in else { return [] }
-        guard let state = computer.state else { return view.reach == .asking || view.reach == .here ? nil : [] }
+    /// The jobs that a service added at this computer does for this phone, see `counts`.
+    @MainActor static func shared(_ view: ComputerDesk.View, now: Int = Int(Date().timeIntervalSince1970)) -> Set<String>? {
+        guard let c = view.computer, c.access == .in else { return [] }
+        return counts(said: c.state.map { shared($0) }, kept: c.shares, view.reach, contact: c.contact, now: now)
+    }
+
+    /// What counts of a computer that `said` it since the app started, or whose last word was `kept` from before. Nil when the phone does not
+    /// know. One that is off counts as it was: it comes back, and nothing large is fetched for the time between. Without a last word the phone
+    /// waits only for one that it heard within 7 days, so an old computer that never comes back holds nothing back.
+    @MainActor static func counts(said: Set<String>?, kept: Set<String>?, _ reach: ComputerDesk.Reach, contact: Int, now: Int) -> Set<String>? {
+        if let said { return said }
+        if reach == .asking || reach == .here { return nil }
+        return kept ?? (now - contact <= 7 * Since.day ? nil : [])
+    }
+
+    static func shared(_ state: ComputerState) -> Set<String> {
         let ai = state.ai, by: [(String, ComputerDoer?)] = [(chat, ai.answers), (photos, ai.photos), (hearing, ai.voice), (speaking, ai.aloud), (decisions, ai.decisions), (search, ai.search)]
         let done = Set(by.filter { if case .service? = $0.1 { true } else { false } }.map(\.0))
         // One that does not answer now is still there, also while the computer answers in its place.
@@ -70,6 +81,6 @@ extension AppModel {
         let hears = ear.ready || ear.attached && ear.can == .no && SystemEar.available
         // Until iOS has named its voices nobody knows whether it speaks.
         let voice = hears || phone.voices?.isEmpty == false ? true : phone.voices == nil || !ear.attached ? nil : false
-        return PhoneSays(lacks: PhoneLacks.of(services, shared: views.map(PhoneLacks.shared)), ownVoice: voice, language: PhoneLacks.language(settings.language, phone: Locale.preferredLanguages.first ?? ""))
+        return PhoneSays(lacks: PhoneLacks.of(services, shared: views.map { PhoneLacks.shared($0) }), ownVoice: voice, language: PhoneLacks.language(settings.language, phone: Locale.preferredLanguages.first ?? ""))
     }
 }

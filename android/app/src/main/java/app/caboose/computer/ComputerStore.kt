@@ -21,7 +21,7 @@ class AnotherComputer : IOException("Another computer has this id.")
 /**
  * The computers of this phone over a restart: the [book], the key of each one and what is kept of its works. [dir] has to lie outside of the
  * backup. What was shown and which ends are open lie in one file, so none is ever without the other. A state is not kept, because it is old
- * by then. Every change is on the disk before the book has it: a `seen` of the book is never ahead of the disk.
+ * by then, but for what it says of the services there, see [KnownComputer.shares]. Every change is on the disk before the book has it: a `seen` of the book is never ahead of the disk.
  */
 class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox, /** Takes away each [PickKey] but those of these computers. */ private val picks: (Set<ComputerId>) -> Unit = {}) {
     @Serializable
@@ -30,6 +30,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
         val gaveUp: Map<Long, GivenUp>, val confirmed: Long, val contact: Long, val goodbye: KnownComputer.Goodbye?, /** Sealed as the key of a server is. */ val key: String,
         val unchecked: Long? = null, /** The computer's own public key, see [ComputerMeeting.Answer.Met]. */ val computerKey: String? = null,
         val ways: List<String>? = null, val services: Set<ComputerId> = emptySet(), val told: Set<ComputerId> = emptySet(), val can: List<String> = emptyList(),
+        /** See [KnownComputer.shares]. */ val shares: Set<String>? = null,
     )
     @Serializable
     private data class Known(val computers: List<JsonElement> = emptyList(), val lost: Boolean = false, val lostWorks: Boolean = false)
@@ -62,7 +63,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
         if (known == null || read.size < known.computers.size) write(read, true) else { saved = read; lost = known.lost }
         val ids = read.map { it.id }.toSet()
         runCatching { keep.only(ids) }; runCatching { picks(ids) }
-        return ComputerBook(read.map { KnownComputer(it.id, it.pairing, it.name, it.access, null, it.shown, it.ends, it.gaveUp, it.confirmed, it.contact, it.goodbye, it.unchecked, ways = it.ways, services = it.services, told = it.told, can = it.can) })
+        return ComputerBook(read.map { KnownComputer(it.id, it.pairing, it.name, it.access, null, it.shown, it.ends, it.gaveUp, it.confirmed, it.contact, it.goodbye, it.unchecked, ways = it.ways, services = it.services, told = it.told, can = it.can, shares = it.shares) })
     }
 
     /** The computers that are connected. Null when the file does not say: it cannot be read now, or lost one, and that is for the person to hear first. */
@@ -143,7 +144,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
             val keys = was?.let { Keys(it.key, it.computerKey) } ?: checkNotNull(joined?.takeIf { it.first == c.id }) { "Only a pairing connects a computer." }.second
             // Every message moves the time of the last one, and that alone is written now and then.
             val contact = was?.contact?.takeIf { c.contact - it in 0 until TEN_MINUTES } ?: c.contact
-            Saved(c.id, c.pairing, c.name, c.access, c.shown, c.ends, c.gaveUp, c.confirmed, contact, c.goodbye, keys.own, c.unchecked, keys.computer, c.ways, c.services, c.told, c.can)
+            Saved(c.id, c.pairing, c.name, c.access, c.shown, c.ends, c.gaveUp, c.confirmed, contact, c.goodbye, keys.own, c.unchecked, keys.computer, c.ways, c.services, c.told, c.can, c.shares)
         }
         if (next != saved) write(next, lost)
         open = new

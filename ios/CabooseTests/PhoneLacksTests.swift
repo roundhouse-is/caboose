@@ -19,6 +19,29 @@ struct PhoneLacksTests {
             #expect(PhoneLacks.of(services, shared: (c["shared"]?.items ?? []).map { words($0).map(Set.init) }) == words(c["lacks"]), "\(c["case"]?.text ?? "")")
         }
     }
+    /// What a computer shared counts also while it is off, so that a phone whose other computer sleeps does not have a model fetched for nothing.
+    @Test func aComputerThatIsAway() throws {
+        let lacks = try file("lacks"), cases = try #require(lacks["away"]?.items), now = 1_000_000_000
+        #expect(cases.count == 9)
+        for c in cases {
+            let reach: ComputerDesk.Reach = switch c["reach"]?.text { case "asking": .asking; case "here": .here; default: .notHere }
+            let days = try #require(c["days"]?.encoded), heard = try #require(Int(days))
+            #expect(PhoneLacks.counts(said: words(c["said"]).map(Set.init), kept: words(c["kept"]).map(Set.init), reach, contact: now - heard * Since.day, now: now) == words(c["counts"]).map(Set.init), "\(c["case"]?.text ?? "")")
+        }
+    }
+    @Test func whatTheListOfAServerSays() throws {
+        let file = try file("lacks")
+        for c in try #require(file["lists"]?.items) {
+            let a = try app([home])
+            switch c["list"]?.text {
+            case "empty": a.states.set(url, list: ModelList(models: [], url: url))
+            case "none": a.states.set(url, list: list([], kinds: false))
+            case "chat": a.states.set(url, list: list([chat()]))
+            default: break
+            }
+            #expect(lacks(a) == words(c["lacks"]), "\(c["case"]?.text ?? "")")
+        }
+    }
     @Test func theLanguageIsThatOfThePerson() throws {
         let lacks = try file("lacks")
         for c in try #require(lacks["languages"]?.items) { #expect(PhoneLacks.language(c["setting"]?.text ?? "", phone: c["phone"]?.text ?? "") == c["tag"]?.text) }
@@ -102,7 +125,14 @@ struct PhoneLacksTests {
         #expect(PhoneLacks.shared(view(.here, itself)) == [])
         #expect(PhoneLacks.shared(view(.here, ended)) == ["chat"], "it does not answer now, and the computer steps in")
         #expect(PhoneLacks.shared(view(.asking, nil)) == nil, "not said yet")
-        #expect(PhoneLacks.shared(view(.notHere, nil)) == [], "one that is away is not waited for")
+        let now = 100 * Since.day
+        func off(_ shares: Set<String>?, _ contact: Int) -> Set<String>? {
+            var known = KnownComputer(id: "c-1", pairing: "p-1"); known.shares = shares; known.contact = contact
+            return PhoneLacks.shared(ComputerDesk.View(computer: known, key: .there, reach: .notHere), now: now)
+        }
+        #expect(off(["chat"], 0) == ["chat"], "one that is off counts as it was")
+        #expect(off(nil, now) == nil, "connected a moment ago")
+        #expect(off(nil, 0) == [], "not seen for long")
         #expect(PhoneLacks.shared(view(.here, service, access: .visitOver)) == [], "one that let this phone out")
     }
 }

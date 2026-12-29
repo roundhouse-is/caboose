@@ -93,6 +93,22 @@ import Testing
         #expect(try opened().book["c-1"]?.ways == ["direct:192.0.2.7:5186"] && opened().book["c-1"]?.services == ["4"])
     }
 
+    /// What it shares counts while it is off, see `PhoneLacks.shared`.
+    @Test func whatItSharedLastStaysOverARestart() throws {
+        let store = try paired(), by = #"{"type":"service","content":{"service":"4"}}"#, nobody = #"{"type":"nobody"}"#
+        func state(_ who: String, _ services: String) throws -> ComputerState {
+            try #require(ContractReading.read(ComputerState.self, #"{"news":1,"computer":{"system":"linux"},"you":{"may":{"type":"onlyAi"},"paused":false},"others":[],"ai":{"state":{"type":"ready"},"room":0,"answers":\#(who),"photos":{"type":"nobody"},"voice":\#(who),"aloud":{"type":"nobody"},"pictures":{"type":"nobody"}},"can":[],"services":[\#(services)],"folders":[],"works":[],"asks":[]}"#))
+        }
+        // A file without it is one of an earlier version of the app.
+        #expect(try !text().contains("shares"))
+        #expect(try opened().book["c-1"]?.shares == nil && !opened().lostOne)
+        let shares = try state(by, #"{"service":"4","name":"Example AI","whose":{"type":"yours"},"signedIn":false,"used":true}"#), none = try state(nobody, "")
+        try hear(store) { _ = $0.hears("c-1", .state(shares), now: 110) }
+        #expect(try opened().book["c-1"]?.shares == ["chat", "hearing"])
+        try hear(store) { _ = $0.hears("c-1", .state(none), now: 120) }
+        #expect(try opened().book["c-1"]?.shares == [], "the service was taken away")
+    }
+
     /// The phone must not say `seen` for something that the disk does not know.
     @Test func aChangeThatIsNotSavedDidNotHappen() throws {
         let store = try paired()

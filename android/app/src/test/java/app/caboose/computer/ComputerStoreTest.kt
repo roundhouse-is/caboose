@@ -83,6 +83,22 @@ class ComputerStoreTest {
         opened().book["c-1"]!!.let { assertNull(it.ways); assertEquals(emptySet<String>(), it.services) }
     }
 
+    /** What it shares counts while it is off, see [PhoneLacks.shared]. */
+    @Test fun whatItSharedLastStaysOverARestart() {
+        val store = paired(); assertNull(store.book["c-1"]!!.shares)
+        val none = ContractReading.read<ComputerState>("""{"news":1,"computer":{"system":"linux"},"you":{"may":{"type":"onlyAi"},"paused":false},"others":[],"ai":{"state":{"type":"ready"},"room":0,"answers":{"type":"nobody"},"photos":{"type":"nobody"},"voice":{"type":"nobody"},"aloud":{"type":"nobody"},"pictures":{"type":"nobody"}},"can":[],"services":[],"folders":[],"works":[],"asks":[]}""")!!
+        val by = ComputerDoer.Service(ComputerDoerServiceInner("4"))
+        val shares = none.copy(services = listOf(ComputerService("4", "Example AI", ComputerWhose.Yours, signedIn = false, used = true)), ai = none.ai.copy(answers = by, voice = by))
+        store.hear { it.hears("c-1", ComputerLive.State(shares), 110).book }
+        assertEquals(setOf("chat", "hearing"), opened().book["c-1"]!!.shares)
+        // As an earlier version of the app wrote it.
+        val old = Json.parseToJsonElement(file.readText()).jsonObject
+        file.writeText(JsonObject(old + ("computers" to JsonArray(old.getValue("computers").jsonArray.map { JsonObject(it.jsonObject - "shares") }))).toString())
+        opened().let { s -> assertNull(s.book["c-1"]!!.shares); assertEquals(false, s.lostOne) }
+        store.hear { it.hears("c-1", ComputerLive.State(none), 120).book }
+        assertEquals("the service was taken away", emptySet<String>(), opened().book["c-1"]!!.shares)
+    }
+
     /** The phone must not say `seen` for something that the disk does not know. */
     @Test fun aChangeThatIsNotSavedDidNotHappen() {
         val store = paired()

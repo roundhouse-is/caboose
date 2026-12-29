@@ -4,6 +4,7 @@ import android.content.Context
 import app.caboose.agent.Caps
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
+import app.caboose.agent.ListState
 import app.caboose.agent.Meaning
 import app.caboose.agent.SavedList
 import app.caboose.data.ModelJob
@@ -33,7 +34,7 @@ object PhoneLacks {
 
     /**
      * [services] has one row for each service: whether it does a job, and no entry when nobody knows yet. [shared] has one for each connected
-     * computer: the jobs that a service added there does, and null while it is being asked. A job that only somebody unknown may do is not
+     * computer: the jobs that a service added there does, and null when that is not known, see [counts]. A job that only somebody unknown may do is not
      * called lacking, and then nothing is said at all, because the list is always the whole one.
      */
     fun of(services: List<Map<String, Boolean>>, shared: List<Set<String>?>): List<String>? {
@@ -45,13 +46,14 @@ object PhoneLacks {
     fun services(settings: Settings, lists: Map<String, SavedList>): List<Map<String, Boolean>> {
         val s = settings.withoutComputers()
         return s.servers.map { sv ->
-            val list = lists[sv.id]; val chats = s.of(ModelJob.Chat).id == sv.id
+            // An empty list may come from a server that is only starting, so it says nothing yet.
+            val list = lists[sv.id]?.takeUnless { it.state == ListState.Full && it.models.isEmpty() }; val chats = s.of(ModelJob.Chat).id == sv.id
             fun does(job: ModelJob): Boolean? = when {
                 sv.typedFor(job).isNotEmpty() -> true
                 !sv.does(job) -> false
                 // Only a server that has the job is asked for its list. What another one could do counts when it is known.
                 list == null -> if (s.of(job).id == sv.id) null else false
-                // One that has no list, or whose list came empty, is there for the chats all the same.
+                // One that has no list is there for the chats all the same.
                 job == ModelJob.Chat && list.unlisted -> true
                 else -> list.forJob(job).isNotEmpty() || s.of(job).id == sv.id && job != ModelJob.Chat && Jobs.use(s, job, lists) != null
             }
@@ -63,10 +65,26 @@ object PhoneLacks {
         }
     }
 
-    /** The jobs that a service added at this computer does for this phone. Null while it is being asked. One that is away has said nothing, and is not waited for. */
-    fun shared(view: ComputerDesk.View): Set<String>? {
-        if (view.computer?.access != ComputerStanding.In) return emptySet()
-        val state = view.computer.state ?: return if (view.reach == ComputerDesk.Reach.Asking || view.reach == ComputerDesk.Reach.Here) null else emptySet()
+    /** The jobs that a service added at this computer does for this phone, see [counts]. */
+    fun shared(view: ComputerDesk.View, now: Long = System.currentTimeMillis() / 1000): Set<String>? {
+        val c = view.computer?.takeIf { it.access == ComputerStanding.In } ?: return emptySet()
+        return counts(c.state?.let(::shared), c.shares, view.reach, c.contact, now)
+    }
+
+    /**
+     * What counts of a computer that [said] it since the app started, or whose last word was [kept] from before. Null when the phone does not
+     * know. One that is off counts as it was: it comes back, and nothing large is fetched for the time between. Without a last word the phone
+     * waits only for one that it heard within 7 days, so an old computer that never comes back holds nothing back.
+     */
+    fun counts(said: Set<String>?, kept: Set<String>?, reach: ComputerDesk.Reach, contact: Long, now: Long): Set<String>? = when {
+        said != null -> said
+        reach == ComputerDesk.Reach.Asking || reach == ComputerDesk.Reach.Here -> null
+        kept != null -> kept
+        now - contact <= 7 * Since.DAY -> null
+        else -> emptySet()
+    }
+
+    fun shared(state: ComputerState): Set<String> {
         val by = state.ai.run { listOf(CHAT to answers, PHOTOS to photos, HEARING to voice, SPEAKING to aloud, DECISIONS to decisions, SEARCH to search) }
         val done = by.filter { it.second is ComputerDoer.Service }.map { it.first }.toSet()
         // One that does not answer now is still there, also while the computer answers in its place.
@@ -82,7 +100,7 @@ object PhoneLacks {
         val store = ComputerStore.get(ctx)
         // A book that cannot be read now changes when it can.
         val shared = store.changes.map { runCatching { store.book.computers.map { it.id } }.getOrDefault(emptyList()) }.distinctUntilChanged().flatMapLatest { ids ->
-            if (ids.isEmpty()) flowOf(emptyList()) else combine(ids.map { ComputerDesk.of(ctx, it).view }) { all -> all.map(::shared) }
+            if (ids.isEmpty()) flowOf(emptyList()) else combine(ids.map { ComputerDesk.of(ctx, it).view }) { all -> all.map { shared(it) } }
         }
         val own = combine(PhoneVoice.voices, PhoneEar.state, SystemEar.availableFlow) { voices, ear, system -> voices.isNotEmpty() || ear.can == EarCan.Hear || ear.can == EarCan.No && system }
         return combine(Prefs.get(ctx).flow, Catalog.lists, shared, own) { s, lists, there, voice ->

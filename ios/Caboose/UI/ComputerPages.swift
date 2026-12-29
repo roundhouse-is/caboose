@@ -92,8 +92,11 @@ struct ComputerPages: View {
 /// A page of this part. The buttons stand at the thumb, and at the end of the words when large text needs the room.
 struct ComputerFrame<Content: View, Buttons: View>: View {
     let title: String
+    /// Another one begins at its top, also when the person had scrolled down in the one before.
+    var step = 0
     @ViewBuilder let content: Content
     @ViewBuilder let buttons: Buttons
+    @State private var position = ScrollPosition(edge: .top)
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
@@ -101,6 +104,7 @@ struct ComputerFrame<Content: View, Buttons: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) { content; if big { buttons } }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollPosition($position).onChange(of: step) { position.scrollTo(edge: .top) }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) { if !big, Buttons.self != EmptyView.self { VStack(spacing: 0) { buttons }.padding(16).background(Ink.ground) } }
         .grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
@@ -187,11 +191,12 @@ private struct ConnectPage: View {
     private func scanned(_ code: String) { guard case .hold = pairing.step else { return }; run = Task { await pairing.run(code) } }
 
     var body: some View {
-        ComputerFrame(title: ComputerPageWords.connect) { content } buttons: { buttons }
+        ComputerFrame(title: ComputerPageWords.connect, step: step) { content } buttons: { buttons }
             // Left: it is over here, and the computer hears of it.
             .onDisappear { run?.cancel() }
     }
 
+    private var step: Int { switch pairing.step { case .hold: 0; case .asking: 1; case .words: 2; case .connected: 3; case .not: 4 } }
     @ViewBuilder private var content: some View {
         switch pairing.step {
         case .hold(let other):
