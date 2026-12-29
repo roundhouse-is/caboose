@@ -125,7 +125,7 @@ class ComputerJobsTest {
 
     /** A small model writes any word there. It counts only where there is something to choose. */
     @Test fun aWrongNameOfAComputerIsNoQuestionWhereOneIsMeant() {
-        for (c in cases("which", 11).map { it.jsonObject }) words(c["computers"]).let { all -> assertEquals(c.text("name"), words(c["means"]), JobArgs.which(c.text("asked")!!, all, c.text("words")!!).map(all::get)) }
+        for (c in cases("which", 13).map { it.jsonObject }) words(c["computers"]).let { all -> assertEquals(c.text("name"), words(c["means"]), JobArgs.which(c.text("asked")!!, all, c.text("words")!!).map(all::get)) }
     }
 
     @Test fun aWebsiteThatIsNotOpenYetSaysWhereItIsAdded() {

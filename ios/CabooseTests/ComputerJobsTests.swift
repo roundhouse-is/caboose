@@ -116,7 +116,7 @@ private final class Here {}
 
     /// A small model writes any word there. It counts only where there is something to choose.
     @Test func aWrongNameOfAComputerIsNoQuestionWhereOneIsMeant() throws {
-        for c in try cases("which", 11) {
+        for c in try cases("which", 13) {
             let all = words(c["computers"])
             #expect(JobArgs.which(c["asked"]?.text ?? "", all, said: c["words"]?.text ?? "").map { all[$0] } == words(c["means"]), name(c))
         }
