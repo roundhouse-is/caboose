@@ -325,7 +325,7 @@ nonisolated enum ShopWaitRules {
             if Task.isCancelled { return .noUse }
             return (error as? ServerError)?.kind == .unreachable ? .away : .noUse
         }
-        let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
+        let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(OrderRead.seen)))
         let raw: String?
         do { raw = try await askLimited(model, OrderRead.system, input) } catch {
             if Task.isCancelled { return .noUse }

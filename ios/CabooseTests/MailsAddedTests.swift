@@ -29,6 +29,29 @@ import Testing
         a.undo.forEach { $0() }
         #expect(app.store.orderPages(parent: shopping.id).filter { $0.0.state == .kept }.isEmpty); #expect(shopping.mails.allSatisfy { $0.place != .inside })
     }
+    /// Red while the new order held its mail unread, and the folder pass sent it to the model a second time.
+    @Test func anOrderMailIsReadOnceAndItsOrderHasNothingLeftToRead() async throws {
+        let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
+        var asked = 0
+        app.shop.lookAsk = { _, _ in asked += 1; return Self.read }
+        _ = try await MailsAdded.into(app, shopping, [(box.id, order)])
+        let made = try #require(app.store.orderPages(parent: shopping.id).first?.0)
+        #expect(asked == 1); #expect(made.mails.allSatisfy { $0.read && $0.readAt != nil }); #expect(FolderWork.unread(made).isEmpty)
+        #expect(!made.entries.isEmpty, "what was read stays")
+    }
+    /// Red while a mail longer than the first reading saw was marked as read, so its total at the end was never looked at.
+    @Test func aLongOrderMailIsReadAgainByItsOrderBecauseTheFirstLookDidNotSeeItsEnd() async throws {
+        let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
+        let long = Mail(uid: 3, from: "orders@voltwerk.example", name: "Voltwerk", to: "me@example.test", subject: "Your order VW-418833", date: .now.addingTimeInterval(-60), id: "<3@voltwerk.example>", unread: true,
+                        parsed: Parsed(text: "Thank you for your order.\nOrder number: VW-418833\nNimbus mini PC N5  229.00 EUR\n" + String(repeating: "Terms of the shop. ", count: 260) + "\nTotal 229.00 EUR"))
+        #expect(long.parsed.text.count > OrderRead.seen && order.parsed.text.count <= OrderRead.seen)
+        var seenByFirst = 0
+        app.shop.lookAsk = { _, words in seenByFirst = max(seenByFirst, words.count); return Self.read }
+        _ = try await MailsAdded.into(app, shopping, [(box.id, long)])
+        let made = try #require(app.store.orderPages(parent: shopping.id).first?.0)
+        #expect(!made.entries.isEmpty, "what the first look found stays"); #expect(made.mails.allSatisfy { !$0.read }); #expect(FolderWork.unread(made).count == 1)
+        #expect(seenByFirst < long.parsed.text.count, "the first look saw only the start")
+    }
     @Test func aMailThatIsInAnOrderIsThereAlready() async throws {
         let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
         var asked = 0

@@ -134,7 +134,7 @@ extension ShopDesk {
 
     /// What the server says of the order in `fm`, as the prompt asks for it.
     func readOrder(_ fm: FolderMail) async throws -> String? {
-        let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
+        let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(OrderRead.seen)))
         if let lookAsk { return try await lookAsk(OrderRead.system, input) }
         let modelName = app.list?.helper ?? app.model(.chat)
         let server = app.server, budget = app.budget(of: modelName)

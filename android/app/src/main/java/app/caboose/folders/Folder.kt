@@ -299,7 +299,7 @@ interface FolderDao {
     @Query("SELECT * FROM folder_mails WHERE id IN (:ids)") suspend fun mailsOf(ids: List<Long>): List<FolderMail>
     @Insert suspend fun insert(f: Folder): Long
     @Update suspend fun updateFolder(f: Folder)
-    @Insert suspend fun insertMails(l: List<FolderMail>)
+    @Insert suspend fun insertMails(l: List<FolderMail>): List<Long>
     @Insert suspend fun insertMail(m: FolderMail): Long
     @Query("DELETE FROM folder_mails WHERE id IN (:ids)") suspend fun dropMails(ids: List<Long>)
     @Insert suspend fun insertEntries(l: List<FolderEntry>): List<Long>

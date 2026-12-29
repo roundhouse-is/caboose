@@ -113,8 +113,23 @@ object ShopOrders {
     /** A sender's display name for a person to read, never an address. */
     fun byName(m: FolderMail?, shop: String): String = m?.senderName?.takeIf { it.isNotBlank() && '@' !in it } ?: shop
 
-    /** Makes an order page. With [wait] false its mails are read after it returns. */
-    suspend fun create(ctx: Context, shoppingId: Long, shop: String, senderDomain: String, number: String, mails: List<FolderMail>, foundAt: Long = 0, itemName: String = "", wait: Boolean = true): Long {
+    /**
+     * Makes an order page and starts the reading of its mails. With [wait] false they are read after it returns. [firstReadings] has what the model
+     * answered for each of [mails] when it read it first, in the same order, or none. The order takes it and does not ask again. Never inside a
+     * transaction, where the reading would not find the order: see [write].
+     */
+    suspend fun create(ctx: Context, shoppingId: Long, shop: String, senderDomain: String, number: String, mails: List<FolderMail>, foundAt: Long = 0, itemName: String = "", wait: Boolean = true, firstReadings: List<FirstReading?> = emptyList()): Long {
+        val made = write(ctx, shoppingId, shop, senderDomain, number, mails, foundAt, itemName, firstReadings)
+        val read = FolderDesk.rest(ctx, made.id, made.first)
+        if (wait) read.join()
+        return made.id
+    }
+
+    /** An order page that is written and not read yet, with the first answers for its mails, by their rows. */
+    class Written(val id: Long, val first: Map<Long, FirstReading>)
+
+    /** Only writes an order page, so it may be part of a transaction. Its caller starts the reading once that is over, with what this gives. */
+    internal suspend fun write(ctx: Context, shoppingId: Long, shop: String, senderDomain: String, number: String, mails: List<FolderMail>, foundAt: Long, itemName: String, firstReadings: List<FirstReading?>): Written {
         val now = System.currentTimeMillis()
         val item = itemName.takeIf { it.isNotBlank() } ?: mails.firstNotNullOfOrNull { m -> m.text.lines().firstOrNull { it.contains("1 x ") }?.substringAfter("1 x ")?.trim() }?.take(60)
         // The name keeps the shop and the item, or the number, for grouping. A row and the page show [title], never the number.
@@ -127,10 +142,8 @@ object ShopOrders {
         ShopDesk.dao(ctx).putPage(ShopPage(folderId = id, role = ShopPage.ORDER, parentId = shoppingId, number = number, shop = senderDomain,
             foundAt = if (word == ShopPage.FOOD || word == ShopPage.RIDE) 0 else foundAt, sender = sender, kind = word.ifBlank { ShopPage.ORDER }))
         val rows = mails.map { m -> m.copy(id = 0, folderId = id, place = FolderMail.IN, fits = "yes", byPerson = true, why = "", number = number, foundAt = now, readAt = 0) }
-        folderDao.insertMails(rows)
-        val read = FolderDesk.rest(ctx, id)
-        if (wait) read.join()
-        return id
+        val ids = folderDao.insertMails(rows)
+        return Written(id, ids.indices.mapNotNull { i -> firstReadings.getOrNull(i)?.let { ids[i] to it } }.toMap())
     }
 
     private val merging = kotlinx.coroutines.sync.Mutex()
@@ -190,8 +203,17 @@ object ShopOrders {
     }
 }
 
-/** The mail a search found and the order read made of it. */
-class ReadMail(val mail: FolderMail, val answer: kotlinx.serialization.json.JsonObject, val accepted: OrderRead.Accepted) {
+/**
+ * What the model answered when a mail was read first, and the question it answered. The order made of the mail takes it instead of asking again, but
+ * only for the same question: a mail that the first look saw cut short is read again, whole. It travels with the mail, from the reading to the order,
+ * and is gone when the order has read.
+ */
+class FirstReading(val input: String, val answer: kotlinx.serialization.json.JsonObject)
+
+/** The mail a search found and the order read made of it. [input] is what the model was asked. */
+class ReadMail(val mail: FolderMail, val answer: kotlinx.serialization.json.JsonObject, val accepted: OrderRead.Accepted, val input: String = "") {
+    /** What the order made of this mail takes, when there is an order to make: none for a mail that is no order, which is asked about again. */
+    val first: FirstReading? get() = if (kind.isEmpty() || kind == "none") null else FirstReading(input, answer)
     /** A delivery update reads as carrier, whatever kind the model gave it. */
     val kind get() = if (accepted.rejected) "none" else if (accepted.delivery) "carrier" else (answer["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().lowercase()
     val asks get() = (answer["asks"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().isNotBlank()
@@ -220,7 +242,7 @@ object ShopReader {
             val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
             if (from < 0 || to < from) null else kotlinx.serialization.json.Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject
         }.getOrNull() ?: return null
-        return ReadMail(judged, o, OrderRead.accept(mail.text, judged.sender, sent, o, 0, mail.id, mail.at))
+        return ReadMail(judged, o, OrderRead.accept(mail.text, judged.sender, sent, o, 0, mail.id, mail.at), input)
     }
 
     fun shopName(mail: FolderMail): String = ShopGate.view(mail.subject, mail.sender, mail.senderName, mail.text).seller

@@ -309,6 +309,9 @@ import SwiftData
             var copy = m
             copy.id = newId
             copy.place = .inside
+            // The model read it already and gave entries for it, so the folder does not send it to the model again. One without entries is asked again,
+            // and so is one that was longer than the first reading saw: its total can stand at the end.
+            if !copy.read, m.id > 0, m.text.count <= OrderRead.seen, entries.contains(where: { $0.mail == m.id }) { copy.read = true; copy.readAt = foundAt ?? .now }
             remappedMails.append(copy)
         }
         let remappedEntries = entries.map { e -> FolderEntry in

@@ -1472,7 +1472,7 @@ class FolderWork(
     }
 
     /** Reads the mails of the folder that were not read yet, oldest first, and writes the sentences anew when something changed. [progress] gets how many of how many are done. */
-    suspend fun read(id: Long, progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
+    suspend fun read(id: Long, first: Map<Long, app.caboose.shop.FirstReading> = emptyMap(), progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
         if (dao.one(id)?.takeIf { !it.isPeople }?.state != Folder.KEPT) return
         // Asked before anything is read, so that what is read now is not taken for old.
         val before = numbersBefore()
@@ -1484,7 +1484,7 @@ class FolderWork(
         if (isBills) { billsBack(id); billsAgain(id) }
         val pendingPaid = ArrayList<BillMail.PaidRead>()
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
-        if (isOrder(id)) readOrder(id, todo, progress)
+        if (isOrder(id)) readOrder(id, todo, first, progress)
         else if (todo.isNotEmpty()) {
             progress(0, todo.size)
             val fetched = Held(accounts()).use { held -> todo.map { m -> whole(m, held, isBills) } }; val whole = fetched.map { it.first }
@@ -2354,7 +2354,7 @@ class FolderWork(
     }
 
     /** An order page reads each mail with OrderRead, its fixed request and no tools, then writes its sentences from the entries as any folder. */
-    private suspend fun readOrder(id: Long, todo: List<FolderMail>, progress: suspend (Int, Int) -> Unit) {
+    private suspend fun readOrder(id: Long, todo: List<FolderMail>, first: Map<Long, app.caboose.shop.FirstReading>, progress: suspend (Int, Int) -> Unit) {
         if (todo.isNotEmpty()) {
             progress(0, todo.size)
             val fetched = Held(accounts()).use { held -> todo.map { m -> whole(m, held, false) } }
@@ -2371,9 +2371,11 @@ class FolderWork(
                 val sent = Instant.ofEpochMilli(cur.at).atZone(zone).toLocalDateTime().toString().take(16)
                 val view = app.caboose.shop.ShopGate.view(cur.subject, cur.sender, cur.senderName, cur.text)
                 val input = app.caboose.shop.OrderRead.input(view.sender, sent, cur.text)
-                val raw = m.ask(app.caboose.shop.OrderRead.ASK, input) ?: m.ask(app.caboose.shop.OrderRead.ASK, input)
+                // The first reading of this mail asked the same when its text is the same. A text that the first look saw cut short is read again, whole.
+                val kept = first[mail.id]?.takeIf { it.input == input }?.answer
+                val raw = if (kept != null) "" else m.ask(app.caboose.shop.OrderRead.ASK, input) ?: m.ask(app.caboose.shop.OrderRead.ASK, input)
                 if (raw != null) {
-                    val o = runCatching {
+                    val o = kept ?: runCatching {
                         val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')
                         if (from < 0 || to < from) null else kotlinx.serialization.json.Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject
                     }.getOrNull()

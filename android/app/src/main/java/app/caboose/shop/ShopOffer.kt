@@ -23,6 +23,8 @@ object ShopOffer {
         val answer: Long, val mail: String, val state: State, val orderId: Long = 0, val shop: String = "", val domain: String = "",
         val number: String = "", val item: String = "", val mails: List<FolderMail> = emptyList(), val fresh: Boolean = false,
         val step: String = "", val stepLabel: String = "", val stepWords: String = "", val parcel: String = "", val carrier: String = "", val trackUrl: String = "",
+        /** What the model answered for each of [mails], in the same order. The order takes it when the person keeps it. */
+        val firstReadings: List<FirstReading?> = emptyList(),
     )
     val lines = MutableStateFlow<Map<String, Line>>(emptyMap())
     private fun kv(ctx: Context) = ctx.getSharedPreferences("shop_offer", Context.MODE_PRIVATE)
@@ -75,11 +77,14 @@ object ShopOffer {
             // The page keeps the seller's own domain only: a payment service's receipt is not the shop.
             answer = answer.id, mail = mailKey, state = state, orderId = orderId, shop = shopName, domain = r.sellerDomain,
             number = r.number, item = r.item, mails = mails, fresh = fresh,
-            step = stepResult.step, stepLabel = stepResult.label, stepWords = stepResult.words, parcel = parcel, carrier = carrier, trackUrl = trackUrl,
+            step = stepResult.step, stepLabel = stepResult.label, stepWords = stepResult.words, parcel = parcel, carrier = carrier, trackUrl = trackUrl, firstReadings = firstReadings(mails, r),
         )
         val line = if (existing != null) line(State.KEPT, orderId = existing.folderId) else line(State.OFFER, mails = same)
         lines.update { it + (chat to line) }
     }
+
+    /** The one of [mails] that was read has its answer, and the others have none. */
+    internal fun firstReadings(mails: List<FolderMail>, read: ReadMail): List<FirstReading?> = mails.map { m -> read.first.takeIf { FolderFit.same(m) == FolderFit.same(read.mail) } }
 
     fun keep(ctx: Context, chat: String, line: Line) {
         val app = ctx.applicationContext
@@ -87,7 +92,7 @@ object ShopOffer {
             try {
                 val shopping = ShopOrders.ensureShopping(app)
                 val mails = line.mails
-                val id = if (mails.isNotEmpty()) ShopOrders.create(app, shopping, line.shop, line.domain, line.number, mails, itemName = line.item) else 0L
+                val id = if (mails.isNotEmpty()) ShopOrders.create(app, shopping, line.shop, line.domain, line.number, mails, itemName = line.item, firstReadings = line.firstReadings) else 0L
                 if (id > 0) lines.update { it + (chat to line.copy(state = State.KEPT, orderId = id, fresh = true)) }
             } catch (_: Exception) { }
         }

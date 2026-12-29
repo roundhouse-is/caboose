@@ -121,7 +121,8 @@ object ShopLook {
         fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
         val pieces = sound.mapIndexed { i, r -> OrderGroup.Piece("n$i", r.seller, r.number, r.item, day(r.mail.at), r.parcel, r.kind == "carrier", r.asks) }
         val groups = OrderGroup.group(stored + pieces).groups
-        val added = LinkedHashSet<Long>()
+        // The orders to read, each with the first answers for its mails.
+        val added = LinkedHashMap<Long, Map<Long, FirstReading>>()
         AppDb.get(app).withTransaction {
             if (waitingId != null && shopDao.waiting(waitingId) == null) return@withTransaction
             for (r in unsure) addUnsure(app, shoppingId, r.mail, FolderFit.FAILED, now)
@@ -134,7 +135,7 @@ object ShopLook {
                     val page = pages.first { it.folderId == kept }
                     if (page.number.isBlank() && g.number.isNotBlank()) shopDao.setOrder(kept, g.number, page.shop.ifBlank { news.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty() }, shoppingId)
                     for (r in news) addToOrder(app, kept, r.mail, if (r.kind == "carrier") "parcel" else "", now)
-                    added += kept
+                    added[kept] = emptyMap()
                     continue
                 }
                 val own = news.filter { it.kind != "carrier" }
@@ -143,13 +144,14 @@ object ShopLook {
                 val spend = own.all { it.accepted.mark == ShopPage.FOOD || it.accepted.mark == ShopPage.RIDE }
                 if (g.number.isBlank() && !spend) { own.forEach { addUnsure(app, shoppingId, it.mail, FolderFit.UNSURE, now) }; continue }
                 val first = own.first()
-                val id = ShopOrders.create(app, shoppingId, g.shop.ifBlank { first.seller }, own.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty(), g.number,
-                    news.map { it.mail }, foundAt = now, itemName = g.item, wait = false)
-                added += id
+                val made = ShopOrders.write(app, shoppingId, g.shop.ifBlank { first.seller }, own.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty(), g.number,
+                    news.map { it.mail }, foundAt = now, itemName = g.item, firstReadings = news.map { it.first })
+                added[made.id] = made.first
             }
             if (waitingId != null) commit()
         }
-        for (id in added) FolderDesk.rest(app, id).join()
+        // Only now can the reading, which has its own scope, see the orders.
+        added.map { (id, first) -> FolderDesk.rest(app, id, first) }.forEach { it.join() }
     }
 
     private suspend fun addToOrder(ctx: Context, orderId: Long, mail: FolderMail, why: String, now: Long) {

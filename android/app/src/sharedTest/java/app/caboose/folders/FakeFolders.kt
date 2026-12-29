@@ -25,7 +25,7 @@ class FakeFolders : FolderDao {
     private fun id(own: Long) = if (own == 0L) ++n else own.also { n = maxOf(n, it) }
     override suspend fun insert(f: Folder) = id(f.id).also { folders[it] = f.copy(id = it) }
     override suspend fun updateFolder(f: Folder) { folders[f.id] = f }
-    override suspend fun insertMails(l: List<FolderMail>) = l.forEach { m -> id(m.id).let { mails[it] = m.copy(id = it) } }
+    override suspend fun insertMails(l: List<FolderMail>) = l.map { m -> id(m.id).also { mails[it] = m.copy(id = it) } }
     override suspend fun insertMail(m: FolderMail) = id(m.id).also { mails[it] = m.copy(id = it) }
     override suspend fun dropMails(ids: List<Long>) = ids.forEach { mails.remove(it) }
     override suspend fun insertEntries(l: List<FolderEntry>) = l.map { e -> id(e.id).also { entries[it] = e.copy(id = it) } }

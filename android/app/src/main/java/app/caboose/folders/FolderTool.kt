@@ -417,7 +417,7 @@ object FolderTool {
         return out
     }
 
-    private class OrderReadOne(val account: String, val full: Full, val kind: String, val number: String, val item: String, val shop: String, val domain: String)
+    private class OrderReadOne(val account: String, val full: Full, val kind: String, val number: String, val item: String, val shop: String, val domain: String, val first: app.caboose.shop.FirstReading? = null)
 
     /** Who a mail is from, and their name: the original sender when a relay brought it. */
     private fun senderOf(work: FolderWork, account: String, full: Full): Pair<String, String> =
@@ -434,7 +434,7 @@ object FolderTool {
                 text = MailText.clean(full.parsed.text), hosts = full.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" "),
                 data = full.parsed.data, look = full.parsed.look, failed = false, auto = Conversations.auto(full.parsed::header), place = FolderMail.IN)
             val r = runCatching { app.caboose.shop.ShopReader.read(work, mail) { s, u -> model.ask(s, u) } }.getOrNull() ?: continue
-            out += OrderReadOne(account, full, r.kind, r.number, r.item, r.seller, r.sellerDomain)
+            out += OrderReadOne(account, full, r.kind, r.number, r.item, r.seller, r.sellerDomain, r.first)
         }
         return out
     }
@@ -474,7 +474,7 @@ object FolderTool {
                         text = MailText.clean(r.full.parsed.text), hosts = r.full.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" "),
                         data = r.full.parsed.data, look = r.full.parsed.look, place = FolderMail.IN, fits = "yes", byPerson = true, number = r.number, foundAt = System.currentTimeMillis())
                 }
-                folderId = app.caboose.shop.ShopOrders.create(ctx, shoppingId, first.shop, domain, first.number, rows, itemName = first.item)
+                folderId = app.caboose.shop.ShopOrders.create(ctx, shoppingId, first.shop, domain, first.number, rows, itemName = first.item, firstReadings = group.map { it.first })
                 addedIds += folderDaoAll(ctx, folderId)
                 isNew = true
             }

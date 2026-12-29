@@ -426,7 +426,8 @@ class WaitingStoreTest {
     @Test fun aMailThatFailsOnceReadsWellOnItsRetryThroughTheJob() = runBlocking {
         val shopping = ShopDesk.start(app)
         val now = System.currentTimeMillis()
-        val backend = StubBackend(listOf(mailFull(7, "Order VW-418833", "Thank you for your order VW-418833.\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR")))
+        // The whole mail is longer than what the search kept, so the order is read once more, after the waiting entry is gone.
+        val backend = StubBackend(listOf(mailFull(7, "Order VW-418833", "Thank you for your order VW-418833.\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\nGift wrapping was added.")))
         val linked = Linked("1", "me@example.test", MailStore(MapKv()), null) { backend }
         val mail = FolderMail(folderId = shopping, account = "1", box = "all", uid = 7, sender = "orders@voltwerk.example", senderName = "Voltwerk",
             subject = "Order VW-418833", at = now - 60_000, text = "Thank you for your order VW-418833.\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR", messageId = "<7@voltwerk.example>")

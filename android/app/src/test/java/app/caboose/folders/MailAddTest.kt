@@ -13,7 +13,16 @@ import app.caboose.mail.MailFile
 import app.caboose.mail.MailStore
 import app.caboose.mail.MapKv
 import app.caboose.mail.Parsed
+import app.caboose.shop.OrderRead
 import app.caboose.shop.ShopDesk
+import app.caboose.shop.ShopFind
+import app.caboose.shop.ShopLook
+import app.caboose.shop.ShopOffer
+import app.caboose.shop.ShopPage
+import app.caboose.shop.ShopReader
+import app.caboose.shop.WaitingDesk
+import app.caboose.shop.WaitingItem
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -33,10 +42,11 @@ class MailAddTest {
     private val dao get() = AppDb.get(app).folders()
     private val now = Instant.parse("2026-12-22T12:00:00Z").toEpochMilli()
 
-    private class Box(private val mails: List<Full>) : MailBackend {
+    /** [whole] is what a fetch of one mail gives, which can be longer than what the search gave. */
+    private class Box(private val mails: List<Full>, private val whole: List<Full> = mails) : MailBackend {
         override val own = "lena@mail.example"
         override fun list(folder: String, criteria: String, limit: Int): List<Full> = mails.take(limit)
-        override fun get(folder: String, uid: Long): Full? = mails.firstOrNull { it.header.uid == uid }
+        override fun get(folder: String, uid: Long): Full? = whole.firstOrNull { it.header.uid == uid }
         override fun file(folder: String, uid: Long, to: File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = throw UnsupportedOperationException()
         override fun mark(): String = ""
         override fun saveDraft(raw: ByteArray) {}
@@ -48,8 +58,9 @@ class MailAddTest {
     private val order = mail(1, "orders@voltwerk.example", "Voltwerk", "Your order VW-418833", "Thank you for your order.\nOrder number: VW-418833\nNimbus mini PC N5  229.00 EUR\nTotal 229.00 EUR")
     private val chat = mail(2, "jonas@post.example", "Jonas Müller", "Which one did you take?", "Was it the small one?")
 
-    private fun work(mails: List<Full>, answer: (String) -> String) = FolderWork(dao, { listOf(Linked("1", "lena@mail.example", MailStore(MapKv()).also { it.update { p -> p.copy(read = true) } }, null) { Box(mails) }) },
-        { FolderModel(8_000) { _, user -> answer(user) } }, clock = { now }, zone = ZoneId.of("UTC"))
+    private fun work(mails: List<Full>, answer: (String) -> String) = workAsked(mails) { _, user -> answer(user) }
+    private fun workAsked(mails: List<Full>, whole: List<Full> = mails, answer: (String, String) -> String) = FolderWork(dao, { listOf(Linked("1", "lena@mail.example", MailStore(MapKv()).also { it.update { p -> p.copy(read = true) } }, null) { Box(mails, whole) }) },
+        { FolderModel(8_000) { system, user -> answer(system, user) } }, isOrder = { fid -> ShopDesk.dao(app).page(fid)?.role == ShopPage.ORDER }, clock = { now }, zone = ZoneId.of("UTC"))
     private val reads: (String) -> String = { if ("VW-418833" in it) """{"kind":"order","booking":"none","order":"VW-418833","shop":"Voltwerk","step":"ordered","words":"Thank you for your order.","items":[{"name":"Nimbus mini PC N5","qty":1,"amount":"229.00 EUR"}],"paid":{"amount":"229.00 EUR"}}""" else """{"kind":"none"}""" }
 
     @Before fun clean() = runBlocking { TestKeyStore.install(); AppDb.get(app).shop().clearPages(); dao.clear() }
@@ -66,6 +77,81 @@ class MailAddTest {
         assertEquals("what is no order stays under Mails", listOf(chat.header.messageId), dao.mailsOnce(id).filter { it.place == FolderMail.IN }.map { it.messageId })
         MailAdd.undo(app, a, w)
         assertTrue(ShopDesk.dao(app).ordersOnce(id).isEmpty()); assertTrue(dao.mailsOnce(id).none { it.place == FolderMail.IN })
+    }
+    /** Red while the order read its first mail again with the prompt that the first look had sent already. */
+    @Test fun `an order mail goes to the model once and the order keeps what it found`() = runBlocking {
+        var asked = 0
+        val w = workAsked(listOf(order)) { system, user -> if (system == OrderRead.ASK) asked++; reads(user) }; FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app); MailAdd.into(app, id, listOf("1" to order), w); FolderDesk.idle()
+        assertEquals("the first reading, and no second one for the order", 1, asked)
+        val made = dao.mailsOnce(ShopDesk.dao(app).ordersOnce(id).single().folderId).single()
+        assertTrue("it is read", made.readAt > 0); assertTrue(dao.entriesOnce(made.folderId).any { it.kind == "number" && it.value == "VW-418833" })
+    }
+    /** Red while 16 answers were all that was kept: the 17th mail of a look lost its answer, and its order asked again. */
+    @Test fun `an order mail followed by twenty others is asked once`() = runBlocking {
+        val others = (10L..29L).map { mail(it, "jonas@post.example", "Jonas Müller", "Note $it", "Was it the small one? $it") }
+        var forOrder = 0; var all = 0
+        val w = workAsked(listOf(order) + others) { system, user -> if (system == OrderRead.ASK) { all++; if ("VW-418833" in user) forOrder++ }; reads(user) }; FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app); MailAdd.into(app, id, (listOf(order) + others).map { "1" to it }, w); FolderDesk.idle()
+        assertEquals("every mail was read once, the order too", 21, all); assertEquals(1, forOrder)
+        assertTrue(dao.mailsOnce(ShopDesk.dao(app).ordersOnce(id).single().folderId).single().readAt > 0)
+    }
+    /** The second reading sees the whole mail. A first look that saw it cut short asked another question, so the order asks again. */
+    @Test fun `an order mail that the first look saw cut short is read again whole`() = runBlocking {
+        val whole = mail(1, "orders@voltwerk.example", "Voltwerk", "Your order VW-418833", order.parsed.text + "\nGift wrapping was added.")
+        var forOrder = 0; val seen = ArrayList<String>()
+        val w = workAsked(listOf(order), whole = listOf(whole)) { system, user -> if (system == OrderRead.ASK && "VW-418833" in user) { forOrder++; seen += user }; reads(user) }; FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app); MailAdd.into(app, id, listOf("1" to order), w); FolderDesk.idle()
+        assertEquals(2, forOrder); assertFalse("the first did not see the end", "Gift wrapping" in seen.first()); assertTrue("the second did", "Gift wrapping" in seen.last())
+    }
+    /** What travels with a mail is what the model answered for an order, and only that: a mail that is no order and an answer that cannot be used carry nothing. */
+    @Test fun `only the answer for an order travels with its mail`() = runBlocking {
+        val w = work(listOf(order, chat), reads)
+        val row = w.row(w.accounts().single(), "all", order)
+        val read = ShopReader.read(w, row) { _, user -> reads(user) }!!
+        val sent = Instant.ofEpochMilli(row.at).atZone(ZoneId.of("UTC")).toLocalDateTime().toString().take(16)
+        assertEquals(OrderRead.input(row.sender, sent, row.text), read.first!!.input)
+        assertNull("none keeps nothing", ShopReader.read(w, w.row(w.accounts().single(), "all", chat)) { _, user -> reads(user) }!!.first)
+        assertNull("nothing usable", ShopReader.read(w, row) { _, _ -> "no words of an answer" })
+    }
+    /**
+     * The gate is the transaction: it stays open until whatever was started inside it has ended. Red while the order was read from inside: that reading
+     * found no folder, and the one after it asked the model again. The time is only a bound for that red run.
+     */
+    @Test fun `an order is read once and only after it was written`() = runBlocking {
+        var asked = 0; val opened = java.util.concurrent.atomic.AtomicInteger(); var early = -1
+        val w = workAsked(listOf(order)) { system, user -> if (system == OrderRead.ASK) asked++; reads(user) }; FolderDesk.workFor = { opened.incrementAndGet(); w }
+        val id = ShopDesk.start(app); FolderDesk.idle()
+        val read = ShopReader.read(w, w.row(w.accounts().single(), "all", order)) { s, u -> w.model().ask(s, u) }!!
+        val waits = AppDb.get(app).shop().insertWaiting(WaitingItem(kind = WaitingDesk.MAIL, ref = id, key = "gate", since = now, nextAt = now))
+        opened.set(0)
+        ShopLook.applyReads(app, id, listOf(read), now, waitingId = waits) {
+            kotlinx.coroutines.withTimeoutOrNull(5_000) { FolderDesk.idle() }; early = opened.get()
+            AppDb.get(app).shop().clearWaiting()
+        }
+        FolderDesk.idle()
+        assertEquals("no reading starts before the order is written", 0, early); assertEquals("the first reading only", 1, asked)
+        assertTrue("it is read", dao.mailsOnce(ShopDesk.dao(app).ordersOnce(id).single().folderId).single().readAt > 0)
+    }
+    /** Red while a candidate of Find orders had no answer with it, and the kept order asked again. */
+    @Test fun `an order ticked in Find orders is not asked about again`() = runBlocking {
+        var asked = 0
+        val w = workAsked(listOf(order)) { system, user -> if (system == OrderRead.ASK) asked++; reads(user) }; FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app); val card = ShopFind.scan(app, folderId = id)
+        val made = ShopFind.keep(app, id, card, card.orders.map { it.id }.toSet()).single(); FolderDesk.idle(); ShopFind.seen(id)
+        assertEquals(1, asked); assertTrue("it is read", dao.mailsOnce(made).single().readAt > 0)
+    }
+    /** Red while the line under an answer had no answer with it, and the kept order asked again. */
+    @Test fun `an order kept from a chat is not asked about again`() = runBlocking {
+        var asked = 0; val offer = ShopOffer
+        val w = workAsked(listOf(order)) { system, user -> if (system == OrderRead.ASK) asked++; reads(user) }; FolderDesk.workFor = { w }
+        ShopDesk.start(app); val l = w.accounts().single(); val row = w.row(l, "all", order)
+        val read = ShopReader.read(w, row) { s, u -> w.model().ask(s, u) }!!
+        assertEquals("only the mail that was read has an answer", listOf(true, false), offer.firstReadings(listOf(row, w.row(l, "all", chat)), read).map { it != null })
+        offer.keep(app, "chat", ShopOffer.Line(answer = 1, mail = "m", state = ShopOffer.State.OFFER, shop = read.seller, number = read.number, item = read.item,
+            mails = listOf(row), firstReadings = offer.firstReadings(listOf(row), read)))
+        val kept = kotlinx.coroutines.withTimeout(20_000) { offer.lines.first { it["chat"]?.state == ShopOffer.State.KEPT } }.getValue("chat"); offer.lines.value = emptyMap()
+        assertEquals(1, asked); assertTrue("it is read", dao.mailsOnce(kept.orderId).single().readAt > 0)
     }
     @Test fun `a mail that is in an order is there already`() = runBlocking {
         var asked = 0

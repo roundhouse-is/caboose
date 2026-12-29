@@ -2,6 +2,9 @@ import Foundation
 
 /// Order mail reader: fixed prompt without tools, plus deterministic verification against the mail text.
 nonisolated enum OrderRead {
+    /// How much of a mail the first reading sees. A mail that is longer than this was not read to its end.
+    static let seen = 4_000
+
     struct Item: Codable, Equatable, Sendable {
         var name: String = ""
         var qty: Int = 1

@@ -24,6 +24,8 @@ object ShopFind {
     data class Candidate(
         val id: String, val shop: String, val shopDomain: String, val number: String, val item: String, val ordered: String,
         val mails: List<FolderMail>, val doubt: Boolean, val why: String = "", val parcel: String = "",
+        /** What the model answered for each of [mails], in the same order. The order takes it when the person keeps it. */
+        val firstReadings: List<FirstReading?> = emptyList(),
     )
     class Card(val orders: List<Candidate>, val mails: Int)
     /** [keeping] is how many orders are being kept from [card] right now, [kept] the short result once they are. */
@@ -71,10 +73,12 @@ object ShopFind {
         val out = OrderGroup.group(pieces).groups.map { g ->
             val rs = g.ids.map { reads[it.toInt()] }
             val own = rs.filter { it.kind != "carrier" }.ifEmpty { rs }
+            val each = rs.distinctBy { app.caboose.folders.FolderFit.same(it.mail) }
             Candidate(
                 "g" + rs.first().mail.id, g.shop.ifBlank { own.first().seller }, own.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty(), g.number,
-                g.item.ifBlank { if (g.number.isBlank()) own.first().mail.subject else "Order" }, g.day, rs.map { it.mail }.distinctBy { app.caboose.folders.FolderFit.same(it) },
+                g.item.ifBlank { if (g.number.isBlank()) own.first().mail.subject else "Order" }, g.day, each.map { it.mail },
                 g.doubt, why = if (g.number.isBlank()) "number" else "", parcel = rs.firstOrNull { it.parcel.isNotBlank() }?.parcel.orEmpty(),
+                firstReadings = each.map { it.first },
             )
         }
         val allMails = out.flatMap { it.mails }.distinctBy { app.caboose.folders.FolderFit.same(it) }.size
@@ -98,7 +102,7 @@ object ShopFind {
         state.value = state.value + (shoppingId to Found(card = card, keeping = picked.size))
         try {
             val shopping = ShopOrders.ensureShopping(ctx)
-            val made = picked.map { c -> ShopOrders.create(ctx, shopping, c.shop, c.shopDomain, c.number, c.mails, itemName = c.item, wait = false) }
+            val made = picked.map { c -> ShopOrders.create(ctx, shopping, c.shop, c.shopDomain, c.number, c.mails, itemName = c.item, wait = false, firstReadings = c.firstReadings) }
             ShopDesk.dao(ctx).setFindAsked(shoppingId, ShopPage.ASK_YES)
             state.value = state.value + (shoppingId to Found(kept = keptLine(made.size), made = made))
             return made

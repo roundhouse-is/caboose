@@ -285,7 +285,7 @@ enum FolderTool {
             var fm = ShopGate.judged(ShopDesk.folderMail(box, m))
             fm.id = nextId
             nextId += 1
-            let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
+            let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(OrderRead.seen)))
             var answer: OrderRead.Answer?
             for _ in 0..<2 where answer == nil {
                 let raw = try await reader.ask(OrderRead.system, input)

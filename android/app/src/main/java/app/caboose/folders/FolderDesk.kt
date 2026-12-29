@@ -269,8 +269,8 @@ object FolderDesk {
         look(ctx, id, now = true)
     }
 
-    /** Reads what could not be read before, without a look at the mailbox. */
-    fun rest(ctx: Context, id: Long): Job = run(ctx, id) { _, _ -> "" }
+    /** Reads what could not be read before, without a look at the mailbox. [first] has what the model answered for a mail of an order, by its row, when it read it first. */
+    fun rest(ctx: Context, id: Long, first: Map<Long, app.caboose.shop.FirstReading> = emptyMap()): Job = run(ctx, id, first = first) { _, _ -> "" }
 
     /** Looks for new mails before a question is answered, but does not hold the answer up for long. Gives what the answer has to say about that. */
     suspend fun fresh(ctx: Context, id: Long, wait: Long = WAIT_MS): String {
@@ -510,7 +510,7 @@ object FolderDesk {
     }
 
     /** Does [step], which gives what kept it from the mailbox, and then reads what is not read yet. One at a time for each folder. */
-    private fun run(ctx: Context, id: Long, asked: Asked = Asked(), step: suspend (FolderWork, (FolderBusy) -> Unit) -> String): Job {
+    private fun run(ctx: Context, id: Long, asked: Asked = Asked(), first: Map<Long, app.caboose.shop.FirstReading> = emptyMap(), step: suspend (FolderWork, (FolderBusy) -> Unit) -> String): Job {
         val app = ctx.applicationContext
         fun said(b: FolderBusy?) = busy.update { if (b == null) it - id else it + (id to b) }
         return ContextEngine.scope.launch(jobs) {
@@ -519,10 +519,10 @@ object FolderDesk {
                     val w = work(app); spoken(app, w); val fault = step(w, ::said)
                     FolderFiles.codes(app, id)
                     // A server that is away does not keep the papers from the phone.
-                    val lost = try { w.read(id) { done, of -> said(FolderBusy(done, of)) }; null } catch (e: RhException) { e }
+                    val lost = try { w.read(id, first) { done, of -> said(FolderBusy(done, of)) }; null } catch (e: RhException) { e }
                     FolderFiles.keep(app, id) { said(FolderBusy(papers = it)) }
                     if (lost != null) throw lost
-                    w.read(id) { done, of -> said(FolderBusy(done, of)) }
+                    w.read(id, first) { done, of -> said(FolderBusy(done, of)) }
                     FolderFiles.passes(app, id)
                     RentalDesk.look(app, w, id)
                     FolderFiling.soon(app)
