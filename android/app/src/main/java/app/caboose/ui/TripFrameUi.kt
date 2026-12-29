@@ -146,7 +146,7 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
                     Text(e.place, style = T.bold, color = C.text)
                     Text(days(app.caboose.folders.FolderCheck.date(e.from), app.caboose.folders.FolderCheck.date(e.to)), style = T.body, color = C.text)
                     Text(nbsp(if (e.touched) TripFrame.SET else e.source.let { if (it == TripStated.LINE) TripFrame.LINE else if (it == TripStated.MINE) TripFrame.SET else it }), style = T.small, color = C.text)
-                    ButtonPair {
+                    ButtonPair(keepOrder = true) {
                         OutlineButton(dayWords("Arrive", "Set arrival", e.from), spoken = "Day you arrive in ${e.place}") { pick(e.from, frame.first) { d -> edits[i] = e.copy(from = d, to = e.to.takeIf { it > d }.orEmpty(), touched = true) } }
                         OutlineButton(dayWords("Leave", "Set leave", e.to), spoken = "Day you leave ${e.place}") { pick(e.to, app.caboose.folders.FolderCheck.date(e.from)?.plusDays(1)) { d -> edits[i] = edits[i].copy(to = d, touched = true) } }
                     }
@@ -158,10 +158,7 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
             val leaveAt = app.caboose.folders.FolderCheck.date(townFrom) ?: frame.first
             val arrive = { pick(townFrom, frame.first) { d -> townFrom = d; fault = ""; if (townTo.isNotEmpty() && townTo < d) townTo = "" } }
             val leave = { pick(townTo, leaveAt) { d -> townTo = d; fault = "" } }
-            if (big) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton(dayWords("Arrive", "Set arrival", townFrom), Modifier.fillMaxWidth(), spoken = "Day you arrive at the new stop") { arrive() }
-                OutlineButton(dayWords("Leave", "Set leave", townTo), Modifier.fillMaxWidth(), spoken = "Day you leave the new stop") { leave() }
-            } else ButtonPair {
+            ButtonPair(keepOrder = true) {
                 OutlineButton(dayWords("Arrive", "Set arrival", townFrom), spoken = "Day you arrive at the new stop") { arrive() }
                 OutlineButton(dayWords("Leave", "Set leave", townTo), spoken = "Day you leave the new stop") { leave() }
             }
@@ -178,10 +175,7 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
             val shownFirst = first.ifEmpty { frame.first?.takeIf { !frame.month }?.toString().orEmpty() }
             val shownLast = last.ifEmpty { frame.last?.takeIf { !frame.month }?.toString().orEmpty() }
             Text(nbsp(if (first.isEmpty()) "${frame.spoken.ifEmpty { "Not known yet" }}. ${frame.days}".trim() else "${days(app.caboose.folders.FolderCheck.date(first), app.caboose.folders.FolderCheck.date(last))}. ${TripFrame.SET}"), style = T.body, color = C.text)
-            if (big) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton(dayWords("First day", "Set the first day", shownFirst), Modifier.fillMaxWidth(), spoken = "First day of the trip") { pick(first, frame.first) { first = it; daysFault = ""; if (last < it) last = it } }
-                OutlineButton(dayWords("Last day", "Set the last day", shownLast), Modifier.fillMaxWidth(), spoken = "Last day of the trip") { pick(last, frame.last) { setLast(it) } }
-            } else ButtonPair {
+            ButtonPair(keepOrder = true) {
                 OutlineButton(dayWords("First day", "Set the first day", shownFirst), spoken = "First day of the trip") { pick(first, frame.first) { first = it; daysFault = ""; if (last < it) last = it } }
                 OutlineButton(dayWords("Last day", "Set the last day", shownLast), spoken = "Last day of the trip") { pick(last, frame.last) { setLast(it) } }
             }

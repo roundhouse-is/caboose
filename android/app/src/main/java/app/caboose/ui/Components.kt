@@ -241,9 +241,10 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
 /**
  * Buttons side by side at the same size, or one above the other as soon as one label does not fit on a line. So no word is ever broken.
  * Without [even] each gets what its label needs and the last one the rest, so a long label can stand beside a short one.
+ * When stacked, the last (main) button goes on top unless [keepOrder] is true, for peer choices such as Arrive and Leave.
  */
-@Composable fun ButtonPair(modifier: Modifier = Modifier, gap: Dp = 8.dp, even: Boolean = true, content: @Composable () -> Unit) {
-    // Large text stacks every pair, with the main action (the last one) on top.
+@Composable fun ButtonPair(modifier: Modifier = Modifier, gap: Dp = 8.dp, even: Boolean = true, keepOrder: Boolean = false, content: @Composable () -> Unit) {
+    // Large text stacks every pair, with the main action (the last one) on top unless keepOrder.
     val stack = bigText()
     androidx.compose.ui.layout.Layout(content, modifier.fillMaxWidth()) { all, c ->
         val space = gap.roundToPx(); val w = c.maxWidth; val half = (w - space * (all.size - 1)) / all.size.coerceAtLeast(1)
@@ -254,7 +255,7 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
         val put = all.zip(wide) { b, x -> b.measure(androidx.compose.ui.unit.Constraints(x, x, tall)) }
         val h = if (aside) put.maxOfOrNull { it.height } ?: 0 else put.sumOf { it.height } + space * (put.size - 1).coerceAtLeast(0)
         layout(w, c.constrainHeight(h)) {
-            val order = if (aside) put.indices.toList() else put.indices.reversed().toList()
+            val order = if (aside || keepOrder) put.indices.toList() else put.indices.reversed().toList()
             var at = 0
             order.forEach { i ->
                 val p = put[i]
