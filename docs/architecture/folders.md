@@ -61,7 +61,7 @@ What was offered is kept as hashes of the Message-IDs and the number in the pref
 | Which folder | How |
 |---|---|
 | The one the chat is about | The **Message** box on the page begins a question of the folder, a chat whose `folder` column names it and that shows in the folder's Work, not in Chats (see [Questions fold into Work](../design/folder-work.md)). The preferences `folder_chats` keep the card by chat. Like `folder_offers`, they are in no backup |
-| One that the message names | The whole name, or a number with four digits or more. Two at most |
+| One that the message names | A number with four digits or more, or the whole name that the person sees, when it [is meant](#which-folder-is-meant). Two at most |
 | One whose sender it names | Only when one open folder has that sender |
 | One whose card is in the chat | Only after a change |
 
@@ -70,13 +70,41 @@ What was offered is kept as hashes of the Message-IDs and the number in the pref
 - The card is inside the fence for mails. When the mailboxes were last searched, and what to do with the card, stand outside of it.
 - Codes are blanked before it is sent, so the message has the same bytes when it is replayed.
 - It is sent again only when the last card of the folder that the model still sees is another one. The time of the last search alone is no change.
-- A folder that is named or that the chat is about is looked at first when that is due, for eight seconds at most, or three in Live.
+- A folder that is meant or that the chat is about is looked at first when that is due and a new mail can matter, for eight seconds at most, or three in Live. The line says where: "Looking for new mails in Lisbon".
 - The page and the card of a folder about health begin with `HealthFacts`: each medicine with its strength and how many a day, what the person said and the papers say about an allergy, word for word, and the diagnoses, each with its source and with NOT CONFIRMED where the person has not checked it. Without a word about an allergy it says that nothing in here tells either way. In a small window the quoted sentences go first, then whole lines with a mark. Shared cases are in `health-facts.json`.
 - A question about one's own health seldom names a folder. While an open folder about the user's own health holds something, the tail of the first message of a chat that has the tool says that medicines, allergies, diagnoses and appointments are there (`HealthFacts.hint`). It goes out once and not beside the folder's own card. The hint alone is not enough, as many questions do not show that an allergy matters. So in every window the decision model says for each message whether it is about the user's own health, or whether they can have a certain food, drink or medicine (`own_health` in `Sensor`, yes from p 0.6). A small decision model says yes for the health of anybody, and with the card there a chat gave the user's own allergies to a friend. So a second question in the same request asks whether it is about somebody else (`other_health`), and the card comes only when the first is likelier. Where it does not answer, a few words count (`HealthFacts.asked`), and a medicine of the folder in the message always counts (`HealthFacts.names`). Then the card of the folder comes with the message, twice as long as other cards. Between 32k and 128k tokens, where the built-in tools can leave no room for the folder tool, this card is all that the chat gets.
 - A question about a friend does not name the folder Your people either. A message that has a name of it as a name, with a capital and not only because a sentence begins, brings the lines of those people alone (`FolderAsk.named`), and nobody else's. "Will it rain" and "in May" name nobody, and a family name alone counts only after a title, since Koch and Keller are German words. For all else, such as "my niece", the first message of a chat says once that the folder is there (`People.hint`).
 - When a chat is opened for a folder (`about`), `FolderTail` appends one fixed tail line naming the folder (`The user is in a chat about this folder. This trip, this folder and here mean it.`) to the newest user message only so the system prompt prefix stays byte-stable across turns. The line gives no id: the `folder` tool takes the folder of the chat when the call names none, or a name that fits no folder, so the model never has to name it.
 - A temporary chat, a scheduled run and a chat with the tool switched off never get one.
 - When the message came with a picture, one more line tells the model to put it into the folder first when it belongs there, such as a boarding pass (`ChatPictures.TAIL`), and to say that the folder has it only after that.
+
+### Which folder is meant
+
+"Lisbon" may be the trip, a vase, a street, a dish or a friend. So a name in a message is only a hint, and two closed questions go to the decision model in the one request that [asks about the tools](context-engine.md), for three folders at most (`FolderMeant`): whether the message is about the matter, with its name, kind and days, and whether a mail of today could change the answer.
+
+| The decision model says | The card goes to the model | New mails are looked for first | The folder's card stands under the answer |
+|---|---|---|---|
+| It is meant, and a mail can matter | Yes | Yes | Yes |
+| It is meant, and no mail matters, such as "Remember for Lisbon ..." | Yes | No | Yes |
+| It is not meant | Only a change of a card that the chat has | No | No |
+| Nothing: there is none, it was late, or the name stands only in a file | Yes | No | No |
+
+- A number of the folder needs no question whether it is meant. Of a number, and in a chat that was begun about the folder, only the second question is asked. Without an answer new mails are looked for, unless the message has a picture or file of its own, which is then most likely what it asks about.
+- A renamed folder is not found by its old name in a message.
+- Your health is meant by its name and by its own question, as [above](#the-card-in-a-message).
+- The model has the `folder` tool in every case, and a call of it brings the folder's card under the answer. A wrong no costs a step and not the answer.
+- What was said is kept by chat with a hash of the message, so a second try asks nothing again. Shared cases are under `hints` in `folders.json`.
+
+Measured with 80 invented messages in English and German, half of them about the folder, once with each of three decision models. The words were chosen with the first 40 messages, the limits with all of them.
+
+| | Larger models: `decision`, `clef-flash` | Small model: `d1-omni-2b` |
+|---|---|---|
+| Meant, and seen as meant from p 0.25 | 80 of 80 | 39 of 40 |
+| Not meant, and seen as meant | 14 of 80 | 22 of 40 |
+| A mail matters, and seen so from p 0.25 | 30 of 30 | 15 of 15 |
+| Not meant, and would still wait for mails | 2 of 80 | 9 of 40 |
+
+The first limit is low because a wrong no takes the card away, and a wrong yes mostly adds some lines that the model can leave aside. At 0.3 four of the 120 that meant the folder were lost, at 0.25 one. The two questions alone took about 0.6 seconds, and they go along with a request that is sent anyway.
 
 A picture in a chat has no name. So `add` with a paper that is no attached file and no document of the Library means the picture of one of the last three messages of the person, whatever the model calls it. `start` puts the picture of the newest message into the folder that is there already. For a new folder the card says that the picture goes in too, and **Keep this folder** puts it in.
 
@@ -742,4 +770,4 @@ Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboos
 - Older mail quoted below a reply is cut at lines with `>` and at dividers. Other ways of quoting stay in.
 - A regular expression on a phone is ICU, not the one of the JVM: a set that begins with a colon and a later `:]` is an error there, and the JVM takes it. `RegexSetsTest` looks for such a set in the sources of both phones, since a test of the pattern on the JVM cannot show it. In 0.12.0 one in `PlanCheck` took the app down at every booking that was read.
 
-`folders.json` holds cases that both apps have to pass. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `trips` has mails with and without booking data, what each gives, whole journeys with what is next at a given moment, and the reminders of bookings. `papers` says what is kept of the words of a paper beside those of its mail. `edit` covers folder-edit routing (`sprind-summit` and tool description routing against `calendar_add`), adding mails and typed entries, `change` and `remove` rules, undo, tail line, photo two-reading agreement vs **Compare**, receipt offers, dedup, per-currency/day totals, and CSV/claim output. `reminders` has the cases of one moment, and `ahead` the notices that follow each other when nothing else happens, which is what the iPhone plans. `FolderCasesTest`, `TripCasesTest` and `FolderEditTest` read all of it, `FolderTests`, `TripTests` and `FolderEditTests` on the iPhone do the same. `reminders` and `followup` are read by `FolderRemindTest`, and by `FolderRemindTests` on the iPhone, `offers` and `meant` by `FolderChatTest`, `papers` by `PapersTest`. `replies` and `replyDrafts` hold the reading, choices and draft checks of a reply, `visits` holds invitations that become a visit step with their place, and `turns.open` holds two open steps where a later question does not take the place of an older contract step.
+`folders.json` holds cases that both apps have to pass. `meant` and `hints` say which folder a message brings up and what follows. `said` is what a person writes in a chat, what is kept of it, and what later mails do to it. `decisions` are corrections followed by later mails from `follow`, and `twins` says which finds are the same matter. `trips` has mails with and without booking data, what each gives, whole journeys with what is next at a given moment, and the reminders of bookings. `papers` says what is kept of the words of a paper beside those of its mail. `edit` covers folder-edit routing (`sprind-summit` and tool description routing against `calendar_add`), adding mails and typed entries, `change` and `remove` rules, undo, tail line, photo two-reading agreement vs **Compare**, receipt offers, dedup, per-currency/day totals, and CSV/claim output. `reminders` has the cases of one moment, and `ahead` the notices that follow each other when nothing else happens, which is what the iPhone plans. `FolderCasesTest`, `TripCasesTest` and `FolderEditTest` read all of it, `FolderTests`, `TripTests` and `FolderEditTests` on the iPhone do the same. `reminders` and `followup` are read by `FolderRemindTest`, and by `FolderRemindTests` on the iPhone, `offers` and `meant` by `FolderChatTest`, `papers` by `PapersTest`. `replies` and `replyDrafts` hold the reading, choices and draft checks of a reply, `visits` holds invitations that become a visit step with their place, and `turns.open` holds two open steps where a later question does not take the place of an older contract step.

@@ -17,7 +17,9 @@ nonisolated enum Sensor {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return gated ? !trimmed.isEmpty : trimmed.count >= least
     }
-    static func state(_ text: String) -> JSON { .obj(("message", .string(String(text.prefix(1_500))))) }
+    /// Characters of a message that the decision model gets.
+    static let reads = 1_500
+    static func state(_ text: String) -> JSON { .obj(("message", .string(String(text.prefix(reads))))) }
     static let missingMail = "missing:mail"
     static let missingMailQuestion = Question(name: missingMail, words: "Is the user asking about their own email, inbox or messages, which requires connecting a mail account?")
     static func questions(_ tools: [(name: String, about: String)]) -> [Question] {

@@ -274,6 +274,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var refusedPictures = false
         private lateinit var found: DocTool.Found
         private lateinit var folders: FolderTail
+        /** The newest message has a picture or file of its own. */
+        private var hasFile = false
         private var explainGuide: String? = null
         private var notForMeTail = ""
         private var peopleTail = ""
@@ -432,11 +434,14 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             // Only a list that has something in it is worth a question; its line rides in the tail, never in the prompt.
             notForMe = if (warm || temporary) emptyList() else withContext(Dispatchers.IO) { app.caboose.notforme.NotSuggestedStore.list(ctx) }
             // Also for a model without tools: the card is all that it gets of the folder.
-            val askHealth = !warm && !temporary && action != Action.Scheduled && action != Action.Background && registry.enabled(FolderTool.def) && registry.perm(FolderTool.def) != "off" && app.caboose.folders.HealthFacts.own(app.caboose.folders.FolderDesk.work(ctx).all()) != null
-            val askNoted = !warm && !temporary && action != Action.Scheduled && action != Action.Background && registry.enabled(FolderTool.def) && registry.perm(FolderTool.def) != "off" && app.caboose.folders.PrivateNotes.mayAsk(ctx, conversationId, userTexts.lastOrNull().orEmpty())
+            val mayFolders = !warm && !temporary && action != Action.Scheduled && action != Action.Background && registry.enabled(FolderTool.def) && registry.perm(FolderTool.def) != "off"
+            val askHealth = mayFolders && app.caboose.folders.HealthFacts.own(app.caboose.folders.FolderDesk.work(ctx).all()) != null
+            val askNoted = mayFolders && app.caboose.folders.PrivateNotes.mayAsk(ctx, conversationId, userTexts.lastOrNull().orEmpty())
+            hasFile = wantsImage || history.lastOrNull { it.role == "user" }?.let { splitDocs(it.content).second.isNotEmpty() } == true
+            val askFolders = if (mayFolders && decider != null) FolderTail.asks(ctx, dao, conversationId, userTexts.lastOrNull().orEmpty(), hasFile) else emptyList()
             val given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.mail.MailTools.given(usable) + FolderTool.given(ctx, usable) + app.caboose.calendar.CalendarRead.given(usable)
             // A spoken turn does not wait for a look at every missing tool: it took 2.8 seconds of silence for each question and added nothing. The model has `more_tools`.
-            sensed = if (usable.isEmpty() && !askHealth && !askNoted || warm && history.isEmpty() && action != Action.Live) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = given, decider = decider, askMissingMail = askMissingMail, gated = gated, askPlaces = notForMe.isNotEmpty(), askHealth = askHealth, askNoted = askNoted, askTools = Decide.model(usual) == null || !spoken && !(warm && action == Action.Live))
+            sensed = if (usable.isEmpty() && !askHealth && !askNoted && askFolders.isEmpty() || warm && history.isEmpty() && action != Action.Live) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = given, decider = decider, askMissingMail = askMissingMail, gated = gated, askPlaces = notForMe.isNotEmpty(), askHealth = askHealth, askNoted = askNoted, folders = askFolders, askTools = Decide.model(usual) == null || !spoken && !(warm && action == Action.Live))
             if (!warm && sensed.needsMail) emit(AgentEvent.MissingConnection(app.caboose.connections.OfferKind.Mail))
             // What the template adds to the tools: learned from an earlier answer of this model, else a margin on the estimate.
             overhead = ToolRoom.learned(ctx, s.url, useModel) ?: ToolRoom.margin(usable, budget)
@@ -511,7 +516,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             photos = Router.vision(useModel, list) != Tri.No
             refusedPictures = false
             found = withContext(Dispatchers.IO) { look(kit.defs.any { it.name == DocTool.NAME }) }
-            folders = if (temporary || action == Action.Scheduled || action == Action.Background) FolderTail.None else FolderTail.of(registry, db.dao(), conversationId, folderText, ctxWindow, kit.defs.any { it.name == FolderTool.NAME }, action == Action.Live, emit, health = sensed.health, noted = sensed.noted)
+            folders = if (temporary || action == Action.Scheduled || action == Action.Background) FolderTail.None else FolderTail.of(registry, db.dao(), conversationId, folderText, ctxWindow, kit.defs.any { it.name == FolderTool.NAME }, action == Action.Live, emit, health = sensed.health, noted = sensed.noted, said = sensed.folders, file = hasFile)
             // A chat keeps what it tells about somebody of Your people. The answer does not wait for it.
             peopleTail = if (temporary || !interactive || action != Action.Main && action != Action.Live && !inChat || !registry.enabled(FolderTool.def) || registry.perm(FolderTool.def) != "auto") "" else app.caboose.folders.PeopleDesk.hear(ctx, db, conversationId, history.lastOrNull { it.role == "user" })
             // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.

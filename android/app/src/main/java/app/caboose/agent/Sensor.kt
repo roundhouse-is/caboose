@@ -3,6 +3,7 @@ package app.caboose.agent
 import android.content.Context
 import app.caboose.data.ModelJob
 import app.caboose.data.Settings
+import app.caboose.folders.FolderMeant
 import app.caboose.net.Decide
 import app.caboose.net.RhModel
 import app.caboose.net.Scored
@@ -12,6 +13,8 @@ import kotlinx.serialization.json.*
 data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail: Boolean = false, val places: Boolean = false, val health: Boolean = false,
     /** Whether the user asks for their own notes about somebody. Null when it was not asked or not answered. */
     val noted: Boolean? = null,
+    /** Which folders the message is about, see [FolderMeant]. */
+    val folders: Map<Long, FolderMeant.Said> = emptyMap(),
     /** Connected services the message names, as the decision model answered. */
     val named: Set<String> = emptySet())
 
@@ -23,6 +26,8 @@ data class SensorPlan(val extra: Set<String>, val by: String = WINDOW, val needs
     val health: Boolean = false,
     /** The user asks for their own notes about somebody, see [app.caboose.folders.PrivateNotes.elsewhere]. Null when nobody could say. */
     val noted: Boolean? = null,
+    /** Which folders the message is about, see [FolderMeant]. */
+    val folders: Map<Long, FolderMeant.Said> = emptyMap(),
     /** What the chat carried before this message, which keeps its place in the block, see [planTools]. */
     val kept: Set<String> = extra,
     /** Tools the decision model picked for this message, protected when room is made at the next turn. */
@@ -80,7 +85,7 @@ object Sensor {
     /** Connected services among the candidates, in registry order, to ask whether the message names one. */
     fun services(candidates: List<ToolDef>): List<String> = candidates.filter(::connectedService).map { it.group }.distinct()
 
-    fun questions(candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false, health: Boolean = false, noted: Boolean = false): JsonObject = buildJsonObject {
+    fun questions(candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false, health: Boolean = false, noted: Boolean = false, folders: List<FolderMeant.Ask> = emptyList()): JsonObject = buildJsonObject {
         put("needs_tools", Decide.noul("Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool."))
         candidates.forEach { t ->
             put("tool:" + t.name, Decide.noul("Is the tool \"${t.name}\" needed to answer this message? The tool: ${t.description.take(160)}"))
@@ -97,15 +102,16 @@ object Sensor {
         if (places) {
             put(PLACES, Decide.noul("Could the answer to this message suggest places, businesses or people to go to, such as doctors, shops, restaurants or services?"))
         }
+        FolderMeant.questions(folders).forEach { (k, q) -> put(k, q) }
     }
 
     /** Reads System One answers. A missing, malformed or low answer is "no": it only ever adds. */
-    fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size, all: List<ToolDef> = candidates): Verdict {
+    fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size, all: List<ToolDef> = candidates, folders: List<FolderMeant.Ask> = emptyList()): Verdict {
         fun p(k: String) = ((answers[k] as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
         val needs = p("needs_tools")
         val places = (p(PLACES) ?: 0.0) >= ADD_AT; val health = (p(HEALTH) ?: 0.0).let { it >= HEALTH_AT && it > (p(HEALTH_OTHER) ?: 0.0) }
-        val noted = p(NOTED)?.let { it >= NOTED_AT }
-        if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false, places = places, health = health, noted = noted)
+        val noted = p(NOTED)?.let { it >= NOTED_AT }; val meant = FolderMeant.said(answers, folders)
+        if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false, places = places, health = health, noted = noted, folders = meant)
         val mail = (p(MISSING_MAIL) ?: 0.0) >= ADD_AT
         val named = services(candidates).filter { (p("service:$it") ?: 0.0) >= ADD_AT }.toSet()
         fun score(t: ToolDef) = p("tool:" + t.name) ?: 0.0
@@ -115,14 +121,14 @@ object Sensor {
         fun ranked(l: List<ToolDef>) = l.sortedByDescending(::score)
         val rest = candidates.filter { it.group in named && it.name !in picked.map { t -> t.name } && all.count { c -> c.group == it.group } in 1..2 }
         val offered = ranked(namedPicked) + ranked(other) + ranked(rest)
-        return Verdict(needs, offered.map { it.name }.take(room), needsMail = mail, places = places, health = health, noted = noted, named = named)
+        return Verdict(needs, offered.map { it.name }.take(room), needsMail = mail, places = places, health = health, noted = noted, folders = meant, named = named)
     }
 
     /** One batched call. Null when it got no answer, for whatever reason: it never fails a turn. */
-    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false, all: List<ToolDef> = candidates, health: Boolean = false, noted: Boolean = false): Verdict? {
-        val state = buildJsonObject { put("message", userText.take(1_500)) }
-        val r = s.of(ModelJob.Decisions).let { Decide(it, model) }.scores(questions(candidates, missingMail, places, health, noted), state, WAIT_MS, "interactive")
-        return (r as? Scored.Of)?.let { verdict(it.answers, candidates, all = all) }
+    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false, all: List<ToolDef> = candidates, health: Boolean = false, noted: Boolean = false, folders: List<FolderMeant.Ask> = emptyList()): Verdict? {
+        val state = buildJsonObject { put("message", userText.take(FolderMeant.READS)) }
+        val r = s.of(ModelJob.Decisions).let { Decide(it, model) }.scores(questions(candidates, missingMail, places, health, noted, folders), state, WAIT_MS, "interactive")
+        return (r as? Scored.Of)?.let { verdict(it.answers, candidates, all = all, folders = folders) }
     }
 
     /** Per chat: which messages were already asked about, every tool it was given beyond its base set oldest first, its marks and pending tools. */
@@ -146,6 +152,9 @@ object Sensor {
         /** The same for [NOTED]. */
         fun noted(conv: String, hash: String): Boolean? = null
         fun saveNoted(conv: String, hash: String, noted: Boolean) {}
+        /** The same for the folders that a message names. */
+        fun folders(conv: String, hash: String): Map<Long, FolderMeant.Said> = emptyMap()
+        fun saveFolders(conv: String, hash: String, said: Map<Long, FolderMeant.Said>) {}
         fun saveState(conv: String, hash: String, extras: Collection<String>, marked: Set<String>, pending: Collection<String>) {
             save(conv, hash, LinkedHashSet(extras))
             saveMarks(conv, marked)
@@ -161,6 +170,7 @@ object Sensor {
         override fun savePicks(conv: String, hash: String, picks: Collection<String>) {}
         override fun saveHealth(conv: String, hash: String, health: Boolean) {}
         override fun saveNoted(conv: String, hash: String, noted: Boolean) {}
+        override fun saveFolders(conv: String, hash: String, said: Map<Long, FolderMeant.Said>) {}
         override fun saveState(conv: String, hash: String, extras: Collection<String>, marked: Set<String>, pending: Collection<String>) {}
     }
 
@@ -184,6 +194,17 @@ object Sensor {
         override fun saveHealth(conv: String, hash: String, health: Boolean) = say("h", conv, hash, health)
         override fun noted(conv: String, hash: String) = said("n", conv, hash)
         override fun saveNoted(conv: String, hash: String, noted: Boolean) = say("n", conv, hash, noted)
+        // Of the last messages and not only the newest: the same question may come again later in the chat, and it is not asked about twice.
+        private fun kept(conv: String) = sp.getString("f:$conv", null)?.split(' ').orEmpty()
+        override fun folders(conv: String, hash: String) = kept(conv).lastOrNull { it.startsWith("$hash|") }?.substringAfter('|')?.split(',').orEmpty().mapNotNull { x ->
+            fun said(c: Char) = when (c) { '1' -> true; '0' -> false; else -> null }
+            x.split(':').takeIf { it.size == 2 && it[1].length == 2 }?.let { (id, s) -> id.toLongOrNull()?.let { it to FolderMeant.Said(said(s[0]), said(s[1])) } }
+        }.toMap()
+        override fun saveFolders(conv: String, hash: String, said: Map<Long, FolderMeant.Said>) {
+            fun mark(b: Boolean?) = when (b) { true -> '1'; false -> '0'; null -> '-' }
+            val now = "$hash|" + said.entries.joinToString(",") { (id, s) -> "$id:${mark(s.about)}${mark(s.news)}" }
+            sp.edit().putString("f:$conv", (kept(conv).filterNot { it.startsWith("$hash|") } + now).takeLast(50).joinToString(" ")).apply()
+        }
         override fun save(conv: String, hash: String, extras: Set<String>) {
             val seen = (sp.getString("s:$conv", "").orEmpty().split(',').filter { it.isNotBlank() } + hash).takeLast(50)
             sp.edit().putString("x:$conv", extras.joinToString(",")).putString("s:$conv", seen.joinToString(",")).apply()
@@ -195,7 +216,7 @@ object Sensor {
             sp.edit().putString("x:$conv", extras.joinToString(",")).putString("s:$conv", seen.joinToString(","))
                 .putString("m:$conv", marked.joinToString(",")).putString("p:$conv", pending.joinToString(",")).apply()
         }
-        fun forget(conv: String) = sp.edit().remove("x:$conv").remove("s:$conv").remove("m:$conv").remove("p:$conv").remove("k:$conv").remove("h:$conv").remove("n:$conv").apply()
+        fun forget(conv: String) = sp.edit().remove("x:$conv").remove("s:$conv").remove("m:$conv").remove("p:$conv").remove("k:$conv").remove("h:$conv").remove("n:$conv").remove("f:$conv").apply()
     }
 
     /** A hash of the text, so the memo never stores message content. */
@@ -228,9 +249,11 @@ object Sensor {
         askHealth: Boolean = false,
         /** Asks too whether the user wants their own notes: only when the message is about Your people. */
         askNoted: Boolean = false,
+        /** Asks too whether these folders are meant, and whether a mail of today matters to the message. */
+        folders: List<FolderMeant.Ask> = emptyList(),
         /** False where nobody may wait for it: the tools are not asked about, unless the chat has none without it. The few questions above stay. */
         askTools: Boolean = true,
-        askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail, askPlaces, all, askHealth, askNoted) },
+        askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail, askPlaces, all, askHealth, askNoted, folders) },
     ): SensorPlan {
         val planBudget = if (gated) b.copy(emptyBase = true) else b
         val saved = memo.extras(conv)
@@ -241,15 +264,16 @@ object Sensor {
         val pending = memo.pending(conv)
         val text = userTexts.lastOrNull().orEmpty()
         val h = hash(text)
-        if (memo.seen(conv, h)) return SensorPlan(known, kept = known, picked = memo.picks(conv, h), marked = marked, pending = pending, health = askHealth && (memo.health(conv, h) ?: app.caboose.folders.HealthFacts.asked(text)), noted = if (askNoted) memo.noted(conv, h) else null)
+        if (memo.seen(conv, h)) return SensorPlan(known, kept = known, picked = memo.picks(conv, h), marked = marked, pending = pending, health = askHealth && (memo.health(conv, h) ?: app.caboose.folders.HealthFacts.asked(text)), noted = if (askNoted) memo.noted(conv, h) else null, folders = if (folders.isEmpty()) emptyMap() else memo.folders(conv, h))
         val cands = if (askTools || gated) candidates(all, planTools(all, planBudget, known)) else emptyList()
         var by = SensorPlan.WINDOW
         var needsMail = false
         var places = false
         var health = askHealth && app.caboose.folders.HealthFacts.asked(text)
         var noted: Boolean? = null
+        var meant = emptyMap<Long, FolderMeant.Said>()
         val worthAsking = if (gated) text.isNotBlank() else text.trim().length >= MIN_CHARS
-        val add = if ((cands.isEmpty() && !((askMissingMail || askPlaces || askHealth || askNoted) && decider != null)) || !worthAsking) emptyList() else {
+        val add = if ((cands.isEmpty() && !((askMissingMail || askPlaces || askHealth || askNoted || folders.isNotEmpty()) && decider != null)) || !worthAsking) emptyList() else {
             val v = decider?.let { askFn(it, text, cands, askMissingMail) }
             if (v != null) {
                 needsMail = askMissingMail && v.needsMail
@@ -257,6 +281,7 @@ object Sensor {
                 health = askHealth && v.health
                 if (askHealth) memo.saveHealth(conv, h, v.health)
                 if (askNoted) noted = v.noted?.also { memo.saveNoted(conv, h, it) }
+                if (folders.isNotEmpty()) meant = v.folders.also { memo.saveFolders(conv, h, it) }
                 // Order by decision-model score: a named service's picked tools, then other picks, then the rest of a small named service.
                 v.add.also { by = SensorPlan.DECISION }
             } else if (cands.isNotEmpty()) {
@@ -270,6 +295,6 @@ object Sensor {
         val next = known + pickedNow
         memo.saveState(conv, h, next, marked, pending)
         memo.savePicks(conv, h, pickedNow)
-        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail, places = places, health = health, noted = noted, kept = known, picked = pickedNow.toList(), marked = marked, pending = pending)
+        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail, places = places, health = health, noted = noted, folders = meant, kept = known, picked = pickedNow.toList(), marked = marked, pending = pending)
     }
 }

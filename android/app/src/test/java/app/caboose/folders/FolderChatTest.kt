@@ -86,6 +86,31 @@ class FolderChatTest {
         assertEquals("a closed one only by its name", mapOf(3L to true), FolderAsk.meant("My laptop repair", listOf(whole(state = Folder.CLOSED)))); assertEquals(emptyMap<Long, Boolean>(), FolderAsk.meant("Did Kestrel Laptops write?", listOf(whole(state = Folder.CLOSED))))
     }
 
+    /** "Lisbon" may be the trip, a vase, a street or a friend: the decision model says which, and without its word nothing waits for a mail. */
+    @Test fun aNameInAMessageIsOnlyAHint() = kotlinx.coroutines.runBlocking {
+        val h = c.doc["hints"]!!.jsonObject; val f = h["folder"]!!.jsonObject; val q = h["questions"]!!.jsonObject; val enough = h["enough"]!!.jsonObject
+        val w = FolderWhole(Folder(id = 7, name = f.s("name"), given = f.s("given"), kind = f.s("kind"), createdAt = 1, state = Folder.KEPT), listOf(
+            FolderMail(id = 1, folderId = 7, account = "1", box = "all", uid = 1, sender = "a@airline.example", senderName = "", subject = "Booked", at = 1, text = "x", number = f.s("number"), place = FolderMail.IN)), emptyList(), c.zone)
+        val move = FolderWhole(Folder(id = 4, name = "Move", createdAt = 1, state = Folder.KEPT), emptyList(), emptyList(), c.zone)
+        assertEquals(h.s("what"), FolderMeant.what(w))
+        for (x in h["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val name = x.s("name"); val own = { o: FolderWhole -> x.s("own") == "true" && o === w }; val file = x.s("file") == "true"
+            val asks = FolderMeant.asks(x.s("text"), listOf(move, w), own, file) { x.s("due") != "false" }
+            assertEquals(name, x["asks"]!!.jsonArray.map { it.jsonPrimitive.content }, asks.flatMap { a -> assertEquals(7L, a.id); listOfNotNull("about".takeIf { a.about }, "news".takeIf { a.news }) })
+            val words = FolderMeant.questions(asks).mapValues { it.value.jsonObject.s("instructions") }
+            asks.forEach { a -> if (a.about) assertEquals(name, q.s("about") + if (file) q.s("file") else "", words["folder:7"]); if (a.news) assertEquals(name, q.s("news") + if (file) q.s("file") else "", words["folder_news:7"]) }
+            for (near in listOf(0.0, 0.01)) {
+                fun p(k: String, yes: Boolean) = enough[k]!!.jsonPrimitive.double.let { if (yes) it + near else it - 0.01 - near }
+                val answers = buildJsonObject { (x["said"] as? JsonObject)?.forEach { (k, v) -> put(if (k == "about") "folder:7" else "folder_news:7", buildJsonObject { put("noul", p(k, v.jsonPrimitive.boolean)) }) } }
+                val got = FolderMeant.of(x.s("text"), listOf(move, w), own, null, FolderMeant.said(answers, asks), file)
+                assertEquals(name, listOf("shown", x.s("why")), got.map { it.why.name.lowercase() }); assertEquals(name, listOf(false, x.s("looks") == "true"), got.map { it.looks })
+            }
+        }
+        val many = (1L..5L).map { FolderWhole(Folder(id = it, name = "Lisbon $it", createdAt = it, state = Folder.KEPT), emptyList(), emptyList(), c.zone) }
+        assertEquals("the chat's own first, three at most", listOf(5L, 1L, 2L), FolderMeant.asks(many.joinToString { it.folder.name }, many, { it.folder.id == 5L }, false) { true }.map { it.id })
+        assertTrue("your health has a question of its own", FolderMeant.asks("Show Your health", listOf(FolderWhole(Folder(id = 9, name = "Your health", kind = Folder.HEALTH, createdAt = 1, state = Folder.KEPT), emptyList(), emptyList(), c.zone)), { false }, false) { true }.isEmpty())
+    }
+
     @Test fun theCardKeepsItsSize() {
         val w = whole(); fun named(f: Folder) = FolderWhole(f, w.mails, w.entries, c.zone)
         for (room in listOf(600, 1_200)) FolderAsk.card(w, room).let { t -> assertTrue("$room: ${t.length}", t.length <= room && t.startsWith(FolderAsk.opens(w)) && t.endsWith("</email_data>") && "Whose turn: the user's. Say yes or no to the repair of the hinge" in t) }

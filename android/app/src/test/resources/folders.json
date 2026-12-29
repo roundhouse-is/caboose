@@ -2691,6 +2691,34 @@
     {"text": "What is 4471?", "named": null, "about": "A part of the number"},
     {"text": "Find a repair shop for bikes", "named": null, "about": "Another repair"}
   ],
+  "hints": {
+  "about": "What a name in a message comes to. The folder was called Clara first and is called Lisbon now. asks: what the decision model is asked. said: what it answered, null when it did not.",
+  "folder": {"name": "Clara", "given": "Lisbon", "kind": "trip", "number": "QX-771204"},
+  "what": "\"Lisbon\", with the mails about a trip of theirs",
+  "questions": {"about": "The user keeps a folder named \"Lisbon\", with the mails about a trip of theirs. Can the message be about this matter of the user, such as their own bookings, times, costs or news of it? Something else that only has the same word in its name is not this matter.", "news": "The user keeps a folder named \"Lisbon\", with the mails about a trip of theirs. Does the user ask here for a time, a booking, a price, a reply or news of this matter, which a new mail could have changed?", "file": " The message came with a picture or file of its own."},
+  "enough": {"about": 0.25, "news": 0.25},
+  "cases": [
+   {"name": "The trip is meant", "text": "When do I fly to Lisbon?", "asks": ["about", "news"], "said": {"about": true, "news": true}, "why": "named", "looks": true},
+   {"name": "News of the trip", "text": "Is there news on Lisbon?", "asks": ["about", "news"], "said": {"about": true, "news": true}, "why": "named", "looks": true},
+   {"name": "Nothing to look for", "text": "Remember for Lisbon that Mia eats no fish", "asks": ["about", "news"], "said": {"about": true, "news": false}, "why": "named", "looks": false},
+   {"name": "A brand", "text": "Can you keep the care instructions of this \"Studio Lisbon\" vase?", "file": true, "asks": ["about", "news"], "said": {"about": false, "news": false}, "why": "shown", "looks": false},
+   {"name": "A street, also when a mail could matter", "text": "Is the bakery on Lisbon Street open on Sunday?", "asks": ["about", "news"], "said": {"about": false, "news": true}, "why": "shown", "looks": false},
+   {"name": "A person", "text": "My friend Lisbon Reyes is coming for dinner", "asks": ["about", "news"], "said": {"about": false}, "why": "shown", "looks": false},
+   {"name": "A food", "text": "How do I bake tarts like in Lisbon?", "asks": ["about", "news"], "said": {"about": false, "news": false}, "why": "shown", "looks": false},
+   {"name": "Nobody could say", "text": "When do I fly to Lisbon?", "asks": ["about", "news"], "said": null, "why": "sender", "looks": false},
+   {"name": "Nobody could say, with a photo", "text": "Can you keep the care instructions of this \"Studio Lisbon\" vase?", "file": true, "asks": ["about", "news"], "said": null, "why": "sender", "looks": false},
+   {"name": "The old name of a renamed folder", "text": "Clara gave me a vase", "asks": [], "said": null, "why": "shown", "looks": false},
+   {"name": "A number", "text": "Anything new on QX-771204?", "asks": ["news"], "said": {"news": true}, "why": "named", "looks": true},
+   {"name": "A number is sure without an answer", "text": "Anything new on QX-771204?", "asks": ["news"], "said": null, "why": "named", "looks": true},
+   {"name": "A number, and nothing to look for", "text": "Remember that QX-771204 is for two", "asks": ["news"], "said": {"news": false}, "why": "named", "looks": false},
+   {"name": "In its chat", "text": "What is still open?", "own": true, "asks": ["news"], "said": {"news": true}, "why": "chat", "looks": true},
+   {"name": "In its chat, nobody could say", "text": "What is still open?", "own": true, "asks": ["news"], "said": null, "why": "chat", "looks": true},
+   {"name": "In its chat with a photo, nobody could say", "text": "What does this say?", "own": true, "file": true, "asks": ["news"], "said": null, "why": "chat", "looks": false},
+   {"name": "In its chat with a photo", "text": "What does this say?", "own": true, "file": true, "asks": ["news"], "said": {"news": false}, "why": "chat", "looks": false},
+   {"name": "In its chat with a photo, about an answer", "text": "Did they answer to this ticket?", "own": true, "file": true, "asks": ["news"], "said": {"news": true}, "why": "chat", "looks": true},
+   {"name": "Looked for a minute ago", "text": "When do I fly to Lisbon?", "due": false, "asks": ["about"], "said": {"about": true}, "why": "named", "looks": true}
+  ]
+ },
  "papers": [
   {
    "about": "An offer that came with a mail says more than the mail, and what both say is noted once",

@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import app.caboose.agent.Fixtures.tool
 import app.caboose.data.Settings
+import app.caboose.folders.FolderMeant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -18,6 +19,24 @@ class SensorTest {
         override fun extras(conv: String) = x[conv]
         override fun seen(conv: String, hash: String) = "$conv:$hash" in s
         override fun save(conv: String, hash: String, extras: Set<String>) { x[conv] = extras; s += "$conv:$hash" }
+    }
+
+    /** Whether a named folder is meant goes along with the other questions, once, and holds for the same words later in the chat. */
+    @Test fun aNamedFolderIsAskedAboutAlongWithTheRest() = runTest {
+        val asks = listOf(FolderMeant.Ask(7, "\"Lisbon\", with the mails about a trip of theirs", about = true, news = true, file = false))
+        assertEquals(setOf("needs_tools", "tool:a_x", "folder:7", "folder_news:7"), Sensor.questions(listOf(tool("a_x")), folders = asks).keys)
+        val v = Sensor.verdict(answers("needs_tools" to 0.0, "folder:7" to 0.3, "folder_news:7" to 0.1), emptyList(), folders = asks)
+        assertEquals("also when no tool is needed", mapOf(7L to FolderMeant.Said(about = true, news = false)), v.folders)
+        assertEquals("no answer says nothing", emptyMap<Long, FolderMeant.Said>(), Sensor.verdict(answers("needs_tools" to 0.9), emptyList(), folders = asks).folders)
+        val memo = object : Sensor.Memo by MemMemo() {
+            val f = mutableMapOf<String, Map<Long, FolderMeant.Said>>()
+            override fun folders(conv: String, hash: String) = f[hash].orEmpty()
+            override fun saveFolders(conv: String, hash: String, said: Map<Long, FolderMeant.Said>) { f[hash] = said }
+        }
+        var asked = 0
+        suspend fun plan(text: String) = Sensor.planWithMail(memo, Settings(), Fixtures.models(), "c", emptyList(), listOf(text), false, full, folders = asks) { _, _, _, _ -> asked++; v }
+        val first = plan("Is there news on Lisbon?"); plan("And the hotel in Lisbon?"); assertEquals(v.folders, first.folders)
+        assertEquals("the same words again", v.folders, plan("Is there news on Lisbon?").folders); assertEquals(2, asked)
     }
 
     @Test fun theModelIsThePreferredDecisionAlias() = assertEquals("decision", Sensor.model(Fixtures.models()))

@@ -248,3 +248,54 @@ enum FolderAsk {
         ].filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
+
+/// Whether a message is about a folder whose name stands in it, and whether a mail of today matters to it. Both are asked of the decision model
+/// together with the questions of `Sensor`: "Lisbon" may be the trip, a vase, a street or a friend. See "Which folder is meant" in
+/// docs/architecture/folders.md for how it was measured. The words and the limits are those of the Android app.
+enum FolderMeant {
+    private static let most = 3
+    /// Low, as a wrong no costs the card and a wrong yes only some lines: of 120 tries that meant it 119 came above.
+    static let aboutAt = 0.25
+    /// Of the tried ones all that needed a new mail came above.
+    static let newsAt = 0.25
+
+    /// What the decision model said. Nil where it was not asked or gave no answer.
+    struct Said: Equatable { var about: Bool? = nil, news: Bool? = nil }
+    /// What is asked about the folder `id`: whether it is meant, when only its name says so, and whether a mail of today matters. `what`: its name, kind and days.
+    struct Ask { let id: UUID, what: String, about: Bool, news: Bool, file: Bool }
+
+    /// The kind of `w` and its days, for the two questions.
+    static func what(_ w: FolderWhole) -> String {
+        "\"\(MailText.header(w.folder.shown))\", with " + kind(w)
+    }
+    private static func kind(_ w: FolderWhole) -> String {
+        if w.folder.isPeople { return "their notes about people they know" }
+        if w.folder.isBills { return "their bills" }
+        let isTrip = w.folder.kindName == Folder.tripKind
+        let stops = w.state.journey(trip: isTrip, not: w.folder.trip.not)?.stops ?? []
+        if let first = stops.map(\.day).min(), let last = stops.map({ $0.endDay ?? $0.day }).max() { return "the mails about a trip of theirs from \(first.long) to \(last.long)" }
+        if isTrip { return "the mails about a trip of theirs" }
+        return "the mails about a matter of theirs" + (w.state.inside.map(\.at).max().map { ", last mail on \(w.state.day($0).long)" } ?? "")
+    }
+
+    /// What to ask about `text`, the typed words alone: what only a file says is not judged. `own`: the chat was begun about it. `due`: new mails
+    /// would be looked for now. `file`: the message has a picture or file of its own. Your health is meant by its name and by its own question.
+    static func asks(_ text: String, _ all: [FolderWhole], own: UUID?, file: Bool, due: (Folder) -> Bool) -> [Ask] {
+        let t = String(text.prefix(Sensor.reads)), named = FolderAsk.meant(t, all).filter(\.value)
+        let there = all.filter { $0.folder.id == own } + all.filter { $0.folder.id != own && named[$0.folder.id] != nil && !$0.folder.isHealth }
+        return there.prefix(most).map { w in Ask(id: w.folder.id, what: what(w), about: w.folder.id != own && !FolderAsk.numbered(w, t), news: due(w.folder), file: file) }.filter { $0.about || $0.news }
+    }
+
+    private static func about(_ id: UUID) -> String { "folder:\(id.uuidString)" }
+    private static func news(_ id: UUID) -> String { "folder_news:\(id.uuidString)" }
+    static func questions(_ l: [Ask]) -> [Question] {
+        l.flatMap { a -> [Question] in
+            let file = a.file ? " The message came with a picture or file of its own." : ""
+            return (a.about ? [Question(name: about(a.id), words: "The user keeps a folder named \(a.what). Can the message be about this matter of the user, such as their own bookings, times, costs or news of it? Something else that only has the same word in its name is not this matter.\(file)")] : [])
+                + (a.news ? [Question(name: news(a.id), words: "The user keeps a folder named \(a.what). Does the user ask here for a time, a booking, a price, a reply or news of this matter, which a new mail could have changed?\(file)")] : [])
+        }
+    }
+    static func said(_ answers: Scored, _ l: [Ask]) -> [UUID: Said] {
+        Dictionary(uniqueKeysWithValues: l.map { ($0.id, Said(about: answers.chance(about($0.id)).map { $0 >= aboutAt }, news: answers.chance(news($0.id)).map { $0 >= newsAt })) }).filter { $0.value != Said() }
+    }
+}

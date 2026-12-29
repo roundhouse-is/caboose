@@ -52,17 +52,10 @@ extension FolderAsk {
         return book.there(text).filter { book.written($0, text) }.map(\.id)
     }
 
-    /// The folders that `text` is about, by the whole name, by a number in them or by who writes to them. True for a name or a number. A
-    /// sender counts when only one open folder has it. No part of a name is guessed from.
+    /// The folders that `text` brings up, by the whole name that the person sees, by a number in them or by who writes to them. True for a name
+    /// or a number. A sender counts when only one open folder has it. No part of a name is guessed from. A name is a hint: see `FolderMeant`.
     static func meant(_ text: String, _ all: [FolderWhole]) -> [UUID: Bool] {
-        func words(_ s: String) -> String { " " + word.groups(s.lowercased()).compactMap { $0[0] }.joined(separator: " ") + " " }
-        let t = words(text)
-        func says(_ s: String) -> Bool { s.count { $0.isLetter || $0.isNumber } >= 4 && t.contains(words(s)) }
-        func numbered(_ w: FolderWhole) -> Bool {
-            let numbers: [String] = w.state.numbers.filter { $0.kind == .number && $0.sure }.map(\.value) + w.state.inside.map(\.number)
-            return numbers.contains { n in n.count(where: \.isNumber) >= 4 && says(n) }
-        }
-        let sure: [UUID] = all.filter { says($0.folder.shown) || says($0.folder.name) || (!$0.folder.isHealth && numbered($0)) }.map(\.folder.id)
+        let says = said(text), sure: [UUID] = all.filter { says($0.folder.shown) || numbered($0, says) }.map(\.folder.id)
         func senders(_ w: FolderWhole) -> [String] {
             w.state.inside.filter { !$0.own }.flatMap { m -> [String] in
                 let d = FolderFit.sender(m.sender)
@@ -76,13 +69,27 @@ extension FolderAsk {
         if by.count == 1, !sure.contains(by[0]) { out[by[0]] = false }
         return out
     }
+    /// Whether `text` has a number of `w`, which only that matter has.
+    static func numbered(_ w: FolderWhole, _ text: String) -> Bool { numbered(w, said(text)) }
+    /// A health folder is never meant by a sender or a number it holds, only by its name or its own chat.
+    private static func numbered(_ w: FolderWhole, _ says: (String) -> Bool) -> Bool {
+        guard !w.folder.isHealth else { return false }
+        let numbers: [String] = w.state.numbers.filter { $0.kind == .number && $0.sure }.map(\.value) + w.state.inside.map(\.number)
+        return numbers.contains { n in n.count(where: \.isNumber) >= 4 && says(n) }
+    }
+    /// Whether something stands in `text` whole, word for word.
+    private static func said(_ text: String) -> (String) -> Bool {
+        func words(_ s: String) -> String { " " + word.groups(s.lowercased()).compactMap { $0[0] }.joined(separator: " ") + " " }
+        let t = words(text)
+        return { s in s.count { $0.isLetter || $0.isNumber } >= 4 && t.contains(words(s)) }
+    }
     private static let word = Finder(#"[\p{L}\p{N}]+"#)
 }
 
 /// The cards of the folders that a message is about, for the tail of that message. So a question about a folder is answered without a call
 /// first, also by a model that calls no tools. Nothing of it is ever in front of the prompt.
 struct FolderTail {
-    /// Why a folder is meant. `person`: the message names somebody of Your people. `shown`: only an earlier message of the chat had its card.
+    /// Why a folder is meant. `sender`: only who writes to it is named, or its name where nobody could say what is meant. `person`: the message names somebody of Your people. `shown`: only an earlier message of the chat had its card.
     enum Why: Int { case chat, named, sender, person, shown }
     /// `body` is all that decides whether the folder changed. `head` has the time of the last look, which moves by itself.
     struct Card { let w: FolderWhole, why: Why, head: String, body: String }
@@ -153,10 +160,22 @@ struct FolderTail {
     }
 
     /// The folder that the chat is about, `own`, and those that `text` names, at most two of them, and after them the others, which go out only
-    /// when an earlier message had their card. `health`: the folder about the user's own health, when the message is about it.
-    static func meant(_ text: String, _ all: [FolderWhole], own: UUID?, health: UUID? = nil) -> [(w: FolderWhole, why: Why)] {
-        let named = FolderAsk.meant(text, all)
-        let why = all.map { w in (w: w, why: w.folder.id == own ? Why.chat : named[w.folder.id].map { $0 ? .named : .sender } ?? (w.folder.id == health ? .named : FolderAsk.named(w, text).isEmpty ? .shown : .person)) }
+    /// when an earlier message had their card. `health`: the folder about the user's own health, when the message is about it. A name counts as
+    /// `named` when the decision model `said` so. Where nobody could say, it is there like one whose sender is named: the model gets its card,
+    /// nothing waits and no card stands under the answer. `looks`: new mails are looked for first. `file`: the message has a picture or file.
+    static func meant(_ text: String, _ all: [FolderWhole], own: UUID?, health: UUID? = nil, said: [UUID: FolderMeant.Said] = [:], file: Bool = false) -> [(w: FolderWhole, why: Why, looks: Bool)] {
+        let hits = FolderAsk.meant(text, all)
+        let why = all.map { w in
+            let s = said[w.folder.id], other: Why = FolderAsk.named(w, text).isEmpty ? .shown : .person
+            let why: Why = if w.folder.id == own { .chat } else {
+                switch hits[w.folder.id] {
+                case true?: w.folder.isHealth || FolderAsk.numbered(w, text) ? .named : s?.about.map { $0 ? .named : other } ?? .sender
+                case false?: .sender
+                case nil: w.folder.id == health ? .named : other
+                }
+            }
+            return (w: w, why: why, looks: why == .chat ? s?.news ?? !file : why == .named && (w.folder.isHealth || s?.news ?? !file))
+        }
         return Array(why.filter { $0.why != .shown }.sorted { $0.why.rawValue < $1.why.rawValue }.prefix(most)) + why.filter { $0.why == .shown }
     }
 }

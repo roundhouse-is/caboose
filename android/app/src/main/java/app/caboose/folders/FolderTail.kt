@@ -18,7 +18,7 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
     /** The message came with a picture, and the chat can put it into a folder. */ private val picture: Boolean = false) {
     /** [body] is all that decides whether the folder changed. [head] has the time of the last look, which moves by itself. */
     internal class Card(val w: FolderWhole, val why: Why, val head: String, val body: String)
-    /** Why a folder is meant. [Person]: the message names somebody of Your people. [Shown]: only an earlier message of the chat had its card. */
+    /** Why a folder is meant. [Sender]: only who writes to it is named, or its name where nobody could say what is meant. [Person]: the message names somebody of Your people. [Shown]: only an earlier message of the chat had its card. */
     enum class Why { Chat, Named, Sender, Person, Shown }
 
     /** The words of the cards, for the links in them. */
@@ -74,33 +74,47 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
         }
 
         /**
-         * The folder that [chat] is about, and those that [text] names. With a name or a number the app looks for new mails first, which a
-         * [voice] waits less for. A named folder that the chat does not show yet comes under the answer, so that a tap leads to where it is from.
+         * What the decision model is asked about the folders that [text] names and the one that [chat] is about, see [FolderMeant]. [file]: the
+         * message has a picture or file of its own.
          */
-        suspend fun of(tools: ToolRegistry, chats: ChatDao, chat: String, text: String, window: Int, tool: Boolean, voice: Boolean, emit: suspend (AgentEvent) -> Unit, /** The message is about the user's own health, see [app.caboose.agent.Sensor]. */ health: Boolean = false, /** They ask for their own notes. */ noted: Boolean? = null): FolderTail {
+        suspend fun asks(ctx: Context, chats: ChatDao, chat: String, text: String, file: Boolean): List<FolderMeant.Ask> {
+            if (!FolderDesk.dao(ctx).any()) return emptyList()
+            val work = FolderDesk.work(ctx); val all = work.all(); val own = own(ctx, chats, chat, all)
+            return FolderMeant.asks(text, all, { FolderTool.of(own, it.folder) }, file, work::due)
+        }
+
+        /** The card of the folder that [chat] is about. A question from the page of a folder is about it also after a restore that left the mark of the chat behind. */
+        private suspend fun own(ctx: Context, chats: ChatDao, chat: String, all: List<FolderWhole>): String {
+            val asked = chats.conversation(chat)?.folder ?: 0
+            return FolderChats.of(ctx, chat).ifEmpty { all.firstOrNull { it.folder.id == asked }?.let { FolderTool.card(it.folder) }.orEmpty() }
+        }
+
+        /**
+         * The folder that [chat] is about, and those that [text] names, by what the decision model [said]. Where a mail of today can matter the app
+         * looks for new mails first, which a [voice] waits less for. A named folder that the chat does not show yet comes under the answer, so
+         * that a tap leads to where it is from.
+         */
+        suspend fun of(tools: ToolRegistry, chats: ChatDao, chat: String, text: String, window: Int, tool: Boolean, voice: Boolean, emit: suspend (AgentEvent) -> Unit, /** The message is about the user's own health, see [app.caboose.agent.Sensor]. */ health: Boolean = false, /** They ask for their own notes. */ noted: Boolean? = null, said: Map<Long, FolderMeant.Said> = emptyMap(), /** The message has a picture or file of its own. */ file: Boolean = false): FolderTail {
             val ctx = tools.env.ctx; val dao = FolderDesk.dao(ctx)
             // Who turned the tool off wants no folder in a chat.
             if (!tools.enabled(FolderTool.def) || tools.perm(FolderTool.def) == "off" || !dao.any()) return None
             val work = FolderDesk.work(ctx); val all = work.all()
-            // A question from the page of a folder is about that folder, also after a restore that left the mark of the chat behind.
             val asked = chats.conversation(chat)?.folder ?: 0
-            val own = FolderChats.of(ctx, chat).ifEmpty { all.firstOrNull { it.folder.id == asked }?.let { FolderTool.card(it.folder) }.orEmpty() }
-            val meant = FolderAsk.meant(text, all)
+            val own = own(ctx, chats, chat, all)
             val own1 = HealthFacts.own(all)?.takeIf { health || HealthFacts.names(it, text) }
-            val persons = all.associate { it.folder.id to FolderAsk.named(it, text) }
-            val why = all.associateWith { w -> if (FolderTool.of(own, w.folder)) Why.Chat else meant[w.folder.id]?.let { if (it) Why.Named else Why.Sender } ?: if (w === own1) Why.Named else if (persons.getValue(w.folder.id).isNotEmpty()) Why.Person else Why.Shown }
-            val first = why.filterValues { it != Why.Shown }.entries.sortedBy { it.value }.take(MOST).map { it.key }
+            val found = FolderMeant.of(text, all, { FolderTool.of(own, it.folder) }, own1?.folder?.id, said, file)
+            val first = found.filter { it.why != Why.Shown }.sortedBy { it.why }.take(MOST)
             val msgs = chats.messagesOnce(chat)
-            val active = first.firstOrNull { why[it] == Why.Chat }?.id
-            return FolderTail((first + all.filter { why[it] == Why.Shown }).map { w ->
-                val y = why.getValue(w); val looks = y == Why.Chat || y == Why.Named; val id = w.folder.id
-                if (looks && work.due(id)) emit(AgentEvent.Working("Looking for new mails"))
+            val active = first.firstOrNull { it.why == Why.Chat }?.w?.id
+            return FolderTail((first + found.filter { it.why == Why.Shown }).map { f ->
+                val w = f.w; val y = f.why; val looks = f.looks; val id = w.folder.id
+                if (looks && work.due(id)) emit(AgentEvent.Working("Looking for new mails in ${MailText.header(w.folder.shown)}"))
                 val news = if (looks) FolderDesk.fresh(ctx, id, if (voice) FolderDesk.WAIT_LIVE_MS else FolderDesk.WAIT_MS) else ""
                 if (y == Why.Named && msgs.none { it.kind == FolderTool.KIND && FolderTool.of(it.content, w.folder) }) emit(AgentEvent.Offer(FolderTool.card(w.folder), late = true))
-                card(if (looks) work.whole(id) ?: w else w, y, news, window, tool, if (y == Why.Chat) working(chats, id, chat) else "", if (y == Why.Chat) FolderTool.person(own) else 0, text, if (y == Why.Person) persons.getValue(id) else emptyList(), if (y == Why.Chat) PrivateNotes.forChat(ctx, chat) else emptyList(), noted).also { if (y != Why.Shown) MailTaint.note(it.body) }
+                card(if (looks) work.whole(id) ?: w else w, y, news, window, tool, if (y == Why.Chat) working(chats, id, chat) else "", if (y == Why.Chat) FolderTool.person(own) else 0, text, if (y == Why.Person) FolderAsk.named(w, text) else emptyList(), if (y == Why.Chat) PrivateNotes.forChat(ctx, chat) else emptyList(), noted).also { if (y != Why.Shown) MailTaint.note(it.body) }
             }, active, exchange = asked != 0L, health = if (tool) HealthFacts.own(all)?.folder?.shown else null,
                 people = if (tool) all.firstOrNull { it.folder.isPeople && it.folder.state == Folder.KEPT && it.entries.isNotEmpty() }?.folder?.shown else null,
-                picture = tool && first.any { it.folder.state == Folder.KEPT && !it.folder.isPeople } && ChatPictures.newest(msgs).isNotEmpty())
+                picture = tool && first.any { it.w.folder.state == Folder.KEPT && !it.w.folder.isPeople } && ChatPictures.newest(msgs).isNotEmpty())
         }
     }
 }

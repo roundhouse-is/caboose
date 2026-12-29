@@ -215,12 +215,14 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     func saw(_ text: String) { app.mail.found.note(text) }
 
     /// Looks for new mails before a question is answered, but does not hold the answer up for long. Gives what the answer has to say about that.
-    func fresh(_ id: UUID) async -> String {
+    func fresh(_ id: UUID, wait: Double = FolderDesk.wait) async -> String {
         guard let f = app.store.folder(id), work.due(f) else { return "" }
-        do { try await patiently(Self.wait, look(id)) } catch { return "New mails are still being looked for, so the newest may be missing." }
+        do { try await patiently(wait, look(id)) } catch { return "New mails are still being looked for, so the newest may be missing." }
         return busy[id].flatMap { $0.runs ? nil : "\($0.fault) New mails may be missing here." } ?? ""
     }
     static let wait = 8.0
+    /// The same for somebody who waits for a voice.
+    static let waitLive = 3.0
     /// The look of Your bills works in the background, and a small server at home needs longer for ten senders.
     private static let lookWait = 60.0
 

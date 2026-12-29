@@ -4,22 +4,23 @@ import Foundation
 extension ChatModel {
     /// The cards of the folders that the newest question `text` is about, for its tail, and the cards of folders that it names and that the chat
     /// does not show yet, which come under the answer so that a tap leads to where it is from. `before` are the tails of the questions before it.
-    /// With a name or a number the app looks for new mails first, and `waiting` says so.
-    func folderTail(_ text: String, model: String, on: ModelServer?, tool: Bool, before: [String], health: Bool = false, noted: Bool? = nil, waiting: (String?) -> Void) async -> (tail: String, named: [FolderSlip]) {
+    /// Which are meant the decision model `said`. Where a mail of today can matter the app looks for new mails first, and `waiting` says so. A
+    /// `voice` waits less for them. `file`: the message has a picture or file of its own.
+    func folderTail(_ text: String, model: String, on: ModelServer?, tool: Bool, before: [String], health: Bool = false, noted: Bool? = nil, said: [UUID: FolderMeant.Said] = [:], file: Bool = false, voice: Bool = false, waiting: (String?) -> Void) async -> (tail: String, named: [FolderSlip]) {
         let desk = app.folders
         // Who turned the tool off wants no folder in a chat.
         guard !temporary, run == nil, desk.any, app.settings.level(FolderTool.tool) != .off else { return ("", []) }
         let window = app.window(of: model, on: on), calls = tool && !app.plain(model, on: on)
         let all = desk.work.all
-        let meant = FolderTail.meant(text, all, own: about, health: HealthFacts.own(all).flatMap { health || HealthFacts.names($0, text) ? $0.folder.id : nil })
+        let meant = FolderTail.meant(text, all, own: about, health: HealthFacts.own(all).flatMap { health || HealthFacts.names($0, text) ? $0.folder.id : nil }, said: said, file: file)
         let active = meant.first { $0.why == .chat }?.w.id
         var cards: [FolderTail.Card] = [], named: [FolderSlip] = []
-        for (w, why) in meant {
-            let id = w.folder.id, looks = why == .chat || why == .named
+        for (w, why, looks) in meant {
+            let id = w.folder.id
             var news = ""
             if looks {
-                if desk.work.due(w.folder) { waiting("Looking for new mails") }
-                news = await desk.fresh(id)
+                if desk.work.due(w.folder) { waiting("Looking for new mails in \(MailText.header(w.folder.shown))") }
+                news = await desk.fresh(id, wait: voice ? FolderDesk.waitLive : FolderDesk.wait)
                 waiting(nil)
             }
             if why == .named, !entries.contains(where: { $0.kind == .folder && FolderSlip($0.text)?.folder == id }) { named.append(FolderSlip(id)) }

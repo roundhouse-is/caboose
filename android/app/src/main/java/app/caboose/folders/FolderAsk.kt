@@ -2,11 +2,13 @@ package app.caboose.folders
 
 import app.caboose.mail.MailText
 import app.caboose.mail.MailView
+import app.caboose.net.Decide
 import app.caboose.ui.FolderWords
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.serialization.json.*
 
 /** One folder with all it holds, for a question about it. */
 class FolderWhole(val folder: Folder, val mails: List<FolderMail>, entries: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault()) {
@@ -251,18 +253,26 @@ object FolderAsk {
     private const val MORE = "\n[The folder has more bookings]"
 
     /**
-     * The folders that [text] is about, by the whole name, by a number in them or by who writes to them. True for a name or a number. A
-     * sender counts when only one open folder has it. No part of a name is guessed from.
+     * The folders that [text] brings up, by the whole name that the person sees, by a number in them or by who writes to them. True for a name
+     * or a number. A sender counts when only one open folder has it. No part of a name is guessed from. A name is a hint: see [FolderMeant].
      */
     fun meant(text: String, all: List<FolderWhole>): Map<Long, Boolean> {
-        val t = " " + word.findAll(text.lowercase()).joinToString(" ") { it.value } + " "
-        fun says(s: String) = s.count(Char::isLetterOrDigit) >= 4 && " " + word.findAll(s.lowercase()).joinToString(" ") { it.value } + " " in t
-        // A health folder is never meant by a sender or a number it holds, only by its name or its own chat.
-        val sure = all.filter { w -> (says(w.folder.shown) || says(w.folder.name)) || (w.folder.kind != Folder.HEALTH && (w.state.numbers.filter { it.kind == "number" && it.sure }.map { it.value } + w.state.inside.map { it.number }).any { n -> n.count(Char::isDigit) >= 4 && says(n) }) }.map { it.folder.id }
+        val says = said(text)
+        val sure = all.filter { w -> says(w.folder.shown) || numbered(w, says) }.map { it.folder.id }
         val open = all.filter { it.folder.state == Folder.KEPT && !it.folder.apart }
         fun senders(w: FolderWhole) = w.state.inside.filter { !it.own }.flatMap { m -> listOf(m.senderName) + FolderFit.sender(m.sender).let { d -> if ('@' in d) emptyList() else listOfNotNull(d.split('.').dropLast(1).maxByOrNull { it.length }) } }.toSet()
-        val by = open.filter { w -> senders(w).any(::says) }.map { it.folder.id }
+        val by = open.filter { w -> senders(w).any(says) }.map { it.folder.id }
         return sure.associateWith { true } + if (by.size == 1 && by[0] !in sure) mapOf(by[0] to false) else emptyMap()
+    }
+    /** Whether [text] has a number of [w], which only that matter has. */
+    fun numbered(w: FolderWhole, text: String): Boolean = numbered(w, said(text))
+    // A health folder is never meant by a sender or a number it holds, only by its name or its own chat.
+    private fun numbered(w: FolderWhole, says: (String) -> Boolean) = w.folder.kind != Folder.HEALTH &&
+        (w.state.numbers.filter { it.kind == "number" && it.sure }.map { it.value } + w.state.inside.map { it.number }).any { n -> n.count(Char::isDigit) >= 4 && says(n) }
+    /** Whether something stands in [text] whole, word for word. */
+    private fun said(text: String): (String) -> Boolean {
+        val t = " " + word.findAll(text.lowercase()).joinToString(" ") { it.value } + " "
+        return { s -> s.count(Char::isLetterOrDigit) >= 4 && " " + word.findAll(s.lowercase()).joinToString(" ") { it.value } + " " in t }
     }
     private val word = Regex("[\\p{L}\\p{N}]+")
 
@@ -272,4 +282,80 @@ object FolderAsk {
         if (w.folder.checkedAt > 0 && !w.folder.isPeople) "$checked." else null, news.ifBlank { null },
         w.state.waiting.size.let { if (it == 0) null else if (it == 1) "1 mail waits until the user says whether it belongs. It is not in here." else "$it mails wait until the user says whether they belong. They are not in here." },
     ).joinToString(" ")
+}
+
+/**
+ * Whether a message is about a folder whose name stands in it, and whether a mail of today matters to it. Both are asked of the decision model
+ * together with the questions of [app.caboose.agent.Sensor]: "Lisbon" may be the trip, a vase, a street or a friend. See "Which folder is
+ * meant" in docs/architecture/folders.md for how it was measured.
+ */
+object FolderMeant {
+    private const val MOST = 3
+    /** Characters of a message that the decision model gets. */
+    const val READS = 1_500
+    /** Low, as a wrong no costs the card and a wrong yes only some lines: of 120 tries that meant it 119 came above. */
+    const val ABOUT_AT = 0.25
+    /** Of the tried ones all that needed a new mail came above. */
+    const val NEWS_AT = 0.25
+
+    /** What the decision model said. Null where it was not asked or gave no answer. */
+    data class Said(val about: Boolean? = null, val news: Boolean? = null)
+    /** What is asked about the folder [id]: whether it is meant, when only its name says so, and whether a mail of today matters. [what]: its name, kind and days. */
+    data class Ask(val id: Long, val what: String, val about: Boolean, val news: Boolean, val file: Boolean)
+    /** A folder for the tail of a message, why it is there, and whether new mails are looked for first. */
+    class Found(val w: FolderWhole, val why: FolderTail.Why, val looks: Boolean)
+
+    /** The kind of [w] and its days, for the two questions. */
+    fun what(w: FolderWhole): String = "\"${MailText.header(w.folder.shown)}\", with " + when {
+        w.folder.isPeople -> "their notes about people they know"
+        w.folder.kind == Folder.BILLS -> "their bills"
+        else -> w.state.journey(w.folder)?.stops?.map { it.day to (it.endDay ?: it.day) }.orEmpty().let { d ->
+            if (d.isNotEmpty()) "the mails about a trip of theirs from ${day(d.minOf { it.first })} to ${day(d.maxOf { it.second })}"
+            else if (w.folder.kind == Folder.TRIP) "the mails about a trip of theirs"
+            else "the mails about a matter of theirs" + (w.state.inside.maxOfOrNull { it.at }?.let { ", last mail on ${day(Instant.ofEpochMilli(it).atZone(w.zone).toLocalDate())}" } ?: "")
+        }
+    }
+    private val days = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
+    private fun day(d: java.time.LocalDate) = d.format(days)
+
+    /**
+     * What to ask about [text], the typed words alone: what only a file says is not judged. [own]: the chat was begun about it. [due]: new mails
+     * would be looked for now. [file]: the message has a picture or file of its own. Your health is meant by its name and by its own question.
+     */
+    suspend fun asks(text: String, all: List<FolderWhole>, own: (FolderWhole) -> Boolean, file: Boolean, due: suspend (Long) -> Boolean): List<Ask> {
+        val t = text.take(READS); val named = FolderAsk.meant(t, all).filterValues { it }.keys
+        return all.filter { own(it) || it.folder.id in named && it.folder.kind != Folder.HEALTH }.sortedBy { !own(it) }.take(MOST)
+            .map { w -> Ask(w.folder.id, what(w), about = !own(w) && !FolderAsk.numbered(w, t), news = due(w.folder.id), file = file) }.filter { it.about || it.news }
+    }
+
+    private const val FILE = " The message came with a picture or file of its own."
+    fun questions(l: List<Ask>): JsonObject = buildJsonObject {
+        for (a in l) {
+            val file = if (a.file) FILE else ""
+            if (a.about) put("folder:${a.id}", Decide.noul("The user keeps a folder named ${a.what}. Can the message be about this matter of the user, such as their own bookings, times, costs or news of it? Something else that only has the same word in its name is not this matter.$file"))
+            if (a.news) put("folder_news:${a.id}", Decide.noul("The user keeps a folder named ${a.what}. Does the user ask here for a time, a booking, a price, a reply or news of this matter, which a new mail could have changed?$file"))
+        }
+    }
+    fun said(answers: JsonObject, l: List<Ask>): Map<Long, Said> {
+        fun p(k: String) = ((answers[k] as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
+        return l.associate { a -> a.id to Said(p("folder:${a.id}")?.let { it >= ABOUT_AT }, p("folder_news:${a.id}")?.let { it >= NEWS_AT }) }.filterValues { it != Said() }
+    }
+
+    /**
+     * Every folder of [all] with why it is there. A name counts as [FolderTail.Why.Named] when the decision model said so. Where nobody could
+     * say, it is there like one whose sender is named: the model gets its card, nothing waits and no card stands under the answer. [health]: the
+     * folder about the user's own health, when the message is about that.
+     */
+    fun of(text: String, all: List<FolderWhole>, own: (FolderWhole) -> Boolean, health: Long?, said: Map<Long, Said>, file: Boolean): List<Found> {
+        val hits = FolderAsk.meant(text, all)
+        return all.map { w ->
+            val s = said[w.folder.id]; val hit = hits[w.folder.id]; val sick = w.folder.kind == Folder.HEALTH
+            val why = if (own(w)) FolderTail.Why.Chat else when (if (hit == true && !sick && !FolderAsk.numbered(w, text)) s?.about else hit) {
+                true -> FolderTail.Why.Named
+                null -> if (hit != null) FolderTail.Why.Sender else if (w.folder.id == health) FolderTail.Why.Named else if (FolderAsk.named(w, text).isNotEmpty()) FolderTail.Why.Person else FolderTail.Why.Shown
+                false -> if (hit == false) FolderTail.Why.Sender else if (FolderAsk.named(w, text).isNotEmpty()) FolderTail.Why.Person else FolderTail.Why.Shown
+            }
+            Found(w, why, when (why) { FolderTail.Why.Chat -> s?.news ?: !file; FolderTail.Why.Named -> sick || s?.news ?: !file; else -> false })
+        }
+    }
 }

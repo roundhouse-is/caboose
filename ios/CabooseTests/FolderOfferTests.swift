@@ -130,6 +130,35 @@ extension FolderTests {
         #expect(FolderAsk.meant("My laptop repair", [closed]) == [closed.folder.id: true] && FolderAsk.meant("Did Kestrel Laptops write?", [closed]).isEmpty, "a closed one only by its name")
     }
 
+    /// "Lisbon" may be the trip, a vase, a street or a friend: the decision model says which, and without its word nothing waits for a mail.
+    @Test func aNameInAMessageIsOnlyAHint() throws {
+        let h = try #require(doc["hints"]), of = try #require(h["folder"]), q = try #require(h["questions"]), enough = try #require(h["enough"])
+        let f = Folder(name: s(of, "name"), at: .distantPast), move = Folder(name: "Move", at: .distantPast)
+        f.given = s(of, "given"); f.kindName = s(of, "kind"); f.state = .kept; move.state = .kept
+        var m = FolderMail(id: 1, box: 1, uid: 1, sender: "a@airline.example", name: "", subject: "Booked", at: .distantPast, text: "x"); m.number = s(of, "number"); m.place = .inside
+        f.mails = [m]
+        let w = FolderWhole(f, zone: zone), all = [FolderWhole(move, zone: zone), w]
+        #expect(FolderMeant.what(w) == s(h, "what"))
+        for x in list(h, "cases") {
+            let name = Comment(rawValue: s(x, "name")), own = x["own"]?.flag == true ? f.id : nil, file = x["file"]?.flag == true, end = file ? s(q, "file") : ""
+            let asks = FolderMeant.asks(s(x, "text"), all, own: own, file: file) { _ in x["due"]?.flag != false }
+            #expect(asks.allSatisfy { $0.id == f.id } && asks.flatMap { ($0.about ? ["about"] : []) + ($0.news ? ["news"] : []) } == (x["asks"]?.items ?? []).compactMap(\.text), name)
+            let questions = FolderMeant.questions(asks)
+            #expect(questions.map(\.words) == asks.flatMap { ($0.about ? [s(q, "about") + end] : []) + ($0.news ? [s(q, "news") + end] : []) }, name)
+            for near in [0.0, 0.01] {
+                func p(_ k: String) -> (String, JSON)? {
+                    guard let yes = x["said"]?[k]?.flag, let at = enough[k]?.double else { return nil }
+                    return ((k == "about" ? "folder:" : "folder_news:") + f.id.uuidString, .obj(("noul", .number(String(yes ? at + near : at - 0.01 - near)))))
+                }
+                let answers = Scored.of(JSON.object([p("about"), p("news")].compactMap(\.self).map { JSON.Field($0.0, $0.1) }))
+                let got = FolderTail.meant(s(x, "text"), all, own: own, said: FolderMeant.said(answers, asks), file: file)
+                #expect(got.map { "\($0.w.folder.name) \($0.why) \($0.looks)" }.sorted() == ["\(f.name) \(s(x, "why")) \(x["looks"]?.flag == true)", "Move shown false"].sorted(), name)
+            }
+        }
+        let many = (1...5).map { i in let x = Folder(name: "Lisbon \(i)", at: .distantPast); x.state = .kept; return FolderWhole(x, zone: zone) }
+        #expect(FolderMeant.asks(many.map(\.folder.name).joined(separator: ", "), many, own: many[4].folder.id, file: false) { _ in true }.map(\.id) == [4, 0, 1].map { many[$0].folder.id }, "the chat's own first, three at most")
+    }
+
     @Test func theCardKeepsItsSize() throws {
         let w = try whole()
         for room in [600, 1_200] {
@@ -174,9 +203,17 @@ extension FolderTests {
 
     // MARK: In a chat
 
-    private func bench(_ server: StandIn) throws -> (AppModel, Folder) {
+    private nonisolated static let judge = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+    /// `decides`: what the decision model gives for every question, nil for a server without one.
+    private func bench(_ server: StandIn, decides: Double? = nil) throws -> (AppModel, Folder) {
+        if let p = decides {
+            server.on("/v1/systemone") { r in
+                let names = JSON.parse(r.body)?["questions"]?.fields?.map(\.key) ?? []
+                return .json(200, #"{"answers":{"# + names.map { #""\#($0)":{"noul":\#($0.hasPrefix("folder") ? p : 0.05)}"# }.joined(separator: ",") + "}}")
+            }
+        }
         let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
-        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: server.url), chatModel: "auto")
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data((decides == nil ? StandIn.models : Self.judge).utf8), url: server.url), chatModel: "auto")
         let f = Folder(name: "Laptop repair", at: .now)
         f.state = .kept; f.mails = [row(1, ten[0]) { $0.place = .inside; $0.read = true }]
         a.store.context.insert(f); a.store.number(f)
@@ -197,7 +234,7 @@ extension FolderTests {
 
     /// The card goes at the end of the question that names the folder, once, and never into the front of the prompt.
     @Test func aQuestionThatNamesAFolderCarriesItsCard() async throws {
-        let server = try StandIn(), (a, f) = try bench(server)
+        let server = try StandIn(), (a, f) = try bench(server, decides: 0.9)
         server.on("/v1/chat/completions") { r in r.body.contains("You tell a person") ? .words("The repair goes on.") : .words("It goes on.") }
         let c = ChatModel(a)
         c.submit("Where does my laptop repair stand?"); await c.wait()
@@ -209,6 +246,17 @@ extension FolderTests {
         #expect(!system.contains(opens))
         #expect(c.entries.contains { $0.kind == .folder && FolderSlip($0.text)?.folder == f.id }, "the card of a named folder is under the answer")
         await a.folders.look(f.id).value
+    }
+
+    /// Without its answer the model gets the folder, but no card stands under an answer that may have nothing to do with it. With a no neither.
+    @Test(arguments: [nil, 0.05]) func aNameByChanceShowsNoCard(says: Double?) async throws {
+        let server = try StandIn(), (a, f) = try bench(server, decides: says)
+        server.on("/v1/chat/completions") { r in r.body.contains("You tell a person") ? .words("The repair goes on.") : .words("Kept.") }
+        let c = ChatModel(a)
+        c.submit("Is a laptop repair course worth it?"); await c.wait()
+        let sent = try #require(server.chats.last { $0.body.contains("worth it") }).body
+        #expect(sent.contains("The message may be about this folder of the user.") == (says == nil))
+        #expect(!c.entries.contains { $0.kind == .folder } && a.folders.busy[f.id] == nil)
     }
 
     /// Ask about this: the chat is about the folder without its name, also after the app was closed.
