@@ -89,7 +89,7 @@ object SiteList {
 object BrowserUrl {
     /** Throws [RhException] for anything that is not an http or https address. */
     fun check(raw: String): HttpUrl {
-        val url = raw.trim().toHttpUrlOrNull()
+        val url = app.caboose.agent.Ssrf.whole(raw).toHttpUrlOrNull()
         if (url == null || (url.scheme != "http" && url.scheme != "https")) throw RhException("Only http and https web addresses can be opened.")
         return url
     }

@@ -1,0 +1,16 @@
+{
+  "read": [
+    ["library.example", "https://library.example"],
+    [" library.example/hours ", "https://library.example/hours"],
+    ["www.library.example/hours?day=2", "https://www.library.example/hours?day=2"],
+    ["library.example:8443/a@b", "https://library.example:8443/a@b"],
+    ["müller.example", "https://müller.example"],
+    ["http://library.example/hours", "http://library.example/hours"],
+    ["https://library.example", "https://library.example"],
+    ["http://192.168.1.10/status", "http://192.168.1.10/status"],
+    ["http://nas.lan/", "http://nas.lan/"]
+  ],
+  "refused": ["", "library", "3.5", "two words.example", "mailto:a@b.example", "a@b.example", "javascript:x", "javascript:alert(a.b)", "ftp://library.example/a", "user:pw@library.example", "library.example@192.168.1.10",
+    "192.168.1.10", "192.168.1.10:8080/status", "localhost:3000", "nas.lan", "printer.local/jobs", "router.home.arpa"],
+  "results": "google.com/search?q=tea"
+}

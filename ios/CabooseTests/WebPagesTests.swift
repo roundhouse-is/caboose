@@ -14,6 +14,23 @@ import Testing
         }
     }
 
+    /// The addresses of `bare-address.json`, which the Android app reads too. People and models leave the beginning out.
+    @Test func anAddressWithoutItsBeginningIsReadAsHttps() async throws {
+        let v = try vectors("bare-address"), read = try #require(v["read"]?.items), refused = try #require(v["refused"]?.items).map { $0.text ?? "" }
+        #expect(read.count == 9 && refused.count == 17)
+        for c in read {
+            let given = try #require(c.items?[0].text), want = try #require(c.items?[1].text)
+            #expect(Web.whole(given) == want); #expect((try? BrowserUrl.check(given)) == URLComponents(string: want)?.url, "\(given)")
+        }
+        for given in refused {
+            #expect(throws: ToolFault.self, "\(given)") { try BrowserUrl.check(given) }
+            await #expect(throws: ToolFault.self, "\(given)") { try await Web.page(given) }
+        }
+        let c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        let args = try #require(Arguments(#"{"url":"\#(v["results"]?.text ?? "")"}"#))
+        #expect(try await #require(Tools.named(WebPages.name)).run(args, c) == WebPages.results)
+    }
+
     nonisolated private static func filler(_ about: String, _ n: Int) -> String { (1...n).map { "<p>Paragraph \($0) on \(about) tells of the bridge, its towers and the river below in some detail.</p>" }.joined() }
     nonisolated private static let bridge = "<html><head><title>The bridge</title></head><body><main><h1>The bridge</h1>\(filler("design", 60))<h2>Accidents and deaths</h2><p>Eleven workers died when a scaffold fell in February.</p>\(filler("cars", 60))</main></body></html>"
     private func site(_ body: String = bridge) throws -> StandIn {

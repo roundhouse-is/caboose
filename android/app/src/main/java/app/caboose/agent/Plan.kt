@@ -37,7 +37,7 @@ private val intents = listOf(
     "open_url" to Regex("(\\bopen\\b|\\blaunch\\b|https?://|\\bwebsite\\b)", RegexOption.IGNORE_CASE),
     "device_info" to Regex("\\b(battery|charging|wi-?fi|network|connection)", RegexOption.IGNORE_CASE),
     // Research and URL intent. Trigger words are listed in docs/architecture/research-and-subagents.md.
-    "web_fetch" to Regex("(https?://|\\bwww\\.|\\b(this|that|the) (page|link|article|site|url)\\b)", RegexOption.IGNORE_CASE),
+    "web_fetch" to Regex("(https?://|\\bwww\\.|(?<!@)\\b[a-z0-9-]+\\.[a-z]{2,}|\\b(this|that|the) (page|link|article|site|url)\\b)", RegexOption.IGNORE_CASE),
     "delegate" to Regex("\\b(delegate|in parallel|sub-?agents?|helpers?|at the same time|independently)\\b", RegexOption.IGNORE_CASE),
     "research" to Regex("\\b(research|investigate|deep dive|look into|literature|citations?|cite|sources|write-?up|report on|compare)\\b", RegexOption.IGNORE_CASE),
     // Browser lane: pages that need a login, clicks or forms.

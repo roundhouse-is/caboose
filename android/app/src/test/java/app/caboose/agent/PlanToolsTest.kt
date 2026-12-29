@@ -39,6 +39,7 @@ class PlanToolsTest {
 
     @Test fun urlIntentAddsFetchEvenOnSmallTier() {
         assertTrue("web_fetch" in plan(mid, "summarise https://example.com/post"))
+        assertTrue("web_fetch" in plan(Budget.forCtx(8_192), "open library.example and tell me the hours"))
         assertFalse("web_fetch" in plan(minimal, "hello"))
         assertTrue("web_fetch" in plan(Budget.forCtx(16_384).copy(maxTools = 8), "read https://example.com"))
     }

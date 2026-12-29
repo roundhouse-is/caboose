@@ -195,10 +195,17 @@ nonisolated enum Web {
         func facts() -> Page { var p = self; p.text = Web.withContact(text, contact); return p }
     }
 
+    /// `raw` as an address with its beginning, which people and models leave out: `library.example/hours` is on https. An IP address or a name of
+    /// the home network needs its `http://`, since https is mostly wrong there. What is no address stays as it is.
+    static func whole(_ raw: String) -> String {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines), full = "https://\(t)"
+        return Addresses.isShort(t) && PageReading.isPublic(full) ? full : t
+    }
+
     /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
     /// without a word in its markup is opened by `DrawnPage`.
     @concurrent static func page(_ address: String) async throws -> Page {
-        guard let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil else {
+        guard let url = URL(string: whole(address)), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil else {
             throw ToolFault("Only web addresses can be opened.")
         }
         var r = URLRequest(url: url)

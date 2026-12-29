@@ -110,7 +110,7 @@ On a window above 32k a chat has them from the start. On a smaller one they join
 
 | Tool | Trigger |
 |---|---|
-| `web_fetch` | `http://`, `https://`, `www.`, or "this/that/the page, link, article, site, url" (also in the core set on larger windows) |
+| `web_fetch` | `http://`, `https://`, `www.`, an address without them such as `library.example`, or "this/that/the page, link, article, site, url" (also in the core set on larger windows) |
 | `delegate` | delegate, in parallel, sub-agent, helper, at the same time, independently |
 | `research` | research, investigate, deep dive, look into, literature, citation, cite, sources, write-up, report on, compare |
 

@@ -187,8 +187,7 @@ nonisolated enum SiteList {
 /// Address rules: only http and https pages. Private, LAN and tailnet addresses are allowed; the site list is the gate.
 nonisolated enum BrowserUrl {
     static func check(_ raw: String) throws -> URL {
-        let t = raw.trimmingCharacters(in: .whitespaces)
-        guard let c = URLComponents(string: t), let scheme = c.scheme?.lowercased(), ["http", "https"].contains(scheme),
+        guard let c = URLComponents(string: Web.whole(raw)), let scheme = c.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = c.host, !host.isEmpty, let url = c.url else {
             throw ToolFault("Only http and https web addresses can be opened.")
         }

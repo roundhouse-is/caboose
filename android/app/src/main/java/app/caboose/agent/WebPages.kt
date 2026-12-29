@@ -61,7 +61,7 @@ object WebPages {
 
     suspend fun read(a: JsonObject, room: Int, env: ToolEnv? = null): String {
         fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
-        val url = address(s("url")); val search = s("search"); val parts = s("parts")
+        val url = address(Ssrf.whole(s("url"))); val search = s("search"); val parts = s("parts")
         if (PageKinds.isResults(url)) return RESULTS
         if (isAbsent(url)) return "Error: $AGAIN"
         val priv = env != null && (env.temporary || env.prefs.value.privateBrowser)

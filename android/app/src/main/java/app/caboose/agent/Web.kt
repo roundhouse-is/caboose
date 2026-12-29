@@ -16,8 +16,14 @@ import java.util.concurrent.TimeUnit
 
 /** web_fetch takes any http or https address, including the home network, localhost and the tailnet: the phone is the user's own. */
 object Ssrf {
+    /**
+     * [raw] as an address with its beginning, which people and models leave out: `library.example/hours` is on https. An IP address or a name
+     * of the home network needs its `http://`, since https is mostly wrong there. What is no address stays as it is.
+     */
+    fun whole(raw: String): String = raw.trim().let { t -> "https://$t".takeIf { Addresses.isShort(t) && PageReading.isPublic(it) } ?: t }
+
     fun check(raw: String): HttpUrl {
-        val url = raw.trim().toHttpUrlOrNull() ?: throw RhException("Only http and https web addresses can be fetched.")
+        val url = whole(raw).toHttpUrlOrNull() ?: throw RhException("Only http and https web addresses can be fetched.")
         if (url.scheme != "http" && url.scheme != "https") throw RhException("Only http and https web addresses can be fetched.")
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) throw RhException("An address with a login in it is not read. Leave the login out.")
         return url
