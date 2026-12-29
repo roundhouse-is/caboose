@@ -141,6 +141,10 @@ internal fun LiveStage(
 }
 private val FADE = 28.dp
 private val SIGN = 28.dp
+/** Free under the arrow, so that a slip on it does not reach the yes of the card. */
+private val AIR = 8.dp
+/** So far the arrow stands over the edge where the words fade out, or a small card would show less of them. */
+private val OVER = 6.dp
 
 /** [content] scrolls when it has less room than it needs. Then an arrow under it says that there is more, and goes on by a page. */
 @Composable
@@ -156,8 +160,9 @@ internal fun ScrollsWithSign(modifier: Modifier = Modifier, content: @Composable
     }, modifier.clipToBounds()) { (words, sign), c ->
         val more = c.hasBoundedHeight && words.maxIntrinsicHeight(c.maxWidth) > c.maxHeight
         val s = if (more) sign.measure(Constraints(maxWidth = c.maxWidth)) else null
-        val w = words.measure(c.copy(minHeight = 0, maxHeight = if (more) max(0, c.maxHeight - s!!.height) else c.maxHeight))
-        layout(w.width, w.height + (s?.height ?: 0)) { w.place(0, 0); s?.place(0, w.height) }
+        val foot = if (s != null) s.height + AIR.roundToPx() - OVER.roundToPx() else 0
+        val w = words.measure(c.copy(minHeight = 0, maxHeight = if (more) max(0, c.maxHeight - foot) else c.maxHeight))
+        layout(w.width, w.height + foot) { w.place(0, 0); s?.place(0, w.height - OVER.roundToPx()) }
     }
 }
 /** Over the large turntable. */

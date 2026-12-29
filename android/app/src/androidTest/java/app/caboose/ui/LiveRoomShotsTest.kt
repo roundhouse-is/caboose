@@ -150,6 +150,8 @@ class LiveRoomShotsTest {
     private fun toldWhole(tag: String, what: List<SemanticsMatcher>, last: String, yes: String = "Allow once", within: Int = 1) {
         val hidden = what.filterNot(::inSight)
         if (!there("More below")) { assertTrue("no arrow, and not in sight: ${hidden.map { it.description }}", hidden.isEmpty()); return whole(last) }
+        val air = page.onNodeWithText(yes).fetchSemanticsNode().boundsInRoot.top - box("More below").bottom
+        assertTrue("a slip on the arrow says no yes: $air", air >= 8 * ctx.resources.displayMetrics.density - 1)
         val seen = HashSet<SemanticsMatcher>(); var taps = 0
         while (there("More below") && taps++ < 20) {
             page.onNodeWithContentDescription("More below").performClick(); page.waitForIdle(); if (taps <= within) shot("$tag-more$taps"); whole(yes); seen += hidden.filter(::inSight)
