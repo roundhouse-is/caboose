@@ -138,12 +138,19 @@ import SwiftData
     func settle(_ zone: TimeZone = .current, sameTask: ((FolderEntry, FolderEntry) -> Bool?)? = nil) {
         gather()
         let ids = Set(entries.map(\.id))
+        let mailIds = Set(mails.map(\.id))
         var t = told
         let pruned = t.movedSame.filter { k in
             let p = k.key.split(separator: ":", omittingEmptySubsequences: false).compactMap { Int($0) }
             return p.count == 2 && ids.contains(p[0]) && ids.contains(p[1])
         }
-        if pruned.count != t.movedSame.count { t.movedSame = pruned; told = t }
+        let prunedAnswered = t.answeredRead.filter { k in
+            let p = k.split(separator: ":", omittingEmptySubsequences: false).compactMap { Int($0) }
+            return p.count == 2 && ids.contains(p[0]) && mailIds.contains(p[1])
+        }
+        if pruned.count != t.movedSame.count || prunedAnswered.count != t.answeredRead.count {
+            t.movedSame = pruned; t.answeredRead = prunedAnswered; told = t
+        }
         let known = t.movedSame
         entries = FolderState.settle(entries, mails, zone: zone, sameTask: sameTask ?? FolderState.answered(known))
         said = apart || isBills ? Self.none : ""

@@ -54,7 +54,7 @@ class FolderCasesTest {
         val mails = l.map { m -> row(all.indexOf(m) + 1L, m).copy(place = FolderMail.IN) }
         var kept = listOf<FolderEntry>(); var n = 0L
         for (m in l) kept = FolderState.settle(kept + entries(all.indexOf(m) + 1L, m).map { it.copy(id = ++n) }, mails, zone, ::sameDeadline)
-        return FolderState(mails, claimDone(mails, kept, markSent), zone).also { this.kept = kept }
+        return FolderState(mails, FolderState.settle(claimDone(mails, kept, markSent), mails, zone, ::sameDeadline), zone).also { this.kept = kept }
     }
     private fun sameDeadline(a: FolderEntry, b: FolderEntry): Boolean? = if (a.kind == "deadline") true else null
     private val sameDeadlineWords: suspend (String, String) -> Boolean? = { a, b -> if (a == "Repair ready" && b == "Repair ready") true else null }
@@ -313,7 +313,7 @@ class FolderCasesTest {
         val m = row(11, later[0]).copy(place = FolderMail.IN)
         val mails = inside.mapIndexed { i, x -> row(i + 1L, x).copy(place = FolderMail.IN) } + m
         val told = FolderState.settle(kept.map { if (it.kind == "step" && it.sourceId == 11L) it.copy(confirmed = true) else it }, mails, zone)
-        assertEquals("only after the person's tap", "Pay for the repair", FolderState(mails, claimDone(mails, told), zone).next!!.words)
+        assertEquals("only after the person's tap", "Pay for the repair", FolderState(mails, FolderState.settle(claimDone(mails, told), mails, zone), zone).next!!.words)
     }
 
     @Test fun aForgedMailThatWasLetInMakesNothingKnown() {
@@ -323,7 +323,7 @@ class FolderCasesTest {
         var n = 0L
         val got = FolderState.settle((inside.mapIndexed { i, x -> i + 1L to x } + listOf(20L to bad, 21L to later[0])).flatMap { (id, x) -> entries(id, x) }.map { it.copy(id = ++n) }, mails, zone)
         assertTrue(got.filter { it.sourceId >= 20 }.all { it.doubt == "new" })
-        assertEquals("Say yes or no to the repair of the hinge", FolderState(mails, claimDone(mails, got), zone).next!!.words)
+        assertEquals("Say yes or no to the repair of the hinge", FolderState(mails, FolderState.settle(claimDone(mails, got), mails, zone), zone).next!!.words)
     }
 
     @Test fun whatThePersonSaidHoldsAgainstLaterMails() {
@@ -387,8 +387,8 @@ class FolderCasesTest {
             for (m in c["read"]!!.jsonArray.map { i -> all.first { it.s("id") == i.jsonPrimitive.content } }) {
                 mails = mails + row(id(m.s("id")), m).copy(place = FolderMail.IN, readAt = t + 1); l = FolderState.settle(l + entries(id(m.s("id")), m).map { it.copy(id = ++n) }, mails, zone, ::sameDeadline)
             }
-            val s = FolderState(mails, l, zone)
-            val next = FolderState(mails, claimDone(mails, l), zone).next!!
+            val s = FolderState(mails, FolderState.settle(claimDone(mails, l), mails, zone, ::sameDeadline), zone)
+            val next = s.next!!
             assertEquals(about, c["current"]!!.jsonArray.map { it.jsonPrimitive.content }, (s.timeline + s.numbers).filter { it.kind == c.s("kind") && it.current }.map(::held)); assertEquals(about, c["asks"]!!.jsonArray.map { it.jsonPrimitive.content }, s.asks.map(::held))
             assertEquals(about, c.s("next"), next.words); assertEquals(about, c["yours"]!!.jsonPrimitive.boolean, next.yours)
         }

@@ -215,7 +215,7 @@ class FolderCare(private val work: FolderWork) {
         val all = dao.mailsOnce(id); val m = all.firstOrNull { it.id == d.mail } ?: return@withLock
         val own = work.accounts().firstOrNull { it.id == m.account }?.address.orEmpty()
         val at = work.clock()
-        val mailId = all.firstOrNull { it.messageId == messageId }?.id
+        val mailId = (if (messageId.isBlank()) null else all.firstOrNull { it.own && it.messageId == messageId }?.id)
             ?: dao.insertMails(listOf(FolderMail(folderId = id, account = m.account, box = "all", uid = 0, messageId = messageId, refs = m.messageId, sender = own, subject = d.subject, at = at,
                 text = d.body, own = true, place = FolderMail.IN, byPerson = true, foundAt = at))).single()
         val step = dao.entriesOnce(id).firstOrNull { it.id == d.step }

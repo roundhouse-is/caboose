@@ -31,7 +31,7 @@ class FolderRemindTest {
         }
         var l = listOf<FolderEntry>(); var n = 0L
         for (m in mails.filter { it.place == FolderMail.IN }.sortedBy { it.at }) l = FolderState.settle(l + base.entries(m.id, all[(m.id - 1).toInt()]).map { it.copy(id = ++n) }, mails, base.zone) { a, b -> if ("same" in c) a.words == b.words else null }
-        return FolderState(mails, base.claimDone(mails, l), base.zone)
+        return FolderState(mails, FolderState.settle(base.claimDone(mails, l), mails, base.zone) { a, b -> if ("same" in c) a.words == b.words else null }, base.zone)
     }
 
     @Test fun eachReminderComesInItsTimeAndWords() {

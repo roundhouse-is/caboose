@@ -87,6 +87,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var cancels: [CancelTold] = []
     /// The mails and papers whose numbers an earlier version read and `FolderWork.numbersAgain` went through, so each is asked about once.
     var numbersRead: [Int] = []
+    /// Pairs of "stepId:mailId" that the decision model already said do not answer the step, so they are not asked again.
+    var answeredRead: [String] = []
     /// The shop of this order was read by the shop that the mail names, see `ShopDesk.sellersAgain`.
     var sellerRead = false
     /// How often that reading gave nothing.
@@ -169,7 +171,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         closeSkip = try c.get(.closeSkip, "")
         pictureRests = try c.get(.pictureRests, [:])
         cancels = try c.get(.cancels, [])
-        numbersRead = try c.get(.numbersRead, []); sellerRead = try c.get(.sellerRead, false); sellerTries = try c.get(.sellerTries, 0); sellerFails = try c.get(.sellerFails, 0)
+        numbersRead = try c.get(.numbersRead, []); answeredRead = try c.get(.answeredRead, []); sellerRead = try c.get(.sellerRead, false); sellerTries = try c.get(.sellerTries, 0); sellerFails = try c.get(.sellerFails, 0)
         billsAgain = try c.get(.billsAgain, false); kinds = try c.get(.kinds, 0); billsDone = try c.get(.billsDone, false)
         added = try c.get(.added, [])
         looked = try c.get(.looked, [:])
@@ -207,6 +209,11 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         t.covered = covered.compactMap { mails[$0] }
         t.cancels = CancelTold.along(cancels) { mails[$0] }
         t.numbersRead = numbersRead.compactMap { mails[$0] }
+        t.answeredRead = answeredRead.compactMap { k in
+            let p = k.split(separator: ":", omittingEmptySubsequences: false).compactMap { Int($0) }
+            guard p.count == 2, let s = entries[p[0]], let m = mails[p[1]] else { return nil }
+            return "\(s):\(m)"
+        }
         t.kept = kept.compactMap { k in
             let p = k.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
             guard p.count > 1, p[0] == "cancel", let n = Int(p[1]).flatMap({ entries[$0] }) else { return k }

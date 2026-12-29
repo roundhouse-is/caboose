@@ -111,4 +111,20 @@ class FolderReplyTest {
         assertNotNull("Done works on a chosen step", done)
         assertTrue(FolderState(s.dao.mailsOnce(id), s.dao.entriesOnce(id), zone).openSteps.isEmpty())
     }
+
+    @Test fun replySentWithBlankMessageIdDoesNotMatchHeaderlessPaper() = runBlocking {
+        val s = Setup("I will join in Hamburg. Kind regards"); val (id, eid) = seed(s.dao)
+        val paperId = s.dao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 0, messageId = "", sender = "", senderName = "", subject = "Terms.pdf", at = ms("2026-12-16T09:00:00Z"), text = "Terms", own = false, place = FolderMail.IN, readAt = 1, byPerson = true, paper = FolderMail.ATTACHED))
+        val care = FolderCare(s.work())
+        val d = care.replyDraft(id, eid, null, "I will join in Hamburg.")
+        care.replySent(id, d, "")
+        val mails = s.dao.mailsOnce(id)
+        val sent = mails.firstOrNull { it.own && it.id != paperId && it.place == FolderMail.IN }
+        assertNotNull("the sent mail is inserted even when messageId is blank", sent)
+        val done = s.dao.entriesOnce(id).single { it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED }
+        assertEquals(sent!!.id, done.sourceId)
+        val st = FolderState(mails, s.dao.entriesOnce(id), zone)
+        assertTrue(st.openSteps.isEmpty())
+        assertFalse(st.next!!.yours)
+    }
 }

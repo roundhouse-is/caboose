@@ -1571,11 +1571,6 @@ class FolderWork(
                 } }
                 val tempRows = rows.mapIndexed { i, e -> e.copy(id = -(i + 1L)) }
                 val asked = askMoved(id, snapKnown.filter { it.id !in dropIds } + tempRows, papers)
-                val sNow = FolderState(papers, snapKnown, zone)
-                val answeredPairs = ready.mapNotNull { texts[it] }.filter { it.own && !it.isPaper && FolderRead.fresh(it.text).isNotBlank() }.flatMap { m ->
-                    sNow.openSteps.filter { e -> e.label != "visit" && FolderBill.of(e) == null && m.at > maxOf(e.at, if (e.mine) e.fixedAt else 0) && sNow.answers(e, m) }
-                        .mapNotNull { e -> if (this@FolderWork.answered(e, m) == true) e.id to FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = FolderEntry.ANSWERED, source = FolderEntry.MAIL, sourceId = m.id, at = m.at) else null }
-                }
                 withContext(NonCancellable) {
                     var stored = false
                     writing.withLock {
@@ -1618,14 +1613,10 @@ class FolderWork(
                         }
                         fun with(e: FolderEntry, i: FolderBill.Info) = e.copy(plan = FolderBill.write(i), words = FolderBill.pay(i), due = i.due)
                         val left = kept.indices.filter { it !in twins }; val said = left.map { n -> news[n]?.let { with(kept[n], it) } ?: kept[n] }
-                        val latestOpen = if (answeredPairs.isEmpty()) emptySet() else FolderState(nowMails, dao.entriesOnce(id), zone).openSteps.map { it.id }.toSet()
-                        val answeredRows = answeredPairs.filter { (stepId, d) -> stepId in latestOpen && (d.sourceId !in homes || homes[d.sourceId] != null) }
-                            .map { (_, d) -> d.copy(sourceId = homes[d.sourceId] ?: d.sourceId) }
                         if (dropped.isNotEmpty()) dao.dropEntries(dropped)
                         val readMails = nowMails.filter { it.id in at }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why, title = titles[at[it.id]] ?: it.title) }
-                        val allInserted = said + answeredRows
-                        val inserted = if (allInserted.isNotEmpty()) dao.keepReadIds(allInserted, readMails) else { if (readMails.isNotEmpty()) dao.updateMails(readMails); emptyList() }
-                        val ids = left.zip(inserted.take(left.size)).toMap()
+                        val inserted = if (said.isNotEmpty()) dao.keepReadIds(said, readMails) else { if (readMails.isNotEmpty()) dao.updateMails(readMails); emptyList() }
+                        val ids = left.zip(inserted).toMap()
                         val moves = words.mapNotNull { w -> w.entry?.let { d ->
                             val steps = w.besides + w.news.map(ids::getValue); val asks = if (w.at == null) steps.filterIndexed { k, _ -> (w.besides.getOrNull(k)?.let(besides::getValue) ?: news.getValue(w.news[k - w.besides.size])).paper !in BillPaper.settled } else emptyList()
                             d.copy(plan = BillMail.writePaid((BillMail.paidOf(d) ?: BillMail.PaidProof()).copy(step = w.at?.let(steps::get) ?: BillMail.GONE, of = w.of, asks = asks)))
@@ -1664,10 +1655,59 @@ class FolderWork(
                 hintRead(id)
             }
         }
+        answeredAgain(id)
         bringAgain(id)
         numbersAgain(id, before)
         owedRead(id, todo.isNotEmpty())
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
+    }
+
+    /**
+     * Checks already-read own mails against open non-visit, non-bill steps so reading order and
+     * upgrades never leave an answered step open. Pairs rejected by the decision model are kept
+     * in [FolderTold.answeredRead] so they are not asked again; without an answer nothing is noted.
+     */
+    internal suspend fun answeredAgain(id: Long) {
+        if (isOrder(id)) return
+        val folder = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
+        val mails = dao.mailsOnce(id)
+        val ownMails = mails.filter { it.own && !it.isPaper && it.place == FolderMail.IN && it.readAt > 0L && FolderRead.fresh(it.text).isNotBlank() }
+            .sortedWith(compareBy({ it.at }, { it.id }))
+        if (ownMails.isEmpty()) return
+        val state = FolderState(mails, dao.entriesOnce(id), zone)
+        val candidates = state.openSteps.filter { it.label != "visit" && FolderBill.of(it) == null }
+        if (candidates.isEmpty()) return
+        val checked = FolderTold.of(folder).answeredRead.toMutableSet()
+        for (e in candidates) {
+            val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
+            for (m in ownMails) {
+                if (m.at <= since || !state.answers(e, m)) continue
+                val key = "${e.id}:${m.id}"
+                if (key in checked) continue
+                val yes = answered(e, m) ?: return
+                if (!yes) {
+                    checked += key
+                    writing.withLock {
+                        val cur = dao.one(id)?.takeIf { it.state == Folder.KEPT }?.let(FolderTold::of) ?: return@withLock
+                        if (key !in cur.answeredRead) dao.setTold(id, FolderTold.write(cur.copy(answeredRead = cur.answeredRead + key)))
+                    }
+                    continue
+                }
+                val stopStep = writing.withLock {
+                    if (dao.one(id)?.state != Folder.KEPT) return@withLock true
+                    val nowMails = dao.mailsOnce(id)
+                    val nowState = FolderState(nowMails, dao.entriesOnce(id), zone)
+                    val stillOpen = nowState.openSteps.firstOrNull { it.id == e.id && it.label != "visit" && FolderBill.of(it) == null } ?: return@withLock true
+                    val stillMail = nowMails.firstOrNull { it.id == m.id && it.own && !it.isPaper && it.place == FolderMail.IN && it.readAt > 0L } ?: return@withLock false
+                    val sinceNow = maxOf(stillOpen.at, if (stillOpen.mine) stillOpen.fixedAt else 0)
+                    if (!nowState.answers(stillOpen, stillMail) || stillMail.at <= sinceNow) return@withLock false
+                    dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(stillOpen.words), quote = FolderEntry.ANSWERED, source = FolderEntry.MAIL, sourceId = stillMail.id, at = stillMail.at)))
+                    settled(id)
+                    true
+                }
+                if (stopStep) break
+            }
+        }
     }
 
     /**
@@ -2554,11 +2594,16 @@ class FolderWork(
         val entries = old.values.toList()
         val told = dao.one(id)?.let { FolderTold.of(it) }
         val ids = old.keys
+        val mails = dao.mailsOnce(id)
+        val mailIds = mails.map { it.id }.toSet()
         val moved = told?.movedSame?.filterKeys { k ->
             val p = k.split(':'); p.size == 2 && p[0].toLongOrNull() in ids && p[1].toLongOrNull() in ids
         }.orEmpty()
-        if (told != null && moved != told.movedSame) dao.setTold(id, FolderTold.write(told.copy(movedSame = moved)))
-        val updated = FolderState.settle(entries, dao.mailsOnce(id), zone, FolderState.answered(moved)).filter { it != old[it.id] }
+        val answeredRead = told?.answeredRead?.filter { k ->
+            val p = k.split(':'); p.size == 2 && p[0].toLongOrNull() in ids && p[1].toLongOrNull() in mailIds
+        }.orEmpty()
+        if (told != null && (moved != told.movedSame || answeredRead != told.answeredRead)) dao.setTold(id, FolderTold.write(told.copy(movedSame = moved, answeredRead = answeredRead)))
+        val updated = FolderState.settle(entries, mails, zone, FolderState.answered(moved)).filter { it != old[it.id] }
         dao.updateEntries(updated)
         dao.setSaid(id, "")
     }
@@ -3111,6 +3156,12 @@ class FolderWork(
             health = (kt.health + ot.health.mapNotNull { mailMap[it] }).distinct(),
             apart = (kt.apart + ot.apart).distinct(),
             numbersRead = (kt.numbersRead + ot.numbersRead.mapNotNull { mailMap[it] }).distinct(), sellerRead = kt.sellerRead,
+            answeredRead = (kt.answeredRead + ot.answeredRead.mapNotNull { k ->
+                val p = k.split(':'); if (p.size != 2) return@mapNotNull null
+                val s = entryMap[p[0].toLongOrNull()] ?: return@mapNotNull null
+                val m = mailMap[p[1].toLongOrNull()] ?: return@mapNotNull null
+                "$s:$m"
+            }).distinct(),
             cancels = (kt.cancels + ot.cancels.map { c -> c.copy(mail = mailMap[c.mail] ?: c.mail, ticket = mailMap[c.ticket] ?: c.ticket) }).distinctBy { Triple(it.mail, it.not, it.ticket.takeIf { _ -> it.not }) },
         )
         val finalName = name?.let(FolderName::normalized)?.takeIf { it.isNotEmpty() } ?: FolderJoin.name(k, o)

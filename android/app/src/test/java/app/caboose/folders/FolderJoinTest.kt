@@ -21,8 +21,8 @@ class FolderJoinTest {
     private fun mail(id: Long, folder: Long, messageId: String, subject: String = "Mail", at: Long = day) =
         FolderMail(id = id, folderId = folder, account = "1", box = "all", uid = id, messageId = messageId, sender = "help@shop.example",
             senderName = "Shop", subject = subject, at = at, text = subject, place = FolderMail.IN, fits = "yes", readAt = at, byPerson = true)
-    private fun work(dao: FakeFolders, answered: suspend (FolderEntry, FolderMail) -> Boolean? = { _, _ -> null }, now: Long = day, same: suspend (String, String) -> Boolean? = { _, _ -> null }) =
-        FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> """{"entries":[]}""" } }, { now }, zone, same = same, answered = answered)
+    private fun work(dao: FakeFolders, answered: suspend (FolderEntry, FolderMail) -> Boolean? = { _, _ -> null }, now: Long = day, ask: (String, String) -> String = { _, _ -> """{"entries":[]}""" }, same: suspend (String, String) -> Boolean? = { _, _ -> null }) =
+        FolderWork(dao, { emptyList() }, { FolderModel(8_000, ask) }, { now }, zone, same = same, answered = answered)
 
     @Test fun oneCopyOfASharedMail() = runBlocking {
         val dao = FakeFolders()
@@ -223,6 +223,99 @@ class FolderJoinTest {
         val (dOut, _) = run("Thanks, I will look into it.", false, mailAt = day + 5 * 86_400_000L)
         assertTrue(work(dOut).takeOut(1, 50).isNotEmpty())
         assertTrue(FolderState(dOut.mailsOnce(1), dOut.entriesOnce(1), zone).openSteps.isEmpty())
+    }
+
+    @Test fun aReplyReadBeforeOrSeparatelyFromItsStepStillClosesIt() = runBlocking {
+        val stepJson = """{"entries":[{"mail":"1","kind":"todo","who":"owner","label":"send","words":"Send photos of the hinge","quote":"Please send photos of the hinge."}]}"""
+        val ask: (String, String) -> String = { _, user -> if ("My hinge broke." !in user && "Please send photos of the hinge." in user) stepJson else """{"entries":[]}""" }
+        // Multi-batch in one read: owner started the thread so the own batch runs before the shop batch.
+        val d1 = FakeFolders(); d1.insert(folder(1, "Laptop repair"))
+        val m0 = mail(10, 1, "<m0@home.example>", "My hinge broke.", at = day - 1_000L).copy(sender = "me@home.example", senderName = "Me", own = true, readAt = 0)
+        val m1 = mail(11, 1, "<m1@shop.example>", "Please send photos of the hinge.", at = day).copy(refs = "<m0@home.example>", readAt = 0)
+        val m2 = mail(12, 1, "<m2@home.example>", "Here are the photos of the hinge.", at = day + 86_400_000L).copy(sender = "me@home.example", senderName = "Me", own = true, refs = "<m0@home.example> <m1@shop.example>", readAt = 0)
+        d1.insertMails(listOf(m0, m1, m2))
+        val asked1 = ArrayList<Long>()
+        work(d1, answered = { _, m -> asked1 += m.id; m.id == 12L }, now = day + 86_400_000L, ask = ask).read(1)
+        assertFalse("thread starter before step is not asked", 10L in asked1)
+        assertEquals(listOf(12L), asked1)
+        val s1 = FolderState(d1.mailsOnce(1), d1.entriesOnce(1), zone)
+        assertTrue(s1.openSteps.isEmpty())
+        assertEquals("You answered. Wait for Shop", s1.next?.words)
+        assertFalse(s1.next!!.yours)
+        assertEquals(1, d1.entriesOnce(1).count { it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED && it.sourceId == 12L })
+        // Incoming mail accepted or retried after the own reply was already read.
+        val d2 = FakeFolders(); d2.insert(folder(1, "Laptop repair"))
+        val late = mail(11, 1, "<m1@shop.example>", "Please send photos of the hinge.", at = day).copy(readAt = 0)
+        val already = mail(12, 1, "<m2@home.example>", "Here are the photos of the hinge.", at = day + 86_400_000L).copy(sender = "me@home.example", senderName = "Me", own = true, refs = "<m1@shop.example>", readAt = day + 86_400_000L)
+        d2.insertMails(listOf(late, already))
+        work(d2, answered = { _, m -> m.id == 12L }, now = day + 86_400_000L, ask = ask).read(1)
+        val s2 = FolderState(d2.mailsOnce(1), d2.entriesOnce(1), zone)
+        assertTrue(s2.openSteps.isEmpty())
+        assertEquals("You answered. Wait for Shop", s2.next?.words)
+        assertEquals(1, d2.entriesOnce(1).count { it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED && it.sourceId == 12L })
+    }
+
+    @Test fun twoOwnRepliesCloseAStepOnceWithoutExtraModelCalls() = runBlocking {
+        // Two answering own mails in the same batch: only the earliest runs and only one DONE event is written.
+        val d1 = FakeFolders(); d1.insert(folder(1, "Laptop repair"))
+        d1.insertMails(listOf(
+            mail(10, 1, "<m1@shop.example>", "Send photos", at = day),
+            mail(11, 1, "<r1@home.example>", "Here are the photos.", at = day + 1_000L).copy(own = true, refs = "<m1@shop.example>", readAt = 0),
+            mail(12, 1, "<r2@home.example>", "Just confirming I sent the photos.", at = day + 2_000L).copy(own = true, refs = "<m1@shop.example>", readAt = 0),
+        ))
+        d1.insertEntries(listOf(step(50, 1, 10, "Send photos of the hinge", day)))
+        var calls1 = 0
+        work(d1, answered = { _, _ -> calls1++; true }, now = day + 2_000L).read(1)
+        assertEquals(1, calls1)
+        val done1 = d1.entriesOnce(1).filter { it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED }
+        assertEquals(listOf(11L), done1.map { it.sourceId })
+        assertTrue(FolderState(d1.mailsOnce(1), d1.entriesOnce(1), zone).openSteps.isEmpty())
+        // Polite reply first, real answer second: polite one is rejected and cached, second closes the step.
+        val d2 = FakeFolders(); d2.insert(folder(1, "Laptop repair"))
+        d2.insertMails(listOf(
+            mail(10, 1, "<m1@shop.example>", "Send photos", at = day),
+            mail(11, 1, "<r1@home.example>", "Thanks, I will look into it.", at = day + 1_000L).copy(own = true, refs = "<m1@shop.example>", readAt = 0),
+            mail(12, 1, "<r2@home.example>", "Here are the photos.", at = day + 2_000L).copy(own = true, refs = "<m1@shop.example>", readAt = 0),
+        ))
+        d2.insertEntries(listOf(step(50, 1, 10, "Send photos of the hinge", day)))
+        var calls2 = 0
+        work(d2, answered = { _, m -> calls2++; m.id == 12L }, now = day + 2_000L).read(1)
+        assertEquals(2, calls2)
+        val done2 = d2.entriesOnce(1).filter { it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED }
+        assertEquals(listOf(12L), done2.map { it.sourceId })
+    }
+
+    @Test fun existingReadOwnRepliesAreCheckedOnceOnRead() = runBlocking {
+        // Offline decision model retries later; false is cached so a second read skips it.
+        val d1 = FakeFolders(); d1.insert(folder(1, "Laptop repair"))
+        d1.insertMails(listOf(
+            mail(10, 1, "<m1@shop.example>", "Send photos", at = day),
+            mail(11, 1, "<r1@home.example>", "Thanks, I will look into it.", at = day + 1_000L).copy(own = true, refs = "<m1@shop.example>"),
+        ))
+        d1.insertEntries(listOf(step(50, 1, 10, "Send photos of the hinge", day)))
+        var decide: Boolean? = null; var calls = 0
+        val w1 = work(d1, answered = { _, _ -> calls++; decide }, now = day + 2_000L)
+        w1.read(1)
+        assertEquals(1, calls)
+        assertEquals(listOf("Send photos of the hinge"), FolderState(d1.mailsOnce(1), d1.entriesOnce(1), zone).openSteps.map { it.words })
+        decide = false
+        w1.read(1)
+        assertEquals(2, calls)
+        w1.read(1)
+        assertEquals("rejected pair is not asked again", 2, calls)
+        // Already-read real reply from before upgrade closes the step with no unread mails.
+        val d2 = FakeFolders(); d2.insert(folder(1, "Laptop repair"))
+        d2.setSaid(1, "Old sentence.")
+        d2.insertMails(listOf(
+            mail(10, 1, "<m1@shop.example>", "Send photos", at = day),
+            mail(11, 1, "<r1@home.example>", "Here are the photos.", at = day + 1_000L).copy(own = true, refs = "<m1@shop.example>"),
+        ))
+        d2.insertEntries(listOf(step(50, 1, 10, "Send photos of the hinge", day)))
+        work(d2, answered = { _, _ -> true }, now = day + 2_000L).read(1)
+        val s2 = FolderState(d2.mailsOnce(1), d2.entriesOnce(1), zone)
+        assertTrue(s2.openSteps.isEmpty())
+        assertEquals("You answered. Wait for Shop", s2.next?.words)
+        assertNotEquals("Old sentence.", d2.one(1)!!.said)
     }
     private fun step(id: Long, folder: Long, mail: Long, words: String, at: Long = day, who: String = "person", replacedBy: Long? = null) =
         FolderEntry(id = id, folderId = folder, kind = "step", who = who, words = words, quote = "$words.", source = FolderEntry.MAIL, sourceId = mail, at = at, replacedBy = replacedBy)

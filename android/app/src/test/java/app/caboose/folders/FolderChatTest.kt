@@ -22,7 +22,7 @@ class FolderChatTest {
     private fun whole(l: List<JsonObject> = all.take(10).filter { it.s("place") == "in" }, state: String = Folder.KEPT): FolderWhole {
         val mails = l.map { m -> c.row(all.indexOf(m) + 1L, m).copy(place = FolderMail.IN) }; var n = 0L; var kept = listOf<FolderEntry>()
         for (m in l) kept = FolderState.settle(kept + c.entries(all.indexOf(m) + 1L, m).map { it.copy(id = ++n) }, mails, c.zone)
-        return FolderWhole(Folder(id = 3, name = "Laptop repair", createdAt = 9, checkedAt = 5, state = state), mails, c.claimDone(mails, kept), c.zone)
+        return FolderWhole(Folder(id = 3, name = "Laptop repair", createdAt = 9, checkedAt = 5, state = state), mails, FolderState.settle(c.claimDone(mails, kept), mails, c.zone), c.zone)
     }
 
     // ---- the offer ----

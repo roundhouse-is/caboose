@@ -1636,8 +1636,7 @@
     "current": [
      "Send photos of the hinge",
      "Order the hinge",
-     "Say yes or no to the repair of the hinge",
-     "Hand the laptop to Swiftbox"
+     "Say yes or no to the repair of the hinge"
     ],
     "asks": [],
     "yours": true,

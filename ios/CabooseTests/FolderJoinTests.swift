@@ -14,10 +14,10 @@ import Testing
         func saveDraft(_ raw: Data) async throws {}
         func send(_ to: [String], _ raw: Data) async throws {}
     }
-    private func work(_ store: Store, same: @escaping (String, String) async -> Bool? = { _, _ in nil }, answered: @escaping (FolderEntry, FolderMail) async -> Bool? = { _, _ in nil }, now: Date? = nil) -> FolderWork {
+    private func work(_ store: Store, same: @escaping (String, String) async -> Bool? = { _, _ in nil }, answered: @escaping (FolderEntry, FolderMail) async -> Bool? = { _, _ in nil }, now: Date? = nil, ask: @escaping (String, String) -> String = { _, _ in #"{"entries":[]}"# }) -> FolderWork {
         var b = Mailbox("mara@example.test", Provider(name: "Other", imap: "i", smtp: "s")); b.id = 1
         let desk = MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in NothingBox() })
-        var w = FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in #"{"entries":[]}"# } }, now: { now ?? self.day }, zone: zone, language: "English")
+        var w = FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000, ask: ask) }, now: { now ?? self.day }, zone: zone, language: "English")
         w.same = same
         w.answered = answered
         return w
@@ -239,6 +239,98 @@ import Testing
         #expect(!(await wOut.takeOut(fOut, 50)).isEmpty)
         #expect(FolderState(fOut.mails, fOut.entries, zone: zone).openSteps.isEmpty)
         withExtendedLifetime((stFalse, stNull, stTrue, stDone, stOut)) {}
+    }
+
+    @Test func aReplyReadBeforeOrSeparatelyFromItsStepStillClosesIt() async throws {
+        let stepJSON = #"{"entries":[{"mail":"1","kind":"todo","who":"owner","label":"send","words":"Send photos of the hinge","quote":"Please send photos of the hinge."}]}"#
+        let ask: (String, String) -> String = { _, user in !user.contains("My hinge broke.") && user.contains("Please send photos of the hinge.") ? stepJSON : #"{"entries":[]}"# }
+        // Multi-batch in one read: owner started the thread so the own batch runs before the shop batch.
+        let s1 = try Store.temporary(), f1 = folder("Laptop repair", created: 1000)
+        var m0 = mail(10, "<m0@home.example>", "My hinge broke.", at: day.addingTimeInterval(-1))
+        m0.sender = "me@home.example"; m0.name = "Me"; m0.own = true; m0.read = false; m0.readAt = nil
+        var m1 = mail(11, "<m1@shop.example>", "Please send photos of the hinge.", at: day)
+        m1.refs = ["<m0@home.example>"]; m1.read = false; m1.readAt = nil
+        var m2 = mail(12, "<m2@home.example>", "Here are the photos of the hinge.", at: day.addingTimeInterval(86_400))
+        m2.sender = "me@home.example"; m2.name = "Me"; m2.own = true; m2.refs = ["<m0@home.example>", "<m1@shop.example>"]; m2.read = false; m2.readAt = nil
+        add(f1, s1, mails: [m0, m1, m2])
+        f1.next = 100
+        var asked1: [Int] = []
+        try await work(s1, answered: { _, m in asked1.append(m.id); return m.id == 12 }, now: day.addingTimeInterval(86_400), ask: ask).read(f1.id)
+        #expect(!asked1.contains(10), "thread starter before step is not asked")
+        #expect(asked1 == [12])
+        let p1 = page(f1)
+        #expect(p1.openSteps.isEmpty && p1.next?.words == "You answered. Wait for Shop" && p1.next?.yours == false)
+        #expect(f1.entries.filter { $0.label == FolderEntry.done && $0.quote == FolderEntry.answered && $0.mail == 12 }.count == 1)
+        // Incoming mail accepted or retried after the own reply was already read.
+        let s2 = try Store.temporary(), f2 = folder("Laptop repair", created: 1000)
+        var late = mail(11, "<m1@shop.example>", "Please send photos of the hinge.", at: day)
+        late.read = false; late.readAt = nil
+        var already = mail(12, "<m2@home.example>", "Here are the photos of the hinge.", at: day.addingTimeInterval(86_400))
+        already.sender = "me@home.example"; already.name = "Me"; already.own = true; already.refs = ["<m1@shop.example>"]
+        add(f2, s2, mails: [late, already])
+        f2.next = 100
+        try await work(s2, answered: { _, m in m.id == 12 }, now: day.addingTimeInterval(86_400), ask: ask).read(f2.id)
+        let p2 = page(f2)
+        #expect(p2.openSteps.isEmpty && p2.next?.words == "You answered. Wait for Shop")
+        #expect(f2.entries.filter { $0.label == FolderEntry.done && $0.quote == FolderEntry.answered && $0.mail == 12 }.count == 1)
+        withExtendedLifetime((s1, s2)) {}
+    }
+
+    @Test func twoOwnRepliesCloseAStepOnceWithoutExtraModelCalls() async throws {
+        // Two answering own mails in the same batch: only the earliest runs and only one DONE event is written.
+        let s1 = try Store.temporary(), f1 = folder("Laptop repair", created: 1000)
+        var r1 = mail(11, "<r1@home.example>", "Here are the photos.", at: day.addingTimeInterval(1))
+        r1.own = true; r1.refs = ["<m1@shop.example>"]; r1.read = false; r1.readAt = nil
+        var r2 = mail(12, "<r2@home.example>", "Just confirming I sent the photos.", at: day.addingTimeInterval(2))
+        r2.own = true; r2.refs = ["<m1@shop.example>"]; r2.read = false; r2.readAt = nil
+        add(f1, s1, mails: [mail(10, "<m1@shop.example>", "Send photos"), r1, r2], entries: [step(50, 10, "Send photos of the hinge")])
+        f1.next = 100
+        var calls1 = 0
+        try await work(s1, answered: { _, _ in calls1 += 1; return true }, now: day.addingTimeInterval(2)).read(f1.id)
+        #expect(calls1 == 1)
+        #expect(f1.entries.filter { $0.label == FolderEntry.done && $0.quote == FolderEntry.answered }.map(\.mail) == [11])
+        #expect(page(f1).openSteps.isEmpty)
+        // Polite reply first, real answer second: polite one is rejected and cached, second closes the step.
+        let s2 = try Store.temporary(), f2 = folder("Laptop repair", created: 1000)
+        var p1 = mail(11, "<r1@home.example>", "Thanks, I will look into it.", at: day.addingTimeInterval(1))
+        p1.own = true; p1.refs = ["<m1@shop.example>"]; p1.read = false; p1.readAt = nil
+        var a2 = mail(12, "<r2@home.example>", "Here are the photos.", at: day.addingTimeInterval(2))
+        a2.own = true; a2.refs = ["<m1@shop.example>"]; a2.read = false; a2.readAt = nil
+        add(f2, s2, mails: [mail(10, "<m1@shop.example>", "Send photos"), p1, a2], entries: [step(50, 10, "Send photos of the hinge")])
+        f2.next = 100
+        var calls2 = 0
+        try await work(s2, answered: { _, m in calls2 += 1; return m.id == 12 }, now: day.addingTimeInterval(2)).read(f2.id)
+        #expect(calls2 == 2)
+        #expect(f2.entries.filter { $0.label == FolderEntry.done && $0.quote == FolderEntry.answered }.map(\.mail) == [12])
+        withExtendedLifetime((s1, s2)) {}
+    }
+
+    @Test func existingReadOwnRepliesAreCheckedOnceOnRead() async throws {
+        // Offline decision model retries later; false is cached so a second read skips it.
+        let s1 = try Store.temporary(), f1 = folder("Laptop repair", created: 1000)
+        var r1 = mail(11, "<r1@home.example>", "Thanks, I will look into it.", at: day.addingTimeInterval(1))
+        r1.own = true; r1.refs = ["<m1@shop.example>"]
+        add(f1, s1, mails: [mail(10, "<m1@shop.example>", "Send photos"), r1], entries: [step(50, 10, "Send photos of the hinge")])
+        f1.next = 100
+        var decide: Bool? = nil, calls = 0
+        let w1 = work(s1, answered: { _, _ in calls += 1; return decide }, now: day.addingTimeInterval(2))
+        try await w1.read(f1.id)
+        #expect(calls == 1 && page(f1).openSteps.map(\.words) == ["Send photos of the hinge"])
+        decide = false
+        try await w1.read(f1.id)
+        #expect(calls == 2)
+        try await w1.read(f1.id)
+        #expect(calls == 2, "rejected pair is not asked again")
+        // Already-read real reply from before upgrade closes the step with no unread mails.
+        let s2 = try Store.temporary(), f2 = folder("Laptop repair", created: 1000)
+        f2.said = "Old sentence."
+        var a1 = mail(11, "<r1@home.example>", "Here are the photos.", at: day.addingTimeInterval(1))
+        a1.own = true; a1.refs = ["<m1@shop.example>"]
+        add(f2, s2, mails: [mail(10, "<m1@shop.example>", "Send photos"), a1], entries: [step(50, 10, "Send photos of the hinge")])
+        f2.next = 100
+        try await work(s2, answered: { _, _ in true }, now: day.addingTimeInterval(2)).read(f2.id)
+        #expect(page(f2).openSteps.isEmpty && page(f2).next?.words == "You answered. Wait for Shop" && f2.said != "Old sentence.")
+        withExtendedLifetime((s1, s2)) {}
     }
 
     @Test func givenNameWins() async throws {

@@ -216,7 +216,7 @@ extension FolderWork {
         let all = f.mails
         guard let m = all.first(where: { $0.id == d.mail }) else { return }
         let at = now(), mailId: Int
-        if let existing = all.first(where: { $0.messageId == messageId }) {
+        if !messageId.isBlank, let existing = all.first(where: { $0.own && $0.messageId == messageId }) {
             mailId = existing.id
         } else {
             var new = FolderMail()

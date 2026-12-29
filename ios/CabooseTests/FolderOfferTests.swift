@@ -16,7 +16,7 @@ extension FolderTests {
         var kept: [FolderEntry] = [], n = 0
         for m in l { kept = FolderState.settle(kept + (try entries((both.firstIndex(of: m) ?? 0) + 1, m)).map { e in n += 1; var e = e; e.id = n; return e }, mails, zone: zone) }
         let f = Folder(name: name, at: .distantPast)
-        f.code = 3; f.state = state; f.said = said; f.mails = mails; f.entries = FolderTests.claimDone(mails, kept)
+        f.code = 3; f.state = state; f.said = said; f.mails = mails; f.entries = FolderState.settle(FolderTests.claimDone(mails, kept), mails, zone: zone)
         return FolderWhole(f, zone: zone)
     }
 

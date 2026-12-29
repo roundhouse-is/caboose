@@ -91,6 +91,8 @@ data class FolderTold(
     val cancels: List<CancelTold> = emptyList(),
     /** The mails and papers whose numbers an earlier version read and [FolderWork.numbersAgain] went through, so each is asked about once. */
     val numbersRead: List<Long> = emptyList(),
+    /** Pairs of "stepId:mailId" that the decision model already said do not answer the step, so they are not asked again. */
+    val answeredRead: List<String> = emptyList(),
     /** The shop of this order was read by the shop that the mail names, see [app.caboose.shop.ShopSellers]. */
     val sellerRead: Boolean = false,
     /** How often that reading gave nothing. */

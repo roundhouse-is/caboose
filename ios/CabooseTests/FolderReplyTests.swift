@@ -105,4 +105,19 @@ import Testing
         #expect(w.done(f, step: 2) != nil)
         #expect(FolderState(f.mails, f.entries, zone: zone).openSteps.isEmpty)
     }
+
+    @Test func replySentWithBlankMessageIdDoesNotMatchHeaderlessPaper() async throws {
+        let store = try Store.temporary(), m = Model(), (id, step) = try seed(store), w = work(store, m)
+        let f = try #require(store.folder(id))
+        var paper = FolderMail(); paper.id = 99; paper.box = 1; paper.messageId = ""; paper.subject = "Terms.pdf"; paper.at = date("2026-12-16T09:00:00+01:00"); paper.text = "Terms"; paper.own = false; paper.place = .inside; paper.byPerson = true; paper.read = true; paper.paper = .mail
+        f.mails = [paper] + f.mails
+        try store.context.save()
+        let d = try await w.replyDraft(id, step: step, option: nil, words: "I will join in Hamburg.")
+        w.replySent(f, d, "")
+        let sent = try #require(f.mails.first { $0.own && $0.id != 99 && $0.place == .inside })
+        let done = try #require(f.entries.first { $0.label == FolderEntry.done && $0.quote == FolderEntry.answered })
+        #expect(done.mail == sent.id)
+        let s = FolderState(f.mails, f.entries, zone: zone)
+        #expect(s.openSteps.isEmpty && s.next?.yours == false)
+    }
 }

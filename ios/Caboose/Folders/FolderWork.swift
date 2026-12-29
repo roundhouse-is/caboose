@@ -1085,6 +1085,13 @@ struct FolderWork {
         told.notReceipts = (kt.notReceipts + ot.notReceipts).filter { seenNot.insert($0).inserted }
         told.health = Array(Set(kt.health + ot.health.compactMap { mailMap[$0] })).sorted()
         told.numbersRead = kt.numbersRead + ot.numbersRead.compactMap { mailMap[$0] }.filter { !kt.numbersRead.contains($0) }
+        let remappedAnswered = ot.answeredRead.compactMap { k -> String? in
+            let p = k.split(separator: ":", omittingEmptySubsequences: false).compactMap { Int($0) }
+            guard p.count == 2, let s = entryMap[p[0]], let m = mailMap[p[1]] else { return nil }
+            return "\(s):\(m)"
+        }
+        var seenAnswered = Set<String>()
+        told.answeredRead = (kt.answeredRead + remappedAnswered).filter { seenAnswered.insert($0).inserted }
         told.sellerRead = kt.sellerRead
         told.cancels = kt.cancels
         for c in CancelTold.along(ot.cancels, { mailMap[$0] }) where !told.cancels.contains(where: { $0.mail == c.mail && $0.not == c.not && (!c.not || $0.ticket == c.ticket) }) { told.cancels.append(c) }
@@ -1651,11 +1658,55 @@ struct FolderWork {
                 await hintRead(id)
             }
         }
+        await answeredAgain(id)
         await bringAgain(id)
         await numbersAgain(id)
         await owedRead(id, came: !todo.isEmpty)
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
+    }
+
+    /// Checks already-read own mails against open non-visit, non-bill steps so reading order and
+    /// upgrades never leave an answered step open. Pairs rejected by the decision model are kept
+    /// in `FolderTold.answeredRead` so they are not asked again; without an answer nothing is noted.
+    func answeredAgain(_ id: UUID) async {
+        guard store.shopPage(for: id)?.isOrder != true, let f = open(id), !f.isPeople else { return }
+        let mails = f.mails
+        let ownMails = mails.filter { $0.own && !$0.isPaper && $0.place == .inside && $0.read && !FolderRead.fresh($0.text).isBlank }
+            .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        if ownMails.isEmpty { return }
+        let state = FolderState(mails, f.entries, zone: zone)
+        let candidates = state.openSteps.filter { $0.label != "visit" && FolderBill.of($0) == nil }
+        if candidates.isEmpty { return }
+        var checked = Set(f.told.answeredRead)
+        for e in candidates {
+            let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
+            for m in ownMails {
+                if m.at <= since || !state.answers(e, m) { continue }
+                let key = "\(e.id):\(m.id)"
+                if checked.contains(key) { continue }
+                guard let yes = await answered(e, m) else { return }
+                guard !Task.isCancelled, let cur = open(id) else { return }
+                if !yes {
+                    checked.insert(key)
+                    if !cur.told.answeredRead.contains(key) {
+                        var t = cur.told; t.answeredRead.append(key); cur.told = t
+                        save()
+                    }
+                    continue
+                }
+                let nowMails = cur.mails
+                let nowState = FolderState(nowMails, cur.entries, zone: zone)
+                guard let stillOpen = nowState.openSteps.first(where: { $0.id == e.id && $0.label != "visit" && FolderBill.of($0) == nil }) else { break }
+                guard let stillMail = nowMails.first(where: { $0.id == m.id && $0.own && !$0.isPaper && $0.place == .inside && $0.read }) else { continue }
+                let sinceNow = max(stillOpen.at, stillOpen.mine ? stillOpen.fixed ?? stillOpen.at : stillOpen.at)
+                guard nowState.answers(stillOpen, stillMail), stillMail.at > sinceNow else { continue }
+                cur.entries.append(FolderEntry(id: cur.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(stillOpen.words), quote: FolderEntry.answered, mail: stillMail.id, at: stillMail.at))
+                cur.settle(zone)
+                save()
+                break
+            }
+        }
     }
 
     /// Looks at the kept bills of an earlier version that ask about their sum, see `FolderBill.rechecked`, and at those that it made history of, see
@@ -3042,16 +3093,6 @@ struct FolderWork {
             }
             let tempEntries = rawEntries.enumerated().map { i, e in var x = e; x.id = -(i + 1); return x }
             let res = await askMovedKeys(known.filter { !replacedIds.contains($0.id) } + tempEntries, mails, snap.told.movedSame)
-            let sNow = FolderState(mails, known, zone: zone)
-            var answeredPairs: [(stepId: Int, entry: FolderEntry)] = []
-            for r in ready {
-                guard let m = asked[r], m.own, !m.isPaper, !FolderRead.fresh(m.text).isBlank else { continue }
-                for e in sNow.openSteps where e.label != "visit" && FolderBill.of(e) == nil && m.at > max(e.at, e.mine ? e.fixed ?? e.at : e.at) && sNow.answers(e, m) {
-                    if await self.answered(e, m) == true {
-                        answeredPairs.append((e.id, FolderEntry(kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: FolderEntry.answered, mail: m.id, at: m.at)))
-                    }
-                }
-            }
             // The folder may have closed or changed while the model was asked.
             let f = try one(id)
             // A paper may have been taken out, moved or read anew meanwhile. Its facts go to the row that has these words, or nowhere.
@@ -3103,13 +3144,6 @@ struct FolderWork {
                 f.entries.removeAll { gone.contains($0.id) }
             }
             f.entries = f.entries.filter { !oldIds.contains($0.id) || $0.fix != nil || $0.confirmed } + finals
-            if !answeredPairs.isEmpty {
-                let latestOpen = Set(FolderState(f.mails, f.entries, zone: zone).openSteps.map(\.id))
-                for p in answeredPairs where latestOpen.contains(p.stepId) && (!ready.contains(p.entry.mail) || homes[p.entry.mail] != nil) {
-                    var x = p.entry; x.id = f.numbered(); x.mail = homes[x.mail] ?? x.mail
-                    f.entries.append(x)
-                }
-            }
             f.mails = f.mails.map { old in
                 var o = old
                 if let from = read[o.id] {
