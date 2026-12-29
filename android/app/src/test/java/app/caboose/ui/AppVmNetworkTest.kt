@@ -31,7 +31,7 @@ class AppVmNetworkTest {
     }
 
     @After fun tidy() {
-        store.clear()
+        store.end()
         GatewayLink.network.value = true
     }
 

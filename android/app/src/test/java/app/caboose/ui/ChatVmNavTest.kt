@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -45,6 +46,7 @@ import app.caboose.shop.GiftChats
 import app.caboose.shop.GiftTarget
 import app.caboose.turns.Away
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -91,7 +93,7 @@ class ChatVmNavTest {
     }
 
     @After fun tidy() {
-        store.clear()
+        store.end()
         runBlocking { AppDb.get(app).dao().clearMessages(); AppDb.get(app).dao().clearConversations() }
     }
 
@@ -127,7 +129,9 @@ class ChatVmNavTest {
             assertEquals(CalendarAdd.KIND, runBlocking { dao.messagesOnce("c") }.single().kind)
             said.clear(); calendar(at); runBlocking { dao.update(card(at)) }
             until { chat.undoEvents(card(at)); chat.undoEvents(card(at)); said.isNotEmpty() }
-            chat.undoEvents(card(at)); shadowOf(Looper.getMainLooper()).idle()
+            // The last tap waits behind the ones before it, so all are over when it is.
+            val before = chat.viewModelScope.coroutineContext.job.children.toSet(); chat.undoEvents(card(at))
+            val last = chat.viewModelScope.coroutineContext.job.children.filter { it !in before }.toList(); until { last.all { it.isCompleted } }
             assertEquals(listOf("The event is out of your calendar again."), said); assertEquals(1, dav.writes.size)
             assertEquals(CalendarAdd.OUT, runBlocking { dao.messagesOnce("c") }.single().kind)
         } finally { hears.cancel(); MailHub.accounts(app).remove(core.id); dav.web.shutdown() }

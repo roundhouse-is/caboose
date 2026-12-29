@@ -99,7 +99,7 @@ class LockedListsTest {
         db.dao().upsert(Conversation("e", "Explain: Laborbericht", now, now)); ExplainChats.record(ctx, "e", ExplainInfo(folderId = health))
     }
     @After fun down(): Unit = runBlocking {
-        store.clear(); Listen.now.value = null; AppLock.clock = clock; AppLock.forgetOpen()
+        store.end(); Listen.now.value = null; AppLock.clock = clock; AppLock.forgetOpen()
         for (id in listOf("h", "b", "e")) { FolderChats.forget(ctx, id); db.documents().deleteOf(id); db.dao().deleteConversation(id) }
         db.dao().clearMessages(); db.documents().clear(); FolderDesk.dao(ctx).clear(); prefs.update { saved }
     }
