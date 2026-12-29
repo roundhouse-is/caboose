@@ -68,7 +68,7 @@ class ResearchChatAddressTest {
     @After fun tidy() {
         PageReading.host = oldHost
         ResearchGiven.clear()
-        store.clear()
+        store.end()
         runBlocking {
             AppDb.get(app).dao().clearMessages()
             AppDb.get(app).dao().clearConversations()

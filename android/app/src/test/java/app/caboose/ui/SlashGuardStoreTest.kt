@@ -79,7 +79,7 @@ class SlashGuardStoreTest {
     }
 
     @After fun down() {
-        store.clear()
+        store.end()
         runBlocking { db.dao().clearMessages(); db.dao().clearConversations() }
         prefs.update { saved }
         savedLists[ModelServer.FIRST]?.let { Catalog.put(ModelServer.FIRST, it, keep = false) } ?: Catalog.forget(ModelServer.FIRST)
