@@ -114,6 +114,19 @@
     ["https://library.example/loans?x=1", "library.example", "https://library.example/loans?x=1"],
     ["library.example/loans", "library.example", "https://library.example/loans"]
   ],
+  "which": [
+    {"name": "one, and the call says phone", "computers": ["Studio"], "asked": "phone", "words": "Sort my photos.", "means": ["Studio"]},
+    {"name": "one, and the call says nothing", "computers": ["Studio"], "asked": "", "words": "Sort my photos.", "means": ["Studio"]},
+    {"name": "one, and the call has a wrong name", "computers": ["Studio"], "asked": "Work PC", "words": "Sort my photos.", "means": ["Studio"]},
+    {"name": "two, and the call names one", "computers": ["Studio", "Work PC"], "asked": "work pc", "words": "Sort my photos on Studio.", "means": ["Work PC"]},
+    {"name": "two, and the call says nothing", "computers": ["Studio", "Work PC"], "asked": "", "words": "Sort my photos on Studio.", "means": ["Studio", "Work PC"]},
+    {"name": "two and a wrong name, and the words name one", "computers": ["Studio", "Work PC"], "asked": "phone", "words": "Sort the photos on my work PC, please.", "means": ["Work PC"]},
+    {"name": "two and a wrong name, and the words name none", "computers": ["Studio", "Work PC"], "asked": "phone", "words": "Sort my photos.", "means": []},
+    {"name": "two and a wrong name, and the words name both", "computers": ["Studio", "Work PC"], "asked": "phone", "words": "Are the photos on Studio or on Work PC?", "means": []},
+    {"name": "a name inside a longer word is none", "computers": ["Studio", "Work PC"], "asked": "phone", "words": "Sort the photos of the Studios.", "means": []},
+    {"name": "a name that begins with the other", "computers": ["Müller", "Müller 2"], "asked": "phone", "words": "Sort the photos on Müller 2.", "means": ["Müller 2"]},
+    {"name": "both of these", "computers": ["Müller", "Müller 2"], "asked": "phone", "words": "Is it on Müller 2 or on Müller?", "means": []}
+  ],
   "offers": [
     {"name": "only a chat", "can": [["chat"]], "tools": []},
     {"name": "folders and jobs", "can": [["chat", "folders", "jobs"]], "tools": ["computer_files", "computer_job"]},

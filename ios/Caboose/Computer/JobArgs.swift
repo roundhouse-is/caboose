@@ -199,6 +199,22 @@ nonisolated enum JobArgs {
         }
     }
 
+    /// Which of the computers called `names` a call means that `asked` for one, by their places: the one of that name, and all when it names none.
+    /// With one computer it is that one, whatever the call says. A name that fits none counts when the person's own words, `said`, name exactly one. Empty: ask.
+    static func which(_ asked: String, _ names: [String], said: String) -> [Int] {
+        if asked.isEmpty || names.count == 1 { return Array(names.indices) }
+        let same = names.indices.filter { names[$0].caseInsensitiveCompare(asked) == .orderedSame }
+        if !same.isEmpty { return same }
+        // The longest first, and what it took is gone: "Studio 2" does not name "Studio" too.
+        var left = said, found: [Int] = []
+        for i in names.indices.sorted(by: { names[$0].count > names[$1].count }) {
+            let name = "(?<![\\p{L}\\p{N}])\(NSRegularExpression.escapedPattern(for: names[i]))(?![\\p{L}\\p{N}])"
+            let rest = left.replacingOccurrences(of: name, with: " ", options: [.regularExpression, .caseInsensitive])
+            if rest != left { found.append(i); left = rest }
+        }
+        return found.count == 1 ? found : []
+    }
+
     /// "library.example/loans" as the website that somebody added, and the page on it.
     static func website(_ address: String) -> (website: String, page: String?) {
         let given = address.trimmingCharacters(in: .whitespacesAndNewlines), cut = given.range(of: "://")

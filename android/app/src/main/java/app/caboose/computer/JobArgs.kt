@@ -156,6 +156,21 @@ object JobArgs {
         }
     }
 
+    /**
+     * Which of the computers called [names] a call means that [asked] for one, by their places: the one of that name, and all when it names none.
+     * With one computer it is that one, whatever the call says. A name that fits none counts when the person's own words, [said], name exactly one. Empty: ask.
+     */
+    fun which(asked: String, names: List<String>, said: String): List<Int> {
+        if (asked.isEmpty() || names.size == 1) return names.indices.toList()
+        names.indices.filter { names[it].equals(asked, ignoreCase = true) }.let { if (it.isNotEmpty()) return it }
+        // The longest first, and what it took is gone: "Studio 2" does not name "Studio" too.
+        var left = said
+        return names.indices.sortedByDescending { names[it].length }.filter { i ->
+            val name = Regex("(?<![\\p{L}\\p{N}])${Regex.escape(names[i])}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
+            (name in left).also { left = name.replace(left, " ") }
+        }.singleOrNull()?.let(::listOf).orEmpty()
+    }
+
     /** "library.example/loans" as the website that somebody added, and the page on it. */
     fun website(address: String): Pair<String, String?> {
         val bare = address.trim().substringAfter("://")

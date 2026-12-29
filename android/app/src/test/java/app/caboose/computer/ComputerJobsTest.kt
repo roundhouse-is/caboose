@@ -123,6 +123,11 @@ class ComputerJobsTest {
         assertEquals("the own one has no name", "Move 3 files into 2 folders in Caboose's folder?", asks("own", "", null))
     }
 
+    /** A small model writes any word there. It counts only where there is something to choose. */
+    @Test fun aWrongNameOfAComputerIsNoQuestionWhereOneIsMeant() {
+        for (c in cases("which", 11).map { it.jsonObject }) words(c["computers"]).let { all -> assertEquals(c.text("name"), words(c["means"]), JobArgs.which(c.text("asked")!!, all, c.text("words")!!).map(all::get)) }
+    }
+
     @Test fun aWebsiteThatIsNotOpenYetSaysWhereItIsAdded() {
         for (c in cases("closed", 3).map { it.jsonArray.map { w -> w.jsonPrimitive.content } }) assertEquals(c[1], JobWords.why(ComputerWhy.entries.first { it.string == c[0] }, "Work PC", website = true))
     }

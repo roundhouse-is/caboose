@@ -105,13 +105,13 @@ enum ComputerTools {
     private static func name(_ d: ComputerDesk) -> String { d.name }
     private static func names(_ all: [ComputerDesk], _ between: String = ", ") -> String { all.map(name).joined(separator: between) }
 
-    /// The one that is meant: by its name, else the only one that can do it, else the only one that shares the folder, else the one that answers the chats.
+    /// The one that is meant: by its name, see `JobArgs.which`, else the only one that can do it, else the only one that shares the folder, else the one that answers the chats.
     private static func desk(_ a: Arguments, _ c: ToolContext, _ can: ComputerCan) async throws -> ComputerDesk {
         let all = desks()
         if all.isEmpty { throw ToolFault("No computer is connected.") }
         for d in all where d.view.computer?.state == nil || d.view.reach != .here { await d.refresh() }
-        let asked = a.text("computer"), named = asked.isEmpty ? all : all.filter { name($0).caseInsensitiveCompare(asked) == .orderedSame }
-        if named.isEmpty { throw ToolFault("No computer is called \"\(asked)\". There \(all.count == 1 ? "is" : "are"): \(names(all)).") }
+        let named = JobArgs.which(a.text("computer"), all.map(name), said: c.userText).map { all[$0] }
+        if named.isEmpty { throw several(all) }
         let able = named.filter { ComputerCan.read($0.view.computer?.can ?? []).contains(can) }
         guard let first = able.first else { throw ToolFault("\(names(named, " and ")) cannot do this.") }
         let here = able.filter { $0.view.reach == .here }
@@ -119,9 +119,10 @@ enum ComputerTools {
         if here.count == 1 { return here[0] }
         let root = JobArgs.root(a), sharing = here.filter { d in (d.view.folders ?? []).contains { $0.name.caseInsensitiveCompare(root) == .orderedSame } }
         if sharing.count == 1 { return sharing[0] }
-        guard let one = here.first(where: { $0.id == c.computer.chats }) else { throw not("There are several computers: \(names(here)).", "Say which one as computer. Ask the user when it is not clear.") }
+        guard let one = here.first(where: { $0.id == c.computer.chats }) else { throw several(here) }
         return one
     }
+    private static func several(_ all: [ComputerDesk]) -> ToolFault { not("There are several computers: \(names(all)).", "Say which one as computer. Ask the user when it is not clear.") }
 
     private static let unclear = "That was not clear, so nothing was done."
     /// `text` is for the person as well, `model` only for the model.

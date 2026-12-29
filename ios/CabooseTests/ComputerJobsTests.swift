@@ -114,6 +114,14 @@ private final class Here {}
         #expect(asks("own", "", nil) == "Move 3 files into 2 folders in Caboose's folder?", "the own one has no name")
     }
 
+    /// A small model writes any word there. It counts only where there is something to choose.
+    @Test func aWrongNameOfAComputerIsNoQuestionWhereOneIsMeant() throws {
+        for c in try cases("which", 11) {
+            let all = words(c["computers"])
+            #expect(JobArgs.which(c["asked"]?.text ?? "", all, said: c["words"]?.text ?? "").map { all[$0] } == words(c["means"]), name(c))
+        }
+    }
+
     @Test func aWebsiteThatIsNotOpenYetSaysWhereItIsAdded() throws {
         for c in try cases("closed", 3) { #expect(try JobWords.why(#require(ComputerWhy(rawValue: c.items?[0].text ?? "")), "Work PC", website: true) == c.items?[1].text) }
     }

@@ -114,20 +114,20 @@ object ComputerTools {
     private fun desks(ctx: Context) = ComputerStore.get(ctx).book.computers.filter { it.access == ComputerStanding.In }.map { ComputerDesk.of(ctx, it.id) }
     private fun name(d: ComputerDesk) = d.name
 
-    /** The one that is meant: by its name, else the only one that can do it, else the only one that shares the folder, else the one that answers the chats. */
+    /** The one that is meant: by its name, see [JobArgs.which], else the only one that can do it, else the only one that shares the folder, else the one that answers the chats. */
     private suspend fun desk(a: JsonObject, env: ToolEnv, can: ComputerCan): ComputerDesk {
         val all = desks(env.ctx)
         if (all.isEmpty()) throw Not("No computer is connected.")
         for (d in all) if (d.view.value.computer?.state == null || d.view.value.reach != ComputerDesk.Reach.Here) d.refresh()
-        val asked = a.text("computer")
-        val named = if (asked.isEmpty()) all else all.filter { name(it).equals(asked, ignoreCase = true) }.ifEmpty { throw Not("No computer is called \"$asked\". There ${if (all.size == 1) "is" else "are"}: ${all.joinToString(", ", transform = ::name)}.") }
+        val named = JobArgs.which(a.text("computer"), all.map(::name), env.userText).map(all::get).ifEmpty { throw several(all) }
         val able = named.filter { can in ComputerCan.read(it.view.value.computer?.can.orEmpty()) }.ifEmpty { throw Not("${named.joinToString(" and ", transform = ::name)} cannot do this.") }
         val here = able.filter { it.view.value.reach == ComputerDesk.Reach.Here }
         if (here.isEmpty()) throw Not("${name(able.first())} cannot be reached. It may be asleep or off.")
         val chats = env.prefs.value.of(app.caboose.data.ModelJob.Chat).computer
         val root = JobArgs.root(a)
-        return here.singleOrNull() ?: here.singleOrNull { d -> d.view.value.folders.orEmpty().any { it.name.equals(root, ignoreCase = true) } } ?: here.firstOrNull { it.id == chats } ?: throw Not("There are several computers: ${here.joinToString(", ", transform = ::name)}.", "Say which one as computer. Ask the user when it is not clear.")
+        return here.singleOrNull() ?: here.singleOrNull { d -> d.view.value.folders.orEmpty().any { it.name.equals(root, ignoreCase = true) } } ?: here.firstOrNull { it.id == chats } ?: throw several(here)
     }
+    private fun several(all: List<ComputerDesk>) = Not("There are several computers: ${all.joinToString(", ", transform = ::name)}.", "Say which one as computer. Ask the user when it is not clear.")
 
     private fun why(said: ComputerDesk.Said, desk: ComputerDesk) = ComputerPageWords.said(said, name(desk), System.currentTimeMillis() / 1000)?.let { "${it.title} ${it.rest}".trim() } ?: ComputerPageWords.FAILED
 
