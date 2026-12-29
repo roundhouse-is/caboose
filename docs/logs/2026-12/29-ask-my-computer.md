@@ -16,5 +16,6 @@ status: stable
     - The page **Websites** says which browsers work.
     - **A public page is read on the phone in the same step.** The first line says that it was read on the phone, not at the computer and not signed in. Not at a website that you signed in to at the computer, where the public page is not what you asked for. Where reading fails, or the page wants a sign-in, nothing is said to be read.
 - **Two shared folders of one name ask which one**, such as two "Photos". Before, the first was taken without a word. The question shows both, each by its number of files and whether it is there now, and by two of its files where both hold the same number.
+- **A password that was typed is no longer said to wait** after the page moved by itself, lost its password field, or a press went out. Before, the assistant could press or fill in again for nothing.
 
 See [Your computer](../../design/your-computer.md).

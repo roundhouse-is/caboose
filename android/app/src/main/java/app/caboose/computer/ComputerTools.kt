@@ -314,7 +314,7 @@ object ComputerTools {
     // Websites
 
     /** The page that is open, for each chat and computer: a number means something only on the page that the model has read. */
-    private class Open(val stamp: String, val things: List<ComputerWebThing>, val website: String, val address: String, /** The person typed its password on the phone, and it was not sent since. */ val typed: Boolean = false)
+    private class Open(val stamp: String, val things: List<ComputerWebThing>, val website: String, val address: String, /** The person typed its password on the phone, and it was not sent since. */ var typed: Boolean = false)
     private val pages = ConcurrentHashMap<String, Open>()
     private fun at(env: ToolEnv, desk: ComputerDesk) = "${env.chat} ${desk.id}"
 
@@ -344,6 +344,7 @@ object ComputerTools {
         val press = PressNote(ComputerText.clean(here.things.firstOrNull { it.number == step.number }?.label.orEmpty(), ComputerText.NAME), here.website, a.text("means"))
         // The run was stopped and goes on: each press of before counts once, and is not done a second time.
         if (step.step is ComputerStep.Press) JobRun.pressed(left(env), press, desk.id, now(), desk::work)?.let { b ->
+            here.typed = false
             val end = if (b.then == JobRun.Companion.Then.Over) JobRun.End.Over(b.note, b.work!!) else run(desk, env, ACT).goOn(b.note)
             if (done(end)) env.acted()
             return@told tell(end, env, before = true)
@@ -352,7 +353,7 @@ object ComputerTools {
         if (step.step is ComputerStep.Type && (heard.result as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.Secret)
             throw Not("Caboose types nothing into this field by itself.", "For a password or a code use do=secret: the user types it on the phone. A card number only the user types, at ${name(desk)}.")
         val work = (heard.result as? ComputerCallResult.Work)?.content ?: return@told page(heard, desk, env, here.website, here.typed)
-        val end = run(desk, env, ACT).press(work, press)
+        val end = JobRun.forgetting(here.typed, { here.typed = it }) { run(desk, env, ACT).press(work, press) }
         val told = tell(end, env)
         if (!done(end)) return@told told
         env.acted()
@@ -391,8 +392,9 @@ object ComputerTools {
         }
         // A card of before about this website says nothing that is still true.
         env.show(AgentEvent.SignIn(p.address))
-        pages[at(env, desk)] = Open(p.stamp, p.things, site, p.address, typed)
-        return outside(ComputerPageText.of(p)) + if (typed) "\n${ComputerWebsites.FILLED}" else again(p, desk, env)
+        val filled = ComputerWebsites.stillFilled(typed, pages[at(env, desk)]?.address, p.address, p.things.any { it.kind == ComputerThingKind.Password })
+        pages[at(env, desk)] = Open(p.stamp, p.things, site, p.address, filled)
+        return outside(ComputerPageText.of(p)) + if (filled) "\n${ComputerWebsites.FILLED}" else again(p, desk, env)
     }
 
     /** Where the computer can show the links to browsers, the chat gets a card with the button for it. The call itself is only for the person, see [BrowserLinks]. */

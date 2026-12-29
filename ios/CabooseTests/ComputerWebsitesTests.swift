@@ -279,6 +279,13 @@ private final class Here {}
         #expect(name.contains("There are several computers"), "both have that name, so it asks which computer: \(name)")
     }
 
+    /// The mark that a password waits in a field holds only for the page that was typed into, while it has that field.
+    @Test func thePasswordWaitsOnlyWhereItWasTyped() throws {
+        for c in try of("filledStill") {
+            #expect(ComputerWebsites.stillFilled(c["typed"]?.flag == true, before: c["before"]?.text, now: c["now"]?.text ?? "", password: c["password"]?.flag == true) == (c["still"]?.flag == true), name(c))
+        }
+    }
+
     @Test func whatTheModelHears() throws {
         let now = try now()
         for c in try of("tells") { #expect(try ComputerWebsites.told(#require(.init(rawValue: c["may"]?.text ?? "")), signedIn: 1_798_538_400, at: "Studio", now: now, zone: utc) == c["says"]?.text, name(c)) }

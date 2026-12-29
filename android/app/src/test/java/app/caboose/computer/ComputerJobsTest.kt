@@ -10,9 +10,12 @@ import app.caboose.agent.ToolShort
 import app.caboose.agent.builtIn
 import app.caboose.mail.PlainBox
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
@@ -139,6 +142,29 @@ class ComputerJobsTest {
         assertEquals("Put files into Holiday on your computer", StepWords.say("computer_job", """{"do":"put","folder":"$id","work":"w-1"}""", true, acted = true))
         assertEquals("Looked into a folder on your computer", StepWords.say("computer_files", """{"folder":"$unknown"}""", true))
         assertEquals("a name is a name", "Looked into f-two on your computer", StepWords.say("computer_files", """{"folder":"f-two"}""", true))
+    }
+
+    /** A press that went out is no password that waits any more, also when its end is not known here. One that was said no to is. */
+    @Test fun aPressThatWentOutForgetsThePassword() {
+        val note = JobNote("c-1", "Work PC", "w-1", press = PressNote("Sign in", "library.example", "Signs in"))
+        fun over(s: ComputerWorkState) = JobRun.End.Over(note, ComputerWork("w-1", ComputerWorkKind.Act, "library.example", now, null, s))
+        assertTrue("it ended", JobRun.wentOut(over(ComputerWorkState.Ended(ComputerOutcome(emptyList(), 0, emptyList())))))
+        assertTrue("nobody knows what came of it", JobRun.wentOut(over(ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear)))))
+        assertTrue("it goes on", JobRun.wentOut(JobRun.End.GoesOn(note, here = true)))
+        assertTrue("it waits for a yes", JobRun.wentOut(JobRun.End.Waits(note, card(ComputerDeed.Press))))
+        assertTrue("a yes got no answer", JobRun.wentOut(JobRun.End.Waits(note, card(ComputerDeed.Press), lost = true)))
+        assertFalse("it never began", JobRun.wentOut(JobRun.End.Refused(note, ComputerDesk.Said.NotReached)))
+        assertFalse("it was said no to", JobRun.wentOut(over(ComputerWorkState.Failed(ComputerFault(ComputerWhy.NotAllowed)))))
+    }
+
+    /** A run that is stopped in the middle of a press never comes back to its line, so the mark of a typed password is forgotten before the press begins. */
+    @Test fun aPasswordIsForgottenBeforeAPressBegins() = runBlocking {
+        val note = JobNote("c-1", "Work PC", "w-1", press = PressNote("Sign in", "library.example", "Signs in")); val held = mutableListOf<Boolean>()
+        val stopped = launch(start = CoroutineStart.UNDISPATCHED) { JobRun.forgetting(true, { held += it }) { awaitCancellation() } }
+        stopped.cancelAndJoin(); assertEquals("stopped in the middle", listOf(false), held)
+        held.clear(); JobRun.forgetting(true, { held += it }) { JobRun.End.Refused(note, ComputerDesk.Said.NotReached) }; assertEquals("it never began: back as it was", listOf(false, true), held)
+        held.clear(); JobRun.forgetting(true, { held += it }) { JobRun.End.Waits(note, card(ComputerDeed.Press)) }; assertEquals("it waits for a yes", listOf(false), held)
+        held.clear(); JobRun.forgetting(false, { held += it }) { JobRun.End.Refused(note, ComputerDesk.Said.NotReached) }; assertEquals("nothing was typed, nothing comes back", listOf(false, false), held)
     }
 
     /** An older computer leaves out what it does not know, so nothing new goes out for a whole folder. */

@@ -92,6 +92,11 @@ class ComputerWebsitesTest {
         assertEquals(c.word("name"), c.word("model"), ComputerWebsites.readOnly(c.yes("card"), "Studio", ComputerSystem.entries.first { it.string == c.word("system") }))
     }
 
+    /** The mark that a password waits in a field holds only for the page that was typed into, while it has that field. */
+    @Test fun thePasswordWaitsOnlyWhereItWasTyped() = cases("filledStill").forEach { c ->
+        assertEquals(c.word("name"), c.yes("still"), ComputerWebsites.stillFilled(c.yes("typed"), c.word("before"), c.word("now")!!, c.yes("password")))
+    }
+
     @Test fun whatTheModelHears() {
         val yesterday = 1_798_538_400L
         cases("tells").forEach { c -> assertEquals(c.word("name"), c.word("says"), ComputerWebsites.told(ComputerWebsites.May.entries.first { it.name.lowercase() == c.word("may") }, yesterday, "Studio", now, ZoneOffset.UTC)) }

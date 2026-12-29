@@ -81,6 +81,18 @@ struct JobRun {
         if let open = all.last(where: { if case .over = $0.then { false } else { true } }) { return open }
         return all.last.flatMap { got($0.note) ? nil : $0 }
     }
+    /// A press went out, unless it never began or was said no to. Of any other nobody here can say that the page is as it was.
+    static func wentOut(_ end: End) -> Bool {
+        switch end { case .refused: false; case .over(_, let work): did(work); case .goesOn, .waits: true }
+    }
+    /// `press` with the mark that a typed password waits (`typed`, kept by `hold`): it is forgotten before the press begins, because a run that is
+    /// stopped in the middle never comes back here and the press may have gone out. It is put back only where the press never began or was said no to.
+    static func forgetting(_ typed: Bool, hold: (Bool) -> Void, _ press: () async throws -> End) async rethrows -> End {
+        hold(false)
+        let end = try await press()
+        if !wentOut(end) { hold(typed) }
+        return end
+    }
     /// Something came of it, or nobody knows that nothing did.
     static func did(_ work: ComputerWork) -> Bool {
         switch work.state { case .ended: true; case .stopped(let s): s.count > 0; case .failed(let f): f.why == .unclear; default: false }

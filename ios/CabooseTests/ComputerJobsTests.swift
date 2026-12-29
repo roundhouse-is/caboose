@@ -134,6 +134,33 @@ private final class Here {}
         #expect(StepWords.say("computer_files", #"{"folder":"f-two"}"#, done: true) == "Looked into f-two on your computer", "a name is a name")
     }
 
+    /// A press that went out is no password that waits any more, also when its end is not known here. One that was said no to is.
+    @Test func aPressThatWentOutForgetsThePassword() {
+        let note = JobNote(computer: "c-1", work: "w-1", press: PressNote(label: "Sign in", website: "library.example", means: "Signs in"))
+        func over(_ s: ComputerWorkState) -> JobRun.End { .over(note, ComputerWork(work: "w-1", kind: .act, place: "library.example", started: Int64(now), state: s)) }
+        #expect(JobRun.wentOut(over(Self.ended)), "it ended")
+        #expect(JobRun.wentOut(over(.failed(.init(why: .unclear)))), "nobody knows what came of it")
+        #expect(JobRun.wentOut(.goesOn(note, here: true)), "it goes on")
+        #expect(JobRun.wentOut(.waits(note, lost: false)), "it waits for a yes")
+        #expect(JobRun.wentOut(.waits(note, lost: true)), "a yes got no answer")
+        #expect(!JobRun.wentOut(.refused(note)), "it never began")
+        #expect(!JobRun.wentOut(over(.failed(.init(why: .notAllowed)))), "it was said no to")
+    }
+
+    /// A run that is stopped in the middle of a press never comes back to its line, so the mark of a typed password is forgotten before the press begins.
+    @Test func aPasswordIsForgottenBeforeAPressBegins() async throws {
+        let note = JobNote(computer: "c-1", work: "w-1", press: PressNote(label: "Sign in", website: "library.example", means: "Signs in"))
+        final class Held: @unchecked Sendable { var seen: [Bool] = [] }
+        let held = Held()
+        let stopped = Task { try await JobRun.forgetting(true, hold: { held.seen.append($0) }) { try await Task.sleep(for: .seconds(60)); return .refused(note) } }
+        while held.seen.isEmpty { await Task.yield() }
+        stopped.cancel(); _ = try? await stopped.value
+        #expect(held.seen == [false], "stopped in the middle")
+        held.seen = []; _ = try await JobRun.forgetting(true, hold: { held.seen.append($0) }) { .refused(note) }; #expect(held.seen == [false, true], "it never began: back as it was")
+        held.seen = []; _ = try await JobRun.forgetting(true, hold: { held.seen.append($0) }) { .waits(note, lost: false) }; #expect(held.seen == [false], "it waits for a yes")
+        held.seen = []; _ = try await JobRun.forgetting(false, hold: { held.seen.append($0) }) { .refused(note) }; #expect(held.seen == [false, false], "nothing was typed, nothing comes back")
+    }
+
     /// An older computer leaves out what it does not know, so nothing new goes out for a whole folder.
     @Test func aSortOfAWholeFolderGoesOutAsBefore() throws {
         func out(_ inside: String?) throws -> JSON? { try JSON.parse(String(decoding: JSONEncoder().encode(ComputerWhat.sort(.init(folder: "f-1", inside: inside, by: .month))), as: UTF8.self)) }

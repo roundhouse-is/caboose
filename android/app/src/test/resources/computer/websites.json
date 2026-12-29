@@ -82,5 +82,13 @@
       "head": "Read through Parallel, not on this phone and not at Studio, not signed in.",
       "model": "Studio has no browser that Caboose can use. It works with Chrome, Edge, Brave, Chromium or Firefox. Only the words of the page came, so nothing can be pressed, filled in or signed in to. What shows only after a sign-in is not in this text, so it does not answer a question about the user's own things there. If the user wants any of that, say in one short sentence that the user has to install one of these browsers at Studio, and can then ask again."}
   ],
+  "filledStill": [
+    {"name": "the same page, with its field", "typed": true, "before": "https://library.example/login", "now": "https://library.example/login", "password": true, "still": true},
+    {"name": "the page moved by itself", "typed": true, "before": "https://library.example/login", "now": "https://library.example/start", "password": false, "still": false},
+    {"name": "another page that has a field too", "typed": true, "before": "https://library.example/login", "now": "https://library.example/again", "password": true, "still": false},
+    {"name": "the same address, and the field is gone", "typed": true, "before": "https://library.example/login", "now": "https://library.example/login", "password": false, "still": false},
+    {"name": "nothing was typed", "typed": false, "before": "https://library.example/login", "now": "https://library.example/login", "password": true, "still": false},
+    {"name": "no page was open before", "typed": true, "before": null, "now": "https://library.example/login", "password": true, "still": false}
+  ],
   "filled": "The password is filled in and not sent yet. If the page has another empty field, such as a user name, a code or a second password, fill that in first. Then press the button that signs in, with computer_act, and look at the page after it. Do not ask for the same password again."
 }

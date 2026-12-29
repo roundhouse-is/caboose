@@ -149,6 +149,18 @@ class JobRun(
         fun pressed(notes: List<JobNote>, press: PressNote, computer: ComputerId, now: Long, work: (ComputerId) -> ComputerWork?): Before? =
             notes.filter { it.press?.label == press.label && it.press.website == press.website }.firstNotNullOfOrNull { n -> before(listOf(n), null, computer, now, work) { false } }
 
+        /** A press went out, unless it never began or was said no to. Of any other nobody here can say that the page is as it was. */
+        fun wentOut(end: End): Boolean = when (end) { is End.Refused -> false; is End.Over -> did(end.work); is End.GoesOn, is End.Waits -> true }
+
+        /**
+         * [press] with the mark that a typed password waits ([typed], kept by [hold]): it is forgotten before the press begins, because a run that is
+         * stopped in the middle never comes back here and the press may have gone out. It is put back only where the press never began or was said no to.
+         */
+        suspend fun forgetting(typed: Boolean, hold: (Boolean) -> Unit, press: suspend () -> End): End {
+            hold(false)
+            return press().also { if (!wentOut(it)) hold(typed) }
+        }
+
         /** Something came of it, or nobody knows that nothing did. */
         fun did(work: ComputerWork): Boolean = when (val s = work.state) { is ComputerWorkState.Ended -> true; is ComputerWorkState.Stopped -> s.content.count > 0; is ComputerWorkState.Failed -> s.content.why == ComputerWhy.Unclear; else -> false }
 

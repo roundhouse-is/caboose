@@ -337,7 +337,8 @@ enum ComputerTools {
         }
         guard case .work(let work)? = heard.result else { return try await page(heard, desk, c, here.website, typed: here.typed) }
         let label = here.things.first { $0.number == number }?.label ?? ""
-        let end = try await run(desk, c, act).press(work, PressNote(label: ComputerText.clean(label, ComputerText.name), website: here.website, means: a.text("means")))
+        let press = PressNote(label: ComputerText.clean(label, ComputerText.name), website: here.website, means: a.text("means"))
+        let end = try await JobRun.forgetting(here.typed, hold: { pages[at(c, desk)]?.typed = $0 }) { try await run(desk, c, act).press(work, press) }
         let told = try tell(end, desk, c)
         if !end.acted { return told }
         c.acted()
@@ -375,8 +376,9 @@ enum ComputerTools {
         case .webPage(let p)?:
             // A card of before about this website says nothing that is still true.
             c.computer.signIn(p.address, nil)
-            pages[at(c, desk)] = Open(stamp: p.stamp, things: p.things, website: site, address: p.address, typed: typed)
-            return outside(ComputerPageText.of(p)) + (typed ? "\n" + ComputerWebsites.filled : await again(p, desk, c))
+            let filled = ComputerWebsites.stillFilled(typed, before: pages[at(c, desk)]?.address, now: p.address, password: p.things.contains { $0.kind == .password })
+            pages[at(c, desk)] = Open(stamp: p.stamp, things: p.things, website: site, address: p.address, typed: filled)
+            return outside(ComputerPageText.of(p)) + (filled ? "\n" + ComputerWebsites.filled : await again(p, desk, c))
         case .fault(let f)?:
             if f.why == .noBrowser { return try await noBrowser(desk, c, site, read) }
             throw ToolFault(JobWords.why(f.why, name(desk), website: true))

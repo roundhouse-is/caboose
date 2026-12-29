@@ -131,6 +131,12 @@ object ComputerWebsites {
     /** For the model, after the person typed the password on the phone: it is in the field, and only a press sends it. */
     const val FILLED = "The password is filled in and not sent yet. If the page has another empty field, such as a user name, a code or a second password, fill that in first. Then press the button that signs in, with computer_act, and look at the page after it. Do not ask for the same password again."
 
+    /**
+     * Whether a page still has the password that the person typed [typed] on the page at [before]: only while it is the same address and the page
+     * still has a password field. A page that moved by itself has none of it, and a model told otherwise presses or fills in again for nothing.
+     */
+    fun stillFilled(typed: Boolean, before: String?, now: String, password: Boolean) = typed && before == now && password
+
     /** What the card with Try again shows. [ready]: the person signed in again since. */
     data class Face(val title: String, val lines: List<String>, val again: Boolean, val ready: Boolean = false, /** The button that shows the links to browsers at the computer. */ val show: String = "")
     fun face(note: SignInNote, sites: List<ComputerSignIn>?, connected: Boolean, now: Long, zone: ZoneId = ZoneId.systemDefault()): Face {
