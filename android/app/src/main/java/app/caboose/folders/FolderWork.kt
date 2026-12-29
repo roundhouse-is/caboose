@@ -83,6 +83,8 @@ class FolderWork(
     internal val cards: suspend (Long) -> Set<String> = { emptySet() },
     /** Whether the owner has to do a step the reading put on the other side, by the decision model. Null when it has no answer. */
     internal val owner: suspend (line: String, task: String) -> Boolean? = { _, _ -> null },
+    /** Whether a mail the person sent actually completes or answers an open step, by the decision model, see [FolderRead.ANSWERED_STEP]. Null when it has no answer. */
+    internal val answered: suspend (step: FolderEntry, mail: FolderMail) -> Boolean? = { _, _ -> null },
     /** Whether a sentence of the person's own mail asks the others for something, by the decision model, see [FolderOwed.ASKS]. Null when it has no answer. */
     internal val asks: suspend (line: String) -> Boolean? = { null },
     /** Whether the others still owe the person something, by the decision model, see [FolderOwed.questions]. Null when it has no answer. */
@@ -1569,6 +1571,11 @@ class FolderWork(
                 } }
                 val tempRows = rows.mapIndexed { i, e -> e.copy(id = -(i + 1L)) }
                 val asked = askMoved(id, snapKnown.filter { it.id !in dropIds } + tempRows, papers)
+                val sNow = FolderState(papers, snapKnown, zone)
+                val answeredPairs = ready.mapNotNull { texts[it] }.filter { it.own && !it.isPaper && FolderRead.fresh(it.text).isNotBlank() }.flatMap { m ->
+                    sNow.openSteps.filter { e -> e.label != "visit" && FolderBill.of(e) == null && m.at > maxOf(e.at, if (e.mine) e.fixedAt else 0) && sNow.answers(e, m) }
+                        .mapNotNull { e -> if (this@FolderWork.answered(e, m) == true) e.id to FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = FolderEntry.ANSWERED, source = FolderEntry.MAIL, sourceId = m.id, at = m.at) else null }
+                }
                 withContext(NonCancellable) {
                     var stored = false
                     writing.withLock {
@@ -1611,10 +1618,14 @@ class FolderWork(
                         }
                         fun with(e: FolderEntry, i: FolderBill.Info) = e.copy(plan = FolderBill.write(i), words = FolderBill.pay(i), due = i.due)
                         val left = kept.indices.filter { it !in twins }; val said = left.map { n -> news[n]?.let { with(kept[n], it) } ?: kept[n] }
+                        val latestOpen = if (answeredPairs.isEmpty()) emptySet() else FolderState(nowMails, dao.entriesOnce(id), zone).openSteps.map { it.id }.toSet()
+                        val answeredRows = answeredPairs.filter { (stepId, d) -> stepId in latestOpen && (d.sourceId !in homes || homes[d.sourceId] != null) }
+                            .map { (_, d) -> d.copy(sourceId = homes[d.sourceId] ?: d.sourceId) }
                         if (dropped.isNotEmpty()) dao.dropEntries(dropped)
                         val readMails = nowMails.filter { it.id in at }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why, title = titles[at[it.id]] ?: it.title) }
-                        val inserted = if (said.isNotEmpty()) dao.keepReadIds(said, readMails) else { if (readMails.isNotEmpty()) dao.updateMails(readMails); emptyList() }
-                        val ids = left.zip(inserted).toMap()
+                        val allInserted = said + answeredRows
+                        val inserted = if (allInserted.isNotEmpty()) dao.keepReadIds(allInserted, readMails) else { if (readMails.isNotEmpty()) dao.updateMails(readMails); emptyList() }
+                        val ids = left.zip(inserted.take(left.size)).toMap()
                         val moves = words.mapNotNull { w -> w.entry?.let { d ->
                             val steps = w.besides + w.news.map(ids::getValue); val asks = if (w.at == null) steps.filterIndexed { k, _ -> (w.besides.getOrNull(k)?.let(besides::getValue) ?: news.getValue(w.news[k - w.besides.size])).paper !in BillPaper.settled } else emptyList()
                             d.copy(plan = BillMail.writePaid((BillMail.paidOf(d) ?: BillMail.PaidProof()).copy(step = w.at?.let(steps::get) ?: BillMail.GONE, of = w.of, asks = asks)))

@@ -215,11 +215,24 @@ extension FolderWork {
     func replySent(_ f: Folder, _ d: FolderReplyDraft, _ messageId: String) {
         let all = f.mails
         guard let m = all.first(where: { $0.id == d.mail }) else { return }
-        if !all.contains(where: { $0.messageId == messageId }) {
+        let at = now(), mailId: Int
+        if let existing = all.first(where: { $0.messageId == messageId }) {
+            mailId = existing.id
+        } else {
             var new = FolderMail()
             new.id = f.numbered(); new.box = m.box; new.messageId = messageId; new.refs = [m.messageId]; new.sender = mail.boxes().first { $0.id == m.box }?.address ?? ""
-            new.subject = d.subject; new.at = now(); new.text = d.body; new.own = true; new.place = .inside; new.byPerson = true; new.found = now()
+            new.subject = d.subject; new.at = at; new.text = d.body; new.own = true; new.place = .inside; new.byPerson = true; new.found = at
             f.mails = all + [new]
+            mailId = new.id
+        }
+        if let step = f.entries.first(where: { $0.id == d.step }), step.kind == .step, step.yours, step.label != "visit", FolderBill.of(step) == nil {
+            let mailAt = f.mails.first(where: { $0.id == mailId })?.at ?? at
+            let since = max(step.at, step.mine ? step.fixed ?? step.at : step.at)
+            let doneAt = mailAt > since ? mailAt : since.addingTimeInterval(0.001)
+            let words = FolderState.did(step.words)
+            if !f.entries.contains(where: { $0.label == FolderEntry.done && !$0.said && !$0.posted && $0.mail == mailId && $0.words == words }) {
+                f.entries += [FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: words, quote: FolderEntry.answered, mail: mailId, at: doneAt)]
+            }
         }
         note(f) { $0.replies.removeAll { $0.step == d.step } }
         settle(f)

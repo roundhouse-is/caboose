@@ -14,11 +14,12 @@ import Testing
         func saveDraft(_ raw: Data) async throws {}
         func send(_ to: [String], _ raw: Data) async throws {}
     }
-    private func work(_ store: Store, same: @escaping (String, String) async -> Bool? = { _, _ in nil }) -> FolderWork {
+    private func work(_ store: Store, same: @escaping (String, String) async -> Bool? = { _, _ in nil }, answered: @escaping (FolderEntry, FolderMail) async -> Bool? = { _, _ in nil }, now: Date? = nil) -> FolderWork {
         var b = Mailbox("mara@example.test", Provider(name: "Other", imap: "i", smtp: "s")); b.id = 1
         let desk = MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in NothingBox() })
-        var w = FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, now: { self.day }, zone: zone, language: "English")
+        var w = FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in #"{"entries":[]}"# } }, now: { now ?? self.day }, zone: zone, language: "English")
         w.same = same
+        w.answered = answered
         return w
     }
     private func folder(_ name: String, given: String = "", state: Folder.State = .kept, created: TimeInterval, told: FolderTold = FolderTold()) -> Folder {
@@ -128,7 +129,11 @@ import Testing
         let store = try Store.temporary(), f = folder("Washing machine", created: 1000)
         var own = mail(12, "<m3@home.example>", "Mail", at: day.addingTimeInterval(2)); own.own = true
         add(f, store, mails: [mail(10, "<m1@shop.example>", "Mail"), mail(11, "<m2@shop.example>", "Mail", at: day.addingTimeInterval(1)), own],
-            entries: [step(50, 10, "Send the photos", replaced: 52), step(52, 11, "Look at the machine", 1, yours: false)])
+            entries: [
+                step(50, 10, "Send the photos", replaced: 52),
+                step(52, 11, "Look at the machine", 1, yours: false),
+                FolderEntry(id: 53, kind: .event, label: FolderEntry.done, words: FolderState.did("Send the photos"), quote: FolderEntry.answered, mail: 12, at: day.addingTimeInterval(2)),
+            ])
         f.said = "The shop looks at it now."
         #expect(page(f).next?.words == "Look at the machine")
         try await work(store).read(f.id)
@@ -143,23 +148,97 @@ import Testing
         func at(_ j: JSON?) -> Date? { j?.text.flatMap { try? Date($0, strategy: .iso8601) } }
         for c in try #require(doc["cases"]?.items) {
             let name = c["name"]?.text ?? ""
-            let mails = try (c["mails"]?.items ?? []).map { m in
+            let rawMails = c["mails"]?.items ?? []
+            let mails = try rawMails.map { m in
                 let id = try #require(m["id"]?.count)
-                var r = mail(id, "<\(id)@hinge.example>", "Mail", at: try #require(at(m["at"])))
+                let mid = m["messageId"]?.text ?? "<\(id)@hinge.example>"
+                var r = mail(id, mid, m["text"]?.text ?? "Mail", at: try #require(at(m["at"])))
                 r.name = "Hinge Works"; r.own = m["own"]?.flag == true
+                if let refs = m["refs"]?.text, !refs.isEmpty { r.refs = refs.split(separator: " ").map(String.init) }
                 return r
             }
             var steps = try (c["steps"]?.items ?? []).map { e in
                 let from = try #require(mails.first { $0.id == e["mail"]?.count })
-                return FolderEntry(id: try #require(e["id"]?.count), kind: .step, words: e["words"]?.text ?? "", yours: e["yours"]?.flag == true, due: e["due"]?.text ?? "", quote: "Hinge", mail: from.id, at: from.at)
+                return FolderEntry(id: try #require(e["id"]?.count), kind: .step, label: e["label"]?.text ?? "", words: e["words"]?.text ?? "", yours: e["yours"]?.flag == true, due: e["due"]?.text ?? "", quote: "Hinge", mail: from.id, at: from.at)
+            }
+            var nextId = 9
+            for m in rawMails {
+                if let sid = m["answered"]?.count, let target = steps.first(where: { $0.id == sid }), let from = mails.first(where: { $0.id == m["id"]?.count }) {
+                    steps.append(FolderEntry(id: nextId, kind: .event, label: FolderEntry.done, words: FolderState.did(target.words), quote: "Answered", mail: from.id, at: from.at))
+                    nextId += 1
+                }
             }
             if let done = at(c["done"]) {
-                var d = FolderEntry(id: 9, kind: .event, label: FolderEntry.done, words: FolderState.did(steps[0].words), quote: "Done", mail: 0, at: done, fix: .mine)
+                var d = FolderEntry(id: nextId, kind: .event, label: FolderEntry.done, words: FolderState.did(steps[0].words), quote: "Done", mail: 0, at: done, fix: .mine)
                 d.message = UUID(); steps.append(d)
             }
-            let n = try #require(FolderState(mails, steps, zone: zone).next)
+            let s = FolderState(mails, steps, zone: zone), n = try #require(s.next)
             #expect([n.words, n.by?.iso ?? "", "\(n.yours)"] == [c["next"]?.text ?? "", c["by"]?.text ?? "", "\(c["yours"]?.flag == true)"], "\(name)")
+            if let open = c["open"]?.items?.compactMap(\.text) {
+                #expect(s.openSteps.map(\.words) == open, "\(name)")
+            }
         }
+    }
+
+    @Test func aPoliteReplyAfterAnEditedStepStillAsks() {
+        let m1 = mail(1, "<m1@shop.example>", "Send photos", at: day)
+        var polite = mail(2, "<m2@home.example>", "Thanks, I will look into it.", at: day.addingTimeInterval(86_400))
+        polite.own = true; polite.refs = ["<m1@shop.example>"]
+        let m3 = mail(3, "<m3@shop.example>", "Send photos tomorrow", at: day.addingTimeInterval(2 * 86_400))
+        let edited = FolderEntry(id: 1, kind: .step, words: "Send photos on Friday", yours: true, quote: "Send photos.", mail: 1, at: m1.at, fix: .mine, fixed: m1.at.addingTimeInterval(1), was: "Send photos")
+        let later = FolderEntry(id: 2, kind: .step, words: "Send photos tomorrow", yours: true, quote: "Send photos tomorrow.", mail: 3, at: m3.at)
+        let settled = FolderState.settle([edited, later], [m1, polite, m3], zone: zone)
+        #expect(FolderState([m1, polite, m3], settled, zone: zone).asks.map(\.words) == ["Send photos tomorrow"])
+    }
+
+    @Test func theLatestCompletedStepSetsTheWait() throws {
+        let m1 = mail(1, "<m1@shop.example>", "Send laptop", at: day)
+        let m2 = mail(2, "<m2@shop.example>", "Repair hinge?", at: day.addingTimeInterval(5 * 86_400))
+        var ans = mail(3, "<m3@home.example>", "Yes, repair it.", at: day.addingTimeInterval(7 * 86_400))
+        ans.own = true; ans.refs = ["<m2@shop.example>"]
+        var s1 = step(1, 1, "Hand the laptop over"); s1.due = "2026-12-18"
+        var s2 = step(2, 2, "Say yes or no to the hinge", 5 * 86_400); s2.due = "2027-01-05"
+        var done1 = FolderEntry(id: 3, kind: .event, label: FolderEntry.done, words: FolderState.did(s1.words), quote: "Done", mail: 0, at: day.addingTimeInterval(2 * 86_400), fix: .mine)
+        done1.message = UUID()
+        let done2 = FolderEntry(id: 4, kind: .event, label: FolderEntry.done, words: FolderState.did(s2.words), quote: FolderEntry.answered, mail: 3, at: ans.at)
+        let next = try #require(FolderState([m1, m2, ans], [s1, s2, done1, done2], zone: zone).next)
+        #expect(!next.yours && next.words == "You answered. Wait for Shop" && next.since.iso == "2026-12-22")
+    }
+
+    @Test func aReplyMailEndsTheStepOnlyWhenItActuallyAnswersIt() async throws {
+        func run(_ replyText: String, _ decide: Bool?, mailAt: Date = day.addingTimeInterval(86_400)) async throws -> (Store, Folder, FolderWork, FolderState) {
+            let store = try Store.temporary(), f = folder("Laptop repair", created: 1000)
+            let m1 = mail(10, "<m1@shop.example>", "Send photos")
+            var reply = mail(11, "<m2@home.example>", replyText, at: mailAt)
+            reply.own = true; reply.refs = ["<m1@shop.example>"]; reply.read = false; reply.readAt = nil
+            var open = step(50, 10, "Send photos of the hinge"); open.due = "2026-12-15"
+            add(f, store, mails: [m1, reply], entries: [open])
+            f.next = 100
+            let w = work(store, answered: { _, _ in decide }, now: mailAt)
+            try await w.read(f.id)
+            return (store, f, w, FolderState(f.mails, f.entries, zone: zone))
+        }
+        // Polite reply rejected by decision model: step stays open, no DONE entry.
+        let (stFalse, fFalse, _, sFalse) = try await run("Thanks, I will look into it.", false)
+        #expect(sFalse.openSteps.map(\.words) == ["Send photos of the hinge"] && sFalse.next?.yours == true)
+        #expect(!fFalse.entries.contains { $0.label == FolderEntry.done })
+        // Polite reply with no decision model answer (offline/missing): fails open.
+        let (stNull, fNull, _, sNull) = try await run("Thanks, I will look into it.", nil)
+        #expect(sNull.openSteps.map(\.words) == ["Send photos of the hinge"] && sNull.next?.yours == true)
+        #expect(!fNull.entries.contains { $0.label == FolderEntry.done })
+        // Real answering reply confirmed by decision model: step ends with ANSWERED DONE entry.
+        let (stTrue, fTrue, _, sTrue) = try await run("Here are the photos of the hinge.", true)
+        #expect(sTrue.openSteps.isEmpty && sTrue.next?.words == "You answered. Wait for Shop" && sTrue.next?.yours == false)
+        #expect(fTrue.entries.contains { $0.label == FolderEntry.done && $0.quote == FolderEntry.answered && $0.mail == 11 })
+        // Late step kept open after a newer mail can still be ended by Done or Take out.
+        let (stDone, fDone, wDone, sDone) = try await run("Thanks, I will look into it.", false, mailAt: day.addingTimeInterval(5 * 86_400))
+        #expect(sDone.openSteps.map(\.words) == ["Send photos of the hinge"])
+        #expect(wDone.done(fDone, step: 50) != nil)
+        #expect(FolderState(fDone.mails, fDone.entries, zone: zone).openSteps.isEmpty)
+        let (stOut, fOut, wOut, _) = try await run("Thanks, I will look into it.", false, mailAt: day.addingTimeInterval(5 * 86_400))
+        #expect(!(await wOut.takeOut(fOut, 50)).isEmpty)
+        #expect(FolderState(fOut.mails, fOut.entries, zone: zone).openSteps.isEmpty)
+        withExtendedLifetime((stFalse, stNull, stTrue, stDone, stOut)) {}
     }
 
     @Test func givenNameWins() async throws {

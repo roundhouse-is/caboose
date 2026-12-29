@@ -1,31 +1,55 @@
 {
-  "about": "What the headline of a folder waits for. Each mail has an id, its time and whether the person sent it, each step the mail that gave it. 'done' is a word of the person that they did the step with these words.",
+  "about": "What the headline and open steps of a folder wait for. Each mail has an id, its time, optional messageId, refs, text, and whether the person sent it. 'answered' on an own mail names the step id it really answered. 'done' is a word of the person that they did the step with these words. 'open' optionally lists the open person step words.",
   "zone": "Europe/Berlin",
   "cases": [
     {
       "name": "the others said after the answer what they do, and when",
-      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 2, "at": "2027-01-05T09:00:00Z", "own": true}, {"id": 3, "at": "2027-01-06T09:00:00Z"}],
+      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 2, "at": "2027-01-05T09:00:00Z", "own": true, "answered": 1}, {"id": 3, "at": "2027-01-06T09:00:00Z"}],
       "steps": [{"id": 1, "mail": 1, "yours": true, "words": "Send photos of the hinge", "due": "2027-01-10"}, {"id": 2, "mail": 3, "words": "Send the offer", "due": "2027-01-20"}],
-      "next": "Send the offer", "by": "2027-01-20", "yours": false
+      "next": "Send the offer", "by": "2027-01-20", "yours": false, "open": []
     },
     {
       "name": "what they said before the answer is not newer",
-      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 2, "at": "2027-01-05T09:00:00Z", "own": true}],
+      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 2, "at": "2027-01-05T09:00:00Z", "own": true, "answered": 1}],
       "steps": [{"id": 1, "mail": 1, "yours": true, "words": "Send photos of the hinge", "due": "2027-01-10"}, {"id": 2, "mail": 1, "words": "Look at the photos", "due": "2027-01-20"}],
-      "next": "You answered. Wait for Hinge Works", "by": "", "yours": false
+      "next": "You answered. Wait for Hinge Works", "by": "", "yours": false, "open": []
     },
     {
       "name": "one step of the person is still open",
-      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 2, "at": "2027-01-05T09:00:00Z", "own": true}, {"id": 3, "at": "2027-01-06T09:00:00Z"}],
+      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 2, "at": "2027-01-05T09:00:00Z", "own": true, "answered": 1}, {"id": 3, "at": "2027-01-06T09:00:00Z"}],
       "steps": [{"id": 1, "mail": 1, "yours": true, "words": "Send photos of the hinge", "due": "2027-01-10"}, {"id": 2, "mail": 3, "words": "Send the offer", "due": "2027-01-20"}, {"id": 3, "mail": 3, "yours": true, "words": "Say when you are at home", "due": "2027-01-25"}],
-      "next": "Say when you are at home", "by": "2027-01-25", "yours": true
+      "next": "Say when you are at home", "by": "2027-01-25", "yours": true, "open": ["Say when you are at home"]
     },
     {
       "name": "the person said that it is done, and then the others wrote",
       "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 3, "at": "2027-01-06T09:00:00Z"}],
       "steps": [{"id": 1, "mail": 1, "yours": true, "words": "Send photos of the hinge", "due": "2027-01-10"}, {"id": 2, "mail": 3, "words": "Send the offer", "due": "2027-01-20"}],
       "done": "2027-01-05T09:00:00Z",
-      "next": "Send the offer", "by": "2027-01-20", "yours": false
+      "next": "Send the offer", "by": "2027-01-20", "yours": false, "open": []
+    },
+    {
+      "name": "a polite reply does not end the step",
+      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 2, "at": "2027-01-05T09:00:00Z", "own": true, "text": "Thanks, I will look into it."}, {"id": 3, "at": "2027-01-06T09:00:00Z"}],
+      "steps": [{"id": 1, "mail": 1, "yours": true, "words": "Send photos of the hinge", "due": "2027-01-10"}, {"id": 2, "mail": 3, "words": "Send the offer", "due": "2027-01-20"}],
+      "next": "Send photos of the hinge", "by": "2027-01-10", "yours": true, "open": ["Send photos of the hinge"]
+    },
+    {
+      "name": "a late step stays open when a newer mail arrives",
+      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 3, "at": "2027-01-12T09:00:00Z"}],
+      "steps": [{"id": 1, "mail": 1, "yours": true, "words": "Send photos of the hinge", "due": "2027-01-10"}, {"id": 2, "mail": 3, "words": "Send the offer", "due": "2027-01-20"}],
+      "next": "Send photos of the hinge", "by": "2027-01-10", "yours": true, "open": ["Send photos of the hinge"]
+    },
+    {
+      "name": "a late visit step ends when a newer mail arrives after its day",
+      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z"}, {"id": 3, "at": "2027-01-12T09:00:00Z"}],
+      "steps": [{"id": 1, "mail": 1, "yours": true, "label": "visit", "words": "Come to the office", "due": "2027-01-10"}, {"id": 2, "mail": 3, "words": "Send the offer", "due": "2027-01-20"}],
+      "next": "Send the offer", "by": "2027-01-20", "yours": false, "open": []
+    },
+    {
+      "name": "an answer to one thread leaves the other step open",
+      "mails": [{"id": 1, "at": "2027-01-04T09:00:00Z", "messageId": "<m1@hinge.example>"}, {"id": 2, "at": "2027-01-04T10:00:00Z", "messageId": "<m2@hinge.example>"}, {"id": 3, "at": "2027-01-05T09:00:00Z", "own": true, "refs": "<m1@hinge.example>", "answered": 1}],
+      "steps": [{"id": 1, "mail": 1, "yours": true, "words": "Send photos of the hinge", "due": "2027-01-10"}, {"id": 2, "mail": 2, "yours": true, "words": "Sign the contract", "due": "2027-01-20"}],
+      "next": "Sign the contract", "by": "2027-01-20", "yours": true, "open": ["Sign the contract"]
     }
   ]
 }

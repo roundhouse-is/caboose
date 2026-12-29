@@ -21,8 +21,8 @@ class FolderJoinTest {
     private fun mail(id: Long, folder: Long, messageId: String, subject: String = "Mail", at: Long = day) =
         FolderMail(id = id, folderId = folder, account = "1", box = "all", uid = id, messageId = messageId, sender = "help@shop.example",
             senderName = "Shop", subject = subject, at = at, text = subject, place = FolderMail.IN, fits = "yes", readAt = at, byPerson = true)
-    private fun work(dao: FakeFolders, same: suspend (String, String) -> Boolean? = { _, _ -> null }) =
-        FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> "{}" } }, { day }, zone, same = same)
+    private fun work(dao: FakeFolders, answered: suspend (FolderEntry, FolderMail) -> Boolean? = { _, _ -> null }, now: Long = day, same: suspend (String, String) -> Boolean? = { _, _ -> null }) =
+        FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> """{"entries":[]}""" } }, { now }, zone, same = same, answered = answered)
 
     @Test fun oneCopyOfASharedMail() = runBlocking {
         val dao = FakeFolders()
@@ -58,7 +58,7 @@ class FolderJoinTest {
         val s2 = FolderEntry(id = 60, folderId = 2, kind = "step", who = "person", words = "Settle the bill", due = "2026-12-21", quote = "Settle the bill.", source = FolderEntry.MAIL, sourceId = 20, at = day + 1000)
         dao.insertEntries(listOf(s1, s2))
         val same: suspend (String, String) -> Boolean? = { a, b -> (a == "Pay the invoice" && b == "Settle the bill") || (a == "Settle the bill" && b == "Pay the invoice") }
-        assertNotNull(work(dao, same).join(1, 2))
+        assertNotNull(work(dao, same = same).join(1, 2))
         val entries = dao.entriesOnce(1)
         assertEquals(setOf("Pay the invoice", "Settle the bill"), entries.filter { it.kind == "step" }.map { it.words }.toSet())
         val ids = dao.mailsOnce(1).associate { it.messageId to it.id }
@@ -118,7 +118,11 @@ class FolderJoinTest {
         val dao = FakeFolders()
         dao.insert(folder(1, "Washing machine")); dao.setSaid(1, "The shop looks at it now.")
         dao.insertMails(listOf(mail(10, 1, "<m1@shop.example>"), mail(11, 1, "<m2@shop.example>", at = day + 1), mail(12, 1, "<m3@home.example>", at = day + 2).copy(own = true)))
-        dao.insertEntries(listOf(step(50, 1, 10, "Send the photos", replacedBy = 52), step(52, 1, 11, "Look at the machine", day + 1, who = "other")))
+        dao.insertEntries(listOf(
+            step(50, 1, 10, "Send the photos", replacedBy = 52),
+            step(52, 1, 11, "Look at the machine", day + 1, who = "other"),
+            FolderEntry(id = 53, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did("Send the photos"), quote = FolderEntry.ANSWERED, source = FolderEntry.MAIL, sourceId = 12, at = day + 2),
+        ))
         assertEquals("Look at the machine", FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone).next?.words)
         work(dao).read(1)
         val s = FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone)
@@ -129,15 +133,96 @@ class FolderJoinTest {
     /** The cases of next-step.json, which the iPhone app runs too. */
     @Test fun theHeadlineWaitsForWhatTheOthersSaidLast() {
         val doc = Json.parseToJsonElement(javaClass.getResource("/next-step.json")!!.readText()).jsonObject
+        val zone = ZoneId.of(doc["zone"]!!.jsonPrimitive.content)
         for (c in doc["cases"]!!.jsonArray.map { it.jsonObject }) {
             fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
             fun at(t: String) = java.time.Instant.parse(t).toEpochMilli()
-            val mails = c["mails"]!!.jsonArray.map { it.jsonObject }.map { m -> mail(m.s("id").toLong(), 1, "<${m.s("id")}@hinge.example>", at = at(m.s("at"))).copy(senderName = "Hinge Works", own = m.s("own") == "true") }
-            val steps = c["steps"]!!.jsonArray.map { it.jsonObject }.map { e -> step(e.s("id").toLong(), 1, e.s("mail").toLong(), e.s("words"), mails.first { it.id == e.s("mail").toLong() }.at, if (e.s("yours") == "true") "person" else "other").copy(due = e.s("due")) }
-            val done = c.s("done").ifEmpty { null }?.let { FolderEntry(id = 9, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(steps[0].words), quote = "Done", source = FolderEntry.SAID, sourceId = 0, at = at(it), fix = FolderEntry.MINE) }
-            val n = FolderState(mails, steps + listOfNotNull(done), ZoneId.of(doc["zone"]!!.jsonPrimitive.content)).next!!
+            val rawMails = c["mails"]!!.jsonArray.map { it.jsonObject }
+            val mails = rawMails.map { m ->
+                val mid = m.s("id").toLong()
+                mail(mid, 1, m.s("messageId").ifEmpty { "<$mid@hinge.example>" }, m.s("text").ifEmpty { "Mail" }, at = at(m.s("at")))
+                    .copy(senderName = "Hinge Works", own = m.s("own") == "true", refs = m.s("refs"))
+            }
+            val steps = c["steps"]!!.jsonArray.map { it.jsonObject }.map { e ->
+                step(e.s("id").toLong(), 1, e.s("mail").toLong(), e.s("words"), mails.first { it.id == e.s("mail").toLong() }.at, if (e.s("yours") == "true") "person" else "other")
+                    .copy(due = e.s("due"), label = e.s("label"))
+            }
+            var nextId = 9L
+            val answered = rawMails.mapNotNull { m ->
+                val sid = m["answered"]?.jsonPrimitive?.content?.toLongOrNull() ?: return@mapNotNull null
+                val target = steps.first { it.id == sid }
+                val from = mails.first { it.id == m.s("id").toLong() }
+                FolderEntry(id = nextId++, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(target.words), quote = "Answered", source = FolderEntry.MAIL, sourceId = from.id, at = from.at)
+            }
+            val done = c.s("done").ifEmpty { null }?.let { FolderEntry(id = nextId++, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(steps[0].words), quote = "Done", source = FolderEntry.SAID, sourceId = 0, at = at(it), fix = FolderEntry.MINE) }
+            val s = FolderState(mails, steps + answered + listOfNotNull(done), zone)
+            val n = s.next!!
             assertEquals(c.s("name"), listOf(c.s("next"), c.s("by"), c.s("yours")), listOf(n.words, n.by?.toString().orEmpty(), "${n.yours}"))
+            c["open"]?.jsonArray?.map { it.jsonPrimitive.content }?.let { assertEquals(c.s("name"), it, s.openSteps.map { e -> e.words }) }
         }
+    }
+
+    @Test fun aPoliteReplyAfterAnEditedStepStillAsks() {
+        val m1 = mail(1, 1, "<m1@shop.example>", "Send photos", at = day)
+        val polite = mail(2, 1, "<m2@home.example>", "Thanks, I will look into it.", at = day + 86_400_000L).copy(own = true, refs = "<m1@shop.example>")
+        val m3 = mail(3, 1, "<m3@shop.example>", "Send photos tomorrow", at = day + 2 * 86_400_000L)
+        val edited = FolderEntry(id = 1, folderId = 1, kind = "step", who = "person", words = "Send photos on Friday", quote = "Send photos.", source = FolderEntry.MAIL, sourceId = 1, at = m1.at, fix = FolderEntry.MINE, fixedAt = m1.at + 1000, was = "Send photos")
+        val later = FolderEntry(id = 2, folderId = 1, kind = "step", who = "person", words = "Send photos tomorrow", quote = "Send photos tomorrow.", source = FolderEntry.MAIL, sourceId = 3, at = m3.at)
+        val settled = FolderState.settle(listOf(edited, later), listOf(m1, polite, m3), zone)
+        assertEquals(listOf("Send photos tomorrow"), FolderState(listOf(m1, polite, m3), settled, zone).asks.map { it.words })
+    }
+
+    @Test fun theLatestCompletedStepSetsTheWait() {
+        val m1 = mail(1, 1, "<m1@shop.example>", "Send laptop", at = day)
+        val m2 = mail(2, 1, "<m2@shop.example>", "Repair hinge?", at = day + 5 * 86_400_000L)
+        val ans = mail(3, 1, "<m3@home.example>", "Yes, repair it.", at = day + 7 * 86_400_000L).copy(own = true, refs = "<m2@shop.example>")
+        val s1 = step(1, 1, 1, "Hand the laptop over", day).copy(due = "2026-12-18")
+        val s2 = step(2, 1, 2, "Say yes or no to the hinge", m2.at).copy(due = "2027-01-05")
+        val done1 = FolderEntry(id = 3, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(s1.words), quote = "Done", source = FolderEntry.SAID, sourceId = 0, at = day + 2 * 86_400_000L, fix = FolderEntry.MINE)
+        val done2 = FolderEntry(id = 4, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(s2.words), quote = FolderEntry.ANSWERED, source = FolderEntry.MAIL, sourceId = 3, at = ans.at)
+        val next = FolderState(listOf(m1, m2, ans), listOf(s1, s2, done1, done2), zone).next!!
+        assertFalse(next.yours)
+        assertEquals("You answered. Wait for Shop", next.words)
+        assertEquals("2026-12-21", next.since.toString())
+    }
+
+    @Test fun aReplyMailEndsTheStepOnlyWhenItActuallyAnswersIt() = runBlocking {
+        suspend fun run(replyText: String, decide: Boolean?, mailAt: Long = day + 86_400_000L): Pair<FakeFolders, FolderState> {
+            val dao = FakeFolders()
+            dao.insert(folder(1, "Laptop repair"))
+            val m1 = mail(10, 1, "<m1@shop.example>", "Send photos", at = day)
+            val reply = mail(11, 1, "<m2@home.example>", replyText, at = mailAt).copy(own = true, refs = "<m1@shop.example>", readAt = 0)
+            dao.insertMails(listOf(m1, reply))
+            val open = step(50, 1, 10, "Send photos of the hinge", day).copy(due = "2026-12-15")
+            dao.insertEntries(listOf(open))
+            work(dao, answered = { _, _ -> decide }).read(1)
+            return dao to FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone)
+        }
+        // Polite reply rejected by decision model: step stays open, no DONE entry.
+        val (dFalse, sFalse) = run("Thanks, I will look into it.", false)
+        assertEquals(listOf("Send photos of the hinge"), sFalse.openSteps.map { it.words })
+        assertTrue(sFalse.next!!.yours)
+        assertTrue(dFalse.entriesOnce(1).none { it.label == FolderEntry.DONE })
+        // Polite reply with no decision model answer (offline/missing): fails open.
+        val (dNull, sNull) = run("Thanks, I will look into it.", null)
+        assertEquals(listOf("Send photos of the hinge"), sNull.openSteps.map { it.words })
+        assertTrue(sNull.next!!.yours)
+        assertTrue(dNull.entriesOnce(1).none { it.label == FolderEntry.DONE })
+        // Real answering reply confirmed by decision model: step ends with ANSWERED DONE entry.
+        val (dTrue, sTrue) = run("Here are the photos of the hinge.", true)
+        assertTrue(sTrue.openSteps.isEmpty())
+        assertEquals("You answered. Wait for Shop", sTrue.next!!.words)
+        assertFalse(sTrue.next!!.yours)
+        assertTrue(dTrue.entriesOnce(1).any { it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED && it.sourceId == 11L })
+        // Late step kept open after a newer mail can still be ended by Done or Take out.
+        val (dDone, sDone) = run("Thanks, I will look into it.", false, mailAt = day + 5 * 86_400_000L)
+        assertEquals(listOf("Send photos of the hinge"), sDone.openSteps.map { it.words })
+        val doneId = FolderCare(work(dDone, now = day + 5 * 86_400_000L)).done(1, 50)
+        assertNotNull(doneId)
+        assertTrue(FolderState(dDone.mailsOnce(1), dDone.entriesOnce(1), zone).openSteps.isEmpty())
+        val (dOut, _) = run("Thanks, I will look into it.", false, mailAt = day + 5 * 86_400_000L)
+        assertTrue(work(dOut).takeOut(1, 50).isNotEmpty())
+        assertTrue(FolderState(dOut.mailsOnce(1), dOut.entriesOnce(1), zone).openSteps.isEmpty())
     }
     private fun step(id: Long, folder: Long, mail: Long, words: String, at: Long = day, who: String = "person", replacedBy: Long? = null) =
         FolderEntry(id = id, folderId = folder, kind = "step", who = who, words = words, quote = "$words.", source = FolderEntry.MAIL, sourceId = mail, at = at, replacedBy = replacedBy)

@@ -92,12 +92,14 @@ extension FolderTests {
             work = FolderWork(store: store, mail: desk, model: { FolderModel(room: 5_000) { model.ask($0, $1) } }, now: { [unowned self] in time }, zone: t.zone, language: "English")
             work.same = { a, b in a == "Repair ready" && b == "Repair ready" ? true : nil }
             work.moved = { a, b in a.words == "Repair ready" && b.words == "Repair ready" ? true : nil }
+            work.answered = { e, m in e.words == "Say yes or no to the repair of the hinge" && m.messageId == "<answer@mail.example>" }
         }
         func add(_ ids: String...) throws { for i in ids { box.items.append(tests.mail(box.items.count + 1, try tests.named(i))) } }
     }
     func following() async throws -> (f: Following, folder: Folder) {
         let f = try await Following(self), folder = try #require(try await f.work.find("Laptop repair", ["laptop", "repair"]))
         f.work.keep(folder, insiders(folder)); try await f.work.read(folder.id)
+        if let i = folder.entries.firstIndex(where: { $0.kind == .step && $0.yours && $0.words == "Hand the laptop to Swiftbox" }) { folder.entries[i].fix = .gone; folder.entries[i].fixed = f.time }
         f.model.asked = []; f.box.criteria = []
         return (f, folder)
     }
@@ -613,6 +615,7 @@ extension FolderTests {
             FolderEntry(id: 1, kind: .step, label: "answer", words: "Answer about the contract", value: "", yours: true, due: "2027-01-05", quote: "The contract is settled.", mail: 1, at: other.at),
             FolderEntry(id: 2, kind: .deadline, words: "Parts arrive", value: "2027-01-10", quote: "The parts are promised by 10 January.", mail: 1, at: other.at),
             FolderEntry(id: 3, kind: .deadline, words: "Invoice arrives", value: "2027-01-20", quote: "The invoice is promised by 20 January.", mail: 1, at: other.at),
+            FolderEntry(id: 4, kind: .event, label: FolderEntry.done, words: FolderState.did("Answer about the contract"), quote: FolderEntry.answered, mail: 2, at: answer.at),
         ]
         let s = FolderState([other, answer], entries, zone: zone)
         #expect(s.next?.words == "You answered. Wait for Shop" && s.next?.by?.iso == "2027-01-20")

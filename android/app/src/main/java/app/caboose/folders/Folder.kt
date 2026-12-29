@@ -198,7 +198,7 @@ data class FolderEntry(
     val sure get() = !gone && (doubt.isEmpty() || confirmed || mine)
     val current get() = sure && replacedBy == null
 
-    companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; const val ADDED = "added"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; /** The [label] of an event that says that somebody is away. */ const val AWAY = "away"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; /** Read from a paper and waiting for the person's Keep. */ const val AWAITS = "awaits"; const val MINE = "mine"; const val GONE = "gone" }
+    companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; const val ADDED = "added"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; /** The [quote] of a [DONE] event whose own mail answered a step. */ const val ANSWERED = "Answered"; /** The [label] of an event that says that somebody is away. */ const val AWAY = "away"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; /** Read from a paper and waiting for the person's Keep. */ const val AWAITS = "awaits"; const val MINE = "mine"; const val GONE = "gone" }
 }
 
 /** One choice in a mail that asks the person to pick one, with the words of the mail it comes from. */

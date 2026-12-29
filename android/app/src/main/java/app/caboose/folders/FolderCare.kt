@@ -214,8 +214,19 @@ class FolderCare(private val work: FolderWork) {
     suspend fun replySent(id: Long, d: ReplyDraft, messageId: String) = FolderWork.writing.withLock {
         val all = dao.mailsOnce(id); val m = all.firstOrNull { it.id == d.mail } ?: return@withLock
         val own = work.accounts().firstOrNull { it.id == m.account }?.address.orEmpty()
-        if (all.none { it.messageId == messageId }) dao.insertMails(listOf(FolderMail(folderId = id, account = m.account, box = "all", uid = 0, messageId = messageId, refs = m.messageId, sender = own, subject = d.subject, at = work.clock(),
-            text = d.body, own = true, place = FolderMail.IN, byPerson = true, foundAt = work.clock())))
+        val at = work.clock()
+        val mailId = all.firstOrNull { it.messageId == messageId }?.id
+            ?: dao.insertMails(listOf(FolderMail(folderId = id, account = m.account, box = "all", uid = 0, messageId = messageId, refs = m.messageId, sender = own, subject = d.subject, at = at,
+                text = d.body, own = true, place = FolderMail.IN, byPerson = true, foundAt = at))).single()
+        val step = dao.entriesOnce(id).firstOrNull { it.id == d.step }
+        if (step != null && step.kind == "step" && step.who == "person" && step.label != "visit" && FolderBill.of(step) == null) {
+            val mailAt = dao.mailsOnce(id).firstOrNull { it.id == mailId }?.at ?: at
+            val doneAt = maxOf(mailAt, step.at + 1, if (step.mine) step.fixedAt + 1 else 0)
+            val done = FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = FolderEntry.ANSWERED, source = FolderEntry.MAIL, sourceId = mailId, at = doneAt)
+            if (dao.entriesOnce(id).none { it.label == FolderEntry.DONE && it.source == FolderEntry.MAIL && it.sourceId == mailId && it.words == done.words }) {
+                dao.insertEntries(listOf(done))
+            }
+        }
         work.settled(id); note(id) { it.copy(replies = it.replies.filterNot { r -> r.step == d.step }, out = emptyList()) }
     }
 

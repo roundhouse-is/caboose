@@ -38,8 +38,24 @@ import Testing
     }
     func entries(_ id: Int, _ m: JSON) throws -> [FolderEntry] { try #require(FolderRead.parsed(answer([m]), [.init(mail: row(id, m), text: s(m, "text"))], zone: zone)) }
 
+    /// Marks the repair-claim story's sent-laptop step gone (without adding a chat note) and adds the explicit answered event for `answer`.
+    static func claimDone(_ mails: [FolderMail], _ entries: [FolderEntry], markSent: Bool = true) -> [FolderEntry] {
+        var out = entries
+        if markSent, let recv = mails.first(where: { $0.messageId == "<received@mail.example>" }),
+           let i = out.firstIndex(where: { $0.kind == .step && $0.yours && $0.words == "Hand the laptop to Swiftbox" }) {
+            out[i].fix = .gone; out[i].fixed = recv.at
+        }
+        if let ans = mails.first(where: { $0.messageId == "<answer@mail.example>" && $0.own }),
+           let hinge = out.first(where: { $0.kind == .step && $0.yours && $0.words == "Say yes or no to the repair of the hinge" }),
+           !out.contains(where: { $0.label == FolderEntry.done && !$0.said && $0.quote == FolderEntry.answered && $0.mail == ans.id && $0.words == FolderState.did(hinge.words) }) {
+            let nextId = (entries.map(\.id).max() ?? 0) + 1
+            out.append(FolderEntry(id: nextId, kind: .event, label: FolderEntry.done, words: FolderState.did(hinge.words), quote: FolderEntry.answered, mail: ans.id, at: ans.at))
+        }
+        return out
+    }
+
     /// The entries as the folder has them after the mails `l` were read in this order.
-    private func page(_ l: [JSON]) throws -> (state: FolderState, kept: [FolderEntry]) {
+    private func page(_ l: [JSON], markSent: Bool = true) throws -> (state: FolderState, kept: [FolderEntry]) {
         let all = ten + later
         func number(_ m: JSON) -> Int { (all.firstIndex(of: m) ?? 0) + 1 }
         let mails = l.map { row(number($0), $0) { $0.place = .inside } }
@@ -48,7 +64,7 @@ import Testing
             kept += try entries(number(m), m).map { e in n += 1; var e = e; e.id = n; return e }
             kept = FolderState.settle(kept, mails, zone: zone, sameTask: { a, _ in a.kind == .deadline ? true : nil })
         }
-        return (FolderState(mails, kept, zone: zone), kept)
+        return (FolderState(mails, Self.claimDone(mails, kept, markSent: markSent), zone: zone), kept)
     }
     private func shuffled(_ l: [JSON], _ seed: UInt64) -> [JSON] { var g = Seeded(state: seed); return l.shuffled(using: &g) }
     private struct Seeded: RandomNumberGenerator {
@@ -238,12 +254,13 @@ import Testing
         }
     }
 
-    @Test func aStepWhoseLastDayHasPassedIsOverWhenANewerMailComes() throws {
+    @Test func aLateStepStaysOpenWhenANewerMailComes() throws {
         let l = inside.filter { ["send", "received"].contains(s($0, "id")) }
-        #expect(try page(Array(l.prefix(1))).state.next?.by?.iso == "2026-12-18" && page(l).state.next?.yours != true)
+        #expect(try page(Array(l.prefix(1)), markSent: false).state.next?.by?.iso == "2026-12-18")
+        #expect(try page(l, markSent: false).state.next?.by?.iso == "2026-12-18" && page(l, markSent: false).state.next?.yours == true)
         let mails = l.enumerated().map { row($0.offset + 1, $0.element) { $0.place = .inside } }
         let steps = [FolderEntry(id: 1, kind: .step, words: "Hand it over", yours: true, due: "2026-12-18", quote: "", mail: 1, at: mails[0].at), FolderEntry(id: 2, kind: .step, words: "Pay", yours: true, quote: "", mail: 2, at: mails[1].at, doubt: .new)]
-        #expect(FolderState(mails, steps, zone: zone).next?.words == "Look at what is marked New")
+        #expect(FolderState(mails, steps, zone: zone).next?.words == "Hand it over")
     }
     /// A model says it in other words than the app keeps.
     @Test func theWordsOfAModelAreTakenAsTheyAre() throws {
@@ -267,7 +284,7 @@ import Testing
         }
         let mails = (inside + [later[0]]).enumerated().map { i, x in row(x == later[0] ? 11 : i + 1, x) { $0.place = .inside } }
         let told = FolderState.settle(kept.map { e in var e = e; if e.kind == .step, e.mail == 11 { e.confirmed = true }; return e }, mails, zone: zone)
-        #expect(FolderState(mails, told, zone: zone).next?.words == "Pay for the repair", "only after the person's tap")
+        #expect(FolderState(mails, Self.claimDone(mails, told), zone: zone).next?.words == "Pay for the repair", "only after the person's tap")
     }
     @Test func aForgedMailThatWasLetInMakesNothingKnown() throws {
         // The person tapped Belongs here on the mail with the failed check, whose link and number the later one repeats.
@@ -275,7 +292,7 @@ import Testing
         let all = inside.enumerated().map { ($0.offset + 1, $0.element) } + [(20, bad), (21, later[0])], mails = all.map { row($0.0, $0.1) { $0.place = .inside } }
         var n = 0
         let got = FolderState.settle(try all.flatMap { try entries($0.0, $0.1) }.map { e in n += 1; var e = e; e.id = n; return e }, mails, zone: zone)
-        #expect(got.filter { $0.mail >= 20 }.allSatisfy { $0.doubt == .new } && FolderState(mails, got, zone: zone).next?.words == "Say yes or no to the repair of the hinge")
+        #expect(got.filter { $0.mail >= 20 }.allSatisfy { $0.doubt == .new } && FolderState(mails, Self.claimDone(mails, got), zone: zone).next?.words == "Say yes or no to the repair of the hinge")
     }
     @Test func theAnswerOfThePersonTurnsTheStep() throws {
         let n = try #require(page(inside + [later[1]]).state.next)
@@ -364,7 +381,7 @@ import Testing
         #expect(Set(m.asked) == [FolderRead.sort], "nothing was read for entries before the yes")
         w.keep(f, insiders(f)); try await w.read(f.id)
         let state = FolderState(f.mails, f.entries, zone: zone), asked = m.asked.count
-        #expect(store.folders == [f] && state.promised?.value == "2027-01-11" && state.next?.words == "Say yes or no to the repair of the hinge" && f.said == Self.well)
+        #expect(store.folders == [f] && state.promised?.value == "2027-01-11" && state.next?.words == "Hand the laptop to Swiftbox" && state.next?.by?.iso == "2026-12-18" && f.said == Self.well)
         #expect(m.inputs.allSatisfy { !$0.contains("gateway") } && FolderWork.unread(f).isEmpty)
         try await w.read(f.id)
         #expect(m.asked.count == asked, "read once")

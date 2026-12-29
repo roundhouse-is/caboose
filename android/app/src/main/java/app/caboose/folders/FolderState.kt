@@ -174,8 +174,8 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     val writtenBookings: List<FolderEntry> get() = live(all, mails).filter { it.kind == Leg.KIND }
     /** The cover steps of uncovered trains, open or done. */
     val coverSteps: List<FolderEntry> get() = newest.filter { it.kind == "step" && it.label == "cover" }
-    /** True when the person marked [e] done, by a word or by the card of a letter. */
-    fun stepDone(e: FolderEntry): Boolean = e.kind == "step" && (ended(e) != null || redone(e) != null || did(e, maxOf(e.at, if (e.mine) e.fixedAt else 0)) != null)
+    /** True when the person marked [e] done, by a word, by an answering mail or by the card of a letter. */
+    fun stepDone(e: FolderEntry): Boolean = e.kind == "step" && (ended(e) != null || redone(e) != null || maxOf(e.at, if (e.mine) e.fixedAt else 0).let { since -> answeredByMail(e, since) != null || did(e, since) != null })
     /** The bookings of the trip, including a doubtful one that must show as doubtful instead of vanishing. */
     val planEntries: List<FolderEntry> get() = newest.filter { it.kind == Leg.KIND && (it.current || (it.replacedBy == null && it.doubt == FolderEntry.COMPARE)) }
     /** The entries about the booking of [e], oldest first, and [e] itself last. Doubtful ones are not in it. */
@@ -211,13 +211,14 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     }
 
     /** True when the person sent [m] in answer to the mail of [e]. Without a thread reference any own mail counts. */
-    private fun answers(e: FolderEntry, m: FolderMail): Boolean {
-        val src = mail(e) ?: return true
-        if (m.refs.isBlank()) return true
-        val ids = (listOf(src.messageId) + src.refs.split(' ')).filter { it.isNotBlank() }.toSet()
-        return m.refs.split(' ').any { it in ids }
-    }
-    private fun ownAfter(e: FolderEntry, since: Long) = inside.filter { it.own && it.at > since && answers(e, it) }.minOfOrNull { it.at }
+    internal fun answers(e: FolderEntry, m: FolderMail): Boolean = answers(mail(e), m)
+    /** When an own mail actually answered [e], as recorded by [FolderCare.replySent] or the decision model in [FolderWork.read]. */
+    private fun answeredByMail(e: FolderEntry, since: Long): Long? =
+        if (e.label == "visit" || FolderBill.of(e) != null) null
+        else now.filter { d ->
+            d.label == FolderEntry.DONE && d.source == FolderEntry.MAIL && d.quote == FolderEntry.ANSWERED && d.at > since &&
+                plain(d.words) == plain(FolderState.did(e.words)) && mail(d)?.let { it.own && answers(e, it) } == true
+        }.minOfOrNull { it.at }
     /** True when the person said after [since] that they did [e]. A Done on a card ends only the step with its words, and one of a bill only that bill, see [paidBy]. */
     private fun did(e: FolderEntry, since: Long) = if (FolderBill.of(e) != null) paidWords(e).minOfOrNull { it.at }
         else now.filter { d -> d.label == FolderEntry.DONE && d.said && d.at > since && (d.quote != "Done" || plain(d.words) == plain(FolderState.did(e.words))) }.minOfOrNull { it.at }
@@ -247,10 +248,9 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     /** The number of this kind that was known before the doubtful [e]. */
     fun known(e: FolderEntry): FolderEntry? = numbers.firstOrNull { it.sure && it.label == "phone" && it.at < e.at && it.value != e.value }
 
-    /** True when the last day of the step [e] had passed when a newer mail came. A visit is over by the day, also without a reply. */
-    private fun over(e: FolderEntry) = if (FolderBill.of(e) != null) false else FolderCheck.date(e.due)?.let { d ->
-        if (e.kind == "step" && e.label == "visit") inside.any { !it.failed && day(it.at) > d }
-        else inside.any { !it.own && !it.failed && it.at > e.at && day(it.at) > d }
+    /** True when a visit step's day had passed when a newer mail came. Any other late step stays open until it is done or taken out. */
+    private fun over(e: FolderEntry) = e.kind == "step" && e.label == "visit" && FolderBill.of(e) == null && FolderCheck.date(e.due)?.let { d ->
+        inside.any { !it.failed && day(it.at) > d }
     } == true
 
     /** The steps of bills that a later paper of their case has taken over, see [BillJoin.superseded]. */
@@ -290,7 +290,7 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
         if (e.id in endedSteps || e.doubt == FolderEntry.NEW) return@filter false
         if (e.who != "person") return@filter true
         val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
-        (e.label == "visit" || FolderBill.of(e) != null || ownAfter(e, since) == null) && did(e, since) == null
+        answeredByMail(e, since) == null && did(e, since) == null
     }.sortedWith(compareBy({ if (it.who == "person") 0 else 1 }, { it.due.ifEmpty { "9999" } }, { it.id }))
     /** The steps of the bills of which nobody knows whether they are paid, see [BillCases.unknown]. They stay on the page, and nothing calls them open, due or late. */
     val unknownBills: Set<Long> by lazy { unknownCases.flatMap { c -> c.papers.map { it.step } }.toSet() }
@@ -314,11 +314,12 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
         val order = compareBy<FolderEntry>({ it.due.ifEmpty { "9999" } }, { it.id })
         val l = all.filter { it.id !in endedSteps && it.id !in unknownBills }
         val people = l.filter { it.who == "person" }
-        fun answeredAt(e: FolderEntry): Long? = maxOf(e.at, if (e.mine) e.fixedAt else 0).let { since -> (if (e.label == "visit" || FolderBill.of(e) != null) null else ownAfter(e, since)) ?: did(e, since) }
+        fun answeredAt(e: FolderEntry): Long? = maxOf(e.at, if (e.mine) e.fixedAt else 0).let { since -> answeredByMail(e, since) ?: did(e, since) }
         val mineOpen = people.filter { answeredAt(it) == null }
         // Once the person did their part, what the others then said they would do is what is waited for, with its day.
-        val theirs = if (mineOpen.isEmpty()) people.mapNotNull(::answeredAt).minOrNull()?.let { at -> l.filter { it.who != "person" && it.at > at }.minWithOrNull(order) } else null
-        val e = mineOpen.minWithOrNull(order) ?: theirs ?: people.minWithOrNull(order) ?: l.minWithOrNull(order)
+        val theirs = if (mineOpen.isEmpty()) people.mapNotNull(::answeredAt).maxOrNull()?.let { at -> l.filter { it.who != "person" && it.at > at }.minWithOrNull(order) } else null
+        val doneOrder = compareBy<FolderEntry>({ answeredAt(it) ?: Long.MIN_VALUE }, { it.due.ifEmpty { "9999" } }, { it.id })
+        val e = mineOpen.minWithOrNull(order) ?: theirs ?: people.maxWithOrNull(doneOrder) ?: l.minWithOrNull(order)
         if (e == null) {
             // Only doubtful ones are left, and what they ask for is not repeated here.
             pendingSteps.firstOrNull { it.id !in endedSteps }?.let { return@next NextStep(true, "Look at what is marked New", null, day(it.at), it) }
@@ -326,7 +327,7 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
         }
         // Who says after their answer that it is still their turn knows better than the order of the mails.
         val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
-        val answered = ownAfter(e, since); val did = did(e, since)
+        val answered = answeredByMail(e, since); val did = did(e, since)
         when {
             e.who != "person" -> NextStep(false, e.words, FolderCheck.date(e.due) ?: promise(day(e.at)), day(e.at), e)
             e.label != "visit" && answered != null -> NextStep(false, "You answered. Wait for $they", promise(day(answered)), day(answered), null)
@@ -467,6 +468,12 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     fun taken(text: String): String? = text.trim().replace(Regex("\\s+"), " ").takeIf { it.length in 10..400 && '{' !in it && holds(it) }
 
     companion object {
+        /** True when the person sent [m] in answer to [src]. Without a source mail or thread reference any own mail counts. */
+        internal fun answers(src: FolderMail?, m: FolderMail): Boolean {
+            if (src == null || m.refs.isBlank()) return true
+            val ids = (listOf(src.messageId) + src.refs.split(' ')).filter { it.isNotBlank() }.toSet()
+            return m.refs.split(' ').any { it in ids }
+        }
         /** True when [e] says of [old] only at what time of the same day it is. */
         fun timed(old: FolderEntry, e: FolderEntry): Boolean = old.kind == e.kind && old.value.length == 10 && FolderCheck.date(old.value) != null && FolderCheck.time(e.value) != null &&
             e.value.startsWith(old.value) && Leg.of(old)?.cancelled == Leg.of(e)?.cancelled
@@ -638,7 +645,7 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
                 // Of several appointments or promises only the same one says anything about [h].
                 fun about(o: FolderEntry) = o.kind == h.kind && (h.kind == "step" || equalMoved(o, h) || sameTask(o, h) == true)
                 l.none { about(it) && it.confirmed && !it.gone && it.at > h.at } && before.none { about(it) && it.sure && it.at > h.at && !later(it, h) } &&
-                    (last == null || last >= day(e.at)) && (h.kind != "step" || mails.none { it.own && it.place == FolderMail.IN && it.at > maxOf(h.at, h.fixedAt) && it.at < e.at } && l.none { it.said && it.label == FolderEntry.DONE && !it.gone && it.at > maxOf(h.at, h.fixedAt) && it.at < e.at })
+                    (last == null || last >= day(e.at)) && (h.kind != "step" || l.none { it.label == FolderEntry.DONE && !it.gone && it.at > maxOf(h.at, h.fixedAt) && it.at < e.at && (it.said || it.source == FolderEntry.MAIL && it.quote == FolderEntry.ANSWERED && plain(it.words) == plain(did(h.words)) && mail(it)?.let { m -> m.own && answers(mail(h), m) } == true) })
             }
             val marked = ArrayList<FolderEntry>(); val follows = HashMap<Long, Long>()
             for (e in l) {

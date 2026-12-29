@@ -43,9 +43,10 @@ extension FolderTests {
                 l = FolderState.settle(l + given(try entries(number(id), m)), mails, zone: zone, sameTask: { a, _ in a.kind == .deadline ? true : nil })
             }
             let state = FolderState(mails, l, zone: zone)
+            let next = FolderState(mails, FolderTests.claimDone(mails, l), zone: zone).next
             #expect((state.timeline + state.numbers).filter { $0.kind.rawValue == s(c, "kind") && $0.current }.map(held) == words(c, "current"), about)
             #expect(state.asks.map(held) == words(c, "asks"), about)
-            #expect(state.next?.words == s(c, "next") && state.next?.yours == c["yours"]?.flag, about)
+            #expect(next?.words == s(c, "next") && next?.yours == c["yours"]?.flag, about)
         }
     }
 

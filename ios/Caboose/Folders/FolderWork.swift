@@ -67,6 +67,8 @@ struct FolderWork {
     var language: String
     /// Whether the owner has to do a step the reading put on the other side, by the decision model. Nil when it has no answer.
     var owner: (_ line: String, _ task: String) async -> Bool? = { _, _ in nil }
+    /// Whether a mail the person sent actually completes or answers an open step, by the decision model, see `FolderRead.answeredStep`. Nil when it has no answer.
+    var answered: (_ step: FolderEntry, _ mail: FolderMail) async -> Bool? = { _, _ in nil }
     /// Whether a sentence of the person's own mail asks the others for something, by the decision model, see `FolderOwed.asks`. Nil when it has no answer.
     var asks: (_ line: String) async -> Bool? = { _ in nil }
     /// Whether the others still owe the person something, by the decision model, see `FolderOwed.questions`. Nil when it has no answer.
@@ -3040,6 +3042,16 @@ struct FolderWork {
             }
             let tempEntries = rawEntries.enumerated().map { i, e in var x = e; x.id = -(i + 1); return x }
             let res = await askMovedKeys(known.filter { !replacedIds.contains($0.id) } + tempEntries, mails, snap.told.movedSame)
+            let sNow = FolderState(mails, known, zone: zone)
+            var answeredPairs: [(stepId: Int, entry: FolderEntry)] = []
+            for r in ready {
+                guard let m = asked[r], m.own, !m.isPaper, !FolderRead.fresh(m.text).isBlank else { continue }
+                for e in sNow.openSteps where e.label != "visit" && FolderBill.of(e) == nil && m.at > max(e.at, e.mine ? e.fixed ?? e.at : e.at) && sNow.answers(e, m) {
+                    if await self.answered(e, m) == true {
+                        answeredPairs.append((e.id, FolderEntry(kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: FolderEntry.answered, mail: m.id, at: m.at)))
+                    }
+                }
+            }
             // The folder may have closed or changed while the model was asked.
             let f = try one(id)
             // A paper may have been taken out, moved or read anew meanwhile. Its facts go to the row that has these words, or nowhere.
@@ -3091,6 +3103,13 @@ struct FolderWork {
                 f.entries.removeAll { gone.contains($0.id) }
             }
             f.entries = f.entries.filter { !oldIds.contains($0.id) || $0.fix != nil || $0.confirmed } + finals
+            if !answeredPairs.isEmpty {
+                let latestOpen = Set(FolderState(f.mails, f.entries, zone: zone).openSteps.map(\.id))
+                for p in answeredPairs where latestOpen.contains(p.stepId) && (!ready.contains(p.entry.mail) || homes[p.entry.mail] != nil) {
+                    var x = p.entry; x.id = f.numbered(); x.mail = homes[x.mail] ?? x.mail
+                    f.entries.append(x)
+                }
+            }
             f.mails = f.mails.map { old in
                 var o = old
                 if let from = read[o.id] {

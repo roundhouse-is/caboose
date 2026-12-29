@@ -307,6 +307,7 @@ class FolderRound3Test {
             FolderEntry(id = 1, folderId = 1, kind = "step", label = "answer", words = "Answer about the contract", quote = "The contract is settled on 2 January.", source = FolderEntry.MAIL, sourceId = 1, at = t0, who = "person", due = "2027-01-05"),
             FolderEntry(id = 2, folderId = 1, kind = "deadline", words = "Parts arrive", value = "2027-01-10", quote = "The parts are promised by 10 January.", source = FolderEntry.MAIL, sourceId = 1, at = t0),
             FolderEntry(id = 3, folderId = 1, kind = "deadline", words = "Invoice arrives", value = "2027-01-20", quote = "The invoice is promised by 20 January.", source = FolderEntry.MAIL, sourceId = 1, at = t0),
+            FolderEntry(id = 4, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did("Answer about the contract"), quote = FolderEntry.ANSWERED, source = FolderEntry.MAIL, sourceId = 2, at = answer.at),
         )
         val s = FolderState(listOf(other, answer), entries, zone)
         assertEquals("You answered. Wait for Kestrel Laptops", s.next?.words)

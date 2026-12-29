@@ -215,11 +215,11 @@ nonisolated struct FolderState: Sendable {
     var writtenBookings: [FolderEntry] { Self.live(given, mails).filter { $0.kind == .plan } }
     /// The cover steps of uncovered trains, open or done.
     var coverSteps: [FolderEntry] { newest.filter { $0.kind == .step && $0.label == "cover" } }
-    /// True when the person marked `e` done, by a word or by the card of a letter.
+    /// True when the person marked `e` done, by a word, by an answering mail or by the card of a letter.
     func stepDone(_ e: FolderEntry) -> Bool {
         guard e.kind == .step else { return false }
         let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-        return ended(e) != nil || redone(e) != nil || didAt(e, since) != nil
+        return ended(e) != nil || redone(e) != nil || answeredByMail(e, since) != nil || didAt(e, since) != nil
     }
     /// The bookings of the trip, including a doubtful one that must show as doubtful instead of vanishing.
     var planEntries: [FolderEntry] { newest.filter { $0.kind == .plan && ($0.current || ($0.replaced == nil && $0.doubt == .compare)) } }
@@ -296,12 +296,10 @@ nonisolated struct FolderState: Sendable {
     /// The number of this kind that was known before the doubtful `e`.
     func known(_ e: FolderEntry) -> FolderEntry? { numbers.first { $0.sure && $0.label == "phone" && $0.at < e.at && $0.value != e.value } }
 
-    /// The last day of the step `e` had passed when a newer mail came. A visit is over by the day, also without a reply.
+    /// True when a visit step's day had passed when a newer mail came. Any other late step stays open until it is done or taken out.
     private func over(_ e: FolderEntry) -> Bool {
-        if billSteps.contains(e.id) { return false }
-        guard let d = FolderCheck.date(e.due) else { return false }
-        if e.kind == .step, e.label == "visit" { return inside.contains { !$0.failed && day($0.at) > d } }
-        return inside.contains { !$0.own && !$0.failed && $0.at > e.at && day($0.at) > d }
+        guard e.kind == .step, e.label == "visit", !billSteps.contains(e.id), let d = FolderCheck.date(e.due) else { return false }
+        return inside.contains { !$0.failed && day($0.at) > d }
     }
     /// When the card of its letter said that the step `e` is done, or nil. It is the step of the letter itself or one that asks for the same in
     /// its place, unless that came later.
@@ -310,13 +308,22 @@ nonisolated struct FolderState: Sendable {
         func about(_ d: FolderEntry, _ s: FolderEntry) -> Bool { s.kind == .step && Self.same(s, done: d) && (s.id == e.id || last(s) == e.id && Self.alike(s, e)) }
         return now.filter { d in d.posted && d.label == FolderEntry.done && d.at >= from && newest.contains { about(d, $0) } }.map(\.at).min()
     }
-    /// True when the person sent `m` in answer to the mail of `e`. Without a thread reference any own mail counts.
-    private func answers(_ e: FolderEntry, _ m: FolderMail) -> Bool {
-        guard let src = mail(e), !m.refs.isEmpty else { return true }
+    /// True when the person sent `m` in answer to `src`. Without a source mail or thread reference any own mail counts.
+    static func answers(src: FolderMail?, _ m: FolderMail) -> Bool {
+        guard let src, !m.refs.isEmpty else { return true }
         let ids = Set(([src.messageId] + src.refs).filter { !$0.isEmpty })
         return m.refs.contains { ids.contains($0) }
     }
-    private func ownAfter(_ e: FolderEntry, _ since: Date) -> Date? { inside.filter { $0.own && $0.at > since && answers(e, $0) }.map(\.at).min() }
+    /// True when the person sent `m` in answer to the mail of `e`. Without a thread reference any own mail counts.
+    func answers(_ e: FolderEntry, _ m: FolderMail) -> Bool { Self.answers(src: mail(e), m) }
+    /// When an own mail actually answered `e`, as recorded by `FolderWork.replySent` or the decision model in `FolderWork.read`.
+    private func answeredByMail(_ e: FolderEntry, _ since: Date) -> Date? {
+        guard e.label != "visit", !billSteps.contains(e.id) else { return nil }
+        return now.filter { d in
+            d.label == FolderEntry.done && d.mail > 0 && !d.said && !d.posted && d.quote == FolderEntry.answered && d.at > since &&
+                Self.plain(d.words) == Self.plain(Self.did(e.words)) && mail(d).map { $0.own && answers(e, $0) } == true
+        }.map(\.at).min()
+    }
     /// The bills of `now` that something says are paid. An entry names its bill. One of version 0.18.1 has only its words, which the bill of every
     /// month shares: it is about the nearest earlier bill with these words and about no other. What the person wrote in words of their own is about
     /// a bill when the folder held only that one.
@@ -441,7 +448,7 @@ nonisolated struct FolderState: Sendable {
             if done[e.id] != nil || e.doubt == .new { return false }
             if !e.yours { return true }
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-            return (e.label == "visit" || billSteps.contains(e.id) || ownAfter(e, since) == nil) && didAt(e, since) == nil
+            return answeredByMail(e, since) == nil && didAt(e, since) == nil
         }.sorted { a, b in
             let ay = a.yours ? 0 : 1, by = b.yours ? 0 : 1
             return (ay, a.due.isEmpty ? "9999" : a.due, a.id) < (by, b.due.isEmpty ? "9999" : b.due, b.id)
@@ -508,13 +515,14 @@ nonisolated struct FolderState: Sendable {
         let unknown = unknownBills, steps = all.filter { done[$0.id] == nil && !unknown.contains($0.id) }, people = steps.filter(\.yours)
         func answeredAt(_ e: FolderEntry) -> Date? {
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-            return (e.label == "visit" || billSteps.contains(e.id) ? nil : ownAfter(e, since)) ?? didAt(e, since)
+            return answeredByMail(e, since) ?? didAt(e, since)
         }
         let mineOpen = people.filter { answeredAt($0) == nil }
         // Once the person did their part, what the others then said they would do is what is waited for, with its day.
-        let did = mineOpen.isEmpty ? people.compactMap(answeredAt).min() : nil
+        let did = mineOpen.isEmpty ? people.compactMap(answeredAt).max() : nil
         let theirs = did.flatMap { at in steps.filter { !$0.yours && $0.at > at }.min { due($0) < due($1) } }
-        guard let e = mineOpen.min(by: { due($0) < due($1) }) ?? theirs ?? people.min(by: { due($0) < due($1) }) ?? steps.min(by: { due($0) < due($1) }) else {
+        func doneAt(_ e: FolderEntry) -> (Date, String, Int) { (answeredAt(e) ?? .distantPast, e.due.isEmpty ? "9999" : e.due, e.id) }
+        guard let e = mineOpen.min(by: { due($0) < due($1) }) ?? theirs ?? people.max(by: { doneAt($0) < doneAt($1) }) ?? steps.min(by: { due($0) < due($1) }) else {
             // Only doubtful ones are left, and what they ask for is not repeated here.
             if let e = new.first(where: { done[$0.id] == nil }) { return NextStep(yours: true, words: "Look at what is marked New", by: nil, since: day(e.at), entry: e) }
             return done.values.max().map { NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise(day($0)), since: day($0), entry: nil) }
@@ -523,7 +531,7 @@ nonisolated struct FolderState: Sendable {
         guard e.yours else { return NextStep(yours: false, words: e.words, by: due ?? promise(day(e.at)), since: day(e.at), entry: e) }
         // Who says after their answer that it is still their turn knows better than the order of the mails.
         let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-        if e.label != "visit", let answered = ownAfter(e, since) { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise(day(answered)), since: day(answered), entry: nil) }
+        if e.label != "visit", let answered = answeredByMail(e, since) { return NextStep(yours: false, words: "You answered. Wait for \(they)", by: promise(day(answered)), since: day(answered), entry: nil) }
         if let did = didAt(e, since) { return NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise(day(did)), since: day(did), entry: nil) }
         return NextStep(yours: true, words: e.words, by: due, since: day(e.at), entry: e)
     }
@@ -852,7 +860,13 @@ nonisolated struct FolderState: Sendable {
                 guard h.kind == .step else { return true }
                 let from = max(h.at, h.fixed ?? h.at)
                 func between(_ d: Date) -> Bool { d > from && d < e.at }
-                let answered = mails.contains { $0.own && $0.place == .inside && between($0.at) } || all.contains { $0.said && $0.label == FolderEntry.done && !$0.gone && between($0.at) }
+                let src = h.said || h.posted ? nil : mails.first { $0.id == h.mail }
+                let answered = all.contains { d in
+                    guard d.label == FolderEntry.done, !d.gone, between(d.at) else { return false }
+                    if d.said { return true }
+                    guard d.mail > 0, !d.posted, d.quote == FolderEntry.answered, FolderState.plain(d.words) == FolderState.plain(FolderState.did(h.words)), let m = mails.first(where: { $0.id == d.mail }) else { return false }
+                    return m.own && FolderState.answers(src: src, m)
+                }
                 return !answered
             }
         }

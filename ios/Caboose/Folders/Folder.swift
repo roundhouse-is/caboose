@@ -304,6 +304,8 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     enum Fix: String, Codable { case mine, gone }
     /// The `label` of an event with which the person did what was asked of them.
     static let done = "done"
+    /// The `quote` of a `done` event whose own mail answered a step.
+    static let answered = "Answered"
     /// The `label` of an event that says that somebody is away.
     static let away = "away"
     var id = 0
