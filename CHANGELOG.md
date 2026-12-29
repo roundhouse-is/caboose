@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.24.1](https://github.com/roundhouse-is/caboose/compare/v0.24.0...v0.24.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **calendar:** undo in any order ([dafa1c9](https://github.com/roundhouse-is/caboose/commit/dafa1c910581123595a49ae799d492894e172f37))
+* **chat:** do not ask a greeting for a time ([c42b35c](https://github.com/roundhouse-is/caboose/commit/c42b35c32c935dbf4e2a4169d7c0dcfb6c8a9686))
+* **chat:** say the year and what is gone ([7d962a6](https://github.com/roundhouse-is/caboose/commit/7d962a6c3e1b7a2e27429000218a3908b019542c))
+* **chat:** undo leaves what was changed since ([0dab7cc](https://github.com/roundhouse-is/caboose/commit/0dab7ccbc88c33d3e136f070ef37a76e088dfb95))
+* keep the weekday of a letter sent before ([59f342c](https://github.com/roundhouse-is/caboose/commit/59f342c7f9e6f135930e298a0eef3c743aaeb6df))
+* **line:** hear the last word of a computer ([243f780](https://github.com/roundhouse-is/caboose/commit/243f7804b6b651c1b6a8dc1803446fda06a3a688))
+* **live:** check each claim of the voice model ([f7a37c0](https://github.com/roundhouse-is/caboose/commit/f7a37c02e475c3794ab703971be8e5379e36a5c5))
+* **live:** give an event order its card at once ([4fae87d](https://github.com/roundhouse-is/caboose/commit/4fae87d0bdae5a43553b60afca536c5fa9e79c00))
+* **live:** never claim an act or end in silence ([3741184](https://github.com/roundhouse-is/caboose/commit/37411846a3f1f77c7aa89b1f16e46f506f9bcaee))
+* read an empty field of a call as left out ([a48cbf3](https://github.com/roundhouse-is/caboose/commit/a48cbf3eb01fd29db977ed15e0200e2eb5430d4f))
+* say that a closed website can be added ([ccc9f21](https://github.com/roundhouse-is/caboose/commit/ccc9f217bdac5a649ecc36641891f142a22fc336))
+* say which websites a computer opens ([53527d5](https://github.com/roundhouse-is/caboose/commit/53527d544615a1228c19472f6e3ad655bb529065))
+* undo the halves of one order truly ([17b720a](https://github.com/roundhouse-is/caboose/commit/17b720afb2703b875fb1da7e2e2fe855336e29e9))
+
 ## [0.24.0](https://github.com/roundhouse-is/caboose/compare/v0.23.0...v0.24.0) (2026-12-28)
 
 
