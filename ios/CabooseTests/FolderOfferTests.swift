@@ -220,6 +220,17 @@ extension FolderTests {
         return (a, f)
     }
 
+    /// A mailbox that is away, and how often it was asked. A `silent` one never answers.
+    nonisolated final class Rings: @unchecked Sendable { var count = 0, silent = false }
+    private func mailbox(_ a: AppModel) throws -> Rings {
+        let rings = Rings()
+        a.mail.connect = { _ in rings.count += 1; if rings.silent { try await Task.sleep(for: .seconds(60)) }; throw MailFault(.offline, "away") }
+        _ = try a.mail.keep(Mailbox("lena@mail.example", Providers.gmail), "x")
+        // A look is due.
+        a.store.shelf.forEach { $0.checked = .distantPast }
+        return rings
+    }
+
     /// A lone folder or a card in the chat is not a match: only the person or a clear name puts a chat on a folder.
     @Test func onlyAWholeNameOrNumberPicksAFolderAndACardNeverAttachesIt() throws {
         let f = Folder(name: "Harrowmere trip", at: .distantPast)
@@ -250,13 +261,41 @@ extension FolderTests {
 
     /// Without its answer the model gets the folder, but no card stands under an answer that may have nothing to do with it. With a no neither.
     @Test(arguments: [nil, 0.05]) func aNameByChanceShowsNoCard(says: Double?) async throws {
-        let server = try StandIn(), (a, f) = try bench(server, decides: says)
+        let server = try StandIn(), (a, f) = try bench(server, decides: says), box = try mailbox(a)
         server.on("/v1/chat/completions") { r in r.body.contains("You tell a person") ? .words("The repair goes on.") : .words("Kept.") }
         let c = ChatModel(a)
         c.submit("Is a laptop repair course worth it?"); await c.wait()
         let sent = try #require(server.chats.last { $0.body.contains("worth it") }).body
         #expect(sent.contains("The message may be about this folder of the user.") == (says == nil))
-        #expect(!c.entries.contains { $0.kind == .folder } && a.folders.busy[f.id] == nil)
+        #expect(!c.entries.contains { $0.kind == .folder } && a.folders.busy[f.id] == nil && box.count == 0)
+        // The same mailbox is searched for one that is meant.
+        _ = await a.folders.fresh(f.id)
+        #expect(box.count > 0)
+    }
+
+    /// The words are asked about again when they grew while the person spoke: "Where does" names nothing yet.
+    @Test func whoGoesOnSpeakingIsAskedAboutAgain() async throws {
+        let server = try StandIn(), (a, f) = try bench(server, decides: 0.9), box = try mailbox(a)
+        server.on("/v1/chat/completions") { r in r.body.contains("You tell a person") ? .words("The repair goes on.") : .words("It goes on.") }
+        let c = ChatModel(a)
+        c.submit("Where does", waits: false, spoken: true); await c.wait()
+        #expect(!c.entries.contains { $0.kind == .folder })
+        c.again("Where does my laptop repair stand?", look: nil); await c.wait()
+        #expect(c.entries.contains { $0.kind == .folder } && box.count > 0)
+        await a.folders.look(f.id).value
+    }
+
+    /// Who waits for a voice waits three seconds for a mailbox that says nothing, and not eight.
+    @Test func liveWaitsThreeSecondsForNewMails() async throws {
+        let server = try StandIn(), (a, f) = try bench(server, decides: 0.9), box = try mailbox(a)
+        server.on("/v1/chat/completions") { r in r.body.contains("You tell a person") ? .words("The repair goes on.") : .words("It goes on.") }
+        box.silent = true
+        let clock = ContinuousClock(), at = clock.now
+        let live = await ChatModel(a).folderTail("Where does my laptop repair stand?", model: "auto", on: nil, tool: true, before: [], said: [f.id: .init(about: true, news: true)], voice: true) { _ in }
+        let took = clock.now - at
+        #expect(took >= .seconds(FolderDesk.waitLive) && took < .seconds(FolderDesk.wait), "\(took)")
+        #expect(live.tail.contains("the newest may be missing") && live.named.count == 1 && FolderDesk.waitLive == 3)
+        a.folders.look(f.id).cancel()
     }
 
     /// Ask about this: the chat is about the folder without its name, also after the app was closed.

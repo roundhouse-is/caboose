@@ -2710,6 +2710,7 @@
    {"name": "The old name of a renamed folder", "text": "Clara gave me a vase", "asks": [], "said": null, "why": "shown", "looks": false},
    {"name": "A number", "text": "Anything new on QX-771204?", "asks": ["news"], "said": {"news": true}, "why": "named", "looks": true},
    {"name": "A number is sure without an answer", "text": "Anything new on QX-771204?", "asks": ["news"], "said": null, "why": "named", "looks": true},
+   {"name": "A number with a photo is sure without an answer", "text": "Anything new on QX-771204?", "file": true, "asks": ["news"], "said": null, "why": "named", "looks": true},
    {"name": "A number, and nothing to look for", "text": "Remember that QX-771204 is for two", "asks": ["news"], "said": {"news": false}, "why": "named", "looks": false},
    {"name": "In its chat", "text": "What is still open?", "own": true, "asks": ["news"], "said": {"news": true}, "why": "chat", "looks": true},
    {"name": "In its chat, nobody could say", "text": "What is still open?", "own": true, "asks": ["news"], "said": null, "why": "chat", "looks": true},

@@ -442,6 +442,8 @@ import SwiftData
     func again(_ text: String, look: Data?) {
         guard let e = entries.last(where: { $0.role == .user }) else { return submit(text, waits: false, look: look, spoken: true) }
         e.text = LiveLook.stored(text, look != nil); seeing = look
+        // What was asked about the first words says nothing of all of them.
+        sensed.remove(e.id); saidFolders[e.id] = nil; ownHealth[e.id] = nil; ownNotes[e.id] = nil
         regenerate(spoken: true)
     }
     /// Drops everything after the newest question and answers it again.
@@ -883,7 +885,8 @@ import SwiftData
             if another == nil, !tools.isEmpty { carry(given(tools, budget)) }
             let priorPicks = asked.flatMap { chat.pickedFor == $0.id.uuidString ? (chat.pickedTools.split(separator: ",").map(String.init)) : [] } ?? []
             var picked: [String] = []
-            if another == nil, wishes, let asked {
+            // A spoken turn is asked about its folders also when its words grew. It asks nothing about tools.
+            if another == nil, wishes || spokenTurn, let asked {
                 let fresh = await sense(asked, tools, budget, gated: gated, native: caps.native)
                 picked = fresh.isEmpty ? priorPicks : fresh
                 if !fresh.isEmpty { chat.pickedFor = asked.id.uuidString; chat.pickedTools = fresh.joined(separator: ",") }
@@ -1464,7 +1467,7 @@ import SwiftData
     @ObservationIgnored private var ownNotes: [UUID: Bool] = [:]
     /// The same: which folders the questions are about, see `FolderMeant`.
     @ObservationIgnored private var saidFolders: [UUID: [UUID: FolderMeant.Said]] = [:]
-    private func hasFile(_ e: Entry) -> Bool { e.kind == .photo || e.file != nil || !e.files.isEmpty }
+    private func hasFile(_ e: Entry) -> Bool { e.kind == .photo || e.file != nil || !e.files.isEmpty || seeing != nil }
     private func asksHealth(_ e: Entry) -> Bool { ownHealth[e.id] ?? HealthFacts.asked(e.personWords) }
     private(set) var mailOfferEntries: Set<UUID> = []
     @ObservationIgnored private var pendingMailOfferForAsked: UUID?
@@ -1498,7 +1501,9 @@ import SwiftData
         let mayFolders = !temporary && run == nil && app.settings.level(FolderTool.tool) != .off
         let askHealth = mayFolders && HealthFacts.own(app.folders.work.all) != nil
         let askNoted = mayFolders && PrivateNotes.mayAsk(asked.personWords, app.folders.work.all, about: about)
-        let folders = mayFolders ? FolderMeant.asks(asked.text, app.folders.work.all, own: about, file: hasFile(asked)) { app.folders.work.due($0) } : []
+        let asks = mayFolders ? FolderMeant.asks(asked.text, app.folders.work.all, own: about, file: hasFile(asked)) { app.folders.work.due($0) } : []
+        // Nothing else is asked for a spoken turn, so there the question goes out only when a name has to be told from the same word elsewhere: a number and the folder of the chat are sure.
+        let folders = spokenTurn && !asks.contains(where: \.about) ? [] : asks
         guard !missing.isEmpty || askPlaces || askHealth || askNoted || !folders.isEmpty else { return [] }
         sensed.insert(asked.id)
         let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools
@@ -1522,6 +1527,8 @@ import SwiftData
             if checkMail, Sensor.wantsMailOffer(said) { pendingMailOfferForAsked = asked.id }
             return names.filter { !had.contains($0) }
         }
+        // Stopped before the answer: Try again asks once more.
+        sensed.remove(asked.id)
         return []
     }
     /// About how many tokens a turn reads, without the tools.

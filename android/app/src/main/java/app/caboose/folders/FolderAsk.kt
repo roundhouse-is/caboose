@@ -355,7 +355,7 @@ object FolderMeant {
                 null -> if (hit != null) FolderTail.Why.Sender else if (w.folder.id == health) FolderTail.Why.Named else if (FolderAsk.named(w, text).isNotEmpty()) FolderTail.Why.Person else FolderTail.Why.Shown
                 false -> if (hit == false) FolderTail.Why.Sender else if (FolderAsk.named(w, text).isNotEmpty()) FolderTail.Why.Person else FolderTail.Why.Shown
             }
-            Found(w, why, when (why) { FolderTail.Why.Chat -> s?.news ?: !file; FolderTail.Why.Named -> sick || s?.news ?: !file; else -> false })
+            Found(w, why, when (why) { FolderTail.Why.Chat -> s?.news ?: !file; FolderTail.Why.Named -> sick || s?.news ?: (!file || FolderAsk.numbered(w, text)); else -> false })
         }
     }
 }

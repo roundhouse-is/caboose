@@ -99,11 +99,13 @@ class FolderLookTest {
     }
 
     private class Turn(val lines: List<String>, val cards: Int, val sent: String)
-    private suspend fun turn(words: String, chat: String = "c"): Turn {
+    /** [own]: the chat was begun about the folder. [photo]: the message is a photo that an earlier try sent already. */
+    private suspend fun turn(words: String, chat: String = "c", action: Action = Action.Main, own: Boolean = false, photo: Boolean = false): Turn {
         val d = db.dao(); val now = System.currentTimeMillis(); searches = 0; asked.clear(); chats.clear()
         if (d.conversation(chat) == null) d.upsert(Conversation(chat, "A vase", now, now))
-        d.insert(Message(conversationId = chat, role = "user", content = words, createdAt = now)); val lines = ArrayList<String>(); var cards = 0
-        Agent(ctx, db).run(chat, d.messagesOnce(chat), null, useTools = true, action = Action.Main) { e -> if (e is AgentEvent.Working) lines += e.text; if (e is AgentEvent.Offer) cards++ }
+        if (own) FolderChats.mark(ctx, chat, FolderTool.card(dao.allOnce().single()))
+        d.insert(Message(conversationId = chat, role = "user", content = words, createdAt = now, kind = if (photo) "image" else "text")); val lines = ArrayList<String>(); var cards = 0
+        Agent(ctx, db).run(chat, d.messagesOnce(chat), null, useTools = true, action = action) { e -> if (e is AgentEvent.Working) lines += e.text; if (e is AgentEvent.Offer) cards++ }
         return Turn(lines.filter { "mail" in it }, cards, chats.last())
     }
     private val vase = "Can you keep the care instructions of this 'Studio Lisbon' vase?"
@@ -125,6 +127,17 @@ class FolderLookTest {
     @Test fun whatNoMailCanChangeDoesNotWait() = runBlocking {
         says = 0.9 to 0.05; val t = turn("Remember for Lisbon that Mia eats no fish")
         assertEquals(0, searches); assertEquals(emptyList<String>(), t.lines); assertEquals(1, t.cards); assertTrue("This folder of the user" in t.sent || "about this folder of the user" in t.sent)
+    }
+    /** In Live the question is a request of its own, so it goes out for a name only. */
+    @Test fun liveAsksAboutANameAndNotAboutTheFolderOfItsChat() = runBlocking {
+        says = 0.05 to 0.05; turn(vase, "l", Action.Live)
+        assertTrue("$asked", asked.any { q -> q.any { it.startsWith("folder:") } }); assertEquals(0, searches)
+        turn("What is still open?", "m", Action.Live, own = true)
+        assertTrue("$asked", asked.none { q -> q.any { it.startsWith("folder") } }); assertTrue("$searches", searches > 0)
+    }
+    /** Another model is asked about the same photo: it still came with the message. */
+    @Test fun aPhotoOfAnEarlierTryCountsAsTheMessagesOwn() = runBlocking {
+        says = null; turn("What does this sign say?", "p", own = true, photo = true); assertEquals(0, searches)
     }
     @Test fun theOldNameFindsNothingAndIsNotAskedAbout() = runBlocking {
         says = 0.9 to 0.9; val t = turn("Clara gave me a vase")

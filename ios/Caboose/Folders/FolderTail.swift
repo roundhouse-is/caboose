@@ -174,7 +174,7 @@ struct FolderTail {
                 case nil: w.folder.id == health ? .named : other
                 }
             }
-            return (w: w, why: why, looks: why == .chat ? s?.news ?? !file : why == .named && (w.folder.isHealth || s?.news ?? !file))
+            return (w: w, why: why, looks: why == .chat ? s?.news ?? !file : why == .named && (w.folder.isHealth || s?.news ?? (!file || FolderAsk.numbered(w, text))))
         }
         return Array(why.filter { $0.why != .shown }.sorted { $0.why.rawValue < $1.why.rawValue }.prefix(most)) + why.filter { $0.why == .shown }
     }

@@ -89,7 +89,7 @@ What was offered is kept as hashes of the Message-IDs and the number in the pref
 | It is not meant | Only a change of a card that the chat has | No | No |
 | Nothing: there is none, it was late, or the name stands only in a file | Yes | No | No |
 
-- A number of the folder needs no question whether it is meant. Of a number, and in a chat that was begun about the folder, only the second question is asked. Without an answer new mails are looked for, unless the message has a picture or file of its own, which is then most likely what it asks about.
+- A number of the folder needs no question whether it is meant. Of a number, and in a chat that was begun about the folder, only the second question is asked. Without an answer new mails are looked for. Only in a chat that was begun about the folder a message with a picture or file of its own does not wait, as it most likely asks about that. In Live only a name is asked about, as its question is a request of its own there.
 - A renamed folder is not found by its old name in a message.
 - Your health is meant by its name and by its own question, as [above](#the-card-in-a-message).
 - The model has the `folder` tool in every case, and a call of it brings the folder's card under the answer. A wrong no costs a step and not the answer.
@@ -104,7 +104,7 @@ Measured with 80 invented messages in English and German, half of them about the
 | A mail matters, and seen so from p 0.25 | 30 of 30 | 15 of 15 |
 | Not meant, and would still wait for mails | 2 of 80 | 9 of 40 |
 
-The first limit is low because a wrong no takes the card away, and a wrong yes mostly adds some lines that the model can leave aside. At 0.3 four of the 120 that meant the folder were lost, at 0.25 one. The two questions alone took about 0.6 seconds, and they go along with a request that is sent anyway.
+The first limit is low because a wrong no takes the card away, and a wrong yes mostly adds some lines that the model can leave aside. At 0.3 four of the 120 that meant the folder were lost, at 0.25 one. The two questions alone took about 0.6 seconds. They go along with the question about the tools. Where that one is not asked, as in Live or in a chat that has all tools, they are a request of their own, three seconds at most.
 
 A picture in a chat has no name. So `add` with a paper that is no attached file and no document of the Library means the picture of one of the last three messages of the person, whatever the model calls it. `start` puts the picture of the newest message into the folder that is there already. For a new folder the card says that the picture goes in too, and **Keep this folder** puts it in.
 
