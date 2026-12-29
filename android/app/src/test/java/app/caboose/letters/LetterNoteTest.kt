@@ -144,7 +144,11 @@ class LetterNoteTest {
         // A later mail asks for the same once more, and another one for something else, which the letter says nothing about.
         val mail = dao.insertMail(app.caboose.folders.FolderMail(folderId = folder, account = "1", box = "all", uid = 1, sender = "a@amt.example", senderName = "Amt", subject = "", at = now - 3, text = "", place = app.caboose.folders.FolderMail.IN))
         val again = FolderEntry(folderId = folder, kind = "step", who = "person", words = "Pay", label = "pay", due = "2027-01-08", quote = "", sourceId = mail, at = now - 3); val other = again.copy(words = "Call us", label = "other", due = "")
-        val one = dao.insertEntries(listOf(again)).first(); work.add(folder, emptyList()); work.confirm(folder, one); told(paid); assertFalse(next()!!.yours)
+        val one = dao.insertEntries(listOf(again)).first(); work.add(folder, emptyList()); work.confirm(folder, one); told(paid)
+        // The overdue letter step stays open when the newer mail arrives; only the repeated Pay step closes.
+        assertEquals("Send the papers", next()!!.words); assertTrue(next()!!.yours)
+        assertTrue(app.caboose.folders.FolderState(dao.mailsOnce(folder), dao.entriesOnce(folder), zone).openSteps.none { it.words == "Pay" })
+        told(paid.copy(doneOn = "$today")); assertFalse(next()!!.yours)
         dao.dropEntries(listOf(one)); work.add(folder, listOf(other)); assertEquals("Call us", next()!!.words); assertTrue(next()!!.yours)
     }
 
