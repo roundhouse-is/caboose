@@ -85,7 +85,7 @@ nonisolated enum DoneCheck {
     static func aloud(_ steps: [Step]) -> String? {
         guard !steps.isEmpty, steps.allSatisfy({ $0.state == .done && settles.contains($0.tool) && tells($0.result) }) else { return nil }
         return steps.map { s in
-            s.result.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("The user sees ") && !$0.hasPrefix("Without a place: ") }
+            s.result.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("The user sees ") && !$0.hasPrefix(StepText.modelMark) && !$0.hasPrefix("Without a place: ") }
                 .map { $0.hasPrefix(EventPlan.saved) ? onCard : String($0.replacing(#/ \{id: [^}]*\}/#, with: "")) }.joined(separator: "\n")
         }.joined(separator: "\n")
     }

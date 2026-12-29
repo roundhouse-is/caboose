@@ -137,7 +137,8 @@ class CheckedTurnTest {
     @Test fun theNoteGoesWhenThePersonSetsTheTime() = runBlocking {
         prefs.update { it.copy(autoMode = false) }
         add("15:30-16:15"); add("15:30-16:15"); touch = { it.change(app.caboose.calendar.EventChange(start = java.time.LocalTime.of(16, 15))) }; turn("Put lesson 2 in my calendar" + paper(lesson))
-        assertEquals(1, gates.size); assertEquals("", Json.decodeFromString<List<Written>>(made).single().says)
+        // The card that asks tells of the start too, not only of a day. Red while only a day was told.
+        assertEquals(1, gates.size); assertTrue(gates[0], "The paper says 16:15." in gates[0]); assertEquals("", Json.decodeFromString<List<Written>>(made).single().says)
     }
     @Test fun theNoteStaysWhenThePersonSetsOnlyTheTitle() = runBlocking {
         prefs.update { it.copy(autoMode = false) }

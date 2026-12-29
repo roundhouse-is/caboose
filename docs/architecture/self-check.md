@@ -50,11 +50,11 @@ These are never doubted:
 | The model is asked | The steps say "Checking the day and the time" |
 | It does not fit | The call goes back with what is wrong. Nothing is written. The step says "corrected" with the reason |
 | The model makes the same call again | It is done. The check can be wrong, and the model has now been told |
-| The model stays with a start or an end that is certainly wrong | It is written as called. The card says what the source has, and **Make it 16:15** changes it with one tap. The note goes when the person sets the time themselves |
+| The model stays with a start or an end that is certainly wrong | It is written as called. The card says what the source has, and **Make it 16:15** changes it with one tap. The note goes when the person sets the time themselves. Where approvals ask, the card that asks says it as well, as it does for a day, and it asks nothing more than it did |
 | The model stays with a day that is certainly wrong | The card asks first, also in auto mode, see [where auto mode asks](../adr/0003-approvals-are-the-users-to-set.md#where-auto-mode-asks) |
 | The model stays after a doubt only | It is written as called, and nothing is said or asked |
 
-A turn sends at most 3 calls back, and each only once. An event that the model names a little otherwise, when one name has all the words of the other, such as "Extra cello lesson" after "Cello lesson", is the same one once a round has gone by. The calls of one round all go back together. A call that went back counts as nothing done, so [an answer that claims it](realtime-voice.md#a-promise-without-a-call) is still found out.
+A turn sends at most 3 calls back, and each only once. An event that the model names a little otherwise, when one name has all the words of the other, such as "Extra cello lesson" after "Cello lesson", is the same one once a round has gone by. The calls of one round all go back together. A call that went back counts as nothing done, so [an answer that claims it](realtime-voice.md#a-promise-without-a-call) is still found out. It is also no earlier look at the day: the look for an event of the same name on the day that a call asks for comes once in a turn, and a call that went back does not use it up.
 
 These are never held up:
 

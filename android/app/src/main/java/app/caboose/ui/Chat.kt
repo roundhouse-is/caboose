@@ -439,7 +439,7 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                                     val args = remember(s.args, s.status, s.acted, names) { StepWords.say(s.name, s.args, s.status == "done", names, s.acted) }
                                     if (args.isNotBlank() && read == null && s.status != "waiting") Text(args, style = T.small, color = C.text3, maxLines = upTo(2), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     // While a step runs this is its progress, which is one line to be read whole.
-                                    val shown = remember(s.name, s.result) { StepText.shown(s.name, s.result) }
+                                    val shown = remember(s.name, s.result, s.corrected) { StepText.shown(s.name, s.result, s.corrected) }
                                     val (warns, rest) = StepText.warned(shown)
                                     if (warns && read == null) MailWarning()
                                     if (rest.isNotBlank() && (read == null || s.status == "running" && s.name == FolderTool.NAME)) Text(rest.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else upTo(3), overflow = TextOverflow.Ellipsis)

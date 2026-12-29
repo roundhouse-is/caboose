@@ -22,7 +22,7 @@ class MemRoomTest {
         assertTrue("the old bounded reserve let the save fit", planTools(all, b, setOf(MemTools.SAVE), margin).any { it.name == MemTools.SAVE })
         assertFalse("the learned 250 must still refuse it", planTools(all, b, setOf(MemTools.SAVE), 250).any { it.name == MemTools.SAVE })
         val k = ToolKit(all, b, emptySet(), reserve = 250) { ToolRegistry.render(it, b.tier) }
-        assertFalse(k.answer(MoreTools.NAME, ask(MemTools.SAVE)).startsWith("Ready"))
+        assertFalse(k.answer(MoreTools.NAME, ask(MemTools.SAVE)).contains("Ready: "))
     }
 
     @Test fun aNamedServicePicksByScoreAt8k() {
@@ -73,7 +73,7 @@ class MemRoomTest {
         val b = Budget.forCtx(8_192)
         val k = ToolKit(Builtins.all, b, emptyList()) { ToolRegistry.render(it, b.tier) }.also { it.next() }
         val r = k.answer(MoreTools.NAME, ask("browser_open"))
-        assertTrue(r, r.startsWith("Ready: browser_open"))
+        assertTrue(r, r.startsWith("${StepText.FOR_MODEL}Ready: browser_open"))
         assertFalse("a partner that did not fit is not in the saved order", k.order.contains("browser_type"))
         assertFalse("nor any other partner that did not fit", k.order.any { it in app.caboose.browser.BrowserTools.names && it !in k.defs.map { d -> d.name } })
         assertEquals(k.added.toList(), k.order)
@@ -125,7 +125,7 @@ class MemRoomTest {
         val k = ToolKit(every, b, emptySet()) { ToolRegistry.render(it, b.tier) }.also { it.next() }
         assertTrue(k.takes(MoreTools.NAME))
         val r = k.answer(MoreTools.NAME, ask("alpha__tool_1"))
-        assertTrue("asked huge tool can still be added: $r", r.startsWith("Ready:"))
+        assertTrue("asked huge tool can still be added: $r", r.startsWith("${StepText.FOR_MODEL}Ready:"))
     }
 
     @Test fun aHighReserveInALargeWindowStillCarriesTheSaveToolWhenAsked() {
@@ -133,7 +133,7 @@ class MemRoomTest {
             val b = Budget.forCtx(ctx)
             val k = ToolKit(all, b, emptySet(), reserve = 1_000_000) { ToolRegistry.render(it, b.tier) }
             val r = k.answer(MoreTools.NAME, ask(MemTools.SAVE))
-            assertTrue("$ctx: $r", r.startsWith("Ready: ${MemTools.SAVE}"))
+            assertTrue("$ctx: $r", r.startsWith("${StepText.FOR_MODEL}Ready: ${MemTools.SAVE}"))
             k.next()
             assertTrue("$ctx", MemTools.SAVE in names(k))
         }

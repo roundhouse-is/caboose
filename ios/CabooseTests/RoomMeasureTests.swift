@@ -17,7 +17,7 @@ import Testing
         #expect(Budget.tokens(save.spec(small.tier).encoded) == 66)
         let k = ToolKit(all, small, reserve: 250), tokens = k.tokens
         #expect(tokens == 246 + 250)
-        #expect(!ToolKit(all, small, reserve: 250).answer(MoreTools.name, ask(MemTools.save)).hasPrefix("Ready"))
+        #expect(!ToolKit(all, small, reserve: 250).answer(MoreTools.name, ask(MemTools.save)).contains("Ready: "))
         for w in [131_072, 200_000, 1_000_000] {
             let b = Budget.of(window: w), shape = ToolShape.of(all, b)
             #expect(shape.core.count == 44 && shape.moreCost == 0, "\(w)")

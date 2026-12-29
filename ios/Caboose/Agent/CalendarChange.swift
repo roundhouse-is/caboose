@@ -203,8 +203,8 @@ enum CalendarChange {
         return "\(done(steps)).\n" + zip(steps, ids).map { s, id in "- \(CalendarRead.flat((s.now ?? s.was).title, 200)), \(p.time(s.now ?? s.was))" + (s.now.map { $0.place != s.was.place ? ", at \($0.place)" : "" } ?? "") + (id.isEmpty ? "" : " {id: \(id)}") }.joined(separator: "\n")
             + "\n\(seen)"
     }
-    /// The end of what the tools say, so that the answer does not say all of the card once more.
-    static let seen = "The user sees the event on a card with its day, time and place and an Undo button. Do not say these again: one short sentence, and what the card cannot know."
+    /// The end of what the tools say, so that the answer does not say all of the card once more. It is for the model only: a step does not show it.
+    static let seen = StepText.modelMark + "The user sees the event on a card with its day, time and place and an Undo button. Do not say these again: one short sentence, and what the card cannot know."
 
     /// `calendar_add`: new events, and what the call says of those that are there already.
     static func add(_ a: Arguments, _ c: ToolContext) async throws -> String {
@@ -231,7 +231,7 @@ enum CalendarChange {
         if !steps.isEmpty { c.setUndo(encoded(changed.back)); said.append(told(steps, changed.ids)) } else { said.append(seen) }
         if !left.isEmpty { said.append("Not added again, because it was there: \(left.map(\.title).joined(separator: ", ")).") }
         let bare = new.filter { $0.place.isEmpty && !$0.span.allDay }
-        if !bare.isEmpty { said.append("Without a place: \(bare.map(\.title).joined(separator: ", ")). If the source has one, add it with \(name). Else do not speak of it.") }
+        if !bare.isEmpty { said.append(StepText.modelMark + "Without a place: \(bare.map(\.title).joined(separator: ", ")). If the source has one, add it with \(name). Else do not speak of it.") }
         return said.joined(separator: "\n")
     }
 

@@ -28,7 +28,7 @@ class ServerToolRoomTest {
             val b = Budget.forCtx(ctx)
             val k = ToolKit(all, b, mail.map { it.name }) { ToolRegistry.render(it, b.tier) }.also { it.next() }
             val r = k.answer(MoreTools.NAME, buildJsonObject { put("names", JsonArray(server.map { JsonPrimitive(it.name) })) }.toString())
-            assertTrue("$ctx $r", r.startsWith("Ready:")); assertFalse(r, r.contains("No room"))
+            assertTrue("$ctx $r", r.startsWith("${StepText.FOR_MODEL}Ready:")); assertFalse(r, r.contains("No room"))
         }
     }
     @Test fun aToolTooBigForTheWindowIsNotPromisedANewChat() {

@@ -30,7 +30,9 @@ class MoreToolsTest {
     }
     @Test fun anAddedToolComesWithTheNextRoundAndKeepsTheOrder() {
         val k = kit(small); val before = k.names(); val words = k.text()
-        assertTrue(k.takes(MoreTools.NAME)); assertTrue(k.answer(MoreTools.NAME, ask("alarm_set")).startsWith("Ready: alarm_set."))
+        assertTrue(k.takes(MoreTools.NAME)); val told = k.answer(MoreTools.NAME, ask("alarm_set")); assertTrue(told, told.startsWith("${StepText.FOR_MODEL}Ready: alarm_set."))
+        // Red while the step on the screen showed the words for the model, with the name of a tool in them.
+        assertEquals("", StepText.shown(MoreTools.LABEL, told))
         assertNull("not before the model has seen its parameters", k.find("alarm_set"))
         k.next()
         assertNotNull(k.find("alarm_set")); assertEquals(setOf("alarm_set"), k.added)
@@ -70,6 +72,20 @@ class MoreToolsTest {
         val left = first.first { it !in had }
         val r = k.answer(MoreTools.NAME, ask(left))
         assertTrue(r, r.contains("No room in this chat for: $left")); assertEquals(had, k.defs.map { it.name }); assertFalse(left in k.added)
+        // All of the answer is for the model, "No room" too, and a step shows none of it. Red while only some lines carried the mark.
+        assertTrue(r, r.lines().all { it.startsWith(StepText.FOR_MODEL) }); assertEquals("", StepText.shown(MoreTools.LABEL, r))
+    }
+    @Test fun aStepSavedBeforeTheMarkShowsNoneOfIt() {
+        val old = "Ready: alarm_set. Call what you need now.\nNo room in this chat for: timer_set. Tell the user that a new chat has room for it."
+        assertEquals("", StepText.shown(MoreTools.LABEL, old))
+        // The block of tools that a model without tools of its own reads after the answer is for the model too.
+        val more = StepText.forModelAll("Ready: x.\n\nThese tools can also be called now, in the same way:\n- y(a)")
+        assertEquals("${StepText.FOR_MODEL}Ready: x.\n\n${StepText.FOR_MODEL}These tools can also be called now, in the same way:\n${StepText.FOR_MODEL}- y(a)", more)
+        assertEquals(more, StepText.forModelAll(more))
+    }
+    @Test fun aStepThatWentBackShowsNoWordsOfTheModel() {
+        val back = "Nothing was added yet. For Thu 14 Jan 2027 the source has 09:00 to 16:00. Call the tool again now with what is right."
+        assertEquals(back, StepText.shown("calendar.add", back)); assertEquals("", StepText.shown("calendar.add", back, corrected = "The mail says 09:00 to 16:00, not until 18:00."))
     }
     @Test fun aLongServerCannotFillASmallWindow() {
         val heavy = (1..10).map { n -> ToolDef("x__$n", "X/$n", "d", buildJsonObject { put("type", "object"); put("properties", buildJsonObject { repeat(60) { put("field_number_$it", buildJsonObject { put("type", "string") }) } }) }, "remote", "ask", "X") { _, _ -> "" } }

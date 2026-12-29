@@ -56,7 +56,7 @@ struct SmallWindowsTests {
                 guard let more = ToolShape.of(all, b).more else { continue }
                 for t in all where desc(more).contains(t.name) {
                     let r = ToolKit(all, b).answer(MoreTools.name, ask(t.name))
-                    #expect(r.hasPrefix("Ready:"), "\(w) \(t.name): \(r)")
+                    #expect(r.hasPrefix(StepText.modelMark + "Ready:"), "\(w) \(t.name): \(r)")
                 }
             }
         }
@@ -96,7 +96,7 @@ struct SmallWindowsTests {
         #expect(ToolRoom.margin(all, b) == ToolRoom.margin(shape.coreCost + shape.moreCost, all: false))
         let k = ToolKit(all, b, reserve: 250), tokens = k.tokens
         #expect(tokens == k.next().reduce(0) { $0 + Budget.tokens($1.encoded) } + 250)
-        #expect(!ToolKit(all, b, reserve: 250).answer(MoreTools.name, ask(MemTools.save)).hasPrefix("Ready"))
+        #expect(!ToolKit(all, b, reserve: 250).answer(MoreTools.name, ask(MemTools.save)).contains("Ready: "))
     }
     @Test func twoLargeTwoToolServicesStayOutOfTheBaseAt128k() {
         let words = String(repeating: "Handles one record and returns its fields as text. ", count: 100)
@@ -108,7 +108,7 @@ struct SmallWindowsTests {
         #expect(shape.more != nil)
         let k = ToolKit(all, b)
         #expect(k.takes(MoreTools.name))
-        #expect(k.answer(MoreTools.name, ask("alpha__tool_1")).hasPrefix("Ready:"))
+        #expect(k.answer(MoreTools.name, ask("alpha__tool_1")).hasPrefix(StepText.modelMark + "Ready:"))
     }
 
     @Test func aToolKeptByTheChatStaysWhenTheOverheadGrows() {
@@ -119,7 +119,7 @@ struct SmallWindowsTests {
         #expect(!kept.isEmpty)
         let later = ToolKit(all, b, extra: kept, reserve: b.toolTokens)
         #expect(kept.allSatisfy { n in later.tools.contains { $0.name == n } })
-        #expect(!later.answer(MoreTools.name, ask("tracker__tool_2")).hasPrefix("Ready"))
+        #expect(!later.answer(MoreTools.name, ask("tracker__tool_2")).contains("Ready: "))
     }
 
     /// Measured with a mail, a file and a question about the calendar, see docs/architecture/context-engine.md. Both phones send the same bytes.

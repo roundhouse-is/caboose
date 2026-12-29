@@ -11,7 +11,16 @@ nonisolated enum StepText {
     private static let messages: Set = [MailTools.search, MailTools.read]
 
     /// `result` of `tool` as the screen shows it. Doing it twice gives the same.
-    static func shown(_ tool: String, _ result: String) -> String { ContactsText.shown(CalendarText.shown(PastChats.unfenced(FileMessage.unfenced(mail(tool, result))))) }
+    static func shown(_ tool: String, _ result: String) -> String {
+        tool == MoreTools.name ? "" : older(tool, ContactsText.shown(CalendarText.shown(PastChats.unfenced(FileMessage.unfenced(mail(tool, result))))))
+    }
+
+    /// Lines of the calendar that were for the model alone before they carried the mark. A step saved then shows none of them either.
+    private static let beforeMark = ["Without a place: ", "The user sees the event on a card"]
+    private static func older(_ tool: String, _ s: String) -> String {
+        guard tool.hasPrefix("calendar"), beforeMark.contains(where: { s.contains($0) }) else { return s }
+        return s.split(separator: "\n", omittingEmptySubsequences: false).filter { l in !beforeMark.contains { l.hasPrefix($0) } }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     /// Only the mail. It is done when the step is made, because a step keeps only the start of a result and the senders come later.
     static func mail(_ tool: String, _ result: String) -> String {
@@ -47,6 +56,10 @@ nonisolated enum StepText {
     static let modelMark = "For the assistant: "
     /// `s` as a line of a result for the model only.
     static func forModel(_ s: String) -> String { "\n" + modelMark + s }
+    /// All of `text`, when every line of it is for the model only, as the answer of the tool kit is. A line that has the mark stays as it is.
+    static func forModelAll(_ text: String) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.allSatisfy(\.isWhitespace) || $0.hasPrefix(modelMark) ? String($0) : modelMark + String($0) }.joined(separator: "\n")
+    }
     private static func personal(_ s: String) -> String {
         s.contains(modelMark) ? s.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix(modelMark) }.joined(separator: "\n") : s
     }

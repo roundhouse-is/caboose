@@ -242,7 +242,8 @@ object CalendarAdd {
 
     /** What the model has to look at before the person is asked, or null. Told once in a turn, so it never stands in the way of what the person wants. */
     suspend fun first(ctx: Context, tool: String, a: JsonObject, before: List<ToolStep>): String? {
-        if (tool != NAME || before.any { it.name == LABEL }) return null
+        // A call that went back for its day or its time is no earlier look at the day, see [app.caboose.agent.ActCheck].
+        if (tool != NAME || before.any { it.name == LABEL && it.corrected.isEmpty() }) return null
         if (unread(tool, a, before)) return READ_FIRST
         val new = runCatching { events(homed(ctx, a)) }.getOrNull() ?: return null; val z = ZoneId.systemDefault()
         return withContext(Dispatchers.IO) {
@@ -424,7 +425,7 @@ object CalendarAdd {
         val bare = fresh.filter { it.place.isEmpty() && !it.allDay }
         return "$head.\n" + (fresh.zip(done).map { (e, w) -> "- ${e.title}, ${time(e, here)}${reminded(e)?.let { ". $it" }.orEmpty()} {id: ${EventId.of(if (w.remoteHref.isEmpty()) "phone:${w.id}" else w.uid, e.title, e.begin)}}" } + steps.zip(changed).map { (s, w) -> CalendarChange.told(s, w, here) }).joinToString("\n") +
             (if (left.isEmpty()) "" else "\nNot added again, because it was there: ${left.joinToString(", ") { it.title }}.") +
-            (if (bare.isEmpty()) "" else "\nWithout a place: ${bare.joinToString(", ") { it.title }}. If the source has one, add it with $CHANGE. Else do not speak of it.") +
+            (if (bare.isEmpty()) "" else app.caboose.agent.StepText.forModel("Without a place: ${bare.joinToString(", ") { it.title }}. If the source has one, add it with $CHANGE. Else do not speak of it.")) +
             fresh.filter { it.private }.let { if (it.isEmpty()) "" else "\n${kept(it)}" } + "\n${CalendarChange.SEEN}"
     }
     /** The event that does not fit its source has that on its card. */

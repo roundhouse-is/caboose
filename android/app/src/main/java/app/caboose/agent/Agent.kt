@@ -781,6 +781,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         .let { if (CalendarAdd.reminds(args)) Used(it.step, it.result + CalendarAdd.NO_REMINDER, it.since, it.dropped, it.answer, it.pictures, it.args, it.moved) else it } }
                 }
                 val wrongDay = misfit?.wrong?.takeIf { it.kind == ActCheck.Kind.DAY }?.let(ActCheck::card)
+                // A start or an end that the source does not have is said on the card that asks too, but it asks nothing more than it did.
+                val wrongTime = misfit?.wrong?.takeIf { it.kind == ActCheck.Kind.TIME || it.kind == ActCheck.Kind.END }?.let(ActCheck::card)?.takeIf { it.isNotEmpty() }
                 val doubt = otherDay != null || wrongDay != null && interactive || CalendarAdd.mustAsk(def.name, args)
                 val selfGate = if (def.name == SelfHelp.CHANGE_NAME) {
                     val action = args["action"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -808,7 +810,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 } else if (ask && (careful || !registry.asksItself(def, action, passing))) {
                     // With a doubt it is about this call, so there is no "Always".
                     val card = if (def.name == CalendarAdd.NAME) CalendarAdd.cardOf(ctx, args) else null
-                    val askSummary = (card?.summary() ?: summarize(def.label, args)) + otherDay?.let { "\n" + DayWords.card(it) }.orEmpty() + wrongDay?.let { "\n$it" }.orEmpty()
+                    val askSummary = (card?.summary() ?: summarize(def.label, args)) + otherDay?.let { "\n" + DayWords.card(it) }.orEmpty() + wrongDay?.let { "\n$it" }.orEmpty() + wrongTime?.let { "\n$it" }.orEmpty()
                     if (!checkAsked(def, userTexts.lastOrNull().orEmpty(), history, askSummary, unrestrained, usual, s, session)) {
                         return Used(step, AskCheck.SKIP_RESULT, t0, dropped = true)
                     }
@@ -1025,7 +1027,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     // Answered here too: what it adds is in the block of the next round. One such round per turn is on the house.
                     if (kit.answers == 0) maxRounds++
                     val names = kit.defs.map { it.name }.toSet()
-                    result = kit.answer(c.name, c.args).let { r -> if (protocol) r + ToolProtocol.more(registry.spec(kit.defs.filter { it.name !in names }, budget.tier)) else r }
+                    result = kit.answer(c.name, c.args).let { r -> if (protocol) r + StepText.forModelAll(ToolProtocol.more(registry.spec(kit.defs.filter { it.name !in names }, budget.tier))) else r }
                     if (kit.changed && !oneOff) Sensor.keep(memo, conversationId, userTexts, kit.order, kit.markedNames, kit.pendingNames)
                     step = step.copy(status = "done", result = result.take(400))
                 } else if (def == null || !registry.enabled(def) || registry.perm(def) == "off") {

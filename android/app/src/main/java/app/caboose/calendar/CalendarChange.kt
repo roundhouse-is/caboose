@@ -192,8 +192,8 @@ object CalendarChange {
         return "$head.\n" + steps.zip(made).joinToString("\n") { (s, w) -> told(s, w, here) } + "\n$SEEN"
     }
 
-    /** The end of what the tools say, so that the answer does not say all of the card once more. */
-    const val SEEN = "The user sees the event on a card with its day, time and place and an Undo button. Do not say these again: one short sentence, and what the card cannot know."
+    /** The end of what the tools say, so that the answer does not say all of the card once more. It is for the model only: a step does not show it. */
+    const val SEEN = app.caboose.agent.StepText.FOR_MODEL + "The user sees the event on a card with its day, time and place and an Undo button. Do not say these again: one short sentence, and what the card cannot know."
 
     /** One line of the receipt. */
     fun receipt(s: EventStep, here: ZoneId): String = (s.now ?: s.was).let { o -> "${flat(o.title, 200)}, ${CalendarAdd.time(CalendarAdd.event(o, here), here)}" + if (s.now != null && s.now.place != s.was.place) ", at ${o.place}" else "" }

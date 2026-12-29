@@ -152,7 +152,7 @@ private fun StepStop(s: ToolStep, picked: Boolean, chatId: String?, temporary: B
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(picked) { if (picked) { open = true; view.bringIntoView() } }
     val failedRead = remember(s) { ReadPageCard.failedCard(s) }
-    val (warns, shown) = remember(s.name, s.result) { StepText.warned(StepText.shown(s.name, s.result)) }
+    val (warns, shown) = remember(s.name, s.result, s.corrected) { StepText.warned(StepText.shown(s.name, s.result, s.corrected)) }
     val (color, word) = when {
         failedRead != null -> C.accent to "failed"
         s.status == "done" -> C.green to "done"

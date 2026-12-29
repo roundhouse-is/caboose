@@ -87,7 +87,10 @@ import Testing
     }
     @Test func anAddedToolComesWithTheNextRoundAndTheRestStays() {
         let k = ToolKit(all, small), before = k.next()
-        #expect(k.takes(MoreTools.name) && k.answer(MoreTools.name, ask("home__heating_set")).hasPrefix("Ready: home__heating_set."))
+        let told = k.answer(MoreTools.name, ask("home__heating_set"))
+        #expect(k.takes(MoreTools.name) && told.hasPrefix(StepText.modelMark + "Ready: home__heating_set."))
+        // Red while the step on the screen showed the words for the model, with the name of a tool in them.
+        #expect(StepText.shown(MoreTools.name, told) == "")
         #expect(k.find("home__heating_set") == nil, "not before the model has seen its parameters")
         let after = k.next()
         #expect(k.find("home__heating_set") != nil && k.added == ["home__heating_set"])
@@ -99,7 +102,7 @@ import Testing
         // Named one by one, or as their group where the names do not fit beside the app's own tools.
         #expect(!listed.isEmpty && (listed.allSatisfy { text(s).contains($0) } || text(s).contains("Caboose (\(listed.count))")) && own.contains("web_search"))
         let k = ToolKit(all, small); _ = k.next()
-        #expect(k.answer(MoreTools.name, ask(listed[0])).hasPrefix("Ready: \(listed[0])"))
+        #expect(k.answer(MoreTools.name, ask(listed[0])).hasPrefix(StepText.modelMark + "Ready: \(listed[0])"))
         #expect(names(ToolKit(all, full).next()) == Tools.all.map(\.name) + [MoreTools.name])
         #expect(ToolKit(Tools.all, small).tools.count >= own.count - 1, "without servers the room is all for the app")
     }
@@ -132,7 +135,15 @@ import Testing
         let own = Array(Tools.all.prefix(7)), more = (1...6).map { Self.tool("x__\($0)", "X", "d") }, k = ToolKit(own + more, small, needed: Set(own.map(\.name)))
         let r = k.answer(MoreTools.name, ask("x"))
         #expect(k.added.count == small.serverTools && r.contains("No room in this chat for: x__5, x__6"), "\(r)")
+        // All of the answer is for the model, "No room" too, and a step shows none of it. Red while only some lines carried the mark.
+        #expect(r.split(separator: "\n").allSatisfy { $0.hasPrefix(StepText.modelMark) } && StepText.shown(MoreTools.name, r) == "", "\(r)")
         #expect(ToolKit(own + more, small, extra: k.order, marked: k.markedNames).next() == k.next())
+    }
+    @Test func theBlockOfToolsAfterTheAnswerIsForTheModelToo() {
+        let more = StepText.forModelAll("Ready: x.\n\nThese tools can also be called now, in the same way:\n- y(a)")
+        #expect(more == "\(StepText.modelMark)Ready: x.\n\n\(StepText.modelMark)These tools can also be called now, in the same way:\n\(StepText.modelMark)- y(a)")
+        #expect(StepText.forModelAll(more) == more)
+        #expect(StepText.shown(MoreTools.name, "Ready: alarm_set. Call what you need now.\nNo room in this chat for: timer_set.") == "", "a step saved before the mark")
     }
     /// Below 128k a tool that nobody used gives way to one that was asked for, and the answer names it.
     @Test func whatGaveWayIsSaid() {
@@ -175,7 +186,7 @@ import Testing
         for w in [1_000_000, 131_072] {
             let b = Budget.of(window: w), mem = Tools.all + MemTools.all, k = ToolKit(mem, b, reserve: 1_000_000)
             let r = k.answer(MoreTools.name, ask(MemTools.save))
-            #expect(r.hasPrefix("Ready: \(MemTools.save)"), "\(w): \(r)")
+            #expect(r.hasPrefix(StepText.modelMark + "Ready: \(MemTools.save)"), "\(w): \(r)")
             #expect(names(k.next()).contains(MemTools.save))
         }
     }
@@ -191,7 +202,7 @@ import Testing
         let all = Tools.all + guessed + [tiny], k = ToolKit(all, b, extra: guessed.map(\.name))
         _ = k.next()
         let r = k.answer(MoreTools.name, ask("ask__tiny"))
-        #expect(r.hasPrefix("Ready: ask__tiny"), "\(r)")
+        #expect(r.hasPrefix(StepText.modelMark + "Ready: ask__tiny"), "\(r)")
         #expect(names(k.next()).contains("ask__tiny"))
     }
     @Test func aRefusedToolInALargeWindowStaysRefusedAndTheThirdPickedToolStays() {

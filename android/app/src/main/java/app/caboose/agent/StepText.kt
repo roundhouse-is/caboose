@@ -18,7 +18,14 @@ object StepText {
     private val messages = setOf("email_search", "email_read", "email_watch")
 
     /** [result] of the step [label], as the screen shows it. Doing it twice gives the same. A step at a computer says by its lamp that it failed, as on the iPhone. */
-    fun shown(label: String, result: String): String = app.caboose.contacts.ContactsText.shown(CalendarText.shown(DocMessage.unfenced(PastChats.unfenced(PageText.unfenced(WebText.unfenced(mail(label, if (label.startsWith("computer.")) result.removePrefix("Error: ") else result)))))))
+    fun shown(label: String, result: String, corrected: String = ""): String =
+        // The result of a step that went back is the model's own words: a person reads the reason it carries, as on the iPhone.
+        if (label == MoreTools.LABEL || corrected.isNotEmpty()) "" else older(label, app.caboose.contacts.ContactsText.shown(CalendarText.shown(DocMessage.unfenced(PastChats.unfenced(PageText.unfenced(WebText.unfenced(mail(label, if (label.startsWith("computer.")) result.removePrefix("Error: ") else result))))))))
+
+    /** Lines of the calendar that were for the model alone before they carried the mark. A step saved then shows none of them either. */
+    private val BEFORE_MARK = listOf("Without a place: ", "The user sees the event on a card")
+    private fun older(label: String, s: String) =
+        if (!label.startsWith("calendar.") || BEFORE_MARK.none { it in s }) s else s.lines().filterNot { l -> BEFORE_MARK.any(l::startsWith) }.joinToString("\n").trim()
 
     /** Only the mail. It is done when the step is made, because a step keeps only the start of a result and the senders come later. */
     fun mail(label: String, result: String): String {
@@ -50,6 +57,9 @@ object StepText {
 
     /** [s] as a line of a result for the model only. */
     fun forModel(s: String) = "\n$FOR_MODEL$s"
+
+    /** All of [text], when every line of it is for the model only, as the answer of the tool kit is. A line that has the mark stays as it is. */
+    fun forModelAll(text: String) = text.lines().joinToString("\n") { if (it.isBlank() || it.startsWith(FOR_MODEL)) it else FOR_MODEL + it }
 
     private fun personal(s: String) = if (FOR_MODEL !in s) s else s.split('\n').filterNot { it.startsWith(FOR_MODEL) }.joinToString("\n")
 

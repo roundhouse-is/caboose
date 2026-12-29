@@ -317,6 +317,28 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
         #expect(asked.isEmpty && now != rich, "auto mode is the person's yes to all")
     }
 
+    /// The look for an event of the same name on that day comes once. A call that went back for its day or its time is no such look: red while it was,
+    /// and the lesson then stood twice. The line for the model after an event is not in its step either.
+    @Test func aCallThatWentBackIsNoEarlierLookAtTheDay() async throws {
+        web.set(web.path, try ics("One day of a series gets a text of its own"))
+        let hour = Date.ISO8601FormatStyle(timeZone: .current).year().month().day().time(includingFractionalSeconds: false).format(ms("2027-01-11T20:00"))
+        let a = try #require(Arguments(#"{"title":"Choir","start":"\#(hour)","location":"Town hall"}"#)), c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }, calendars: desk)
+        let said = try #require(await EventPlan.first(EventPlan.name, a, [], c))
+        let looked = Step(id: "1", tool: EventPlan.name, arguments: "{}", state: .done, result: said)
+        var back = looked
+        back.result = "Nothing was added yet. The day does not fit."; back.corrected = "The paper says 7 January, not 11 January."
+        #expect(await EventPlan.first(EventPlan.name, a, [looked], c) == nil)
+        #expect(await EventPlan.first(EventPlan.name, a, [back], c) == said)
+        #expect(await EventPlan.first(EventPlan.name, a, [back, looked], c) == nil)
+        let told = "Changed 1 event.\n- Dentist, Thu 7 Jan 2027, 16:00 {id: a1b2}\n" + CalendarChange.seen
+        #expect(StepText.shown(CalendarChange.name, told) == "Changed 1 event.\n- Dentist, Thu 7 Jan 2027, 16:00", "\(StepText.shown(CalendarChange.name, told))")
+        // The same in a chat saved before the mark, and the line about a place, which is for the model too.
+        #expect(StepText.shown(CalendarChange.name, told.replacingOccurrences(of: StepText.modelMark, with: "")) == "Changed 1 event.\n- Dentist, Thu 7 Jan 2027, 16:00")
+        let bare = "Added 1 event to Home.\n- Dinner, Mon 28 Dec 2026, 19:00 {id: a1b2}\n" + StepText.modelMark + "Without a place: Dinner. If the source has one, add it with calendar_change. Else do not speak of it."
+        #expect(StepText.shown(EventPlan.name, bare) == "Added 1 event to Home.\n- Dinner, Mon 28 Dec 2026, 19:00")
+        #expect(StepText.shown(EventPlan.name, bare.replacingOccurrences(of: StepText.modelMark, with: "")) == "Added 1 event to Home.\n- Dinner, Mon 28 Dec 2026, 19:00")
+    }
+
     /// "Put a haircut in my calendar on Monday", a pause, "At three": it was a second event beside the one for all day.
     @Test func aSecondHalfChangesTheEventOfTheFirst() async throws {
         web.set("/home/work/hair-1.ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:hair-1\r\nDTSTART;VALUE=DATE:20270111\r\nDTEND;VALUE=DATE:20270112\r\nSUMMARY:Haircut\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")

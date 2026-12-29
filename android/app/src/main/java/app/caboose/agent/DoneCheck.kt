@@ -96,7 +96,7 @@ object DoneCheck {
     private val id = Regex(" \\{id: [^}]*\\}")
     /** What [steps] did, for a voice model to say: their results without what is only for the chat model. Null when a step is of another kind or did not end well. */
     fun aloud(steps: List<ToolStep>): String? = steps.takeIf { l -> l.isNotEmpty() && l.all { it.status == "done" && it.name in settles && set.matches(it.result.lineSequence().first()) } }
-        ?.joinToString("\n") { s -> s.result.lines().filterNot { it.startsWith("The user sees ") || it.startsWith("Without a place: ") }.joinToString("\n") { if (it.startsWith(app.caboose.calendar.EventCard.SAVED)) ON_CARD else it.replace(id, "") } }
+        ?.joinToString("\n") { s -> s.result.lines().filterNot { it.startsWith("The user sees ") || it.startsWith(StepText.FOR_MODEL) || it.startsWith("Without a place: ") }.joinToString("\n") { if (it.startsWith(app.caboose.calendar.EventCard.SAVED)) ON_CARD else it.replace(id, "") } }
     fun questions(after: Boolean = false): JsonObject = buildJsonObject { put("wants", Decide.choice(WANTS, WANTS_OPTIONS)); put("says", if (after) Decide.choice(SAYS_AFTER, SAYS_AFTER_OPTIONS) else Decide.choice(SAYS, SAYS_OPTIONS)) }
     // In a written chat, where the answer stands there already and may be long.
     /** Asked of the message alone: with the answer beside it, a small decision model takes the answer for what was looked up. */

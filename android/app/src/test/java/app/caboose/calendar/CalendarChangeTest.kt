@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.TestKeyStore
 import app.caboose.agent.AgentEvent
+import app.caboose.agent.StepText
 import app.caboose.agent.ToolEnv
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
@@ -84,7 +85,20 @@ class CalendarChangeTest {
         val said = CalendarAdd.first(app, CalendarAdd.NAME, a, emptyList())!!
         assertTrue(said, "- Choir, Mon 11 Jan 2027, 19:00 to 20:30 {id: ${id("Choir", "2027-01-11")}}" in said)
         assertNull(CalendarAdd.first(app, CalendarAdd.NAME, a, listOf(ToolStep("1", CalendarAdd.LABEL, status = "done", result = said))))
+        // A call that went back for its day or its time is no earlier look at the day: red while it was one, and the lesson stood twice then.
+        val back = ToolStep("2", CalendarAdd.LABEL, status = "done", result = "Nothing was added yet. The day does not fit.", corrected = "The paper says 7 January, not 11 January.")
+        assertEquals(said, CalendarAdd.first(app, CalendarAdd.NAME, a, listOf(back)))
+        assertNull(CalendarAdd.first(app, CalendarAdd.NAME, a, listOf(back, ToolStep("1", CalendarAdd.LABEL, status = "done", result = said))))
         assertNull("another day", CalendarAdd.first(app, CalendarAdd.NAME, args("""{"title":"Choir","start":"2027-01-12T20:00"}"""), emptyList()))
+    }
+
+    /** Red while a step under the card showed the line for the model: "The user sees the event on a card ... Do not say these again". */
+    @Test fun theLineForTheModelAfterAnEventIsNotShownInItsStep() {
+        val said = "Changed 1 event.\n- Dentist, Thu 7 Jan 2027, 16:00 {id: a1b2}\n${CalendarChange.SEEN}"
+        assertTrue(StepText.FOR_MODEL + "The user sees" in said)
+        assertEquals("Changed 1 event.\n- Dentist, Thu 7 Jan 2027, 16:00", StepText.shown(CalendarChange.LABEL, said))
+        // The same in a chat saved before the mark.
+        assertEquals("Changed 1 event.\n- Dentist, Thu 7 Jan 2027, 16:00", StepText.shown(CalendarChange.LABEL, said.replace(StepText.FOR_MODEL, "")))
     }
 
     @Test fun severalAtOnceWithOneCardAndOneWayBack() = runBlocking {
@@ -209,6 +223,10 @@ class CalendarChangeTest {
         assertTrue(said, said.startsWith("Added 1 event to Family and changed 1.\n") && "Without a place: Swimming." in said)
         assertEquals(listOf("Dentist 2038-01-07T15:00 Hafenstraße 3", "Swimming 2038-01-08T10:00"), days("2038-01-01", "2038-02-01"))
         assertEquals("Added 1 event to Family and changed 1", CalendarAdd.added(said))
+        // The line about the place is for the model: a step shows none of it, also one saved before it carried the mark. Red while it showed.
+        assertTrue(said, "${StepText.FOR_MODEL}Without a place: Swimming." in said)
+        assertFalse(StepText.shown(CalendarAdd.LABEL, said), "Without a place" in StepText.shown(CalendarAdd.LABEL, said))
+        assertFalse("Without a place" in StepText.shown(CalendarAdd.LABEL, said.replace(StepText.FOR_MODEL, "")))
         assertEquals("the id of a new event is the one that reading gives", id("Swimming", "2038-01-01", "2038-02-01"), Regex("Swimming.*\\{id: ([^}]*)\\}").find(said)!!.groupValues[1])
         back(); assertEquals(listOf("Dentist 2038-01-07T15:00"), days("2038-01-01", "2038-02-01"))
     }

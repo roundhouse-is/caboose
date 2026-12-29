@@ -143,6 +143,8 @@ private nonisolated final class Calls: ChatBackend, @unchecked Sendable {
         let calls = [add("15:30-16:15"), add("15:30-16:15")]
         let time = try await turn("Put lesson 2 in my calendar", lesson, calls, touch: EventChange(start: 975))
         #expect(time.asked.count == 1 && time.misfit == [nil], "\(time.misfit)")
+        // The card that asks tells of the start too, not only of a day. Red while only a day was told.
+        #expect(time.asked[0].contains("The paper says 16:15."), "\(time.asked)")
         let title = try await turn("Put lesson 2 in my calendar", lesson, calls, touch: EventChange(title: "Cello, room 2"))
         #expect(title.asked.count == 1 && title.misfit.first??.start == 975)
     }

@@ -353,7 +353,8 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
 
     /// What the model has to look at before the person is asked, or nil. Told once in a turn, so it never stands in the way of what the person wants.
     static func first(_ tool: String, _ a: Arguments, _ before: [Step], _ c: ToolContext) async -> String? {
-        guard tool == name, !before.contains(where: { $0.tool == name }) else { return nil }
+        // A call that went back for its day or its time is no earlier look at the day, see `ActCheck`.
+        guard tool == name, !before.contains(where: { $0.tool == name && $0.corrected == nil }) else { return nil }
         if unread(tool, a, before) { return readFirst }
         guard let there = c.calendars?.there(off: c.calendarsOff) ?? CalendarRead.there(off: c.calendarsOff), let p = try? EventPlan(a) else { return nil }
         var kin: [Occurrence] = []

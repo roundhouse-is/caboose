@@ -35,14 +35,14 @@ enum MoreTools {
     static func line(_ t: Tool) -> String { "\(t.name): \(ToolShort.of(t.name) ?? ToolShort.cut(t.description, 80))" }
 
     /// The answer to a question for a group, in pages of at most `most` characters, so that the cap on a result never cuts the list in the
-    /// middle. Each page but the last says how to ask for the next one.
-    static func pages(_ group: String, _ lines: [String], _ most: Int) -> [String] {
+    /// middle. Each page but the last says how to ask for the next one. `mark` is the length of a prefix added to every line afterwards.
+    static func pages(_ group: String, _ lines: [String], _ most: Int, _ mark: Int = 0) -> [String] {
         let head = "\(group) has these, ask for the ones you need by name:"
-        let room = most - head.count - "\nPage 999 of 999. For more, ask for \"\(group) page 999\".".count
+        let room = most - head.count - mark - "\nPage 999 of 999. For more, ask for \"\(group) page 999\".".count - mark
         var out: [[String]] = [], used = 0
         for l in lines {
-            if out.isEmpty || !out[out.count - 1].isEmpty && used + 1 + l.count > room { out.append([]); used = 0 }
-            out[out.count - 1].append(l); used += 1 + l.count
+            if out.isEmpty || !out[out.count - 1].isEmpty && used + 1 + mark + l.count > room { out.append([]); used = 0 }
+            out[out.count - 1].append(l); used += 1 + mark + l.count
         }
         return out.enumerated().map { i, p in
             head + "\n" + p.joined(separator: "\n") + (out.count == 1 ? "" : "\nPage \(i + 1) of \(out.count)." + (i + 1 < out.count ? " For more, ask for \"\(group) page \(i + 2)\"." : ""))
@@ -345,7 +345,7 @@ final class ToolKit {
             else if !group.isEmpty {
                 let lines = group.filter { fits($0.name) }.map(MoreTools.line)
                 // Room for the line that may follow it, so that the cap on a result never cuts the page.
-                let pages = MoreTools.pages(MoreTools.group(group[0]), lines, budget.resultChars - 120)
+                let pages = MoreTools.pages(MoreTools.group(group[0]), lines, budget.resultChars - 120, StepText.modelMark.count)
                 tell.append(lines.isEmpty ? "\(g) has no tool that fits this model's window." : pages[min(page, pages.count) - 1])
             }
             else { tell.append("There is no tool \"\(a.prefix(60))\".") }
@@ -386,7 +386,8 @@ final class ToolKit {
         if !big.isEmpty { tell.append("\(big.joined(separator: ", ")) is too big for this model's window, in any chat. Tell the user that, and that a model with a larger window could carry it.") }
         if tell.isEmpty { tell.append("Name the tools you need, from the list in the description of \(MoreTools.name).") }
         else if ready.isEmpty, full.isEmpty { tell.append("Use names from the list in the description of \(MoreTools.name). If none fits, tell the user.") }
-        return tell.joined(separator: "\n")
+        // All of it is for the model: a step on the screen shows none of it, see `StepText.modelMark`.
+        return StepText.forModelAll(tell.joined(separator: "\n"))
     }
 }
 

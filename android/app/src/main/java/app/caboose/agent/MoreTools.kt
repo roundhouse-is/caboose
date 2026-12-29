@@ -47,16 +47,16 @@ object MoreTools {
 
     /**
      * The answer to a question for a group, in pages of at most [max] characters, so that the cap on a result never cuts the list in
-     * the middle. Each page but the last says how to ask for the next one.
+     * the middle. Each page but the last says how to ask for the next one. [mark] is the length of a prefix added to every line afterwards.
      */
-    fun pages(group: String, lines: List<String>, max: Int): List<String> {
+    fun pages(group: String, lines: List<String>, max: Int, mark: Int = 0): List<String> {
         val head = "$group has these, ask for the ones you need by name:"
-        val room = max - head.length - "\nPage 999 of 999. For more, ask for \"$group page 999\".".length
+        val room = max - head.length - mark - "\nPage 999 of 999. For more, ask for \"$group page 999\".".length - mark
         val out = mutableListOf<MutableList<String>>()
         var used = 0
         for (l in lines) {
-            if (out.isEmpty() || out.last().isNotEmpty() && used + 1 + l.length > room) { out += mutableListOf<String>(); used = 0 }
-            out.last() += l; used += 1 + l.length
+            if (out.isEmpty() || out.last().isNotEmpty() && used + 1 + mark + l.length > room) { out += mutableListOf<String>(); used = 0 }
+            out.last() += l; used += 1 + mark + l.length
         }
         return out.mapIndexed { i, p ->
             head + "\n" + p.joinToString("\n") + if (out.size == 1) "" else "\nPage ${i + 1} of ${out.size}." + if (i + 1 < out.size) " For more, ask for \"$group page ${i + 2}\"." else ""
@@ -304,7 +304,7 @@ class ToolKit(
                 group.size in 1..MoreTools.WHOLE_GROUP && page == 1 -> group.forEach { want += it.name }
                 group.isNotEmpty() -> {
                     val lines = group.filter(::fits).map(MoreTools::line)
-                    tell += if (lines.isEmpty()) "$g has no tool that fits this model's window." else MoreTools.pages(group.first().group, lines, b.toolResultChars - PAGE_SLACK).let { it.getOrElse(page - 1) { _ -> it.last() } }
+                    tell += if (lines.isEmpty()) "$g has no tool that fits this model's window." else MoreTools.pages(group.first().group, lines, b.toolResultChars - PAGE_SLACK, StepText.FOR_MODEL.length).let { it.getOrElse(page - 1) { _ -> it.last() } }
                 }
                 else -> tell += "There is no tool \"${a.take(60)}\"."
             }
@@ -344,6 +344,7 @@ class ToolKit(
         }
         if (tell.isEmpty()) tell += "Name the tools you need, from the list in the description of $name."
         else if (ready.isEmpty() && full.isEmpty()) tell += "Use names from the list in the description of ${MoreTools.NAME}. If none fits, tell the user."
-        return tell.joinToString("\n")
+        // All of it is for the model: a step on the screen shows none of it, see [StepText.FOR_MODEL].
+        return StepText.forModelAll(tell.joinToString("\n"))
     }
 }

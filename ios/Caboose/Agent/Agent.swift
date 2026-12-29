@@ -570,7 +570,7 @@ struct Agent {
                     // What it adds is in the block of the next round. One such round in a turn is extra.
                     if kit.answers == 0 { rounds += 1 }
                     let had = Set(kit.tools.map(\.name)), said = kit.answer(c.name, c.arguments)
-                    answer(inWords ? said + ToolProtocol.more(kit.tools.filter { !had.contains($0.name) }.map { $0.spec(budget.tier) }) : said)
+                    answer(inWords ? said + StepText.forModelAll(ToolProtocol.more(kit.tools.filter { !had.contains($0.name) }.map { $0.spec(budget.tier) })) : said)
                     if kit.changed { emit(.added(added: kit.added, order: kit.order, marked: Array(kit.markedNames), pending: kit.pendingNames)) }
                     continue
                 }
@@ -890,6 +890,8 @@ struct Agent {
         if let doubt { question += "\n" + DayWords.card(doubt) }
         let wrongDay = context.attended && !context.scheduled ? amiss?.wrong.flatMap { $0.kind == .day ? ActCheck.card($0) : nil } : nil
         if let wrongDay { question += "\n" + wrongDay }
+        // A start or an end that the source does not have is said on the card that asks too, but it asks nothing more than it did.
+        if context.attended, !context.scheduled, let wrong = amiss?.wrong, wrong.kind == .time || wrong.kind == .end, case let said = ActCheck.card(wrong), !said.isEmpty { question += "\n" + said }
         let open = (plan?.open ?? 0) > 0 || doubt != nil || wrongDay != nil
         let selfRead = selfGate != nil && selfGate?.asks != true
         // browser_open asks for the site itself on the browser card, and a job at the computer with the card of the computer, so the chat does not

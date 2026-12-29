@@ -63,7 +63,7 @@ class SmallWindowsTest {
             for (t in listed) {
                 val k = kit(all, b)
                 val r = k.answer(MoreTools.NAME, ask(t.name))
-                assertTrue("$w ${t.name}: $r", r.startsWith("Ready:"))
+                assertTrue("$w ${t.name}: $r", r.startsWith("${StepText.FOR_MODEL}Ready:"))
             }
         }
     }
@@ -124,7 +124,7 @@ class SmallWindowsTest {
         val kept = first.added.toSet()
         val later = kit(own, b, start = kept, reserve = b.toolTokens, kept = kept)
         assertTrue(later.defs.map { it.name }.containsAll(kept))
-        assertFalse("a new one needs the room", later.answer(MoreTools.NAME, ask("device_info")).startsWith("Ready"))
+        assertFalse("a new one needs the room", later.answer(MoreTools.NAME, ask("device_info")).contains("Ready: "))
     }
 
     /** Measured with a mail, a file and a question about the calendar, see docs/architecture/context-engine.md. Both phones send the same bytes. */
