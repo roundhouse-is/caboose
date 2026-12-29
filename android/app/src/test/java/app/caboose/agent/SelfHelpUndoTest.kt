@@ -24,7 +24,8 @@ class SelfHelpUndoTest {
     private val ctx: Application = ApplicationProvider.getApplicationContext()
     private val prefs = Prefs.get(ctx); private val saved = prefs.value
     @Before fun up() { app.caboose.TestKeyStore.install() }
-    @After fun down() { prefs.update { saved } }
+    /** The other tests read the same database. */
+    @After fun down() { prefs.update { saved }; runBlocking { AppDb.get(ctx).dao().let { d -> d.serversOnce().forEach { d.deleteServer(it.id) } } } }
 
     private suspend fun change(action: String, target: String, value: String = ""): SelfHelpUndo {
         val env = ToolEnv(ctx, AppDb.get(ctx), prefs, {}, userText = value)
