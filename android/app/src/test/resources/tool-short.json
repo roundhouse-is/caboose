@@ -5,7 +5,7 @@
   },
   "short": {
     "web_search": "Search the web. A place in the message comes before the phone's country.",
-    "web_fetch": "Read a web page as text. A long page comes in parts.",
+    "web_fetch": "Open and read a web page or website by its address, as text. A long page comes in parts.",
     "code_run": "Run code for sums and data. No network, no charts.",
     "memory_save": "Remember a lasting fact about the user, in one sentence.",
     "memory_search": "Search what is remembered about the user.",

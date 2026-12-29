@@ -80,8 +80,8 @@ class WebPagesTest {
     }
     @Test fun theToolHasOneFixedForm() {
         val s = Builtins.all.first { it.name == "web_fetch" }
-        assertEquals("""{"type":"object","properties":{"url":{"type":"string","description":"Full https address"},"search":{"type":"string","description":"Words to find on a long page, in its language"},"parts":{"type":"string","description":"Parts to read, like 5 or 3-9"}},"required":["url"]}""", s.schema.toString())
-        assertTrue("a compact model gets 120 characters", s.description.length <= 120)
+        assertEquals("""{"type":"object","properties":{"url":{"type":"string","description":"The address, such as https://trains.example/times. https:// may be left out"},"search":{"type":"string","description":"Words to find on a long page, in its language"},"parts":{"type":"string","description":"Parts to read, like 5 or 3-9"}},"required":["url"]}""", s.schema.toString())
+        assertTrue("a compact model gets the short text", ToolShort.of(s.name)!!.length <= 90)
     }
 
     // ---- the way on from a page ----

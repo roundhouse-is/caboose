@@ -263,8 +263,8 @@ object Builtins {
                 val r = SearchPlace.resolve(a.str("query"), a.str("place"), a.str("country"), SearchWhere.phone(env.prefs.value.language)) { app.caboose.place.Position.places(env.ctx, it) }
                 search(r.query, by, env, r.where)
             },
-        ToolDef(WebPages.NAME, "web.fetch", "Open and read a web page as text. A long page comes in parts: use search to find a place in it.",
-            obj("url" to "Full https address", "search" to "Words to find on a long page, in its language", "parts" to "Parts to read, like 5 or 3-9", required = listOf("url")),
+        ToolDef(WebPages.NAME, "web.fetch", "Open and read a web page or website as text. Use it first when the user gives an address. A long page comes in parts: use search to find a place in it.",
+            obj("url" to "The address, such as https://trains.example/times. https:// may be left out", "search" to "Words to find on a long page, in its language", "parts" to "Parts to read, like 5 or 3-9", required = listOf("url")),
             "read", "auto", "Built in") { a, env -> WebPages.read(a, WebPages.room(env), env) },
         ToolDef("code_run", "code.run", "Run code for calculations and data work; it cannot draw a chart. language is js (default, ES5 only: use var and function, no let, const, arrow functions or template strings; use console.log) or python (Python 3, standard library only, so no matplotlib or pandas; use print, the last expression is returned). No network. To count, add up or sort what is in an attached file, name it in file: the variable text then has all of it, so never copy rows into the code. Stops after 5 seconds.",
             obj("code" to "Source code", "language" to "js or python; js when left out", "file" to "Name of an attached file or a document of this chat", required = listOf("code")), "local", "auto", "Built in") { a, env ->

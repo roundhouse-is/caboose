@@ -317,8 +317,8 @@ enum Tools {
             c.onSearch(kept.trace, problem)
             return kept.text
         },
-        Tool(name: WebPages.name, label: "Read a web page", icon: "doc.text", description: "Open and read a web page as text. A long page comes in parts: use search to find a place in it.", usual: .auto,
-             parameters: [("url", "Full https address", true), ("search", "Words to find on a long page, in its language", false), ("parts", "Parts to read, like 5 or 3-9", false)],
+        Tool(name: WebPages.name, label: "Read a web page", icon: "doc.text", description: "Open and read a web page or website as text. Use it first when the user gives an address. A long page comes in parts: use search to find a place in it.", usual: .auto,
+             parameters: [("url", "The address, such as https://trains.example/times. https:// may be left out", true), ("search", "Words to find on a long page, in its language", false), ("parts", "Parts to read, like 5 or 3-9", false)],
              ask: { a in "Read \(a.text("url"))" + (a.text("search").isEmpty ? "" : "\nLook for \"\(a.text("search"))\"") },
              check: { a in guard !a.text("url").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolFault("Give a web address to read.") } }) { a, c in
             let url = Web.whole(a.text("url")), first = a.text("search").isEmpty && a.text("parts").isEmpty
