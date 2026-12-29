@@ -81,6 +81,23 @@ nonisolated struct SearchFault: Told, Equatable, Sendable {
 
 nonisolated struct SearchProblem: Codable, Equatable, Sendable {
     var title: String, words: String, action: String = "Try again now", why: String = "", service: String = ""
+    /// Asking again does not help: the key was refused or the allowance is used up. The person has to look at that service in Settings. Nil in a card of an older version.
+    var inSettings: Bool? = nil
+
+    /// What a service said in its own words is not on the card, and a reason is in ours.
+    static func plain(_ why: String) -> String {
+        let said = Web.withoutQuote(why), w = said.lowercased()
+        if w.contains("in time") { return "it did not answer in time" }
+        if w.contains("accept the key") { return "it did not accept the key" }
+        if w.contains("credit") { return "there is no credit left" }
+        return said
+    }
+    /// The card for a chosen service that could not be used when nothing else may be asked. Where asking again does not help, it says where to look: a refused key has its button, a used-up allowance none.
+    static func blocked(_ label: String, _ f: SearchFault?, _ why: String, service: String = "") -> SearchProblem {
+        let key = f.map { $0.kind == .keyRefused || $0.refused } ?? false, fix = key || f?.kind == .quota
+        return SearchProblem(title: "\(label) could not be used", words: "\(label) could not be used: \(why). Nothing else was asked, as you set." + (fix ? " \(Web.inSettings)" : ""),
+                             action: key ? "Paste key" : fix ? "" : "Try again", why: Web.withoutQuote(f?.why ?? why), service: service, inSettings: fix)
+    }
 }
 
 nonisolated struct SearchSource: Codable, Equatable, Sendable {
@@ -140,13 +157,14 @@ nonisolated enum SearchLine {
     /// The one source line under an answer. `reads` are the hosts of the pages read for it, in read order; `readNote` says
     /// when another reader read them. Reads alone name the site, or two; three or more are counted.
     /// `leftOut` counts results left out because the person said they were not for them.
-    static func text(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "", leftOut: Int = 0) -> String {
+    /// `failed` counts the searches of the answer that did not work, beside one that found something: the line says so at its end.
+    static func text(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "", leftOut: Int = 0, failed: Int = 0) -> String {
         let out = NotForMe.leftOutLine(leftOut)
-        let line = plain(sources, note: note, reads: reads, readNote: readNote)
+        let line = plain(sources, note: note, reads: reads, readNote: readNote, failed: failed)
         return out.isEmpty ? line : line.isEmpty ? out : "\(line) \u{00B7} \(out)"
     }
-    private static func plain(_ sources: [SearchSource], note: String, reads: [String], readNote: String) -> String {
-        let searched = searchPart(sources, note: note)
+    private static func plain(_ sources: [SearchSource], note: String, reads: [String], readNote: String, failed: Int) -> String {
+        let searched = searchPart(sources, note: note).map { failed > 0 && !sources.isEmpty ? "\($0) · \(failed == 1 ? Web.oneDidNotWork : Web.someDidNotWork)" : $0 }
         if reads.isEmpty { return searched ?? readNote.trimmingCharacters(in: .whitespaces) }
         let by = through(readNote)
         if let searched {
@@ -160,13 +178,23 @@ nonisolated enum SearchLine {
         default: return "Read \(pages(reads.count))\(by)"
         }
     }
-    static func spoken(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "", leftOut: Int = 0) -> String {
+    static func spoken(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "", leftOut: Int = 0, failed: Int = 0) -> String {
         let out = NotForMe.leftOutLine(leftOut), more = out.isEmpty ? "" : ", \(out)"
-        if !note.isEmpty && reads.isEmpty { return note + more }
+        if !note.isEmpty && reads.isEmpty && failed == 0 { return note + more }
         if sources.isEmpty && note.isEmpty && reads.isEmpty { return readNote.trimmingCharacters(in: .whitespaces) + more }
-        var t = text(sources, note: note, reads: reads, readNote: readNote, leftOut: leftOut).replacingOccurrences(of: " · ", with: ", ")
+        var t = text(sources, note: note, reads: reads, readNote: readNote, leftOut: leftOut, failed: failed).replacingOccurrences(of: " · ", with: ", ")
         if t.hasSuffix(".") { t.removeLast() }
         return t + ", opens the sources"
+    }
+    /// How many searches of one answer did not work: they found nothing and either have a card or say so. Beside one that found something,
+    /// the line says it in a few words, and the card stays out.
+    static func failed(_ searches: [Step]) -> Int {
+        searches.filter { ($0.sources ?? []).isEmpty && ($0.searchProblem != nil || Web.isDidNotWork($0.searchNote ?? "")) }.count
+    }
+    /// The note of the line: what a search that worked said. The note of one that did not work only stands where nothing else was found.
+    static func noteOf(_ searches: [Step]) -> String {
+        let found = searches.contains { !($0.sources ?? []).isEmpty }
+        return searches.compactMap(\.searchNote).first { !$0.isEmpty && (!found || !Web.isDidNotWork($0)) } ?? ""
     }
     private static func searchPart(_ sources: [SearchSource], note: String) -> String? {
         if !note.isEmpty { return note }
@@ -727,7 +755,7 @@ nonisolated struct SearchEngine {
                     return out
                 }
                 if !settings.searchFreeFallback {
-                    out.problem = SearchProblem(title: "\(own.label) could not be used", words: "\(own.label) could not be used: \(plain(f.why)). Nothing else was asked, as you set.", action: "Try again", why: f.why, service: own.id)
+                    out.problem = SearchProblem.blocked(own.label, f, plain(f.why), service: own.id)
                     return out
                 }
             }
@@ -813,15 +841,7 @@ nonisolated struct SearchEngine {
         else { reason = "could not be used" }
         return "\(own.label) \(reason), so \(by.label) answered."
     }
-    private func plain(_ why: String) -> String {
-        // The service said it in its own words.
-        if why.contains(". It said: ") { return why }
-        let w = why.lowercased()
-        if w.contains("in time") { return "it did not answer in time" }
-        if w.contains("accept the key") { return "it did not accept the key" }
-        if w.contains("credit") { return "there is no credit left" }
-        return why
-    }
+    private func plain(_ why: String) -> String { SearchProblem.plain(why) }
     private func restOf(_ f: SearchFault) -> SearchRest {
         let t = now()
         switch f.kind {
@@ -887,21 +907,12 @@ final class WebSearches {
         let by = trace.services.first ?? trace.sources.first?.service ?? "the free search"
         return "\(label) \(reason), so \(by) answered."
     }
-    private func plain(_ why: String) -> String {
-        // The service said it in its own words.
-        if why.contains(". It said: ") { return why }
-        let w = why.lowercased()
-        if w.contains("in time") { return "it did not answer in time" }
-        if w.contains("accept the key") { return "it did not accept the key" }
-        if w.contains("credit") { return "there is no credit left" }
-        return why
-    }
+    private func plain(_ why: String) -> String { SearchProblem.plain(why) }
     /// The results as the model reads them.
     func text(_ query: String) async throws -> String {
         if let hits = try await own(query) { lastTrace = source(hits); return Web.list(hits) }
         if failure != nil && !allowFree() {
-            let why = lastFault.map { plain($0.why) } ?? (failure ?? "it gave an error")
-            let p = SearchProblem(title: "\(label) could not be used", words: "\(label) could not be used: \(why). Nothing else was asked, as you set.", action: "Try again", why: failure ?? "")
+            let p = SearchProblem.blocked(label, lastFault, plain(lastFault?.why ?? failure ?? "it gave an error"))
             lastProblem = p; lastTrace = SearchTrace(sources: [], note: p.words)
             return "The web search does not answer right now. \(Web.stillReads)"
         }
@@ -922,8 +933,7 @@ final class WebSearches {
     func found(_ query: String) async throws -> WebFound {
         if let hits = try await own(query) { lastTrace = source(hits); return WebFound(hits: hits) }
         if failure != nil && !allowFree() {
-            let why = lastFault.map { plain($0.why) } ?? (failure ?? "it gave an error")
-            let p = SearchProblem(title: "\(label) could not be used", words: "\(label) could not be used: \(why). Nothing else was asked, as you set.", action: "Try again", why: failure ?? "")
+            let p = SearchProblem.blocked(label, lastFault, plain(lastFault?.why ?? failure ?? "it gave an error"))
             lastProblem = p; lastTrace = SearchTrace(sources: [], note: p.words)
             throw SearchRefused(problem: p)
         }

@@ -31,6 +31,19 @@ class SearchRefused(val silence: java.io.IOException? = null, val problem: Searc
  * and every result says so.
  */
 object WebSearch {
+    /** The line under an answer when a search did not work and asking again can help. The reason is on the card, or kept for Self help, and never in this line. The iPhone says the same. */
+    const val DID_NOT_WORK = "The web search did not work. Ask again in a little while."
+    /** The same where asking again does not help: the key was refused or the allowance is used up. */
+    const val IN_SETTINGS = "That service needs a look in Settings."
+    const val NEEDS_SETTINGS = "The web search did not work. $IN_SETTINGS"
+    /** Beside a search that found something, as the end of the source line. */
+    const val ONE_DID_NOT_WORK = "One of the web searches did not work."
+    const val SOME_DID_NOT_WORK = "Some of the web searches did not work."
+
+    fun didNotWork(problem: SearchProblem?): String = if (problem?.inSettings == true) NEEDS_SETTINGS else DID_NOT_WORK
+    fun isDidNotWork(note: String): Boolean = note == DID_NOT_WORK || note == NEEDS_SETTINGS
+    /** What a service said in its own words, after "It said:", is not ours to show: it can name a key or an address. */
+    fun withoutQuote(why: String): String = why.substringBefore(" It said:").trim().removeSuffix(".")
     const val WIKIPEDIA_ONLY = "The web search does not answer right now, so only Wikipedia was searched."
     /** When the engine answered some of the searches of one report. */
     const val SOME_WIKIPEDIA = "The web search did not answer a part of the searches, so those used only Wikipedia."

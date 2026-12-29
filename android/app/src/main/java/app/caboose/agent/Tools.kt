@@ -183,7 +183,7 @@ object Builtins {
     internal suspend fun search(q: String, by: Searching, env: ToolEnv? = null, where: SearchWhere? = null): String {
         val hits = try { if (where == null) by.hits(q) else by.hits(q, where) } catch (e: SearchRefused) {
             if (env != null) {
-                env.step { it.copy(searchNote = e.problem?.words ?: e.message.orEmpty(), searchProblem = e.problem) }
+                env.step { it.copy(searchNote = WebSearch.didNotWork(e.problem), searchProblem = e.problem) }
                 SelfHelpFaults.record(env.ctx, "search", env.prefs.value.searchBy.ifEmpty { "builtin" }, e.problem?.why ?: "turned_away")
             }
             return "${e.message} ${WebSearch.STILL_READS}"

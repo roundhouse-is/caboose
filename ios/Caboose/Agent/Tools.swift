@@ -311,10 +311,17 @@ enum Tools {
              parameters: [("query", "What to search for", true), ("place", SearchPlace.placeText, false), ("country", SearchPlace.countryText, false)], ask: { "Search for \"\($0.text("query"))\"" },
              check: { a in guard !a.text("query").isEmpty else { throw ToolFault("There was nothing to search for.") } }) { a, c in
             let r = await SearchPlace.resolve(a.text("query"), place: a.text("place"), country: a.text("country"), phone: .phone(), lookup: c.position.places)
-            let out = try await SearchWhere.$asked.withValue(r.where.country) { try await c.search(r.query) }
+            let out: String
+            do { out = try await SearchWhere.$asked.withValue(r.where.country) { try await c.search(r.query) } } catch let e as SearchRefused {
+                let card = e.problem ?? c.searchNotice().1
+                c.onSearch(SearchTrace(sources: [], note: Web.failedNote(card)), card)
+                throw e
+            }
             let (trace, problem) = c.searchNotice()
             let kept = NotForMeSearch.apply(out, trace, c.notForMe())
-            c.onSearch(kept.trace, problem)
+            // A search that did not work says so in one sentence. What the service said stays on the card.
+            let failed = out.hasPrefix(SearchRefused().errorDescription ?? "")
+            c.onSearch(failed ? SearchTrace(sources: [], note: Web.failedNote(problem)) : kept.trace, problem)
             return kept.text
         },
         Tool(name: WebPages.name, label: "Read a web page", icon: "doc.text", description: "Open and read a web page or website as text. Use it first when the user gives an address. A long page comes in parts: use search to find a place in it.", usual: .auto,

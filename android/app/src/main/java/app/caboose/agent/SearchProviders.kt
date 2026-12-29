@@ -111,6 +111,8 @@ data class SearchProblem(
     val action: String = "Try again now",
     val why: String = "",
     val service: String = "",
+    /** Asking again does not help: the key was refused or the allowance is used up. The person has to look at that service in Settings. */
+    val inSettings: Boolean = false,
 )
 
 /** Kept with a hit for the line under an answer and its opened sources. */
@@ -157,8 +159,8 @@ object SearchLine {
      * The one source line under an answer. [reads] are the hosts of the pages read for it, in read order; [readNote] says
      * when another reader read them. Reads alone name the site, or two; three or more are counted.
      */
-    fun text(sources: List<SearchSource>, note: String = "", reads: List<String> = emptyList(), readNote: String = ""): String {
-        val searched = searchPart(sources, note)
+    fun text(sources: List<SearchSource>, note: String = "", reads: List<String> = emptyList(), readNote: String = "", failed: Int = 0): String {
+        val searched = searchPart(sources, note)?.let { if (failed > 0 && sources.isNotEmpty()) "$it · ${if (failed == 1) WebSearch.ONE_DID_NOT_WORK else WebSearch.SOME_DID_NOT_WORK}" else it }
         if (reads.isEmpty()) return searched ?: readNote.trim()
         val through = through(readNote)
         if (searched != null) return if (searched.endsWith('.')) "$searched Read ${pages(reads.size)}$through." else "$searched · read ${pages(reads.size)}$through"
@@ -169,10 +171,20 @@ object SearchLine {
             else -> "Read ${pages(reads.size)}$through"
         }
     }
-    fun spoken(sources: List<SearchSource>, note: String = "", reads: List<String> = emptyList(), readNote: String = ""): String {
-        if (note.isNotBlank() && reads.isEmpty()) return note
+    fun spoken(sources: List<SearchSource>, note: String = "", reads: List<String> = emptyList(), readNote: String = "", failed: Int = 0): String {
+        if (note.isNotBlank() && reads.isEmpty() && failed == 0) return note
         if (sources.isEmpty() && note.isBlank() && reads.isEmpty()) return readNote.trim()
-        return text(sources, note, reads, readNote).replace(" · ", ", ").removeSuffix(".") + ", opens the sources"
+        return text(sources, note, reads, readNote, failed).replace(" · ", ", ").removeSuffix(".") + ", opens the sources"
+    }
+    /**
+     * How many searches of one answer did not work: they found nothing and either have a card or say so. Beside one that found something,
+     * the line says it in a few words, and the card stays out.
+     */
+    fun failed(searches: List<ToolStep>): Int = searches.count { it.sources.isEmpty() && (it.searchProblem != null || WebSearch.isDidNotWork(it.searchNote)) }
+    /** The note of the line: what a search that worked said. The note of one that did not work only stands where nothing else was found. */
+    fun noteOf(searches: List<ToolStep>): String {
+        val found = searches.any { it.sources.isNotEmpty() }
+        return searches.map { it.searchNote }.firstOrNull { it.isNotBlank() && (!found || !WebSearch.isDidNotWork(it)) }.orEmpty()
     }
     private fun searchPart(sources: List<SearchSource>, note: String): String? {
         if (note.isNotBlank()) return note
@@ -731,7 +743,11 @@ class Searching(
                     throw SearchRefused(problem = p)
                 } else SearchHub.record(SearchStatusKind.Failed)
                 if (!s.searchFreeFallback) {
-                    val p = SearchProblem("${own.label} could not be used", "${own.label} could not be used: ${plain(f.why)}. Nothing else was asked, as you set.", action = "Try again", why = f.why, service = own.id)
+                    val key = f.kind == SearchFaultKind.KeyRefused || f.refused
+                    val fix = key || f.kind == SearchFaultKind.Quota
+                    // Asking again cannot help a key that was refused or an allowance that is used up: the card says where to look, and the key has its button.
+                    val p = SearchProblem("${own.label} could not be used", "${own.label} could not be used: ${plain(f.why)}. Nothing else was asked, as you set." + if (fix) " ${WebSearch.IN_SETTINGS}" else "",
+                        action = if (key) "Paste key" else if (fix) "" else "Try again", why = WebSearch.withoutQuote(f.why), service = own.id, inSettings = fix)
                     SearchHub.fault(p); throw SearchRefused(problem = p)
                 }
             }
@@ -834,10 +850,8 @@ class Searching(
         else -> SearchFault(e.message ?: "it gave an error", kind = SearchFaultKind.Fault)
     }
 
-    private fun plain(why: String): String = why.let { w ->
+    private fun plain(why: String): String = WebSearch.withoutQuote(why).let { w ->
         when {
-            // The service said it in its own words.
-            ". It said: " in w -> w
             w.contains("in time", true) -> "it did not answer in time"
             w.contains("accept the key", true) -> "it did not accept the key"
             w.contains("credit", true) -> "there is no credit left"

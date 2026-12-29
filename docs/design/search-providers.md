@@ -223,8 +223,11 @@ The levers that remain are money (a key) and privacy (**Do not use**, the one sw
 | Own service out of credit | "Brave took no more searches. Your credit at Brave may be used up." | **Open Brave** |
 | Offline | "This phone cannot reach the web. Nothing was searched." | None |
 | Free ones off and own service fails | "Brave could not be used: it did not answer in time. Nothing else was asked, as you set." | **Try again** |
+| Free ones off and the key is refused, or the credit is used up | "Brave could not be used: it did not accept the key. Nothing else was asked, as you set. That service needs a look in Settings." | **Paste key** for a key, none for credit |
 
 These are what `app_status` reads for [self-help](self-help.md), so "Why does search not work?" gets the same words.
+
+What a service said in its own words is never on a card or in a line, because it can name a key or an address. Under an answer, a search that did not work is one sentence: "The web search did not work. Ask again in a little while.", or "That service needs a look in Settings." in place of the advice where a key was refused or the credit is used up. Beside a search that found something, the line keeps "Searched with Brave · 5 results" and ends with "One of the web searches did not work." There is no card then.
 
 ## Privacy
 

@@ -60,6 +60,21 @@ nonisolated enum Web {
     static let agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
     /// Every search service and Wikipedia get the app's own name, never a browser's.
     static let appAgent = "Caboose/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") (iPhone app; https://caboose.roundhouse.is/)"
+    /// The line under an answer when a search did not work and asking again can help. The reason is on the card and never in this line. The Android app says the same.
+    static let didNotWork = "The web search did not work. Ask again in a little while."
+    /// The same where asking again does not help: the key was refused or the allowance is used up.
+    static let inSettings = "That service needs a look in Settings."
+    static let needsSettings = "The web search did not work. \(inSettings)"
+    /// Beside a search that found something, as the end of the source line.
+    static let oneDidNotWork = "One of the web searches did not work.", someDidNotWork = "Some of the web searches did not work."
+    static func failedNote(_ problem: SearchProblem?) -> String { problem?.inSettings == true ? needsSettings : didNotWork }
+    static func isDidNotWork(_ note: String) -> Bool { note == didNotWork || note == needsSettings }
+    /// What a service said in its own words, after "It said:", is not ours to show: it can name a key or an address.
+    static func withoutQuote(_ why: String) -> String {
+        var w = (why.components(separatedBy: " It said:").first ?? why).trimmingCharacters(in: .whitespaces)
+        if w.hasSuffix(".") { w.removeLast() }
+        return w
+    }
     static let refusedNote = "The search engine turned this phone away for now"
 
     /// An engine that turned the phone away is left alone for five minutes once the connection is known to work, as on Android.

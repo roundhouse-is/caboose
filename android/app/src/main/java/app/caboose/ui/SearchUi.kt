@@ -117,7 +117,9 @@ internal fun SearchSourceLine(
     val found = remember(searches) { searches.flatMap { it.sources } }
     val problem = searches.firstNotNullOfOrNull { it.searchProblem }
     val turnedAway = problem != null && found.isEmpty()
-    val note = if (turnedAway) "" else searches.firstOrNull { it.searchNote.isNotBlank() }?.searchNote.orEmpty()
+    val note = if (turnedAway) "" else SearchLine.noteOf(searches)
+    // A search that did not work beside one that found something is said at the end of the line, in a few words. The card is for no result at all.
+    val failed = if (found.isEmpty()) 0 else SearchLine.failed(searches)
     val hosts = remember(reads) { reads.map { it.host } }
     val leftOut = remember(searches) { searches.flatMap { it.leftOut }.distinct() }
     val readAddresses = remember(reads) { reads.map { sameAddress(it.url) }.toSet() }
@@ -154,8 +156,8 @@ internal fun SearchSourceLine(
         var open by remember { mutableStateOf(false) }
         // Several searches of one answer are summed up in one line.
         val out = app.caboose.notforme.NotForMe.leftOutLine(leftOut.size).let { if (it.isEmpty()) "" else " · $it" }
-        val line = SearchLine.text(shown, note, hosts, readNote) + out
-        val spoken = SearchLine.spoken(shown, note, hosts, readNote) + out
+        val line = SearchLine.text(shown, note, hosts, readNote, failed) + out
+        val spoken = SearchLine.spoken(shown, note, hosts, readNote, failed) + out
         Column(Modifier.fillMaxWidth()) {
             FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = { open = !open })
                 .semantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {

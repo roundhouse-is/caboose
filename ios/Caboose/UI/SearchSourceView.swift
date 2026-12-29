@@ -19,7 +19,7 @@ struct SearchSourceLine: View {
     var body: some View {
         let found = found, reads = ReadPageCard.sources(steps)
         let turnedAway = problem != nil && found.isEmpty
-        let note = turnedAway ? "" : (searches.compactMap { $0.searchNote }.first { !$0.isEmpty } ?? "")
+        let note = turnedAway ? "" : SearchLine.noteOf(searches)
         let hasLine = !found.isEmpty || !note.isEmpty || !reads.isEmpty || !leftOut.isEmpty
         if turnedAway || hasLine || (searches.isEmpty && !readNote.isEmpty) {
             VStack(alignment: .leading, spacing: 8) {
@@ -49,8 +49,10 @@ struct SearchSourceLine: View {
     private func sourceLine(found: [SearchSource], note: String, reads: [ReadPageCard]) -> some View {
         let hosts = reads.map(\.host)
         let out = leftOut
-        let line = SearchLine.text(found, note: note, reads: hosts, readNote: readNote, leftOut: out.count)
-        let spoken = SearchLine.spoken(found, note: note, reads: hosts, readNote: readNote, leftOut: out.count)
+        // A search that did not work beside one that found something is said at the end of the line, in a few words. The card is for no result at all.
+        let failed = found.isEmpty ? 0 : SearchLine.failed(searches)
+        let line = SearchLine.text(found, note: note, reads: hosts, readNote: readNote, leftOut: out.count, failed: failed)
+        let spoken = SearchLine.spoken(found, note: note, reads: hosts, readNote: readNote, leftOut: out.count, failed: failed)
         let readAddresses = Set(reads.map { same($0.url) })
         let alsoFound = found.filter { !readAddresses.contains(same($0.url)) }
         return VStack(alignment: .leading, spacing: 0) {

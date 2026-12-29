@@ -82,6 +82,48 @@ struct AgentLoopTests {
               level: { _ in .auto }, autoMode: { true }, ask: { _ in .once })
     }
 
+    /// `web-search-failed.json`: the line under an answer when a search did not work, and the card with no result. The Android app runs the same cases.
+    /// Red while the line was empty or held the whole fault, a key was on the card, or a refused key was told "ask again".
+    @Test func aSearchThatDidNotWorkIsOneSentenceInTheLine() async throws {
+        let v = try vectors("web-search-failed")
+        let line = try #require(v["line"]?.text), settings = try #require(v["settings"]?.text), one = try #require(v["one"]?.text), some = try #require(v["some"]?.text)
+        let tool = try #require(Tools.all.first { $0.name == "web_search" })
+        #expect(Web.didNotWork == line && Web.needsSettings == settings && Web.oneDidNotWork == one && Web.someDidNotWork == some)
+        let raw = "it did not accept the key. It said: the key sk-live-123 is wrong for https://api.search.example/v1"
+        for (fault, said) in [(SearchFault(why: raw), line), (SearchFault(why: raw, refused: true, kind: .keyRefused), settings), (SearchFault(why: raw, kind: .quota), settings)] {
+            var config = Settings(); config.searchBy = "brave"; config.searchFreeFallback = false
+            let engine = SearchEngine(settings: config, login: { _ in SearchLoginValue(url: "", key: "secret") }, now: { Date(timeIntervalSince1970: 0) }, call: { _, _, _, _ in throw fault })
+            let card = try #require(await engine.run("ferry times").problem)
+            for seen in [card.words, card.title, card.why] { #expect(!seen.contains("sk-live") && !seen.contains("https://") && !seen.contains("It said") && !seen.contains("secret"), "\(seen)") }
+            #expect(card.words.hasPrefix("Brave could not be used: it did not accept the key. Nothing else was asked, as you set."))
+            #expect((said == settings) == card.words.hasSuffix(Web.inSettings) && card.action == (fault.refused ? "Paste key" : said == settings ? "" : "Try again"), "\(card.words)")
+            var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "The web search does not answer right now. Pages can still be read." })
+            c.searchNotice = { (SearchTrace(sources: [], note: card.words), card) }
+            for refuses in [false, true] {
+                var log: [Step] = []
+                c.search = { _ in if refuses { throw SearchRefused(problem: card) }; return "The web search does not answer right now. Pages can still be read." }
+                var a = Agent(backend: Rule(), model: "m", session: "s", budget: .of(window: 131_072), tools: [tool], context: { [c] _ in c }, level: { _ in .auto }, autoMode: { true }, ask: { _ in .once })
+                _ = try? await a.perform(ToolCall(id: "1", name: tool.name, arguments: #"{"query":"ferry times"}"#), tool, &log) { _ in }
+                #expect(log.last?.searchNote == said, "refused \(refuses)"); #expect(log.last?.searchProblem == card)
+                #expect(said != settings || !(log.last?.searchNote ?? "").contains("Ask again"))
+            }
+        }
+    }
+    /// A good search beside a failed one keeps "Searched with ..." and says the failure at the end, only where it is true.
+    @Test func aGoodSearchBesideAFailedOneKeepsItsLine() throws {
+        let one = try #require(try vectors("web-search-failed")["one"]?.text), some = try #require(try vectors("web-search-failed")["some"]?.text)
+        var good = Step(id: "1", tool: "web_search", arguments: "{}"), bad = Step(id: "2", tool: "web_search", arguments: "{}")
+        good.sources = (0..<5).map { SearchSource(title: "T\($0)", url: "https://a.example/\($0)", service: "Brave") }; good.searchNote = ""
+        bad.searchNote = Web.needsSettings; bad.searchProblem = SearchProblem(title: "Brave could not be used", words: "x", inSettings: true)
+        let found = good.sources ?? []
+        #expect(SearchLine.failed([good, bad]) == 1 && SearchLine.failed([good]) == 0 && SearchLine.noteOf([good, bad]).isEmpty)
+        #expect(SearchLine.text(found, note: SearchLine.noteOf([good, bad]), failed: 1) == "Searched with Brave · 5 results · \(one)")
+        #expect(SearchLine.text(found, note: "", reads: ["a.example"], failed: 1) == "Searched with Brave · 5 results · \(one) Read 1 page.")
+        #expect(SearchLine.spoken(found, note: "", failed: 1) == "Searched with Brave, 5 results, \(one.dropLast()), opens the sources")
+        #expect(SearchLine.text(found, failed: 2).hasSuffix(some))
+        // Nothing found at all: the note of the failed one stands, as the card does, and one that found something alone says nothing of it.
+        #expect(SearchLine.noteOf([bad]) == Web.needsSettings && SearchLine.text(found, note: SearchLine.noteOf([good])) == "Searched with Brave · 5 results")
+    }
     @Test func autoModeAnswersForADownloadAndABilledCheck() async throws {
         let tool = Tool(name: SelfHelp.changeName, label: "Change", icon: "gear", description: "d", usual: .ask, parameters: []) { _, _ in "Done." }
         for auto in [false, true] {
