@@ -1,5 +1,13 @@
 # What's new
 
+## 0.27.0 (30 December 2026)
+
+### Fixed
+
+- Android: the buttons in Change the trip keep their order at every text size.
+- iPhone: unsent chat text and pictures stay when the app starts again.
+- A folder keeps a late step open when a newer mail arrives, and a polite reply no longer ends a step.
+
 ## 0.26.0 (29 December 2026)
 
 ### Fixed
