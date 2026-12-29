@@ -4,10 +4,11 @@
 
 ### Fixed
 
-- A folder's name in a message: Caboose checks that you mean the folder before it waits for new mails.
-- An address opens without https:// in front too, such as library.example.
-- The page of a search service says when your country and language go along.
-- Android: In Live, the arrow of a long card stands further from the buttons.
+- A folder named in a message is checked before Caboose waits for new mails.
+- An address opens without https://; the search page names country and language; Android Live moves a long card's arrow off the buttons.
+- Trips: the last day cannot be before the first; a part Undo names what was taken back and what stays.
+- A failed mail or search says so; a good search beside it keeps its line; order mails are read once.
+- An event's day comes only from its source; the asking card names a wrong start or end.
 
 ## 0.25.0 (29 December 2026)
 
