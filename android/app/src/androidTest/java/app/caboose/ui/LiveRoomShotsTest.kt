@@ -262,7 +262,8 @@ class LiveRoomShotsTest {
         listOf(field, page.onNodeWithText(JobWords.FILL)).forEach { n -> val b = n.fetchSemanticsNode().boundsInRoot; assertTrue("under the keyboard: $b, $end", b.height > 0 && b.bottom <= end) }
         whole(JobWords.FILL); whole("Type the password for library.example")
         page.runOnUiThread { view.windowInsetsController!!.hide(WindowInsets.Type.ime()) }; waitFor("the keyboard to go") { keys() == 0 }
-        page.waitForIdle(); still("after the keyboard", words = false)
+        // The window has no keyboard any more a moment before the page hears of it.
+        waitFor("the buttons of Live") { controls.all(::there) }; page.waitForIdle(); still("after the keyboard", words = false)
         page.onNodeWithText(JobWords.FILL).performClick(); assertTrue(runBlocking { yes.await() })
     }
     @Test fun aPasswordIsTyped() { window(1f, null, null, UiAutomation.ROTATION_FREEZE_0); password("normal") }
