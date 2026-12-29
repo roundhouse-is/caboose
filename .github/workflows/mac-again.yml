@@ -94,8 +94,9 @@ jobs:
               if [ "$proposal $name $refused" = "true ios true" ]; then
                 # When the money of the month is used up, Avrea cancels the job, and with it the whole run. A person who
                 # cancelled it meant it.
+                # The jq inside gh knows no (?!...), the one of the machine does.
                 person=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" \
-                  --jq 'any(.[]; .message | test("cancell?ed by @(?!\\S*(\\[bot\\]|avrea))"; "i"))')
+                  | jq 'any(.[]; .message | test("cancell?ed by @(?!\\S*(\\[bot\\]|avrea))"; "i"))')
                 [ "$person" = false ] || continue
                 # Everything that was cancelled starts again. What has passed is kept. Beside a red job only `ios` starts,
                 # because GitHub would start the red one again too. `mac` keeps its answer, which was for that attempt.
