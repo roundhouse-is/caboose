@@ -362,9 +362,32 @@ private fun costText(k: SearchKind): String = when (k) {
     else -> ""
 }
 
-private fun leaves(k: SearchKind): String {
+/** Whether the request to [k] changes with the country, and whether with the language. The request itself is asked, so no list here can be wrong about it. */
+internal fun goesAlong(k: SearchKind): Pair<Boolean, Boolean> {
+    fun sent(country: String, language: String): String {
+        val w = SearchWhere(country, language)
+        val r = when (k) {
+            // Over MCP only the words go, see [SearchProvider.search].
+            SearchKind.Parallel, SearchKind.Exa -> return ""
+            SearchKind.Wikipedia -> return language
+            SearchKind.DuckDuckGo -> WebSearch.webRequest("w", w)
+            else -> SearchProvider(k, SearchLogin(if (k == SearchKind.Searxng) "https://search.example" else "")).request("w", w)
+        }
+        return "${r.url} ${r.body?.let { b -> okio.Buffer().also(b::writeTo).readUtf8() }}"
+    }
+    return (sent("CH", "de") != sent("FR", "de")) to (sent("CH", "de") != sent("CH", "fr"))
+}
+
+internal fun leaves(k: SearchKind): String {
     val keeps = k.keeps.ifBlank { "The service keeps the words as its own terms say." }
-    return "The words searched for go from this phone to ${k.label}, never through your server. $keeps The query is cut at 400 characters, and the app sends its name and version and your key if you gave one."
+    val (country, language) = goesAlong(k)
+    val along = when {
+        country && language -> " Your country, or that of a place you named, and your language go with them."
+        country -> " Your country, or that of a place you named, goes with them."
+        language -> " Your language goes with them."
+        else -> ""
+    }
+    return "The words searched for go from this phone to ${k.label}, never through your server.$along $keeps The query is cut at 400 characters, and the app sends its name and version and your key if you gave one."
 }
 
 @Composable
@@ -417,7 +440,7 @@ private fun ServicePage(k: SearchKind, s: Settings, prefs: Prefs, scope: kotlinx
     if (!k.isFree || k.canTakeKey) {
         ToneCard("", "What it costs", costTitle(k) + ". " + costText(k))
     }
-    ToneCard("", "What leaves the phone", leaves(k))
+    ToneCard("", "What leaves the phone", remember(k) { leaves(k) })
     if (k.keyPage.isNotEmpty()) {
         OutlineButton("Open ${k.label}'s key page", Modifier.fillMaxWidth()) { openWeb(ctx, k.keyPage) }
     }

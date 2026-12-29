@@ -50,9 +50,33 @@ private func costText(_ k: SearchKind) -> String {
     default: ""
     }
 }
-private func leaves(_ k: SearchKind) -> String {
-    let keeps = k.keeps.isEmpty ? "The service keeps the words as its own terms say." : k.keeps
-    return "The words searched for go from this phone to \(k.label), never through your server. \(keeps) The query is cut at 400 characters, and the app sends its name and version and your key if you gave one."
+enum SearchLeaves {
+    /// Whether the request to `k` changes with the country, and whether with the language. The request itself is asked, so no list here can be
+    /// wrong about it.
+    static func along(_ k: SearchKind) -> (country: Bool, language: Bool) {
+        func sent(_ country: String, _ language: String) -> String {
+            let w = SearchWhere(country: country, language: language)
+            let r: URLRequest? = switch k {
+            // Over MCP only the words go, see `SearchProvider.search`.
+            case .parallel, .exa: nil
+            case .wikipedia: URL(string: "https://\(language).wikipedia.org").map { URLRequest(url: $0) }
+            case .duckduckgo: Web.duckRequest("w", where: w)
+            default: try? SearchProvider(k, url: k == .searxng ? "https://search.example" : "").request("w", where: w)
+            }
+            return (r?.url?.absoluteString ?? "") + " " + String(decoding: r?.httpBody ?? Data(), as: UTF8.self)
+        }
+        return (sent("CH", "de") != sent("FR", "de"), sent("CH", "de") != sent("CH", "fr"))
+    }
+    static func words(_ k: SearchKind) -> String {
+        let keeps = k.keeps.isEmpty ? "The service keeps the words as its own terms say." : k.keeps
+        let goes = switch along(k) {
+        case (true, true): " Your country, or that of a place you named, and your language go with them."
+        case (true, false): " Your country, or that of a place you named, goes with them."
+        case (false, true): " Your language goes with them."
+        case (false, false): ""
+        }
+        return "The words searched for go from this phone to \(k.label), never through your server.\(goes) \(keeps) The query is cut at 400 characters, and the app sends its name and version and your key if you gave one."
+    }
 }
 
 struct SearchToneCard: View {
@@ -208,7 +232,7 @@ struct SearchView: View {
                 if !k.free || k.canTakeKey {
                     SearchToneCard(tone: "none", title: "What it costs", words: costTitle(k) + ". " + costText(k))
                 }
-                SearchToneCard(tone: "none", title: "What leaves the phone", words: leaves(k))
+                SearchToneCard(tone: "none", title: "What leaves the phone", words: SearchLeaves.words(k))
                 if !k.keyPage.isEmpty, let u = URL(string: k.keyPage) {
                     Button("Open \(k.label)'s key page") { open(u) }.buttonStyle(OutlineButton()).padding(.top, 6)
                 }

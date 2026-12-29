@@ -19,4 +19,4 @@ Caboose speaks MCP (Streamable HTTP) directly to each server the user adds, by U
 ## Consequences
 
 - Tools from added servers are offered to the model only when they match the chat, so a large server does not enlarge every prompt.
-- Web search uses the gateway's search tool and needs no extra account.
+- Web search is part of the app: the phone asks the search services itself and needs no extra account. The gateway takes no part in it. See [Web search](../usage/web-search.md).
