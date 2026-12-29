@@ -110,11 +110,12 @@ private struct RemoveServer: View {
     }
     private func line(_ job: Job, _ to: JobPick?) -> String {
         guard let to, let s = app.settings.server(to.server) else { return job.nobody }
+        if ComputerAsServer.row(to.model) { return "Moves to \(ChatModel.named(to.model, s))" }
         return to.model.isEmpty ? "Moves to \(s.name). You pick the model there." : "Moves to \(to.model) on \(s.name)"
     }
     private func others(_ job: Job) -> [Choice] {
         app.settings.servers.filter { $0.id != server.id && !$0.needsKey }.flatMap { s in
-            app.options(job, s).map { m in Choice(label: "\(m.id) on \(s.name)", on: moves[job] == JobPick(server: s.id, model: m.id)) { moves[job] = JobPick(server: s.id, model: m.id) } }
+            app.options(job, s).map { m in Choice(label: ComputerAsServer.row(m.id) ? ChatModel.named(m.id, s) : "\(m.id) on \(s.name)", on: moves[job] == JobPick(server: s.id, model: m.id)) { moves[job] = JobPick(server: s.id, model: m.id) } }
         }
     }
 }

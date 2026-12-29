@@ -2228,7 +2228,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
                 waits.hears(ev)
                 when (ev) {
                     is AgentEvent.Text -> {
-                        if (full.isEmpty() && !waitTold) liveWait(prefs.value.chatModel, android.os.SystemClock.elapsedRealtime() - asked, busy = frame != null || steps.value.isNotEmpty()).let { if (it.isNotEmpty()) { wait.value = it; waitTold = true } }
+                        if (full.isEmpty() && !waitTold) liveWait(prefs.value.let { AskAnother.first(AskAnother.named(it.chatModel, it.of(ModelJob.Chat).name)) }, android.os.SystemClock.elapsedRealtime() - asked, busy = frame != null || steps.value.isNotEmpty()).let { if (it.isNotEmpty()) { wait.value = it; waitTold = true } }
                         full.append(ev.delta); said.value = CardText.soFar(full.toString()); voice.add(ev.delta)
                     }
                     is AgentEvent.Unsay -> {

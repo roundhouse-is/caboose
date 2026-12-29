@@ -3,6 +3,7 @@ package app.caboose.agent
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.computer.ComputerAsServer
 import app.caboose.data.AppDb
 import app.caboose.data.McpServer
 import app.caboose.data.ModelJob
@@ -26,6 +27,15 @@ class SelfHelpUndoTest {
     @Before fun up() { app.caboose.TestKeyStore.install() }
     /** The other tests read the same database. */
     @After fun down() { prefs.update { saved }; runBlocking { AppDb.get(ctx).dao().let { d -> d.serversOnce().forEach { d.deleteServer(it.id) } } } }
+
+    /** "What is wrong with my models?" names a computer as the person does, not by its row. */
+    @Test fun aComputerIsCalledByItsName() = runBlocking {
+        for ((name, called) in listOf("Studio" to "Studio", "" to "your computer")) {
+            prefs.update { ComputerAsServer.chosen(it, "c-1", name) }
+            val told = SelfHelpApp.report(ctx, "models")!!
+            assertTrue(told, "Chat: $called. " in told); assertFalse(told, "answers" in told)
+        }
+    }
 
     private suspend fun change(action: String, target: String, value: String = ""): SelfHelpUndo {
         val env = ToolEnv(ctx, AppDb.get(ctx), prefs, {}, userText = value)

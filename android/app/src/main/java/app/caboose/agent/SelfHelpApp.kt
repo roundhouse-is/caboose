@@ -33,6 +33,7 @@ import app.caboose.speech.EarCan
 import app.caboose.speech.EarModel
 import app.caboose.speech.PhoneEar
 import app.caboose.speech.megabytes
+import app.caboose.ui.AskAnother
 import app.caboose.ui.ConnectionsLogic
 import app.caboose.ui.GatewayLink
 import app.caboose.ui.LampTone
@@ -151,14 +152,15 @@ object SelfHelpApp {
                 }
             } else {
                 val list = lists[use!!.server.id]
+                val called = AskAnother.named(model, use.server.name)
                 val check = list?.check(model)
                 val cardLine = if (check != null) {
-                    rows += "$label: $model. Checked: ${check.summary()}"
-                    "$model · checked: ${check.summary()}"
+                    rows += "$label: $called. Checked: ${check.summary()}"
+                    "$called · checked: ${check.summary()}"
                 } else {
                     val says = says(list, model)
-                    rows += "$label: $model. The list says: $says."
-                    "$model · " + when (list?.models?.firstOrNull { it.id == model }?.vision) {
+                    rows += "$label: $called. The list says: $says."
+                    "$called · " + when (list?.models?.firstOrNull { it.id == model }?.vision) {
                         true -> "the list says it takes images"; false -> "the list says it does not take images"; null -> "the list does not say about images"
                     }
                 }

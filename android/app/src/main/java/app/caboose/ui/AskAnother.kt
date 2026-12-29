@@ -30,7 +30,7 @@ object AskAnother {
     /** What a person calls [model] of the server called [on]: a computer by its name, because the name of its row says nothing. */
     fun named(model: String, on: String) = if (ComputerAsServer.row(model)) on.ifBlank { YOURS } else model
     /** [name] at the beginning of a sentence. */
-    private fun first(name: String) = if (name == YOURS) "Your computer" else name
+    fun first(name: String) = if (name == YOURS) "Your computer" else name
     /** The name of a computer is needed also where there is no other server. */
     private fun on(s: Settings, sv: ModelServer) = if (sv.computer != null) sv.name else s.label(sv)
 

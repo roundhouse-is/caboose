@@ -39,6 +39,7 @@ import app.caboose.agent.ListState
 import app.caboose.agent.Jobs
 import app.caboose.agent.RealtimeProbe
 import app.caboose.agent.SavedList
+import app.caboose.computer.ComputerAsServer
 import app.caboose.data.Address
 import app.caboose.data.JobPick
 import app.caboose.data.ModelJob
@@ -642,7 +643,7 @@ private fun RemoveSheet(app: AppVm, s: Settings, sv: ModelServer, lists: Map<Str
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
                                 Text(m.job.title, style = T.bold, color = C.text)
-                                Text(to?.let { "Moves to ${it.model} on ${s.server(it.server)?.name}" } ?: "${ServerLogic.nobody(m.job)}.", style = T.small, color = C.text2)
+                                Text(to?.let { val on = s.server(it.server)?.name.orEmpty(); "Moves to " + if (ComputerAsServer.row(it.model)) AskAnother.named(it.model, on) else "${it.model} on $on" } ?: "${ServerLogic.nobody(m.job)}.", style = T.small, color = C.text2)
                             }
                             if (pickGroups(s, lists, m.job, without = sv.id).any { it.models.isNotEmpty() }) TextAction("Change", C.accentText, "Change ${m.job.title}") { changing = m.job }
                         }

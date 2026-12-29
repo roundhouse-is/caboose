@@ -519,7 +519,7 @@ import SwiftData
         guard !busy, let question = entries.last(where: { $0.role == .user }) else { return }
         let place = place == app.settings.of(.chat).id ? nil : place, at = place.flatMap(app.settings.server(_:))
         // Nobody else gets the words of a chat in its place.
-        if place != nil, at == nil { hint = "The server that has \(model) was removed."; return }
+        if place != nil, at == nil { hint = ComputerAsServer.row(model) ? "That computer is not connected any more." : "The server that has \(model) was removed."; return }
         let last = entries.reversed().prefix { $0.another == model && $0.place == place }, old = last.filter { $0.kind != .computerJob }, written = old.compactMap { DocCard.of($0)?.doc }
         forget(last.filter { $0.kind == .computerJob })
         entries.removeAll(where: old.contains)

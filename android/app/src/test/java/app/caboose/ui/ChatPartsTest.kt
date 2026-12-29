@@ -29,6 +29,7 @@ class ChatPartsTest {
         assertEquals("", liveWait("opus", 2_000, busy = false))
         assertEquals("a tool took the time", "", liveWait("opus", 20_000, busy = true))
         assertEquals("qwen took 12 seconds to begin. You can pick another chat model in Settings, Models.", liveWait("qwen", 12_400, busy = false))
+        assertEquals("Your computer took 9 seconds to begin. You can pick another chat model in Settings, Models.", liveWait(AskAnother.first(AskAnother.named("answers", "")), 9_000, busy = false))
     }
 
     @Test fun receiptReadsAsOneLine() {

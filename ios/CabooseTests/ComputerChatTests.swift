@@ -187,7 +187,7 @@ private final class Here {}
     }
 
     /// Its row has a name for the machine only. No list and no sentence shows it, and a report has no name that the person gave.
-    @Test func nobodyReadsTheNameOfItsRow() throws {
+    @Test func nobodyReadsTheNameOfItsRow() async throws {
         let cases = try #require(vector("server")["called"]?.items); #expect(cases.count == 2)
         var gateway = Settings(); gateway.servers = [ModelServer(url: "https://gateway.example", name: "Orla's box")]; gateway = gateway.choosing(.chat, "coder", on: ModelServer.first)
         for c in cases {
@@ -198,6 +198,8 @@ private final class Here {}
             #expect(ChatModel.named("answers", there) == c["list"]?.text && chat.who("answers", there) == c["list"]?.text, name)
             app.settings = app.settings.choosing(.second, "answers", on: there.id); app.states.set(there.url, list: list)
             #expect(chat.second(.init(by: [pick], photo: false, failed: false)).why == c["asked"]?.text, name)
+            let told = try #require(await app.selfHelpStatus("models"))
+            #expect(told.contains("Chat: \(c["list"]?.text ?? "")") && !told.contains("answers"), "\(told)")
             var blind = list; blind.models[0].vision = false; app.states.set(there.url, list: blind)
             #expect(chat.second(.init(by: [], photo: true, failed: false)).why == c["photo"]?.text, name)
             #expect("\(ChatModel.first(ChatModel.named("answers", there))) did not answer. The connection was lost. Your first answer stands." == c["failed"]?.text, name)
@@ -205,6 +207,7 @@ private final class Here {}
             chat.add(q); chat.add(e); e.another = "answers"; e.place = there.id
             #expect(chat.heads(e) == c["list"]?.text, name)
             #expect(chat.next == c["next"]?.text, name)
+            chat.ask(another: "answers", on: "gone"); #expect(chat.hint == "That computer is not connected any more.", name)
             #expect(Report.server(app, wrote: e.model, asked: e.asked) == c["report"]?.text && Report.server(app, wrote: "answers") == c["report"]?.text && Report.server(app, wrote: nil) == c["report"]?.text, name)
         }
         // The name of any other server stays on the phone too.
