@@ -13,7 +13,9 @@ nonisolated struct MailFault: Told, Equatable {
     /// One that the person may trust, see `HomeMail`.
     var cert: OwnCert?
     init(_ kind: Kind, _ words: String) { self.kind = kind; errorDescription = words }
-    static let offline = MailFault(.offline, "No connection.")
+    /// The mail server did not answer. The words for a phone without a network are `noNetwork`, said by `MailDesk` where it knows. The rows say their own.
+    static let didNotAnswer = "The mail server of this account did not answer.", noNetwork = "This phone has no network connection."
+    static let offline = MailFault(.offline, didNotAnswer)
     /// The text of a mail was on its way and the server never said what became of it.
     static let unsure = MailFault(.unsure, "The connection ended while the mail was being sent. It may have gone out. Look in Sent before you send it again.")
     static let slow = MailFault(.slow, "The mail server asked Caboose to slow down.")

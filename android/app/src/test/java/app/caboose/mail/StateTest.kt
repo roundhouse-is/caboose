@@ -188,12 +188,15 @@ class StoreTest {
 
     @Test fun lampTable() {
         val now = 10 * 60_000L
-        fun v(s: MailState) = MailLogic.rowView(s, "Gmail", 6 * 60_000L, now)
+        fun v(s: MailState, online: Boolean = false) = MailLogic.rowView(s, "Gmail", 6 * 60_000L, now, online)
         assertEquals(LampTone.Green, v(MailState.Connected).tone); assertEquals("Checked 4 min ago", v(MailState.Connected).line)
         assertEquals("Replace password", v(MailState.Failed(Fault.PasswordRefused)).action)
         assertEquals("Gmail refused the app password. It may have been revoked.", v(MailState.Failed(Fault.PasswordRefused)).line)
         assertNull("a certificate problem has no bypass", v(MailState.Failed(Fault.Cert)).action)
         assertEquals("Learn more", v(MailState.Failed(Fault.AppPasswordsOff)).action)
         assertEquals("OFFLINE", v(MailState.Offline).tag); assertEquals("SLOW", v(MailState.Slow).tag); assertEquals(LampTone.Grey, v(MailState.Disabled).tone)
+        // "No connection" is for a phone that has none. With a network, the mailbox is the one that did not answer.
+        assertEquals("No connection. Rules resume when it returns.", v(MailState.Offline).line)
+        assertEquals("WAITING", v(MailState.Offline, online = true).tag); assertEquals("Gmail did not answer. Rules resume when it does.", v(MailState.Offline, online = true).line)
     }
 }

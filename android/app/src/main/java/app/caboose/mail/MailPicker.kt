@@ -120,7 +120,7 @@ class MailPicker(all: List<Linked>, val purpose: PickFor, private val zone: Zone
     }
 
     private fun trouble(e: Exception): PickBox = Faults.classify(e).fault.let { f -> when {
-        f.refused || f == Fault.NotConnected -> PickBox.SIGN_IN; f == Fault.NoSearch -> PickBox.NO_SEARCH; f == Fault.Offline -> PickBox.OFFLINE; else -> PickBox.DOWN
+        f.refused || f == Fault.NotConnected -> PickBox.SIGN_IN; f == Fault.NoSearch -> PickBox.NO_SEARCH; f == Fault.Offline -> if (Faults.online()) PickBox.DOWN else PickBox.OFFLINE; else -> PickBox.DOWN
     } }
 
     private suspend fun found(desk: Desk, s: PickState, range: LongRange?): MailsFound {

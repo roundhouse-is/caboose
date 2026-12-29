@@ -172,7 +172,7 @@ class SeveralMailboxesTest {
     private fun refused(block: suspend () -> Unit): String = runBlocking { (runCatching { block() }.exceptionOrNull() as MailToolException).message.orEmpty() }
     private fun down(own: String) = object : MailBackend {
         override val own = own
-        private fun no(): Nothing = throw MailException(Fault.Offline, "No connection.")
+        private fun no(): Nothing = throw Faults.classify(java.net.UnknownHostException("imap.example"))
         override fun list(folder: String, criteria: String, limit: Int) = no()
         override fun get(folder: String, uid: Long) = no()
         override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = no()
@@ -215,13 +215,22 @@ class SeveralMailboxesTest {
     @Test fun oneMailboxThatIsDownDoesNotHideTheOthers() = runBlocking<Unit> {
         boxes = listOf(linked(home, homeStore, "1"), Linked("2", "alex@work.example", workStore) { down("alex@work.example") }, Linked("3", "c@x.example", MailStore(MapKv()), MailRoute.NEEDS_SIGN_IN) { error("not asked") })
         val out = ops.search(args("{}"))
-        assertTrue(out, out.contains("Dinner") && out.contains("Not searched: c@x.example (needs the user to sign in again), alex@work.example (No connection)"))
+        assertTrue(out, out.contains("Dinner") && out.contains("Not searched: c@x.example (needs the user to sign in again), alex@work.example (The mail server of this account did not answer)"))
         assertTrue(refused { ops.search(args("""{"account":"c@x.example"}""")) }.contains("sign in again"))
     }
 
     @Test fun whenAllAreDownItIsAnErrorAndNotAnEmptyAnswer() {
         boxes = listOf("a@x.example", "b@x.example").mapIndexed { i, a -> Linked("${i + 1}", a, MailStore(MapKv())) { down(a) } }
-        assertTrue(refused { ops.search(args("{}")) }.let { it.contains("a@x.example: No connection") && it.contains("b@x.example: No connection") })
+        assertTrue(refused { ops.search(args("{}")) }.let { it.contains("a@x.example: The mail server of this account did not answer") && it.contains("b@x.example: The mail server of this account did not answer") })
+    }
+
+    /** Red when the fault itself does not ask for the network. */
+    @Test fun aPhoneWithoutANetworkIsToldAsOneForEveryMailbox() {
+        val system = Faults.online; Faults.online = { false }
+        try {
+            boxes = listOf("a@x.example", "b@x.example").mapIndexed { i, a -> Linked("${i + 1}", a, MailStore(MapKv())) { down(a) } }
+            assertEquals("a@x.example: This phone has no network connection. b@x.example: This phone has no network connection.", refused { ops.search(args("{}")) })
+        } finally { Faults.online = system }
     }
 
     @Test fun oneThatHangsIsLeftBehind() = runBlocking<Unit> {

@@ -278,6 +278,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         chatGpt = ChatGptAccounts(secrets)
         blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; strictTools = load("strict") ?? [:]; inWords = load("inWords") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
         chatGpt.lost = { [weak self] in self?.lostPlan($0) }
+        mail.network = { [weak self] in self?.network ?? true }
         connections.signIns.note = { id, e in
             if let e { SelfHelpFaults.record("services", id.uuidString, e.told("it did not answer as expected")) } else { SelfHelpFaults.clear("services", id.uuidString) }
         }

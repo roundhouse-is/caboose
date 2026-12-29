@@ -166,14 +166,15 @@ struct PickMore: Equatable { var span: PickSpan?, count = 0 }
                 mark(t, box, .done)
             } catch {
                 guard !(error is CancellationError), t == turn, lines[box] === line else { return }
-                mark(t, box, Self.trouble(error))
+                mark(t, box, trouble(error))
             }
             settled(t)
         })
     }
-    private static func trouble(_ e: Error) -> PickBox {
+    /// A mailbox that did not answer while the iPhone has a network is one that did not answer, and only an iPhone without one has no connection.
+    private func trouble(_ e: Error) -> PickBox {
         guard let f = e as? MailFault else { return e is ToolFault ? .signIn : .down }
-        return f.refused || f.kind == .notConnected ? .signIn : f.kind == .noSearch ? .noSearch : f.kind == .offline ? .offline : .down
+        return f.refused || f.kind == .notConnected ? .signIn : f.kind == .noSearch ? .noSearch : f.kind == .offline && !desk.network() ? .offline : .down
     }
 
     private func found(_ line: Line, _ range: Range<Date>?) async throws -> MailsFound {
@@ -205,7 +206,7 @@ struct PickMore: Equatable { var span: PickSpan?, count = 0 }
                     guard let l = lines[b] else { return }
                     // One that gives no answer now is shown like one that never did, and the others are looked through without it.
                     do { n += try await found(l, range).mails.count } catch {
-                        if !(error is CancellationError), t == turn, lines[b] === l { mark(t, b, Self.trouble(error)); settled(t) }
+                        if !(error is CancellationError), t == turn, lines[b] === l { mark(t, b, trouble(error)); settled(t) }
                         return
                     }
                 }
@@ -234,7 +235,7 @@ struct PickMore: Equatable { var span: PickSpan?, count = 0 }
                     rows = sorted(rows + got.filter { !had.contains($0.id) })
                 } catch {
                     guard t == turn, !(error is CancellationError) else { return }
-                    mark(t, box, Self.trouble(error)); left[box] = []
+                    mark(t, box, trouble(error)); left[box] = []
                 }
             }
             if t == turn { loadingMore = false }

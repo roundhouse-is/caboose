@@ -222,7 +222,7 @@ class FolderReplyUiTest {
         look("draft")
         page.onNodeWithText("Send it").performScrollTo().performClick()
         // The sheet itself asked. There is no second Send this email? card.
-        waitText("No connection. Rules resume when it returns.", substring = true)
+        waitText("The mail server of this account did not answer.", substring = true)
         page.onAllNodesWithText("Send this email?", substring = true).assertCountEquals(0)
         // With Send off for the mailbox the sheet offers a draft or a copy, and says why.
         val core = MailHub.accounts(ctx).get(account)!!

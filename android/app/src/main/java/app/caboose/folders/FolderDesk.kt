@@ -6,6 +6,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.PersonLanguage
 import app.caboose.data.Prefs
 import app.caboose.mail.Fault
+import app.caboose.mail.Faults
 import app.caboose.mail.Full
 import app.caboose.mail.MailException
 import app.caboose.mail.MailHub
@@ -192,7 +193,7 @@ object FolderDesk {
         else if (w.due(id, now)) {
             asked.mail = true
             said(FolderBusy(looking = true))
-            try { w.look(id) { n, of -> FolderReadStatus.set(id, ReadStatus(ReadState.READING, count = n, of = of)) }.joinToString(" ") } catch (e: MailToolException) { e.message.orEmpty() } catch (e: MailException) { if (e.fault == Fault.Offline) "Your mailbox could not be reached." else e.message.orEmpty() }
+            try { w.look(id) { n, of -> FolderReadStatus.set(id, ReadStatus(ReadState.READING, count = n, of = of)) }.joinToString(" ") } catch (e: MailToolException) { e.message.orEmpty() } catch (e: MailException) { why(e) }
         } else ""
     } }
 
@@ -496,7 +497,7 @@ object FolderDesk {
         }
     }
     /** What to tell the person when a search for a folder failed. */
-    fun why(e: Exception) = if (e is MailException && e.fault == Fault.Offline) "Your mailbox could not be reached." else if (e is MailException || e is MailToolException) e.message.orEmpty() else e.told("The folder could not be made.")
+    fun why(e: Exception) = if (e is MailException && e.fault == Fault.Offline && e.message != Faults.NO_NETWORK) "Your mailbox could not be reached." else if (e is MailException || e is MailToolException) e.message.orEmpty() else e.told("The folder could not be made.")
 
     /** The person gives the folder [name], or [null] for Caboose's own name. Gives what `given` was, for Undo. */
     suspend fun rename(ctx: Context, id: Long, name: String?): String? = work(ctx).rename(id, name)

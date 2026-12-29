@@ -123,6 +123,7 @@ class CabooseApp : Application() {
         app.caboose.net.KagiSignIn.attach(this)
         app.caboose.net.ChatGptSignIn.attach(this)
         app.caboose.turns.Away.attach(this)
+        app.caboose.mail.Faults.attach(this)
         app.caboose.data.AppLock.attach(this)
         app.caboose.agent.Catalog.attach(this, Prefs.get(this).value.servers)
         app.caboose.agent.PageReading.install(this)

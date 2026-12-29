@@ -139,6 +139,20 @@ class ImapTest {
         assertEquals(Fault.Offline, Faults.classify(java.net.UnknownHostException("imap.example")).fault)
     }
 
+    private fun <T> withoutNetwork(block: () -> T): T { val system = Faults.online; Faults.online = { false }; return try { block() } finally { Faults.online = system } }
+
+    /** `mail-offline-words.json`: what a tool tells the model when mail could not be reached. The iPhone runs the same cases. Red while a line that ended was told as no network. */
+    @Test fun aServerThatDidNotAnswerIsNotAPhoneWithoutANetwork() {
+        val v = Json.parseToJsonElement(javaClass.getResource("/mail-offline-words.json")!!.readText()).jsonObject
+        val answer = v.getValue("did_not_answer").jsonPrimitive.content; val none = v.getValue("no_network").jsonPrimitive.content
+        for (e in listOf(java.net.UnknownHostException("imap.example"), java.net.SocketTimeoutException("x"), java.net.ConnectException("x"), java.io.EOFException("Closed"))) {
+            assertEquals("a test without a phone has a network", answer, Faults.classify(e).message)
+            assertEquals(none, withoutNetwork { Faults.classify(e) }.also { assertEquals(Fault.Offline, it.fault) }.message)
+        }
+        assertEquals("another fault keeps its words", Faults.classify(java.io.IOException("x")).message, withoutNetwork { Faults.classify(java.io.IOException("x")) }.message)
+        assertTrue("the rules are for the row of the mailbox", "Rules" !in answer && "No connection" !in answer)
+    }
+
     private val home = Json.parseToJsonElement(javaClass.getResource("/home-certs.json")!!.readText()).jsonObject
 
     /** `home-certs.json`: whose certificates can be trusted by hand. The iPhone runs the same cases. */

@@ -178,7 +178,8 @@ The lamp is a colour plus a text tag. A fault shows one line of reason and the a
 | Password gone from the phone | Amber, SIGN IN | "This phone can no longer open the saved password or sign-in. Add it again." On iPhone: "The password is missing. Enter it again." | Sign in |
 | App passwords off | Red, FAULT | "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it." | Try again, Learn more |
 | Normal password used | Red, FAULT | "Gmail wants an app password, not your normal one." | Try again, Replace password |
-| Unreachable | Amber, OFFLINE | "No connection. Rules resume when it returns." | Try again |
+| Unreachable, no network on the phone | Amber, OFFLINE | "No connection. Rules resume when it returns." On iPhone: "No connection." | Try again |
+| Unreachable, the phone has a network | Amber, WAITING | "Gmail did not answer. Rules resume when it does." On iPhone: "Gmail did not answer. Caboose tries again." | Try again |
 | Certificate problem | Red, FAULT | "The server's certificate did not check out. Caboose will not connect." | None. There is no bypass, but for a [server at home](../architecture/email.md#a-server-at-home) |
 | Provider limit | Amber, SLOW | "Gmail asked Caboose to slow down." | Waits, backs off |
 | Paused | Grey, OFF | Switched off | Switch on |

@@ -215,7 +215,7 @@ class MailTokens(private val core: MailCore, private val http: OkHttpClient = Ht
             is TokenOutcome.Ok -> a.copy(secret = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope).also { if (!core.auth.replace(it)) throw MailException(Fault.NotConnected, "Mail is not connected.") }
             TokenOutcome.SignInAgain, TokenOutcome.NeedsAdmin -> throw signInAgain(began, MailOAuth.explain(p))
             is TokenOutcome.Config -> throw signInAgain(began, o.line)
-            is TokenOutcome.Transient -> throw MailException(Fault.Offline, o.line)
+            is TokenOutcome.Transient -> throw Faults.offline(o.line)
         }
     }
 

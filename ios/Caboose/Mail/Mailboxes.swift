@@ -363,6 +363,8 @@ nonisolated struct MailServer: MailBackend {
     @ObservationIgnored private var doors: [Int: MailDoor] = [:]
     /// How a stored mailbox is reached. A test has a server of its own.
     @ObservationIgnored var connect: @Sendable (Mailbox) async throws -> MailWire = { try await MailSocket.open($0.imap, $0.imapPort, certs: $0.certs) }
+    /// Whether the iPhone has a network, for what the tools tell the model. Set by `AppModel`.
+    @ObservationIgnored var network: () -> Bool = { true }
     let found = FoundAddresses(), opened = OpenedFile()
 
     init(folder: URL, secrets: Secrets, oauthHosts: MailOAuthHosts = .init(), now: @escaping () -> Date = { .now }, oauthSession: URLSession = MailOAuth.defaultSession) {
@@ -609,7 +611,7 @@ nonisolated struct MailServer: MailBackend {
             var s = MailServer(box: b) { try await self.freshCredential(for: b.id) }
             s.turn = self.turn(b.id, tap: false); s.connect = self.connect
             return s
-        }, heard: heard, opened: opened)
+        }, heard: heard, network: network, opened: opened)
     }
     /// The mail tools that the mailboxes allow. One that allows a tool is enough.
     var offered: Set<String> {

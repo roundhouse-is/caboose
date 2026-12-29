@@ -22,6 +22,8 @@ struct MailDesk {
     let found: FoundAddresses
     let open: (Mailbox) -> MailBackend
     var heard: (Mailbox, Error?) -> Void = { _, _ in }
+    /// The iPhone has a network. A mail server that did not answer is told as that, and only a phone without one as none.
+    var network: () -> Bool = { true }
     var opened = OpenedFile()
     var now: () -> Date = { .now }
     /// Opens the mail app of the phone. False when there is none or Caboose is not on the screen.
@@ -98,6 +100,7 @@ struct MailDesk {
                 let place = f.kind == .signInAgain ? "Sign in again at Settings, Connections." : "A new one goes in at Settings, Services."
                 throw ToolFault("\(error.told("")) \(place)")
             }
+            if let f = error as? MailFault, f.kind == .offline, !network() { throw MailFault(.offline, MailFault.noNetwork) }
             throw error
         }
     }

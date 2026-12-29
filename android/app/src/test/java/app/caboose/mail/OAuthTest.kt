@@ -147,6 +147,7 @@ class OAuthTest {
         val c = core(acct(0), { it.copy(googleClientId = "id") })
         val e = runCatching { MailTokens(c, http(503, "")) { 1_000 }.fresh() }.exceptionOrNull() as MailException
         assertEquals(Fault.Offline, e.fault)
+        assertEquals("The sign-in service is unavailable (503).", e.message)
         assertEquals("", c.store.value.signInNote)
     }
 

@@ -7,7 +7,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.folders.FolderDesk
+import app.caboose.mail.Faults
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -31,6 +34,7 @@ class AppVmNetworkTest {
     }
 
     @After fun tidy() {
+        Faults.detach()
         store.end()
         GatewayLink.network.value = true
     }
@@ -43,5 +47,16 @@ class AppVmNetworkTest {
         }).get(AppVm::class.java)
         assertNotNull(vm)
         assertFalse("no network is known before the callbacks register", GatewayLink.network.value)
+    }
+
+    /** Red while a mail fault was told from what the screen last wrote, which says nothing of the network a tool meets when no screen is open. */
+    @Test fun aMailServerThatDidNotAnswerIsToldByWhatTheSystemSaysNow() {
+        Faults.attach(app)
+        fun silent() = Faults.classify(java.net.UnknownHostException("imap.example")).message
+        GatewayLink.network.value = true
+        assertEquals("the system has no network, whatever the screen wrote", Faults.NO_NETWORK, silent())
+        GatewayLink.network.value = false
+        assertEquals(Faults.NO_NETWORK, silent())
+        assertEquals("a folder says it too", Faults.NO_NETWORK, FolderDesk.why(Faults.classify(java.net.UnknownHostException("imap.example"))))
     }
 }

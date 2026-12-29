@@ -133,9 +133,10 @@ struct MailPickTests {
     private func mail(_ uid: Int, _ who: String, _ subject: String, _ ago: Double) -> Mail {
         Mail(uid: uid, from: "\(who)@example.test", name: who, to: "me@example.test", subject: subject, date: now.addingTimeInterval(-ago), id: "<\(uid)@x>", unread: true, parsed: Parsed(text: ""))
     }
-    private func picker(_ l: [Box], for purpose: PickFor = .folder, slow: Duration = .seconds(60), shut: Set<Int> = []) -> MailPicker {
+    private func picker(_ l: [Box], for purpose: PickFor = .folder, slow: Duration = .seconds(60), shut: Set<Int> = [], network: Bool = true) -> MailPicker {
         let boxes = l.indices.map { i in var b = Mailbox("box\(i + 1)@example.test", Provider(name: "Other", imap: "i", smtp: "s")); b.id = i + 1; return b }
-        let desk = MailDesk(boxes: { boxes }, works: { !shut.contains($0.id) }, found: FoundAddresses(), open: { l[$0.id - 1] })
+        var desk = MailDesk(boxes: { boxes }, works: { !shut.contains($0.id) }, found: FoundAddresses(), open: { l[$0.id - 1] })
+        desk.network = { network }
         var cal = Calendar(identifier: .gregorian); cal.timeZone = .gmt
         return MailPicker(desk, purpose, calendar: cal, now: { now }, slowAfter: slow)
     }
@@ -186,11 +187,17 @@ struct MailPickTests {
     @Test func tryingAgainAsksOnlyThatMailboxAndKeepsTheChoice() async throws {
         let bad = Box([mail(1, "late", "Late", 1)]), good = Box([mail(1, "ferry", "Ticket", day)])
         bad.fault = .offline
-        let p = picker([bad, good]); p.look(); try await wait(p) { !$0.open }
+        let p = picker([bad, good], network: false); p.look(); try await wait(p) { !$0.open }
         #expect(p.state(1) == .offline); p.tick(p.rows[0])
         bad.fault = nil; let before = good.asked.count
         p.again(1); try await wait(p) { $0.state(1) == .done }
         #expect(p.rows.map(\.subject) == ["Late", "Ticket"] && p.picked.map(\.subject) == ["Ticket"] && good.asked.count == before && good.sessions == 1)
+    }
+    /// Red while a mailbox that did not answer was shown as "No connection" on an iPhone that has a network.
+    @Test func aMailboxThatDoesNotAnswerOnAnIphoneWithANetworkDidNotAnswer() async throws {
+        let silent = Box([mail(1, "late", "Late", 1)]); silent.fault = .offline
+        let p = picker([silent]); p.look(); try await wait(p) { !$0.open }
+        #expect(p.state(1) == .down)
     }
     @Test func aMailboxThatNeedsItsSignInIsNotAsked() async throws {
         let b = Box([]), p = picker([b], shut: [1])
@@ -204,7 +211,7 @@ struct MailPickTests {
     }
     @Test func aMailboxThatFailsWhileLookingFurtherBackIsShownAndCanBeAskedAgain() async throws {
         // The first question finds nothing, and the wider one gets no answer.
-        let b = Box([mail(1, "ferry", "Ticket", 20 * day)]), p = picker([b])
+        let b = Box([mail(1, "ferry", "Ticket", 20 * day)]), p = picker([b], network: false)
         b.least = 1; p.look(); try await wait(p) { $0.state(1) == .offline }
         b.least = nil; p.again(1); try await wait(p) { $0.more != nil }; #expect(p.more == PickMore(span: .month, count: 1))
     }

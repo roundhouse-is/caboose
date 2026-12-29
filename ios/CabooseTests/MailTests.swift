@@ -1,4 +1,5 @@
 import Testing
+import Network
 import UIKit
 @testable import Caboose
 
@@ -147,11 +148,24 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
         slow.hangs = true
         let d = desk([(box(1, "alex@home.example"), home), (box(2, "alex@work.example"), work), (box(3, "c@x.example") { $0.state = .failed(.passwordRefused) }, gone), (box(4, "d@x.example"), slow)], most: 0.3)
         let out = try await d.search(args("{}"))
-        #expect(out.contains("Dinner") && out.contains("Not searched: c@x.example (needs a new password") && out.contains("alex@work.example (No connection)") && out.contains("d@x.example (did not answer in time)"))
+        #expect(out.contains("Dinner") && out.contains("Not searched: c@x.example (needs a new password") && out.contains("alex@work.example (The mail server of this account did not answer)") && out.contains("d@x.example (did not answer in time)"))
         #expect(await refused { _ = try await d.search(args(#"{"account":"c@x.example"}"#)) }.contains("needs a new password"))
         home.down = true
         let none = await refused { _ = try await desk([(box(1, "a@x.example"), home), (box(2, "b@x.example"), work)]).search(args("{}")) }
-        #expect(none.contains("a@x.example: No connection") && none.contains("b@x.example: No connection"), "an error and not an empty answer")
+        #expect(none.contains("a@x.example: The mail server of this account did not answer") && none.contains("b@x.example: The mail server of this account did not answer"), "an error and not an empty answer")
+    }
+    /// `mail-offline-words.json`: what a tool tells the model when mail could not be reached. The Android app runs the same cases. Red while a server that did not answer was told as no network.
+    @Test func aServerThatDidNotAnswerIsNotAPhoneWithoutANetwork() async throws {
+        let v = try vectors("mail-offline-words")
+        let answer = try #require(v["did_not_answer"]?.text), none = try #require(v["no_network"]?.text)
+        #expect(MailFault.didNotAnswer == answer && MailFault.noNetwork == none)
+        #expect(MailFault.of(NWError.posix(.ECONNREFUSED)).told("") == answer && MailFault.of(NWError.dns(-65554)).told("") == answer)
+        home.down = true
+        var d = desk([(box(1, "a@x.example"), home)])
+        #expect(await refused { _ = try await d.search(args("{}")) } == answer)
+        d.network = { false }
+        #expect(await refused { _ = try await d.search(args("{}")) } == none)
+        #expect(await refused { _ = try await d.read(args(#"{"id":"1-i7"}"#)) } == none)
     }
     @Test func readingThatIsOffHoldsForEveryWayIn() async throws {
         let d = two { $0.read = false }
@@ -234,7 +248,7 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
         home.down = true
         var d = desk([(box(1, "me@example.test"), home)])
         d.heard = { _, e in heard.append((e as? MailFault)?.kind) }
-        #expect(await refused { _ = try await d.search(args("{}")) } == "No connection." && heard == [.offline])
+        #expect(await refused { _ = try await d.search(args("{}")) } == MailFault.didNotAnswer && heard == [.offline])
     }
 
     @Test func aChatAsksBeforeItWritesToAnAddressFromAMailAlsoInAutoMode() async throws {
@@ -418,6 +432,9 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
         func shown(_ s: Mailbox.State) -> MailShown { MailShown(box(1, "a@gmail.com") { $0.provider = "Gmail"; $0.state = s }, hasPassword: true, checking: false) }
         #expect(shown(.ready).light == .green && shown(.failed(.offline)).light == .amber && shown(.failed(.cert)).light == .red && shown(.ready).act == nil)
         #expect(shown(.failed(.needsAppPassword)).line == "Gmail wants an app password, not your normal one." && shown(.failed(.needsAppPassword)).act == .password && shown(.failed(.passwordRefused)).act == .password)
+        // "No connection" is for an iPhone that has none. With a network, the mailbox is the one that did not answer.
+        func offline(_ network: Bool) -> MailShown { MailShown(box(1, "a@gmail.com") { $0.provider = "Gmail"; $0.state = .failed(.offline) }, hasPassword: true, checking: false, network: network) }
+        #expect(offline(true).line == "Gmail did not answer. Caboose tries again." && offline(false).line == "No connection." && offline(true).act == .again)
         #expect(MailShown(box(1, "a@gmail.com"), hasPassword: false, checking: false).act == .password)
         var ms = box(2, "sam@outlook.com") { $0.kind = .oauth; $0.provider = "Outlook"; $0.state = .failed(.signInAgain); $0.signInNote = "Microsoft ended it." }
         let s1 = MailShown(ms, hasPassword: true, checking: false)

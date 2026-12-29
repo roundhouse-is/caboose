@@ -13,7 +13,8 @@ nonisolated struct MailShown: Equatable {
     private static let clock = words("HH:mm"), dayClock = words("EEE d MMM HH:mm")
     private static func words(_ format: String) -> DateFormatter { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format; return f }
 
-    init(_ b: Mailbox, hasPassword: Bool, checking: Bool) {
+    /// `network`: the iPhone has one. A mailbox that did not answer then is said so, and "No connection" is only for an iPhone that has none.
+    init(_ b: Mailbox, hasPassword: Bool, checking: Bool, network: Bool = true) {
         let name = b.provider == "Other" ? "The mail server" : b.provider
         if checking { (light, line) = (.amber, "Checking the account"); return }
         guard hasPassword else {
@@ -34,7 +35,7 @@ nonisolated struct MailShown: Equatable {
         switch b.state {
         case .ready: (light, line) = (.green, "Connected")
         case .failed(.refusedOnce): (light, line, act) = (.amber, "\(name) did not let Caboose in just now. Caboose tries again soon.", .again)
-        case .failed(.offline): (light, line, act) = (.amber, "No connection.", .again)
+        case .failed(.offline): (light, line, act) = (.amber, network ? "\(name) did not answer. Caboose tries again." : "No connection.", .again)
         case .failed(.slow): (light, line, act) = (.amber, "\(name) asked Caboose to slow down.", .again)
         case .failed(.signInAgain):
             (light, line, act) = (.amber, b.signInNote.isEmpty ? "\(name) needs you to sign in again." : b.signInNote, .signIn)
@@ -59,7 +60,7 @@ nonisolated struct MailShown: Equatable {
 }
 extension MailShown {
     var color: Color { switch light { case .green: Ink.green; case .amber: Ink.amber; case .red: Ink.red } }
-    init(_ b: Mailbox, _ m: Mailboxes) { self.init(b, hasPassword: m.hasCredential(b), checking: m.checking.contains(b.id)) }
+    init(_ b: Mailbox, _ m: Mailboxes) { self.init(b, hasPassword: m.hasCredential(b), checking: m.checking.contains(b.id), network: m.network()) }
 }
 
 /// An address that goes on in the next line before its @ when it is too long for one, and not in the middle of a word.

@@ -18,7 +18,8 @@ import java.util.concurrent.TimeUnit
 class MailPickerTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val day = 86_400_000L; private val now = 1_798_273_800_000L
-    @After fun end() = scope.cancel()
+    private val system = Faults.online
+    @After fun end() { Faults.online = system; scope.cancel() }
 
     /** A mailbox that knows days and words as a server does: whole days, and with [wholeWords] no part of a word. */
     private inner class Box(val mails: List<Full>, val inbox: Boolean = false, val wholeWords: Boolean = false) : MailBackend by FakeBackend(mails) {
@@ -69,12 +70,19 @@ class MailPickerTest {
         assertEquals(listOf("Late", "Ticket"), p.wait { !it.open }.subjects())
     }
     @Test fun `trying again asks only that mailbox, on a new connection, and keeps the choice`() {
+        Faults.online = { false }
         val bad = Box(listOf(mail(1, "late", "Late", 1))).also { it.fault = Fault.Offline }; val good = Box(listOf(mail(1, "ferry", "Ticket", day)))
         val p = picker(link("1", bad), link("2", good)); p.look()
         val s = p.wait { !it.open }; assertEquals(PickBox.OFFLINE, s.boxes["1"]); p.tick(s.rows[0])
         bad.fault = null; val before = good.asked.size; p.again("1")
         val t = p.wait { it.boxes["1"] == PickBox.DONE }
         assertEquals(listOf("Late", "Ticket"), t.subjects()); assertEquals(listOf("Ticket"), t.picked.map { it.subject }); assertEquals(before, good.asked.size); assertEquals(2, bad.opened)
+    }
+    /** Red while a mailbox that did not answer was shown as "No connection" on a phone that has a network. */
+    @Test fun `a mailbox that does not answer on a phone with a network did not answer`() {
+        Faults.online = { true }
+        val silent = Box(emptyList()).also { it.fault = Fault.Offline }; val p = picker(link("1", silent)); p.look()
+        assertEquals(PickBox.DOWN, p.wait { !it.open }.boxes["1"])
     }
     @Test fun `a mailbox that needs its sign-in is not asked and says so`() {
         val shut = Box(emptyList()); val p = picker(link("1", shut, MailRoute.NEEDS_SIGN_IN)); p.look()
@@ -87,6 +95,7 @@ class MailPickerTest {
     }
     @Test fun `a mailbox that fails while looking further back is shown and can be asked again`() {
         // The first question finds nothing, and the wider one gets no answer.
+        Faults.online = { false }
         val b = Box(listOf(mail(1, "ferry", "Ticket", 20 * day))); var fails = true
         val p = picker(link("1", object : MailBackend by b {
             override fun keepOpen(): MailBackend = this

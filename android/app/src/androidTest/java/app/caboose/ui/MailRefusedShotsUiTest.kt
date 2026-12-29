@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.calendar.CalendarSeed
 import app.caboose.mail.Fault
+import app.caboose.mail.Faults
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailAuthStore
 import app.caboose.mail.MailHub
@@ -42,9 +43,10 @@ class MailRefusedShotsUiTest {
     private var look by mutableStateOf(Triple("light", 1f, 0))
     private var replace = 0
 
-    @Before @After fun clean() { CalendarSeed.active = false; MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) } }
+    private val system = Faults.online
+    @Before @After fun clean() { Faults.online = system; CalendarSeed.active = false; MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) } }
 
-    // Nothing listens there, so a try ends at once with no connection.
+    // Nothing listens there, so a try ends at once: the phone has a network, and the mail server does not answer.
     private fun box() = MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "127.0.0.1", imapPort = 1, smtpHost = "127.0.0.1", secret = "s", provider = "Fastmail"), "", System.currentTimeMillis())
         .also { c -> c.store.update { it.copy(calendarState = "none", caldavCalendars = listOf(app.caboose.calendar.RemoteCalendar("c", "Home", "https://dav.post.example/c/"))) } }
     private fun count(s: String) = page.onAllNodesWithText(s, substring = true).fetchSemanticsNodes().size
@@ -75,8 +77,9 @@ class MailRefusedShotsUiTest {
         show(c.id); page.waitUntil(8_000) { count("Replace password") == 1 }
         shots("refused")
         page.onNodeWithText("Replace password").performClick(); page.waitForIdle(); assertEquals(1, replace)
+        Faults.online = { true }
         page.onNodeWithText("Try again").performClick()
-        page.waitUntil(20_000) { spoken("No connection") == 1 }
+        page.waitUntil(20_000) { spoken("did not answer") == 1 }
         assertEquals(0, count("Replace password")); assertEquals(1, count("Try again"))
     }
 

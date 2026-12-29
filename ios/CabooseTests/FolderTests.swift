@@ -308,7 +308,7 @@ import Testing
         init(_ items: [Mail], own: String) { self.items = items; self.own = own }
         func list(all: Bool, _ c: String, _ limit: Int) async throws -> [Mail] {
             criteria.append(c)
-            if down { throw MailFault(.offline, "No connection.") }
+            if down { throw MailFault.offline }
             let w = c.split(separator: "\"")[1]
             func has(_ t: String) -> Bool { t.range(of: w, options: .caseInsensitive) != nil }
             return Array(items.filter { c.hasPrefix("TO") ? $0.from == own : c.hasPrefix("FROM") ? has($0.from) : has($0.subject + $0.parsed.text) }.sorted { $0.uid > $1.uid }.prefix(limit))

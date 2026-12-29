@@ -2,6 +2,7 @@ package app.caboose.ui
 
 import app.caboose.mail.AccountKind
 import app.caboose.mail.Fault
+import app.caboose.mail.Faults
 import app.caboose.mail.MailCore
 import app.caboose.mail.MailState
 import app.caboose.mail.Provider
@@ -52,12 +53,14 @@ object MailLogic {
         return when { m < 1 -> "just now"; m < 60 -> "$m min ago"; m < 1440 -> "${m / 60} h ago"; else -> "${m / 1440} d ago" }
     }
 
-    fun rowView(state: MailState, provider: String, checkedAt: Long, now: Long): MailRowView = when (state) {
+    /** [online]: the phone has a network. A mailbox that did not answer then is said so, and "No connection" is only for a phone that has none. */
+    fun rowView(state: MailState, provider: String, checkedAt: Long, now: Long, online: Boolean = Faults.online()): MailRowView = when (state) {
         MailState.Disabled -> MailRowView(LampTone.Grey, "OFF", "Switched off", "Switch on")
         MailState.Checking, MailState.Added -> MailRowView(LampTone.Amber, "CHECKING", "Checking the account", pulse = true)
         MailState.Connected -> MailRowView(LampTone.Green, "CONNECTED", "Checked ${ago(now, checkedAt)}")
         MailState.NeedsSignIn -> MailRowView(LampTone.Amber, "SIGN IN", "$provider needs you to sign in again", "Sign in")
-        MailState.Offline -> MailRowView(LampTone.Amber, "OFFLINE", "No connection. Rules resume when it returns.", again = true)
+        MailState.Offline -> if (online) MailRowView(LampTone.Amber, "WAITING", "$provider did not answer. Rules resume when it does.", again = true)
+            else MailRowView(LampTone.Amber, "OFFLINE", "No connection. Rules resume when it returns.", again = true)
         MailState.Slow -> MailRowView(LampTone.Amber, "SLOW", "$provider asked Caboose to slow down.")
         is MailState.Failed -> when (state.fault) {
             Fault.PasswordRefused -> MailRowView(LampTone.Red, "FAULT", "$provider refused the app password. It may have been revoked.", "Replace password", again = true)

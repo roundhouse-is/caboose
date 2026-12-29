@@ -90,13 +90,27 @@ object Faults {
         if (throttle.containsMatchIn(text)) slow() else ended()
     private fun ended() = MailException(Fault.SignInAgain, "The mail server ended this sign-in. Sign in again.")
 
+    const val DID_NOT_ANSWER = "The mail server of this account did not answer."
+    const val NO_NETWORK = "This phone has no network connection."
+
+    @Volatile private var system: android.net.ConnectivityManager? = null
+    /** Once, with the app: whether the phone has a network is asked of the system when a server did not answer, and never kept. */
+    fun attach(ctx: android.content.Context) { system = ctx.applicationContext.getSystemService(android.net.ConnectivityManager::class.java) }
+    internal fun detach() { system = null }
+    private fun asked(): Boolean = system?.let { it.activeNetwork != null } ?: true
+    /** Whether the phone has a network now. A test sets it. */
+    internal var online: () -> Boolean = { asked() }
+
+    /** A server that did not answer, as [line] says. Only a phone that has no network now is told as one, wherever the fault is shown. */
+    fun offline(line: String = DID_NOT_ANSWER) = MailException(Fault.Offline, if (online()) line else NO_NETWORK)
+
     fun classify(t: Throwable): MailException = when {
         t is MailException -> t
         t is SSLHandshakeException || t is SSLPeerUnverifiedException || generateSequence(t) { it.cause }.any { it is java.security.cert.CertificateException } ->
             MailException(Fault.Cert, "The server's certificate did not check out. Caboose will not connect.")
         t is SSLException -> MailException(Fault.Cert, "The secure connection could not be made. Caboose will not connect.")
         t is UnknownHostException || t is SocketTimeoutException || t is java.net.ConnectException || t is java.net.NoRouteToHostException || t is EOFException ->
-            MailException(Fault.Offline, "No connection. Rules resume when it returns.")
+            offline()
         else -> MailException(Fault.Other, "The mail connection failed.")
     }
 }
