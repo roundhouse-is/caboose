@@ -217,9 +217,20 @@ final class ComputerShotsUITests: ScreenTest {
         }
     }
 
+    /// What the chat shows when no browser there works, before and after the tap that shows where to get one.
+    private func noBrowser() {
+        connected("links"); seen("Ready")
+        app.terminate()
+        app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "jobs"; app.launchEnvironment["CABOOSE_SEED_JOB"] = "w-browser"; app.launchEnvironment["CABOOSE_COMPUTER_DOOR"] = "pretend:links"
+        app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url; app.launch(); seen("Home computer has no browser that Caboose can use."); shots("158-no-browser")
+        tap("Show it on Home computer"); seen("Home computer shows the links now."); shots("159-links")
+    }
+
     private func dark() { theme = "dark"; large = true }
     func testWebsitesLight() { websites() }
     func testWebsitesDarkLargest() { dark(); websites() }
+    func testNoBrowserLight() { noBrowser() }
+    func testNoBrowserDarkLargest() { dark(); noBrowser() }
     func testConnectLight() { connect() }
     func testConnectDarkLargest() { dark(); connect() }
     func testBrokenLight() { broken() }

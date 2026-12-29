@@ -57,6 +57,7 @@ import app.caboose.computer.JobNotes
 import app.caboose.computer.JobRun
 import app.caboose.computer.JobTap
 import app.caboose.computer.SignInNote
+import app.caboose.computer.BrowserLinks
 import app.caboose.data.Message
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -129,7 +130,7 @@ fun JobCard(face: JobFace, yes: String? = null, always: String? = null, /** The 
 private fun word(t: JobTap) = when (t) { JobTap.Stop -> "Stop it"; JobTap.Undo -> "Undo"; JobTap.GoOn -> "Go on"; JobTap.TryAgain -> "Try again"; JobTap.Without -> "Start without them"; JobTap.Yes -> "Go on"; JobTap.No -> "Not now"; JobTap.ShowList -> "Show the whole list" }
 private fun going(t: JobTap) = when (t) { JobTap.Stop -> "Stopping"; JobTap.Undo -> "Taking it back"; else -> "Starting" }
 
-/** A website that asked for a password, where the phone types nothing. It follows the list of the computer while it is on the screen, and starts nothing by itself. */
+/** A website that asked for a password, where the phone types nothing, or one that no browser at the computer could open. It follows the list of the computer while it is on the screen, and starts nothing by itself. */
 @Composable
 fun SignInCardRow(m: Message, ready: Boolean, onAgain: () -> Unit) {
     val note = remember(m.content) { SignInNote.of(m.content) } ?: return
@@ -137,16 +138,20 @@ fun SignInCardRow(m: Message, ready: Boolean, onAgain: () -> Unit) {
     val desk = remember(note.computer) { ComputerDesk.of(ctx, note.computer) }
     val view by desk.view.collectAsState()
     if (view.computer != null) LaunchedEffect(desk) { desk.watch() }
-    SignInCard(ComputerWebsites.face(note, view.sites, view.computer?.access == ComputerStanding.In, System.currentTimeMillis() / 1000), ready, onAgain)
+    val connected = view.computer?.access == ComputerStanding.In; val said by BrowserLinks.said.collectAsState()
+    if (note.noBrowser == null) SignInCard(ComputerWebsites.face(note, view.sites, connected, System.currentTimeMillis() / 1000), ready, onAgain)
+    // It goes on when the chat is left.
+    else SignInCard(ComputerWebsites.browserFace(note, said[note], connected), ready && said[note] != BrowserLinks.Said.Asking, onAgain) { ContextEngine.scope.launch { BrowserLinks.tap(note, desk, System.currentTimeMillis() / 1000) } }
 }
 
 @Composable
-fun SignInCard(face: ComputerWebsites.Face, ready: Boolean = true, onAgain: () -> Unit = {}) =
+fun SignInCard(face: ComputerWebsites.Face, ready: Boolean = true, onAgain: () -> Unit = {}, onShow: () -> Unit = {}) =
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(1.dp, C.edge, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(ComputerWebsites.whole(face.title), style = T.bold, color = C.text, modifier = Modifier.semantics { heading(); contentDescription = face.title })
             face.lines.forEach { Text(it, style = T.small, color = C.text) }
         }
+        if (face.show.isNotEmpty()) Box(Modifier.padding(top = 8.dp)) { PrimaryButton(face.show, enabled = ready, onClick = onShow) }
         if (face.again) Box(Modifier.padding(top = 8.dp)) {
             if (face.ready) PrimaryButton(ComputerPageWords.TRY_AGAIN, enabled = ready, onClick = onAgain) else OutlineButton(ComputerPageWords.TRY_AGAIN, enabled = ready, onClick = onAgain)
         }

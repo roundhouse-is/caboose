@@ -142,6 +142,8 @@ nonisolated enum ComputerCan: String, CaseIterable, Sendable {
     case actOnWebsites
     /// Saying on which of them somebody signed in, and which asked for a password since.
     case signIns
+    /// Showing the links to browsers there. Only a tap of the person asks for it, see `BrowserLinks`.
+    case showBrowsers
 
     /// What this app can use, said to each computer. A new word stands here only once the app does it.
     static let uses = allCases.map(\.rawValue)

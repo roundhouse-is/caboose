@@ -487,6 +487,7 @@ private fun WebsitesPage(id: String, name: String, onBack: () -> Unit) {
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(ComputerWebsites.ADD, style = T.bold, color = C.text); Text(if (sites.isEmpty()) ComputerWebsites.ADD_HOW else ComputerWebsites.AGAIN_HOW, style = T.small, color = C.text2)
+            Text(ComputerWebsites.opensWith(view.computer?.state?.computer?.system), style = T.small, color = C.text2)
         }
     }
 }

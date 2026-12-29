@@ -1,5 +1,7 @@
 package app.caboose.computer
 
+import app.caboose.mail.PlainBox
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -15,11 +17,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
 import java.time.ZoneOffset
 
 /** Held by `computer/websites.json`, which the iPhone app reads too. */
 class ComputerWebsitesTest {
+    @get:Rule val tmp = TemporaryFolder()
     private val all = Json.parseToJsonElement(javaClass.getResource("/computer/websites.json")!!.readText()).jsonObject
     private val now = all["now"]!!.jsonPrimitive.long
     private fun of(k: String) = all[k]!!.jsonArray.also { assertTrue(k, it.isNotEmpty()) }
@@ -53,6 +60,32 @@ class ComputerWebsitesTest {
         assertNull(SignInNote.of("{}"))
     }
 
+    /** Each tap asks once with an id of its own, and nobody asks again when no answer comes: a window comes to the front there. */
+    @Test fun theCardWithTheLinksToBrowsers() = runBlocking {
+        cases("browsers").forEachIndexed { i, c ->
+            val name = c.word("name")!!; val note = SignInNote("c-1", "Studio", "library.example", now + i, ComputerSystem.entries.first { it.string == c.word("system") })
+            assertEquals(name, note, SignInNote.of(note.encode()))
+            val ids = mutableListOf<String>()
+            val line = object : ComputerLine {
+                override suspend fun hello() = ComputerHello(ComputerVersions(1, 3), "0.4.0", "c-1", "Studio", "en", ComputerStanding.In, listOf("showBrowsers"))
+                override suspend fun state(contract: Int): ComputerState? = null
+                override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? {
+                    if (call != ComputerCall.ShowBrowsers) return ComputerCallResult.Done
+                    ids += id; return c["answer"]!!.let { if (it is JsonNull) throw IOException("The line broke.") else ContractReading.read<ComputerCallResult>(it.toString()) }
+                }
+            }
+            val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox()); store.connected("c-1", store.meets("c-1", "key-1", typed = false), line.hello(), now)
+            val desk = ComputerDesk(store, "c-1", { _, _ -> line }) { now }
+            fun face() = ComputerWebsites.browserFace(note, BrowserLinks.said.value[note], c.yes("connected"))
+            assertEquals(name, 0, ids.size)
+            if ("answer" in c) { assertEquals(name, "Show it on Studio", face().show); BrowserLinks.tap(note, desk, now); assertEquals(name, 1, ids.size) }
+            assertEquals(name, ComputerWebsites.Face(c.word("title")!!, c["lines"]!!.words(), c.yes("again"), c["ready"]?.jsonPrimitive?.boolean == true, c.word("show")!!), face())
+            if ("answer" in c) { BrowserLinks.tap(note, desk, now); assertEquals("$name, once more", 2, ids.toSet().size) }
+        }
+        val old = SignInNote.of("""{"computer":"c-1","name":"Studio","website":"bank.example","signedIn":5}"""); assertEquals("a card of before", SignInNote("c-1", "Studio", "bank.example", 5), old); assertNull(old!!.noBrowser)
+        cases("noBrowser").forEach { assertEquals(it.word("says"), ComputerWebsites.noBrowser(it.yes("card"), "Studio")) }
+    }
+
     @Test fun whatTheModelHears() {
         val yesterday = 1_798_538_400L
         cases("tells").forEach { c -> assertEquals(c.word("name"), c.word("says"), ComputerWebsites.told(ComputerWebsites.May.entries.first { it.name.lowercase() == c.word("may") }, yesterday, "Studio", now, ZoneOffset.UTC)) }
@@ -61,7 +94,7 @@ class ComputerWebsitesTest {
     /** No word of it says that a website still knows the person, because the computer does not know that. */
     @Test fun nothingSaysMoreThanIsKnown() {
         fun texts(e: JsonElement): List<String> = when (e) { is JsonObject -> e.values.flatMap(::texts); is JsonNull -> emptyList(); else -> runCatching { e.jsonArray.flatMap(::texts) }.getOrElse { listOf(e.jsonPrimitive.content) } }
-        val said = listOf("rows", "lists", "secrets", "cards", "tells").flatMap { texts(all[it]!!) } + listOf(ComputerWebsites.NONE, ComputerWebsites.NONE_HOW, ComputerWebsites.ADD, ComputerWebsites.AGAIN_HOW)
+        val said = listOf("rows", "lists", "secrets", "cards", "tells", "browsers", "noBrowser").flatMap { texts(all[it]!!) } + listOf(ComputerWebsites.NONE, ComputerWebsites.NONE_HOW, ComputerWebsites.ADD, ComputerWebsites.AGAIN_HOW, ComputerWebsites.opensWith(null))
         said.forEach { s -> listOf("you are signed in", "still signed in", "has ended", "signed out", "expired").forEach { assertTrue("$it in: $s", it !in s.lowercase()) } }
     }
 

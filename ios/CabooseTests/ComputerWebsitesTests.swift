@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import Caboose
 
@@ -78,6 +79,52 @@ private final class Here {}
             #expect(face == .init(title: c["title"]?.text ?? "", lines: words(c["lines"]), again: c["again"]?.flag == true, ready: c["ready"]?.flag == true), name(c))
         }
         #expect(SignInNote.of("{}") == nil)
+    }
+
+    private nonisolated final class Drawer: Sendable {
+        let keys = Mutex<[String: String]>([:])
+        var box: ComputerKeys {
+            ComputerKeys(save: { key, id in self.keys.withLock { $0[id] = key } }, look: { id in self.keys.withLock { $0[id] }.map { .text($0) } ?? .gone },
+                         all: { self.keys.withLock { Array($0.keys) } }, remove: { id in self.keys.withLock { $0[id] = nil } })
+        }
+    }
+
+    /// Counts the calls that bring a window to the front there.
+    @MainActor private final class Links: ComputerLine {
+        let answer: ComputerCallResult?
+        private(set) var ids: [ComputerId] = []
+        init(_ answer: ComputerCallResult?) { self.answer = answer }
+        nonisolated static let greeting = ComputerHello(contract: .init(oldest: 1, newest: 3), app: "0.4.0", computer: "c-1", name: "Studio", language: "en", standing: .in, can: ["showBrowsers"])
+        @MainActor func hello() async throws -> ComputerHello? { Self.greeting }
+        @MainActor func state(_ contract: Int) async throws -> ComputerState? { nil }
+        @MainActor func call(_ contract: Int, _ call: ComputerCall, id: ComputerId) async throws -> ComputerCallResult? {
+            if call != .showBrowsers { return .done }
+            ids.append(id)
+            guard let answer else { throw URLError(.networkConnectionLost) }
+            return answer
+        }
+    }
+
+    /// Each tap asks once with an id of its own, and nobody asks again when no answer comes: a window comes to the front there.
+    @Test func theCardWithTheLinksToBrowsers() async throws {
+        let now = try now()
+        for (i, c) in try of("browsers").enumerated() {
+            let note = try SignInNote(computer: "c-1", name: "Studio", website: "library.example", signedIn: now + i, noBrowser: #require(ComputerSystem(rawValue: c["system"]?.text ?? "")))
+            #expect(SignInNote.of(note.encode()) == note, name(c))
+            let line = Links(c["answer"].flatMap { $0 == .null ? nil : ContractReading.read(ComputerCallResult.self, $0.encoded) }), taps = c["answer"] != nil
+            let store = ComputerStore(FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), keys: Drawer().box)
+            try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), Links.greeting, now: now)
+            let desk = ComputerDesk(store, "c-1", line: { _, _ in line }, now: { now }), links = BrowserLinks.shared
+            func face() -> ComputerWebsites.Face { ComputerWebsites.browserFace(note, links.said[note], connected: c["connected"]?.flag == true) }
+            #expect(line.ids.isEmpty, name(c))
+            if taps { #expect(face().show == "Show it on Studio", name(c)); await links.tap(note, desk, now: now); #expect(line.ids.count == 1, name(c)) }
+            #expect(face() == .init(title: c["title"]?.text ?? "", lines: words(c["lines"]), again: c["again"]?.flag == true, ready: c["ready"]?.flag == true, show: c["show"]?.text ?? ""), name(c))
+            if taps { await links.tap(note, desk, now: now); #expect(Set(line.ids).count == 2, name(c)) }
+        }
+        let old = SignInNote.of(#"{"computer":"c-1","name":"Studio","website":"bank.example","signedIn":5}"#)
+        #expect(old == SignInNote(computer: "c-1", name: "Studio", website: "bank.example", signedIn: 5) && old?.noBrowser == nil, "a card of before")
+        for c in try of("noBrowser") { #expect(ComputerWebsites.noBrowser(card: c["card"]?.flag == true, at: "Studio") == c["says"]?.text) }
+        #expect(!ComputerTools.all.contains { "\($0)".contains("showBrowsers") }, "it is no tool of the model")
     }
 
     @Test func whatTheModelHears() throws {

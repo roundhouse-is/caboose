@@ -2214,6 +2214,12 @@
     },
     {
       "call": {
+        "type": "showBrowsers"
+      },
+      "id": "k-27"
+    },
+    {
+      "call": {
         "content": {
           "number": 4,
           "stamp": "p-3",
@@ -2227,7 +2233,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-27"
+      "id": "k-28"
     },
     {
       "call": {
@@ -2242,7 +2248,7 @@
         },
         "type": "runCommand"
       },
-      "id": "k-28"
+      "id": "k-29"
     },
     {
       "call": {
@@ -2256,7 +2262,7 @@
         },
         "type": "openTerminal"
       },
-      "id": "k-29"
+      "id": "k-30"
     },
     {
       "call": {
@@ -2267,7 +2273,7 @@
         },
         "type": "typeInTerminal"
       },
-      "id": "k-30"
+      "id": "k-31"
     },
     {
       "call": {
@@ -2278,7 +2284,7 @@
         },
         "type": "resizeTerminal"
       },
-      "id": "k-31"
+      "id": "k-32"
     },
     {
       "call": {
@@ -2287,7 +2293,7 @@
         },
         "type": "endTerminal"
       },
-      "id": "k-32"
+      "id": "k-33"
     },
     {
       "call": {
@@ -2296,13 +2302,13 @@
         },
         "type": "endJob"
       },
-      "id": "k-33"
+      "id": "k-34"
     },
     {
       "call": {
         "type": "showTerminals"
       },
-      "id": "k-34"
+      "id": "k-35"
     },
     {
       "call": {
@@ -2332,7 +2338,7 @@
         },
         "type": "setUpServer"
       },
-      "id": "k-35"
+      "id": "k-36"
     },
     {
       "call": {
@@ -2341,7 +2347,7 @@
         },
         "type": "serverReady"
       },
-      "id": "k-36"
+      "id": "k-37"
     },
     {
       "call": {
@@ -2352,7 +2358,7 @@
         },
         "type": "giveKey"
       },
-      "id": "k-37"
+      "id": "k-38"
     },
     {
       "call": {
@@ -2361,7 +2367,7 @@
         },
         "type": "removeServer"
       },
-      "id": "k-38"
+      "id": "k-39"
     },
     {
       "call": {
@@ -2371,7 +2377,7 @@
         },
         "type": "showPrograms"
       },
-      "id": "k-39"
+      "id": "k-40"
     },
     {
       "call": {
@@ -2382,13 +2388,13 @@
         },
         "type": "lookAtScreen"
       },
-      "id": "k-40"
+      "id": "k-41"
     },
     {
       "call": {
         "type": "leaveScreen"
       },
-      "id": "k-41"
+      "id": "k-42"
     },
     {
       "call": {
@@ -2400,7 +2406,7 @@
         },
         "type": "underTap"
       },
-      "id": "k-42"
+      "id": "k-43"
     },
     {
       "call": {
@@ -2416,7 +2422,7 @@
         },
         "type": "actOnScreen"
       },
-      "id": "k-43"
+      "id": "k-44"
     },
     {
       "call": {
@@ -2430,7 +2436,7 @@
         },
         "type": "startOnScreen"
       },
-      "id": "k-44"
+      "id": "k-45"
     },
     {
       "call": {
@@ -2440,7 +2446,7 @@
         },
         "type": "openProgram"
       },
-      "id": "k-45"
+      "id": "k-46"
     },
     {
       "call": {
@@ -2453,7 +2459,7 @@
         },
         "type": "readProgram"
       },
-      "id": "k-46"
+      "id": "k-47"
     },
     {
       "call": {
@@ -2465,7 +2471,7 @@
         },
         "type": "answerOnScreen"
       },
-      "id": "k-47"
+      "id": "k-48"
     },
     {
       "call": {
@@ -2476,7 +2482,7 @@
         },
         "type": "askPerson"
       },
-      "id": "k-48"
+      "id": "k-49"
     },
     {
       "call": {
@@ -2485,7 +2491,7 @@
         },
         "type": "continueOnScreen"
       },
-      "id": "k-49"
+      "id": "k-50"
     },
     {
       "call": {
@@ -2494,13 +2500,13 @@
         },
         "type": "endOnScreen"
       },
-      "id": "k-50"
+      "id": "k-51"
     },
     {
       "call": {
         "type": "showOnScreen"
       },
-      "id": "k-51"
+      "id": "k-52"
     },
     {
       "call": {
@@ -2517,7 +2523,7 @@
         },
         "type": "introduce"
       },
-      "id": "k-52"
+      "id": "k-53"
     },
     {
       "call": {
@@ -2534,7 +2540,7 @@
         },
         "type": "introduce"
       },
-      "id": "k-53"
+      "id": "k-54"
     },
     {
       "call": {
@@ -2546,7 +2552,7 @@
         },
         "type": "list"
       },
-      "id": "k-54"
+      "id": "k-55"
     },
     {
       "call": {
@@ -2560,7 +2566,7 @@
         },
         "type": "find"
       },
-      "id": "k-55"
+      "id": "k-56"
     },
     {
       "call": {
@@ -2570,7 +2576,7 @@
         },
         "type": "showList"
       },
-      "id": "k-56"
+      "id": "k-57"
     },
     {
       "call": {
@@ -2582,7 +2588,7 @@
         },
         "type": "allow"
       },
-      "id": "k-57"
+      "id": "k-58"
     },
     {
       "call": {
@@ -2594,7 +2600,7 @@
         },
         "type": "allow"
       },
-      "id": "k-58"
+      "id": "k-59"
     },
     {
       "call": {
@@ -2625,7 +2631,7 @@
         },
         "type": "lookInto"
       },
-      "id": "k-59"
+      "id": "k-60"
     },
     {
       "call": {
@@ -2640,7 +2646,7 @@
         },
         "type": "runCommand"
       },
-      "id": "k-60"
+      "id": "k-61"
     },
     {
       "call": {
@@ -2655,7 +2661,7 @@
         },
         "type": "runCommand"
       },
-      "id": "k-61"
+      "id": "k-62"
     },
     {
       "call": {
@@ -2670,7 +2676,7 @@
         },
         "type": "runCommand"
       },
-      "id": "k-62"
+      "id": "k-63"
     },
     {
       "call": {
@@ -2685,7 +2691,7 @@
         },
         "type": "runCommand"
       },
-      "id": "k-63"
+      "id": "k-64"
     },
     {
       "call": {
@@ -2701,7 +2707,7 @@
         },
         "type": "actOnScreen"
       },
-      "id": "k-64"
+      "id": "k-65"
     },
     {
       "call": {
@@ -2720,7 +2726,7 @@
         },
         "type": "actOnScreen"
       },
-      "id": "k-65"
+      "id": "k-66"
     },
     {
       "call": {
@@ -2739,7 +2745,7 @@
         },
         "type": "actOnScreen"
       },
-      "id": "k-66"
+      "id": "k-67"
     },
     {
       "call": {
@@ -2758,7 +2764,7 @@
         },
         "type": "actOnScreen"
       },
-      "id": "k-67"
+      "id": "k-68"
     },
     {
       "call": {
@@ -2777,7 +2783,7 @@
         },
         "type": "actOnScreen"
       },
-      "id": "k-68"
+      "id": "k-69"
     },
     {
       "call": {
@@ -2793,7 +2799,7 @@
         },
         "type": "actOnScreen"
       },
-      "id": "k-69"
+      "id": "k-70"
     },
     {
       "call": {
@@ -2803,7 +2809,7 @@
         },
         "type": "showPrograms"
       },
-      "id": "k-70"
+      "id": "k-71"
     },
     {
       "call": {
@@ -2813,7 +2819,7 @@
         },
         "type": "openProgram"
       },
-      "id": "k-71"
+      "id": "k-72"
     },
     {
       "call": {
@@ -2824,7 +2830,7 @@
         },
         "type": "lookAtScreen"
       },
-      "id": "k-72"
+      "id": "k-73"
     },
     {
       "call": {
@@ -2836,7 +2842,7 @@
         },
         "type": "answerOnScreen"
       },
-      "id": "k-73"
+      "id": "k-74"
     },
     {
       "call": {
@@ -2848,7 +2854,7 @@
         },
         "type": "answerOnScreen"
       },
-      "id": "k-74"
+      "id": "k-75"
     },
     {
       "call": {
@@ -2867,7 +2873,7 @@
         },
         "type": "actOnScreen"
       },
-      "id": "k-75"
+      "id": "k-76"
     },
     {
       "call": {
@@ -2884,7 +2890,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-76"
+      "id": "k-77"
     },
     {
       "call": {
@@ -2901,7 +2907,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-77"
+      "id": "k-78"
     },
     {
       "call": {
@@ -2918,7 +2924,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-78"
+      "id": "k-79"
     },
     {
       "call": {
@@ -2935,7 +2941,7 @@
         },
         "type": "actOnPage"
       },
-      "id": "k-79"
+      "id": "k-80"
     },
     {
       "call": {
@@ -2952,7 +2958,7 @@
         },
         "type": "start"
       },
-      "id": "k-80"
+      "id": "k-81"
     },
     {
       "call": {
@@ -2969,7 +2975,7 @@
         },
         "type": "start"
       },
-      "id": "k-81"
+      "id": "k-82"
     },
     {
       "call": {
@@ -2999,7 +3005,7 @@
         },
         "type": "start"
       },
-      "id": "k-82"
+      "id": "k-83"
     },
     {
       "call": {
@@ -3029,7 +3035,7 @@
         },
         "type": "start"
       },
-      "id": "k-83"
+      "id": "k-84"
     },
     {
       "call": {
@@ -3059,7 +3065,7 @@
         },
         "type": "start"
       },
-      "id": "k-84"
+      "id": "k-85"
     },
     {
       "call": {
@@ -3089,7 +3095,7 @@
         },
         "type": "start"
       },
-      "id": "k-85"
+      "id": "k-86"
     },
     {
       "call": {
@@ -3122,7 +3128,7 @@
         },
         "type": "start"
       },
-      "id": "k-86"
+      "id": "k-87"
     },
     {
       "call": {
@@ -3152,7 +3158,7 @@
         },
         "type": "start"
       },
-      "id": "k-87"
+      "id": "k-88"
     },
     {
       "call": {
@@ -3179,7 +3185,7 @@
         },
         "type": "start"
       },
-      "id": "k-88"
+      "id": "k-89"
     },
     {
       "call": {
@@ -3196,7 +3202,7 @@
         },
         "type": "start"
       },
-      "id": "k-89"
+      "id": "k-90"
     },
     {
       "call": {
@@ -3213,23 +3219,6 @@
         },
         "type": "start"
       },
-      "id": "k-90"
-    },
-    {
-      "call": {
-        "content": {
-          "what": {
-            "content": {
-              "by": "year",
-              "folder": "f-1",
-              "inside": null
-            },
-            "type": "sort"
-          },
-          "work": "w-1"
-        },
-        "type": "start"
-      },
       "id": "k-91"
     },
     {
@@ -3237,7 +3226,7 @@
         "content": {
           "what": {
             "content": {
-              "by": "kind",
+              "by": "year",
               "folder": "f-1",
               "inside": null
             },
@@ -3255,6 +3244,23 @@
           "what": {
             "content": {
               "by": "kind",
+              "folder": "f-1",
+              "inside": null
+            },
+            "type": "sort"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-93"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "by": "kind",
               "folder": "own",
               "inside": "Smaller photos"
             },
@@ -3264,7 +3270,7 @@
         },
         "type": "start"
       },
-      "id": "k-93"
+      "id": "k-94"
     }
   ],
   "Fault": [

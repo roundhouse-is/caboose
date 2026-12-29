@@ -135,7 +135,9 @@ enum class ComputerCan(val word: String) {
     /** Typing and pressing on them. */
     ActOnWebsites("actOnWebsites"),
     /** Saying on which of them somebody signed in, and which asked for a password since. */
-    SignIns("signIns");
+    SignIns("signIns"),
+    /** Showing the links to browsers there. Only a tap of the person asks for it, see [BrowserLinks]. */
+    ShowBrowsers("showBrowsers");
 
     companion object {
         /** What this app can use, said to each computer. A new word stands here only once the app does it. */

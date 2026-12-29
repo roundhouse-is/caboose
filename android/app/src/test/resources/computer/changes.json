@@ -44,6 +44,7 @@
     "readProgram",
     "resizeTerminal",
     "seen",
+    "showBrowsers",
     "showList",
     "showOnScreen",
     "showPrograms",

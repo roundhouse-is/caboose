@@ -10,5 +10,8 @@ status: stable
 - **A website that you ask for on your computer opens there**, whatever page it is. Before, the assistant took that way only for pages that need your sign-in there.
 - **One computer needs no name**: a wrong name in a call means the only computer. With several, the one that you named in your message is taken, and else the assistant asks which one.
 - **A job that was not clear says what was not clear**, such as how far to turn the photos. It does not say any more that a file is missing. The assistant knows that it sees names, sizes and days and not what is in a file.
+- **A computer without a browser that works says so**: "It works with Chrome, Edge, Brave or Chromium", on Linux with Firefox too. A card under the answer has **Show it on** and the name of the computer. The links then open there, where the browser has to be installed.
+    - Only your tap asks for it. The assistant cannot, auto mode does not, and a call that got no answer is not sent again, because a window comes to the front at the computer.
+    - The page **Websites** says which browsers work.
 
 See [Your computer](../../design/your-computer.md).

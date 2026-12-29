@@ -340,11 +340,20 @@ enum ComputerTools {
     private static func page(_ heard: ComputerDesk.Heard, _ desk: ComputerDesk, _ c: ToolContext, _ site: String, typed: Bool = false) async throws -> String {
         switch heard.result {
         case .webPage(let p)?:
+            // A card of before about this website says nothing that is still true.
+            c.computer.signIn(p.address, nil)
             pages[at(c, desk)] = Open(stamp: p.stamp, things: p.things, website: site, address: p.address, typed: typed)
             return outside(ComputerPageText.of(p)) + (typed ? "\n" + ComputerWebsites.filled : await again(p, desk, c))
-        case .fault(let f)?: throw ToolFault(JobWords.why(f.why, name(desk), website: true))
+        case .fault(let f)?: throw f.why == .noBrowser ? noBrowser(desk, c, site) : ToolFault(JobWords.why(f.why, name(desk), website: true))
         default: throw ToolFault(why(heard.said, desk))
         }
+    }
+
+    /// Where the computer can show the links to browsers, the chat gets a card with the button for it. The call itself is only for the person, see `BrowserLinks`.
+    private static func noBrowser(_ desk: ComputerDesk, _ c: ToolContext, _ site: String) -> ToolFault {
+        let system = desk.view.computer?.state?.computer.system, card = desk.view.can.contains(.showBrowsers) && !site.isEmpty && !c.computer.alone && c.attended && !c.voice
+        if card { c.computer.signIn("https://\(site)/", SignInNote(computer: desk.id, name: name(desk), website: site, signedIn: now, noBrowser: system ?? .mac)) }
+        return not(JobWords.why(.noBrowser, name(desk), system: system), ComputerWebsites.noBrowser(card: card, at: name(desk)))
     }
 
     /// What the model hears when the page asks for a password on a website where the person signed in before. Where the phone types nothing, the chat gets
@@ -352,7 +361,7 @@ enum ComputerTools {
     private static func again(_ p: ComputerWebPage, _ desk: ComputerDesk, _ c: ToolContext) async -> String {
         let can = desk.view.can
         guard can.contains(.signIns) else { return "" }
-        guard p.things.contains(where: { $0.kind == .password }) else { c.computer.signIn(p.address, nil); return "" }
+        guard p.things.contains(where: { $0.kind == .password }) else { return "" }
         // The news of a sign-in may still be on its way, and what is kept will do when no answer comes.
         _ = await desk.askSites()
         guard let site = ComputerWebsites.at(p.address, desk.view.sites) else { return "" }

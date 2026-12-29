@@ -74,7 +74,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn, PickKe
                 if ("others" in going) listOf(ComputerOther("Anna", false), ComputerOther("Ben", false)) else emptyList(),
                 ComputerAi(if (!answers) ComputerAiState.NotTurnedOn else if ("waits" in going) ComputerAiState.GettingReady(ComputerAiStateGettingReadyInner(240)) else ComputerAiState.Ready, if (answers) 8192 else 0,
                     if (service) ComputerDoer.Service(ComputerDoerServiceInner("4")) else if (answers) ComputerDoer.Computer else ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody),
-                listOf("folders", "jobs") + listOfNotNull("chat".takeIf { answers }, "fetch".takeIf { "fetch" in going || "anyfile" in going }, "services".takeIf { "refused" in going || service }) + (if ("jobs" in going) listOf("sort", "websites", "actOnWebsites") else emptyList()) + listOfNotNull("signIns".takeIf { "sites" in going || "nosites" in going }), if ("refused" in going || service) listOf(ComputerService("4", "Fernwood AI", ComputerWhose.Yours, signedIn = true, used = again || service, runs = if ("home" in going) ComputerRuns.HomeNetwork else ComputerRuns.Outside, addedAtComputer = true)) else emptyList(), if (none) emptyList() else folders.map { it.copy(away = gone(it.folder)) },
+                listOf("folders", "jobs") + listOfNotNull("chat".takeIf { answers }, "fetch".takeIf { "fetch" in going || "anyfile" in going }, "services".takeIf { "refused" in going || service }) + (if ("jobs" in going) listOf("sort", "websites", "actOnWebsites") else emptyList()) + listOfNotNull("signIns".takeIf { "sites" in going || "nosites" in going }, "showBrowsers".takeIf { "links" in going }), if ("refused" in going || service) listOf(ComputerService("4", "Fernwood AI", ComputerWhose.Yours, signedIn = true, used = again || service, runs = if ("home" in going) ComputerRuns.HomeNetwork else ComputerRuns.Outside, addedAtComputer = true)) else emptyList(), if (none) emptyList() else folders.map { it.copy(away = gone(it.folder)) },
                 ComputerOwnFolder(if (none) 0 else things, if (none) 0 else 48_000_000, null, false), if ("jobs" in going) jobs.works else emptyList(), asks())
         }
 
@@ -100,6 +100,8 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn, PickKe
             here()
             fun fault(why: ComputerWhy, seconds: Int? = null) = ComputerCallResult.Fault(ComputerFault(why, seconds))
             if ("later" in going && call != ComputerCall.Disconnect) return fault(ComputerWhy.Busy, 240)
+            if (call is ComputerCall.OpenWebsite && "nobrowser" in going) return fault(ComputerWhy.NoBrowser)
+            if (call == ComputerCall.ShowBrowsers && "links" in going) { taps += id; return if ("breaks" in going) throw IOException("The line broke.") else if ("installed" in going) ComputerCallResult.Done else ComputerCallResult.AtTheComputer }
             if ("jobs" in going) jobs.call(call)?.let { turns.value++; return it }
             return when (call) {
                 ComputerCall.Disconnect -> if ("deaf" in going) throw IOException("It does not hear.") else ComputerCallResult.Done
@@ -165,6 +167,9 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn, PickKe
         ComputerSignIn("trains.example", signedIn = now - 40 * DAY), ComputerSignIn("192.168.1.20:8123", signedIn = now - 4 * DAY),
         ComputerSignIn("bank.example", onlyLooking = true, signedIn = if ("signedagain" in going) now else now - DAY - 600),
         ComputerSignIn("library.example", signedIn = now - 3 * DAY, asksAgain = now - DAY)) }
+
+    /** The ids of the calls that brought the links to browsers to the front. */
+    val taps = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     // Jobs, a service that this phone said no to, and any file
 

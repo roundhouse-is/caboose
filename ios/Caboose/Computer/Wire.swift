@@ -1466,6 +1466,12 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	/// Where the person has signed in at the computer for this phone. Opens no page. Answered with
 	/// `Websites`. Only for a computer with "signIns" in `Hello.can`. Since contract 3.
 	case showWebsites
+	/// Brings the window of Caboose at the computer to the front, with the page that has the links to
+	/// browsers, for a phone that heard `noBrowser`. No website of a browser opens before somebody
+	/// clicks there. The computer looks first: `Done` when a browser is there by now, and nothing
+	/// opens. Otherwise `AtTheComputer`: the page shows, or comes after what somebody there is in the
+	/// middle of. Only for a computer with "showBrowsers" in `Hello.can`. Since contract 3.
+	case showBrowsers
 	/// Answered with the `Terminal` as soon as it runs. The same id never runs it twice. Only for a
 	/// computer with "terminal" in `Hello.can`, like the next six. Since contract 3.
 	case runCommand(ComputerRunCommand)
@@ -1568,6 +1574,7 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 			closeWebsite,
 			actOnPage,
 			showWebsites,
+			showBrowsers,
 			runCommand,
 			openTerminal,
 			typeInTerminal,
@@ -1722,6 +1729,9 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 				}
 			case .showWebsites:
 				self = .showWebsites
+				return
+			case .showBrowsers:
+				self = .showBrowsers
 				return
 			case .runCommand:
 				if let content = try? container.decode(ComputerRunCommand.self, forKey: .content) {
@@ -1919,6 +1929,8 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 			try container.encode(content, forKey: .content)
 		case .showWebsites:
 			try container.encode(CodingKeys.showWebsites, forKey: .type)
+		case .showBrowsers:
+			try container.encode(CodingKeys.showBrowsers, forKey: .type)
 		case .runCommand(let content):
 			try container.encode(CodingKeys.runCommand, forKey: .type)
 			try container.encode(content, forKey: .content)
@@ -2264,8 +2276,8 @@ nonisolated public struct ComputerHello: Codable, Sendable, Equatable, Hashable 
 	public let language: String
 	public let standing: ComputerStanding
 	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "findInFolders", "jobs",
-	/// "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns", "mcp", "terminal",
-	/// "setUpMcp", "screen", "workOnScreen". An unknown word is ignored. Which job of the AI somebody does here
+	/// "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns", "showBrowsers", "mcp",
+	/// "terminal", "setUpMcp", "screen", "workOnScreen". An unknown word is ignored. Which job of the AI somebody does here
 	/// stands in `Ai` alone. The last four stand there only while they are switched on for this phone. "setUpMcp" has the
 	/// switch of "terminal", and is never there on Windows.
 	public let can: [String]

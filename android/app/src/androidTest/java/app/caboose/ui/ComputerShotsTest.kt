@@ -69,6 +69,7 @@ import app.caboose.computer.JobWords
 import app.caboose.computer.OtherFolder
 import app.caboose.computer.PretendComputers
 import app.caboose.computer.PretendJobs
+import app.caboose.computer.ComputerSystem
 import app.caboose.computer.SignInNote
 import app.caboose.computer.TypedSecret
 import app.caboose.computer.WhoAnswers
@@ -395,6 +396,21 @@ class ComputerShotsTest {
         val asks = GateReq(ToolStep("s-1", "computer.act", "", "waiting", risk = "remote"), JobWords.secret(false, "library.example", "Password", "Home computer", "on Monday"), kotlinx.coroutines.CompletableDeferred(), yes = JobWords.FILL, secret = TypedSecret(false))
         page.runOnIdle { only.value = { Column(Modifier.fillMaxSize().background(C.bg).padding(horizontal = 16.dp, vertical = 60.dp).verticalScroll(rememberScrollState())) { GateCard(asks, {}, {}, stealFocus = false) } } }
         wait("You signed in there on Monday."); shot("157-password")
+    }
+    /** What the chat shows when no browser there works, before and after the tap that shows where to get one. */
+    @Test fun a12_noBrowserThere() {
+        door("links"); start(); connect("", "links")
+        lateinit var chats: ChatVm; page.runOnIdle { chats = ChatVm(app, SavedStateHandle()) }
+        full.value = true
+        val dao = AppDb.get(ctx).dao(); val at = System.currentTimeMillis(); val id = "shots-browser-$at"
+        val note = SignInNote(PretendComputers.FIRST, "", "library.example", at / 1000, ComputerSystem.Mac)
+        runBlocking {
+            dao.upsert(Conversation(id, "My loans", at, at)); dao.insert(Message(conversationId = id, role = "user", content = "Which books do I have from the library?", createdAt = at))
+            dao.insert(Message(conversationId = id, role = "assistant", content = "I cannot look at your loans yet. Your computer needs another browser first.", createdAt = at + 1)); dao.insert(Message(conversationId = id, role = "system", content = note.encode(), createdAt = at + 2, kind = SignInNote.KIND))
+        }
+        page.runOnIdle { chats.open(id); only.value = { ChatScreen(chats, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } }
+        wait("Show it on Home computer"); shot("158-no-browser"); assertEquals(0, ComputerBuild.pretend!!.taps.size)
+        tap("Show it on Home computer"); wait("Home computer shows the links now."); shot("159-links"); assertEquals(1, ComputerBuild.pretend!!.taps.size)
     }
     @Test fun a4_withoutTheSwitchThereIsNoWayIn() {
         door("off"); settings.value = true; start()

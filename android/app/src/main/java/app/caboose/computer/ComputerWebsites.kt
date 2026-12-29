@@ -1,6 +1,9 @@
 package app.caboose.computer
 
 import app.caboose.net.Json
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import java.time.Instant
@@ -99,11 +102,22 @@ object ComputerWebsites {
             May.Words -> "Caboose cannot type it there. Say in one short sentence that the user has to sign in again at $at: $WAY Do not ask for the password."
         }
 
+    private fun browsers(system: ComputerSystem?) = "Chrome, Edge, Brave" + if (system == ComputerSystem.Linux) ", Chromium or Firefox" else " or Chromium"
+    fun noneAt(at: String) = "$at has no browser that Caboose can use."
+    /** Firefox works only on Linux. */
+    fun worksWith(system: ComputerSystem?) = "It works with ${browsers(system)}."
+    /** The same on the page of the websites. */
+    fun opensWith(system: ComputerSystem?) = "Caboose opens websites there with ${browsers(system)}."
+
+    /** For the model, where the computer [at] has no browser that works. */
+    fun noBrowser(card: Boolean, at: String) = "If the page needs no sign-in, read it on this phone with web_fetch and say that you did. Else " +
+        if (card) "say in one short sentence that the user has to install one of these browsers. A card under your answer shows the links at $at." else "say in one short sentence that the user has to install one of these browsers at $at, and can then ask again."
+
     /** For the model, after the person typed the password on the phone: it is in the field, and only a press sends it. */
     const val FILLED = "The password is filled in and not sent yet. If the page has another empty field, such as a user name, a code or a second password, fill that in first. Then press the button that signs in, with computer_act, and look at the page after it. Do not ask for the same password again."
 
     /** What the card with Try again shows. [ready]: the person signed in again since. */
-    data class Face(val title: String, val lines: List<String>, val again: Boolean, val ready: Boolean = false)
+    data class Face(val title: String, val lines: List<String>, val again: Boolean, val ready: Boolean = false, /** The button that shows the links to browsers at the computer. */ val show: String = "")
     fun face(note: SignInNote, sites: List<ComputerSignIn>?, connected: Boolean, now: Long, zone: ZoneId = ZoneId.systemDefault()): Face {
         val asks = "${note.website} asks for a password."
         return when {
@@ -112,11 +126,58 @@ object ComputerWebsites {
             else -> Face(asks, listOf("You signed in there ${day(note.signedIn, now, zone)}. Sign in again at ${ComputerWords.name(note.name)}: $WAY"), again = true)
         }
     }
+
+    /** The same card where no browser works there. [said] is what came of the last tap, null before one. */
+    fun browserFace(note: SignInNote, said: BrowserLinks.Said?, connected: Boolean): Face {
+        val at = ComputerWords.name(note.name); val works = worksWith(note.noBrowser); val none = noneAt(at)
+        val show = "Show it on $at"
+        return if (!connected) Face(none, listOf(ComputerWords.notConnected(note.name)), again = false) else when (said) {
+            null, BrowserLinks.Said.Asking -> Face(none, listOf(works), again = false, show = show)
+            BrowserLinks.Said.Shown -> Face("$at shows the links now.", listOf("Install ${browsers(note.noBrowser)} there."), again = true)
+            BrowserLinks.Said.There -> Face("A browser is there now.", listOf("Caboose has not looked again yet."), again = true, ready = true)
+            is BrowserLinks.Said.Not -> Face(none, listOf(works, said.words), again = false, show = if (said.again) show else "")
+        }
+    }
 }
 
-/** A website that asked for a password where the phone types nothing. Its card stands under the answer. */
+/**
+ * The links to browsers, shown at the computer. Its window comes to the front there, also while somebody types in another program. So only a tap
+ * on the card asks for it: it is no tool of the model, and what got no answer is not sent again. Each tap has an id of its own.
+ */
+object BrowserLinks {
+    sealed interface Said {
+        data object Asking : Said
+        /** The links show there, or come after what somebody there is in the middle of. */
+        data object Shown : Said
+        /** A browser is there by now, and nothing opened. */
+        data object There : Said
+        /** [again]: another tap may do it. */
+        data class Not(val words: String, val again: Boolean) : Said
+    }
+    private val all = MutableStateFlow<Map<SignInNote, Said>>(emptyMap())
+    /** What came of the last tap on the card of each note, as long as the app runs. */
+    val said: StateFlow<Map<SignInNote, Said>> = all
+
+    suspend fun tap(note: SignInNote, desk: ComputerDesk, now: Long) {
+        var mine = false
+        all.update { m -> mine = m[note] != Said.Asking; m + (note to Said.Asking) }
+        if (!mine) return
+        var end: Said = Said.Not(ComputerPageWords.FAILED, again = true)
+        try { end = read(desk.hear(ComputerCall.ShowBrowsers), ComputerWords.name(note.name), now) } finally { all.update { it + (note to end) } }
+    }
+
+    private fun read(heard: ComputerDesk.Heard, at: String, now: Long): Said = when (val r = heard.result) {
+        ComputerCallResult.Done -> Said.There
+        ComputerCallResult.AtTheComputer -> Said.Shown
+        is ComputerCallResult.Fault -> Said.Not(JobWords.why(r.content.why, at), again = r.content.why != ComputerWhy.NotAllowed && r.content.why != ComputerWhy.CallNotKnown)
+        else -> Said.Not(ComputerPageWords.said(heard.said, at, now)?.let { "${it.title} ${it.rest}".trim() } ?: ComputerPageWords.FAILED, again = true)
+    }
+}
+
+/** A website that asked for a password where the phone types nothing, or one that no browser there could open. Its card stands under the answer. */
 @Serializable
-data class SignInNote(val computer: ComputerId, val name: String, val website: String, /** When the person had signed in there, by the list of that moment. */ val signedIn: Long) {
+data class SignInNote(val computer: ComputerId, val name: String, val website: String, /** When the person had signed in there, by the list of that moment. With [noBrowser] when it was asked for. */ val signedIn: Long,
+    /** What the computer runs on, where it had no browser that works. */ val noBrowser: ComputerSystem? = null) {
     fun encode() = Json.encodeToString(this)
     companion object {
         const val KIND = "computer_sign_in"

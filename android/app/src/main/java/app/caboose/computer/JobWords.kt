@@ -147,7 +147,7 @@ object JobWords {
     }
 
     /** Why it did not begin, or why nothing came of it. */
-    fun why(why: ComputerWhy, at: String, website: Boolean = false): String = if (website && (why == ComputerWhy.NotAllowed || why == ComputerWhy.NotFound)) "This website is not added for this phone. Add it at $at, under Websites." else when (why) {
+    fun why(why: ComputerWhy, at: String, website: Boolean = false, /** What the computer runs on, where that is known. */ system: ComputerSystem? = null): String = if (website && (why == ComputerWhy.NotAllowed || why == ComputerWhy.NotFound)) "This website is not added for this phone. Add it at $at, under Websites." else when (why) {
         ComputerWhy.NotAllowed, ComputerWhy.NotFound -> "This phone may not see that at $at any more."
         ComputerWhy.TooMany -> "That is too much for one job. It can take 500 files."
         ComputerWhy.EndsNotSeen -> "Too many jobs are open at $at. Try again in a moment."
@@ -159,7 +159,7 @@ object JobWords {
         ComputerWhy.UpdatePhone -> "Caboose on this phone is too old for this."
         ComputerWhy.Removed, ComputerWhy.PhoneNotKnown, ComputerWhy.NotLetInYet, ComputerWhy.VisitOver -> "This phone is not connected to $at any more."
         ComputerWhy.Unclear -> "Nobody knows what came of the press. Look at the page before you press again."
-        ComputerWhy.NoBrowser -> "$at has no browser that Caboose can use."
+        ComputerWhy.NoBrowser -> "${ComputerWebsites.noneAt(at)} ${ComputerWebsites.worksWith(system)}"
         ComputerWhy.Money -> "This is a bank or a payment service. Add it at $at, under Websites, and open it by its address. Caboose only reads there."
         ComputerWhy.HomeNetwork -> "This is in the network at home. Add it at $at, under Websites, and open it by its address."
         ComputerWhy.NoWebsite -> "This is no address of a website."

@@ -310,7 +310,7 @@ private final class Here {}
         let desk = try desk(line, hasKey: { looked.change { $0 += 1 }; return kept })
         await desk.refresh(); _ = try await looked.first { $0 == 1 }
         kept = .init(key: "mine")
-        let all = ["chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns"]
+        let all = ["chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns", "showBrowsers"]
         await desk.refresh(); #expect(try await told.first { $0.count == 1 }.first?.pickKey == "mine", "a key that cannot be read now is not replaced by none")
         await desk.refresh(); let said = try await told.first { $0.count == 2 }
         #expect(said.last?.pickKey == "mine"); #expect(said.last?.uses.map(Set.init) == Set(all))

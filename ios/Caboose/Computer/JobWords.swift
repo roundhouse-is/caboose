@@ -167,8 +167,8 @@ nonisolated enum JobWords {
         return "Nothing was moved."
     }
 
-    /// Why it did not begin, or why nothing came of it.
-    static func why(_ why: ComputerWhy, _ at: String, website: Bool = false) -> String {
+    /// Why it did not begin, or why nothing came of it. `system`: what the computer runs on, where that is known.
+    static func why(_ why: ComputerWhy, _ at: String, website: Bool = false, system: ComputerSystem? = nil) -> String {
         if website, why == .notAllowed || why == .notFound { return "This website is not added for this phone. Add it at \(at), under Websites." }
         return switch why {
         case .notAllowed, .notFound: "This phone may not see that at \(at) any more."
@@ -182,7 +182,7 @@ nonisolated enum JobWords {
         case .updatePhone: "Caboose on this phone is too old for this."
         case .removed, .phoneNotKnown, .notLetInYet, .visitOver: "This phone is not connected to \(at) any more."
         case .unclear: "Nobody knows what came of the press. Look at the page before you press again."
-        case .noBrowser: "\(at) has no browser that Caboose can use."
+        case .noBrowser: "\(ComputerWebsites.noneAt(at)) \(ComputerWebsites.worksWith(system))"
         case .money: "This is a bank or a payment service. Add it at \(at), under Websites, and open it by its address. Caboose only reads there."
         case .homeNetwork: "This is in the network at home. Add it at \(at), under Websites, and open it by its address."
         case .noWebsite: "This is no address of a website."

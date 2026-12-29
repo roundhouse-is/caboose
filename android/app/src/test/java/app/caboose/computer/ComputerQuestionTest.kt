@@ -240,7 +240,7 @@ class ComputerQuestionTest {
         } }
         var kept: PickKey.Kept? = null; val looked = Channel<Unit>(Channel.UNLIMITED); val desk = desk(line) { kept.also { looked.trySend(Unit) } }
         desk.refresh(); looked.receive()
-        kept = PickKey.Kept("mine"); val all = listOf("chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns")
+        kept = PickKey.Kept("mine"); val all = listOf("chat", "services", "folders", "fetch", "jobs", "sort", "sortInside", "lookInto", "websites", "actOnWebsites", "signIns", "showBrowsers")
         desk.refresh(); assertEquals("a key that cannot be read now is not replaced by none", "mine", told.receive().pickKey); desk.refresh(); val said = told.receive(); assertEquals("mine" to all, said.pickKey to said.uses)
         desk.find("plan", "new"); assertEquals("new" to all, told.receive().let { it.pickKey to it.uses })
         repeat(2) { desk.refresh() }; desk.find("plan", "new"); assertEquals("new", known); assertEquals("once, and with each search", 4, line.asked.count { it is ComputerCall.Introduce })

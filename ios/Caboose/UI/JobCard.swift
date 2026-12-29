@@ -111,20 +111,24 @@ struct SignInCardRow: View {
     let note: SignInNote, onAgain: () -> Void
     var body: some View {
         let desk = ComputerShelf.shared.desk(note.computer), view = desk.view, known = view.computer != nil
-        SignInCard(face: ComputerWebsites.face(note, view.sites, connected: view.computer?.access == .in, now: Int(Date().timeIntervalSince1970)), onAgain: onAgain)
+        let connected = view.computer?.access == .in, now = Int(Date().timeIntervalSince1970), links = BrowserLinks.shared
+        SignInCard(face: note.noBrowser == nil ? ComputerWebsites.face(note, view.sites, connected: connected, now: now) : ComputerWebsites.browserFace(note, links.said[note], connected: connected),
+                   onAgain: onAgain) { Task { await links.tap(note, desk, now: now) } }
+            .disabled(links.said[note] == .asking)
             .task(id: known) { if known { await desk.watch() } }
     }
 }
 
 struct SignInCard: View {
     let face: ComputerWebsites.Face
-    var onAgain: () -> Void = {}
+    var onAgain: () -> Void = {}, onShow: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(ComputerWebsites.whole(face.title)).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityLabel(face.title).accessibilityAddTraits(.isHeader)
                 ForEach(face.lines, id: \.self) { Text($0).voice(.small).fixedSize(horizontal: false, vertical: true) }
             }
+            if !face.show.isEmpty { Button(face.show, action: onShow).buttonStyle(MainButton()) }
             if face.again {
                 let again = Button(ComputerPageWords.tryAgain, action: onAgain)
                 if face.ready { again.buttonStyle(MainButton()) } else { again.buttonStyle(OutlineButton(inline: true)) }

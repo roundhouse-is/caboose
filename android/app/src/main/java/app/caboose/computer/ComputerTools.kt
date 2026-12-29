@@ -349,18 +349,28 @@ object ComputerTools {
     private suspend fun page(heard: ComputerDesk.Heard, desk: ComputerDesk, env: ToolEnv, site: String, typed: Boolean = false): String {
         val p = when (val r = heard.result) {
             is ComputerCallResult.WebPage -> r.content
-            is ComputerCallResult.Fault -> throw Not(JobWords.why(r.content.why, name(desk), website = true))
+            is ComputerCallResult.Fault -> throw if (r.content.why == ComputerWhy.NoBrowser) noBrowser(desk, env, site) else Not(JobWords.why(r.content.why, name(desk), website = true))
             else -> throw Not(why(heard.said, desk))
         }
+        // A card of before about this website says nothing that is still true.
+        env.show(AgentEvent.SignIn(p.address))
         pages[at(env, desk)] = Open(p.stamp, p.things, site, p.address, typed)
         return outside(ComputerPageText.of(p)) + if (typed) "\n${ComputerWebsites.FILLED}" else again(p, desk, env)
+    }
+
+    /** Where the computer can show the links to browsers, the chat gets a card with the button for it. The call itself is only for the person, see [BrowserLinks]. */
+    private suspend fun noBrowser(desk: ComputerDesk, env: ToolEnv, site: String): Not {
+        val system = desk.view.value.computer?.state?.computer?.system
+        val card = ComputerCan.ShowBrowsers in desk.view.value.can && site.isNotEmpty() && !env.alone && !env.part && !env.voice
+        if (card) env.show(AgentEvent.SignIn("https://$site/", SignInNote(desk.id, name(desk), site, now(), system ?: ComputerSystem.Mac)))
+        return Not(JobWords.why(ComputerWhy.NoBrowser, name(desk), system = system), ComputerWebsites.noBrowser(card, name(desk)))
     }
 
     /** What the model hears when the page asks for a password on a website where the person signed in before. Where the phone types nothing, the chat gets a card for it. */
     private suspend fun again(p: ComputerWebPage, desk: ComputerDesk, env: ToolEnv): String {
         val can = desk.view.value.can
         if (ComputerCan.SignIns !in can) return ""
-        if (p.things.none { it.kind == ComputerThingKind.Password }) { env.show(AgentEvent.SignIn(p.address)); return "" }
+        if (p.things.none { it.kind == ComputerThingKind.Password }) return ""
         // The news of a sign-in may still be on its way, and what is kept will do when no answer comes.
         desk.askSites()
         val site = ComputerWebsites.at(p.address, desk.view.value.sites) ?: return ""

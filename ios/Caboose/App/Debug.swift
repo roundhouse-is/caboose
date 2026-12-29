@@ -3607,6 +3607,13 @@ enum Debug {
                 asked.text = "Did the rent go out?"; chat.title = "Rent of January"
                 for e in [answer, card] { ctx.insert(e); e.chat = chat }
             }
+            // A website that no browser there could open.
+            if only == "w-browser" {
+                let answer = Entry(order: 100, role: .assistant, text: "I cannot look at your loans yet. Your computer needs another browser first.")
+                let card = Entry(order: 101, role: .system, kind: .computerSignIn, text: SignInNote(computer: PretendComputers.first, name: "", website: "library.example", signedIn: Int(Date().timeIntervalSince1970), noBrowser: .mac).encode())
+                asked.text = "Which books do I have from the library?"; chat.title = "My loans"
+                for e in [answer, card] { ctx.insert(e); e.chat = chat }
+            }
             // A try that the assistant put right by itself.
             if only == "w-done" {
                 let e = Entry(order: 100, role: .assistant, text: "The three photos are smaller now.")

@@ -30,6 +30,19 @@ nonisolated enum ComputerWebsites {
         }
     }
 
+    private static func browsers(_ system: ComputerSystem?) -> String { "Chrome, Edge, Brave\(system == .linux ? ", Chromium or Firefox" : " or Chromium")" }
+    static func noneAt(_ name: String) -> String { "\(name) has no browser that Caboose can use." }
+    /// Firefox works only on Linux.
+    static func worksWith(_ system: ComputerSystem?) -> String { "It works with \(browsers(system))." }
+    /// The same on the page of the websites.
+    static func opensWith(_ system: ComputerSystem?) -> String { "Caboose opens websites there with \(browsers(system))." }
+
+    /// For the model, where the computer called `name` has no browser that works.
+    static func noBrowser(card: Bool, at name: String) -> String {
+        "If the page needs no sign-in, read it on this phone with web_fetch and say that you did. Else " +
+            (card ? "say in one short sentence that the user has to install one of these browsers. A card under your answer shows the links at \(name)." : "say in one short sentence that the user has to install one of these browsers at \(name), and can then ask again.")
+    }
+
     /// For the model, after the person typed the password on the phone: it is in the field, and only a press sends it.
     static let filled = "The password is filled in and not sent yet. If the page has another empty field, such as a user name, a code or a second password, fill that in first. Then press the button that signs in, with computer_act, and look at the page after it. Do not ask for the same password again."
 
@@ -97,7 +110,8 @@ nonisolated enum ComputerWebsites {
     }
 
     /// What the card with Try again shows. `ready`: the person signed in again since.
-    struct Face: Equatable, Sendable { let title: String, lines: [String], again: Bool; var ready = false }
+    /// `show`: the button that shows the links to browsers at the computer.
+    struct Face: Equatable, Sendable { let title: String, lines: [String], again: Bool; var ready = false, show = "" }
     static func face(_ note: SignInNote, _ sites: [ComputerSignIn]?, connected: Bool, now: Int, zone: TimeZone = .current) -> Face {
         let asks = "\(note.website) asks for a password."
         if !connected { return Face(title: asks, lines: [ComputerWords.notConnected(note.name)], again: false) }
@@ -106,13 +120,59 @@ nonisolated enum ComputerWebsites {
         }
         return Face(title: asks, lines: ["You signed in there \(day(note.signedIn, now: now, zone: zone)). Sign in again at \(ComputerWords.name(note.name)): \(way)"], again: true)
     }
+
+    /// The same card where no browser works there. `said` is what came of the last tap, nil before one.
+    static func browserFace(_ note: SignInNote, _ said: BrowserLinks.Said?, connected: Bool) -> Face {
+        let at = ComputerWords.name(note.name), works = worksWith(note.noBrowser), none = noneAt(at), show = "Show it on \(at)"
+        if !connected { return Face(title: none, lines: [ComputerWords.notConnected(note.name)], again: false) }
+        return switch said {
+        case nil, .asking: Face(title: none, lines: [works], again: false, show: show)
+        case .shown: Face(title: "\(at) shows the links now.", lines: ["Install \(browsers(note.noBrowser)) there."], again: true)
+        case .there: Face(title: "A browser is there now.", lines: ["Caboose has not looked again yet."], again: true, ready: true)
+        case .not(let words, let again): Face(title: none, lines: [works, words], again: false, show: again ? show : "")
+        }
+    }
 }
 
-/// A website that asked for a password where the phone types nothing. Its card stands under the answer.
-nonisolated struct SignInNote: Codable, Equatable, Sendable {
+/// The links to browsers, shown at the computer. Its window comes to the front there, also while somebody types in another program. So only a tap on the
+/// card asks for it: it is no tool of the model, and what got no answer is not sent again. Each tap has an id of its own.
+@MainActor @Observable final class BrowserLinks {
+    static let shared = BrowserLinks()
+    enum Said: Equatable, Sendable {
+        case asking
+        /// The links show there, or come after what somebody there is in the middle of.
+        case shown
+        /// A browser is there by now, and nothing opened.
+        case there
+        /// `again`: another tap may do it.
+        case not(_ words: String, again: Bool)
+    }
+    /// What came of the last tap on the card of each note, as long as the app runs.
+    private(set) var said: [SignInNote: Said] = [:]
+
+    func tap(_ note: SignInNote, _ desk: ComputerDesk, now: Int) async {
+        if said[note] == .asking { return }
+        said[note] = .asking
+        said[note] = Self.read(await desk.hear(.showBrowsers), ComputerWords.name(note.name), now)
+    }
+
+    private static func read(_ heard: ComputerDesk.Heard, _ at: String, _ now: Int) -> Said {
+        switch heard.result {
+        case .done?: .there
+        case .atTheComputer?: .shown
+        case .fault(let f)?: .not(JobWords.why(f.why, at), again: f.why != .notAllowed && f.why != .callNotKnown)
+        default: .not(ComputerPageWords.said(heard.said, at, now: now).map { "\($0.title) \($0.rest)".trimmingCharacters(in: .whitespaces) } ?? ComputerPageWords.failed, again: true)
+        }
+    }
+}
+
+/// A website that asked for a password where the phone types nothing, or one that no browser there could open. Its card stands under the answer.
+nonisolated struct SignInNote: Codable, Hashable, Sendable {
     let computer: ComputerId, name: String, website: String
-    /// When the person had signed in there, by the list of that moment.
+    /// When the person had signed in there, by the list of that moment. With `noBrowser` when it was asked for.
     let signedIn: Int
+    /// What the computer runs on, where it had no browser that works.
+    var noBrowser: ComputerSystem?
     func encode() -> String { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
     static func of(_ text: String) -> SignInNote? { try? JSONDecoder().decode(Self.self, from: Data(text.utf8)) }
 }

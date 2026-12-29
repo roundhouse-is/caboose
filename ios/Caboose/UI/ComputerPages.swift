@@ -471,7 +471,7 @@ private struct WebsitesOfComputer: View {
                         }
                         .card()
                     }
-                    VStack(alignment: .leading, spacing: 4) { Text(ComputerWebsites.add).voice(.strong); Text(sites.isEmpty ? ComputerWebsites.addHow : ComputerWebsites.againHow).voice(.small, Ink.soft) }
+                    VStack(alignment: .leading, spacing: 4) { Text(ComputerWebsites.add).voice(.strong); Text(sites.isEmpty ? ComputerWebsites.addHow : ComputerWebsites.againHow).voice(.small, Ink.soft); Text(ComputerWebsites.opensWith(view.computer?.state?.computer.system)).voice(.small, Ink.soft) }
                         .accessibilityElement(children: .combine)
                 }
             }
