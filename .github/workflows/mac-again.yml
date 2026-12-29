@@ -70,17 +70,17 @@ jobs:
             | select(.conclusion == "failure" or .conclusion == "cancelled" or ($proposal and .status != "completed"))
             | "\(.id) \(.status) \($proposal)"' runs > newest
           while read -r run status proposal; do
-            gh api --paginate "$api/runs/$run/jobs?filter=all&per_page=100" --jq '.jobs[]' > jobs
+            gh api --paginate "$api/runs/$run/jobs?filter=all&per_page=100" --jq '.jobs[]' > jobs.json
             # A rented Mac comes within a minute. One that has not come after 10 is given up, or the job would wait a day.
             if [ "$status" != completed ]; then
               if jq -se --arg rented "$RENTED" 'any(.[]; .status == "queued" and (.labels | index($rented))
-                  and (.created_at | fromdate) < now - 600)' jobs > /dev/null; then
+                  and (.created_at | fromdate) < now - 600)' jobs.json > /dev/null; then
                 gh run cancel "$run" && echo "::notice::Run $run: no rented Mac came, so it goes back to GitHub."
               fi
               continue
             fi
             # Whether `ios` was sent to a rented Mac before. That happens once for a run, whatever came of it.
-            rented=$(jq -s --arg rented "$RENTED" 'any(.[]; .name == "ios" and (.labels | index($rented)))' jobs)
+            rented=$(jq -s --arg rented "$RENTED" 'any(.[]; .name == "ios" and (.labels | index($rented)))' jobs.json)
             # The number of times that this job got no machine. The attempts of the run say something else: the approval of
             # a release pull request is one, and a later attempt lists the jobs that it did not run again as copies.
             jq -rs --arg rented "$RENTED" '(map(.run_attempt) | max) as $last
@@ -88,19 +88,20 @@ jobs:
                 and ((.runner_name // "") == "" or (.name == "ios" and (.labels | index($rented)))))) as $lost
               | $lost[] | select(.run_attempt == $last) | .name as $name
               | ([$lost[] | select(.name == $name and (.labels | index($rented) | not)).completed_at] | unique | length) as $times
-              | "\(.id) \(.completed_at) \($times) \(.labels | index($rented) != null) \(.name)"' jobs > lost
+              | "\(.id) \(.completed_at) \($times) \(.labels | index($rented) != null) \(.name)"' jobs.json > lost
             while read -r job ended times refused name; do
               start=$job
               if [ "$proposal $name $refused" = "true ios true" ]; then
                 # When the money of the month is used up, Avrea cancels the job, and with it the whole run. A person who
                 # cancelled it meant it.
+                # The jq inside gh knows no (?!...), the one of the machine does.
                 person=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" \
-                  --jq 'any(.[]; .message | test("cancell?ed by @(?!\\S*(\\[bot\\]|avrea))"; "i"))')
+                  | jq 'any(.[]; .message | test("cancell?ed by @(?!\\S*(\\[bot\\]|avrea))"; "i"))')
                 [ "$person" = false ] || continue
                 # Everything that was cancelled starts again. What has passed is kept. Beside a red job only `ios` starts,
                 # because GitHub would start the red one again too. `mac` keeps its answer, which was for that attempt.
                 red=$(jq -s '(map(.run_attempt) | max) as $last
-                  | any(.[]; .run_attempt == $last and .conclusion == "failure" and .name != "gate")' jobs)
+                  | any(.[]; .run_attempt == $last and .conclusion == "failure" and .name != "gate")' jobs.json)
                 if [ "$red" = true ]; then again=(--job "$job"); else again=("$run" --failed); fi
                 if gh run rerun "${again[@]}"; then
                   echo "::notice::Run $run, $name: got no rented Mac, back to GitHub."
@@ -111,7 +112,7 @@ jobs:
               fi
               # The switch was turned on after this run began: `mac` chooses anew, and `ios` and `gate` follow it.
               if [ "$proposal $name $CI_RUNNERS $rented" = "true ios avrea false" ]; then
-                start=$(jq -rs --arg job "$job" 'map(select(.name == "mac")) | max_by(.run_attempt).id // $job' jobs)
+                start=$(jq -rs --arg job "$job" 'map(select(.name == "mac")) | max_by(.run_attempt).id // $job' jobs.json)
               fi
               # A person or a newer push also cancels jobs that have no machine yet. Only GitHub leaves these words.
               why=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" \

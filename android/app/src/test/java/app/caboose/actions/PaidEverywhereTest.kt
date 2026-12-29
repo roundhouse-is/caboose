@@ -17,7 +17,9 @@ import app.caboose.folders.FolderCare
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
+import app.caboose.folders.FolderRemind
 import app.caboose.folders.FolderState
+import app.caboose.folders.FolderTold
 import app.caboose.folders.FolderWatch
 import app.caboose.remind.PlainReminder
 import app.caboose.remind.Reminders
@@ -58,13 +60,20 @@ class PaidEverywhereTest {
     }
     private suspend fun rows() = ActionsStore.snapshot(ctx, db, gates = emptyList(), mailAccounts = emptyList()).rows
     private suspend fun kinds() = rows().map { it.input.kind }
-    private suspend fun morning() = ActionsStore.morningCandidates(ctx, db, java.time.ZonedDateTime.now(zone)).map { it.id }
+    /** The notice of today at nine, whatever the clock says while the test runs: before nine a bill is not in it yet. */
+    private suspend fun morning(hour: Int = 9) = ActionsStore.morningCandidates(ctx, db, today.atTime(hour, 0).atZone(zone)).map { it.id }
     private suspend fun case() = FolderState(folders.mailsOnce(f), folders.entriesOnce(f), zone).let { BillCases.of(it, zone, today) }.single()
     private suspend fun note() = BillNote.of(db.dao().message(card)!!)!!
     private suspend fun closed() = BillPaid.shelf(ctx).of(note()).closed(note().paidOn)
 
     @Test fun oneBillHasOneRow() = runBlocking {
         bill(); card(); assertEquals(listOf(ActionKind.FOLDER_STEP), kinds()); assertEquals(1, morning().size)
+    }
+    /** Seen at night, a bill of today is quiet, and the clock is set for nine, when the notice has it. */
+    @Test fun atNightItWaitsForNine() = runBlocking {
+        bill(); card(); assertEquals(emptyList<String>(), morning(2))
+        val state = FolderState(folders.mailsOnce(f), folders.entriesOnce(f), zone); val nine = today.atTime(9, 0).atZone(zone)
+        assertEquals(nine, FolderRemind(state, FolderTold(), 0, today.atTime(2, 0).atZone(zone)).next); assertEquals(1, morning().size)
     }
     @Test fun paidInYourBills() = runBlocking {
         bill(); card(); val done = FolderCare(FolderDesk.work(ctx)).done(f, step)
