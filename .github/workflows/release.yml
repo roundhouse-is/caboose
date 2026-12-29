@@ -372,7 +372,7 @@ jobs:
           # Apple refuses these only after the upload.
           for part in look/Payload/Caboose.app/Frameworks/*.framework look/Payload/Caboose.app/PlugIns/*.appex; do
             codesign --verify --strict "$part"
-            codesign -dvv "$part" 2>&1 | grep -qE "^Authority=(Apple|iPhone) Distribution" || { echo "$part is not signed for the store" >&2; exit 1; }
+            codesign -dvv "$part" 2>&1 | grep -E "^Authority=(Apple|iPhone) Distribution" > /dev/null || { echo "$part is not signed for the store" >&2; exit 1; }
           done
           plutil -replace destination -string upload in/store.plist
           echo "UPLOAD_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
