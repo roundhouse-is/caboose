@@ -8,5 +8,6 @@ status: stable
 ---
 
 - **One computer needs no name**: a wrong name in a call means the only computer. With several, the one that you named in your message is taken, and else the assistant asks which one.
+- **A job that was not clear says what was not clear**, such as how far to turn the photos. It does not say any more that a file is missing. The assistant knows that it sees names, sizes and days and not what is in a file.
 
 See [Your computer](../../design/your-computer.md).

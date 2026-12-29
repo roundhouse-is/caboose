@@ -62,6 +62,10 @@ object JobArgs {
     /** The one folder that the files of a job came from, null when there are several. */
     fun source(from: List<ComputerPick>, folders: List<SharedFolder>): String? = from.map { it.folder to it.path.substringBeforeLast('/', "") }.distinct().singleOrNull()?.let { (id, path) -> name(id, folders).ifEmpty { null }?.let { ref(it, path) } }
 
+    /** What a person reads of a call that did not say all of it. */
+    private fun unclear(what: String) = "It was not clear $what, so nothing was done."
+    private fun takes(job: ComputerJob) = when (job) { is ComputerJob.JoinPdfs, is ComputerJob.SplitPdf -> "PDFs"; ComputerJob.Unzip -> "zip files"; is ComputerJob.Zip -> "files"; else -> "photos" }
+
     private val photos = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "tif", "tiff", "bmp", "gif", "avif")
     private fun fits(job: ComputerJob, name: String): Boolean = name.substringAfterLast('.', "").lowercase().let { when (job) {
         is ComputerJob.SmallerPhotos, is ComputerJob.TurnPhotos, is ComputerJob.PhotosTo -> it in photos
@@ -82,28 +86,33 @@ object JobArgs {
         else -> null
     }
 
-    private fun noFolder(ref: String, folders: List<SharedFolder>) = Read.Not("\"$ref\" is in no folder that this phone sees. The folders: ${names(folders)}. Look with computer_files where it is, and take no other folder in its place. The user adds a folder at the computer.")
+    private fun noFolder(ref: String, folders: List<SharedFolder>) = Read.Not("\"$ref\" is in no folder that this phone sees. The folders: ${names(folders)}. Look with computer_files where it is, and take no other folder in its place. The user adds a folder at the computer.", unclear(if (ref.isEmpty()) "which folder is meant" else "in which folder \"$ref\" is"))
 
     /** [list] gives the files right in a folder, null when it cannot be read. */
     suspend fun job(a: JsonObject, folders: List<SharedFolder>, list: suspend (ComputerPick) -> List<ComputerItem>?): Read {
         if (a.text("do") == "put") {
             val to = pick(a.text("folder"), folders) ?: return noFolder(a.text("folder"), folders)
             if (to.folder == OWN) return Read.Not("The folders of the user: ${folders.joinToString(", ") { it.name }}. Ask which one, when it is not clear.", "New files are in $OURS already. I can put them into one of your folders.")
-            if (a.text("work").isEmpty()) return Read.Not("To put files into a folder, name the \"work\" that made them.")
+            if (a.text("work").isEmpty()) return Read.Not("To put files into a folder, name the \"work\" that made them.", unclear("which new files are meant"))
             return Read.What(ComputerWhat.Put(ComputerWhatPutInner(a.text("work"), to.folder, to.path.trimEnd('/'))), to.path.trimEnd('/').ifEmpty { name(to.folder, folders) })
         }
-        val job = job(a) ?: return Read.Not(when (a.text("do")) { "turn" -> "\"turn\" needs \"degrees\": 90, 180 or 270 to the right."; "split" -> "\"split\" needs \"pages\", such as [\"1-3\", \"7\"]."; else -> "\"do\" is one of smaller, turn, jpeg, png, join, split, zip, unzip, put." })
+        val job = job(a) ?: return when (a.text("do")) {
+            "turn" -> Read.Not("\"turn\" needs \"degrees\": 90, 180 or 270 to the right.", unclear("how far to turn the photos"))
+            "split" -> Read.Not("\"split\" needs \"pages\", such as [\"1-3\", \"7\"].", unclear("which pages go into which PDF"))
+            else -> Read.Not("\"do\" is one of smaller, turn, jpeg, png, join, split, zip, unzip, put.", unclear("what to do with the files"))
+        }
+        if (a.texts("files").isEmpty()) return Read.Not("\"files\" names them, as folder/path. Look with computer_files first.", unclear("which files are meant"))
         val from = mutableListOf<ComputerPick>()
         for (ref in a.texts("files")) {
             val pick = pick(ref, folders) ?: return noFolder(ref, folders)
             // A folder stands for the files right in it that the job can take.
             if (pick.path.isNotEmpty() && !pick.path.endsWith('/') && '.' in pick.path.substringAfterLast('/')) from += pick
-            else from += (list(pick.copy(path = pick.path.trimEnd('/'))) ?: return Read.Not("\"$ref\" cannot be read now.")).filter { it.files == null && fits(job, it.name) }.map { ComputerPick(pick.folder, it.path) }
+            else from += (list(pick.copy(path = pick.path.trimEnd('/'))) ?: return Read.Not("Look with computer_files.", "\"$ref\" cannot be read now, so nothing was done.")).filter { it.files == null && fits(job, it.name) }.map { ComputerPick(pick.folder, it.path) }
         }
         return when {
-            from.isEmpty() -> Read.Not("There is no file for this job. Look with computer_files first.")
-            from.size > MOST -> Read.Not("These are ${from.size} files, and one job takes at most $MOST.")
-            job is ComputerJob.SplitPdf && from.size > 1 -> Read.Not("\"split\" takes one PDF at a time.")
+            from.isEmpty() -> Read.Not("This job takes ${takes(job)}. Look with computer_files first.", "No file there fits this job, so nothing was done.")
+            from.size > MOST -> Read.Not("Ask which of them, or do it in parts.", "These are ${from.size} files, and one job takes at most $MOST. So nothing was done.")
+            job is ComputerJob.SplitPdf && from.size > 1 -> Read.Not("\"split\" takes one PDF at a time.", unclear("which PDF to split"))
             else -> Read.What(ComputerWhat.Job(ComputerWhatJobInner(job, from)))
         }
     }
@@ -139,7 +148,7 @@ object JobArgs {
             "These are new files from a job, in $OURS. $at sorts only a whole folder that was added to it, so they can't be sorted here. I can ${made?.first?.takeIf { it.folder != OWN && it.path.isEmpty() }?.let { name(it.folder, folders) }?.ifEmpty { null }?.let { "sort $it, where the old ones are, or " }.orEmpty()}put them into one of your folders.")
         if (!inside && path.isNotEmpty()) return Read.Not("Do not sort $root in its place, that would move other files. The user can add $path as a folder of its own at the computer.",
             "$at sorts only a whole folder that was added to it. $path is inside $root, so nothing was sorted.")
-        val by = ComputerSortBy.entries.firstOrNull { it.string == a.text("by") } ?: return Read.Not("\"by\" is day, month, year or kind.")
+        val by = ComputerSortBy.entries.firstOrNull { it.string == a.text("by") } ?: return Read.Not("\"by\" is day, month, year or kind.", unclear("whether to sort by day, month, year or kind"))
         return Read.What(ComputerWhat.Sort(ComputerWhatSortInner(to.folder, path.ifEmpty { null }, by)), if (path.isEmpty()) root else "$path in $root")
     }
 

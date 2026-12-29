@@ -75,6 +75,10 @@ nonisolated enum JobArgs {
         return root.isEmpty ? nil : ref(root, one.path)
     }
 
+    /// What a person reads of a call that did not say all of it.
+    private static func unclear(_ what: String) -> String { "It was not clear \(what), so nothing was done." }
+    private static func takes(_ job: ComputerJob) -> String { switch job { case .joinPdfs, .splitPdf: "PDFs"; case .unzip: "zip files"; case .zip: "files"; default: "photos" } }
+
     private static let photos: Set = ["jpg", "jpeg", "png", "webp", "heic", "heif", "tif", "tiff", "bmp", "gif", "avif"]
     private static func ending(_ name: String) -> String { name.lastIndex(of: ".").map { name[name.index(after: $0)...].lowercased() } ?? "" }
     private static func fits(_ job: ComputerJob, _ name: String) -> Bool {
@@ -102,7 +106,7 @@ nonisolated enum JobArgs {
     }
 
     private static func noFolder(_ ref: String, _ folders: [SharedFolder]) -> Read {
-        .not("\"\(ref)\" is in no folder that this phone sees. The folders: \((folders.map(\.name) + [ours]).joined(separator: ", ")). Look with computer_files where it is, and take no other folder in its place. The user adds a folder at the computer.")
+        .not("\"\(ref)\" is in no folder that this phone sees. The folders: \((folders.map(\.name) + [ours]).joined(separator: ", ")). Look with computer_files where it is, and take no other folder in its place. The user adds a folder at the computer.", said: unclear(ref.isEmpty ? "which folder is meant" : "in which folder \"\(ref)\" is"))
     }
     private static func name(_ id: ComputerId, _ folders: [SharedFolder]) -> String { id == own ? ours : folders.first { $0.id == id }?.name ?? "" }
 
@@ -111,28 +115,29 @@ nonisolated enum JobArgs {
         if a.text("do") == "put" {
             guard let to = pick(a.text("folder"), folders) else { return noFolder(a.text("folder"), folders) }
             if to.folder == own { return .not("The folders of the user: \(folders.map(\.name).joined(separator: ", ")). Ask which one, when it is not clear.", said: "New files are in \(ours) already. I can put them into one of your folders.") }
-            if a.text("work").isEmpty { return .not("To put files into a folder, name the \"work\" that made them.") }
+            if a.text("work").isEmpty { return .not("To put files into a folder, name the \"work\" that made them.", said: unclear("which new files are meant")) }
             let inside = bare(to.path)
             return .what(.put(.init(work: a.text("work"), folder: to.folder, inside: inside)), folder: inside.isEmpty ? name(to.folder, folders) : inside)
         }
         guard let job = job(a) else {
             switch a.text("do") {
-            case "turn": return .not("\"turn\" needs \"degrees\": 90, 180 or 270 to the right.")
-            case "split": return .not("\"split\" needs \"pages\", such as [\"1-3\", \"7\"].")
-            default: return .not("\"do\" is one of smaller, turn, jpeg, png, join, split, zip, unzip, put.")
+            case "turn": return .not("\"turn\" needs \"degrees\": 90, 180 or 270 to the right.", said: unclear("how far to turn the photos"))
+            case "split": return .not("\"split\" needs \"pages\", such as [\"1-3\", \"7\"].", said: unclear("which pages go into which PDF"))
+            default: return .not("\"do\" is one of smaller, turn, jpeg, png, join, split, zip, unzip, put.", said: unclear("what to do with the files"))
             }
         }
+        if texts(a, "files").isEmpty { return .not("\"files\" names them, as folder/path. Look with computer_files first.", said: unclear("which files are meant")) }
         var from: [ComputerPick] = []
         for ref in texts(a, "files") {
             guard let pick = pick(ref, folders) else { return noFolder(ref, folders) }
             // A folder stands for the files right in it that the job can take.
             if !pick.path.isEmpty, !pick.path.hasSuffix("/"), pick.path.split(separator: "/").last?.contains(".") == true { from.append(pick); continue }
-            guard let files = await list(ComputerPick(folder: pick.folder, path: bare(pick.path))) else { return .not("\"\(ref)\" cannot be read now.") }
+            guard let files = await list(ComputerPick(folder: pick.folder, path: bare(pick.path))) else { return .not("Look with computer_files.", said: "\"\(ref)\" cannot be read now, so nothing was done.") }
             from += files.filter { $0.files == nil && fits(job, $0.name) }.map { ComputerPick(folder: pick.folder, path: $0.path) }
         }
-        if from.isEmpty { return .not("There is no file for this job. Look with computer_files first.") }
-        if from.count > most { return .not("These are \(from.count) files, and one job takes at most \(most).") }
-        if case .splitPdf = job, from.count > 1 { return .not("\"split\" takes one PDF at a time.") }
+        if from.isEmpty { return .not("This job takes \(takes(job)). Look with computer_files first.", said: "No file there fits this job, so nothing was done.") }
+        if from.count > most { return .not("Ask which of them, or do it in parts.", said: "These are \(from.count) files, and one job takes at most \(most). So nothing was done.") }
+        if case .splitPdf = job, from.count > 1 { return .not("\"split\" takes one PDF at a time.", said: unclear("which PDF to split")) }
         return .what(.job(.init(job: job, from: from)), folder: "")
     }
 
@@ -182,7 +187,7 @@ nonisolated enum JobArgs {
             return .not("Do not sort \(root) in its place, that would move other files. The user can add \(path) as a folder of its own at the computer.",
                         said: "\(at) sorts only a whole folder that was added to it. \(path) is inside \(root), so nothing was sorted.")
         }
-        guard let by = ComputerSortBy(rawValue: a.text("by")) else { return .not("\"by\" is day, month, year or kind.") }
+        guard let by = ComputerSortBy(rawValue: a.text("by")) else { return .not("\"by\" is day, month, year or kind.", said: unclear("whether to sort by day, month, year or kind")) }
         return .what(.sort(.init(folder: to.folder, inside: path.isEmpty ? nil : path, by: by)), folder: path.isEmpty ? root : "\(path) in \(root)")
     }
 

@@ -53,7 +53,7 @@ class ComputerJobsTest {
     @Test fun theWordsOfAModelBecomeAJobOrSayWhatIsMissing() = runBlocking {
         val folders = doc["folders"]!!.jsonObject.map { (id, f) -> SharedFolder(id, f.jsonObject.text("name")!!, 1) }
         fun list(at: ComputerPick) = doc["folders"]!!.jsonObject[at.folder]!!.jsonObject["files"]!!.jsonArray.map { it.jsonArray }.map { ComputerItem(it[0].jsonPrimitive.content, it[0].jsonPrimitive.content, it[1].jsonPrimitive.intOrNull, 1, 1) }
-        for (c in cases("args", 30).map { it.jsonObject }) {
+        for (c in cases("args", 32).map { it.jsonObject }) {
             val a = c["args"]!!.jsonObject
             val read = when (c.text("tool")) { "job" -> JobArgs.job(a, folders) { list(it) }; "sort" -> JobArgs.sort(a, folders, c["inside"]?.jsonPrimitive?.boolean ?: false, "Work PC", c["old"]?.jsonArray?.map(::pick)?.let { it[0] to it[1] }); else -> JobArgs.step(a) }
             val want = c.text("not")?.let { JobArgs.Read.Not(it, c.text("said").orEmpty()) }

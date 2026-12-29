@@ -83,7 +83,7 @@ object ComputerTools {
     private val WHICH = "computer" to field("string", "Its name, only when the user has several")
 
     val all: List<ToolDef> by lazy { listOf(
-        ToolDef(FILES, "computer.files", "Look at the folders of the user's computer that this phone sees, as they are now: nothing syncs, and what is not listed is not there. ${JobArgs.OURS} has the new files of jobs. Without folder: the computers, their folders and what each can do. A file is named as folder/path.",
+        ToolDef(FILES, "computer.files", "Look at the folders of the user's computer that this phone sees, as they are now: nothing syncs, and what is not listed is not there. It gives names, sizes and days, never what is in a file or on a photo: the user can open one under Your computer, Folders. ${JobArgs.OURS} has the new files of jobs. Without folder: the computers, their folders and what each can do. A file is named as folder/path.",
             schema("folder" to field("string", "A folder, or one inside it, such as Holiday/2024"), "find" to field("string", "Words in the name of a file or a folder. Without folder it looks in all of them"), "after" to field("string", "The mark of the next page"), WHICH), "read", "auto", GROUP, run = ::files),
         ToolDef(JOB, "computer.job", "A small job on the user's computer. smaller, turn, jpeg and png make new photos; join and split make new PDFs; zip and unzip. The old files are never changed, and the new ones are kept apart in ${JobArgs.OURS} until put moves them into a folder. Look with computer_files first. A card shows the job, so do not repeat it.",
             schema("do" to field("string", "What to do", listOf("smaller", "turn", "jpeg", "png", "join", "split", "zip", "unzip", "put")),
@@ -199,7 +199,7 @@ object ComputerTools {
     }
     /** [other] is another folder that may be meant. The card offers it, and it gets a card of its own. */
     private suspend fun begin(read: JobArgs.Read, desk: ComputerDesk, env: ToolEnv, tool: String, other: JobArgs.Read.What? = null): String = when (read) {
-        is JobArgs.Read.Not -> throw Not(read.said.ifEmpty { UNCLEAR }, read.why)
+        is JobArgs.Read.Not -> throw Not(read.said, "${read.why} ${JobTold.NOT_BEGUN}")
         is JobArgs.Read.Step, is JobArgs.Read.Secret -> throw Not(UNCLEAR)
         is JobArgs.Read.What -> {
             // An answer that was cut off asks for the same once more. It goes on with the one that is there.

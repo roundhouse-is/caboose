@@ -46,7 +46,7 @@ enum ComputerTools {
 
     static let all: [Tool] = [
         Tool(name: files, label: "Look at your computer", icon: "desktopcomputer",
-             description: "Look at the folders of the user's computer that this phone sees, as they are now: nothing syncs, and what is not listed is not there. \(JobArgs.ours) has the new files of jobs. Without folder: the computers, their folders and what each can do. A file is named as folder/path.", usual: .auto, parameters: [],
+             description: "Look at the folders of the user's computer that this phone sees, as they are now: nothing syncs, and what is not listed is not there. It gives names, sizes and days, never what is in a file or on a photo: the user can open one under Your computer, Folders. \(JobArgs.ours) has the new files of jobs. Without folder: the computers, their folders and what each can do. A file is named as folder/path.", usual: .auto, parameters: [],
              schema: schema(("folder", field("string", "A folder, or one inside it, such as Holiday/2024")), ("find", field("string", "Words in the name of a file or a folder. Without folder it looks in all of them")), ("after", field("string", "The mark of the next page")))) { a, c in try await look(a, c) },
         Tool(name: job, label: "Do a job on your computer", icon: "photo.on.rectangle.angled",
              description: "A small job on the user's computer. smaller, turn, jpeg and png make new photos; join and split make new PDFs; zip and unzip. The old files are never changed, and the new ones are kept apart in \(JobArgs.ours) until put moves them into a folder. Look with computer_files first. A card shows the job, so do not repeat it.", usual: .ask, parameters: [],
@@ -209,7 +209,7 @@ enum ComputerTools {
     /// `other` is another folder that may be meant. The card offers it, and it gets a card of its own.
     private static func begin(_ read: JobArgs.Read, _ desk: ComputerDesk, _ c: ToolContext, _ tool: String, other: (what: ComputerWhat, folder: String)? = nil) async throws -> String {
         switch read {
-        case .not(let why, let said): throw not(said.isEmpty ? unclear : said, why)
+        case .not(let why, let said): throw not(said, "\(why) \(JobTold.notBegun)")
         case .step, .secret: throw not(unclear)
         case .what(let what, let folder):
             let offer = other.map { OtherFolder(JobArgs.instead($0)) }

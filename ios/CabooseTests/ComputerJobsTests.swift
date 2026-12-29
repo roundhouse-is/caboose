@@ -40,7 +40,7 @@ private final class Here {}
         func list(_ at: ComputerPick) -> [ComputerItem]? {
             given.first { $0.key == at.folder }?.value["files"]?.items?.map { .init(name: $0.items?[0].text ?? "", path: $0.items?[0].text ?? "", files: $0.items?[1].count.map { .init($0) }, bytes: 1, changed: 1) }
         }
-        for c in try cases("args", 30) {
+        for c in try cases("args", 32) {
             let a = try #require(c["args"].flatMap { Arguments(json: $0) })
             let read: JobArgs.Read = switch c["tool"]?.text { case "job": await JobArgs.job(a, folders) { list($0) }; case "sort": JobArgs.sort(a, folders, inside: c["inside"]?.flag ?? false, at: "Work PC", made: c["old"]?.items.map { .init(old: pick($0[0]), new: pick($0[1])) }); default: JobArgs.step(a) }
             let want: JobArgs.Read = if let not = c["not"]?.text { .not(not, said: c["said"]?.text ?? "") } else if let n = c["secret"]?.count { .secret(n) } else if let s = c["step"] { try .step(s["number"]?.count ?? -1, #require(ContractReading.read(ComputerStep.self, s["step"]?.encoded ?? ""))) }

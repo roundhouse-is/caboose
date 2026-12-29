@@ -9,6 +9,9 @@ object JobTold {
     /** [text] for both and [model] for the model alone. */
     fun both(text: String, model: String) = if (model.isEmpty()) text else text + StepText.forModel(model)
 
+    /** A model took a call that was not clear for a look at the files, and said that one was missing. */
+    const val NOT_BEGUN = "The job did not begin, and nothing was changed. This does not say whether a file is there: only a look with computer_files does."
+
     private const val ONCE = "and nothing is done twice."
     private fun at(note: JobNote) = ComputerWords.name(note.name)
 

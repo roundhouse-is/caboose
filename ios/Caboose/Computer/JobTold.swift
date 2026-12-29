@@ -6,6 +6,9 @@ nonisolated enum JobTold {
     /// `text` for both and `model` for the model alone.
     static func both(_ text: String, _ model: String) -> String { model.isEmpty ? text : text + StepText.forModel(model) }
 
+    /// A model took a call that was not clear for a look at the files, and said that one was missing.
+    static let notBegun = "The job did not begin, and nothing was changed. This does not say whether a file is there: only a look with computer_files does."
+
     private static let once = "and nothing is done twice."
     private static func at(_ note: JobNote) -> String { ComputerWords.name(note.name) }
 
