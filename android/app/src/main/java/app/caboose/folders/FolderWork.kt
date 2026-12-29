@@ -1665,7 +1665,8 @@ class FolderWork(
     /**
      * Checks already-read own mails against open non-visit, non-bill steps so reading order and
      * upgrades never leave an answered step open. Pairs rejected by the decision model are kept
-     * in [FolderTold.answeredRead] so they are not asked again; without an answer nothing is noted.
+     * in [FolderTold.answeredRead] so they are not asked again; pairs whose DONE/ANSWERED event
+     * was taken out are skipped without touching Undo; without an answer nothing is noted.
      */
     internal suspend fun answeredAgain(id: Long) {
         if (isOrder(id)) return
@@ -1674,7 +1675,8 @@ class FolderWork(
         val ownMails = mails.filter { it.own && !it.isPaper && it.place == FolderMail.IN && it.readAt > 0L && FolderRead.fresh(it.text).isNotBlank() }
             .sortedWith(compareBy({ it.at }, { it.id }))
         if (ownMails.isEmpty()) return
-        val state = FolderState(mails, dao.entriesOnce(id), zone)
+        val entries = dao.entriesOnce(id)
+        val state = FolderState(mails, entries, zone)
         val candidates = state.openSteps.filter { it.label != "visit" && FolderBill.of(it) == null }
         if (candidates.isEmpty()) return
         val checked = FolderTold.of(folder).answeredRead.toMutableSet()
@@ -1683,30 +1685,42 @@ class FolderWork(
             for (m in ownMails) {
                 if (m.at <= since || !state.answers(e, m)) continue
                 val key = "${e.id}:${m.id}"
-                if (key in checked) continue
+                if (key in checked || goneAnswered(entries, e, m)) continue
                 val yes = answered(e, m) ?: return
                 if (!yes) {
                     checked += key
-                    writing.withLock {
-                        val cur = dao.one(id)?.takeIf { it.state == Folder.KEPT }?.let(FolderTold::of) ?: return@withLock
+                    val closed = writing.withLock {
+                        val cur = dao.one(id)?.takeIf { it.state == Folder.KEPT }?.let(FolderTold::of) ?: return@withLock true
                         if (key !in cur.answeredRead) dao.setTold(id, FolderTold.write(cur.copy(answeredRead = cur.answeredRead + key)))
+                        false
                     }
+                    if (closed) return
                     continue
                 }
                 val stopStep = writing.withLock {
-                    if (dao.one(id)?.state != Folder.KEPT) return@withLock true
+                    if (dao.one(id)?.state != Folder.KEPT) return@withLock null
                     val nowMails = dao.mailsOnce(id)
-                    val nowState = FolderState(nowMails, dao.entriesOnce(id), zone)
+                    val nowEntries = dao.entriesOnce(id)
+                    val nowState = FolderState(nowMails, nowEntries, zone)
                     val stillOpen = nowState.openSteps.firstOrNull { it.id == e.id && it.label != "visit" && FolderBill.of(it) == null } ?: return@withLock true
                     val stillMail = nowMails.firstOrNull { it.id == m.id && it.own && !it.isPaper && it.place == FolderMail.IN && it.readAt > 0L } ?: return@withLock false
                     val sinceNow = maxOf(stillOpen.at, if (stillOpen.mine) stillOpen.fixedAt else 0)
-                    if (!nowState.answers(stillOpen, stillMail) || stillMail.at <= sinceNow) return@withLock false
+                    if (!nowState.answers(stillOpen, stillMail) || stillMail.at <= sinceNow || goneAnswered(nowEntries, stillOpen, stillMail)) return@withLock false
                     dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(stillOpen.words), quote = FolderEntry.ANSWERED, source = FolderEntry.MAIL, sourceId = stillMail.id, at = stillMail.at)))
                     settled(id)
                     true
-                }
+                } ?: return
                 if (stopStep) break
             }
+        }
+    }
+
+    private fun goneAnswered(entries: List<FolderEntry>, e: FolderEntry, m: FolderMail): Boolean {
+        val want = FolderState.plain(FolderState.did(e.words))
+        return entries.any { d ->
+            d.gone && d.label == FolderEntry.DONE && d.source == FolderEntry.MAIL &&
+                d.quote == FolderEntry.ANSWERED && d.sourceId == m.id &&
+                FolderState.plain(d.words) == want
         }
     }
 

@@ -701,7 +701,7 @@ nonisolated struct FolderState: Sendable {
     static func answered(_ kept: [String: Bool]) -> (FolderEntry, FolderEntry) -> Bool? {
         { a, b in a.kind == b.kind && (a.kind == .appointment || a.kind == .deadline || a.kind == .step) ? kept[pairKey(a.id, b.id)] : nil }
     }
-    private static func plain(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.lowercased() }
+    static func plain(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.lowercased() }
     /// The words of two entries share a word of some length, or one is in the other.
     private static func calledAlike(_ a: FolderEntry, _ b: FolderEntry) -> Bool {
         func words(_ e: FolderEntry) -> Set<String> { Set(e.words.lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count > 3 }.map(String.init)) }

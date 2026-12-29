@@ -535,7 +535,7 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
 
         /** Kinds where a later mail of the same kind speaks against the person's earlier word, so they have to decide. */
         private val single = setOf("deadline", "appointment", "step")
-        private fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
+        internal fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
         private fun held(e: FolderEntry) = e.value.ifEmpty { e.words }
         private fun equal(kind: String, a: String, b: String) = if (kind != "money") plain(a) == plain(b) else FolderCheck.amount(a)?.let { x -> FolderCheck.amount(b)?.compareTo(x) == 0 } ?: (plain(a) == plain(b))
         /** True when [e] says what the person changed or took out with [d]. */

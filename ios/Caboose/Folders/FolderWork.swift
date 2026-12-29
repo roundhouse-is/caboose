@@ -1668,7 +1668,8 @@ struct FolderWork {
 
     /// Checks already-read own mails against open non-visit, non-bill steps so reading order and
     /// upgrades never leave an answered step open. Pairs rejected by the decision model are kept
-    /// in `FolderTold.answeredRead` so they are not asked again; without an answer nothing is noted.
+    /// in `FolderTold.answeredRead` so they are not asked again; pairs whose DONE/ANSWERED event
+    /// was taken out are skipped without touching Undo; without an answer nothing is noted.
     func answeredAgain(_ id: UUID) async {
         guard store.shopPage(for: id)?.isOrder != true, let f = open(id), !f.isPeople else { return }
         let mails = f.mails
@@ -1684,7 +1685,7 @@ struct FolderWork {
             for m in ownMails {
                 if m.at <= since || !state.answers(e, m) { continue }
                 let key = "\(e.id):\(m.id)"
-                if checked.contains(key) { continue }
+                if checked.contains(key) || Self.goneAnswered(f.entries, e, m) { continue }
                 guard let yes = await answered(e, m) else { return }
                 guard !Task.isCancelled, let cur = open(id) else { return }
                 if !yes {
@@ -1700,12 +1701,20 @@ struct FolderWork {
                 guard let stillOpen = nowState.openSteps.first(where: { $0.id == e.id && $0.label != "visit" && FolderBill.of($0) == nil }) else { break }
                 guard let stillMail = nowMails.first(where: { $0.id == m.id && $0.own && !$0.isPaper && $0.place == .inside && $0.read }) else { continue }
                 let sinceNow = max(stillOpen.at, stillOpen.mine ? stillOpen.fixed ?? stillOpen.at : stillOpen.at)
-                guard nowState.answers(stillOpen, stillMail), stillMail.at > sinceNow else { continue }
+                guard nowState.answers(stillOpen, stillMail), stillMail.at > sinceNow, !Self.goneAnswered(cur.entries, stillOpen, stillMail) else { continue }
                 cur.entries.append(FolderEntry(id: cur.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(stillOpen.words), quote: FolderEntry.answered, mail: stillMail.id, at: stillMail.at))
                 cur.settle(zone)
                 save()
                 break
             }
+        }
+    }
+
+    private static func goneAnswered(_ entries: [FolderEntry], _ e: FolderEntry, _ m: FolderMail) -> Bool {
+        let want = FolderState.plain(FolderState.did(e.words))
+        return entries.contains { d in
+            d.gone && d.label == FolderEntry.done && d.mail == m.id && !d.said && !d.posted &&
+                d.quote == FolderEntry.answered && FolderState.plain(d.words) == want
         }
     }
 

@@ -333,6 +333,81 @@ import Testing
         withExtendedLifetime((s1, s2)) {}
     }
 
+    @Test func takingOutAnAnsweredEventDoesNotRecloseItOnRead() async throws {
+        // False-positive answeredAgain event: Take out reopens the step, read skips (e, m), Undo restores it.
+        let s1 = try Store.temporary(), f1 = folder("Laptop repair", created: 1000)
+        var r1 = mail(11, "<r1@home.example>", "Thanks, I will look into it.", at: day.addingTimeInterval(1))
+        r1.own = true; r1.refs = ["<m1@shop.example>"]
+        add(f1, s1, mails: [mail(10, "<m1@shop.example>", "Send photos"), r1], entries: [step(50, 10, "Send photos of the hinge")])
+        f1.next = 100
+        var calls1 = 0
+        let w1 = work(s1, answered: { _, _ in calls1 += 1; return true }, now: day.addingTimeInterval(2))
+        try await w1.read(f1.id)
+        #expect(calls1 == 1)
+        let done1 = try #require(f1.entries.first { $0.label == FolderEntry.done && $0.quote == FolderEntry.answered })
+        let old1 = await w1.takeOut(f1, done1.id)
+        #expect(page(f1).openSteps.map(\.words) == ["Send photos of the hinge"])
+        calls1 = 0
+        try await w1.read(f1.id)
+        #expect(calls1 == 0, "taken-out pair is not asked again")
+        #expect(page(f1).openSteps.map(\.words) == ["Send photos of the hinge"])
+        #expect(!f1.entries.contains { !$0.gone && $0.label == FolderEntry.done && $0.quote == FolderEntry.answered })
+        #expect(f1.told.answeredRead.isEmpty)
+        await w1.undo(f1, entries: old1)
+        #expect(page(f1).openSteps.isEmpty)
+        #expect(f1.entries.filter { !$0.gone && $0.label == FolderEntry.done && $0.quote == FolderEntry.answered && $0.id == done1.id }.count == 1)
+        try await w1.read(f1.id)
+        #expect(calls1 == 0)
+        #expect(f1.entries.filter { !$0.gone && $0.label == FolderEntry.done && $0.quote == FolderEntry.answered }.count == 1)
+        // replySent event: Take out reopens the step, read skips the sent mail, Undo restores it.
+        let s2 = try Store.temporary(), f2 = folder("Laptop repair", created: 1000)
+        add(f2, s2, mails: [mail(10, "<m1@shop.example>", "Send photos")], entries: [step(50, 10, "Send photos of the hinge")])
+        f2.next = 100
+        var calls2 = 0
+        let w2 = work(s2, answered: { _, _ in calls2 += 1; return true }, now: day.addingTimeInterval(2))
+        w2.replySent(f2, FolderReplyDraft(step: 50, choice: "", mail: 10, to: "help@shop.example", subject: "Re: Send photos", body: "Here are the photos."), "<r1@home.example>")
+        if let idx = f2.mails.firstIndex(where: { $0.own }) { f2.mails[idx].read = true; f2.mails[idx].readAt = f2.mails[idx].at }
+        let done2 = try #require(f2.entries.first { $0.label == FolderEntry.done && $0.quote == FolderEntry.answered })
+        let old2 = await w2.takeOut(f2, done2.id)
+        #expect(page(f2).openSteps.map(\.words) == ["Send photos of the hinge"])
+        try await w2.read(f2.id)
+        #expect(calls2 == 0, "taken-out replySent pair is not asked again")
+        #expect(page(f2).openSteps.map(\.words) == ["Send photos of the hinge"])
+        #expect(!f2.entries.contains { !$0.gone && $0.label == FolderEntry.done && $0.quote == FolderEntry.answered })
+        #expect(f2.told.answeredRead.isEmpty)
+        await w2.undo(f2, entries: old2)
+        #expect(page(f2).openSteps.isEmpty)
+        #expect(f2.entries.filter { !$0.gone && $0.label == FolderEntry.done && $0.quote == FolderEntry.answered && $0.id == done2.id }.count == 1)
+        withExtendedLifetime((s1, s2)) {}
+    }
+
+    @Test func closingFolderWhileCheckingAnswersStopsRemainingCalls() async throws {
+        // answered returns false after folder is removed: stops without calling again or writing answeredRead.
+        let s1 = try Store.temporary(), f1 = folder("Laptop repair", created: 1000)
+        var r1 = mail(11, "<r1@home.example>", "First reply.", at: day.addingTimeInterval(1))
+        r1.own = true; r1.refs = ["<m1@shop.example>"]
+        var r2 = mail(12, "<r2@home.example>", "Second reply.", at: day.addingTimeInterval(2))
+        r2.own = true; r2.refs = ["<m1@shop.example>"]
+        add(f1, s1, mails: [mail(10, "<m1@shop.example>", "Send photos"), r1, r2], entries: [step(50, 10, "Send photos of the hinge")])
+        f1.next = 100
+        var calls1 = 0
+        try await work(s1, answered: { _, _ in calls1 += 1; f1.state = .removed; return false }, now: day.addingTimeInterval(3)).read(f1.id)
+        #expect(calls1 == 1)
+        #expect(f1.told.answeredRead.isEmpty)
+        // answered returns true after folder is removed: stops without checking remaining steps or inserting DONE.
+        let s2 = try Store.temporary(), f2 = folder("Laptop repair", created: 1000)
+        var r3 = mail(12, "<r1@home.example>", "Here is both.", at: day.addingTimeInterval(1))
+        r3.own = true; r3.refs = ["<m1@shop.example>", "<m2@shop.example>"]
+        add(f2, s2, mails: [mail(10, "<m1@shop.example>", "Send photos"), mail(11, "<m2@shop.example>", "Send serial"), r3],
+            entries: [step(50, 10, "Send photos of the hinge"), step(51, 11, "Send the serial number")])
+        f2.next = 100
+        var calls2 = 0
+        try await work(s2, answered: { _, _ in calls2 += 1; f2.state = .removed; return true }, now: day.addingTimeInterval(2)).read(f2.id)
+        #expect(calls2 == 1)
+        #expect(!f2.entries.contains { $0.label == FolderEntry.done })
+        withExtendedLifetime((s1, s2)) {}
+    }
+
     @Test func givenNameWins() async throws {
         let cases: [(String, String, TimeInterval, String, String, TimeInterval, String, String?)] = [
             ("Washing machine", "My washer", 1000, "New washing machine", "Other name", 2000, "My washer", nil),

@@ -317,6 +317,85 @@ class FolderJoinTest {
         assertEquals("You answered. Wait for Shop", s2.next?.words)
         assertNotEquals("Old sentence.", d2.one(1)!!.said)
     }
+
+    @Test fun takingOutAnAnsweredEventDoesNotRecloseItOnRead() = runBlocking {
+        // False-positive answeredAgain event: Take out reopens the step, read skips (e, m), Undo restores it.
+        val d1 = FakeFolders(); d1.insert(folder(1, "Laptop repair"))
+        d1.insertMails(listOf(
+            mail(10, 1, "<m1@shop.example>", "Send photos", at = day),
+            mail(11, 1, "<r1@home.example>", "Thanks, I will look into it.", at = day + 1_000L).copy(own = true, refs = "<m1@shop.example>"),
+        ))
+        d1.insertEntries(listOf(step(50, 1, 10, "Send photos of the hinge", day)))
+        var calls1 = 0
+        val w1 = work(d1, answered = { _, _ -> calls1++; true }, now = day + 2_000L)
+        w1.read(1)
+        assertEquals(1, calls1)
+        val done1 = d1.entriesOnce(1).single { it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED }
+        val old1 = w1.takeOut(1, done1.id)
+        assertEquals(listOf("Send photos of the hinge"), FolderState(d1.mailsOnce(1), d1.entriesOnce(1), zone).openSteps.map { it.words })
+        calls1 = 0
+        w1.read(1)
+        assertEquals("taken-out pair is not asked again", 0, calls1)
+        assertEquals(listOf("Send photos of the hinge"), FolderState(d1.mailsOnce(1), d1.entriesOnce(1), zone).openSteps.map { it.words })
+        assertTrue(d1.entriesOnce(1).none { !it.gone && it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED })
+        assertTrue(FolderTold.of(d1.one(1)!!).answeredRead.isEmpty())
+        w1.undo(1, entries = old1)
+        assertTrue(FolderState(d1.mailsOnce(1), d1.entriesOnce(1), zone).openSteps.isEmpty())
+        assertEquals(1, d1.entriesOnce(1).count { !it.gone && it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED && it.id == done1.id })
+        w1.read(1)
+        assertEquals(0, calls1)
+        assertEquals(1, d1.entriesOnce(1).count { !it.gone && it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED })
+        // replySent event: Take out reopens the step, read skips the sent mail, Undo restores it.
+        val d2 = FakeFolders(); d2.insert(folder(1, "Laptop repair"))
+        d2.insertMails(listOf(mail(10, 1, "<m1@shop.example>", "Send photos", at = day)))
+        d2.insertEntries(listOf(step(50, 1, 10, "Send photos of the hinge", day)))
+        var calls2 = 0
+        val w2 = work(d2, answered = { _, _ -> calls2++; true }, now = day + 2_000L)
+        FolderCare(w2).replySent(1, ReplyDraft(step = 50, choice = "", mail = 10, to = "help@shop.example", subject = "Re: Send photos", body = "Here are the photos."), "<r1@home.example>")
+        val sent = d2.mailsOnce(1).single { it.own }
+        d2.updateMails(listOf(sent.copy(readAt = sent.at)))
+        val done2 = d2.entriesOnce(1).single { it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED }
+        val old2 = w2.takeOut(1, done2.id)
+        assertEquals(listOf("Send photos of the hinge"), FolderState(d2.mailsOnce(1), d2.entriesOnce(1), zone).openSteps.map { it.words })
+        w2.read(1)
+        assertEquals("taken-out replySent pair is not asked again", 0, calls2)
+        assertEquals(listOf("Send photos of the hinge"), FolderState(d2.mailsOnce(1), d2.entriesOnce(1), zone).openSteps.map { it.words })
+        assertTrue(d2.entriesOnce(1).none { !it.gone && it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED })
+        assertTrue(FolderTold.of(d2.one(1)!!).answeredRead.isEmpty())
+        w2.undo(1, entries = old2)
+        assertTrue(FolderState(d2.mailsOnce(1), d2.entriesOnce(1), zone).openSteps.isEmpty())
+        assertEquals(1, d2.entriesOnce(1).count { !it.gone && it.label == FolderEntry.DONE && it.quote == FolderEntry.ANSWERED && it.id == done2.id })
+    }
+
+    @Test fun closingFolderWhileCheckingAnswersStopsRemainingCalls() = runBlocking {
+        // answered returns false after folder is removed: stops without calling again or writing answeredRead.
+        val d1 = FakeFolders(); d1.insert(folder(1, "Laptop repair"))
+        d1.insertMails(listOf(
+            mail(10, 1, "<m1@shop.example>", "Send photos", at = day),
+            mail(11, 1, "<r1@home.example>", "First reply.", at = day + 1_000L).copy(own = true, refs = "<m1@shop.example>"),
+            mail(12, 1, "<r2@home.example>", "Second reply.", at = day + 2_000L).copy(own = true, refs = "<m1@shop.example>"),
+        ))
+        d1.insertEntries(listOf(step(50, 1, 10, "Send photos of the hinge", day)))
+        var calls1 = 0
+        work(d1, answered = { _, _ -> calls1++; d1.setState(1, Folder.REMOVED); false }, now = day + 3_000L).read(1)
+        assertEquals(1, calls1)
+        assertTrue(FolderTold.of(d1.one(1)!!).answeredRead.isEmpty())
+        // answered returns true after folder is removed: stops without checking remaining steps or inserting DONE.
+        val d2 = FakeFolders(); d2.insert(folder(1, "Laptop repair"))
+        d2.insertMails(listOf(
+            mail(10, 1, "<m1@shop.example>", "Send photos", at = day),
+            mail(11, 1, "<m2@shop.example>", "Send serial", at = day),
+            mail(12, 1, "<r1@home.example>", "Here is both.", at = day + 1_000L).copy(own = true, refs = "<m1@shop.example> <m2@shop.example>"),
+        ))
+        d2.insertEntries(listOf(
+            step(50, 1, 10, "Send photos of the hinge", day),
+            step(51, 1, 11, "Send the serial number", day),
+        ))
+        var calls2 = 0
+        work(d2, answered = { _, _ -> calls2++; d2.setState(1, Folder.REMOVED); true }, now = day + 2_000L).read(1)
+        assertEquals(1, calls2)
+        assertTrue(d2.entriesOnce(1).none { it.label == FolderEntry.DONE })
+    }
     private fun step(id: Long, folder: Long, mail: Long, words: String, at: Long = day, who: String = "person", replacedBy: Long? = null) =
         FolderEntry(id = id, folderId = folder, kind = "step", who = who, words = words, quote = "$words.", source = FolderEntry.MAIL, sourceId = mail, at = at, replacedBy = replacedBy)
 
