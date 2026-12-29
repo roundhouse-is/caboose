@@ -121,18 +121,19 @@ object ComputerTools {
     private fun desks(ctx: Context) = ComputerStore.get(ctx).book.computers.filter { it.access == ComputerStanding.In }.map { ComputerDesk.of(ctx, it.id) }
     private fun name(d: ComputerDesk) = d.name
 
-    /** The one that is meant: by its name, see [JobArgs.which], else the only one that can do it, else the only one that shares the folder, else the one that answers the chats. */
+    /** The one that is meant: by its name, see [JobArgs.which], else the only one that can do it, else the only one that shares the folder, by its name or its id, else the one that answers the chats. */
     private suspend fun desk(a: JsonObject, env: ToolEnv, can: ComputerCan): ComputerDesk {
         val all = desks(env.ctx)
         if (all.isEmpty()) throw Not("No computer is connected.")
         for (d in all) if (d.view.value.computer?.state == null || d.view.value.reach != ComputerDesk.Reach.Here) d.refresh()
+        for (d in all) JobArgs.remember(d.view.value.folders.orEmpty())
         val named = JobArgs.which(a.text("computer"), all.map(::name), env.userText).map(all::get).ifEmpty { throw several(all) }
         val able = named.filter { can in ComputerCan.read(it.view.value.computer?.can.orEmpty()) }.ifEmpty { throw Not("${named.joinToString(" and ", transform = ::name)} cannot do this.") }
         val here = able.filter { it.view.value.reach == ComputerDesk.Reach.Here }
         if (here.isEmpty()) throw Not("${name(able.first())} cannot be reached. It may be asleep or off.")
         val chats = env.prefs.value.of(app.caboose.data.ModelJob.Chat).computer
         val root = JobArgs.root(a)
-        return here.singleOrNull() ?: here.singleOrNull { d -> d.view.value.folders.orEmpty().any { it.name.equals(root, ignoreCase = true) } } ?: here.firstOrNull { it.id == chats } ?: throw several(here)
+        return here.singleOrNull() ?: here.singleOrNull { d -> d.view.value.folders.orEmpty().any { it.name.equals(root, ignoreCase = true) || it.id.equals(root, ignoreCase = true) } } ?: here.firstOrNull { it.id == chats } ?: throw several(here)
     }
     private fun several(all: List<ComputerDesk>) = Not("There are several computers: ${all.joinToString(", ", transform = ::name)}.", "Say which one as computer. Ask the user when it is not clear.")
 
@@ -151,6 +152,7 @@ object ComputerTools {
         }
         val desk = desk(a, env, ComputerCan.Folders); val find = a.text("find")
         val folders = desk.view.value.folders.orEmpty(); val named = known(desk, a.text("folder"))
+        twice(desk, listOf(named))
         // Words without a folder are looked for in all of them.
         val at = if (named.isEmpty()) places(desk) else listOf(JobArgs.pick(named, folders) ?: throw Not("There is no folder \"$named\". The folders: ${(folders.map { it.name } + JobArgs.OURS).joinToString(", ")}."))
         var more: String? = null
@@ -166,21 +168,46 @@ object ComputerTools {
         }
         var lines = at.flatMap { look(it, alone = named.isNotEmpty()) }
         // Somebody who looks in the wrong folder hears where it is.
-        if (lines.isEmpty() && find.isNotEmpty() && named.isNotEmpty()) lines = places(desk).filter { it != at.single() }.flatMap { look(it, alone = false) }.let { l -> if (l.isEmpty()) l else listOf("Not in $named, but here:") + l }
+        if (lines.isEmpty() && find.isNotEmpty() && named.isNotEmpty()) lines = places(desk).filter { it != at.single() }.flatMap { look(it, alone = false) }.let { l -> if (l.isEmpty()) l else listOf("Not in ${JobArgs.shown(named)}, but here:") + l }
         if (lines.isEmpty() && find.isNotEmpty()) JobTold.both("Nothing there has \"$find\" in its name.", "Say so to the user. Take no other folder in its place.")
-        else outside(lines.joinToString("\n").ifEmpty { "There is nothing in it." }) + more?.let { StepText.forModel("There is more: the same again with after=\"$it\".") }.orEmpty()
+        else outside(lines.joinToString("\n").ifEmpty { "There is nothing in it." }) + more?.let { StepText.forModel("There is more: the same again with after=\"$it\".") }.orEmpty() + ids(at, folders)
+    }
+    /** One short question where a call names one of two folders of a name, see [JobArgs.twice]. Two that hold the same are told apart by some of their files. */
+    private suspend fun twice(desk: ComputerDesk, refs: List<String>, notBegun: Boolean = false) {
+        val folders = desk.view.value.folders.orEmpty()
+        for (ref in refs) {
+            if (JobArgs.twice(ref, folders) == null) continue
+            val asked = JobArgs.twice(ref, folders, JobArgs.alike(ref, folders).associate { it.id to firstFiles(desk, it) })!!
+            throw Not(asked.said, if (notBegun) "${asked.why} ${JobTold.NOT_BEGUN}" else asked.why)
+        }
+    }
+    private suspend fun firstFiles(desk: ComputerDesk, folder: SharedFolder): List<String> {
+        val items = (desk.list(folder.id, "", null, null) as? ComputerDesk.Said.Page)?.items.orEmpty()
+        return (items.filter { it.files == null }.ifEmpty { items }).take(JobArgs.FILE_NAMES).map { ComputerText.clean(it.name, ComputerText.NAME) }
+    }
+    /** For the model, where [at] holds a folder with the name of another: the lines say the name, and a file of it is named by the id. */
+    private fun ids(at: List<ComputerPick>, folders: List<SharedFolder>): String {
+        val same = at.mapNotNull { p -> folders.firstOrNull { it.id == p.folder } }.filter { f -> folders.count { it.name.equals(f.name, ignoreCase = true) } > 1 }
+        return when {
+            same.isEmpty() -> ""
+            same.size == 1 -> StepText.forModel("This is ${same[0].id}, one of the folders called ${same[0].name}. Name it and its files with ${same[0].id} in place of the name.")
+            else -> StepText.forModel("Several folders are called ${same[0].name}: ${same.joinToString(", ") { it.id }}. The lines with that name come from all of them. Look in one by its id before a file of it is named.")
+        }
     }
     private fun places(desk: ComputerDesk) = desk.view.value.folders.orEmpty().filter { it.away == null }.map { ComputerPick(it.id, "") } + ComputerPick(JobArgs.OWN, "")
+    /** The name of the folder, for the eye: a person never reads an id. */
     private fun shown(pick: ComputerPick, folders: List<SharedFolder>) = folders.firstOrNull { it.id == pick.folder }?.name ?: JobArgs.OURS
+    /** How a call names the folder: by its id where another has the same name, which [JobArgs.pick] takes. */
+    private fun by(pick: ComputerPick, folders: List<SharedFolder>) = folders.firstOrNull { it.id == pick.folder }?.let { f -> if (folders.count { it.name.equals(f.name, ignoreCase = true) } > 1) f.id else f.name } ?: JobArgs.OURS
     /** The folder as the computer spells it, with the one around it when somebody gave only the name of one inside. */
     private suspend fun known(desk: ComputerDesk, folder: String): String {
         val folders = desk.view.value.folders.orEmpty()
-        if (folder.isEmpty()) return folder
+        if (folder.isEmpty() || JobArgs.twice(folder, folders) != null) return folder
         JobArgs.pick(folder, folders)?.let { pick ->
             val path = pick.path.trim('/').split('/').filter { it.isNotEmpty() }.fold("") { at, name -> JobArgs.ref(at, JobArgs.spelled(name, list(desk, ComputerPick(pick.folder, at)).orEmpty())).trimStart('/') }
-            return JobArgs.ref(shown(pick, folders), path)
+            return JobArgs.ref(by(pick, folders), path)
         }
-        return JobArgs.within(folder, places(desk).map { shown(it, folders) to list(desk, it).orEmpty() }) ?: folder
+        return JobArgs.within(folder, places(desk).map { by(it, folders) to list(desk, it).orEmpty() }) ?: folder
     }
     private fun day(at: Long) = java.time.Instant.ofEpochSecond(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
 
@@ -195,10 +222,12 @@ object ComputerTools {
 
     private suspend fun job(a: JsonObject, env: ToolEnv): String = told {
         val desk = desk(a, env, ComputerCan.Jobs)
+        twice(desk, JobArgs.refs(a), notBegun = true)
         begin(JobArgs.job(a, desk.view.value.folders.orEmpty()) { list(desk, it) }, desk, env, JOB)
     }
     private suspend fun sort(a: JsonObject, env: ToolEnv): String = told {
         val desk = desk(a, env, ComputerCan.Sort)
+        twice(desk, listOf(a.text("folder")), notBegun = true)
         val folders = desk.view.value.folders.orEmpty(); val inside = ComputerCan.SortInside in ComputerCan.read(desk.view.value.computer?.can.orEmpty())
         val made = JobArgs.made(env.db.dao().messagesOnce(env.chat).mapNotNull(::note).filter { it.computer == desk.id })
         val read = JobArgs.sort(JsonObject(a + ("folder" to JsonPrimitive(known(desk, a.text("folder"))))), folders, inside, name(desk), made)

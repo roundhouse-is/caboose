@@ -97,6 +97,43 @@ private final class Here {}
         #expect(StepWords.say("computer_files", #"{"folder":"own/Smaller photos"}"#, done: true) == "Looked into Caboose's folder/Smaller photos on your computer")
     }
 
+    /// Two folders of one name: the first is not taken without a word. One short question shows both, and the id of one is the answer.
+    @Test func twoFoldersOfOneNameLeadToOneQuestion() async throws {
+        for c in try cases("twice", 11) {
+            let folders = (c["folders"]?.items ?? []).map { f in SharedFolder(id: f.items?[0].text ?? "", name: f.items?[1].text ?? "", files: f.items?[2].count ?? 0, away: f.items?[3].flag == true ? .init(since: nil) : nil) }
+            var names: [ComputerId: [String]] = [:]
+            for f in c["names"]?.fields ?? [] { names[f.key] = (f.value.items ?? []).compactMap(\.text) }
+            if let alike = c["alike"]?.items?.compactMap(\.text) { #expect(JobArgs.alike(c["ref"]?.text ?? "", folders).map(\.id) == alike, name(c)) }
+            let asked = JobArgs.twice(c["ref"]?.text ?? "", folders, names)
+            if let says = c["says"]?.text { #expect(asked == .not(c["why"]?.text ?? "", said: says), name(c)) } else { #expect(asked == nil, name(c)) }
+            if let looks = c["looks"]?.text { #expect(JobTold.look("Work PC", here: true, folders, nil, nil) == looks, name(c)) }
+        }
+        let folders = [SharedFolder(id: "f-1", name: "Photos", files: 120), SharedFolder(id: "f-2", name: "Photos", files: 8)]
+        func call(_ json: String) throws -> Arguments { try #require(Arguments(json)) }
+        guard case .not(let why, let said)? = JobArgs.twice("Photos", folders) else { Issue.record("It took one."); return }
+        let smaller = try call(#"{"do":"smaller","files":["Photos/a.jpg"]}"#), put = try call(#"{"do":"put","folder":"Photos","work":"w-1"}"#), month = try call(#"{"folder":"Photos","by":"month"}"#)
+        #expect(await JobArgs.job(smaller, folders, list: { _ in [] }) == .not(why, said: said), "a job")
+        #expect(await JobArgs.job(put, folders, list: { _ in [] }) == .not(why, said: said), "a put")
+        #expect(JobArgs.sort(month, folders, inside: true, at: "Work PC") == .not(why, said: said), "a sort")
+        let second = try call(#"{"do":"smaller","files":["f-2/a.jpg"]}"#), first = try call(#"{"folder":"f-1","by":"month"}"#)
+        guard case .what(.job(let job), _) = await JobArgs.job(second, folders, list: { _ in [] }) else { Issue.record("The id did not pick."); return }
+        #expect(job.from == [ComputerPick(folder: "f-2", path: "a.jpg")], "the id of the second")
+        guard case .what(.sort(let sort), _) = JobArgs.sort(first, folders, inside: true, at: "Work PC") else { Issue.record("The id did not pick."); return }
+        #expect(sort.folder == "f-1", "the id of the first")
+    }
+
+    /// A person reads the name of a folder in the title of a step, never its id. Where nobody can name it, it is "a folder".
+    @Test func theTitleOfAStepSaysTheNameOfAFolderAndNeverItsId() {
+        let id = "f-3a9c1d5e7b2f4a6c8e0d1b3a5c7e9f20", unknown = "f-0123456789abcdef0123456789abcdef"
+        JobArgs.remember([SharedFolder(id: id, name: "Holiday", files: 12)])
+        #expect(StepWords.say("computer_files", #"{"folder":"\#(id)"}"#, done: true) == "Looked into Holiday on your computer")
+        #expect(StepWords.say("computer_files", #"{"folder":"\#(id)/Lake"}"#, done: true) == "Looked into Holiday/Lake on your computer")
+        #expect(StepWords.say("computer_sort", #"{"folder":"\#(id)","by":"month"}"#, done: true, acted: true) == "Sorted Holiday on your computer by month")
+        #expect(StepWords.say("computer_job", #"{"do":"put","folder":"\#(id)","work":"w-1"}"#, done: true, acted: true) == "Put files into Holiday on your computer")
+        #expect(StepWords.say("computer_files", #"{"folder":"\#(unknown)"}"#, done: true) == "Looked into a folder on your computer")
+        #expect(StepWords.say("computer_files", #"{"folder":"f-two"}"#, done: true) == "Looked into f-two on your computer", "a name is a name")
+    }
+
     /// An older computer leaves out what it does not know, so nothing new goes out for a whole folder.
     @Test func aSortOfAWholeFolderGoesOutAsBefore() throws {
         func out(_ inside: String?) throws -> JSON? { try JSON.parse(String(decoding: JSONEncoder().encode(ComputerWhat.sort(.init(folder: "f-1", inside: inside, by: .month))), as: UTF8.self)) }

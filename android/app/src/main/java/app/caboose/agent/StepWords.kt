@@ -138,7 +138,7 @@ object StepWords {
         val a = runCatching { Json.parseToJsonElement(args).jsonObject }.getOrDefault(JsonObject(emptyMap()))
             .let { a -> (a["folder"] as? JsonPrimitive)?.takeIf { name.startsWith("computer_") && it.isString }?.let { JsonObject(a + ("folder" to JsonPrimitive(JobArgs.shown(it.content)))) } ?: a }
         val key = "$name:${kind(name, a)}".takeIf { it in table } ?: name
-        if (done && acted == null && key in changes) return IdWords.plain(ToolNames.args(args), names, values = true)
+        if (done && acted == null && key in changes) return IdWords.plain(ToolNames.args(if (name.startsWith("computer_")) a.toString() else args), names, values = true)
         val line = table[key].orEmpty().firstNotNullOfOrNull { fill(it, name, a, names) } ?: return ""
         return if (done && acted == false && (key in changes || key == "memory_save")) "Asked to " + verb(line, false).replaceFirstChar(Char::lowercaseChar) else verb(line, done)
     }

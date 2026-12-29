@@ -56,12 +56,14 @@ enum ComputerTools {
                             ("name", field("string", "join, zip: name of the new file")), ("pages", field("array", "split: one new PDF for each, such as 1-3 and 7")),
                             ("work", field("string", "put: the work that made the files")), ("folder", field("string", "put: where they go")), required: ["do"])) { a, c in
             let desk = try await desk(a, c, .jobs)
+            try await twice(desk, JobArgs.refs(a), notBegun: true)
             return try await begin(await JobArgs.job(a, desk.view.folders ?? []) { await list(desk, $0) }, desk, c, job)
         },
         Tool(name: sort, label: "Sort a folder on your computer", icon: "folder.badge.gearshape",
              description: "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. Name exactly the folder that is meant, also when it is inside another, and never the one around it. The user sees the list first and can undo it for 7 days.", usual: .ask, parameters: [],
              schema: schema(("folder", field("string", "The folder, or one inside it, such as Holiday/2024")), ("by", field("string", "What decides the folder", ["day", "month", "year", "kind"])), required: ["folder", "by"])) { a, c in
             let desk = try await desk(a, c, .sort)
+            try await twice(desk, [a.text("folder")], notBegun: true)
             let folders = desk.view.folders ?? [], inside = ComputerCan.read(desk.view.computer?.can ?? []).contains(.sortInside)
             let made = JobArgs.made(c.computer.notes().filter { $0.computer == desk.id })
             let read = JobArgs.sort(a.with("folder", await known(desk, a.text("folder"))), folders, inside: inside, at: name(desk), made: made)
@@ -107,11 +109,12 @@ enum ComputerTools {
     private static func name(_ d: ComputerDesk) -> String { d.name }
     private static func names(_ all: [ComputerDesk], _ between: String = ", ") -> String { all.map(name).joined(separator: between) }
 
-    /// The one that is meant: by its name, see `JobArgs.which`, else the only one that can do it, else the only one that shares the folder, else the one that answers the chats.
+    /// The one that is meant: by its name, see `JobArgs.which`, else the only one that can do it, else the only one that shares the folder, by its name or its id, else the one that answers the chats.
     private static func desk(_ a: Arguments, _ c: ToolContext, _ can: ComputerCan) async throws -> ComputerDesk {
         let all = desks(c)
         if all.isEmpty { throw ToolFault("No computer is connected.") }
         for d in all where d.view.computer?.state == nil || d.view.reach != .here { await d.refresh() }
+        for d in all { JobArgs.remember(d.view.folders ?? []) }
         let named = JobArgs.which(a.text("computer"), all.map(name), said: c.userText).map { all[$0] }
         if named.isEmpty { throw several(all) }
         let able = named.filter { ComputerCan.read($0.view.computer?.can ?? []).contains(can) }
@@ -119,7 +122,7 @@ enum ComputerTools {
         let here = able.filter { $0.view.reach == .here }
         if here.isEmpty { throw ToolFault("\(name(first)) cannot be reached. It may be asleep or off.") }
         if here.count == 1 { return here[0] }
-        let root = JobArgs.root(a), sharing = here.filter { d in (d.view.folders ?? []).contains { $0.name.caseInsensitiveCompare(root) == .orderedSame } }
+        let root = JobArgs.root(a), sharing = here.filter { d in (d.view.folders ?? []).contains { $0.name.caseInsensitiveCompare(root) == .orderedSame || $0.id.caseInsensitiveCompare(root) == .orderedSame } }
         if sharing.count == 1 { return sharing[0] }
         guard let one = here.first(where: { $0.id == c.computer.chats }) else { throw several(here) }
         return one
@@ -150,6 +153,7 @@ enum ComputerTools {
             return JobTold.both(outside(texts.joined(separator: "\n")), tools)
         }
         let desk = try await desk(a, c, .folders), folders = desk.view.folders ?? [], find = a.text("find"), named = await known(desk, a.text("folder")), after = a.text("after")
+        try await twice(desk, [named])
         // Words without a folder are looked for in all of them.
         var at = places(desk), more: String?
         if !named.isEmpty {
@@ -173,27 +177,53 @@ enum ComputerTools {
         if lines.isEmpty, !find.isEmpty, !named.isEmpty {
             // Somebody who looks in the wrong folder hears where it is.
             for pick in places(desk) where pick != at.first { lines += try await look(pick, alone: false) }
-            if !lines.isEmpty { lines.insert("Not in \(named), but here:", at: 0) }
+            if !lines.isEmpty { lines.insert("Not in \(JobArgs.shown(named)), but here:", at: 0) }
         }
         if lines.isEmpty, !find.isEmpty { return JobTold.both("Nothing there has \"\(find)\" in its name.", "Say so to the user. Take no other folder in its place.") }
-        return outside(lines.isEmpty ? "There is nothing in it." : lines.joined(separator: "\n")) + (more.map { StepText.forModel("There is more: the same again with after=\"\($0)\".") } ?? "")
+        return outside(lines.isEmpty ? "There is nothing in it." : lines.joined(separator: "\n")) + (more.map { StepText.forModel("There is more: the same again with after=\"\($0)\".") } ?? "") + ids(at, folders)
+    }
+    /// One short question where a call names one of two folders of a name, see `JobArgs.twice`. Two that hold the same are told apart by some of their files.
+    private static func twice(_ desk: ComputerDesk, _ refs: [String], notBegun: Bool = false) async throws {
+        let folders = desk.view.folders ?? []
+        for ref in refs where JobArgs.twice(ref, folders) != nil {
+            var names: [ComputerId: [String]] = [:]
+            for f in JobArgs.alike(ref, folders) { names[f.id] = await firstFiles(desk, f) }
+            if case .not(let why, let said)? = JobArgs.twice(ref, folders, names) { throw not(said, notBegun ? "\(why) \(JobTold.notBegun)" : why) }
+        }
+    }
+    private static func firstFiles(_ desk: ComputerDesk, _ folder: SharedFolder) async -> [String] {
+        guard case .page(let items, _) = await desk.list(folder.id, "", after: nil) else { return [] }
+        let files = items.filter { $0.files == nil }
+        return (files.isEmpty ? items : files).prefix(JobArgs.fileNames).map { ComputerText.clean($0.name, ComputerText.name) }
+    }
+    /// For the model, where `at` holds a folder with the name of another: the lines say the name, and a file of it is named by the id.
+    private static func ids(_ at: [ComputerPick], _ folders: [SharedFolder]) -> String {
+        let same = at.compactMap { p in folders.first { $0.id == p.folder } }.filter { f in folders.filter { $0.name.lowercased() == f.name.lowercased() }.count > 1 }
+        guard let first = same.first else { return "" }
+        if same.count == 1 { return StepText.forModel("This is \(first.id), one of the folders called \(first.name). Name it and its files with \(first.id) in place of the name.") }
+        return StepText.forModel("Several folders are called \(first.name): \(same.map(\.id).joined(separator: ", ")). The lines with that name come from all of them. Look in one by its id before a file of it is named.")
     }
     private static func places(_ desk: ComputerDesk) -> [ComputerPick] { (desk.view.folders ?? []).filter { $0.away == nil }.map { ComputerPick(folder: $0.id, path: "") } + [ComputerPick(folder: JobArgs.own, path: "")] }
+    /// The name of the folder, for the eye: a person never reads an id.
     private static func shown(_ pick: ComputerPick, _ folders: [SharedFolder]) -> String { folders.first { $0.id == pick.folder }?.name ?? JobArgs.ours }
+    /// How a call names the folder: by its id where another has the same name, which `JobArgs.pick` takes.
+    private static func by(_ pick: ComputerPick, _ folders: [SharedFolder]) -> String {
+        folders.first { $0.id == pick.folder }.map { f in folders.filter { $0.name.lowercased() == f.name.lowercased() }.count > 1 ? f.id : f.name } ?? JobArgs.ours
+    }
     /// The folder as the computer spells it, with the one around it when somebody gave only the name of one inside.
     private static func known(_ desk: ComputerDesk, _ folder: String) async -> String {
         let folders = desk.view.folders ?? []
-        if folder.isEmpty { return folder }
+        if folder.isEmpty || JobArgs.twice(folder, folders) != nil { return folder }
         if let pick = JobArgs.pick(folder, folders) {
             var path = ""
             for name in pick.path.split(separator: "/") {
                 let there = JobArgs.spelled(String(name), await list(desk, ComputerPick(folder: pick.folder, path: path)) ?? [])
                 path = path.isEmpty ? there : "\(path)/\(there)"
             }
-            return JobArgs.ref(shown(pick, folders), path)
+            return JobArgs.ref(by(pick, folders), path)
         }
         var all: [(String, [ComputerItem])] = []
-        for place in places(desk) { all.append((shown(place, folders), await list(desk, place) ?? [])) }
+        for place in places(desk) { all.append((by(place, folders), await list(desk, place) ?? [])) }
         return JobArgs.within(folder, all) ?? folder
     }
 

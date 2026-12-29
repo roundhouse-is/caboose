@@ -228,6 +228,57 @@ private final class Here {}
         #expect(StepText.shown("computer.website", told).components(separatedBy: "\n").first == "Read on this phone, not at Home computer, not signed in." && told.contains("What shows only after a sign-in is not in this text"), "\(told)")
     }
 
+    /// A phone that knows the computers `ids`, as pretend computers with these `words`.
+    private func phone(_ words: String, _ ids: [ComputerId] = [PretendComputers.first]) async throws -> ToolContext {
+        let pretend = PretendComputers(words), store = ComputerStore(FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), keys: Drawer().box)
+        for id in ids {
+            let hello = try #require(try await pretend.line(id).hello()); try store.connected(id, store.meets(id, key: "key-\(id)", typed: false), hello, now: now())
+        }
+        var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        c.computer.shelf = ComputerShelf(store, line: { id, _ in pretend.line(id) })
+        return c
+    }
+    private func ran(_ c: ToolContext, _ tool: String, _ json: String) async throws -> String {
+        let t = try #require(ComputerTools.named(tool)), a = try #require(Arguments(json))
+        do { return try await t.run(a, c) } catch let f as ToolFault { return f.errorDescription ?? "" }
+    }
+
+    /// Two shared folders of one name: a look and a job ask which one and show both, and the id of one is the answer.
+    @Test func twoFoldersOfOneNameAreNotTakenWithoutAWord() async throws {
+        let c = try await phone("jobs+twins")
+        let two = "Two folders are called Photos 2026: one with 1204 files and one with 12 files."
+        let look = try await ran(c, ComputerTools.files, #"{"folder":"Photos 2026"}"#)
+        #expect(look.contains(two) && look.contains("f-4 is the one with 12 files"), "\(look)")
+        let inside = try await ran(c, ComputerTools.files, #"{"folder":"photos 2026/Lake in summer"}"#)
+        #expect(StepText.shown(ComputerTools.files, inside).components(separatedBy: "\n").first?.hasSuffix(two) == true, "other capitals, and a folder in it: \(inside)")
+        let job = try await ran(c, ComputerTools.job, #"{"do":"smaller","files":["Photos 2026/Photo 3.jpg"]}"#)
+        #expect(job.contains(two) && job.contains("nothing was changed"), "\(job)")
+        #expect(try await ran(c, ComputerTools.files, "{}").contains("Several folders are called Photos 2026"))
+        let by = try await ran(c, ComputerTools.files, #"{"folder":"f-4"}"#)
+        #expect(!by.contains("Two folders") && by.contains("Beach at sunset.jpg"), "\(by)")
+        #expect(by.contains("This is f-4, one of the folders called Photos 2026. Name it and its files with f-4 in place of the name."), "the model hears the id: \(by)")
+        let found = try await ran(c, ComputerTools.files, #"{"find":"Beach"}"#)
+        for text in [by, found] { #expect(StepText.shown(ComputerTools.files, text).range(of: #"\bf-\d"#, options: .regularExpression) == nil, "a person reads the name and never an id: \(text)") }
+        #expect(StepText.shown(ComputerTools.files, by).contains("Photos 2026/Beach at sunset.jpg"))
+        #expect(found.contains("Several folders are called Photos 2026: f-1, f-4."), "\(found)")
+    }
+
+    /// Two of one name that hold the same number of files are told apart by some of their files.
+    @Test func twoFoldersThatHoldTheSameAreToldApartByTheirFiles() async throws {
+        let c = try await phone("jobs+twins+alike")
+        let said = try await ran(c, ComputerTools.files, #"{"folder":"Photos 2026"}"#), some = #"("Beach at sunset.jpg", "A letter to the insurance about the broken window in the kitchen.pdf")"#
+        #expect(said.contains("Two folders are called Photos 2026: one with 1204 files \(some) and one with 1204 files \(some).") && said.contains("f-1 is the one with 1204 files \(some); f-4 is the one with 1204 files \(some)."), "\(said)")
+    }
+
+    /// Of two computers, the one that has the folder is meant when a call names it by its id.
+    @Test func theComputerThatHasTheFolderByItsIdIsTheOneMeant() async throws {
+        let c = try await phone("jobs+twins+named", [PretendComputers.first, PretendComputers.second])
+        let by = try await ran(c, ComputerTools.files, #"{"folder":"f-4"}"#)
+        #expect(by.contains("Beach at sunset.jpg") && !by.contains("several computers"), "\(by)")
+        let name = try await ran(c, ComputerTools.files, #"{"folder":"Photos 2026"}"#)
+        #expect(name.contains("There are several computers"), "both have that name, so it asks which computer: \(name)")
+    }
+
     @Test func whatTheModelHears() throws {
         let now = try now()
         for c in try of("tells") { #expect(try ComputerWebsites.told(#require(.init(rawValue: c["may"]?.text ?? "")), signedIn: 1_798_538_400, at: "Studio", now: now, zone: utc) == c["says"]?.text, name(c)) }

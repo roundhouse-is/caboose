@@ -37,9 +37,51 @@ object JobArgs {
     fun pick(ref: String, folders: List<SharedFolder>): ComputerPick? {
         val r = ref.trim().trimStart('/').let { if (it.startsWith("Caboose’s")) it.replaceFirst('’', '\'') else it }
         // An older chat still has the word of the contract.
-        val all = folders.map { it.name to it.id } + (OURS to OWN) + (OWN to OWN)
+        // Of two folders of one name, the one that is asked about by its id, see [twice].
+        val all = folders.map { it.name to it.id } + folders.map { it.id to it.id } + (OURS to OWN) + (OWN to OWN)
         val (name, id) = all.filter { (n, _) -> r.equals(n, ignoreCase = true) || r.startsWith("$n/", ignoreCase = true) }.maxWithOrNull(compareBy({ it.first.length }, { r.startsWith(it.first) })) ?: return null
         return ComputerPick(id, r.drop(name.length).removePrefix("/"))
+    }
+
+    /**
+     * What tells a folder from another of its name, for the person. The desktop will send an optional `place` of a folder later, the name of the
+     * folder that it lies in: it is shown first, here and nowhere else. [names] are some of its files, for two that hold the same.
+     */
+    private fun holds(f: SharedFolder, names: List<String> = emptyList()) = JobWords.files(f.files) +
+        (if (names.isEmpty()) "" else " (${names.take(FILE_NAMES).joinToString(", ") { "\"$it\"" }})") + if (f.away != null) ", not there now" else ""
+    /** At most so many files of a folder are named. */
+    const val FILE_NAMES = 2
+    /** Those of [same] that only their files tell apart: another has the same count and state. */
+    private fun likes(same: List<SharedFolder>) = same.filter { f -> same.count { holds(it) == holds(f) } > 1 }
+    private fun said(f: SharedFolder, same: List<SharedFolder>, names: Map<ComputerId, List<String>>) = holds(f, if (f in likes(same)) names[f.id].orEmpty() else emptyList())
+    /** How the model names each of [same], which have one name: by the id. [names]: some files of each, see [alike]. */
+    fun apart(same: List<SharedFolder>, names: Map<ComputerId, List<String>> = emptyMap()) = same.joinToString("; ") { "${it.id} is the one with ${said(it, same, names)}" }
+
+    /** The names of the folders that a job speaks of, in the order that it looks at them. */
+    fun refs(a: JsonObject): List<String> = if (a.text("do") == "put") listOf(a.text("folder")) else a.texts("files")
+
+    /** The folders of one name that [ref] names equally well, none where it means one folder, also when it is an id. */
+    fun twins(ref: String, folders: List<SharedFolder>): List<SharedFolder> {
+        val r = ref.trim().trimStart('/')
+        if (folders.any { r.equals(it.id, ignoreCase = true) || r.startsWith("${it.id}/", ignoreCase = true) }) return emptyList()
+        fun key(f: SharedFolder) = f.name.length * 2 + if (r.startsWith(f.name)) 1 else 0
+        val fits = folders.filter { f -> f.name.isNotEmpty() && (r.equals(f.name, ignoreCase = true) || r.startsWith("${f.name}/", ignoreCase = true)) }
+        return fits.filter { key(it) == fits.maxOf(::key) }.takeIf { it.size > 1 }.orEmpty()
+    }
+    /** The twins of [ref] that only some of their files can tell apart, see [twice]: the caller looks for those. */
+    fun alike(ref: String, folders: List<SharedFolder>) = likes(twins(ref, folders))
+
+    /**
+     * Two folders of one name, which [ref] names equally well: the first is not taken without a word. One short question shows both. The contract
+     * gives no place of a folder, so each is shown by what it holds, and by up to [FILE_NAMES] of its files where another holds the same ([names], by
+     * the id, for those of [alike]). The person's answer is what picks one: the model then names it by its id.
+     * Null where [ref] means one folder, also when it is an id.
+     */
+    fun twice(ref: String, folders: List<SharedFolder>, names: Map<ComputerId, List<String>> = emptyMap()): Read.Not? {
+        val same = twins(ref, folders).ifEmpty { return null }
+        val which = same.joinToString(if (same.size == 2) " and " else ", ") { "one with ${said(it, same, names)}" }
+        return Read.Not("Ask the user which one, in one short question. Take none of them without the answer. Then call again with its id in place of the name, and a path after a slash as usual: ${apart(same, names)}.",
+            "${when (same.size) { 2 -> "Two"; 3 -> "Three"; else -> "${same.size}" }} folders are called ${same[0].name}: $which.")
     }
 
     /** "Best" as "Holiday/Best", for a name alone, which is what people say. Null when no folder in [places] has it, or more than one. */
@@ -53,8 +95,21 @@ object JobArgs {
     /** The other way round, so that the model can send back what it read. */
     fun ref(folder: String, path: String) = if (path.isEmpty()) folder else "$folder/$path"
 
-    /** A name that a model gave, with the word of the contract put into that of the person. */
-    fun shown(ref: String) = if (ref == OWN || ref.startsWith("$OWN/")) OURS + ref.removePrefix(OWN) else ref
+    /** A folder id as the computer makes it: "f-" and hex. */
+    private val idShape = Regex("f-[0-9a-f]+", RegexOption.IGNORE_CASE)
+    private val seen = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Where a step is written the names of the folders are known: its title says the name of a folder, see [shown], and never its id. */
+    fun remember(folders: List<SharedFolder>) { for (f in folders) if (f.name.isNotEmpty()) seen[f.id.lowercase()] = f.name }
+
+    /** A name that a model gave, with the word of the contract put into that of the person, and an id put into the name of its folder, or "a folder" where nobody can name it. */
+    fun shown(ref: String): String {
+        val first = ref.substringBefore('/')
+        return when {
+            ref == OWN || ref.startsWith("$OWN/") -> OURS + ref.removePrefix(OWN)
+            idShape.matches(first) -> JobArgs.ref(seen[first.lowercase()] ?: "a folder", ref.removePrefix(first).removePrefix("/"))
+            else -> ref
+        }
+    }
 
     private fun name(id: ComputerId, folders: List<SharedFolder>) = if (id == OWN) OURS else folders.firstOrNull { it.id == id }?.name.orEmpty()
     private fun names(folders: List<SharedFolder>) = (folders.map { it.name } + OURS).joinToString(", ")
@@ -91,6 +146,7 @@ object JobArgs {
     /** [list] gives the files right in a folder, null when it cannot be read. */
     suspend fun job(a: JsonObject, folders: List<SharedFolder>, list: suspend (ComputerPick) -> List<ComputerItem>?): Read {
         if (a.text("do") == "put") {
+            twice(a.text("folder"), folders)?.let { return it }
             val to = pick(a.text("folder"), folders) ?: return noFolder(a.text("folder"), folders)
             if (to.folder == OWN) return Read.Not("The folders of the user: ${folders.joinToString(", ") { it.name }}. Ask which one, when it is not clear.", "New files are in $OURS already. I can put them into one of your folders.")
             if (a.text("work").isEmpty()) return Read.Not("To put files into a folder, name the \"work\" that made them.", unclear("which new files are meant"))
@@ -104,6 +160,7 @@ object JobArgs {
         if (a.texts("files").isEmpty()) return Read.Not("\"files\" names them, as folder/path. Look with computer_files first.", unclear("which files are meant"))
         val from = mutableListOf<ComputerPick>()
         for (ref in a.texts("files")) {
+            twice(ref, folders)?.let { return it }
             val pick = pick(ref, folders) ?: return noFolder(ref, folders)
             // A folder stands for the files right in it that the job can take.
             if (pick.path.isNotEmpty() && !pick.path.endsWith('/') && '.' in pick.path.substringAfterLast('/')) from += pick
@@ -142,6 +199,7 @@ object JobArgs {
      * sort all of the folder. [made]: see there, so that the person hears which folder they may have meant.
      */
     fun sort(a: JsonObject, folders: List<SharedFolder>, inside: Boolean, at: String, made: Pair<ComputerPick, ComputerPick>? = null): Read {
+        twice(a.text("folder"), folders)?.let { return it }
         val to = pick(a.text("folder"), folders) ?: return noFolder(a.text("folder"), folders)
         val path = to.path.trimEnd('/'); val root = name(to.folder, folders)
         if (!inside && to.folder == OWN) return Read.Not("Sort no other folder in its place without a yes. The user may mean the folder that the old files are in: ask in the same short answer if that one is to be sorted. computer_job with do=put and the work that made the files puts them into a folder, when the user wants that.",

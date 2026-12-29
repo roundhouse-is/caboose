@@ -40,6 +40,12 @@ nonisolated enum JobTold {
     static func look(_ name: String, here: Bool, _ folders: [SharedFolder], _ own: ComputerOwnFolder?, _ inOwn: [ComputerItem]?) -> String {
         var lines = folders.map { "- \($0.name), \(JobWords.files($0.files))" + ($0.away != nil ? ", not there now" : "") }
         if lines.isEmpty { lines = ["No folder is shared. The user adds one at the computer."] }
+        var seen: [String] = []
+        for f in folders where !seen.contains(f.name.lowercased()) {
+            seen.append(f.name.lowercased())
+            let same = folders.filter { $0.name.lowercased() == f.name.lowercased() }
+            if same.count > 1 { lines.append(StepText.modelMark + "Several folders are called \(f.name). Name each by its id: \(JobArgs.apart(same)).") }
+        }
         if let own {
             let named = (inOwn ?? []).sorted { $0.changed > $1.changed }.prefix(10).map { $0.name + ($0.files.map { "/ (\(JobWords.files(Int($0))))" } ?? "") }, things = Int(own.things)
             lines.append("- \(JobArgs.ours), the new files that Caboose made: " + (things == 0 ? "nothing yet" : named.isEmpty ? "\(things) things" : named.joined(separator: ", ") + (things > named.count ? " and \(things - named.count) more" : "")))

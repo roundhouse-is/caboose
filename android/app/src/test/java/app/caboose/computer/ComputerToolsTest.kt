@@ -44,7 +44,7 @@ class ComputerToolsTest {
     private fun hours(signIn: Boolean = false) = Web.Page("https://library.example/", "Library hours", "The library opens at nine on weekdays and at ten on Saturday.", emptyList(), false, signIn = signIn)
 
     @Before fun before() { TestKeyStore.install(); PageReading.host = Phone() }
-    @After fun after() { PageReading.host = hostBefore; ComputerStore.get(app).disconnect(PretendComputers.FIRST); ComputerBuild.given(app, ""); prefs.update { it.copy(autoMode = false, toolOn = it.toolOn - "web_fetch", toolPerm = it.toolPerm - "web_fetch") } }
+    @After fun after() { PageReading.host = hostBefore; ComputerStore.get(app).disconnect(PretendComputers.FIRST); ComputerStore.get(app).disconnect(PretendComputers.SECOND); ComputerBuild.given(app, ""); prefs.update { it.copy(autoMode = false, toolOn = it.toolOn - "web_fetch", toolPerm = it.toolPerm - "web_fetch") } }
 
     private suspend fun connect(words: String) {
         ComputerBuild.given(app, "pretend:$words"); val store = ComputerStore.get(app)
@@ -133,6 +133,43 @@ class ComputerToolsTest {
         connect("jobs"); val files = ComputerTools.all.single { it.name == ComputerTools.FILES }; val args = Json.parseToJsonElement("""{"folder":"Photos 2026","computer":"phone"}""").jsonObject
         files.run(args, env()).let { assertTrue(it, "Beach at sunset.jpg" in it) }
         pretend.set("jobs+off"); files.run(args, env()).let { assertTrue(it, "Home computer cannot be reached" in it) }
+    }
+
+    /** Two shared folders of one name: a look, a job and a sort ask which one and show both, and the id of one is the answer. */
+    @Test fun twoFoldersOfOneNameAreNotTakenWithoutAWord() = runBlocking {
+        connect("jobs+twins"); fun tool(name: String) = ComputerTools.all.single { it.name == name }
+        fun args(json: String) = Json.parseToJsonElement(json).jsonObject
+        val two = "Two folders are called Photos 2026: one with 1204 files and one with 12 files."
+        tool(ComputerTools.FILES).run(args("""{"folder":"Photos 2026"}"""), env()).let { assertTrue(it, two in it && "f-4 is the one with 12 files" in it) }
+        assertEquals("other capitals, and a folder in it", two, StepText.shown("computer.files", tool(ComputerTools.FILES).run(args("""{"folder":"photos 2026/Lake in summer"}"""), env())).lines().first())
+        tool(ComputerTools.JOB).run(args("""{"do":"smaller","files":["Photos 2026/Photo 3.jpg"]}"""), env()).let { assertTrue(it, two in it && "nothing was changed" in it) }
+        tool(ComputerTools.SORT).run(args("""{"folder":"Photos 2026","by":"month"}"""), env()).let { assertTrue(it, two in it) }
+        tool(ComputerTools.FILES).run(args("""{}"""), env()).let { assertTrue(it, "Several folders are called Photos 2026" in it) }
+        val by = tool(ComputerTools.FILES).run(args("""{"folder":"f-4"}"""), env()); assertFalse(by, "Two folders" in by); assertTrue(by, "Beach at sunset.jpg" in by)
+        assertTrue("the model hears the id", "This is f-4, one of the folders called Photos 2026. Name it and its files with f-4 in place of the name." in by)
+        val id = Regex("""\bf-\d""")
+        assertEquals("a person reads the name and never an id", emptyList<String>(), listOf(by, tool(ComputerTools.FILES).run(args("""{"find":"Beach"}"""), env())).map { StepText.shown("computer.files", it) }.filter { id.containsMatchIn(it) })
+        assertTrue(StepText.shown("computer.files", by), "Photos 2026/Beach at sunset.jpg" in StepText.shown("computer.files", by))
+        tool(ComputerTools.FILES).run(args("""{"find":"Beach"}"""), env()).let { assertTrue(it, "Several folders are called Photos 2026: f-1, f-4." in it) }
+        assertEquals("the first folder is not taken in silence", emptyList<AgentEvent>(), shown.filterIsInstance<AgentEvent.AtComputer>())
+    }
+
+    /** Two of one name that hold the same number of files are told apart by some of their files. */
+    @Test fun twoFoldersThatHoldTheSameAreToldApartByTheirFiles() = runBlocking {
+        connect("jobs+twins+alike")
+        val said = ComputerTools.all.single { it.name == ComputerTools.FILES }.run(Json.parseToJsonElement("""{"folder":"Photos 2026"}""").jsonObject, env())
+        val some = "(\"Beach at sunset.jpg\", \"A letter to the insurance about the broken window in the kitchen.pdf\")"
+        assertTrue(said, "Two folders are called Photos 2026: one with 1204 files $some and one with 1204 files $some." in said && "f-1 is the one with 1204 files $some; f-4 is the one with 1204 files $some." in said)
+    }
+
+    /** Of two computers, the one that has the folder is meant when a call names it by its id. */
+    @Test fun theComputerThatHasTheFolderByItsIdIsTheOneMeant() = runBlocking {
+        connect("jobs+twins+named"); val store = ComputerStore.get(app)
+        store.connected(PretendComputers.SECOND, store.meets(PretendComputers.SECOND, "key-2", typed = false), pretend.line(PretendComputers.SECOND).hello()!!, 1000)
+        ComputerDesk.of(app, PretendComputers.SECOND).refresh()
+        val files = ComputerTools.all.single { it.name == ComputerTools.FILES }
+        files.run(Json.parseToJsonElement("""{"folder":"f-4"}""").jsonObject, env()).let { assertTrue(it, "Beach at sunset.jpg" in it && "several computers" !in it) }
+        files.run(Json.parseToJsonElement("""{"folder":"Photos 2026"}""").jsonObject, env()).let { assertTrue("both have that name, so it asks which computer: $it", "There are several computers" in it) }
     }
 
     /** A call that is not clear looks at nothing, so nobody may take it for a file that is missing. */

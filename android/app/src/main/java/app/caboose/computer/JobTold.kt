@@ -32,7 +32,8 @@ object JobTold {
 
     /** What a computer has for this phone. [own] is what lies in Caboose's own folder, null when that could not be read. */
     fun look(name: String, here: Boolean, folders: List<SharedFolder>, own: ComputerOwnFolder?, inOwn: List<ComputerItem>?): String {
-        val shared = folders.map { "- ${it.name}, ${JobWords.files(it.files)}" + if (it.away != null) ", not there now" else "" }.ifEmpty { listOf("No folder is shared. The user adds one at the computer.") }
+        val shared = folders.map { "- ${it.name}, ${JobWords.files(it.files)}" + if (it.away != null) ", not there now" else "" }.ifEmpty { listOf("No folder is shared. The user adds one at the computer.") } +
+            folders.groupBy { it.name.lowercase() }.values.filter { it.size > 1 }.map { StepText.forModel("Several folders are called ${it[0].name}. Name each by its id: ${JobArgs.apart(it)}.").trimStart('\n') }
         val named = inOwn.orEmpty().sortedByDescending { it.changed }.take(NAMED).map { it.name + (it.files?.let { n -> "/ (${JobWords.files(n)})" } ?: "") }
         val ours = own?.let { o ->
             "- ${JobArgs.OURS}, the new files that Caboose made: " + if (o.things == 0) "nothing yet" else if (named.isEmpty()) "${o.things} things" else named.joinToString(", ") + if (o.things > named.size) " and ${o.things - named.size} more" else ""

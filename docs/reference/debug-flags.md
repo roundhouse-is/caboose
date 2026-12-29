@@ -95,6 +95,7 @@ The same on both phones, with a `+` between them, such as `pretend:others+folder
 | `ai`, `home`, `internet` | The AI of the computer answers chats, or a service in its network, or one on the internet. `waits` with it: the AI gets ready and a question stands still |
 | `jobs` | It has jobs in every state, see `PretendJobs`, sorts, and knows websites |
 | `sites`, `nosites`, `signedagain` | It says where somebody signed in: at four websites or at none. With `signedagain` they signed in to the bank of the list a moment ago |
+| `twins`, `alike` | A second folder with the name of the first, at the first computer only, so a call by that name has to ask which one. With `alike` it holds as many files as the first, and only some of their names tell them apart |
 | `nobrowser`, `links`, `installed` | No browser there works with Caboose. With `links` it can show where to get one, and with `installed` one is there by the time somebody taps |
 | `refused` | A service that this phone said no to, with the way back |
 | `nolock`, `nohand` | This phone has no screen lock, or the person does not confirm a file. Without them every file is confirmed by itself |

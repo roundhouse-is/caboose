@@ -108,6 +108,39 @@ class ComputerJobsTest {
         assertEquals("Looked into Caboose's folder/Smaller photos on your computer", StepWords.say("computer_files", """{"folder":"own/Smaller photos"}""", done = true))
     }
 
+    /** Two folders of one name: the first is not taken without a word. One short question shows both, and the id of one is the answer. */
+    @Test fun twoFoldersOfOneNameLeadToOneQuestion() = runBlocking {
+        for (c in cases("twice", 11).map { it.jsonObject }) {
+            val folders = c["folders"]!!.jsonArray.map { it.jsonArray }.map { f -> SharedFolder(f[0].jsonPrimitive.content, f[1].jsonPrimitive.content, f[2].jsonPrimitive.int, SharedFolder.Gone(null).takeIf { f[3].jsonPrimitive.boolean }) }
+            val names = c["names"]?.jsonObject?.mapValues { words(it.value) }.orEmpty()
+            c["alike"]?.let { assertEquals(c.text("name"), words(it), JobArgs.alike(c.text("ref")!!, folders).map { f -> f.id }) }
+            val asked = JobArgs.twice(c.text("ref")!!, folders, names)
+            assertEquals(c.text("name"), c.text("says"), asked?.said); assertEquals(c.text("name"), c.text("why"), asked?.why)
+            c.text("looks")?.let { assertEquals(it, JobTold.look("Work PC", true, folders, null, null)) }
+        }
+        val folders = listOf(SharedFolder("f-1", "Photos", 120), SharedFolder("f-2", "Photos", 8))
+        fun call(vararg kv: Pair<String, Any>) = JsonObject(kv.associate { (k, v) -> k to if (v is List<*>) JsonArray(v.map { JsonPrimitive(it as String) }) else JsonPrimitive(v as String) })
+        val said = JobArgs.twice("Photos", folders)!!.said
+        assertEquals("a job", JobArgs.Read.Not(JobArgs.twice("Photos", folders)!!.why, said), JobArgs.job(call("do" to "smaller", "files" to listOf("Photos/a.jpg")), folders) { emptyList() })
+        assertEquals("a put", said, (JobArgs.job(call("do" to "put", "folder" to "Photos", "work" to "w-1"), folders) { emptyList() } as JobArgs.Read.Not).said)
+        assertEquals("a sort", said, (JobArgs.sort(call("folder" to "Photos", "by" to "month"), folders, true, "Work PC") as JobArgs.Read.Not).said)
+        assertEquals("the id of the second", listOf(ComputerPick("f-2", "a.jpg")), ((JobArgs.job(call("do" to "smaller", "files" to listOf("f-2/a.jpg")), folders) { emptyList() } as JobArgs.Read.What).what as ComputerWhat.Job).content.from)
+        assertEquals("the id of the first", "f-1", ((JobArgs.sort(call("folder" to "f-1", "by" to "month"), folders, true, "Work PC") as JobArgs.Read.What).what as ComputerWhat.Sort).content.folder)
+    }
+
+    /** A person reads the name of a folder in the title of a step, never its id. Where nobody can name it, it is "a folder". */
+    @Test fun theTitleOfAStepSaysTheNameOfAFolderAndNeverItsId() {
+        val id = "f-3a9c1d5e7b2f4a6c8e0d1b3a5c7e9f20"; val unknown = "f-0123456789abcdef0123456789abcdef"
+        JobArgs.remember(listOf(SharedFolder(id, "Holiday", 12)))
+        assertEquals("Looked into Holiday on your computer", StepWords.say("computer_files", """{"folder":"$id"}""", true))
+        assertEquals("Looked into Holiday/Lake on your computer", StepWords.say("computer_files", """{"folder":"$id/Lake"}""", true))
+        assertEquals("Sorted Holiday on your computer by month", StepWords.say("computer_sort", """{"folder":"$id","by":"month"}""", true, acted = true))
+        assertFalse("a step that nobody knows the end of shows what was asked for", id in StepWords.say("computer_sort", """{"folder":"$id","by":"month"}""", true))
+        assertEquals("Put files into Holiday on your computer", StepWords.say("computer_job", """{"do":"put","folder":"$id","work":"w-1"}""", true, acted = true))
+        assertEquals("Looked into a folder on your computer", StepWords.say("computer_files", """{"folder":"$unknown"}""", true))
+        assertEquals("a name is a name", "Looked into f-two on your computer", StepWords.say("computer_files", """{"folder":"f-two"}""", true))
+    }
+
     /** An older computer leaves out what it does not know, so nothing new goes out for a whole folder. */
     @Test fun aSortOfAWholeFolderGoesOutAsBefore() {
         fun out(inside: String?) = Json.encodeToString<ComputerWhat>(ComputerWhat.Sort(ComputerWhatSortInner("f-1", inside, ComputerSortBy.Month)))
