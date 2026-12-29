@@ -1,5 +1,14 @@
 # What's new
 
+## 0.26.0 (29 December 2026)
+
+### Fixed
+
+- A folder's name in a message: Caboose checks that you mean the folder before it waits for new mails.
+- An address opens without https:// in front too, such as library.example.
+- The page of a search service says when your country and language go along.
+- Android: In Live, the arrow of a long card stands further from the buttons.
+
 ## 0.25.0 (29 December 2026)
 
 ### New

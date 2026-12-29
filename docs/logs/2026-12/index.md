@@ -247,3 +247,5 @@ Entries from December 2026.
 - [Your websites at the computer, on the phone](28-websites-of-the-computer.md)
 - [The day of the visit](28-the-day-of-the-visit.md)
 - [Live has room for the words](28-live-has-room-for-the-words.md)
+- [A folder's name is only a hint](29-a-name-is-a-hint.md)
+- [Ask your computer, and it is done there](29-ask-my-computer.md)
