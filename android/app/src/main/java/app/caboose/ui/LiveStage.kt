@@ -10,8 +10,11 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -86,6 +89,7 @@ private val Move = CubicBezierEasing(.2f, .7f, .2f, 1f)
  * The middle of Live. Before the first word ([up] is false) the turntable is large and [words] have all of the room. With it the turntable
  * goes to the top left, once. [picture] stands in its place. [dial] draws it in the size that it is given, and [start] is its first size.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LiveStage(
     up: Boolean, still: Boolean, big: Boolean, start: Dp, small: Dp, line: Dp, lines: Int, scroll: ScrollState, modifier: Modifier = Modifier,
@@ -94,10 +98,12 @@ internal fun LiveStage(
     val gone by animateFloatAsState(if (up) 1f else 0f, if (still) snap() else tween(MOVE_MS, easing = Move), label = "dial")
     // The words come where the turntable has left.
     val seen = Modifier.graphicsLayer { alpha = if (up) ((gone - 0.85f) / 0.15f).coerceIn(0f, 1f) else 1f }
+    // In large text a card with a field needs all of what the keyboard leaves.
+    val types = big && WindowInsets.isImeVisible
     Layout({
         Box { if (picture != null) picture() else if (dial != null) androidx.compose.ui.unit.lerp(start, small, gone).let { if (it > 0.dp) dial(it) } }
-        Box(seen) { if (up) tag() }
-        Box(seen.testTag("live-words")) { words() }
+        Box(seen) { if (up && !types) tag() }
+        Box(seen.testTag("live-words")) { if (!types) words() }
         Box(Modifier.testTag("live-cards")) { if (up) rest() }
         Box { if (up) pin() }
     }, modifier.clipToBounds()) { (dials, tags, wordings, rests, pins), c ->

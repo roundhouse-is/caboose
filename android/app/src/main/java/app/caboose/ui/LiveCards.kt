@@ -1,16 +1,37 @@
 package app.caboose.ui
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.getTextLayoutResult
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
@@ -24,6 +45,7 @@ import app.caboose.calendar.CalendarAdd
 import app.caboose.calendar.EventResults
 import app.caboose.cards.FactCard
 import app.caboose.cards.FactCards
+import app.caboose.computer.ComputerWebsites
 import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.data.ModelJob
@@ -31,6 +53,7 @@ import app.caboose.data.Prefs
 import app.caboose.data.SavedSteps
 import app.caboose.net.Decide
 import app.caboose.turns.Away
+import kotlin.math.max
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -253,7 +276,89 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
 
 /** The card that stands on the buttons of Live until it is answered. The question is spoken by Live, so a screen reader does not say it a second time by itself. */
 @Composable
-internal fun LiveAsks(id: String, g: GateReq, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) = GateCard(g, { answer(id, true, false) }, { answer(id, false, false) }, { answer(id, true, true) }, stealFocus = false, fits = true)
+internal fun LiveAsks(id: String, g: GateReq, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) =
+    if (g.secret != null && bigText()) SecretCard(g, g.secret, { answer(id, true, false) }, { answer(id, false, false) })
+    else GateCard(g, { answer(id, true, false) }, { answer(id, false, false) }, { answer(id, true, true) }, stealFocus = false, fits = true)
+
+/** About the height of the field and both buttons at their own size, for each step of the text size. */
+private const val FOOT_DP = 112f
+
+/**
+ * Asks for a password in large text. Whatever room the keyboard leaves, the name of the website, the field and both answers are in sight: the
+ * lines under the title go first, then some of the size of the field and the buttons, then the words around the name. Where a long name still has no
+ * room, the buttons stand side by side, and then it scrolls. It opens at its end, which says whose website it is. On its side a phone with the keyboard
+ * has room for one line of the name, and for the field with both answers beside it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SecretCard(g: GateReq, secret: app.caboose.computer.TypedSecret, onAllow: () -> Unit, onDeny: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val own = LocalDensity.current; val window = LocalConfiguration.current; val measure = rememberTextMeasurer(); val inner = constraints.maxWidth - with(own) { 28.dp.roundToPx() }
+    val title = g.summary.substringBefore('\n'); val site = title.split(' ').lastOrNull { '.' in it } ?: title; val lines = g.summary.lines().drop(1).filter { it.isNotBlank() }
+    fun high(text: String, st: TextStyle) = measure.measure(text, st, constraints = Constraints(maxWidth = inner), density = own).size.height
+    // Android makes small letters grow more than large ones, so a part of a size is taken in pixels.
+    fun TextStyle.by(scale: Float) = if (scale == 1f) this else with(own) { copy(fontSize = (fontSize.toPx() * scale).toSp(), lineHeight = (lineHeight.toPx() * scale).toSp()) }
+    fun fit(text: String, by: Float): Pair<String, TextStyle> { val st = T.bold.by(by); return ComputerWebsites.fitted(text, inner.toFloat()) { measure.measure(it, st, softWrap = false, density = own).size.width.toFloat() }.let { it.text to st.by(it.scale) } }
+    fun bar(text: String, by: Float) = fit(text, by).let { (shown, st) -> high(shown, st) } + with(own) { 12.dp.roundToPx() }
+    val rest = with(own) { lines.sumOf { high(it, T.small) + 4.dp.roundToPx() } + 8.dp.roundToPx() }; val some = with(own) { LINES_DP.dp.roundToPx() }
+    val all = if (constraints.hasBoundedHeight) constraints.maxHeight else Int.MAX_VALUE; val whole = bar(title, 1f)
+    val tight = all < whole + with(own) { (FOOT_DP * fontScale).dp.roundToPx() } + if (WindowInsets.isImeVisible) 0 else minOf(rest, some)
+    val scale = if (tight) Adaptive.navFontScale(own.fontScale) else own.fontScale
+    val typed by secret.text.collectAsState(); var foot by remember { mutableIntStateOf(0) }
+    // How high the foot is with one button over the other.
+    var stacked by remember(own, inner, tight) { mutableIntStateOf(0) }
+    val low = tight && all < with(own) { LOW_DP.dp.roundToPx() }
+    val aside = tight && stacked > 0 && bar(site, SMALLER.last()) > all - stacked
+    val left = all - foot - whole
+    val (head, by) = if (left >= 0) title to 1f else site to (SMALLER.firstOrNull { bar(site, it) <= all - foot } ?: SMALLER.last())
+    // The end of a name says whose website it is, so that stays in sight.
+    val cut = foot > 0 && bar(head, by) > all - foot; val roll = rememberScrollState()
+    LaunchedEffect(cut, low, roll.maxValue) { if (cut || low) roll.scrollTo(roll.maxValue) }
+    Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape).semantics { contentDescription = "Permission request. ${g.summary}" }) {
+        if (low) Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 2.dp)) {
+            fun line(by: Float) = T.bold.by(by).copy(lineHeight = TextUnit.Unspecified)
+            val st = line(SMALLER.firstOrNull { measure.measure(site, line(it), softWrap = false, density = own).size.height + with(own) { 4.dp.roundToPx() } <= all - foot } ?: SMALLER.last())
+            if (roll.value > 0) Text("\u2026", style = st, color = C.text, modifier = Modifier.clearAndSetSemantics {})
+            Box(Modifier.horizontalScroll(roll)) { Text(site, style = st, color = C.text, softWrap = false, maxLines = 1, modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(title) }) }
+        }
+        else Column(Modifier.weight(1f, fill = false).clipToBounds().then(if (cut) Modifier.fades(roll).verticalScroll(roll) else Modifier)) {
+            // As high as its words, so that a test sees when the card cuts them.
+            Box(Modifier.fillMaxWidth().background(C.amberBg).wrapContentHeight(Alignment.Top, unbounded = true).padding(horizontal = 14.dp, vertical = 6.dp)) {
+                val (shown, st) = fit(head, by); var lay by remember { mutableStateOf<TextLayoutResult?>(null) }
+                Text(shown, style = st, color = C.text, onTextLayout = { lay = it }, modifier = Modifier.fillMaxWidth().clearAndSetSemantics { text = AnnotatedString(title); getTextLayoutResult { l -> lay?.let(l::add) ?: false } })
+            }
+            val words: @Composable ColumnScope.() -> Unit = { lines.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp)) } }
+            if (left >= rest) Column(content = words) else if (left >= some) ScrollsWithSign(Modifier.weight(1f, fill = false), words)
+        }
+        Box(Modifier.onSizeChanged { foot = it.height; if (!aside && !low) stacked = it.height }.padding(top = if (low) 3.dp else if (tight) 8.dp else 12.dp)) {
+            val size = if (aside || low) 1f else scale
+            CompositionLocalProvider(LocalDensity provides Density(own.density, if (low) 1f else scale)) { FieldAndButtons(low, { SecretEntry(secret) }) {
+                CompositionLocalProvider(LocalDensity provides Density(own.density, size), LocalConfiguration provides remember(window, size) { android.content.res.Configuration(window).apply { fontScale = size } }) {
+                    @Composable fun no() = OutlineButton("Not now", if (low) Modifier.height(48.dp) else Modifier.heightIn(min = 52.dp), onClick = onDeny)
+                    @Composable fun yes() = PrimaryButton(g.yes, if (low) Modifier.height(48.dp) else Modifier, enabled = typed.isNotEmpty(), onClick = onAllow)
+                    if (low) Row(Modifier.padding(end = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { no(); yes() }
+                    else if (!aside) ApprovalButtons(always = null, yes = g.yes, ready = typed.isNotEmpty(), onNo = onDeny, onAlways = {}, onYes = onAllow)
+                    else ButtonPair(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 10.dp), even = false) { no(); yes() }
+                }
+            } }
+        }
+    }
+}
+/** The [field] over the [buttons], or beside them when the window is [low]. It stays the same field, so that the keyboard does not go when it opens. */
+@Composable
+private fun FieldAndButtons(low: Boolean, field: @Composable () -> Unit, buttons: @Composable () -> Unit) = Layout({ Box { field() }; Box { buttons() } }) { (f, b), c ->
+    val open = c.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
+    if (!low) { val x = f.measure(open); val y = b.measure(open); layout(c.maxWidth, x.height + y.height) { x.place(0, 0); y.place(0, x.height) } }
+    else {
+        // The field has 12 dp under it for the buttons. Beside them it is as high as they are, and a long password scrolls in it.
+        val y = b.measure(open); val under = 12.dp.roundToPx(); val x = f.measure(Constraints.fixed(max(0, c.maxWidth - y.width), y.height + under))
+        layout(c.maxWidth, y.height + 4.dp.roundToPx()) { x.place(0, 0); y.place(x.width, 0) }
+    }
+}
+/** With less height than this the field, the buttons under it and one line of the name have no room. */
+private const val LOW_DP = 150
+private val SMALLER = listOf(1f, 0.85f, 0.7f, 0.6f)
+/** Less room than an arrow and a line or two shows nothing of the lines that is worth reading. */
+private const val LINES_DP = 84
 
 /** The other cards of a talk, oldest first: the newest is open, and what was done before it is one line that a tap opens. */
 @Composable

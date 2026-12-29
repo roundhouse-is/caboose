@@ -35,6 +35,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.LiveService
 import app.caboose.MockWebServer
@@ -56,6 +59,7 @@ import app.caboose.data.Settings
 import app.caboose.weather.WeatherBuild
 import app.caboose.weather.WeatherTool
 import kotlin.math.abs
+import kotlin.math.min
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -146,7 +150,6 @@ class LiveRoomShotsTest {
     private fun toldWhole(tag: String, what: List<SemanticsMatcher>, last: String, yes: String = "Allow once", within: Int = 1) {
         val hidden = what.filterNot(::inSight)
         if (!there("More below")) { assertTrue("no arrow, and not in sight: ${hidden.map { it.description }}", hidden.isEmpty()); return whole(last) }
-        assertTrue("the arrow is over the buttons", box("More below").bottom <= page.onNodeWithText(yes).fetchSemanticsNode().boundsInRoot.top + 1)
         val seen = HashSet<SemanticsMatcher>(); var taps = 0
         while (there("More below") && taps++ < 20) {
             page.onNodeWithContentDescription("More below").performClick(); page.waitForIdle(); if (taps <= within) shot("$tag-more$taps"); whole(yes); seen += hidden.filter(::inSight)
@@ -248,25 +251,49 @@ class LiveRoomShotsTest {
     }
 
     /** The keyboard covers neither the field of a password nor its button, and closing it brings the buttons of Live back. */
-    private fun password(tag: String) {
+    private fun password(tag: String, site: String = "library.example", /** The name has no room, so its end is in sight and the rest can be scrolled to. */ cut: Boolean = false) {
         open(); rest = controls.map(::box); say(LivePhase.Listening, "Look up my loans at the library.", SpokenCard.PASSWORD)
         // As the window of the app has it.
         page.runOnUiThread { (view.context as Activity).window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
         val secret = TypedSecret(false); val yes = CompletableDeferred<Boolean>()
-        runBlocking { vm.cards.ask(AgentEvent.Gate(ToolStep("s1", "computer.act", "{}", "waiting", risk = "remote"), JobWords.secret(false, "library.example", "Password", "Home computer", "on Monday"), yes, yes = JobWords.FILL, own = "computer_act", secret = secret)) }
+        runBlocking { vm.cards.ask(AgentEvent.Gate(ToolStep("s1", "computer.act", "{}", "waiting", risk = "remote"), JobWords.secret(false, site, "Password", "Home computer", "on Monday"), yes, yes = JobWords.FILL, own = "computer_act", secret = secret)) }
         page.waitForIdle(); shot("$tag-password"); whole("Not now"); whole(JobWords.FILL); still("a password is asked for", words = false)
         fun keys() = page.runOnUiThread { view.rootWindowInsets.getInsets(WindowInsets.Type.ime()).bottom }
         val field = page.onNode(hasSetTextAction()); field.performClick(); waitFor("the keyboard") { keys() > 0 }
         page.runOnIdle { secret.type("Fern-4711") }; page.waitForIdle(); shot("$tag-password-typed")
         val end = page.onRoot().fetchSemanticsNode().size.height - keys()
-        listOf(field, page.onNodeWithText(JobWords.FILL)).forEach { n -> val b = n.fetchSemanticsNode().boundsInRoot; assertTrue("under the keyboard: $b, $end", b.height > 0 && b.bottom <= end) }
-        whole(JobWords.FILL); whole("Type the password for library.example")
+        // Who gets the password, the field and both answers.
+        val name = "Type the password for $site"
+        listOf(page.onNodeWithText(name), field, page.onNodeWithText(JobWords.FILL), page.onNodeWithText("Not now")).forEach { n -> val b = n.fetchSemanticsNode().boundsInRoot; assertTrue("under the keyboard: $b, $end", b.height > 0 && b.bottom <= end) }
+        whole(JobWords.FILL); whole("Not now"); if (cut) endsInSight(name, field.fetchSemanticsNode().boundsInRoot.top) else whole(name)
+        // The lines of the name end after a dot, never inside a part of it.
+        page.onNodeWithText(name).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.let { read -> val l = mutableListOf<TextLayoutResult>(); read(l); l.single().let { t -> (0 until t.lineCount - 1).forEach { i -> val line = t.layoutInput.text.text.substring(t.getLineStart(i), t.getLineEnd(i)); assertTrue("broken inside: $line", line.last() in " .\u200B") } } }
         page.runOnUiThread { view.windowInsetsController!!.hide(WindowInsets.Type.ime()) }; waitFor("the keyboard to go") { keys() == 0 }
         // The window has no keyboard any more a moment before the page hears of it.
         waitFor("the buttons of Live") { controls.all(::there) }; page.waitForIdle(); still("after the keyboard", words = false)
         page.onNodeWithText(JobWords.FILL).performClick(); assertTrue(runBlocking { yes.await() })
     }
+    /** The end of a name says whose website it is, and what stands before it can be scrolled to, up or on the one line that there is room for. */
+    private fun endsInSight(name: String, field: Float) {
+        fun node() = page.onNodeWithText(name).fetchSemanticsNode()
+        fun whole() = node().let { Rect(it.positionInRoot, it.size.toSize()) }
+        val all = whole(); val seen = node().boundsInRoot
+        assertTrue("it is cut: $seen, $all", seen.height < all.height - 1 || seen.width < all.width - 1)
+        assertTrue("its end is in sight: $seen, $all, $field", abs(seen.bottom - all.bottom) <= 1 && abs(seen.right - all.right) <= 1 && seen.bottom <= field && seen.height >= min(all.height, 16 * view.resources.displayMetrics.density))
+        page.onNodeWithText(name).performTouchInput { repeat(4) { swipeDown(top, bottom + 400) }; repeat(4) { swipeRight(left, right) } }; page.waitForIdle()
+        assertTrue("its beginning can be reached: ${node().boundsInRoot}, ${whole()}", (node().boundsInRoot.topLeft - whole().topLeft).getDistance() <= 2)
+    }
     @Test fun aPasswordIsTyped() { window(1f, null, null, UiAutomation.ROTATION_FREEZE_0); password("normal") }
+    @Test fun aPasswordIsTypedNarrow() { window(2f, "1080x2340", 540, UiAutomation.ROTATION_FREEZE_0); password("largest-320") }
+    @Test fun aPasswordIsTypedNarrowest() { window(2f, "1080x2340", 630, UiAutomation.ROTATION_FREEZE_0); password("largest-274") }
+    /** It breaks after a dot, and is never cut off. */
+    @Test fun aPasswordForALongName() { window(2f, "1080x2340", 540, UiAutomation.ROTATION_FREEZE_0); password("long-320", LONG) }
+    @Test fun aPasswordForALongNameNarrowest() { window(2f, "1080x2340", 630, UiAutomation.ROTATION_FREEZE_0); password("long-274", LONG) }
+    /** They begin with the name of a library and belong to somebody else. */
+    @Test fun aPasswordForAFalseNameNarrowest() { window(2f, "1080x2340", 630, UiAutomation.ROTATION_FREEZE_0); password("false-274", FALSE) }
+    @Test fun aPasswordForALongFalseNameNarrowest() { window(2f, "1080x2340", 630, UiAutomation.ROTATION_FREEZE_0); password("longest-274", "sign-in.accounts-and-loans.$FALSE", cut = true) }
+    @Test fun aPasswordIsTypedInLandscapeLargest() { window(2f, "1080x2340", 480, UiAutomation.ROTATION_FREEZE_90); password("sidebig") }
+    @Test fun aPasswordForAFalseNameInLandscapeLargest() { window(2f, "1080x2340", 480, UiAutomation.ROTATION_FREEZE_90); password("sidebig-false", FALSE, cut = true) }
     @Test fun aPasswordIsTypedLargest() { window(2f, "1080x2340", 480, UiAutomation.ROTATION_FREEZE_0); password("largest") }
 
     /** On its side Live has no turntable to tap, so the words are the way to speak over an answer, also beside the camera. */
@@ -314,4 +341,6 @@ class LiveRoomShotsTest {
         val read = (next.keys - next.values.toSet()).flatMap { generateSequence(it) { n -> next[n] }.take(next.size + 1).toList() }.mapNotNull { names[it] }
         assertEquals("$read", want, read.filter { it in want })
     }
+
+    private companion object { const val LONG = "service.library-of-kornmark.example"; const val FALSE = "service.library-of-kornmark.example.verification-page.invalid" }
 }

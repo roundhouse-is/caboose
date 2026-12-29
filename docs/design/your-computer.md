@@ -145,7 +145,7 @@ When a page asks for a password in the middle of a question, one card comes, and
 
 | Where | What comes |
 |---|---|
-| The phone may type there | The card that takes the password. It says when the person signed in there and that the page asks now |
+| The phone may type there | The card that takes the password. The name of the website is never cut without a sign: where it has no room it opens at its end, which says whose website it is, and the rest is scrolled to. It says when the person signed in there and that the page asks now |
 | The phone only looks there, such as at a bank | A card under the answer: where to sign in again, and **Try again**. After a new sign-in it says so by itself. Nothing starts before the tap |
 | A run of the timetable, a part of a job, or Live | The answer says it in words, with where to sign in. A run that asks for the password anyway is told at once that nobody was there, and it waits for nobody |
 
