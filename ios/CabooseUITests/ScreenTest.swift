@@ -149,14 +149,19 @@ import XCTest
         let kept = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true AND value CONTAINS %@", text)).firstMatch
         twice(app.buttons["Send"], file, line) { kept.waitForNonExistence(timeout: $0) }
     }
+    /// For what was found just before. `waitForExistence` looks for the first time after one second, also when it is there.
+    private func still(_ e: XCUIElement) -> Bool { e.exists || e.waitForExistence(timeout: patience) }
+    /// The middle of `e` can be tapped. A button that only shows its upper edge at the end of the screen counts as hittable too, but the tap then
+    /// goes to the strip of the home bar and is lost.
+    private func inReach(_ e: XCUIElement) -> Bool { e.isHittable && e.frame.midY < app.frame.maxY - 34 }
     /// A button by the start of its label, for rows that also read their value.
     func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
     func tap(_ start: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
         let b = button(start)
         // A row further down is made only when the list gets there.
         // A list that came back scrolled to a row has its start above it, so it is searched upwards too.
-        for step in 0..<16 { if b.waitForExistence(timeout: 2), b.isHittable { break }; if step < 8 { app.swipeUp() } else { app.swipeDown() } }
-        XCTAssert(b.waitForExistence(timeout: patience), "\(start) is not on the screen", file: file, line: line)
+        for step in 0..<16 { if b.waitForExistence(timeout: 2), inReach(b) { break }; if step < 8 { app.swipeUp() } else { app.swipeDown() } }
+        XCTAssert(still(b), "\(start) is not on the screen", file: file, line: line)
         b.tap()
     }
     /// Opens About on the page More of Settings. The whole name counts: "About me" of the page behind the sheet begins with it too.
@@ -237,7 +242,7 @@ import XCTest
             target.tap()
             _ = gear.waitForExistence(timeout: 5)
         }
-        XCTAssert(gear.waitForExistence(timeout: patience), "Settings is not on the screen", file: file, line: line)
+        XCTAssert(still(gear), "Settings is not on the screen", file: file, line: line)
         tapFirst(gear, until: button("Server"), file, line)
     }
 }

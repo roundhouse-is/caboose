@@ -184,16 +184,19 @@ final class ComputerShotsUITests: ScreenTest {
             app.terminate()
             app.launchEnvironment["CABOOSE_SEED_JOB"] = work; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme; app.launchEnvironment["CABOOSE_COMPUTER_DOOR"] = "pretend:jobs"
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-            app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url; app.launch(); seen(says); shots("\(130 + n)-\(work)")
+            app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url; app.launch(); seen(says)
+            // The card opens at its top, also with the largest text: the website it names is in sight before anything is typed. The pictures scroll.
+            if work == "w-secret" { XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Type the password for library.example")).firstMatch.isHittable, "the website of the password card is out of sight") }
+            shots("\(130 + n)-\(work)")
             if work == "w-asks" { tap("Show the whole list"); seen("Picture 8.jpg to June/Picture 8.jpg"); shots("137-list"); tap("Move them"); seen("48 files went into 5 folders."); shots("138-moved"); tap("Undo"); seen("Everything is back.") }
             if work == "w-other" { tap("Sort Smaller photos instead"); XCTAssert(button("Sort Smaller photos instead").waitForNonExistence(timeout: patience)) }
             if work == "w-done" { tap("2 steps"); seen("tried"); shot("139-tried") }
             if work == "w-secret" {
-                // The card opens at its top, also with the largest text: the website it names is in sight before anything is typed.
-                XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Type the password for library.example")).firstMatch.isHittable, "the website of the password card is out of sight")
                 XCTAssertFalse(button("Fill it in").isEnabled)
                 let field = app.secureTextFields["Password"].firstMatch; field.tap(); field.typeText("Fern-4711")
                 XCTAssert(button("Fill it in").wait(for: \.isEnabled, toEqual: true, timeout: patience)); shot("140-password")
+                // The keyboard leaves little room: the website still stands there.
+                if large { XCTAssert(app.staticTexts["library.example"].firstMatch.isHittable, "the website is out of sight while the password is typed") }
             }
         }
     }
