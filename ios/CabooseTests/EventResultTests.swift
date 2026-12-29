@@ -29,6 +29,14 @@ private final class EventResultBundle {}
     }
     private func rows(_ c: JSON) -> [EventRow] { items(c).compactMap { if case .act(let r) = $0 { r } else { nil } } }
 
+    /// The same words as on Android, for one, two and three events on each side.
+    @Test func theWordsOfAnUndoInPartAreThoseOfBothPhones() throws {
+        for c in try #require(all["undoInPart"]?.items) {
+            func l(_ k: String) -> [String] { (c[k]?.items ?? []).map { $0.text ?? "" } }
+            #expect(EventChain.part(back: l("back"), stands: l("stands"), unreached: c["unreached"]?.flag == true) == c["want"]?.text, "\(c["name"]?.text ?? "")")
+        }
+    }
+
     @Test func oneCardForEachAnswer() throws {
         for c in try #require(all["groups"]?.items) {
             let got = EventResults.of(items(c)).map { g in "\(g.at ?? "-") \(g.rows.map(\.id)) \(g.step.map(\.id)) \(g.events.map(\.id)) \(g.whole)" }
@@ -161,6 +169,82 @@ extension CalendarChangeTests {
         #expect(g.events.map(\.last.title) == ["\(r.lesson) 2"] && g.step.count == 3)
         #expect(await r.chat.events.back(g))
         #expect(try await r.calendar().isEmpty)
+        await r.clear()
+    }
+
+    /// Red while the first of three events was out, the calendar of the account went away for the second, and the card said only that
+    /// something was changed since, as if none was out.
+    @Test func anUndoThatGoesThroughInPartSaysWhichAreOutAndWhichStand() async throws {
+        let r = try Rig(true)
+        r.answer([try await r.lessons("2027-01-07T15:30", "2027-01-07T16:15", "2027-01-07T17:00")])
+        let g = try await r.group()
+        web.good = web.writes.count + 1
+        #expect(!(await r.chat.events.back(g)))
+        let said = try #require(r.now(g).fault?.said)
+        #expect(said.hasPrefix("Taken back: \(r.lesson) 1. Not taken back: \(r.lesson) 2 and \(r.lesson) 3. The calendar of your mail account cannot be reached."), "\(said)")
+        #expect(try await r.calendar().count == 2 && r.chat.events.parts[g.id] == said)
+        // The first event went with the Undo and is not on the card any more: the sentence hangs on one that is, where it is shown.
+        let left = try await r.group()
+        #expect(left.events.count == 2 && left.events.contains { $0.id == r.now(g).fault?.key }, "\(r.now(g).fault?.key ?? "")")
+        // The second try goes on with the two that stand, and then says nothing of a part.
+        web.good = .max
+        let rest = try await r.group()
+        #expect(await r.chat.events.back(rest) && r.chat.events.parts[rest.id] == nil)
+        #expect(try await r.calendar().isEmpty)
+        await r.clear()
+    }
+
+    /// Red while the calendar was out of reach from the start, or at a second Undo, and the card said that it was changed since, though
+    /// nothing was changed.
+    @Test func anUndoThatCannotReachTheCalendarSaysThatNothingWasTakenBack() async throws {
+        let r = try Rig(true)
+        r.answer([try await r.lessons("2027-01-07T15:30", "2027-01-07T16:15")])
+        let g = try await r.group()
+        web.good = web.writes.count
+        for _ in 0..<2 {
+            #expect(!(await r.chat.events.back(g)))
+            let said = try #require(r.now(g).fault?.said)
+            #expect(said == "Nothing was taken back. The calendar of your mail account cannot be reached. Try Undo again when you are online.", "\(said)")
+            #expect(try await r.calendar().count == 2)
+        }
+        // The step is as it was, so Undo is still there and goes through when the calendar can be reached.
+        web.good = .max
+        let again = try await r.group()
+        #expect(again.events.count == 2 && r.chat.events.parts[again.id] != nil)
+        #expect(await r.chat.events.back(again) && r.chat.events.parts[again.id] == nil)
+        #expect(try await r.calendar().isEmpty)
+        await r.clear()
+    }
+
+    /// Red while an Undo of a change through an account, with the calendar out of reach, said that it was changed since, though nobody did.
+    @Test func anUndoOfAChangeThatCannotReachTheCalendarSaysSo() async throws {
+        let r = try Rig(true)
+        r.answer([try await r.lessons("2027-01-07T16:15")])
+        _ = try await r.group()
+        try await r.tap(EventChange(start: 990))
+        let g = try await r.group()
+        web.good = web.writes.count
+        #expect(!(await r.chat.events.back(g)))
+        let said = try #require(r.now(g).fault?.said)
+        #expect(said == "Nothing was taken back. The calendar of your mail account cannot be reached. Try Undo again when you are online.", "\(said)")
+        #expect(try await r.calendar() == ["\(r.lesson) 2027-01-07T16:30 Lindenweg 4"])
+        web.good = .max
+        #expect(await r.chat.events.back(try await r.group()))
+        #expect(try await r.calendar() == ["\(r.lesson) 2027-01-07T16:15 Lindenweg 4"])
+        await r.clear()
+    }
+
+    /// An event that somebody changed after the tap stays, and the card says that it was changed since, not that the calendar cannot be reached.
+    @Test func anUndoOfAChangeThatSomebodyChangedSinceSaysSo() async throws {
+        let r = try Rig(true)
+        r.answer([try await r.lessons("2027-01-07T16:15")])
+        _ = try await r.group()
+        try await r.tap(EventChange(start: 990))
+        let g = try await r.group(), (path, text) = try #require(web.events.first)
+        web.set(path, text.replacingOccurrences(of: "Lindenweg 4", with: "Studio 2"))
+        #expect(!(await r.chat.events.back(g)))
+        #expect(r.now(g).fault?.said == EventCardDesk.stays && r.chat.events.parts[g.id] == nil)
+        #expect(try await r.calendar() == ["\(r.lesson) 2027-01-07T16:30 Studio 2"])
         await r.clear()
     }
 

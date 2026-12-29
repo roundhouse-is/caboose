@@ -392,15 +392,15 @@ nonisolated enum CalendarLabels {
     }
 
     /// Takes out what `addRemote` put in, also after a restart. Gives those that are out: what
-    /// somebody changed since stays, and one that is gone already counts as out where the server has tags. Nil when none is out, or when one
-    /// could not be asked: then the card keeps its Undo, and a second try goes on with the rest.
-    func takeOut(_ all: [EventBack]) async -> [EventBack]? {
+    /// somebody changed since stays, and one that is gone already counts as out where the server has tags. `asked` is false when one could not
+    /// be asked: the ones before it are out all the same, the card keeps its Undo for the rest, and a second try goes on with them.
+    func takeOut(_ all: [EventBack]) async -> (out: [EventBack], asked: Bool) {
         var out: [EventBack] = []
         for b in all {
-            guard let gone = await takeOut(b) else { return nil }
+            guard let gone = await takeOut(b) else { return (out, false) }
             if gone { out.append(b) }
         }
-        return out.isEmpty ? nil : out
+        return (out, true)
     }
     /// False for one that was changed since, and nil when nobody could say.
     private func takeOut(_ b: EventBack) async -> Bool? {
@@ -484,11 +484,14 @@ nonisolated enum CalendarLabels {
             return (try? await client.find(calendar: c, uid: b.uid, user: cred.0, password: cred.1, hosts: hosts))?.etag ?? ""
         }
     }
-    /// Puts the text back that was there, and gives its ETag. Nil when somebody changed the event since.
-    func putBack(_ b: EventBack, tag: String) async -> String? {
-        guard let c = entries.first(where: { $0.accountId == b.account && $0.calendar.id == b.calendar })?.calendar, let box = mail[b.account], let cred = credential(box) else { return nil }
+    /// Puts the text back that was there, and gives its ETag. The tag is nil when it was not put back: `reached` is true when somebody changed the event
+    /// since, or nothing says that nobody did, and false when the calendar could not be asked, or did not answer as it should.
+    func putBack(_ b: EventBack, tag: String) async -> (tag: String?, reached: Bool) {
+        guard let c = entries.first(where: { $0.accountId == b.account && $0.calendar.id == b.calendar })?.calendar, let box = mail[b.account], let cred = credential(box) else { return (nil, false) }
         // Without the tag of the write nothing says whether somebody changed the event since, and what stands there is not written over.
-        if b.how != .out && tag.isEmpty { return nil }
-        return try? await put(c, b, b.ics, b.how == .out ? nil : tag, box, cred, mail.signedIn(box.id), fresh: b.how == .out)
+        if b.how != .out && tag.isEmpty { return (nil, true) }
+        do { return (try await put(c, b, b.ics, b.how == .out ? nil : tag, box, cred, mail.signedIn(box.id), fresh: b.how == .out), true) }
+        catch let e as CalDavFault { return (nil, e.changed) }
+        catch { return (nil, false) }
     }
 }

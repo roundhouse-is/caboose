@@ -8,7 +8,8 @@ import Foundation
     /// What a step did to one event. `kind` tells where the step keeps it.
     private struct Act { enum Kind { case change, far, here }; let step: Int, kind: Kind, made: EventBack, key: String }
     /// The steps that are another now, and what the model reads in place of their results. `ok` is false when the step could not be taken back in full.
-    struct Outcome { var ok = false, steps: [Int: Step] = [:], told: [Int: String] = [:] }
+    /// `said` is for the person when part of it was: which events are out and which still stand.
+    struct Outcome { var ok = false, steps: [Int: Step] = [:], told: [Int: String] = [:], said = "" }
 
     /// The steps of the chat in their order.
     let steps: [Step], reach: CalendarChange.Reach
@@ -51,15 +52,16 @@ import Foundation
         changes.sort()
         let back = await CalendarChange.back(changes.map { acts[$0].made }, reach)
         done.formUnion(back.done.map { changes[$0] })
-        var asked = true
+        var asked = back.asked
         if mine.allSatisfy({ acts[$0].kind != .change || done.contains($0) }) {
             if !far.isEmpty {
-                if let gone = await reach.desk?.takeOut(far.map(\.made)) { for f in far where gone.contains(f.made) { done.formUnion(f.at) } } else { asked = false }
+                // The ones taken out before one that could not be asked are out, so the step does not hold them any more.
+                if let r = await reach.desk?.takeOut(far.map(\.made)) { for f in far where r.out.contains(f.made) { done.formUnion(f.at) }; asked = r.asked } else { asked = false }
             }
             if !here.isEmpty, let gone = await Phone.takeBack(here.map { acts[$0].made.id }, call: call) { done.formUnion(here.filter { gone.contains(acts[$0].made.id) }) }
             for l in again where await CalendarChange.remove(acts[l.last!].made) { done.formUnion(l) }
         }
-        return outcome(at, mine, done, back, asked)
+        return outcome(at, mine, done, (back.done, back.ids, back.tags), asked)
     }
 
     /// Whether nobody but Caboose changed the event of `l` from the first of these acts to the last, and since. A server says the last itself.
@@ -111,6 +113,13 @@ import Foundation
             // What is taken back already is not tried again.
             hold(&s, left(at))
             if s != steps[at] { out.steps[at] = s }
+            // Part of it went: the card and the model say which are out and which still stand, not that nothing could be done.
+            // Nothing went because the calendar could not be reached: the card says so, and nothing is told of a change that was not made.
+            let went = mine.filter(done.contains), stand = mine.filter { !done.contains($0) }
+            if !stand.isEmpty, !went.isEmpty || !asked {
+                out.said = Self.part(back: went.map { acts[$0].made.title }, stands: stand.map { acts[$0].made.title }, unreached: !asked)
+                if !went.isEmpty { out.told[at] = "The user took it back, but only in part. " + out.said }
+            }
             return out
         }
         // Something that was done before this step still stands, so the calendar is not as it was yet.
@@ -131,6 +140,17 @@ import Foundation
             : bare ? "Done, but the user took it back. \(EventPlan.bare)." : between ? "Done, but the user took it back: the calendar is as it was before this call." : EventPlan.toldBefore
         out.steps[at] = s; out.ok = true
         return out
+    }
+    /// What the person reads when only part of an Undo went through: the events taken back, those that still stand, and why. A title that is
+    /// not known counts for one event. When nothing went, it says that and why. The same cases as on Android, see `event-result.json`.
+    nonisolated static func part(back: [String], stands: [String], unreached: Bool) -> String {
+        func names(_ l: [String]) -> String {
+            let named = l.filter { !$0.isEmpty }
+            return named.count == l.count ? l.formatted(.list(type: .and).locale(Locale(identifier: "en_GB"))) : l.count == 1 ? "1 event" : "\(l.count) events"
+        }
+        let why = unreached ? "The calendar of your mail account cannot be reached. Try Undo again when you are online."
+            : "The rest was changed since, or could not be reached."
+        return back.isEmpty ? "Nothing was taken back. \(why)" : "Taken back: \(names(back)). Not taken back: \(names(stands)). \(why)"
     }
     private func hold(_ s: inout Step, _ l: (changes: [EventBack], far: [EventBack], here: [EventBack])) {
         if s.undo != nil, CalendarChange.decoded(s.undo) != l.changes { s.undo = l.changes.isEmpty ? nil : CalendarChange.encoded(l.changes) }

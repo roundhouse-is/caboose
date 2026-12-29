@@ -110,5 +110,16 @@
       "rows": [{"id": 1, "user": true}, {"id": 2, "made": [{"id": 7}]}, {"id": 3}, {"id": 4, "made": [{"id": 7, "how": "out", "on": 2}]}, {"id": 5, "user": true}],
       "told": [], "says": "\n\n[On the event card in this chat the user changed: The event \"Cello lesson\" is out of the calendar.]"
     }
+  ],
+  "undoInPart": [
+    {"name": "one taken back, one stands, calendar out of reach", "back": ["Choir"], "stands": ["Swim"], "unreached": true, "want": "Taken back: Choir. Not taken back: Swim. The calendar of your mail account cannot be reached. Try Undo again when you are online."},
+    {"name": "one taken back, two stand, changed since", "back": ["Choir"], "stands": ["Swim", "Tea"], "unreached": false, "want": "Taken back: Choir. Not taken back: Swim and Tea. The rest was changed since, or could not be reached."},
+    {"name": "two taken back, one stands", "back": ["Choir", "Swim"], "stands": ["Tea"], "unreached": true, "want": "Taken back: Choir and Swim. Not taken back: Tea. The calendar of your mail account cannot be reached. Try Undo again when you are online."},
+    {"name": "three stand and one is out", "back": ["Lunch"], "stands": ["Choir", "Swim", "Tea"], "unreached": false, "want": "Taken back: Lunch. Not taken back: Choir, Swim and Tea. The rest was changed since, or could not be reached."},
+    {"name": "a title that is not known counts for one event", "back": ["Choir", ""], "stands": ["Swim"], "unreached": true, "want": "Taken back: 2 events. Not taken back: Swim. The calendar of your mail account cannot be reached. Try Undo again when you are online."},
+    {"name": "one that stands has no title", "back": ["Choir"], "stands": ["", "Tea"], "unreached": true, "want": "Taken back: Choir. Not taken back: 2 events. The calendar of your mail account cannot be reached. Try Undo again when you are online."},
+    {"name": "nothing went, one event, out of reach", "back": [], "stands": ["Choir"], "unreached": true, "want": "Nothing was taken back. The calendar of your mail account cannot be reached. Try Undo again when you are online."},
+    {"name": "nothing went, two events, out of reach", "back": [], "stands": ["Choir", "Swim"], "unreached": true, "want": "Nothing was taken back. The calendar of your mail account cannot be reached. Try Undo again when you are online."},
+    {"name": "nothing went, three events, out of reach", "back": [], "stands": ["Choir", "Swim", "Tea"], "unreached": true, "want": "Nothing was taken back. The calendar of your mail account cannot be reached. Try Undo again when you are online."}
   ]
 }

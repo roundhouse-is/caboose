@@ -10,6 +10,8 @@ import Foundation
     struct Now { var looked: [String: EventLook] = [:], saving = false, fault: Fault?, held: Held? }
 
     private(set) var now: [String: Now] = [:]
+    /// What the last Undo of a card said when it did not go whole and the reason was not a change since: which events are out and which still stand, or that nothing is out because the calendar cannot be reached. Not there for a card that went whole.
+    private(set) var parts: [String: String] = [:]
     @ObservationIgnored private unowned let chat: ChatModel
     @ObservationIgnored private let reach: () -> CalendarChange.Reach
     @ObservationIgnored private let read: (EventBack) async -> EventLook
@@ -146,15 +148,17 @@ import Foundation
 
     /// Takes back the last step of `g`. What was tapped goes without a trace, and what the answer did leaves its words under it. False when some of it stays.
     @discardableResult func back(_ g: EventGroup) async -> Bool {
-        var ok = true
+        var ok = true, part = ""
         await one { [self] in
             set(g) { $0.saving = true; $0.fault = nil; $0.held = nil }
             // The rows before one that stays are about the same events, and stay whole for the next try.
-            for r in g.step where ok { ok = await chat.takeBack(row: r.id) }
+            for r in g.step where ok { let t = await chat.takeBackSaying(row: r.id); ok = t.ok; part = t.said }
+            parts[g.id] = part.isEmpty ? nil : part
             set(g) { $0.saving = false }
-            if !ok, let e = g.events.first { set(g) { $0.fault = Fault(key: e.id, said: Self.stays) } }
-            // The card stays with what is left of it.
-            if let left = EventResults.of(EventResults.items(chat.entries)).first(where: { $0.id == g.id }) { await look(left) }
+            // The card stays with what is left of it. The sentence hangs on the first event that is still on it: one that went with the Undo is not shown any more.
+            let left = EventResults.of(EventResults.items(chat.entries)).first(where: { $0.id == g.id })
+            if !ok, let e = left?.events.first ?? g.events.first { set(g) { $0.fault = Fault(key: e.id, said: part.isEmpty ? Self.stays : part) } }
+            if let left { await look(left) }
         }
         return ok
     }

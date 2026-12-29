@@ -200,6 +200,45 @@ class UndoOrdersTest {
         assertEquals("This change is taken back.", undoEvents(app, dao, c[1])!!.said); assertEquals("Your calendar is as it was before.", undoEvents(app, dao, c[0])!!.said)
     }
 
+    /** What the steps of the answers say now, by call. */
+    private suspend fun stepsNow() = dao.messagesOnce("c").mapNotNull { it.toolJson }.flatMap { Json.decodeFromString<List<ToolStep>>(it) }.associate { it.id to it.result }
+
+    /** Red while only the note was written, and the step of the answer said "Added" until the screen found the time to change it: a restart between left both. */
+    @Test fun theStepsSaySoWhenTheNoteIsWritten() = runBlocking {
+        start(Where.Phone); add(1)
+        undoEvents(app, dao, cards()[0])
+        assertEquals(mapOf("call-1" to "Taken out of your calendar again."), stepsNow())
+        // The addition takes the other card along, and the step of that one says so too.
+        start(Where.Phone); add(3); out("Lesson 2", "Lesson 3")
+        undoEvents(app, dao, cards()[0])
+        assertEquals(mapOf("call-1" to "Taken out of your calendar again.", "call-2" to "Your calendar is as it was before."), stepsNow())
+    }
+
+    /**
+     * Red while an Undo that could not reach the account said only how many were out, or that the calendar cannot be reached with none out,
+     * and the step and the kept turn went on saying "Added" for events of which one was out.
+     */
+    @Test fun anUndoOfAnAccountThatWentAwayNamesWhatIsOutAndWhatStands() = runBlocking {
+        val away = "The calendar of your mail account cannot be reached. Try Undo again when you are online."
+        start(Where.Account); add(3); val d = dav!!; d.away = true
+        d.good = d.writes.size
+        val none = undoEvents(app, dao, cards()[0])!!
+        assertEquals("Nothing was taken back. $away", none.said); assertNull("nothing is out, so nothing is told", none.call)
+        assertTrue(stepsNow().getValue("call-1").startsWith("Added 3 events"))
+        d.good = d.writes.size + 1
+        val part = undoEvents(app, dao, cards()[0])!!
+        val said = "Taken back: Lesson 1. Not taken back: Lesson 2 and Lesson 3. $away"
+        assertEquals(said, part.said); assertFalse(part.out)
+        assertEquals("call-1", part.call); assertEquals("The user took it back, but only in part. $said", part.told); assertEquals("Not all taken back.", part.step)
+        assertEquals(mapOf("call-1" to "Not all taken back."), stepsNow())
+        // The card keeps the two that stand, and the next try says the same of them.
+        d.good = d.writes.size
+        assertEquals("Nothing was taken back. $away", undoEvents(app, dao, cards()[0])!!.said)
+        d.good = Int.MAX_VALUE
+        assertTrue(undoEvents(app, dao, cards()[0])!!.out)
+        assertEquals(mapOf("call-1" to "Taken out of your calendar again."), stepsNow())
+    }
+
     /** For the lists that were read before: what is out now, and nothing of what came back. */
     @Test fun aListKnowsWhatIsOutNow() = runBlocking {
         suspend fun gone() = UndoChain.gone(dao.messagesOnce("c")).map { it.title }.distinct().sorted()

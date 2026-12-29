@@ -141,7 +141,7 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         let step = Step(id: "call", tool: EventPlan.name, arguments: "{}", state: .done, result: "Added.", decision: .once, adds: [EventBack(how: .added, title: "Tea", account: 99, calendar: "x", href: "/x.ics", uid: "x")])
         c.kept(asked: "Tea", said: "Tea is in your calendar.", steps: [step]); l.cards.stepped([step])
         await l.undo("call")
-        #expect(l.tookBack == "That cannot be taken back now." && l.cards.list.first?.head == "In your calendar" && l.cards.undoes(l.cards.list[0]) && c.entries.last?.steps.first?.result == "Added.")
+        #expect(l.tookBack == "Nothing was taken back. The calendar of your mail account cannot be reached. Try Undo again when you are online." && l.cards.list.first?.head == "In your calendar" && l.cards.undoes(l.cards.list[0]) && c.entries.last?.steps.first?.result == "Added.")
     }
     @Test func whatIsHeardDuringAnAnswerIsDropped() async {
         let g = Gate(); g.give(Data([1]))

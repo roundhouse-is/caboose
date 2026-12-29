@@ -368,9 +368,11 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
         let call = try #require(Arguments(#"{"events":[{"title":"Dentist","start":"2036-12-28T10:00","end":"2036-12-28T11:00"}]}"#))
         let made = try await desk().addRemote(EventPlan(call), in: cal, account: id, calendarName: "Work")
         mail.change(id) { $0.calendarRefused["imap.post.example"] = CalendarRefusal(times: 1, at: .now, since: .now) }
-        #expect(await desk().takeOut(made) == nil)
+        let refused = await desk().takeOut(made)
+        #expect(refused.out.isEmpty && !refused.asked)
         mail.change(id) { $0.calendarRefused = [:] }
-        #expect(await desk().takeOut(made) == made && web.seen.last?.method == "DELETE")
+        let asked = await desk().takeOut(made)
+        #expect(asked.out == made && asked.asked && web.seen.last?.method == "DELETE")
     }
 
     @Test func aRefusedCalendarLoginIsNotTriedOverAndOver() async throws {

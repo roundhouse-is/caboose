@@ -26,6 +26,14 @@ class EventResultTest {
         Message(id = r.l("id"), conversationId = "c", role = if (r.s("user") == "true") "user" else if (made != null) "system" else "assistant", content = r.s("content") ?: "Words", createdAt = 1, kind = r.s("kind") ?: if (made != null) CalendarAdd.KIND else "text", made = made?.let { Json.encodeToString(it) })
     }
 
+    /** The words of an Undo that went through in part, for one, two and three events on each side: one case file, the same words on the iPhone. */
+    @Test fun theWordsOfAnUndoInPartAreThoseOfBothPhones() {
+        for (c in all["undoInPart"]!!.jsonArray.map { it.jsonObject }) {
+            fun l(k: String) = c[k]!!.jsonArray.map { it.jsonPrimitive.content }
+            assertEquals(c.s("name"), c.s("want"), CalendarAdd.part(l("back"), l("stands"), c.s("unreached") == "true"))
+        }
+    }
+
     @Test fun oneCardForEachAnswer() {
         for (c in all["groups"]!!.jsonArray.map { it.jsonObject }) {
             val got = EventResults.of(rows(c)).map { g -> buildJsonObject { put("at", g.at); put("rows", JsonArray(g.rows.map { JsonPrimitive(it.id) })); put("step", JsonArray(g.step.map { JsonPrimitive(it.id) })); put("events", JsonArray(g.events.map { JsonPrimitive(it.key) })); put("whole", g.whole) } }

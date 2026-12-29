@@ -611,8 +611,19 @@ object CalendarAdd {
     /** What stays on the card of [all] after a try that could not reach everything: all but [out], also what was changed since, so that the last note names it. [later] knows the newer versions. */
     fun left(all: List<Written>, out: List<Written>, later: List<Written>): List<Written> = (all - out.toSet()).map { w -> later.firstOrNull { it.copy(remoteEtag = w.remoteEtag) == w } ?: w }
 
-    /** The words when the calendar could not be reached, with [out] of the events taken back and Undo still on the card. */
-    fun offline(out: Int): String = (if (out == 0) "" else if (out == 1) "1 is taken back. " else "$out are taken back. ") + "The calendar cannot be reached. Try Undo again when you are online."
+    /** The words when the calendar could not be reached: which events are [out] and which [stands], with Undo still on the card. */
+    fun offline(out: List<Written>, stands: List<Written>): String = part(out.map { flat(it.title, 80) }, stands.map { flat(it.title, 80) }, unreached = true)
+
+    /**
+     * What the person reads when an Undo did not go through in full: the events taken [back], those that [stands], and why. A title that is not
+     * known counts for one event. When nothing went, it says that and why. The same cases as on iPhone, see `event-result.json`.
+     */
+    fun part(back: List<String>, stands: List<String>, unreached: Boolean): String {
+        fun names(l: List<String>): String { val named = l.filter { it.isNotEmpty() }
+            return if (named.size != l.size) (if (l.size == 1) "1 event" else "${l.size} events") else if (l.size < 2) l.joinToString() else l.dropLast(1).joinToString(", ") + " and " + l.last() }
+        val why = if (unreached) "The calendar of your mail account cannot be reached. Try Undo again when you are online." else "The rest was changed since, or could not be reached."
+        return if (back.isEmpty()) "Nothing was taken back. $why" else "Taken back: ${names(back)}. Not taken back: ${names(stands)}. $why"
+    }
 
     /** What the model reads in place of "Added" once the events were taken out, and which of them are still there. */
     fun takenBack(all: List<Written>, out: List<Written>, between: Boolean = false, bare: Boolean = false): String =

@@ -26,6 +26,7 @@ import app.caboose.vision.Photo
 import app.caboose.agent.*
 import app.caboose.agent.TempChat.readsFrom
 import app.caboose.calendar.CalendarAdd
+import app.caboose.calendar.EventResults
 import app.caboose.calendar.UndoChain
 import app.caboose.audio.AudioStore
 import app.caboose.audio.Listen
@@ -1888,32 +1889,52 @@ internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.d
     val given = CalendarAdd.given(rows, m); val made = CalendarAdd.written(m.made)
     val u = UndoChain.of(rows, m, given).undo(ctx)
     val out = u.out ?: return EventsOut("Android no longer lets Caboose change the calendar. Delete the events there.", false)
+    // What the Undo made of the other cards, their steps in the answers and the note of this card are written in one go: a restart between
+    // them must not leave a step that says "Added" beside a card that is out.
+    val delete = ArrayList<Long>(); val write = ArrayList<Message>(); val steps = ArrayList<Triple<Message, String, String>>()
     val others = u.others.mapNotNull { o ->
         val row = o.row.copy(content = if (o.gone.isEmpty()) o.row.content else UndoChain.content(o.row, o.left), made = UndoChain.encode(o.left)).takeIf { o.left.isNotEmpty() }
-        if (row == null) dao.deleteMessage(o.row.id) else dao.update(row)
+        if (row == null) delete += o.row.id else write += row
         o.gone.firstOrNull()?.let { Beside(o.row, it.call, CalendarAdd.wentToo(o.gone, o.left), if (row == null) CalendarAdd.BACK else "", row) }
     }
+    others.filter { it.step.isNotEmpty() }.forEach { steps += Triple(it.card, it.call, it.step) }
     if (u.offline) {
-        if (out.isNotEmpty() || others.isNotEmpty()) dao.update(m.copy(made = UndoChain.encode(u.left)))
-        return EventsOut(CalendarAdd.offline(out.size), false, others = others)
+        // The card, the step of the call and the kept turn say the same: which events are out and which stand. Nothing out, nothing to tell them.
+        val words = CalendarAdd.offline(out, u.left.filter { !CalendarAdd.unproven(it, given) })
+        val call = if (out.isEmpty()) null else made.firstOrNull { it.call.isNotEmpty() }?.call; val step = CalendarAdd.back(made, out)
+        if (out.isNotEmpty() || others.isNotEmpty()) write += m.copy(made = UndoChain.encode(u.left))
+        if (call != null && EventResults.on(m) == 0L) steps += Triple(m, call, step)
+        dao.settle(delete, write + stepRows(dao, steps), null)
+        return EventsOut(words, false, call, "The user took it back, but only in part. $words", step, others = others)
     }
     val said = CalendarAdd.undone(made, out, given, u.between, u.bare)
-    if (out.isEmpty() && !CalendarAdd.undoes(rows, m)) return EventsOut(said, false)
+    if (out.isEmpty() && !CalendarAdd.undoes(rows, m)) { dao.settle(delete, write, null); return EventsOut(said, false) }
+    val call = made.firstOrNull { it.call.isNotEmpty() }?.call; val step = CalendarAdd.back(made, out, u.between, u.bare)
+    // What a tap wrote has no step of its own.
+    if (call != null && EventResults.on(m) == 0L) steps += Triple(m, call, step)
     // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
     // It keeps the new events that are out, so that a list from before does not show them as if they were there.
-    dao.deleteMessage(m.id); dao.insert(m.copy(kind = CalendarAdd.OUT, content = said, made = out.filter { it.how.isEmpty() }.ifEmpty { null }?.let(UndoChain::encode)))
-    return EventsOut(said, true, made.firstOrNull { it.call.isNotEmpty() }?.call, CalendarAdd.takenBack(made, out, u.between, u.bare), CalendarAdd.back(made, out, u.between, u.bare), if (out.size == made.size && CalendarAdd.onlyAdded(m.made)) out.size else 0, others)
+    dao.settle(delete, write + stepRows(dao, steps), m.copy(kind = CalendarAdd.OUT, content = said, made = out.filter { it.how.isEmpty() }.ifEmpty { null }?.let(UndoChain::encode)))
+    return EventsOut(said, true, call, CalendarAdd.takenBack(made, out, u.between, u.bare), step, if (out.size == made.size && CalendarAdd.onlyAdded(m.made)) out.size else 0, others)
 }
 
-/** The step of [call] in the answer that the card [m] came with says [words] from now on, also after a restart. */
-internal suspend fun stepAnew(dao: app.caboose.data.ChatDao, m: Message, call: String, words: String) {
-    for (r in dao.messagesOnce(m.conversationId)) {
-        if (r.id < m.id) continue
-        val steps = r.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() } ?: continue
-        if (steps.none { it.id == call }) continue
-        return dao.update(r.copy(toolJson = SavedSteps.encode(steps.map { if (it.id == call) it.copy(result = words) else it })))
+/** The rows of the answers with the step of each call in its new words. [said]: the card that the call came with, the call and its words. The row is that of the first answer from the card on that holds the call. */
+private suspend fun stepRows(dao: app.caboose.data.ChatDao, said: List<Triple<Message, String, String>>): List<Message> {
+    val rows = LinkedHashMap<Long, Message>()
+    for ((m, call, words) in said) {
+        for (all in dao.messagesOnce(m.conversationId)) {
+            val r = rows[all.id] ?: all
+            if (r.id < m.id) continue
+            val steps = r.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() } ?: continue
+            if (steps.none { it.id == call }) continue
+            rows[r.id] = r.copy(toolJson = SavedSteps.encode(steps.map { if (it.id == call) it.copy(result = words) else it })); break
+        }
     }
+    return rows.values.toList()
 }
+
+/** The step of [call] in the answer that the card [m] came with says [words] from now on, also after a restart. [undoEvents] has done it when the answer was there; this is for one that a running turn keeps only when it ends. */
+internal suspend fun stepAnew(dao: app.caboose.data.ChatDao, m: Message, call: String, words: String) = stepRows(dao, listOf(Triple(m, call, words))).forEach { dao.update(it) }
 
 internal suspend fun answerAnew(db: AppDb, m: Message, call: String, text: String) {
     val asked = db.dao().messagesOnce(m.conversationId).lastOrNull { it.role == "user" && it.id < m.id }?.id

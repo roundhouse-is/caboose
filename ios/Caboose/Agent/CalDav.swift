@@ -29,8 +29,10 @@ nonisolated struct CalDavFault: Error, LocalizedError, Equatable, Sendable {
     let offline: Bool
     let ask: String
     let none: Bool
-    init(_ message: String, refused: Bool = false, offline: Bool = false, ask: String = "", none: Bool = false) {
-        self.message = message; self.refused = refused; self.offline = offline; self.ask = ask; self.none = none
+    /// The server answered that the event is not as it was read: somebody changed it since.
+    let changed: Bool
+    init(_ message: String, refused: Bool = false, offline: Bool = false, ask: String = "", none: Bool = false, changed: Bool = false) {
+        self.message = message; self.refused = refused; self.offline = offline; self.ask = ask; self.none = none; self.changed = changed
     }
     var errorDescription: String? { message }
 }
@@ -313,7 +315,7 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         let body = ics.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
         let r = try await follow(target, method: "PUT", user: user, password: password, hosts: hosts, body: body, contentType: "text/calendar; charset=utf-8", headers: headers)
         if (200...299).contains(r.status) == false {
-            if r.status == 412 { throw CalDavFault("This event changed in the calendar. Ask again.") }
+            if r.status == 412 { throw CalDavFault("This event changed in the calendar. Ask again.", changed: true) }
             throw fail(r.status, "Calendar write")
         }
         return CalDavWritten(href: target.absoluteString, etag: r.etag, id: uid)

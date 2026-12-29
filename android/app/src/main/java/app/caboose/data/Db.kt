@@ -190,6 +190,12 @@ interface ChatDao {
     @Query("SELECT * FROM messages WHERE kind = :kind ORDER BY id") suspend fun ofKind(kind: String): List<Message>
     @Query("SELECT * FROM messages WHERE kind = :kind ORDER BY id") fun ofKindFlow(kind: String): Flow<List<Message>>
     @Query("DELETE FROM messages WHERE id = :id") suspend fun deleteMessage(id: Long)
+    /** What one Undo of calendar events did to the rows of a chat, in one go, so that a restart in between leaves none of it: [delete] rows go, [write] rows are written, and [swap] takes the place of the row with its id. */
+    @Transaction suspend fun settle(delete: List<Long>, write: List<Message>, swap: Message?) {
+        delete.forEach { deleteMessage(it) }
+        write.forEach { update(it) }
+        swap?.let { deleteMessage(it.id); insert(it) }
+    }
 
     @Query("SELECT m.conversationId AS id, MAX(m.id) AS lastId, MAX(m.createdAt) AS lastAt FROM messages m JOIN conversations c ON c.id = m.conversationId GROUP BY m.conversationId")
     suspend fun chatHeads(): List<ChatHead>

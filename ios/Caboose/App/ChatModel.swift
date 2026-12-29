@@ -180,20 +180,24 @@ import SwiftData
     var results: [EventGroup] { EventResults.of(EventResults.items(entries)) }
     func saveCards() { try? store.context.save() }
     /// Takes the events of a step out of the calendar again, with what later steps did to them. The next turns read what became of each.
-    func takeBack(_ s: Step, _ e: Entry) async -> Bool {
-        guard let at = e.steps.firstIndex(where: { $0.id == s.id }) else { return false }
-        return await takeBack(row: EventPlace(entry: e, at: at, tap: false, step: s).id)
+    func takeBack(_ s: Step, _ e: Entry) async -> Bool { await takeBackSaying(s, e).ok }
+    /// What an Undo did: whether all of it went, and when only part did, which events are out and which still stand.
+    struct Taken: Sendable { var ok = false, said = "" }
+    func takeBackSaying(_ s: Step, _ e: Entry) async -> Taken {
+        guard let at = e.steps.firstIndex(where: { $0.id == s.id }) else { return Taken() }
+        return await takeBackSaying(row: EventPlace(entry: e, at: at, tap: false, step: s).id)
     }
     /// The same for a row of a card. One that was tapped goes from the card as well.
-    func takeBack(row: String) async -> Bool {
+    func takeBack(row: String) async -> Bool { await takeBackSaying(row: row).ok }
+    func takeBackSaying(row: String) async -> Taken {
         // One after the other: each one changes what the next has to look at.
         let before = takingBack, now = Task { _ = await before?.value; return await takeBackNow(row) }
         takingBack = now
         return await now.value
     }
-    private func takeBackNow(_ row: String) async -> Bool {
+    private func takeBackNow(_ row: String) async -> Taken {
         let all = EventResults.places(entries)
-        guard let at = all.firstIndex(where: { $0.id == row }) else { return false }
+        guard let at = all.firstIndex(where: { $0.id == row }) else { return Taken() }
         let out = await EventChain(all.map(\.step), .init(desk: app.calendars, off: app.settings.calendarsOff)).undo(at)
         for (i, step) in out.steps {
             let e = all[i].entry, k = all[i].at
@@ -207,9 +211,9 @@ import SwiftData
             if let asked, let now = asked.kept?.answering(id, words) { asked.kept = now }
         }
         try? store.context.save()
-        return out.ok
+        return Taken(ok: out.ok, said: out.said)
     }
-    @ObservationIgnored private var takingBack: Task<Bool, Never>?
+    @ObservationIgnored private var takingBack: Task<Taken, Never>?
 
     /// Takes back an `app_change` from its receipt and makes the next turn read what became of it.
     func takeBackChange(_ s: Step, _ e: Entry? = nil) async -> Bool {

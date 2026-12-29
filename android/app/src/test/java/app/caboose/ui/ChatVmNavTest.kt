@@ -127,7 +127,7 @@ class ChatVmNavTest {
         try {
             chat.open("c"); until { chat.convId.value == "c" }
             calendar(none); undo(card(none)); until { said.isNotEmpty() }
-            assertEquals(listOf("The calendar cannot be reached. Try Undo again when you are online."), said)
+            assertEquals(listOf("Nothing was taken back. The calendar of your mail account cannot be reached. Try Undo again when you are online."), said)
             assertEquals(CalendarAdd.KIND, runBlocking { dao.messagesOnce("c") }.single().kind)
             said.clear(); calendar(at); runBlocking { dao.update(card(at)) }
             until { undo(card(at)); undo(card(at)); said.isNotEmpty() }

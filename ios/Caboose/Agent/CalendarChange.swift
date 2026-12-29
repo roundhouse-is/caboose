@@ -277,9 +277,10 @@ enum CalendarChange {
     /// Puts back what was, the last change first, and says how many. One that somebody changed since is left alone.
     static func undo(_ l: [EventBack], _ reach: Reach) async -> Int { await back(l, reach).done.count }
     /// The same with the places in `l` of those that worked, the new names of events that were put back, and the ETags of our last writes. Once an
-    /// event could not be put back, what was done to it before stays as well.
-    static func back(_ l: [EventBack], _ reach: Reach) async -> (done: Set<Int>, ids: [String: String], tags: [String: String]) {
-        var done = Set<Int>(), ids: [String: String] = [:], tags: [String: String] = [:], stuck = Set<String>()
+    /// event could not be put back, what was done to it before stays as well. `asked` is false when a calendar of an account could not be reached: nobody
+    /// changed the event since, it stays for a next try.
+    static func back(_ l: [EventBack], _ reach: Reach) async -> (done: Set<Int>, ids: [String: String], tags: [String: String], asked: Bool) {
+        var done = Set<Int>(), ids: [String: String] = [:], tags: [String: String] = [:], stuck = Set<String>(), asked = true
         for (i, b) in l.enumerated().reversed() {
             if b.href.isEmpty {
                 var now = b
@@ -287,9 +288,12 @@ enum CalendarChange {
                 let put = now
                 if let id = (try? await Patience.off(CalendarRead.queue, within: .seconds(20), stalled: unsure) { putBack(put) }) ?? nil { done.insert(i); if id != b.id { ids[b.id] = id } }
             // Two changes of one series are two versions of one text.
-            } else if !stuck.contains(b.href), let tag = await reach.desk?.putBack(b, tag: tags[b.href] ?? b.etag) { tags[b.href] = tag; done.insert(i) } else { stuck.insert(b.href) }
+            } else if !stuck.contains(b.href) {
+                let put: (tag: String?, reached: Bool) = await reach.desk?.putBack(b, tag: tags[b.href] ?? b.etag) ?? (nil, false)
+                if let tag = put.tag { tags[b.href] = tag; done.insert(i) } else { stuck.insert(b.href); if !put.reached { asked = false } }
+            }
         }
-        return (done, ids, tags)
+        return (done, ids, tags, asked)
     }
     /// Whether the event of this iPhone still stands as `b` left it.
     static func stands(_ b: EventBack) async -> Bool { (try? await CalendarRead.bounded { store.reset(); return find(b.id, b.title, b.begin).map { e in b.now?.same(EventCopy(e)) ?? true } ?? false }) ?? false }

@@ -400,7 +400,7 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
             let made = try await desk.addRemote(written, in: into, account: cal.accountId, calendarName: "Work")
             func reminder(_ t: String) -> Int? { web.events.values.first { $0.contains("SUMMARY:\(t)") }.flatMap { IcalWrite.minutes(alarm: $0) } }
             #expect(web.events.count == 3 && reminder("Choir") == 30 && reminder("Swimming") == nil && reminder("Fair") == nil)
-            #expect(await desk.takeOut(made) == made, "the reminder is no change of somebody else")
+            #expect(await desk.takeOut(made).out == made, "the reminder is no change of somebody else")
         }
     }
 
@@ -411,7 +411,7 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
             let cal = try #require(desk.entries.first), call = try #require(Arguments(#"{"events":[{"title":"Müller","start":"2036-12-28T10:00","end":"2036-12-28T11:00"}]}"#))
             let made = try await desk.addRemote(EventPlan(call), in: cal.calendar, account: cal.accountId, calendarName: "Work"), path = try #require(web.events.keys.first)
             if changed { web.set(path, web.events[path]!.replacingOccurrences(of: "END:VEVENT", with: "ATTENDEE:mailto:lena@post.example\r\nEND:VEVENT")) }
-            #expect(await desk.takeOut(made) == (changed ? nil : made))
+            #expect(await desk.takeOut(made).out == (changed ? [] : made))
             #expect(web.events.isEmpty == !changed)
         }
     }
@@ -430,12 +430,13 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
             if since == "DTSTART" { web.set(path, was.replacingOccurrences(of: "20361228T1", with: "20361227T1")) }
             else if !since.isEmpty { web.set(path, was.replacingOccurrences(of: "END:VEVENT", with: "\(since)\r\nEND:VEVENT")) }
             let anew = CalendarDesk(mail: mail, proton: ProtonCalendars(folder: .temporaryDirectory, saved: false), client: CalDavClient(protocols: [DavWeb.self]), named: { _ in "" }), name = "\(tells) \(tags) \(since)"
-            #expect(await anew.takeOut(adds)?.map(\.title).sorted() == (since.isEmpty ? ["Hike", "Müller"] : ["Hike"]), "\(name)")
+            #expect(await anew.takeOut(adds).out.map(\.title).sorted() == (since.isEmpty ? ["Hike", "Müller"] : ["Hike"]), "\(name)")
             #expect(web.events.count == (since.isEmpty ? 0 : 1), "what was changed since was taken out, or the other one was not: \(name)")
             // What is out already is out, where the server has tags to say so. Another account is not asked.
-            #expect(await (anew.takeOut(adds.filter { $0.title == "Hike" }) != nil) == (tells || tags))
+            #expect(await anew.takeOut(adds.filter { $0.title == "Hike" }).out.isEmpty == !(tells || tags))
             var other = adds[0]; other.account = 99
-            #expect(await anew.takeOut([other]) == nil)
+            let unasked = await anew.takeOut([other])
+            #expect(unasked.out.isEmpty && !unasked.asked)
         } } }
     }
 
