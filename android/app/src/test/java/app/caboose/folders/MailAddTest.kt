@@ -53,7 +53,7 @@ class MailAddTest {
     private val reads: (String) -> String = { if ("VW-418833" in it) """{"kind":"order","booking":"none","order":"VW-418833","shop":"Voltwerk","step":"ordered","words":"Thank you for your order.","items":[{"name":"Nimbus mini PC N5","qty":1,"amount":"229.00 EUR"}],"paid":{"amount":"229.00 EUR"}}""" else """{"kind":"none"}""" }
 
     @Before fun clean() = runBlocking { TestKeyStore.install(); AppDb.get(app).shop().clearPages(); dao.clear() }
-    @After fun end() { FolderDesk.workFor = null; runBlocking { AppDb.get(app).shop().clearPages(); dao.clear() } }
+    @After fun end() { runBlocking { FolderDesk.idle(); FolderDesk.workFor = null; AppDb.get(app).shop().clearPages(); dao.clear() } }
 
     @Test fun `an order added to Your shopping becomes an order and Undo takes it away`() = runBlocking {
         val w = work(listOf(order, chat), reads); FolderDesk.workFor = { w }
@@ -70,8 +70,10 @@ class MailAddTest {
     @Test fun `a mail that is in an order is there already`() = runBlocking {
         var asked = 0
         val w = work(listOf(order)) { asked++; reads(it) }; FolderDesk.workFor = { w }
-        val id = ShopDesk.start(app); MailAdd.into(app, id, listOf("1" to order), w); val once = asked
-        val again = MailAdd.into(app, id, listOf("1" to order), w)
+        val id = ShopDesk.start(app); MailAdd.into(app, id, listOf("1" to order), w)
+        // A new order is looked at twice, and only the second look is waited for. The first may still ask.
+        FolderDesk.idle(); val once = asked
+        val again = MailAdd.into(app, id, listOf("1" to order), w); FolderDesk.idle()
         assertEquals("Already in this folder", again.line); assertFalse(again.any); assertEquals("nothing is read for it", once, asked)
         assertTrue(dao.mailsOnce(id).isEmpty()); assertEquals(1, dao.mailsOnce(ShopDesk.dao(app).ordersOnce(id).single().folderId).size)
     }
