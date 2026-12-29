@@ -145,7 +145,10 @@ extension ChatModel: Hashable {
     /// The router of the running app, for what starts outside its windows.
     private static weak var current: Router? {
         // The end of a job at the computer goes onto its card, also when nobody looks at it.
-        didSet { ComputerShelf.shared.ended = { _, end in if let app = current?.app { JobNotes.change(app.store.context, end.work) { $0.last = end } } } }
+        didSet {
+            ComputerShelf.shared.ended = { _, end in if let app = current?.app { JobNotes.change(app.store.context, end.work) { $0.last = end } } }
+            ComputerShelf.shared.says = { current?.app.says($0) }
+        }
     }
     /// See `dayOrder`.
     static var order: DayList.Said { current?.dayOrder() ?? .init() }

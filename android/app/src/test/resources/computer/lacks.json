@@ -1,0 +1,23 @@
+{
+  "about": "What a phone tells a connected computer that it has no service for. services: each one set up on the phone, and for each job true, false, or missing when its list has not come. shared: for each computer the jobs that a service added there does, or null while that computer is being asked. lacks: null is a field that is left out.",
+  "cases": [
+    { "case": "nothing is set up", "services": [], "shared": [[]], "lacks": ["chat", "photos", "hearing", "speaking", "decisions", "search"] },
+    { "case": "one service does it all", "services": [{ "chat": true, "photos": true, "hearing": true, "speaking": true, "decisions": true, "search": true }], "shared": [[]], "lacks": [] },
+    { "case": "a service for chats alone", "services": [{ "chat": true, "photos": false, "hearing": false, "speaking": false, "decisions": false, "search": false }], "shared": [[]], "lacks": ["photos", "hearing", "speaking", "decisions", "search"] },
+    { "case": "two services share the work", "services": [{ "chat": true, "photos": true, "hearing": false, "speaking": false, "decisions": false, "search": false }, { "chat": false, "photos": false, "hearing": true, "speaking": true, "decisions": false, "search": false }], "shared": [[]], "lacks": ["decisions", "search"] },
+    { "case": "a service that is shared by the computer", "services": [], "shared": [["chat", "photos"]], "lacks": ["hearing", "speaking", "decisions", "search"] },
+    { "case": "a service that is shared by another computer", "services": [], "shared": [[], ["chat"]], "lacks": ["photos", "hearing", "speaking", "decisions", "search"] },
+    { "case": "the list has not loaded", "services": [{}], "shared": [[]], "lacks": null },
+    { "case": "one of two lists has not loaded", "services": [{ "chat": true, "photos": true, "hearing": false, "speaking": false, "decisions": false, "search": false }, { "chat": false }], "shared": [[]], "lacks": null },
+    { "case": "a list that has not loaded, and somebody else does it all", "services": [{}, { "chat": true, "photos": true, "hearing": true, "speaking": true, "decisions": true, "search": true }], "shared": [[]], "lacks": [] },
+    { "case": "the computer has not said yet what is shared", "services": [], "shared": [null], "lacks": null },
+    { "case": "it has not said yet, and nothing is lacking", "services": [{ "chat": true, "photos": true, "hearing": true, "speaking": true, "decisions": true, "search": true }], "shared": [null], "lacks": [] },
+    { "case": "a job that nobody knows of", "services": [], "shared": [["pictures"]], "lacks": ["chat", "photos", "hearing", "speaking", "decisions", "search"] }
+  ],
+  "languages": [
+    { "setting": "", "phone": "de-AT", "tag": "de-AT" },
+    { "setting": "fr", "phone": "de-AT", "tag": "fr" },
+    { "setting": " pt_BR ", "phone": "de-AT", "tag": "pt-BR" },
+    { "setting": "", "phone": "", "tag": null }
+  ]
+}

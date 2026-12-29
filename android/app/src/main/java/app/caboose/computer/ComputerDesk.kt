@@ -11,8 +11,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -56,6 +59,8 @@ class ComputerDesk(
     private val ended: suspend (ComputerId, ComputerWork) -> Unit = { _, _ -> },
     /** The key of this phone at this computer, see [PickKey.kept]. Without it the computer hears what the app can use only with a search. */
     private val hasKey: (suspend () -> PickKey.Kept?)? = null,
+    /** What this phone says of itself, see [PhoneLacks.says]. Without it the computer hears nothing of that. */
+    private val says: Flow<PhoneSays>? = null,
     private val now: () -> Long,
 ) {
     enum class Reach {
@@ -445,28 +450,45 @@ class ComputerDesk(
     /** The key that the computer has of this phone, as far as this app told it since it started. */
     @Volatile private var told: String? = null
 
-    /** Which computer has heard since this app started what it can use: the pairing, and what runs there. An update of the app starts it anew. */
-    @Volatile private var knows: String? = null
+    /** Which computer: the pairing, and what runs there. And what it heard of this phone. */
+    private data class Told(val pairing: String?, val contract: Int, val version: String, val says: PhoneSays)
+    /** What was told since this app started, with what it can use. An update of the app starts it anew. */
+    @Volatile private var knows: Told? = null
     /** The version of Caboose there, by its last greeting. */
     @Volatile private var there = ""
     /** One at a time, because the last key is the one that counts. */
     private val introducing = Mutex()
-    private suspend fun introduce(line: ComputerLine, number: Int, key: String?): ComputerCallResult? =
-        line.call(number, ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, key, uses = ComputerCan.USES))).also { if (it == ComputerCallResult.Done) told = key }
+    private suspend fun introduce(line: ComputerLine, key: String?, now: Told): ComputerCallResult? =
+        line.call(now.contract, ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, key, now.says.lacks, now.says.ownVoice, now.says.language, uses = ComputerCan.USES)))
+            .also { if (it == ComputerCallResult.Done) { told = key; knows = now } }
+    private suspend fun heard(pairing: String?, contract: Int) = Told(pairing, contract, there, says?.first() ?: PhoneSays())
 
-    /** Tells the computer once what this app can use, so that its pages offer only that. Each such call replaces the key there too, so it brings the one of now. */
+    /**
+     * Tells the computer once what this app can use, so that its pages offer only that, and what this phone lacks, so that it gets that ready. Each
+     * such call replaces the key there too, so it brings the one of now.
+     */
     private suspend fun introduce(line: ComputerLine, pairing: String, contract: Int): Unit = introducing.withLock {
-        val who = "$pairing $contract $there"
-        if (hasKey == null || contract < USES_SINCE || knows == who) return
+        if (hasKey == null || contract < USES_SINCE) return
+        val now = heard(pairing, contract)
+        if (knows == now) return
         val key = hasKey.invoke() ?: return
-        try { if (bounded { introduce(line, contract, key.key) } == ComputerCallResult.Done) knows = who } catch (_: IOException) { /* With the next greeting. */ }
+        try { bounded { introduce(line, key.key, now) } } catch (_: IOException) { /* With the next greeting. */ }
+    }
+
+    init {
+        // Something else is set up on this phone. A computer that is away hears it when it is there again.
+        if (says != null) after.launch { says.distinctUntilChanged().collectLatest {
+            views.first { connected }
+            val pairing = views.value.computer?.pairing ?: return@collectLatest
+            withLine { line, number -> introduce(line, pairing, number); Said.Done }
+        } }
     }
 
     /** Looks for files by their names, anywhere at the computer. [pickKey] is the public key with which the person picks one of them, see [take]. */
     suspend fun find(words: String, pickKey: String): Said = withLine { line, number ->
         bounded {
             // Each time, because the computer keeps the last key alone, and this phone may have got a new one.
-            val known = introducing.withLock { introduce(line, number, pickKey) }
+            val known = introducing.withLock { introduce(line, pickKey, heard(views.value.computer?.pairing, number)) }
             anyFile(if (known == ComputerCallResult.Done) line.call(number, ComputerCall.Find(ComputerFind(words.split(' ').filter { it.isNotBlank() }))) else known)
         }
     }
@@ -608,7 +630,7 @@ class ComputerDesk(
         private val desks = mutableMapOf<ComputerId, ComputerDesk>()
         /** One for each computer, so that every page shows the same. */
         fun of(ctx: Context, id: ComputerId) = synchronized(desks) {
-            desks.getOrPut(id) { ComputerDesk(ComputerStore.get(ctx), id, ComputerBuild::line, ended = { work, end -> JobNotes.ended(ctx, work, end) }, hasKey = { (ComputerBuild.pickKey ?: PhonePickKey(ctx.applicationContext)).kept(id) }) { System.currentTimeMillis() / 1000 } }
+            desks.getOrPut(id) { ComputerDesk(ComputerStore.get(ctx), id, ComputerBuild::line, ended = { work, end -> JobNotes.ended(ctx, work, end) }, hasKey = { (ComputerBuild.pickKey ?: PhonePickKey(ctx.applicationContext)).kept(id) }, says = PhoneLacks.says(ctx.applicationContext)) { System.currentTimeMillis() / 1000 } }
         }
     }
 }

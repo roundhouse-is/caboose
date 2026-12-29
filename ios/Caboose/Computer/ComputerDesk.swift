@@ -42,6 +42,9 @@ nonisolated protocol ComputerChanges: Sendable {
     @ObservationIgnored private let line: (ComputerId, String) -> (any ComputerLine)?
     /// Hears of each work whose end is whole on this phone.
     @ObservationIgnored var ended: (ComputerId, ComputerWork) -> Void = { _, _ in }
+    /// What this phone says of itself, from what the connected computers are like, see `AppModel.says`. Nil while no app model is open.
+    var says: ([ComputerDesk.View]) -> PhoneSays? = { _ in nil }
+    private var saying: PhoneSays { says((computers ?? (try? store.book.computers) ?? []).map { desk($0.id).view }) ?? PhoneSays() }
 
     init(_ store: ComputerStore, line: @escaping (ComputerId, String) -> (any ComputerLine)? = { ComputerBuild.line($0, $1) }) { self.store = store; self.line = line }
 
@@ -77,7 +80,7 @@ nonisolated protocol ComputerChanges: Sendable {
     /// One for each computer, so that every page shows the same.
     func desk(_ id: ComputerId) -> ComputerDesk {
         if let desk = desks[id] { return desk }
-        let desk = ComputerDesk(store, id, line: line, ended: { [weak self] in self?.ended($0, $1) }, hasKey: { await (ComputerBuild.pickKey ?? PhonePickKey()).kept(id) }, now: { Int(Date().timeIntervalSince1970) })
+        let desk = ComputerDesk(store, id, line: line, ended: { [weak self] in self?.ended($0, $1) }, hasKey: { await (ComputerBuild.pickKey ?? PhonePickKey()).kept(id) }, says: { [weak self] in self?.saying ?? PhoneSays() }, now: { Int(Date().timeIntervalSince1970) })
         desks[id] = desk
         return desk
     }
@@ -187,6 +190,8 @@ nonisolated protocol ComputerChanges: Sendable {
     private let ended: (ComputerId, ComputerWork) -> Void
     /// The key of this phone at this computer, see `PickKey.kept`. Without it the computer hears what the app can use only with a search.
     private let hasKey: (() async -> KeptPickKey?)?
+    /// What this phone says of itself, see `PhoneLacks`. Without it the computer hears nothing of that.
+    private let says: (() -> PhoneSays)?
 
     /// `bound` is the longest that one answer may take, see `ComputerBound`.
     /// Its name, told apart from another computer with the same one, as on its page.
@@ -195,9 +200,10 @@ nonisolated protocol ComputerChanges: Sendable {
         return ComputerPageWords.names(all)[i]
     }
 
-    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = ComputerBound.answer, kept: Duration = ComputerBound.kept, ended: @escaping (ComputerId, ComputerWork) -> Void = { _, _ in }, hasKey: (() async -> KeptPickKey?)? = nil, now: @escaping () -> Int) {
-        self.hasKey = hasKey; self.ended = ended; self.kept = kept; self.store = store; self.id = id; self.line = line; self.bound = bound; self.now = now
+    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = ComputerBound.answer, kept: Duration = ComputerBound.kept, ended: @escaping (ComputerId, ComputerWork) -> Void = { _, _ in }, hasKey: (() async -> KeptPickKey?)? = nil, says: (() -> PhoneSays)? = nil, now: @escaping () -> Int) {
+        self.hasKey = hasKey; self.says = says; self.ended = ended; self.kept = kept; self.store = store; self.id = id; self.line = line; self.bound = bound; self.now = now
         view = View(computer: try? store.book[id], key: (try? store.keyIs(id)) ?? .notNow)
+        if says != nil { Task { await tells() } }
     }
 
     @ObservationIgnored private var last: Task<Void, Never>?
@@ -573,8 +579,10 @@ nonisolated protocol ComputerChanges: Sendable {
     /// The key that the computer has of this phone, as far as this app told it since it started.
     @ObservationIgnored private var toldKey: String?
 
-    /// Which computer has heard since this app started what it can use: the pairing, and what runs there. An update of the app starts it anew.
-    @ObservationIgnored private var knows: String?
+    /// Which computer: the pairing, and what runs there. And what it heard of this phone.
+    private struct Told: Equatable { let pairing: String?, contract: Int, version: String, says: PhoneSays }
+    /// What was told since this app started, with what it can use. An update of the app starts it anew.
+    @ObservationIgnored private var knows: Told?
     /// The version of Caboose there, by its last greeting.
     @ObservationIgnored private var there = ""
     @ObservationIgnored private var introducing: Task<Void, Never>?
@@ -585,33 +593,44 @@ nonisolated protocol ComputerChanges: Sendable {
         introducing = Task { _ = await mine.result }
         return try await withTaskCancellationHandler { try await mine.value } onCancel: { mine.cancel() }
     }
-    private func introduce(_ line: any ComputerLine, _ number: Int, _ key: String?) async throws -> ComputerCallResult? {
-        let said = try await line.call(number, .introduce(.init(contract: ContractRules.speaks, pickKey: key, uses: ComputerCan.uses)))
-        if said == .done { toldKey = key }
+    private func introduce(_ line: any ComputerLine, _ key: String?, _ now: Told) async throws -> ComputerCallResult? {
+        let said = try await line.call(now.contract, .introduce(.init(contract: ContractRules.speaks, pickKey: key, lacks: now.says.lacks, ownVoice: now.says.ownVoice, language: now.says.language, uses: ComputerCan.uses)))
+        if said == .done { toldKey = key; knows = now }
         return said
     }
 
     /// An older computer has no ears for what an app can use.
     private static let usesSince = 3
-    /// Tells the computer once what this app can use, so that its pages offer only that. Each such call replaces the key there too, so it brings the
-    /// one of now. What does not arrive goes with the next greeting.
-    private func introduces(_ line: any ComputerLine, _ pairing: String, _ contract: Int) {
+    /// Tells the computer once what this app can use, so that its pages offer only that, and what this phone lacks, so that it gets that ready. Each
+    /// such call replaces the key there too, so it brings the one of now. What does not arrive goes with the next greeting.
+    private func introduces(_ line: any ComputerLine, _ pairing: String, _ contract: Int) { Task { await tell(line, pairing, contract) } }
+    private func tell(_ line: any ComputerLine, _ pairing: String, _ contract: Int) async {
         guard let hasKey, contract >= Self.usesSince else { return }
-        Task {
-            try? await introduced {
-                let who = "\(pairing) \(contract) \(self.there)"
-                guard self.knows != who, let key = await hasKey() else { return }
-                if try await self.bounded({ try await self.introduce(line, contract, key.key) }) == .done { self.knows = who }
-            }
+        try? await introduced {
+            let now = self.told(pairing, contract)
+            guard self.knows != now, let key = await hasKey() else { return }
+            _ = try await self.bounded { try await self.introduce(line, key.key, now) }
         }
     }
+    private func told(_ pairing: String?, _ contract: Int) -> Told { Told(pairing: pairing, contract: contract, version: there, says: says?() ?? PhoneSays()) }
+
+    /// Tells it again when something else is set up on this phone. A computer that is away hears it when it is there again.
+    private func tells() async {
+        var last: PhoneSays?
+        while !Task.isCancelled {
+            guard await until({ self.connected && self.says?() != last }), let says, let pairing = view.computer?.pairing else { return }
+            last = says()
+            _ = await withLine { line, number in await self.tell(line, pairing, number); return .done }
+        }
+    }
+    private var connected: Bool { view.reach == .here && view.computer?.access == .in }
 
     /// Looks for files by their names, anywhere at the computer. `pickKey` is the public key with which the person picks one of them, see `take`.
     func find(_ words: String, pickKey: String) async -> Said {
         await withLine { line, number in
             try await self.bounded {
                 // Each time, because the computer keeps the last key alone, and this phone may have got a new one.
-                let known = try await self.introduced { try await self.introduce(line, number, pickKey) }
+                let known = try await self.introduced { try await self.introduce(line, pickKey, self.told(self.view.computer?.pairing, number)) }
                 return Self.anyFile(known == .done ? try await line.call(number, .find(.init(words: words.split(separator: " ").map(String.init)))) : known)
             }
         }

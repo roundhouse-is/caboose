@@ -345,6 +345,28 @@ The two programs share one contract. It is written in one place, see [The contra
 | After a change the computer sends its whole state again, and numbers what happened | A phone is away most of the time and must not miss anything |
 | Each side says which versions of the contract it speaks. The newer one leaves out what the older one does not know | The phone and the computer are updated at different times |
 
+## What the phone says of itself
+
+The computer can get ready what the phone has no service for, such as a voice. Only the phone knows that, so it says so with each greeting that is new to the computer, with each search for a file, and once after each change while it is connected. Only a computer that has let the phone in hears it.
+
+| Field | Holds |
+|---|---|
+| `lacks` | For what no service is set up on the phone: chats, photos, hearing, speaking, quick decisions, search by meaning. Always the whole list |
+| `ownVoice` | Whether the phone itself hears or speaks. It takes no word out of `lacks` |
+| `language` | The language of the person: the setting, else that of the phone |
+
+| Case | Then |
+|---|---|
+| The list of models of a server with a job has not loaded, or the computer has not said yet which services it shares | `lacks` is left out, because the phone does not know |
+| A service does not answer, has no credit or refuses its key | It is there, so nothing is lacking |
+| The computer answers with its own AI | That is no service, so the word stays |
+| A service was added at a computer and is shared with the phone | It counts, so the word goes |
+| It is not known whether the chat model reads photos | Photos are not lacking |
+| A server without a job could do it | It counts when its list is known. Nobody waits for that list |
+| The line broke before the computer had it | The next greeting brings it |
+
+Caboose searches by meaning, and on iPhone makes quick decisions, only at the server of the chats, and searches at no paid service. So only that server counts for these. The rule is `PhoneLacks` on both phones, held by `computer/lacks.json`.
+
 ## What never happens
 
 | Never | Instead |

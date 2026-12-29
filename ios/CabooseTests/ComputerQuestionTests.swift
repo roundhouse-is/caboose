@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Observation
 import Synchronization
 import Testing
 @testable import Caboose
@@ -86,10 +87,10 @@ private final class Here {}
         let hello = laid(try vector("standing")["hello"], .obj(("computer", .string("c-1")), ("contract", .obj(("oldest", .int(1)), ("newest", .int(3))))))
         return Scripted(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), states, replies, backs: backs, calls: calls)
     }
-    private func desk(_ line: Scripted, hasKey: (() async -> KeptPickKey?)? = nil) throws -> ComputerDesk {
+    private func desk(_ line: Scripted, hasKey: (() async -> KeptPickKey?)? = nil, says: (() -> PhoneSays)? = nil) throws -> ComputerDesk {
         let store = ComputerStore(home.appending(path: UUID().uuidString), keys: Drawer().box)
         try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), line.hello, now: Self.now)
-        return ComputerDesk(store, "c-1", line: { _, _ in line }, kept: .milliseconds(100), hasKey: hasKey, now: { Self.now })
+        return ComputerDesk(store, "c-1", line: { _, _ in line }, kept: .milliseconds(100), hasKey: hasKey, says: says, now: { Self.now })
     }
 
     @Test func aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() async throws {
@@ -245,6 +246,49 @@ private final class Here {}
         let pick = ComputerDesk.Pick(desk, words: "the plan", list: old.list, old.files[0], key: { if dead { dead = false; mine = "new" }; return mine }) { _ in dead || how == "the person said no" ? nil : "by \(mine)" }
         let no = how == "the person said no"
         #expect(await pick.take() == (no ? .notConfirmed : .ready(parcel))); #expect(lists == (no ? 1 : 2))
+    }
+
+    @Observable final class Phone { var says = PhoneSays(lacks: nil, ownVoice: true, language: "de-AT") }
+    /// The computer gets ready what this phone has no service for, so it hears of it with each greeting that is new to it, and once after each change.
+    @Test(.timeLimit(.minutes(1))) func theComputerHearsWhatThisPhoneLacks() async throws {
+        let told = Watched([ComputerIntroduce]()), phone = Phone()
+        var breaks = false
+        let line = try line([may()]) { call in
+            switch call {
+            case .introduce(let i): told.change { $0.append(i) }; return breaks ? .fault(.init(why: .busy, seconds: nil, until: nil)) : .done
+            case .find: return .found(.init(list: "l-1", files: [], notAll: nil))
+            default: return .done
+            }
+        }
+        func heard(_ n: Int) async throws -> ComputerIntroduce { try #require(await told.first { $0.count >= n }.last) }
+        func says(_ i: ComputerIntroduce) -> PhoneSays { PhoneSays(lacks: i.lacks, ownVoice: i.ownVoice, language: i.language) }
+        let all = PhoneSays(lacks: PhoneLacks.all, ownVoice: true, language: "de-AT"), desk = try desk(line, hasKey: { .init(key: "mine") }, says: { phone.says })
+        for _ in 0..<50 { await Task.yield() }
+        #expect(line.asked.isEmpty, "nothing before it was reached")
+        await desk.refresh(); #expect(says(try await heard(1)).lacks == nil, "the list has not loaded, so the field is left out")
+        phone.says = all; let second = try await heard(2)
+        #expect(says(second) == all); #expect(second.pickKey == "mine", "the key goes along"); #expect(second.uses.map(Set.init) == Set(ComputerCan.uses))
+        await desk.refresh(); await desk.refresh(); phone.says = all
+        _ = await desk.find("plan", pickKey: "new"); #expect(says(try await heard(3)) == all, "a search keeps the list")
+        var less = all; less.lacks?.removeFirst(); breaks = true
+        phone.says = less; #expect(says(try await heard(4)) == less, "a service was added")
+        // It was lost, so the next greeting brings it.
+        breaks = false; await desk.refresh(); #expect(says(try await heard(5)) == less)
+        await desk.refresh(); await desk.refresh(); _ = await desk.find("plan", pickKey: "new")
+        #expect(says(try await heard(6)) == less); #expect(told.value.count == 6, "nothing twice")
+    }
+
+    /// What the person changes in the app reaches the computer by itself.
+    @Test(.timeLimit(.minutes(1))) func aChangeInTheAppIsToldByItself() async throws {
+        let told = Watched([ComputerIntroduce]()), url = "https://home.example"
+        let app = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let line = try line([may()]) { call in if case .introduce(let i) = call { told.change { $0.append(i) } }; return .done }
+        let desk = try desk(line, hasKey: { .init(key: "mine") }, says: { app.says([]) })
+        await desk.refresh(); #expect(try await told.first { $0.last?.lacks != nil }.last?.lacks == PhoneLacks.all)
+        app.settings.servers = [ModelServer(id: "a", url: url)]; app.settings = app.settings.choosing(.chat, "m", on: "a")
+        app.states.set(url, list: ModelList(models: [ServerModel(id: "m", vision: true)], roundhouse: false, url: url))
+        _ = try await told.first { $0.last?.lacks == ["hearing", "speaking", "decisions", "search"] }
+        app.settings.language = "fr"; _ = try await told.first { $0.last?.language == "fr" }
     }
 
     /// The pages of the computer offer only what this app can use. Each such call replaces the key as well, so one without it would end a search.

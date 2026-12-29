@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -88,10 +89,10 @@ class ComputerQuestionTest {
             return true
         }
     }
-    private fun desk(line: ComputerLine, hasKey: (suspend () -> PickKey.Kept?)? = null): ComputerDesk {
+    private fun desk(line: ComputerLine, says: MutableStateFlow<PhoneSays>? = null, hasKey: (suspend () -> PickKey.Kept?)? = null): ComputerDesk {
         val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
         store.connected("c-1", store.meets("c-1", "key-1", typed = false), hello.copy(computer = "c-1"), NOW)
-        return ComputerDesk(store, "c-1", { _, _ -> line }, kept = 100.milliseconds, hasKey = hasKey) { NOW }
+        return ComputerDesk(store, "c-1", { _, _ -> line }, kept = 100.milliseconds, hasKey = hasKey, says = says) { NOW }
     }
     private val question = JsonObject(mapOf("ask" to JsonPrimitive("hello")))
     private fun soon(test: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000, test) }
@@ -243,6 +244,31 @@ class ComputerQuestionTest {
         desk.refresh(); assertEquals("a key that cannot be read now is not replaced by none", "mine", told.receive().pickKey); desk.refresh(); val said = told.receive(); assertEquals("mine" to all, said.pickKey to said.uses)
         desk.find("plan", "new"); assertEquals("new" to all, told.receive().let { it.pickKey to it.uses })
         repeat(2) { desk.refresh() }; desk.find("plan", "new"); assertEquals("new", known); assertEquals("once, and with each search", 4, line.asked.count { it is ComputerCall.Introduce })
+    }
+
+    /** The computer gets ready what this phone has no service for, so it hears of it with each greeting that is new to it, and once after each change. */
+    @Test fun theComputerHearsWhatThisPhoneLacks() = soon {
+        val on = state(Json.parseToJsonElement("""{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}"""))
+        val told = Channel<ComputerIntroduce>(Channel.UNLIMITED); var breaks = false
+        val line = Scripted(listOf(on)) { call -> when (call) {
+            is ComputerCall.Introduce -> { told.trySend(call.content); if (breaks) throw IOException("The line broke."); ComputerCallResult.Done }
+            is ComputerCall.Find -> ComputerCallResult.Found(ComputerFound("l-1", emptyList()))
+            else -> ComputerCallResult.Done
+        } }
+        val all = PhoneSays(PhoneLacks.ALL, ownVoice = true, language = "de-AT"); val says = MutableStateFlow(all.copy(lacks = null))
+        fun ComputerIntroduce.says() = PhoneSays(lacks, ownVoice, language)
+        val desk = desk(line, says) { PickKey.Kept("mine") }
+        repeat(50) { kotlinx.coroutines.yield() }; assertTrue("nothing before it was reached", line.asked.isEmpty())
+        desk.refresh(); assertEquals("the list has not loaded, so the field is left out", all.copy(lacks = null), told.receive().says())
+        says.value = all; told.receive().let { assertEquals(all, it.says()); assertEquals("the key goes along", "mine", it.pickKey); assertEquals(ComputerCan.USES, it.uses) }
+        repeat(2) { desk.refresh() }; says.value = all.copy()
+        desk.find("plan", "new"); assertEquals("a search keeps the list", all, told.receive().says())
+        val less = all.copy(lacks = PhoneLacks.ALL - "chat"); breaks = true
+        says.value = less; assertEquals("a service was added", less, told.receive().says())
+        // The line broke, so the next greeting brings it.
+        breaks = false; desk.refresh(); assertEquals(less, told.receive().says())
+        repeat(2) { desk.refresh() }; desk.find("plan", "new"); assertEquals(less, told.receive().says())
+        assertEquals("nothing twice", 6, line.asked.count { it is ComputerCall.Introduce })
     }
 
     /** Two of one name in one place, such as on two disks. Size and time tell them apart, and where they do not, they are the same to the person too. */
