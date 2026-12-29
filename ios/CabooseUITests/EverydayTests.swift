@@ -297,7 +297,8 @@ final class EverydayTests: ScreenTest {
         tap("Add 2 events")
         allow("Allow")
         seen("Both are in your calendar.")
-        seen("2 events added to your calendar")
+        // The card of the events is the result. With leave only to add, the app cannot look how they stand.
+        seen("Added to your calendar"); XCTAssert(button("Undo all").exists)
         XCTAssert(server.chats[2].body.contains("Added 2 events") && server.chats[2].body.contains("Swimming trip, \(Self.named)"))
         shot("events-added")
         tap("Undo")

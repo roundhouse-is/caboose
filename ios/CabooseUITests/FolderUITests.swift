@@ -138,14 +138,15 @@ final class FolderUITests: ScreenTest {
     /// Brings a row to the middle, away from the bars that would take the tap.
     private func find(_ start: String) -> XCUIElement {
         let b = button(start)
-        for _ in 0..<12 {
+        // What an Undo brings back can be above, so it is searched upwards too.
+        for step in 0..<24 {
             if b.exists {
                 let y = b.frame.midY
                 // A swipe can carry the row past the upper bar. It comes back by a short drag, which ends where it lets go.
                 if !y.isFinite || y < 140 { drag(0.35, to: 0.6); continue }
                 if y < app.frame.height * 0.8, b.isHittable { break }
             }
-            app.swipeUp(velocity: .slow)
+            if step < 12 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }
         }
         XCTAssert(b.isHittable, "\(start) is not on the screen")
         return b
