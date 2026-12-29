@@ -80,7 +80,7 @@ object ComputerTools {
         put("properties", JsonObject(fields.toMap()))
         put("required", JsonArray(required.map(::JsonPrimitive)))
     }
-    private val WHICH = "computer" to field("string", "Its name, only when the user has several")
+    private val WHICH = "computer" to field("string", "Its name when the user says one, else blank")
 
     val all: List<ToolDef> by lazy { listOf(
         ToolDef(FILES, "computer.files", "Look at the folders of the user's computer that this phone sees, as they are now: nothing syncs, and what is not listed is not there. It gives names, sizes and days, never what is in a file or on a photo: the user can open one under Your computer, Folders. ${JobArgs.OURS} has the new files of jobs. Without folder: the computers, their folders and what each can do. A file is named as folder/path.",
@@ -93,8 +93,8 @@ object ComputerTools {
                 "work" to field("string", "put: the work that made the files"), "folder" to field("string", "put: where they go"), WHICH, required = listOf("do")), "remote", "ask", GROUP, run = ::job),
         ToolDef(SORT, "computer.sort", "Sort the loose files of a folder on the user's computer into folders by day, month, year or kind. Name exactly the folder that is meant, also when it is inside another, and never the one around it. The user sees the list first and can undo it for 7 days.",
             schema("folder" to field("string", "The folder, or one inside it, such as Holiday/2024"), "by" to field("string", "What decides the folder", listOf("day", "month", "year", "kind")), WHICH, required = listOf("folder", "by")), "remote", "ask", GROUP, run = ::sort),
-        ToolDef(SITE, "computer.website", "Read a website on the user's computer, for pages that need their sign-in there. open an address, look again, follow a link by its number, back, close. A bank, a payment service or a device at home opens only after they added it there. For a page that needs no sign-in use web_fetch.",
-            schema("do" to field("string", "What to do", listOf("open", "look", "follow", "back", "close")), "address" to field("string", "open: such as library.example"), "number" to field("integer", "follow: the number of the link"), WHICH, required = listOf("do")), "read", "auto", GROUP, run = ::website),
+        ToolDef(SITE, "computer.website", "Read a website in the browser of the user's computer. Only when they want it on their computer, whatever page it is, or when it needs their sign-in there. An address alone is for web_fetch. open an address, look again, follow a link by its number, back, close. A bank, a payment service or a device at home opens only after they added it there.",
+            schema("do" to field("string", "What to do", listOf("open", "look", "follow", "back", "close")), "address" to field("string", "open: the address"), "number" to field("integer", "follow: the number of the link"), WHICH, required = listOf("do")), "read", "auto", GROUP, run = ::website),
         ToolDef(ACT, "computer.act", "One step on the page that computer_website shows: type into a field, choose, tick, or press. secret asks the user to type the password or code of a field, which you never see. The user is asked before each press. Never orders, buys or pays, and never types a password, code or card number as text.",
             schema("do" to field("string", "What to do", listOf("type", "choose", "tick", "press", "secret")), "number" to field("integer", "The number of the thing on the page"), "text" to field("string", "type, choose: the text or the option"),
                 "on" to field("boolean", "tick: on or off"), "means" to field("string", "press: what it does, in one short sentence for the user"), WHICH, required = listOf("do", "number")), "remote", "ask", GROUP, run = ::act),

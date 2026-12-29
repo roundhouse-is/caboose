@@ -41,7 +41,7 @@ enum ComputerTools {
             + (one.map { [.init("enum", .array($0.map(JSON.string)))] } ?? []) + [.init("description", .string(text))])
     }
     private static func schema(_ fields: (String, JSON)..., required: [String] = []) -> JSON {
-        .obj(("type", .string("object")), ("properties", .object((fields + [("computer", field("string", "Its name, only when the user has several"))]).map { .init($0.0, $0.1) })), ("required", .array(required.map(JSON.string))))
+        .obj(("type", .string("object")), ("properties", .object((fields + [("computer", field("string", "Its name when the user says one, else blank"))]).map { .init($0.0, $0.1) })), ("required", .array(required.map(JSON.string))))
     }
 
     static let all: [Tool] = [
@@ -68,8 +68,8 @@ enum ComputerTools {
             return try await begin(read, desk, c, sort, other: inside ? JobArgs.other(read, made, said: c.userText, folders) : nil)
         },
         Tool(name: site, label: "Read a website on your computer", icon: "macwindow",
-             description: "Read a website on the user's computer, for pages that need their sign-in there. open an address, look again, follow a link by its number, back, close. A bank, a payment service or a device at home opens only after they added it there. For a page that needs no sign-in use web_fetch.", usual: .auto, parameters: [],
-             schema: schema(("do", field("string", "What to do", ["open", "look", "follow", "back", "close"])), ("address", field("string", "open: such as library.example")), ("number", field("integer", "follow: the number of the link")), required: ["do"])) { a, c in try await website(a, c) },
+             description: "Read a website in the browser of the user's computer. Only when they want it on their computer, whatever page it is, or when it needs their sign-in there. An address alone is for web_fetch. open an address, look again, follow a link by its number, back, close. A bank, a payment service or a device at home opens only after they added it there.", usual: .auto, parameters: [],
+             schema: schema(("do", field("string", "What to do", ["open", "look", "follow", "back", "close"])), ("address", field("string", "open: the address")), ("number", field("integer", "follow: the number of the link")), required: ["do"])) { a, c in try await website(a, c) },
         Tool(name: act, label: "Use a website on your computer", icon: "cursorarrow.click",
              description: "One step on the page that computer_website shows: type into a field, choose, tick, or press. secret asks the user to type the password or code of a field, which you never see. The user is asked before each press. Never orders, buys or pays, and never types a password, code or card number as text.", usual: .ask, parameters: [],
              schema: schema(("do", field("string", "What to do", ["type", "choose", "tick", "press", "secret"])), ("number", field("integer", "The number of the thing on the page")), ("text", field("string", "type, choose: the text or the option")),
