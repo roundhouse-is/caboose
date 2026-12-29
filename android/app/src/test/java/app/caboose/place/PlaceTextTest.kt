@@ -115,7 +115,9 @@ class PlaceTextTest {
         assertEquals(listOf("weather"), ruleHits(Builtins.all, "what is the weather here"))
         val read = Builtins.all.first { it.name == PlaceTools.READ }
         assertEquals("Where the user is now, from the phone's GPS, and how far a place is from there", read.description.substringBefore(". "))
-        assertTrue(ToolRegistry.render(PlaceTools.all, Tier.Full).toString().length < 2_400)
+        // trip_follow also says what it cannot follow: without these words models used it for the flight of a friend.
+        val size = ToolRegistry.render(PlaceTools.all, Tier.Full).toString().length
+        assertTrue("$size", size < 2_700)
     }
 
     @Test fun aScheduledRunIsNotOfferedThePosition() {
