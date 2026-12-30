@@ -583,12 +583,13 @@ struct BillsSubPage: View {
         var seriesCount = 0
         let pairedOthers = Set(shelf.cases.compactMap { $0.compare?.other })
         for c in shelf.cases {
+            if pairedOthers.contains(c.id) && c.compare == nil { continue }
             if let s = seriesByBillId[c.id] {
                 if seen.insert(s.key).inserted {
                     rows.append(.series(s))
                     seriesCount += 1
                 }
-            } else if !pairedOthers.contains(c.id) || c.compare != nil {
+            } else {
                 rows.append(.bill(c))
             }
         }
