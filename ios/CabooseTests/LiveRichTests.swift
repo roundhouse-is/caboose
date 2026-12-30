@@ -385,17 +385,22 @@ import Testing
 
     @Test func realtimeCancelCallsHaltsWithoutEndingSession() {
         var talk = RealtimeTalk(.init(instructions: "Hi", tools: [Realtime.askTool], history: []))
-        _ = talk.take(.server(JSON.obj(("type", .string("session.updated")))))
+        _ = talk.take(.server(JSON.obj(("type", .string("session.created")), ("session", .obj(("id", .string("s1")))))))
+        _ = talk.take(.server(JSON.obj(("type", .string("session.updated")), ("session", .obj(("id", .string("s1")))))))
+        _ = talk.take(.server(JSON.obj(("type", .string("response.created")), ("response", .obj(("id", .string("r1")))))))
         _ = talk.take(.server(JSON.obj(
-            ("type", .string("response.output_item.done")),
-            ("item", .obj(
-                ("type", .string("function_call")),
-                ("call_id", .string("call_1")),
-                ("name", .string("ask")),
-                ("arguments", .string(#"{"question":"Draw a puppy"}"#))
+            ("type", .string("response.done")),
+            ("response", .obj(
+                ("id", .string("r1")),
+                ("status", .string("completed")),
+                ("output", .array([.obj(
+                    ("type", .string("function_call")),
+                    ("call_id", .string("call_1")),
+                    ("name", .string("ask")),
+                    ("arguments", .string(#"{"question":"Draw a puppy"}"#))
+                )]))
             ))
         )))
-        _ = talk.take(.server(JSON.obj(("type", .string("response.done")))))
         #expect(talk.asking)
 
         let effects = talk.take(.cancelCalls)
