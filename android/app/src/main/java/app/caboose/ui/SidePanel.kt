@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
@@ -106,11 +107,13 @@ fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, document: DocPage
         }
     }
     if (state.sheet && !PanelRules.docks(win) && behind != null) AppLockUi.UnderLock(health) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+        val half = Adaptive.heightClass(win.heightDp) != SizeClass.Compact && !Adaptive.tight(win.heightDp, win.fontScale)
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = !half)
+        LaunchedEffect(half) { if (!half && sheetState.currentValue == SheetValue.PartiallyExpanded) sheetState.expand() }
         SteadyModalBottomSheet(
             onDismissRequest = { state.sheet = false },
             sheetState = sheetState,
-            halfway = true,
+            halfway = half,
             modifier = Modifier.closeOnKeys(Shortcut.Escape, Shortcut.Details) { state.sheet = false }.semantics { paneTitle = "Details" },
         ) { bottomCut ->
             PanelBody(chat, state, bottomCut)
