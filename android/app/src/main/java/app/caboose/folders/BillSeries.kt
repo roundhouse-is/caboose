@@ -139,7 +139,7 @@ object BillSeries {
             val rangeLine = if (min == max) {
                 "Usually ${formatShort(min, currency)}"
             } else {
-                "Usually ${formatShort(min, currency)} to ${formatShort(max, currency)}"
+                "Usually ${formatShort(min, "")} to ${formatShort(max, currency)}"
             }
             out += Series(
                 id = "$mk:$currency:${cadence.name.lowercase()}",
