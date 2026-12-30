@@ -252,6 +252,13 @@ class LiveRoomShotsTest {
         whole("Not now"); whole("Allow once"); still("it asks", words = false); whole("Remind you: Water the plants"); toldWhole("half-asks", "Today, 18:00")
     }
 
+    /** Half of the screen in the largest text: the card keeps room for its words above its buttons. */
+    @Test fun halfWindowLargest() {
+        window(2f, "1080x1200", 420, UiAutomation.ROTATION_FREEZE_0); open(); rest = controls.map(::box)
+        say(LivePhase.Listening, "Then remind me at six to water the plants.", question); asks("r1", "Remind you: Water the plants\nToday, 18:00\nCaboose shows a notice then."); shot("halfbig-asks")
+        whole("Not now"); whole("Allow once"); still("it asks", words = false); whole("Remind you: Water the plants"); toldWhole("halfbig-asks", "Today, 18:00")
+    }
+
     /** The keyboard covers neither the field of a password nor its button, and closing it brings the buttons of Live back. */
     private fun password(tag: String, site: String = "library.example", /** The name has no room, so its end is in sight and the rest can be scrolled to. */ cut: Boolean = false) {
         open(); rest = controls.map(::box); say(LivePhase.Listening, "Look up my loans at the library.", SpokenCard.PASSWORD)

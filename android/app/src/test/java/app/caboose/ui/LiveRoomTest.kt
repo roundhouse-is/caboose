@@ -46,6 +46,13 @@ class LiveRoomTest {
         assertTrue(allowCardTap(1_000L, 2_000L))
     }
 
+    @Test fun tightLiveCardScalesDownAtLargeText() {
+        assertEquals(1f, cardFontScale(1f, 150f), 0f)
+        assertEquals(2f, cardFontScale(2f, 300f), 0f)
+        assertEquals(1.3f, cardFontScale(2f, 220f), 0f)
+        assertEquals(1f, cardFontScale(2f, 163f), 0f)
+    }
+
     /** Working row (56/72) and picture card (236 normal) keep word top and at least 3 lines (2 under 700). */
     @Test fun richRowsPreserveWordTopAndMinimumLines() {
         val work = LiveRoom.place(600f, 96f, 60f, 35f, 3, 0f, LiveRich.ROW)

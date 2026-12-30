@@ -275,9 +275,19 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
 }
 
 internal const val CARD_TAP_GUARD_MS = 300L
+/** Under this height at large text, stacked 2x buttons leave no room for the card's words. */
+internal const val TIGHT_CARD_DP = 260f
+private const val LOW_CARD_DP = 200f
 
 /** True once [CARD_TAP_GUARD_MS] has passed since the card appeared, so a tap meant for Undo cannot allow it. */
 internal fun allowCardTap(shownAtMs: Long, nowMs: Long): Boolean = nowMs - shownAtMs >= CARD_TAP_GUARD_MS
+
+/** Scales a tight Live ask card down so its words stay visible above its buttons in a half window at large text. */
+internal fun cardFontScale(fontScale: Float, maxHeightDp: Float): Float = when {
+    !Adaptive.bigFont(fontScale) || maxHeightDp >= TIGHT_CARD_DP -> fontScale
+    maxHeightDp < LOW_CARD_DP -> 1f
+    else -> Adaptive.navFontScale(fontScale)
+}
 
 /** The card that stands on the buttons of Live until it is answered. The question is spoken by Live, so a screen reader does not say it a second time by itself. */
 @Composable
@@ -287,7 +297,20 @@ internal fun LiveAsks(id: String, g: GateReq, answer: (id: String, allow: Boolea
         if (!allow || allowCardTap(shownAt, nowMs())) answer(cardId, allow, always)
     }
     if (g.secret != null && bigText()) SecretCard(g, g.secret, { guarded(id, true, false) }, { guarded(id, false, false) })
-    else GateCard(g, { guarded(id, true, false) }, { guarded(id, false, false) }, { guarded(id, true, true) }, stealFocus = false, fits = true)
+    else BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val own = LocalDensity.current; val window = LocalConfiguration.current
+        val scale = if (constraints.hasBoundedHeight) cardFontScale(own.fontScale, maxHeight.value) else own.fontScale
+        if (scale == own.fontScale) {
+            GateCard(g, { guarded(id, true, false) }, { guarded(id, false, false) }, { guarded(id, true, true) }, stealFocus = false, fits = true)
+        } else {
+            CompositionLocalProvider(
+                LocalDensity provides Density(own.density, scale),
+                LocalConfiguration provides remember(window, scale) { android.content.res.Configuration(window).apply { fontScale = scale } },
+            ) {
+                GateCard(g, { guarded(id, true, false) }, { guarded(id, false, false) }, { guarded(id, true, true) }, stealFocus = false, fits = true)
+            }
+        }
+    }
 }
 
 /** About the height of the field and both buttons at their own size, for each step of the text size. */
