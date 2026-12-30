@@ -38,4 +38,35 @@ class LiveRoomTest {
         val c = b.next("You change once."); assertNotSame(b, c); assertFalse(c.grew)
         assertFalse("nothing was there yet", LiveAnswer("").next("Hello").grew)
     }
+
+    /** Working row (56/72) and picture card (236 normal) keep word top and at least 3 lines (2 under 700). */
+    @Test fun richRowsPreserveWordTopAndMinimumLines() {
+        val work = LiveRoom.place(600f, 96f, 60f, 35f, 3, 0f, LiveRich.ROW)
+        assertEquals(LiveRoom.Place(true, 110f, 420f, 56f), work)
+        val workTwo = LiveRoom.place(600f, 96f, 60f, 35f, 3, 0f, LiveRich.ROW_TWO)
+        assertEquals(LiveRoom.Place(true, 110f, 404f, 72f), workTwo)
+        val pic = LiveRoom.place(600f, 96f, 60f, 35f, 3, 0f, LiveRich.PICTURE_MAX + 40f)
+        assertEquals(LiveRoom.Place(true, 110f, 240f, 236f), pic)
+        assertTrue(pic.words >= 3f * 35f)
+        val small = LiveRoom.place(420f, 72f, 52f, 30f, 2, 0f, LiveRich.PICTURE_LOW + 40f)
+        assertEquals(LiveRoom.Place(true, 86f, 140f, 180f), small)
+        assertTrue(small.words >= 2f * 30f)
+
+        // When the docs lane populates `rich` in live-room.json, assert exact parity.
+        all["rich"]?.jsonObject?.let { r ->
+            assertEquals(r.f("cardGap"), LiveRich.CARD_GAP, 0f)
+            assertEquals(r.f("row"), LiveRich.ROW, 0f)
+            assertEquals(r.f("rowTwo"), LiveRich.ROW_TWO, 0f)
+            assertEquals(r.f("rowThumb"), LiveRich.ROW_THUMB, 0f)
+            assertEquals(r.f("pictureMax"), LiveRich.PICTURE_MAX, 0f)
+            assertEquals(r.f("pictureLow"), LiveRich.PICTURE_LOW, 0f)
+            assertEquals(r.f("pictureBig"), LiveRich.PICTURE_BIG, 0f)
+            assertEquals(r.f("pictureMin"), LiveRich.PICTURE_MIN, 0f)
+            assertEquals(r.f("pictureBadgeInset"), LiveRich.PICTURE_BADGE_INSET, 0f)
+            assertEquals(r["workWaitMs"]!!.jsonPrimitive.int.toLong(), LiveRich.WORK_WAIT_MS)
+            assertEquals(r["workStillMs"]!!.jsonPrimitive.int.toLong(), LiveRich.WORK_STILL_MS)
+            assertEquals(r["workLongMs"]!!.jsonPrimitive.int.toLong(), LiveRich.WORK_LONG_MS)
+            assertEquals(r["stoppedShowMs"]!!.jsonPrimitive.int.toLong(), LiveRich.STOPPED_SHOW_MS)
+        }
+    }
 }

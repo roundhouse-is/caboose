@@ -191,6 +191,20 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     val steps by vm.steps.collectAsStateWithLifecycle()
     val folder by vm.folder.collectAsStateWithLifecycle()
     val cards by vm.cards.list.collectAsStateWithLifecycle(); val asks = cards.any { it.asks }
+    val richState by vm.rich.state.collectAsStateWithLifecycle()
+    var richClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val richView = remember(richState, richClock) { vm.rich.view(richClock) }
+    LaunchedEffect(richState) {
+        val now = System.currentTimeMillis()
+        richClock = now
+        while (true) {
+            val waitMs = vm.rich.view(System.currentTimeMillis()).nextDelayMs ?: break
+            delay(waitMs.coerceAtLeast(16L))
+            val t = System.currentTimeMillis()
+            vm.rich.tick(t)
+            richClock = t
+        }
+    }
     val err by vm.error.collectAsStateWithLifecycle()
     val secs by vm.seconds.collectAsStateWithLifecycle()
     val wait by vm.wait.collectAsStateWithLifecycle()
@@ -200,7 +214,21 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     // Kept while the screen closes, when the session has already let go of its chat.
     val name = remember { liveWhere(into != null, into?.turn?.temporary == true, into?.title.orEmpty()) }
     val health = liveHealth(vm.chat ?: into?.turn?.chat, into?.turn?.about.orEmpty()); val hidden = AppLockUi.hides(health != false)
-    LaunchedEffect(hidden) { vm.cards.unlocked() }
+    val temporary = into?.turn?.temporary == true
+    var viewing by remember { mutableStateOf<Viewing?>(null) }
+    var openResult by remember { mutableStateOf<LiveRichItem.Result?>(null) }
+    LaunchedEffect(hidden) {
+        if (hidden) { viewing = null; openResult = null }
+        vm.cards.unlocked()
+    }
+    val readySeq = richState.readySeq
+    var lastAnnounced by remember { mutableLongStateOf(readySeq) }
+    LaunchedEffect(readySeq) {
+        if (readySeq > lastAnnounced) {
+            lastAnnounced = readySeq
+            if (!hidden) view.announceForAccessibility(LiveRich.IMAGE_READY)
+        }
+    }
     val where = if (hidden) liveWhere(true) else name
     // Nobody hears yet, and this phone can after a download.
     var earless by remember { mutableStateOf(WhoHears.now(vm.prefs.value).isEmpty() && PhoneEar.can == EarCan.Load && app.caboose.agent.RtRoutes.pick(vm.prefs.value) == null) }
@@ -288,12 +316,12 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     val filming = look && lookUi.filming()
     // From the first word of the talk on the turntable is small. It does not grow again, so nothing moves a second time.
     var begun by rememberSaveable { mutableStateOf(false) }
-    val words = said.isNotBlank() || heard.isNotBlank() || tookBack.isNotBlank() || steps.isNotEmpty() || cards.isNotEmpty() || folder != null || err.isNotBlank()
+    val words = said.isNotBlank() || heard.isNotBlank() || tookBack.isNotBlank() || steps.isNotEmpty() || cards.isNotEmpty() || richView.work != null || richView.items.isNotEmpty() || folder != null || err.isNotBlank()
     if (words && ready) SideEffect { begun = true }
     val up = ready && (begun || words || filming)
     val asking = cards.firstOrNull { it.asks }
-    // A picture that was made large would push the question away.
-    LaunchedEffect(asking?.id) { if (asking != null) lookUi.big = false }
+    // A picture or viewer that was made large would push the question away.
+    LaunchedEffect(asking?.id) { if (asking != null) { lookUi.big = false; viewing = null; openResult = null } }
     val chip: @Composable (Modifier) -> Unit = { m -> if (choice) LiveWayChip(way, names, m) { choosing = true } }
     val head: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -348,9 +376,9 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             var bottom by remember { mutableIntStateOf(0) }
             FollowWords(scroll, now, still) { bottom }
             val weather = remember(steps) { weatherOf(steps).takeIf { steps.none { it.status == "running" || it.status == "waiting" } } }
-            // What asks or was done has a card of its own.
-            val track = steps.filter { s -> cards.none { it.id == s.id } }
-            val others: @Composable () -> Unit = {
+            // What asks, was done, is actively shown in the working row, or has a picture/result row leaves the step track.
+            val track = steps.filter { s -> cards.none { it.id == s.id } && s.id !in richView.claimedStepIds }
+            val others: @Composable (Dp) -> Unit = { availRest ->
                 CompositionLocalProvider(LocalC provides DarkC) {
                     if (look) lookUi.Receipt()
                     // The card takes the place of the finished steps.
@@ -372,7 +400,22 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     folder?.let { f -> TalkFolder(f.content, { vm.undoNote(f) }, { vm.choosePerson(f, it) }) { to -> val place = to ?: vm.chat?.let { Place.Chat(it) }; val here = vm.into.value != null; val savedChat = if (!here && vm.savedTurns > 0) vm.chat else null; vm.end(); onEnd(here, savedChat); if (place != null) Links.wanted.value = place } }
                     PageButtons(steps, "")
                     val done = cards.filter { it.id != asking?.id }
-                    if (done.isNotEmpty()) LiveCardList(done, by = vm.cards, onUndo = vm::undo) { id, allow, always -> vm.resolve(id, allow, always) }
+                    val richHasOpen = richView.openKey != null || (richView.work != null && !richView.work.isStopped)
+                    val doneIsNewer = done.isNotEmpty() && (!richHasOpen || (richView.work == null && done.last().atMs > richView.lastItemAtMs))
+                    val effectiveRich = if (doneIsNewer && richView.openKey != null) richView.copy(openKey = null) else richView
+                    if (done.isNotEmpty()) LiveCardList(done, by = vm.cards, openNewest = doneIsNewer, onUndo = vm::undo) { id, allow, always -> vm.resolve(id, allow, always) }
+                    LiveRichList(
+                        view = effectiveRich,
+                        availRest = availRest,
+                        windowHeightDp = win.heightDp.toFloat(),
+                        short = short,
+                        big = big,
+                        still = still,
+                        onStop = vm::stopWork,
+                        onOpenImage = { viewing = it },
+                        onOpenResult = { openResult = it },
+                        onMissing = vm.rich::markMissing,
+                    )
                 }
             }
             // The turntable at the start leaves the room that its words need.
@@ -417,7 +460,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                             if (wait.isNotBlank()) Text(wait, style = T.small, color = DarkC.text2, modifier = Told.padding(top = 10.dp))
                             if (failed) again()
                             // In large text the cards are as high as the screen, so all of it scrolls as one.
-                            if (big) Column(Modifier.padding(top = LiveRoom.GAP.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { others() }
+                            if (big) Column(Modifier.padding(top = LiveRoom.GAP.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { others(Dp.Unspecified) }
                         } else if (ready) {
                             if (firstTime.isEmpty() || !big) Text(if (phase == LivePhase.Starting || phase == LivePhase.Thinking) "One moment" else "Say something", style = T.display(Adaptive.headingSp(40, font)), color = DarkC.text, textAlign = TextAlign.Center)
                             if (wait.isNotBlank()) Text(wait, style = T.small, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Told.padding(top = 10.dp))
@@ -428,13 +471,16 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     if (big && !earless) { chip(Modifier.padding(top = 12.dp)); if (look && asking == null) lookUi.Bar() }
                 } },
                 rest = { if (!big && !hidden) {
-                    val list = rememberScrollState()
-                    // The newest stands on the buttons, and that is where the eye is.
-                    val newest = cards.lastOrNull()?.id
-                    // A part of a card that a tap opens grows under the finger, so from the first touch on the list stays where it is.
-                    var held by remember(newest) { mutableStateOf(false) }
-                    LaunchedEffect(newest) { if (newest != null) snapshotFlow { list.maxValue }.collect { if (!held && it != Int.MAX_VALUE) list.scrollTo(it) } }
-                    Column(Modifier.fillMaxWidth().pointerInput(newest) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); held = true } } }.fades(list).verticalScroll(list), verticalArrangement = Arrangement.spacedBy(8.dp)) { others() }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val availRest = if (constraints.hasBoundedHeight) maxHeight else Dp.Unspecified
+                        val list = rememberScrollState()
+                        // The newest stands on the buttons, and that is where the eye is.
+                        val newest = listOfNotNull(cards.lastOrNull()?.id, richView.newestKey).joinToString("|").ifEmpty { null }
+                        // A part of a card that a tap opens grows under the finger, so from the first touch on the list stays where it is.
+                        var held by remember(newest) { mutableStateOf(false) }
+                        LaunchedEffect(newest) { if (newest != null) snapshotFlow { list.maxValue }.collect { if (!held && it != Int.MAX_VALUE) list.scrollTo(it) } }
+                        Column(Modifier.fillMaxWidth().pointerInput(newest) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); held = true } } }.fades(list).verticalScroll(list), verticalArrangement = Arrangement.spacedBy(8.dp)) { others(availRest) }
+                    }
                 } },
                 pin = { if (!hidden) asking?.gate?.let { g -> CompositionLocalProvider(LocalC provides DarkC) { key(asking.id) { LiveAsks(asking.id, g) { id, allow, always -> vm.resolve(id, allow, always) } } } } })
         }
@@ -465,6 +511,8 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         if (!types) controls()
     }
     if (look) lookUi.Sheet()
+    viewing?.let { v -> CompositionLocalProvider(LocalC provides DarkC) { ImageViewer(v, canSave = !temporary) { viewing = null } } }
+    openResult?.let { item -> LiveResultViewer(item, vm.dbNow(), vm.filesDir(), vm.shareDir(), health != false) { openResult = null } }
     if (choosing) LiveWaySheet(way, names, { choosing = false }, onPickModel = { pickingModel = true }) { vm.drive.pick(it); choosing = false }
     if (pickingModel) CompositionLocalProvider(LocalC provides DarkC) {
         val liveJob = app.caboose.data.ModelJob.Live

@@ -71,6 +71,13 @@ internal fun ChartView(c: UiShow.Chart, files: () -> File? = { null }, source: S
     if (large) Large(c, st, files) { large = false }
 }
 
+/** Opens the chart full screen over Live, reusing the chat's viewer. */
+@Composable
+internal fun ChartLarge(c: UiShow.Chart, files: () -> File? = { null }, onClose: () -> Unit) {
+    val st = rememberSaveable(c, saver = ChartState.Saver) { ChartState(false, "", false, emptySet(), -1) }
+    Large(c, st, files, onClose)
+}
+
 @Composable
 private fun Large(c: UiShow.Chart, st: ChartState, files: () -> File?, onClose: () -> Unit) = FullScreenDialog(C.bg, onClose) {
     val ctx = LocalContext.current

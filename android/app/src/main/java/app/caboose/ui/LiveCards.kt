@@ -65,7 +65,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /** A card of a talk: one that asks, or what was done. [events]: the row in the chat of events that were written. [back]: what became of an undo. */
-data class LiveCard(val step: ToolStep, val gate: GateReq? = null, val events: Message? = null, val facts: String = "", val at: LocalTime = LocalTime.now(), val back: String = "") {
+data class LiveCard(val step: ToolStep, val gate: GateReq? = null, val events: Message? = null, val facts: String = "", val at: LocalTime = LocalTime.now(), val back: String = "", val atMs: Long = System.currentTimeMillis()) {
     val id get() = step.id
     val asks get() = gate != null
     fun undoes(now: Long = System.currentTimeMillis()) = !asks && back.isEmpty() && step.status == "done" && (events != null || step.undo.isNotEmpty() || step.card?.let { it.kind == FactCard.REMINDER && FactCards.undoes(it, now) } == true)
@@ -362,7 +362,7 @@ private const val LINES_DP = 84
 
 /** The other cards of a talk, oldest first: the newest is open, and what was done before it is one line that a tap opens. */
 @Composable
-internal fun LiveCardList(cards: List<LiveCard>, modifier: Modifier = Modifier, by: LiveCards, onUndo: (String) -> Unit, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun LiveCardList(cards: List<LiveCard>, modifier: Modifier = Modifier, by: LiveCards, openNewest: Boolean = true, onUndo: (String) -> Unit, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     var opened by remember { mutableStateOf("") }
     val chat = cards.firstNotNullOfOrNull { it.events }?.conversationId
     val rows by remember(chat) { chat?.let(by::rows) ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsState(emptyList())
@@ -373,7 +373,7 @@ internal fun LiveCardList(cards: List<LiveCard>, modifier: Modifier = Modifier, 
         if (result != null) { if (cards.drop(i + 1).none { x -> x.back.isEmpty() && x.events?.let { e -> result.rows.any { it.id == e.id } } == true })
             EventResultCard(result, EventCardDoes(by.events, auto = c.step.decision == "auto", undoes = true, written = written, onUndo = { onUndo(c.id) })) }
         else if (g != null) LiveAsks(c.id, g, answer)
-        else DoneCard(c, open = opened == c.id || i == cards.lastIndex, { opened = if (opened == c.id) "" else c.id }, { onUndo(c.id) })
+        else DoneCard(c, open = opened == c.id || (openNewest && i == cards.lastIndex), { opened = if (opened == c.id) "" else c.id }, { onUndo(c.id) })
     } }
 }
 

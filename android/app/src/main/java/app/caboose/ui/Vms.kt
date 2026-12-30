@@ -1979,6 +1979,19 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     val steps = MutableStateFlow<List<ToolStep>>(emptyList())
     /** What asks in this talk and what was done, see [LiveCards]. */
     internal val cards = LiveCards(ctx, prefs, viewModelScope, { into.value?.db ?: saved }, { convId ?: into.value?.turn?.chat }) { speaker.playing }
+    /** Working row, generated pictures, and compact result rows for this talk. */
+    internal val rich = LiveRichTracker()
+    private val turnCancels = java.util.concurrent.ConcurrentHashMap<Long, () -> Unit>()
+    internal fun registerTurnCancel(turnId: Long, cancel: () -> Unit) { turnCancels[turnId] = cancel }
+    internal fun unregisterTurnCancel(turnId: Long) { turnCancels.remove(turnId) }
+    internal fun dbNow(): AppDb = into.value?.db ?: saved
+    internal fun filesDir(): java.io.File = (into.value?.agent ?: own).filesDir()
+    internal fun shareDir(): java.io.File? = if (into.value?.turn?.temporary == true) filesDir() else null
+    /** Cancels the active turn's work without ending Live. Late results stay in the chat only. */
+    internal fun stopWork() {
+        val turnId = rich.requestStop() ?: return
+        turnCancels[turnId]?.invoke()
+    }
     val error = MutableStateFlow("")
     val seconds = MutableStateFlow(0)
     /** The card of a folder that the last turn made. It is in the chat too. */
@@ -2012,7 +2025,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     fun start() {
         if (on) return
         look.reset(); clock?.cancel()
-        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; tookBack.value = ""; steps.value = emptyList(); cards.clear(); folder.value = null; seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
+        error.value = ""; heard.value = ""; said.value = ""; saying.value = ""; tookBack.value = ""; steps.value = emptyList(); cards.clear(); rich.clear(); turnCancels.clear(); folder.value = null; seconds.value = 0; wait.value = ""; waitTold = false; stepped = false; earStepped = false
         clock = viewModelScope.launch { while (true) { delay(SECOND_MS); seconds.value += 1 } }
         loop = viewModelScope.launch(Dispatchers.Default) { runLive() }
         into.value?.turn?.talk = loop
@@ -2022,7 +2035,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     suspend fun answeredBy(): String? = (convId ?: into.value?.turn?.chat)?.let { dao.lastModel(it) }
 
     /** The next session is a new chat, unless [about] says otherwise. */
-    fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; cards.end(convId, into.value?.db ?: saved); convId = null; pendingId = null; realtimeModel.value = ""; into.value = null; savedTurns = 0; app.caboose.surfaces.LiveBus.stop(ctx) }
+    fun end() { loop?.cancel(); clock?.cancel(); look.cameraOff(); speaker.stop(); phase.value = LivePhase.Idle; cards.end(convId, into.value?.db ?: saved); rich.clear(); turnCancels.clear(); convId = null; pendingId = null; realtimeModel.value = ""; into.value = null; savedTurns = 0; app.caboose.surfaces.LiveBus.stop(ctx) }
     /** A spoken answer was heard, so its saved chat needs no dot. */
     internal fun seenAnswer(chat: String, answerId: Long) {
         if (answerId <= 0) return
@@ -2228,6 +2241,8 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
         var finished = false
         var fault: Throwable? = null
         var cut: String? = null
+        val turnId = rich.beginTurn()
+        val stoppedByUser = java.util.concurrent.atomic.AtomicBoolean(false)
         /** The model that answered, as the server named it, as a chat keeps it. */
         var served: String? = null
         val cards = mutableListOf<AgentEvent.Card>()
@@ -2244,45 +2259,67 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
         warmed(); waits.starts()
         val s = prefs.value; val loading = launch { waits.loads(s.of(ModelJob.Chat), s.chatModel, LiveWait.CHAT) }
         try {
-            (here?.agent ?: own).run(id, history, lastUser, useTools = true, action = Action.Live, inChat = here != null, spoken = true) { ev ->
-                if (!sentFrame) { sentFrame = true; look.finishSend(frame != null) }
-                waits.hears(ev)
-                when (ev) {
-                    is AgentEvent.Text -> {
-                        if (full.isEmpty() && !waitTold) liveWait(prefs.value.let { AskAnother.first(AskAnother.named(it.chatModel, it.of(ModelJob.Chat).name)) }, android.os.SystemClock.elapsedRealtime() - asked, busy = frame != null || steps.value.isNotEmpty()).let { if (it.isNotEmpty()) { wait.value = it; waitTold = true } }
-                        full.append(ev.delta); said.value = CardText.soFar(full.toString()); voice.add(ev.delta)
+            val workJob = launch {
+                (here?.agent ?: own).run(id, history, lastUser, useTools = true, action = Action.Live, inChat = here != null, spoken = true) { ev ->
+                    if (!sentFrame) { sentFrame = true; look.finishSend(frame != null) }
+                    waits.hears(ev)
+                    when (ev) {
+                        is AgentEvent.Text -> {
+                            if (full.isEmpty() && !waitTold) liveWait(prefs.value.let { AskAnother.first(AskAnother.named(it.chatModel, it.of(ModelJob.Chat).name)) }, android.os.SystemClock.elapsedRealtime() - asked, busy = frame != null || steps.value.isNotEmpty()).let { if (it.isNotEmpty()) { wait.value = it; waitTold = true } }
+                            full.append(ev.delta); said.value = CardText.soFar(full.toString()); voice.add(ev.delta)
+                        }
+                        is AgentEvent.Unsay -> {
+                            ev.from(full); said.value = full.toString(); // Words that nobody heard yet did no harm.
+                            if (!voice.patient) { thinksAloud = true; voice.patient = true }
+                            voice.unsay(); saying.value = ""; phase.value = LivePhase.Thinking
+                        }
+                        is AgentEvent.Hold -> { voice.patient = ev.on || thinksAloud; voice.add("") }
+                        is AgentEvent.Steps -> { steps.value = ev.steps; this@LiveVm.cards.stepped(ev.steps); rich.onSteps(turnId, ev.steps) }
+                        // The question comes after what is said already, not in the middle of it.
+                        is AgentEvent.Gate -> { voice.drain(); this@LiveVm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
+                        is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas, is AgentEvent.SignIn -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r ->
+                            val row = r.copy(id = dao.insert(r))
+                            if (ev is AgentEvent.Events) this@LiveVm.cards.wrote(row, steps.value)
+                            when (ev) {
+                                is AgentEvent.Image -> rich.onImage(turnId, ev, row.id)
+                                is AgentEvent.Bill -> rich.onBill(turnId, ev.note, row)
+                                is AgentEvent.Letter -> rich.onLetter(turnId, ev.note, row)
+                                else -> {}
+                            }
+                        }
+                        is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                        is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }
+                        is AgentEvent.Card -> { cards.put(ev); rich.onCard(turnId, ev) }
+                        is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }
+                        is AgentEvent.Doc -> { docs += ev.card; rich.onDoc(turnId, ev.card) }
+                        is AgentEvent.Working, is AgentEvent.Quiet, is AgentEvent.Kept, is AgentEvent.Writing, is AgentEvent.Plan, is AgentEvent.MissingConnection -> {}
+                        is AgentEvent.Finished -> { cut = ev.cut; finished = true; served = ev.model }
                     }
-                    is AgentEvent.Unsay -> {
-                        ev.from(full); said.value = full.toString(); // Words that nobody heard yet did no harm.
-                        if (!voice.patient) { thinksAloud = true; voice.patient = true }
-                        voice.unsay(); saying.value = ""; phase.value = LivePhase.Thinking
-                    }
-                    is AgentEvent.Hold -> { voice.patient = ev.on || thinksAloud; voice.add("") }
-                    is AgentEvent.Steps -> { steps.value = ev.steps; this@LiveVm.cards.stepped(ev.steps) }
-                    // The question comes after what is said already, not in the middle of it.
-                    is AgentEvent.Gate -> { voice.drain(); this@LiveVm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas, is AgentEvent.SignIn -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r -> val row = r.copy(id = dao.insert(r)); if (ev is AgentEvent.Events) this@LiveVm.cards.wrote(row, steps.value) }
-                    is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
-                    is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }
-                    is AgentEvent.Card -> cards.put(ev)
-                    is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text); said.value = ev.text }
-                    is AgentEvent.Doc -> docs += ev.card
-                    is AgentEvent.Working, is AgentEvent.Quiet, is AgentEvent.Kept, is AgentEvent.Writing, is AgentEvent.Plan, is AgentEvent.MissingConnection -> {}
-                    is AgentEvent.Finished -> { cut = ev.cut; finished = true; served = ev.model }
                 }
             }
-            // A card cannot be spoken. It is in the chat, so say that it is.
-            if (full.isBlank() && cards.isNotEmpty()) { said.value = CARD_SAID; voice.add(CARD_SAID) }
-            voice.last()
-        } catch (e: CancellationException) { throw e
+            registerTurnCancel(turnId) { stoppedByUser.set(true); workJob.cancel() }
+            workJob.join()
+            if (stoppedByUser.get()) {
+                voice.unsay(); speaker.stop(); saying.value = ""; rich.finishStop(turnId)
+            } else {
+                // A card cannot be spoken. It is in the chat, so say that it is.
+                if (full.isBlank() && cards.isNotEmpty()) { said.value = CARD_SAID; voice.add(CARD_SAID) }
+                voice.last()
+            }
+        } catch (e: CancellationException) {
+            if (!beside && more.joins) rich.supersede(turnId)
+            throw e
         } catch (e: Exception) { fault = e; error.value = e.told("Something went wrong. Say it again.") }
         finally {
+            unregisterTurnCancel(turnId)
             look.finishSend(false); loading.cancel(); waits.over()
+            if (stoppedByUser.get()) rich.finishStop(turnId)
             // Before the speech ends, and whatever ends the turn: an answer that was cut short by End is kept.
             withContext(NonCancellable) {
                 // Nobody heard the start of an answer that begins again with more words.
                 val unheard = !beside && more.joins
-                if (full.isNotBlank() && !unheard) {
+                if (unheard) rich.supersede(turnId)
+                if (full.isNotBlank() && !unheard && !stoppedByUser.get()) {
                     val answerId = dao.insert(Message(conversationId = id, role = "assistant", content = full.toString().trim(), createdAt = System.currentTimeMillis(),
                         toolJson = SavedSteps.encode(this@LiveVm.cards.now(steps.value)), model = served))
                     if (here?.turn?.temporary != true) seenAnswer(id, answerId)
@@ -2292,11 +2329,11 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
                 docs.forEach { dao.insert(it.row(id, System.currentTimeMillis())) }
                 folders.filter { folder.value == null }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { dao.insert(it) } }
                 dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = System.currentTimeMillis())) }
-                (fault?.let { Fault.row(id, it, partial = full.isNotBlank()) } ?: cut?.let { Fault.row(id, it, partial = full.isNotBlank()) })?.let { dao.insert(it) }
-                if (fault == null && cut == null && finished && here?.turn?.temporary != true) { val db = into.value?.db ?: saved; FolderOffers.think(ctx, db, id); app.caboose.shop.ShopOffer.think(ctx, db, id); app.caboose.shop.GiftOffers.think(ctx, db, id) }
+                if (!stoppedByUser.get()) (fault?.let { Fault.row(id, it, partial = full.isNotBlank()) } ?: cut?.let { Fault.row(id, it, partial = full.isNotBlank()) })?.let { dao.insert(it) }
+                if (fault == null && cut == null && finished && !stoppedByUser.get() && here?.turn?.temporary != true) { val db = into.value?.db ?: saved; FolderOffers.think(ctx, db, id); app.caboose.shop.ShopOffer.think(ctx, db, id); app.caboose.shop.GiftOffers.think(ctx, db, id) }
             }
             if (!beside) answering.value = false
-            if (!voice.end()) saying.value = ""
+            if (stoppedByUser.get() || !voice.end()) saying.value = ""
         }
         if (fault != null) { delay(FAULT_SHOWN_MS); error.value = "" }
     }

@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
 internal object LiveRoom {
     const val GAP = 14f
     /** Under this height of the window the turntable is smaller and the words keep fewer lines. */
-    private const val LOW = 700f
+    internal const val LOW = 700f
     /** What is lower than this shows nothing of a card. */
     private const val LEAST = 48f
     /** The turntable beside the words. In the largest text it goes. */

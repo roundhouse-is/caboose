@@ -201,11 +201,23 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     private suspend fun ask(p: RtPlan, id: String, c: RtCall): String {
         val question = RtSetup.question(c.arguments) ?: return "Error: say the question in the argument question."
         vm.cards.undoes(c.heard.ifBlank { question })?.let { return it }
-        val job = lasting.async { ask(p, id, question, c.person, c.heard) }
-        return try { job.await() } catch (e: CancellationException) {
-            // The session went, or the person called it off. A card that waits is theirs to answer, and stays.
-            if (vm.cards.asks.open.value && !job.isCancelled) orphans += job else job.cancel()
-            throw e
+        val turnId = vm.rich.beginTurn()
+        val stoppedByUser = java.util.concurrent.atomic.AtomicBoolean(false)
+        val job = lasting.async { ask(p, id, question, c.person, c.heard, turnId) }
+        vm.registerTurnCancel(turnId) { stoppedByUser.set(true); job.cancel() }
+        return try {
+            job.await()
+        } catch (e: CancellationException) {
+            if (stoppedByUser.get() && currentCoroutineContext().isActive) {
+                vm.rich.finishStop(turnId)
+                "The user stopped that work. Do not say it is done."
+            } else {
+                // The session went, or the person called it off. A card that waits is theirs to answer, and stays.
+                if (vm.cards.asks.open.value && !job.isCancelled) orphans += job else { vm.rich.supersede(turnId); job.cancel() }
+                throw e
+            }
+        } finally {
+            vm.unregisterTurnCancel(turnId)
         }
     }
 
@@ -223,7 +235,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         } catch (e: CancellationException) { if (told.compareAndSet(end, null)) player.stop(); throw e }
     }
 
-    private suspend fun ask(p: RtPlan, id: String, question: String, person: String?, heard: String): String {
+    private suspend fun ask(p: RtPlan, id: String, question: String, person: String?, heard: String, turnId: Long = vm.rich.beginTurn()): String {
         vm.phase.value = LivePhase.Thinking
         vm.warmed(); vm.waits.starts()
         val before = turnSteps.toList()
@@ -233,11 +245,20 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             setup.ask(p, id, question, inChat, person, heard) { ev ->
                 vm.waits.hears(ev)
                 when (ev) {
-                    is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.cards.stepped(ev.steps) }
+                    is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.cards.stepped(ev.steps); vm.rich.onSteps(turnId, ev.steps) }
                     is AgentEvent.Gate -> { vm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, temporary, live = true) }
-                    is AgentEvent.Card -> dao.insert(Message(conversationId = id, role = "system", content = ev.stored ?: UiShow.textCard(ev.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui"))
-                    is AgentEvent.Doc -> dao.insert(ev.card.row(id, System.currentTimeMillis()))
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r -> val row = r.copy(id = dao.insert(r)); if (ev is AgentEvent.Events) vm.cards.wrote(row, vm.steps.value) }
+                    is AgentEvent.Card -> { dao.insert(Message(conversationId = id, role = "system", content = ev.stored ?: UiShow.textCard(ev.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")); vm.rich.onCard(turnId, ev) }
+                    is AgentEvent.Doc -> { dao.insert(ev.card.row(id, System.currentTimeMillis())); vm.rich.onDoc(turnId, ev.card) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r ->
+                        val row = r.copy(id = dao.insert(r))
+                        if (ev is AgentEvent.Events) vm.cards.wrote(row, vm.steps.value)
+                        when (ev) {
+                            is AgentEvent.Image -> vm.rich.onImage(turnId, ev, row.id)
+                            is AgentEvent.Bill -> vm.rich.onBill(turnId, ev.note, row)
+                            is AgentEvent.Letter -> vm.rich.onLetter(turnId, ev.note, row)
+                            else -> {}
+                        }
+                    }
                     else -> {}
                 }
             }.also { answers += it; loading.cancel() }
@@ -271,7 +292,10 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         RtProbe.lostLine(talk.lost).let { if (it != lost) { lost = it; vm.wait.value = it } }
         // The last words stay on the screen until the next turn has some, and the question of a card until the card is answered.
         val question = talk.question; val asks = vm.cards.asks.open.value
-        if (!asks && question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; vm.tookBack.value = ""; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }
+        if (!asks && question.isNotEmpty() && question != vm.heard.value) {
+            if (!talk.asking) vm.rich.supersedeActive()
+            vm.heard.value = question; vm.tookBack.value = ""; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() }
+        }
         if (!asks && talk.said.isNotEmpty()) { vm.said.value = talk.said; vm.saying.value = talk.said }
         vm.phase.value = when { asks && talk.ready -> if (playing) LivePhase.Speaking else LivePhase.Listening; talk.asking -> LivePhase.Thinking; playing -> LivePhase.Speaking; talk.answering -> LivePhase.Thinking; !talk.ready -> LivePhase.Starting; else -> LivePhase.Listening }
     }

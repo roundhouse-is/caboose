@@ -114,6 +114,7 @@ private class Asked(val text: String, val served: String?, val finish: String?)
 
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */
 class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false, private val tempDir: java.io.File? = null) {
+    internal fun filesDir(): java.io.File = TempChat.mediaDir(ctx.filesDir, tempDir)
     private val prefs = Prefs.get(ctx)
     private val registry = ToolRegistry(ctx, db, temporary, tempDir)
     /** Nothing of this chat outlives it, so it cannot hold work that runs on later. */
