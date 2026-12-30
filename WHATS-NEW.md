@@ -4,18 +4,17 @@
 
 ### New
 
-- Live shows a generated image as a picture card in the room, with its caption, and opens it large on a tap.
-- While an image is drawn or other long work runs, Live shows what is happening and lets you stop it.
-- Charts, documents and other rich results open their own view from a compact row in Live.
-- Fill a form: scan or share a form for crops, translations and saved answers matched on your phone.
-- Copy, edit or save a PDF in Files; locked fields stay masked, and Caboose never submits or signs.
+- Live shows generated images, work with Stop, and rich results in their own view.
+- Fill a form: fields, crops, translations and saved answers from About me and People.
+- Copy answers or save a filled PDF; locked fields stay masked; never submit or sign.
 
 ### Fixed
 
-- Android: Sheets stay put.
-- iPhone: A removed folder sheet is not empty.
-- Undo gives feedback and writes once. Mail names silent servers.
-- Orders ask once and do not duplicate. Stops cannot leave before arrival. Live guards early Allow taps.
+- Undo replies at once and writes once; mail names a silent server; long orders stop duplicating.
+- Android: Stops cannot leave before arrival; removed folder sheets close; failed steps lose green dot.
+- Android: Sheets stay put; Live guards early Allow taps.
+- iPhone: Removed folder sheets close; failed steps lose green dot; Live guards Allow taps.
+- iPhone: Sheets stay put; long order mails do not duplicate.
 
 ## 0.26.1 (30 December 2026)
 
