@@ -23,17 +23,20 @@ nonisolated enum LiveBack {
         case closeWaySheet
         case closeVoiceSheet
         case closeLookSheet
+        case closeViewer
         case endTalk
     }
     struct State: Equatable {
         var waySheetOpen: Bool = false
         var voiceSheetOpen: Bool = false
         var lookSheetOpen: Bool = false
+        var viewerOpen: Bool = false
     }
     static func decide(_ state: State) -> Action {
         if state.waySheetOpen { return .closeWaySheet }
         if state.voiceSheetOpen { return .closeVoiceSheet }
         if state.lookSheetOpen { return .closeLookSheet }
+        if state.viewerOpen { return .closeViewer }
         return .endTalk
     }
     /// Leading-edge horizontal swipe right on the full-screen Live cover.
@@ -75,6 +78,8 @@ nonisolated enum LiveBack {
     let origin: LiveOrigin
     /// What asks in this talk and what was done.
     let cards: LiveCards
+    /// Working row, generated image cards and result rows in this talk.
+    let rich: LiveRichState
     let look: LookSession
     /// The first line: which chat the words go to. It stays as it was when Live began.
     let into: String
@@ -117,8 +122,9 @@ nonisolated enum LiveBack {
     /// What is heard now, the person or Caboose: the root mean square of the sound, 1 for full scale.
     var loud: Double { realtime?.loud ?? speaker.loud ?? microphone.level }
 
-    init(_ chat: ChatModel, origin: LiveOrigin = .chat, look: LookSession = LookSession(), speaker: Speaker = Speaker(), now: @escaping () -> Date = { .now }) {
+    init(_ chat: ChatModel, origin: LiveOrigin = .chat, look: LookSession = LookSession(), speaker: Speaker = Speaker(), rich: LiveRichState? = nil, now: @escaping () -> Date = { .now }) {
         self.speaker = speaker; self.chat = chat; cards = LiveCards(chat); self.origin = origin; self.look = look; self.now = now
+        self.rich = rich ?? LiveRichState(nowMs: { now().ms })
         drive = LiveDrive(chosen: { [unowned chat] in chat.app.settings.liveWay }, keep: { [unowned chat] in chat.app.settings.choose($0) })
         quiet = Quiet(word: now()); into = Self.into(chat)
     }
@@ -197,9 +203,32 @@ nonisolated enum LiveBack {
     func tick() {
         look.tick()
         let t = now()
+        rich.reconcile(now: t.ms)
         // An answer on its way is no silence. A question that waits for an OK is.
         if chat.busy && chat.approval == nil || phase == .speaking { quiet.word = t }
         if quiet.over(t) { finish(Self.silent) } else { show() }
+    }
+
+    /// Cancels the current turn's long work from the working row Stop button without ending Live.
+    func stopWork() {
+        rich.requestStop { [weak self] in
+            guard let self else { return }
+            if let realtime = self.realtime {
+                realtime.cancelWork()
+            } else {
+                self.hush?()
+                self.chat.stop()
+            }
+        }
+    }
+
+    func refreshRichFiles() {
+        let removed = Set(chat.removal.things.compactMap { thing -> UUID? in
+            if case .picture(let e) = thing { return e.id }
+            return nil
+        })
+        let media = chat.store.media
+        rich.refreshFiles(exists: { FileManager.default.fileExists(atPath: media.appending(path: $0).path) }, removed: removed)
     }
     /// The Lock Screen shows it only while the microphone is open.
     private func show() { if opened { sign.show(since: started, muted: muted) } }
@@ -218,7 +247,7 @@ nonisolated enum LiveBack {
     func end() {
         beside.forEach { $0.cancel() }; beside = []
         opened = false; look.off(); sign.end(); chat.reached = nil; chat.talking = nil
-        realtime?.keepNow(); cards.end()
+        realtime?.keepNow(); cards.end(); rich.clear()
         loop?.cancel(); ear?.cancel(); microphone.close()
         chat.heard = nil; chat.unheard = nil; chat.waits = nil
         chat.resolve(.stopped); chat.stop()
@@ -437,10 +466,16 @@ nonisolated enum LiveBack {
         asks.aside = { [unowned self] in let words = await cards.answer($0, live: self); _ = await say(words) }
         before = chat.finished
         if again { chat.again(text, look: seen) } else { chat.submit(text, waits: false, look: seen, spoken: true); turns += 1 }
+        let richTurn = chat.richTurn
         await withTaskCancellationHandler {
             await chat.wait()
             chat.heard = nil; chat.unheard = nil; chat.waits = nil; chat.reached = nil
             look.sent(false)
+            if rich.isCancelled(richTurn) {
+                voice.stop()
+                rich.finishStop()
+                return
+            }
             // It begins again with more words, and nobody heard the start.
             if more.joins { return voice.stop() }
             if let last = chat.entries.last, last.kind == .fault {

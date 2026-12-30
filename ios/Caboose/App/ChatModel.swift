@@ -61,7 +61,9 @@ import SwiftData
     private(set) var streaming = ""
     /// What was on screen of the answer when its last step came.
     private(set) var atStep: String?
-    var steps: [Step] = [] { didSet { talking?.cards.stepped(steps) } }
+    var steps: [Step] = [] { didSet { talking?.cards.stepped(steps); talking?.rich.stepped(steps, drawing: drawing) } }
+    /// Monotonic turn id synced with `LiveRichState` so late results from stopped or superseded turns stay in chat only.
+    private(set) var richTurn = 0
     /// What the app looked up in files before the model began.
     private(set) var looked: [Step] = []
     /// The cards of the answer that is being written, as they are kept.
@@ -835,6 +837,7 @@ import SwiftData
         asks = false; cardWaits = false
         if run == nil, !temporary, let chat { AutomationRun.answered(chat.id, store.context) }
         streaming = ""; atStep = nil; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; roundAt = 0; passes = false; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; signIn = nil; readShopCards = []; slips = []
+        richTurn = talking?.rich.beginTurn() ?? (richTurn + 1)
         let meter = CostMeter()
         self.meter = meter
         began = .now
@@ -1834,6 +1837,10 @@ import SwiftData
         func key(_ kept: String) -> String? { if case .shown(let c) = Cards.load(kept), !c.head.title.isEmpty { "\(c.type) \(c.head.title)" } else { nil } }
         if let k = key(card) { cards.removeAll { key($0) == k } }
         cards.append(card)
+        if case .shown(.chart(let chart)) = Cards.load(card) {
+            let k = key(card) ?? chart.head.title
+            talking?.rich.chartReady(chart, key: k, stepId: steps.last(where: { $0.tool == Cards.name })?.id, turn: richTurn)
+        }
     }
     /// Sends what was picked on a card, once. It does not wait for the server: the card would be used up and nothing said.
     func pick(_ e: Entry, _ picks: [Int]) {
@@ -1863,6 +1870,9 @@ import SwiftData
         if !d.name.isEmpty { papers.append(d) }
         // Once the document is there, the reader goes on with it.
         if let r = reading, r.doc == nil, r.key == d.key { if d.name.isEmpty { reading = nil } else { reading?.doc = d.doc } }
+        if !d.busy, d.state == .done, let docId = d.doc {
+            talking?.rich.documentReady(docId: docId, name: d.name, line: d.line, stepId: steps.last(where: { $0.tool == DocWrite.name })?.id, turn: richTurn)
+        }
     }
     /// The model can write and change documents.
     var writes: Bool { app.caps.tools && Tools.named(DocWrite.name).map(app.settings.level) != .off }
@@ -2037,15 +2047,25 @@ import SwiftData
     }
     private func draw(_ many: Int, _ what: (ImageMaker) async throws -> PictureAsk) async throws -> [Entry] {
         try await drawsThere()
+        let turn = richTurn
+        let stepId = steps.last(where: { $0.tool == LiveWork.imageTool })?.id
         drawing = "Drawing"
+        talking?.rich.stepped(steps, drawing: drawing)
         defer { drawing = nil; drawNote = nil }
-        let maker = ImageMaker(app: app, store: store, step: { self.drawing = $0 }, note: { self.drawNote = $0 })
+        let maker = ImageMaker(app: app, store: store, step: { [weak self] line in
+            self?.drawing = line
+            guard let self else { return }
+            self.talking?.rich.stepped(self.steps, drawing: line)
+        }, note: { self.drawNote = $0 })
         var all: [Entry] = []
         let rest = try await maker.draw(maker.plan(what(maker)), many) { data, r in
             try Task.checkCancellation()
             let e = Entry(order: 0, role: .assistant, kind: .picture, text: r.prompt, file: try store.keep(data, as: data.starts(with: [0xFF, 0xD8]) ? "jpg" : "png"))
             e.model = r.model; e.made = r.made
             add(e); all.append(e)
+            if !ServicePicture.isService(r.made) {
+                talking?.rich.pictureAdded(entryId: e.id, file: e.file, caption: r.prompt, stepId: stepId, turn: turn, isEmpty: data.isEmpty)
+            }
         }
         if let why = rest.first { hint = "\(all.count) of \(many) pictures came. \(app.told(why, Self.unknown))" }
         return all

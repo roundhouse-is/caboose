@@ -586,9 +586,11 @@ struct Agent {
                     continue
                 }
                 if c.name == DocWrite.name, let documents, let tool = kit.find(c.name), level(tool) != .off {
+                    let docIndex = steps.count
+                    steps.append(Step(id: c.id, tool: c.name, arguments: DocWrite.shown(c.arguments), state: .running, said: led(i))); emit(.steps(steps))
                     let out = await documents.handle(i, c.arguments)
                     emit(.document(out.live))
-                    steps.append(Step(id: c.id, tool: c.name, arguments: DocWrite.shown(c.arguments), state: out.ok ? .done : .failed, result: String(out.result.prefix(400)), said: led(i))); emit(.steps(steps))
+                    steps[docIndex] = Step(id: c.id, tool: c.name, arguments: DocWrite.shown(c.arguments), state: out.ok ? .done : .failed, result: String(out.result.prefix(400)), said: led(i)); emit(.steps(steps))
                     answer(out.result)
                     rounds = max(rounds, DocWrite.rounds(c.name, budget))
                     continue

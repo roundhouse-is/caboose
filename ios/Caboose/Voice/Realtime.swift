@@ -344,7 +344,7 @@ nonisolated struct RealtimeTalk {
     /// `weighed`: what the words of `Effect.weigh` number `of` are for the look-up they were said in.
     /// `unanswered`: the time of `Effect.wait` number `of` is over.
     /// Where the iPhone hears the turns (`own`) or keeps the words (`holds`), see `TurnEar`: `spoke`, the person began to speak; `sound`, what they say; `ended`, its end.
-    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt, sounding(Bool), since(Duration), loud, confirmed, quiet, spoke, sound(Data), ended(real: Bool), enough, owes(of: Int, Bool), weighed(of: Int, Meant), unanswered(of: Int) }
+    enum Input { case server(JSON), played(ms: Int), playedAll, results([(id: String, output: String)]), tail(String), interrupt, cancelCalls, sounding(Bool), since(Duration), loud, confirmed, quiet, spoke, sound(Data), ended(real: Bool), enough, owes(of: Int, Bool), weighed(of: Int, Meant), unanswered(of: Int) }
     enum Effect: Equatable {
         /// `reheard`: what the person said in the saved turn `key` was written down only after it was saved, and is `user` now. `duck`: turn
         /// the answer down to `EchoGuard.duck`, or back up.
@@ -582,6 +582,13 @@ nonisolated struct RealtimeTalk {
             guard !asking, judging || nudging else { return [] }
             if own, asked { revoke() }
             return finish()
+        case .cancelCalls:
+            guard asking else { return [] }
+            var out: [Effect] = [.halt]
+            for c in turn?.calls ?? [] where c.output == nil { out += answer(c, Realtime.off) }
+            turn?.calls.removeAll { $0.output == nil }
+            asking = false; held = nil; turn?.off = true; ripe = false
+            return out + endTurn()
         case .sounding(let on): sounding = on; return []
         case .since(let time): since = time; return []
         case .loud:

@@ -253,6 +253,7 @@ extension ChatModel {
         }
         guard let b, b.kind != .nothing else { return none() }
         readBills.append(b)
+        talking?.rich.billReady(b, stepId: steps.last(where: { $0.tool == "bill_read" })?.id, turn: richTurn)
         return says(b)
     }
     /// Looks for a payment code in what was shared. One makes the card at once, in the place of the draft, and nothing is sent.

@@ -75,12 +75,26 @@ import os
     private var ear = TurnEar(), hold = HoldEar()
     /// How many look-ups were called off: one that ends later is of an older number.
     private var halted = 0
+    private var stoppingWork = false
     /// The tap: the answer stops, the server forgets what was not heard, and the microphone opens.
     func interrupt() {
         guard talk != nil else { return }
         _ = talk?.take(.played(ms: audio.playedMs))
         event("tap")
         apply(talk?.take(.interrupt) ?? [])
+        tell()
+    }
+
+    /// Cancels running tool work from the Live working row Stop button without ending the session.
+    func cancelWork() {
+        guard talk != nil else { return }
+        halted += 1
+        last?.cancel(); last = nil
+        chat.stop()
+        stoppingWork = true
+        apply(talk?.take(.cancelCalls) ?? [])
+        stoppingWork = false
+        live?.rich.finishStop()
         tell()
     }
 
@@ -302,7 +316,7 @@ import os
                 apply(talk?.take(.unanswered(of: of)) ?? [])
                 tell()
             }
-            case .halt: halted += 1; last = nil; chat.stop()
+            case .halt: halted += 1; last?.cancel(); last = nil; if !stoppingWork { live?.rich.supersedeTurn() }; chat.stop()
             }
         }
     }

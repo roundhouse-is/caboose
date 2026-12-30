@@ -14,6 +14,8 @@ struct LiveCardList: View {
     let cards: LiveCards
     /// The one that stands by itself.
     var but: String?
+    /// True when a newer picture card or result row stands open below this list.
+    var foldAll = false
     let answer: (LiveCard, Approval.Answer) -> Void
     let undo: (LiveCard) -> Void
     @State private var opened: String?
@@ -25,7 +27,7 @@ struct LiveCardList: View {
                 if let g = groups[i] {
                     if !groups[(i + 1)...].contains(where: { $0?.id == g.id }) { EventResultView(group: g, desk: cards.events, auto: c.step.decision == .auto, written: cards.written, onUndo: { undo(c) }) }
                 } else if c.asks { LiveAsks(cards: cards, card: c, answer: answer) } else {
-                    LiveDoneCard(card: c, open: opened == c.id || c.id == list.last?.id, undoes: cards.undoes(c), tap: { opened = opened == c.id ? nil : c.id }) { undo(c) }
+                    LiveDoneCard(card: c, open: opened == c.id || (!foldAll && c.id == list.last?.id), undoes: cards.undoes(c), tap: { opened = opened == c.id ? nil : c.id }) { undo(c) }
                 }
             }
         }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// How one person looks at one chart. It is not saved with the chat.
-private struct Look: Equatable {
+struct ChartLook: Equatable {
     var table = false, order = Card.Chart.Order.given, hidden = Set<Int>(), at: Int?
     /// The same way twice turns the order round.
     mutating func byValue() { if case .value(let down) = order { order = .value(down: !down) } else { order = .value(down: true) } }
@@ -12,7 +12,7 @@ private struct Look: Equatable {
 struct ChartView: View {
     let chart: Card.Chart
     var source: String? = "From the assistant"
-    @State private var look = Look()
+    @State private var look = ChartLook()
     @State private var large = false
     var body: some View {
         CardFrame(card: .chart(chart), source: source) { ChartBody(chart: chart, look: $look, whole: false); SortChips(chart: chart, look: $look) } actions: {
@@ -23,9 +23,9 @@ struct ChartView: View {
     }
 }
 
-private struct LargeChart: View {
+struct LargeChart: View {
     let chart: Card.Chart
-    @Binding var look: Look
+    @Binding var look: ChartLook
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
@@ -60,7 +60,7 @@ extension EnvironmentValues {
 struct ChartPicture: Transferable {
     let draw: @MainActor @Sendable () -> Data?
     /// For paper: dark on white and without a title, which stands above it as text.
-    @MainActor static func png(_ c: Card.Chart, width: CGFloat) -> Data? { png(ChartBody(chart: c, look: .constant(Look()), whole: true), width: width, background: .white, .light, .large) }
+    @MainActor static func png(_ c: Card.Chart, width: CGFloat) -> Data? { png(ChartBody(chart: c, look: .constant(ChartLook()), whole: true), width: width, background: .white, .light, .large) }
     @MainActor fileprivate static func png(_ page: some View, width: CGFloat, background: Color, _ scheme: ColorScheme, _ type: DynamicTypeSize) -> Data? {
         let r = ImageRenderer(content: page.frame(width: width, alignment: .leading).background(background).environment(\.colorScheme, scheme).environment(\.dynamicTypeSize, type).environment(\.still, true))
         r.scale = 3
@@ -72,7 +72,7 @@ struct ChartPicture: Transferable {
 private extension Card.Chart {
     /// The names go down the side, so they can be sorted.
     var down: Bool { kind == .pie || kind == .range || (kind == .bar && !ChartData.ordered(x)) }
-    func shown(_ look: Look) -> [Int] { series.indices.filter { !look.hidden.contains($0) } }
+    func shown(_ look: ChartLook) -> [Int] { series.indices.filter { !look.hidden.contains($0) } }
     /// The values at `i` of every series that is shown, in words.
     func read(_ i: Int, _ shown: [Int]) -> String {
         kind == .range || kind == .pie ? value(i, 0) : shown.map { (series.count > 1 ? name($0) + " " : "") + value(i, $0) }.joined(separator: ", ")
@@ -81,7 +81,7 @@ private extension Card.Chart {
 
 private struct ChartBody: View {
     let chart: Card.Chart
-    @Binding var look: Look
+    @Binding var look: ChartLook
     let whole: Bool
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
@@ -132,7 +132,7 @@ private enum Mark {
 
 private struct SortChips: View {
     let chart: Card.Chart
-    @Binding var look: Look
+    @Binding var look: ChartLook
     var body: some View {
         if !look.table, chart.down, chart.x.count > 2 {
             Wrap {
@@ -150,7 +150,7 @@ private struct SortChips: View {
 
 private struct SideBars: View {
     let chart: Card.Chart
-    @Binding var look: Look
+    @Binding var look: ChartLook
     let whole: Bool
     private static let most = 8
     @State private var all = false
@@ -218,7 +218,7 @@ private struct SideBars: View {
 
 private struct Plot: View {
     let chart: Card.Chart
-    @Binding var look: Look
+    @Binding var look: ChartLook
     let whole: Bool
     @ScaledMetric(relativeTo: .caption) private var small = 12
     @State private var width: CGFloat = 320

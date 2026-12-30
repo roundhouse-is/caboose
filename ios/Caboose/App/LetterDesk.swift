@@ -76,7 +76,11 @@ extension ChatModel {
             let made: LetterRead
             do { let (p, pdf) = try await paper.load(); made = try await letter(p, pdf, here: paper.here) } catch { try Task.checkCancellation(); made = .no(LetterSay.nothing) }
             switch made {
-            case .note(var n): n.medical = paper.medical; readLetters.append(n); return LetterTool.shown
+            case .note(var n):
+                n.medical = paper.medical
+                readLetters.append(n)
+                talking?.rich.letterReady(n, stepId: steps.last(where: { $0.tool == LetterTool.name })?.id, turn: richTurn)
+                return LetterTool.shown
             case .no(let w): if w == LetterSay.noServer || w == LetterSay.notSetUp { throw ToolFault(w) }; why = w
             }
         }

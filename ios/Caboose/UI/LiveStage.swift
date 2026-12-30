@@ -144,6 +144,8 @@ struct FollowedWords<Content: View>: View {
     let answer: LiveAnswer
     /// Where the words end, from the top of the content.
     let bottom: CGFloat
+    var revealId: String? = nil
+    var revealToken: Int = 0
     @ViewBuilder let content: Content
     @State private var position = ScrollPosition(edge: .top)
     @State private var held = false
@@ -152,12 +154,20 @@ struct FollowedWords<Content: View>: View {
     @State private var all: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        ScrollView { content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { all = $0 } }
-            .scrollPosition($position).scrollBounceBehavior(.basedOnSize).fades()
-            .onScrollPhaseChange { _, now in if now == .interacting { held = true } }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0; follow() }
-            .onChange(of: answer.turn) { held = false; position.scrollTo(edge: .top) }
-            .onChange(of: bottom) { follow() }
+        ScrollViewReader { proxy in
+            ScrollView { content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { all = $0 } }
+                .scrollPosition($position).scrollBounceBehavior(.basedOnSize).fades()
+                .onScrollPhaseChange { _, now in if now == .interacting { held = true } }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0; follow() }
+                .onChange(of: answer.turn) { held = false; position.scrollTo(edge: .top) }
+                .onChange(of: bottom) { follow() }
+                .onChange(of: revealToken) {
+                    guard !held, let revealId else { return }
+                    withAnimation(still ? nil : .easeOut(duration: 0.2)) {
+                        proxy.scrollTo(revealId, anchor: .top)
+                    }
+                }
+        }
     }
     private func follow() {
         guard answer.grew, !held, height > 0, bottom > height else { return }
