@@ -451,7 +451,7 @@ struct LiveView: View {
             if hidden { lockedWords } else {
                 VStack(alignment: .leading, spacing: 10) {
                     // On its side the turntable strip is hidden, so keep what was heard above the answer.
-                    if short, !live.said.isEmpty { Text("“\(live.said)”").voice(.small, Ink.soft).lineLimit(2) }
+                    if short, !live.said.isEmpty { Text("“\(live.said)”").voice(.small, Ink.soft).lineLimit(2, reservesSpace: true) }
                     words
                     // On its side there is no turntable to tap. It is followed with the words, or a long answer would hide it.
                     if big || short { over }

@@ -107,7 +107,7 @@ nonisolated struct Snug: Layout {
 nonisolated enum LiveFade {
     static func edges(height: CGFloat, over: CGFloat, under: CGFloat, maxFade: CGFloat = 28) -> (over: CGFloat, under: CGFloat) {
         let overWant = max(0, over), underWant = max(0, under)
-        let most = min(maxFade, overWant > 0 && underWant > 0 ? height / 5 : height / 3)
+        let most = min(maxFade, overWant >= 0.5 && underWant >= 0.5 ? height / 5 : height / 3)
         return (min(most, overWant).rounded(), min(most, underWant).rounded())
     }
 }

@@ -53,6 +53,10 @@ import Testing
         #expect(both.over == 12 && both.under == 12)
         let tall = LiveFade.edges(height: 120, over: 80, under: 0)
         #expect(tall.over == 28 && tall.under == 0)
+        let subPixelBottom = LiveFade.edges(height: 60, over: 50, under: 0.33)
+        #expect(subPixelBottom.over == 20 && subPixelBottom.under == 0)
+        let subPixelTop = LiveFade.edges(height: 60, over: 0.33, under: 50)
+        #expect(subPixelTop.over == 0 && subPixelTop.under == 20)
     }
 
     @Test func nonDragScrollBackHoldsFollowedWords() {
