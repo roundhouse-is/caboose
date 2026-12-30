@@ -48,7 +48,7 @@ extension Router {
         case .mail: .mail
         case .newFolder: .newFolder
         case .bill: .bill
-        case .bills: .bills
+        case .bills, .billSeries: .bills
         case .people: .people
         case .pack: .trip
         case .folders, .tidy(nil): .folders
