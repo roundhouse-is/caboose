@@ -149,7 +149,9 @@ class ShopUiTest {
         }
         rule.onNodeWithText("Your shopping").assertExists()
         rule.onNodeWithText("Your shopping").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Nothing watched yet. Caboose tells you when a price drops.").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Add").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Nothing watched yet. Caboose tells you when a price drops.").assertDoesNotExist()
+        rule.onNodeWithText("No gift ideas yet.").assertDoesNotExist()
         rule.onNodeWithText("Your shopping").assertExists()
     }
 
@@ -251,8 +253,8 @@ class ShopUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Gamma SSD 2 TB").fetchSemanticsNodes().isNotEmpty() }
         // A row never says how it was paid; the page of the order does.
         assertEquals(0, rule.onAllNodesWithText("PayPal", substring = true).fetchSemanticsNodes().size)
-        rule.onNodeWithText("Nothing watched yet. Caboose tells you when a price drops.").assertExists()
-        assertEquals(1, rule.onAllNodesWithText("Add a watch").fetchSemanticsNodes().size)
+        rule.onNodeWithText("Nothing watched yet. Caboose tells you when a price drops.").assertDoesNotExist()
+        rule.onNodeWithText("No gift ideas yet.").assertDoesNotExist()
         assertEquals(0, rule.onAllNodesWithText("service@", substring = true).fetchSemanticsNodes().size)
     }
 

@@ -1,0 +1,9 @@
+{
+  "routing": [
+    {"id": "dashly-food", "kind": "payment", "booking": "food", "expectRejected": false, "expectMark": "food", "expectSubscription": false},
+    {"id": "hopride-ride", "kind": "payment", "booking": "ride", "expectRejected": false, "expectMark": "ride", "expectSubscription": false},
+    {"id": "bistro-linden-receipt", "kind": "payment", "booking": "food", "expectRejected": false, "expectMark": "food", "expectSubscription": false},
+    {"id": "toolforge-subscription", "kind": "payment", "booking": "subscription", "expectRejected": true, "expectMark": "", "expectSubscription": true},
+    {"id": "voltwerk-shipped-order", "kind": "order", "booking": "none", "expectRejected": false, "expectMark": "order", "expectSubscription": false}
+  ]
+}

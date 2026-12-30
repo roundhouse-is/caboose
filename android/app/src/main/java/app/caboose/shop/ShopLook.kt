@@ -17,6 +17,20 @@ import java.time.ZoneId
 
 /** Looks at new mails for an open Your shopping: existing orders, carrier mails and new orders by themselves. */
 object ShopLook {
+    /** Notice shown in Your shopping when a subscription mail was handed off to Your bills. */
+    data class MovedToBills(val shoppingId: Long, val billsId: Long, val mailId: Long, val title: String, val section: String = "Software & cloud")
+
+    /** Pending handoff banners for subscription mails moved into Your bills, undoable until dismissed. */
+    val movedToBills = kotlinx.coroutines.flow.MutableStateFlow<List<MovedToBills>>(emptyList())
+
+    /** Reverses a subscription mail handoff to Your bills. */
+    suspend fun undoMoveToBills(ctx: Context, item: MovedToBills) {
+        val dao = FolderDesk.dao(ctx)
+        val cur = dao.mailsOnce(item.billsId).firstOrNull { it.id == item.mailId }
+        if (cur != null) dao.updateMails(listOf(cur.copy(place = FolderMail.OUT, byPerson = true)))
+        movedToBills.value = movedToBills.value.filterNot { it.billsId == item.billsId && it.mailId == item.mailId }
+    }
+
     /** A test puts its own mailboxes and model here. */
     @Volatile var workFor: ((Context) -> FolderWork)? = null
     private const val PREF = "shop_look"
@@ -91,6 +105,7 @@ object ShopLook {
                 continue
             }
             if (r.kind == "alert") { alertMails += m; continue }
+            if (r.isSubscription) { handOffSubscription(app, shopping.id, r, now); continue }
             if (r.kind.isNotEmpty() && r.kind != "none") reads += r
         }
         applyReads(app, shopping.id, reads, now)
@@ -166,6 +181,16 @@ object ShopLook {
         if (old.any { key(it) == key(mail) }) return null
         val page = ShopDesk.dao(ctx).page(orderId)
         return dao.insertMail(mail.copy(id = 0, folderId = orderId, place = FolderMail.IN, fits = "yes", byPerson = true, why = why, number = page?.number.orEmpty(), foundAt = now, readAt = 0))
+    }
+
+    private suspend fun handOffSubscription(ctx: Context, shoppingId: Long, r: ReadMail, now: Long) {
+        val folderDao = FolderDesk.dao(ctx)
+        val bills = folderDao.allOnce().firstOrNull { it.kind == Folder.BILLS && it.state == Folder.KEPT } ?: return
+        val existing = folderDao.mailsOnce(bills.id)
+        if (existing.any { key(it) == key(r.mail) }) return
+        val mailId = folderDao.insertMail(r.mail.copy(id = 0, folderId = bills.id, place = FolderMail.IN, fits = "yes", byPerson = false, foundAt = now, readAt = 0))
+        val label = r.seller.ifBlank { r.item }.ifBlank { r.mail.subject.take(40) }.ifBlank { "Subscription" }
+        movedToBills.value = movedToBills.value + MovedToBills(shoppingId, bills.id, mailId, label)
     }
 
     private suspend fun addUnsure(ctx: Context, shoppingId: Long, mail: FolderMail, why: String, now: Long) {

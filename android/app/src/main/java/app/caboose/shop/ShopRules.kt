@@ -149,7 +149,7 @@ object OrderRead {
      * [rejected] is true when the mail is no order: the model said none, or it is a booking of travel or an event, a subscription or a
      * person's own mail. [delivery] is true for a carrier's notice, which only joins the order it matches.
      */
-    class Accepted(val entries: List<FolderEntry>, val dropped: List<String>, val doubt: String, val rejected: Boolean = false, val delivery: Boolean = false, val mark: String = "")
+    class Accepted(val entries: List<FolderEntry>, val dropped: List<String>, val doubt: String, val rejected: Boolean = false, val delivery: Boolean = false, val mark: String = "", val subscription: Boolean = false)
 
     /** What one mail says of its purchase for [Spend.of]: parcel, food, ride or order, and empty for a mail that is no order. Shared cases: `spendMarks`. */
     fun mark(answer: JsonObject): String {
@@ -171,7 +171,7 @@ object OrderRead {
     fun accept(text: String, sender: String, sentAt: String, answer: JsonObject, folderId: Long = 0, sourceId: Long = 0, at: Long = 0, carrierChecked: Boolean = false): Accepted {
         val kind = answer.s("kind").lowercase()
         val booking = answer.s("booking").lowercase()
-        if (kind == "none" || booking in NOT_ORDERS) return Accepted(emptyList(), emptyList(), "", rejected = true)
+        if (kind == "none" || booking in NOT_ORDERS) return Accepted(emptyList(), emptyList(), "", rejected = true, subscription = booking == "subscription")
         val delivery = kind == "carrier" || booking == "parcel"
         val facts = OrderMail.of(text)
         val asks = answer.s("asks").lowercase().takeIf { it in setOf("money", "customs", "card", "address", "signin") }.orEmpty()

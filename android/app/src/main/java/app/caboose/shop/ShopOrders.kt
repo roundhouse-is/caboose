@@ -216,6 +216,7 @@ class ReadMail(val mail: FolderMail, val answer: kotlinx.serialization.json.Json
     val first: FirstReading? get() = if (kind.isEmpty() || kind == "none") null else FirstReading(input, answer)
     /** A delivery update reads as carrier, whatever kind the model gave it. */
     val kind get() = if (accepted.rejected) "none" else if (accepted.delivery) "carrier" else (answer["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().lowercase()
+    val isSubscription get() = accepted.subscription
     val asks get() = (answer["asks"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty().isNotBlank()
     val number get() = accepted.entries.firstOrNull { it.kind == "number" && it.label == "order" }?.value.orEmpty()
     val parcel get() = accepted.entries.firstOrNull { it.kind == "number" && it.label == "tracking" }?.value.orEmpty()
@@ -244,6 +245,29 @@ object ShopReader {
         }.getOrNull() ?: return null
         return ReadMail(judged, o, OrderRead.accept(mail.text, judged.sender, sent, o, 0, mail.id, mail.at), input)
     }
+
+    /** Quiet link shown in Your bills -> One-off for a shipped order whose invoice is not yet paid. Never copied into Bills. */
+    data class UnpaidOrderLink(val folderId: Long, val title: String, val amount: String)
+
+    /** Returns quiet links for orders holding an unpaid invoice. Disappears once paid, refunded, or cancelled. */
+    fun unpaidOrderLinks(orders: List<ShopPage>, folders: Map<Long, Folder>, entriesByOrder: Map<Long, List<FolderEntry>>): List<UnpaidOrderLink> =
+        orders.filter { it.kind == ShopPage.ORDER }.mapNotNull { page ->
+            val live = entriesByOrder[page.folderId].orEmpty().filter { !it.gone }
+            val hasInvoice = live.any { it.kind == "invoice" || (it.kind == "step" && it.label == app.caboose.folders.FolderBill.PAY) }
+            val paid = live.any {
+                (it.kind == "money" && it.label == "paid") ||
+                    (it.kind == "stage" && it.value in setOf("paid", "refunded", "cancelled"))
+            }
+            if (!hasInvoice || paid) return@mapNotNull null
+            val f = folders[page.folderId]
+            val item = live.firstOrNull { it.kind == "item" }?.words.orEmpty()
+            val shop = f?.let { shopOf(it.name) }.orEmpty()
+            val title = title(item, page.number, shop, "")
+            val amount = live.firstOrNull { it.kind == "step" && it.label == app.caboose.folders.FolderBill.PAY }
+                ?.let { app.caboose.folders.FolderBill.of(it)?.let(app.caboose.folders.FolderBill::sum) }
+                ?: live.firstOrNull { it.kind == "money" && it.label == "due" }?.value.orEmpty()
+            UnpaidOrderLink(page.folderId, title, amount)
+        }
 
     fun shopName(mail: FolderMail): String = ShopGate.view(mail.subject, mail.sender, mail.senderName, mail.text).seller
 }

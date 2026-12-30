@@ -44,7 +44,17 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     app.caboose.scan.WarmUpScanner()
     val scope = rememberCoroutineScope()
     var adding by rememberSaveable { mutableStateOf(false) }
+    var addingIdea by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(id) { ShopDesk.addReceipt.collect { if (it == id) { ShopDesk.addReceipt.value = null; adding = true } } }
+    LaunchedEffect(id) { GiftDesk.addIdea.collect { if (it == id) { GiftDesk.addIdea.value = null; addingIdea = true } } }
+    LaunchedEffect(Unit) {
+        GiftDesk.takenOut.collect { did ->
+            if (did != null) {
+                GiftDesk.takenOut.value = null
+                scope.launch { if (snack.offerUndo(ctx, did.said)) did.undo() }
+            }
+        }
+    }
     val page by remember(id) { ShopDesk.dao(ctx).pageFlow(id) }.collectAsStateWithLifecycle(null)
     val orders by remember(id) { ShopDesk.dao(ctx).ordersFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val gifts by remember(id) { ShopDesk.dao(ctx).giftsFlow(id) }.collectAsStateWithLifecycle(emptyList())
@@ -113,12 +123,14 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val foodRides = rememberFoodRides()
     val foodOpen by ShopSpend.listOpen.collectAsStateWithLifecycle()
     FoodRidesMoved(id)
+    ShopMovedToBills(id)
     if (!closed) app.caboose.parcel.ParcelsPart()
     ShopOrdersPart(id, closed, orders, onOpenOrder, canFurther = hasMailbox && p.findAsked != ShopPage.ASK_NOT)
     ShopWatchesPart(id, closed, p, gifts, snack)
-    if (!closed || gifts.any { it.state != ShopGift.SKIP && it.idea.isNotBlank() }) ShopGiftsPart(id, closed, gifts, snack)
+    ShopGiftsPart(id, closed, gifts, snack)
     FoodRidesPart(foodRides) { ShopSpend.listOpen.value = true }
     if (foodOpen) FoodRidesScreen(foodRides, onOpen = { oid -> ShopSpend.listOpen.value = false; onOpenOrder(oid) }) { ShopSpend.listOpen.value = false }
+    if (addingIdea) GiftAddSheet(id, onClose = { addingIdea = false }, snack = snack)
     if (adding) ShopReceiptSheet(id, onClose = { adding = false }, onAdded = { kept ->
         scope.launch {
             if (snack.offerUndo(ctx, "Receipt kept")) {
@@ -127,6 +139,26 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
             }
         }
     }, onOpenOrder = onOpenOrder, onFault = { msg -> scope.launch { snack.showSnackbar(msg) } })
+}
+
+@Composable
+private fun ShopMovedToBills(shoppingId: Long) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val items by ShopLook.movedToBills.collectAsStateWithLifecycle()
+    val mine = items.filter { it.shoppingId == shoppingId }
+    if (mine.isEmpty()) return
+    mine.forEach { item ->
+        Panel {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${item.title} moved to Your bills (${item.section}).", style = T.body, color = C.text, modifier = Modifier.fillMaxWidth().then(Told))
+                ButtonPair {
+                    OutlineButton("Undo") { scope.launch { ShopLook.undoMoveToBills(ctx.applicationContext, item) } }
+                    PrimaryButton("Done") { ShopLook.movedToBills.value = ShopLook.movedToBills.value.filterNot { it == item } }
+                }
+            }
+        }
+    }
 }
 
 private fun shopFindKeep(ctx: android.content.Context, id: Long, card: ShopFind.Card, chosen: Set<String>, onSnack: (String) -> Unit) {

@@ -51,9 +51,9 @@ internal fun ShopWatchesPart(id: Long, closed: Boolean, page: ShopPage, gifts: L
     val ofGifts = gifts.filter { it.state == ShopGift.IDEA && GiftLook.of(it.look).own }.map { it.watchId }.toSet()
     val all = states ?: return
     val rows = all.filter { it.watch.id !in ofGifts }
-    if (closed && all.isEmpty()) return
+    if (all.isEmpty()) return
     Part("Watching") {
-        if (rows.isEmpty()) Text(if (all.isEmpty()) "Nothing watched yet. Caboose tells you when a price drops." else "Only gift ideas are watched. They stand in your gift lists.", style = T.body, color = C.text2, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+        if (rows.isEmpty()) Text("Only gift ideas are watched. They stand in your gift lists.", style = T.body, color = C.text2, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
         rows.forEachIndexed { i, s ->
             if (i > 0) Rule()
             val w = s.watch; val looks = live[w.id]

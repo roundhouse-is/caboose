@@ -257,7 +257,7 @@ internal fun RecipePage(
         at.startsWith("series:") -> series.firstOrNull { "series:${it.id}" == at }?.let { s ->
             SeriesPage(f, s, today, covered, closed, snack, scope, onAdd = onAdd, onOpenBill = open) { nav.back() }
         }
-        at == "all" -> AllBills(cases, nav, today, covered, open) { nav.back() }
+        at == "all" -> AllBills(cases, nav, today, covered, open, onOpenFolder) { nav.back() }
         at == "sent" -> SentPage(f, sent, covered, closed, snack, scope, onPaper = onOpenPaper) { nav.back() }
         at == "old" -> { val old = BillsPage.old(cases); LaunchedEffect(old.isEmpty()) { if (old.isEmpty()) nav.back() }
             Shown("Older bills", { nav.back() }) {
@@ -274,9 +274,29 @@ internal fun RecipePage(
 
 /** Every bill by section, the open ones first. Sections with few bills in a year are one row until they are tapped. */
 @Composable
-private fun AllBills(cases: List<BillCase>, nav: BillsNav, today: LocalDate, covered: Set<Long>, open: (BillCase) -> Unit, onBack: () -> Unit) = Shown("All bills", onBack) {
+private fun AllBills(cases: List<BillCase>, nav: BillsNav, today: LocalDate, covered: Set<Long>, open: (BillCase) -> Unit, onOpenFolder: (Long) -> Unit = {}, onBack: () -> Unit) = Shown("All bills", onBack) {
+    val ctx = LocalContext.current
+    val unpaidOrders by produceState(emptyList<app.caboose.shop.ShopOrders.UnpaidOrderLink>(), ctx) {
+        value = withContext(Dispatchers.IO) {
+            val shopDao = app.caboose.shop.ShopDesk.dao(ctx)
+            val shopping = shopDao.shoppingOnce() ?: return@withContext emptyList()
+            val orders = shopDao.ordersOnce(shopping.id)
+            val fDao = FolderDesk.dao(ctx)
+            val folders = orders.mapNotNull { o -> fDao.one(o.folderId)?.let { o.folderId to it } }.toMap()
+            val entries = orders.associate { o -> o.folderId to fDao.entriesOnce(o.folderId) }
+            app.caboose.shop.ShopOrders.unpaidOrderLinks(orders, folders, entries)
+        }
+    }
     val shelves = remember(cases, today) { BillsPage.shelves(cases, today) }
     for (s in shelves.filter { !it.folded }) Titled(s.heading, "${s.cases.size}") { Panel { Listed(nav, "all ${s.key}", s.cases, BillsPage.ROWS) { c -> BillRow(c, today, covered, about = true) { open(c) } } } }
+    if (unpaidOrders.isNotEmpty()) Titled("One-off bills", "${unpaidOrders.size}") {
+        Panel {
+            unpaidOrders.forEachIndexed { idx, link ->
+                if (idx > 0) Rule()
+                GoRow("Unpaid order invoice · ${link.title}", link.amount) { onOpenFolder(link.folderId) }
+            }
+        }
+    }
     val folded = shelves.filter { it.folded }
     val (shut, unfolded) = folded.partition { "all ${it.key}" !in nav.shown }
     for (s in unfolded) Titled(s.heading, "${s.cases.size}") { Panel { Listed(nav, "all ${s.key}", s.cases, BillsPage.MORE) { c -> BillRow(c, today, covered, about = true) { open(c) } } } }

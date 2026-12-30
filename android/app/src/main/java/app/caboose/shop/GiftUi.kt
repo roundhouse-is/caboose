@@ -105,24 +105,14 @@ fun GiftCalendarHost() {
 internal fun ShopGiftsPart(id: Long, closed: Boolean, gifts: List<ShopGift>, snack: SnackbarHostState) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var adding by rememberSaveable { mutableStateOf(false) }
     var buying by rememberSaveable { mutableStateOf<Long?>(null) }
     val blocks = remember(gifts) { GiftListRules.blocks(gifts) }
+    if (blocks.isEmpty()) return
     val watches by remember { ShopDesk.dao(ctx).allWatchesFlow() }.collectAsStateWithLifecycle(emptyList())
     val watched by produceState(emptyMap<Long, PriceWatches.State>(), gifts, watches) { value = gifts.mapNotNull { g -> GiftLooks.watched(ctx, g)?.let { g.id to it } }.toMap() }
     val today = java.time.LocalDate.now().toString()
-    LaunchedEffect(id) { GiftDesk.addIdea.collect { if (it == id) { GiftDesk.addIdea.value = null; adding = true } } }
-    LaunchedEffect(Unit) {
-        GiftDesk.takenOut.filterNotNull().collect { did ->
-            GiftDesk.takenOut.value = null
-            scope.launch { if (snack.offerUndo(ctx, did.said)) did.undo() }
-        }
-    }
     Part("Gift lists") {
         Column {
-            if (blocks.isEmpty()) {
-                Text("No gift ideas yet.", style = T.body, color = C.text2, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
-            }
             blocks.forEachIndexed { bi, block ->
                 if (bi > 0) Rule()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -145,20 +135,19 @@ internal fun ShopGiftsPart(id: Long, closed: Boolean, gifts: List<ShopGift>, sna
                 }
             }
             if (!closed) {
-                if (blocks.isNotEmpty()) Rule()
+                Rule()
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    OutlineButton("Add an idea", Modifier.fillMaxWidth()) { adding = true }
+                    OutlineButton("Add an idea", Modifier.fillMaxWidth()) { GiftDesk.addIdea.value = id }
                 }
             }
         }
     }
-    if (adding) GiftAddSheet(id, onClose = { adding = false }, snack = snack)
     gifts.firstOrNull { it.id == buying }?.let { g -> GiftWhichOne(g, watched[g.id], snack, scope) { buying = null } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GiftAddSheet(folderId: Long, onClose: () -> Unit, snack: SnackbarHostState) {
+internal fun GiftAddSheet(folderId: Long, onClose: () -> Unit, snack: SnackbarHostState) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var who by rememberSaveable { mutableStateOf("") }
