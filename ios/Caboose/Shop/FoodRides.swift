@@ -66,7 +66,7 @@ nonisolated enum FoodRides {
         let code = currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let num = cents % 100 == 0 ? "\(cents / 100)" : String(format: "%d.%02d", cents / 100, abs(cents % 100))
         if code.isEmpty { return "\(num), \(BillTotals.noCoin)" }
-        let symbol: String = switch code { case "EUR": "€"; case "GBP": "£"; case "USD": "$"; case "INR": "₹"; default: code }
+        let symbol: String = switch code { case "EUR": "€"; case "GBP": "£"; case "USD": "$"; default: code }
         // As every other price of the app: no line break between the amount and its sign.
         return "\(num)\(ShopMoney.nbsp)\(symbol)"
     }

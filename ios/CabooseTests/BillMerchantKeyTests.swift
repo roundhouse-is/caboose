@@ -46,8 +46,12 @@ import Testing
         #expect(SpendSummary.currency("INR 2,036.69") == "INR")
         #expect(SpendSummary.currency("Rs. 450.00") == "INR")
         #expect(SpendSummary.currency("29.50") == "")
-        #expect(FoodRides.money(176882, "INR").replacingOccurrences(of: ShopMoney.nbsp, with: " ") == "1768.82 ₹")
+        #expect(FoodRides.money(176882, "INR").replacingOccurrences(of: ShopMoney.nbsp, with: " ") == "1768.82 INR")
         #expect(FoodRides.money(2950, "") == "29.50, currency not read")
+        #expect(FoodRides.total([
+            FoodRides.Item(kind: Spend.food, day: Day("2026-12-28")!, cents: 176882, currency: "INR"),
+            FoodRides.Item(kind: Spend.food, day: Day("2026-12-28")!, cents: 1913, currency: "EUR"),
+        ]).replacingOccurrences(of: ShopMoney.nbsp, with: " ") == "19.13 €, 1768.82 INR")
 
         let months = FoodRides.months([
             FoodRides.Item(kind: Spend.ride, day: Day("2026-12-30")!, cents: 2950, currency: ""),
@@ -127,21 +131,47 @@ import Testing
         let u2 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", number: "C-7", paper: BillPaper.receipt, paid: "")
         #expect(!BillJoin.exactPaperDuplicate(u1, u2))
 
-        // Direct debits sharing C-7 are excluded from number/txId dedupe even on the same paid date.
+        // Direct debits sharing C-7 are excluded from number/txId dedupe and paidTwice even on the same paid date.
         let d1 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", number: "C-7", paper: BillPaper.debit, paid: "2026-11-02")
         let d2 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", number: "C-7", paper: BillPaper.debit, paid: "2026-11-02")
         #expect(!BillJoin.exactPaperDuplicate(d1, d2))
+        let dn1 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", paper: BillPaper.debit, paid: "2026-11-02")
+        let dn2 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", paper: BillPaper.debit, paid: "2026-11-02")
+        #expect(!BillJoin.twice(dn1, dn2))
+        let debits = BillCases.of(FolderState([paper(1, at2), paper(2, at2)], [step(1, 1, at2, dn1), step(2, 2, at2, dn2)], zone: zone), zone: zone, today: today)
+        #expect(debits.count == 2)
+        #expect(debits.allSatisfy { $0.compare == nil })
+
+        // Distinct non-empty txIds stay separate without compare (case-insensitive).
+        var t1 = FolderBill.Info(payee: "Looma AI Limited", amount: "170.00", currency: "EUR", paper: BillPaper.receipt, paid: "2026-12-28")
+        t1.txId = "TXN-1"
+        var t2 = FolderBill.Info(payee: "Looma AI Ltd.", amount: "170.00", currency: "EUR", paper: BillPaper.receipt, paid: "2026-12-28")
+        t2.txId = "txn-2"
+        #expect(!BillJoin.twice(t1, t2))
+        let diffTxn = BillCases.of(FolderState([paper(1, at2), paper(2, at2)], [step(1, 1, at2, t1), step(2, 2, at2, t2)], zone: zone), zone: zone, today: today)
+        #expect(diffTxn.count == 2)
+        #expect(diffTxn.allSatisfy { $0.compare == nil })
+
+        // Exact paper duplicates (same txId ignoring case, or same PDF hash) are excluded from BillJoin.twice.
+        var tSame = t2; tSame.txId = "txn-1"
+        #expect(BillJoin.exactPaperDuplicate(t1, tSame))
+        #expect(!BillJoin.twice(t1, tSame))
 
         // Identical PDF hash still merges even on direct debits.
         var dh1 = d1; dh1.pdfHash = "samehash001"
         var dh2 = d2; dh2.pdfHash = "samehash001"
         #expect(BillJoin.exactPaperDuplicate(dh1, dh2))
+        #expect(!BillJoin.twice(dh1, dh2))
     }
 
     @Test func paymentMethodMasksCardDigits() {
+        #expect(BillMail.maskPaymentMethod("Paid via Google Pay") == "Google Pay")
         #expect(BillMail.maskPaymentMethod("Google Pay") == "Google Pay")
         #expect(BillMail.maskPaymentMethod("SEPA Lastschrift") == "SEPA debit")
-        #expect(BillMail.maskPaymentMethod("Visa 4111 2222 3333 4417") == "Visa ··4417")
+        #expect(BillMail.maskPaymentMethod("Visa ending in 4417") == "Card ··4417")
+        #expect(BillMail.maskPaymentMethod("Card 4111 2222 3333 4417") == "Card ··4417")
+        #expect(BillMail.maskPaymentMethod("Visa 4111 2222 3333 4417") == "Card ··4417")
+        #expect(BillMail.maskPaymentMethod("Visa 4111-2222-3333-4417") == "Card ··4417")
         #expect(BillMail.readPaymentMethod("Paid with Card 4111 2222 3333 4417 on 28 Dec") == "Card ··4417")
         #expect(BillMail.readPaymentMethod("Zahlung mit Google Pay 1,50 EUR") == "Google Pay")
         #expect(!BillMail.readPaymentMethod("Card 4111 2222 3333 4417").contains("4111"))

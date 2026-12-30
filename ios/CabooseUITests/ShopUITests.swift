@@ -236,7 +236,12 @@ final class ShopUITests: ScreenTest {
     /// One field starts a watch. The search does not answer at first, then finds nothing, and the watch stays.
     func testAWatchStartsFromANameWithOneField() {
         launchSeed("watch_ends", large: false)
-        tap("Add a watch")
+        let add = app.navigationBars.buttons["Add"].firstMatch
+        XCTAssert(add.waitForExistence(timeout: patience), "no Add in the bar")
+        add.tap()
+        let addWatch = app.buttons["add-watch"].firstMatch
+        XCTAssert(addWatch.waitForExistence(timeout: patience), "no add-watch row")
+        addWatch.tap()
         write("DDR5 32GB für Café", into: app.textFields.firstMatch)
         app.buttons["Watch it"].tap()
         tap("DDR5 32GB für Café")

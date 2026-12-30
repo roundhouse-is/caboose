@@ -450,7 +450,15 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             }
         )
         let wentOffline = res.hit == nil && res.querySent != nil && !app.network
-        if let cached = res.cached {
+        let toCache = res.cached ?? (res.hit == nil && res.querySent != nil && !wentOffline
+            ? BillCategories.CategoryEntry(
+                category: BillCategories.ShelfKey.uncategorised.rawValue,
+                source: BillCategories.sourceWeb,
+                confidence: 0,
+                updatedAt: now().timeIntervalSince1970
+            )
+            : nil)
+        if let cached = toCache {
             let mKey = MerchantCategory.canonicalKey(bill.read, variants: f.told.merchantVariants)
             if !mKey.isEmpty {
                 word(f) { $0.setMerchantCategory(f, merchantKey: mKey, category: cached.shelf, source: cached.source, confidence: cached.confidence) }

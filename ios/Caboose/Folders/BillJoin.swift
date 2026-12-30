@@ -512,6 +512,9 @@ nonisolated enum BillJoin {
         return !refused(a, b) && !refused(b, a) && twice(a.newest.info, b.newest.info)
     }
     static func twice(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
+        if exactPaperDuplicate(a, b) { return false }
+        if a.paper == BillPaper.debit && b.paper == BillPaper.debit { return false }
+        if !key(a.txId).isEmpty && !key(b.txId).isEmpty && key(a.txId).caseInsensitiveCompare(key(b.txId)) != .orderedSame { return false }
         let nameA = a.creditor.isEmpty ? a.payee : a.creditor
         let nameB = b.creditor.isEmpty ? b.payee : b.creditor
         func words(_ raw: String) -> [String] { raw.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }

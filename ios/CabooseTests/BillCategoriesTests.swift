@@ -67,6 +67,20 @@ import Testing
         let ownerOverrides = ["korsaksystems": BillCategories.CategoryEntry(category: "software_cloud", source: BillCategories.sourceYou, confidence: 1.0)]
         #expect(BillCategories.resolve(cases[5], overrides: ownerOverrides).shelf == .softwareCloud)
         #expect(BillCategories.resolve(cases[5], overrides: ownerOverrides).source == "You set it")
+        // Web cache enforces MerchantCategory.webThreshold (0.7) while local cache keeps 0.6.
+        let webBelow = ["korsaksystems": BillCategories.CategoryEntry(category: "software_cloud", source: BillCategories.sourceWeb, confidence: 0.65)]
+        #expect(BillCategories.resolve(cases[5], overrides: webBelow).shelf == .uncategorised)
+        let webAbove = ["korsaksystems": BillCategories.CategoryEntry(category: "software_cloud", source: BillCategories.sourceWeb, confidence: 0.72)]
+        #expect(BillCategories.resolve(cases[5], overrides: webAbove).shelf == .softwareCloud)
+        #expect(BillCategories.resolve(cases[5], overrides: webAbove).source == BillCategories.sourceWeb)
+        let negWeb = ["korsaksystems": BillCategories.CategoryEntry(category: "uncategorised", source: BillCategories.sourceWeb, confidence: 0)]
+        #expect(BillCategories.resolve(cases[5], overrides: negWeb).shelf == .uncategorised)
+        let localOk = ["korsaksystems": BillCategories.CategoryEntry(category: "software_cloud", source: BillCategories.sourceEarlier, confidence: 0.65)]
+        #expect(BillCategories.resolve(cases[5], overrides: localOk).shelf == .softwareCloud)
+        #expect(BillCategories.resolve(cases[5], overrides: localOk).source == BillCategories.sourceEarlier)
+        let ownerUncat = ["nameyard": BillCategories.CategoryEntry(category: "uncategorised", source: BillCategories.sourceYou, confidence: 1.0)]
+        #expect(BillCategories.resolve(cases[2], overrides: ownerUncat).shelf == .uncategorised)
+        #expect(BillCategories.resolve(cases[2], overrides: ownerUncat).source == BillCategories.sourceYou)
     }
 
     @Test func autoPayNeverTurnsRedLateAndFailedDebitBouncesToNext() {

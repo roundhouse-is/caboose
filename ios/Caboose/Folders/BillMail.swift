@@ -450,16 +450,15 @@ nonisolated enum BillMail {
         if low.contains("apple pay") { return "Apple Pay" }
         if low.contains("paypal") { return "PayPal" }
         if low.contains("sepa") || low.contains("lastschrift") || low.contains("direct debit") { return "SEPA debit" }
-        let brand = low.contains("mastercard") ? "Mastercard" : low.contains("visa") ? "Visa" : low.contains("amex") ? "Amex" : "Card"
-        if let m = s.firstMatch(of: /(?:[*•·.xX]{2,}|\d{4}[\s-]+\d{4}[\s-]*)\s*(\d{4})\b/) {
-            return "\(brand) ··\(m.1)"
+        if let m = s.firstMatch(of: /(?:[*•·.xX]{2,}|(?:\d{4}[\s-]+){2,3})\s*(\d{4})\b/) {
+            return "Card ··\(m.1)"
         }
         if let m = s.firstMatch(of: /\b\d{8,19}\b/) {
-            return "\(brand) ··\(String(m.output.suffix(4)))"
+            return "Card ··\(String(m.output.suffix(4)))"
         }
-        if low.contains("card") || low.contains("karte") || low.contains("visa") || low.contains("mastercard") {
-            if let m = s.firstMatch(of: /\b(\d{4})\s*$/) { return "\(brand) ··\(m.1)" }
-            return brand
+        if low.contains("card") || low.contains("karte") || low.contains("visa") || low.contains("mastercard") || low.contains("amex") {
+            if let m = s.firstMatch(of: /\b(\d{4})\s*$/) { return "Card ··\(m.1)" }
+            return "Card"
         }
         return s.replacingOccurrences(of: #"\d{5,}"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
     }

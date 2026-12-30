@@ -112,7 +112,8 @@ nonisolated enum BillCategories {
         if c.medical { return (.medical, sourceBill) }
         if c.section == "taxes" || c.section == "fines" { return (.taxesFines, sourceBill) }
         let mKey = BillSections.merchantKey(c.read)
-        if !mKey.isEmpty, let ov = overrides[mKey], ov.confidence >= BillSections.enough || ov.source == sourceYou {
+        if !mKey.isEmpty, let ov = overrides[mKey],
+           ov.source == sourceYou || (ov.shelf != .uncategorised && ov.confidence >= (ov.source == sourceWeb ? MerchantCategory.webThreshold : BillSections.enough)) {
             return (ov.shelf, ov.source)
         }
         if let mapped = fromKindOf(c.info.sub.kind) {

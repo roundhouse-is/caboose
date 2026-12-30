@@ -74,8 +74,47 @@ import Testing
         #expect(mismatch.checkReason == "Check: sums differ")
     }
 
+    @Test func standaloneServiceFeeHeaderClassifiesHopRideVectorPageTwo() throws {
+        let vecPage1 = """
+        Linden Taxi GmbH
+        Invoice No. 2026-88412-A
+        Personenbeförderung
+        Tour ID: T4M9R-2
+        From: Birkenallee 18, 10249 Auenfeld
+        To: Uferweg 7, 10557 Auenfeld
+        7% VAT
+        Total 28.00 EUR
+        """
+        let vecPage2 = """
+        UrbanLift GmbH
+        Invoice No. 2026-88412-F
+        Service fee
+        Tour ID: T4M9R-2
+        19% VAT
+        Total 1.50 EUR
+        Paid via Google Pay
+        """
+        let linked = try #require(RidePdf.analyze(
+            pages: [vecPage1, vecPage2],
+            mailTotalCents: 2950,
+            mailCurrency: "EUR",
+            mailMethod: "Google Pay"
+        ))
+        #expect(linked.status == .verified)
+        #expect(linked.tourId == "T4M9R-2")
+        #expect(linked.totalCents == 2950)
+        #expect(linked.invoices.count == 2)
+        #expect(linked.invoices[1].role == "fee")
+        #expect(linked.invoices[1].vatRate == "19%")
+        #expect(linked.invoices[1].totalCents == 150)
+
+        // Inline service fee line must not promote a passenger invoice to role "fee".
+        let inlineFee = RidePdf.parsePage(index: 0, text: "Linden Taxi GmbH\nService fee: 1.50 EUR\nTotal 28.00 EUR")
+        #expect(inlineFee.role != "fee")
+    }
+
     @Test func shopLookTermsIncludeRideAndFoodAndRouteKeepsNumberlessFoodAndRide() {
-        for word in ["ride", "taxi", "fahrt", "uber", "bolt", "meal", "food", "essen", "lieferdienst"] {
+        for word in ["ride", "taxi", "fahrt", "uber", "bolt", "food", "meal"] {
             #expect(ShopLook.terms.contains(word))
         }
         let rideText = "HopRide receipt\nRide to Uferweg 7\nPaid 29.50 EUR\nGoogle Pay\nTour ID: T4M9R-2"

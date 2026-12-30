@@ -392,7 +392,7 @@ nonisolated enum RidePdf {
         return ""
     }
 
-    private static let feeHeaderRegex = Finder(#"(?i)\b(rechnung\s+f[uü]r\s+(?:die\s+)?geb[uü]hr(?:en)?|service\s+fee\s+invoice|vermittlergeb[uü]hr|platform\s+fee\s+invoice|booking\s+fee\s+invoice)\b"#)
+    private static let feeHeaderRegex = Finder(#"(?im)\b(rechnung\s+f[uü]r\s+(?:die\s+)?geb[uü]hr(?:en)?|service\s+fee\s+invoice|vermittlergeb[uü]hr|platform\s+fee\s+invoice|booking\s+fee\s+invoice)\b|^[ \t]*service[ \t]+fee[ \t]*$"#)
     private static let passengerHeaderRegex = Finder(#"(?i)\b(bef[oö]rderung(?:srechnung)?|passenger\s+invoice|fahrpreisrechnung|fahrtrechnung|leistungserbringer)\b"#)
     private static let invoiceNoRegex = Finder(#"(?i)\b(?:rechnungs?(?:-?nr\.?|nummer)|invoice\s*(?:no\.?|number|#)|inv\.?)\s*[:#]?\s*([A-Z0-9][A-Z0-9/_-]{2,24})"#)
     private static let tourIdRegex = Finder(#"(?i)\b(?:tour|fahrt|trip|ride)[\s_-]*(?:id|nr\.?|no\.?|nummer)\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{3,20})"#)
