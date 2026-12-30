@@ -208,7 +208,7 @@ nonisolated enum LiveWork {
         return Copy(mainLine: main, detailLine: detail, stopLabel: stopText, canStop: stoppable)
     }
 
-    static func copy(for step: Step, progress: String?, elapsedMs: Int64) -> Copy {
+    @MainActor static func copy(for step: Step, progress: String?, elapsedMs: Int64) -> Copy {
         copy(tool: step.tool, plainName: step.label, arguments: step.arguments, parts: step.parts, progress: progress, elapsedMs: elapsedMs)
     }
 }
