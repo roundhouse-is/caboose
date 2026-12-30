@@ -404,7 +404,7 @@ internal fun PassphraseDialog(set: Boolean, /** Why it was not saved, else null.
                 fault?.let { Text(it, style = T.small, color = C.accentText) }
                 Spacer(Modifier.height(4.dp))
             }
-            ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), even = false) {
                 OutlineButton("Cancel", onClick = onClose)
                 PrimaryButton(if (mode == "Passphrase") "Save passphrase" else "I saved the key") {
                     if (mode != "Passphrase") fault = onSave(gen) else if (problem == null) fault = onSave(p1) else tried = true
