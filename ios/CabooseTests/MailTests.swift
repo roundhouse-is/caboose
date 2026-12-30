@@ -167,6 +167,21 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
         #expect(await refused { _ = try await d.search(args("{}")) } == none)
         #expect(await refused { _ = try await d.read(args(#"{"id":"1-i7"}"#)) } == none)
     }
+    /// Red while setting up a mailbox still said "No connection. Nothing was saved." for a silent mail server.
+    @Test func settingUpAMailboxTellsASilentServerFromNoNetwork() async throws {
+        let v = try vectors("mail-offline-words")
+        let answer = try #require(v["did_not_answer"]?.text), none = try #require(v["no_network"]?.text)
+        let m = Mailboxes(folder: .temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory), secrets: Secrets(saved: false))
+        let candidate = Mailbox("alex@example.test", Provider(name: "Other", imap: "127.0.0.1", smtp: "127.0.0.1", imapPort: 1, smtpPort: 1))
+        m.connect = { _ in throw MailFault.offline }
+        let online = await refused { _ = try await m.add(candidate, "pw") }
+        #expect(online == "\(answer) Nothing was saved." && !online.contains("No connection"))
+        m.network = { false }
+        #expect(await refused { _ = try await m.add(candidate, "pw") } == "\(none) Nothing was saved.")
+        m.connect = { _ in throw MailFault(.passwordRefused, "Refused.") }
+        #expect(await refused { _ = try await m.add(candidate, "pw") } == "Refused.")
+        #expect(m.all.isEmpty)
+    }
     @Test func readingThatIsOffHoldsForEveryWayIn() async throws {
         let d = two { $0.read = false }
         #expect(try await !d.search(args("{}")).contains("Invoice"))

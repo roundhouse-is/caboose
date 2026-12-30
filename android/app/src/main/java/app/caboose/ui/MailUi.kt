@@ -189,7 +189,7 @@ fun MailAddScreen(account: String, ownBack: Boolean = true, onOpen: (String) -> 
                 CalendarHub.syncAccount(ctx, core)
                 MailHub.sync(ctx)
                 step = Step.Perms(core.id)
-            } catch (e: MailException) { step = e.cert?.let { Step.Cert(it, a, from) } ?: Step.Fault(if (e.fault == Fault.Offline) "No connection. Nothing was saved." else e.message.orEmpty(), from, e.fault in MailLogic.refusals) }
+            } catch (e: MailException) { step = e.cert?.let { Step.Cert(it, a, from) } ?: Step.Fault(Faults.setupFault(e), from, e.fault in MailLogic.refusals) }
             catch (e: NotStored) { step = Step.Fault(e.message.orEmpty(), from, false) }
         }
     }

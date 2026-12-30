@@ -153,6 +153,19 @@ class ImapTest {
         assertTrue("the rules are for the row of the mailbox", "Rules" !in answer && "No connection" !in answer)
     }
 
+    /** Red while setting up a mailbox still said "No connection. Nothing was saved." for a silent mail server. */
+    @Test fun settingUpAMailboxTellsASilentServerFromNoNetwork() {
+        val v = Json.parseToJsonElement(javaClass.getResource("/mail-offline-words.json")!!.readText()).jsonObject
+        val answer = v.getValue("did_not_answer").jsonPrimitive.content; val none = v.getValue("no_network").jsonPrimitive.content
+        val offline = Faults.classify(java.net.UnknownHostException("imap.example"))
+        val online = Faults.setupFault(offline)
+        assertEquals("$answer Nothing was saved.", online)
+        assertTrue("No connection" !in online)
+        assertEquals("$none Nothing was saved.", withoutNetwork { Faults.setupFault(Faults.classify(java.net.ConnectException("x"))) })
+        val refused = MailException(Fault.PasswordRefused, "The mail server refused the password.")
+        assertEquals(refused.message, Faults.setupFault(refused))
+    }
+
     private val home = Json.parseToJsonElement(javaClass.getResource("/home-certs.json")!!.readText()).jsonObject
 
     /** `home-certs.json`: whose certificates can be trusted by hand. The iPhone runs the same cases. */

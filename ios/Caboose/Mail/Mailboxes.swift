@@ -401,8 +401,16 @@ nonisolated struct MailServer: MailBackend {
 
     /// Keeps a mailbox once its password has worked, and gives back its number. The switches of one that is there stay.
     func add(_ new: Mailbox, _ password: String) async throws -> Int {
-        do { return try keep(await MailServer.named(new) { try await MailServer(box: $0, password: password).check() }, password) }
-        catch let e as MailFault { throw e.kind == .offline ? MailFault(.offline, "No connection. Nothing was saved.") : e }
+        do {
+            let connect = self.connect
+            return try keep(await MailServer.named(new) {
+                var s = MailServer(box: $0, password: password)
+                s.connect = connect
+                try await s.check()
+            }, password)
+        } catch let e as MailFault {
+            throw e.kind == .offline ? MailFault(.offline, "\(network() ? MailFault.didNotAnswer : MailFault.noNetwork) Nothing was saved.") : e
+        }
     }
     func keep(_ new: Mailbox, _ password: String) throws -> Int {
         var b = new

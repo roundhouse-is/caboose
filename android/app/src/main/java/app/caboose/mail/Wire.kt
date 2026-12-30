@@ -104,6 +104,9 @@ object Faults {
     /** A server that did not answer, as [line] says. Only a phone that has no network now is told as one, wherever the fault is shown. */
     fun offline(line: String = DID_NOT_ANSWER) = MailException(Fault.Offline, if (online()) line else NO_NETWORK)
 
+    /** What setting up a mailbox says when a connection fails, without saving it. */
+    fun setupFault(e: MailException): String = if (e.fault == Fault.Offline) "${if (online()) DID_NOT_ANSWER else NO_NETWORK} Nothing was saved." else e.message.orEmpty()
+
     fun classify(t: Throwable): MailException = when {
         t is MailException -> t
         t is SSLHandshakeException || t is SSLPeerUnverifiedException || generateSequence(t) { it.cause }.any { it is java.security.cert.CertificateException } ->
