@@ -21,6 +21,7 @@ import app.caboose.mail.MailState
 import app.caboose.net.Json
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
@@ -196,7 +197,7 @@ class EventDeskTest {
         val started = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         dav!!.before = { started.countDown(); release.await(5, java.util.concurrent.TimeUnit.SECONDS) }
-        val remoteJob = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) { desk.back(gRemote) }
+        val remoteJob = async(kotlinx.coroutines.Dispatchers.IO) { desk.back(gRemote) }
         try {
             assertTrue("remote undo did not reach server", started.await(5, java.util.concurrent.TimeUnit.SECONDS))
             assertTrue("remote card should mark undoing immediately", now(gRemote).undoing)

@@ -35,6 +35,7 @@ import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderAdd
 import kotlinx.coroutines.runBlocking
@@ -133,10 +134,10 @@ class SteadySheetsUiTest {
             ToolStep("t4-1", "web.search", "{\"item\":\"ok-step\"}", "done", "Found"),
             ToolStep("t4-2", "web.fetch", "{\"item\":\"bad-step\"}", "failed", "Offline"),
         )
-        db.dao().insert(Message(conversationId = id, role = "assistant", content = "First", createdAt = now, toolJson = Json.encodeToString(one)))
-        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Second", createdAt = now + 1, toolJson = Json.encodeToString(twelveA)))
-        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Third", createdAt = now + 2, toolJson = Json.encodeToString(twelveB)))
-        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Fourth", createdAt = now + 3, toolJson = Json.encodeToString(twoOneFailed)))
+        db.dao().insert(Message(conversationId = id, role = "assistant", content = "First", createdAt = now, toolJson = SavedSteps.encode(one)))
+        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Second", createdAt = now + 1, toolJson = SavedSteps.encode(twelveA)))
+        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Third", createdAt = now + 2, toolJson = SavedSteps.encode(twelveB)))
+        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Fourth", createdAt = now + 3, toolJson = SavedSteps.encode(twoOneFailed)))
         id
     }
 

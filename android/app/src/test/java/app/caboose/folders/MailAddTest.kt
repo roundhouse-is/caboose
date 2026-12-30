@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.TestKeyStore
+import app.caboose.agent.ToolEnv
 import app.caboose.data.AppDb
+import app.caboose.data.Prefs
 import app.caboose.mail.Full
 import app.caboose.mail.Header
 import app.caboose.mail.Linked
@@ -113,7 +115,7 @@ class MailAddTest {
             put("name", kotlinx.serialization.json.JsonPrimitive("Your shopping"))
             put("mail", kotlinx.serialization.json.JsonPrimitive("1-a2"))
         }
-        FolderTool.def.run(args, app.caboose.agent.ToolEnv(app, AppDb.get(app), app.caboose.data.Prefs.get(app), show = {}, chat = "shop-join"))
+        FolderTool.def.run(args, ToolEnv(app, AppDb.get(app), Prefs.get(app), show = {}, chat = "shop-join"))
         FolderDesk.idle()
         val orderId = ShopDesk.dao(app).ordersOnce(id).single().folderId
         assertEquals("the joined mail goes to the model once", 1, asked)

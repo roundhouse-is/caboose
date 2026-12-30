@@ -19,6 +19,7 @@ import app.caboose.mail.MailPrefs
 import app.caboose.mail.MailState
 import app.caboose.net.Json
 import app.caboose.ui.undoEvents
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -321,9 +322,10 @@ class UndoOrdersTest {
 
     /** Red while the process-wide Undo lock kept a phone calendar Undo waiting behind a hung remote account Undo. */
     @Test fun anUndoOnThePhoneDoesNotWaitForAHungAccount() = runBlocking {
-        start(Where.Account); phone.calendar(1, "Family")
+        start(Where.Account)
         val phoneAt = ms("2027-01-09T10:00")
         add(1)
+        phone.calendar(1, "Family")
         val firstAnswer = dao.messagesOnce("c").first { it.role == "assistant" }
         val phoneId = phone.event(1, "Tea", phoneAt, phoneAt + 3_600_000)
         val phoneMsgId = dao.insert(Message(conversationId = "c", role = "system", content = "Added 1 event to Family\nTea", createdAt = 2, kind = CalendarAdd.KIND, made = UndoChain.encode(listOf(Written(phoneId, "Tea", phoneAt, "call-phone")))))
@@ -336,7 +338,7 @@ class UndoOrdersTest {
         val started = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         dav!!.before = { started.countDown(); release.await(5, java.util.concurrent.TimeUnit.SECONDS) }
-        val remoteJob = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) { undoEvents(app, dao, remoteCard) }
+        val remoteJob = async(kotlinx.coroutines.Dispatchers.IO) { undoEvents(app, dao, remoteCard) }
         try {
             assertTrue("remote undo did not reach server", started.await(5, java.util.concurrent.TimeUnit.SECONDS))
             val phoneOut = kotlinx.coroutines.withTimeout(3_000) { undoEvents(app, dao, phoneCard) }
