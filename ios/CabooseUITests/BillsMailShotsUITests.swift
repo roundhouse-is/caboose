@@ -17,7 +17,7 @@ final class BillsMailShotsUITests: BillsWalk {
         for (seed, says) in [("statement", "From your statement"), ("statement-reading", "Reading your statement"), ("statement-empty", "No open bills matched"), ("statement-error", "Your server did not answer")] {
             open(seed, says, served: true); noAddress(); shot(seed)
         }
-        open("mail", "To pay next", served: true); tap("All bills", then: "Power, phone, rent"); shot("mail-all")
+        open("mail", "To pay next", served: true); tap("All bills", then: "Uncategorised"); shot("mail-all")
         tap("Stromwerk Beispiel", then: "Payment confirmation"); noAddress(); shot("mail-paid"); back()
         tap("Funkwelle Mobil", then: "in your statement"); noAddress(); XCTAssertFalse(any("How to end it").exists, "a bill that names no contract says nothing of an end"); shot("mail-statement"); back(); back()
         bill("Praxis Dr. Muster", then: "I paid, write to them"); noAddress(); shot("mail-again")

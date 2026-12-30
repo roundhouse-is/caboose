@@ -28,6 +28,12 @@ final class BillsDesignShotsUITests: BillsWalk {
         shot("design-all-bills")
         bring(any("Korsak Systems"))
         shot("design-all-bills-uncategorised")
+
+        // Bills settings with Resolve new merchants automatically toggle.
+        open("page-design", "To pay next")
+        bring(any("Mail checked"))
+        tap("Mail checked", then: "Resolve new merchants automatically")
+        shot("design-bills-settings")
     }
 
     private func shoppingDesign(_ size: String) {

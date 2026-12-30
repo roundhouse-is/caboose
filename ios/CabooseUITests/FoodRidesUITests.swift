@@ -51,15 +51,16 @@ final class FoodRidesUITests: ScreenTest {
         seen("Only amounts the mails state are counted.")
         shot("iphone-food-rides-\(tag)")
 
+        let shareLabel = large ? "Share expense PDF" : "Share for an expense claim"
         launchSeed("food_meal", large: large)
-        seen("Share for an expense claim")
+        seen(shareLabel)
         shot("iphone-meal-\(tag)")
         app.buttons["More for this folder"].tap()
         XCTAssert(text("This is a parcel").waitForExistence(timeout: patience), "the meal menu has no This is a parcel")
         shot("iphone-meal-menu-\(tag)")
 
         launchSeed("food_ride", large: large)
-        seen("Share for an expense claim")
+        seen(shareLabel)
         shot("iphone-ride-\(tag)")
 
         launchSeed("food_order", large: large)

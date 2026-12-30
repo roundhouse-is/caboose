@@ -6,7 +6,7 @@ final class BillsSectionsShotsUITests: BillsWalk {
     private func run(_ size: String) {
         tag = size
         open("subscriptions", "To pay next", served: true)
-        tap("All bills", then: "Power, phone, rent"); shot("sections"); bring(any("Fines and fees")); shot("sections-2"); back()
+        tap("All bills", then: "Uncategorised"); shot("sections"); bring(any("Taxes & fines")); shot("sections-2"); back()
         bill("Malerbetrieb Lindner", then: "Section not sure"); shot("section-unsure")
         app.buttons["More for this bill"].tap(); tap("Move to another section", then: "Move the bill to Fines and fees"); shot("section-move")
         tap("Move the bill to Fines and fees", then: "moved to Fines and fees"); shot("section-moved")

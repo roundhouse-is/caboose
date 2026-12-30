@@ -317,12 +317,9 @@ final class ShopUITests: ScreenTest {
         app.terminate()
 
         launchSeed("empty", large: large)
-        seen("No gift ideas yet.")
-        let emptyHeading = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Gift lists")).firstMatch
-        for _ in 0..<8 {
-            if emptyHeading.exists, emptyHeading.isHittable, emptyHeading.frame.minY > 105, emptyHeading.frame.maxY < app.frame.height - 80 { break }
-            app.swipeUp()
-        }
+        seen("Your shopping")
+        XCTAssertFalse(app.staticTexts["No gift ideas yet."].exists, "empty Gift lists card should stay hidden")
+        XCTAssertFalse(app.staticTexts["Nothing watched yet."].exists, "empty Watching card should stay hidden")
         lightAndDark { shot("gift-lists-empty-\($0)-\(size)") }
         app.terminate()
 
@@ -389,10 +386,9 @@ final class ShopUITests: ScreenTest {
         let size = large ? "largest" : "normal"
         launchSeed("paypal", large: large)
         seen("Gamma SSD 2 TB")
-        seen("Nothing watched yet.")
+        XCTAssertFalse(app.staticTexts["Nothing watched yet."].exists, "empty Watching card should stay hidden")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "PayPal")).firstMatch.exists, "the row says how it was paid")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "service@")).firstMatch.exists, "an address is shown")
-        XCTAssertEqual(app.buttons.matching(identifier: "Add a watch").count, 1, "Add a watch is repeated")
         lightAndDark { shot("paypal-\($0)-\(size)") }
         app.swipeUp()
         lightAndDark { shot("paypal-\($0)-\(size)-more") }

@@ -206,8 +206,8 @@ final class BillsPageShotsUITests: BillsWalk {
         let none = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Not a bill'")).firstMatch
         app.buttons["More for this bill"].firstMatch.tap(); XCTAssert(none.waitForExistence(timeout: patience)); shot("65-menu"); none.tap(); seen("It is under Read, but no bill"); XCTAssert(app.buttons["Undo"].exists && any("Your bills").exists && !any("no longer in the folder").exists); shot("65-gone")
         for _ in 0..<4 where !with("Mail checked").exists { app.swipeDown() }; XCTAssert(!any("currency not read").exists); tap("Mail checked", then: "Where to look"); tap("Read, but no bill", then: "Read, but no bill"); seen("Not a bill, as you said."); shot("66-no-bill")
-        open("page-names", "To pay next"); bring(any("May be the same bill as another one")); tap("May be the same bill as another one", then: "Is this the same bill?"); shot("67-twice")
-        let same = app.buttons["These papers are the same bill"].firstMatch; bring(same); shot("67-twice-2"); same.tap(); seen("joined to the bill"); shot("67-joined")
+        open("page-names", "To pay next"); bring(any("2 receipts?")); tap("2 receipts?", then: "Are these the same payment?"); shot("67-twice")
+        let same = app.buttons["Same payment, keep once"].firstMatch; bring(same); shot("67-twice-2"); same.tap(); seen("joined to the bill"); shot("67-joined")
     }
     func testNoBillNormal() { noBill("normal") }
     func testNoBillLargest() { noBill("large") }
