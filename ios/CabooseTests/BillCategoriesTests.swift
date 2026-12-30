@@ -86,7 +86,7 @@ import Testing
     @Test func autoPayNeverTurnsRedLateAndFailedDebitBouncesToNext() {
         let upcoming = makeCase(1, payee: "Hofmann Hausverw.", kindOf: "rent", paper: BillPaper.pay, due: "2027-01-02", method: "SEPA debit")
         let upProof = BillCategories.proofLine(for: upcoming, autoPay: true, failedDebit: false, today: today)
-        #expect(upProof.text == "Auto-pay on 2 Jan · SEPA debit")
+        #expect(upProof.text == "Auto-pay on 2 Jan 2027 · SEPA debit")
         #expect(upProof.lamp == .off)
         #expect(upProof.bounceToNext == false)
 

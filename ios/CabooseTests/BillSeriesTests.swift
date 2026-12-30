@@ -55,7 +55,7 @@ import Testing
         #expect(s.planTags[1] == "Plan ··481")
         #expect(s.planTags[2] == "Plan ··119")
         #expect(s.rangeLine(today: today).contains("Usually 69.90 to 69.95 EUR"))
-        #expect(s.rangeLine(today: today).contains("Next ~27 Jan (est.)"))
+        #expect(s.rangeLine(today: today).contains("Next ~27 Jan 2027 (est.)"))
     }
 
     @Test func variableUtilityStaysOneSeriesAndFlagsOnlyLargeJump() {
