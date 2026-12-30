@@ -141,6 +141,7 @@ private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen:
             else -> onOpen(when (id) {
                 "skills" -> "skills"
                 "suggestions" -> "section:Suggestions"
+                "bills" -> "section:Your bills"
                 "shopping" -> "section:Your shopping"
                 "browser" -> "section:Browser"
                 "bank" -> "section:Bank app"
@@ -154,6 +155,7 @@ private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen:
     }
     Column(Modifier.fillMaxWidth()) {
         val what = mapOf(
+            "bills" to "Merchant lookup",
             "bank" to "Where a scanned bill opens",
             "scanning" to ScanWords.TITLE,
             "replyHelp" to "Drafts replies to chats you pick",
@@ -161,6 +163,7 @@ private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen:
         )
         val entries = buildList {
             result.more.forEach { e ->
+                if (e.id == "shopping") add(SettingsEntry("bills", "Your bills"))
                 add(e)
                 if (e.id == "bank") add(SettingsEntry("scanning", ScanWords.SECTION, if (scannerOn) "On" else "Off"))
             }

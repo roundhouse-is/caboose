@@ -163,7 +163,20 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
                         Text(category.heading, style = T.bold, color = C.text)
                         if (category.source.isNotEmpty()) Text(category.source, style = T.small, color = C.text2)
                     }
-                    if (!closed && mk.isNotEmpty()) TextAction("Change", C.text) { pickingCat = true }
+                    if (!closed && mk.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (category.key == BillCategories.UNCATEGORISED && !category.delicate) {
+                            TextAction("Look up", C.text) {
+                                scope.launch {
+                                    when (val r = MerchantLookup.runForBill(ctx, f.id, c, state.let { BillCases.of(it, ZoneId.systemDefault(), today) }, userTapped = true)) {
+                                        is MerchantLookup.Outcome.Found -> snack.showSnackbar("${c.name}: ${BillCategories.heading(r.key)} (${r.source})")
+                                        MerchantLookup.Outcome.DelicateBlocked -> snack.showSnackbar("Kept on this phone.")
+                                        else -> snack.showSnackbar("Could not identify ${c.name}. Use Change.")
+                                    }
+                                }
+                            }
+                        }
+                        TextAction("Change", C.text) { pickingCat = true }
+                    }
                 }
                 if (!closed) {
                     Rule()

@@ -1,0 +1,13 @@
+{
+  "unsafeQueries": [
+    {"raw": "Korsak Systems 170.00 EUR DE89 3704 0044 0532 0130 00 INV-2026-99", "expectSafe": "Korsak Systems"},
+    {"raw": "Nordtel GmbH receipts@nordtel.example https://nordtel.example/inv", "expectSafe": "Nordtel GmbH"},
+    {"raw": "DE89 3704 0044 0532 0130 00 84.00 EUR", "expectSafe": ""},
+    {"raw": "Toolforge ₹ 1,768.82", "expectSafe": "Toolforge"}
+  ],
+  "localCases": [
+    {"id": "about-me-hits-before-web", "payee": "Korsak Systems", "memory": "I use Korsak Systems for cloud hosting and domains", "expectCategory": "software_cloud", "expectSource": "From About me"},
+    {"id": "orders-hit-before-web", "payee": "Nameyard", "order": "Nameyard domain renewal", "expectCategory": "software_cloud", "expectSource": "From your orders"},
+    {"id": "people-hit-before-web", "payee": "Hofmann Hausverw.", "person": "Hofmann Hausverw. landlord rent", "expectCategory": "power_rent", "expectSource": "From your people"}
+  ]
+}

@@ -277,6 +277,17 @@ internal fun RecipePage(
 private fun AllBills(f: Folder, cases: List<BillCase>, nav: BillsNav, today: LocalDate, covered: Set<Long>, closed: Boolean, snack: SnackbarHostState, scope: CoroutineScope, open: (BillCase) -> Unit, onOpenFolder: (Long) -> Unit = {}, onBack: () -> Unit) = Shown("All bills", onBack) {
     val ctx = LocalContext.current
     val told = remember(f.told) { FolderTold.of(f) }
+    val settings by app.caboose.data.Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    // Auto-resolve unknown non-delicate merchants once when enabled in Settings.
+    LaunchedEffect(cases, settings.resolveMerchantsAuto, closed) {
+        if (closed || !settings.resolveMerchantsAuto) return@LaunchedEffect
+        val pending = cases.filter { c ->
+            val mk = BillSections.merchantKey(c.read)
+            val res = BillCategories.resolve(c, told.categoryOverrides, told.merchantCategories)
+            mk.isNotEmpty() && mk !in told.merchantCategories && res.key == BillCategories.UNCATEGORISED && !res.delicate
+        }.distinctBy { BillSections.merchantKey(it.read) }
+        for (c in pending) MerchantLookup.runForBill(ctx, f.id, c, cases, userTapped = false)
+    }
     val unpaidOrders by produceState(emptyList<app.caboose.shop.ShopOrders.UnpaidOrderLink>(), ctx) {
         value = withContext(Dispatchers.IO) {
             val shopDao = app.caboose.shop.ShopDesk.dao(ctx)
@@ -297,7 +308,22 @@ private fun AllBills(f: Folder, cases: List<BillCase>, nav: BillsNav, today: Loc
         Titled(s.heading, "${s.cases.size + extras.size}") {
             Panel {
                 Listed(nav, "all ${s.key}", s.cases, BillsPage.ROWS) { c ->
-                    BillRow(c, today, covered, about = true) { open(c) }
+                    Column(Modifier.fillMaxWidth()) {
+                        BillRow(c, today, covered, about = true) { open(c) }
+                        if (!closed && s.key == BillCategories.UNCATEGORISED && !BillCategories.isDelicate(c)) {
+                            Box(Modifier.padding(start = 6.dp, bottom = 6.dp)) {
+                                TextAction("Look up", C.text) {
+                                    scope.launch {
+                                        when (val r = MerchantLookup.runForBill(ctx, f.id, c, cases, userTapped = true)) {
+                                            is MerchantLookup.Outcome.Found -> snack.showSnackbar("${c.name}: ${BillCategories.heading(r.key)} (${r.source})")
+                                            MerchantLookup.Outcome.DelicateBlocked -> snack.showSnackbar("Kept on this phone.")
+                                            else -> snack.showSnackbar("Could not identify ${c.name}.")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 extras.forEach { link ->
                     Rule()

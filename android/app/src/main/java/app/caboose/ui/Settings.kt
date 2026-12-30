@@ -218,6 +218,14 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                 ) { v -> app.prefs.update { it.copy(suggestionsOn = v) } }
             }
 
+            Section("Your bills", SettingsQuiet.state(if (s.resolveMerchantsAuto) "Auto lookup on" else "Tap only")) {
+                SwitchRow(
+                    "Resolve new merchants automatically",
+                    s.resolveMerchantsAuto,
+                    "When your bills, orders, mail, About me and people do not say what a merchant sells, Caboose may search the web once using only the merchant name and country code. Amounts, IBANs, invoice numbers, addresses and mail text are never sent. Delicate and medical bills never leave this phone.",
+                ) { v -> app.prefs.update { it.copy(resolveMerchantsAuto = v) } }
+            }
+
             Section("Your shopping", SettingsQuiet.state(if (s.shopGifts) "On" else "Off")) {
                 SwitchRow(
                     "Birthday and end-of-year reminders",
