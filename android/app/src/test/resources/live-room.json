@@ -25,5 +25,20 @@
     {"room": 400, "tag": 60, "line": 35, "big": false, "most": 250},
     {"room": 300, "tag": 30, "line": 50, "big": true, "most": 256},
     {"room": 520, "tag": 30, "line": 50, "big": true, "most": 476}
-  ]
+  ],
+  "rich": {
+    "cardGap": 8,
+    "row": 56,
+    "rowTwo": 72,
+    "rowThumb": 40,
+    "pictureMax": 196,
+    "pictureLow": 140,
+    "pictureBig": 168,
+    "pictureMin": 120,
+    "pictureBadgeInset": 6,
+    "workWaitMs": 1000,
+    "workStillMs": 10000,
+    "workLongMs": 45000,
+    "stoppedShowMs": 1500
+  }
 }

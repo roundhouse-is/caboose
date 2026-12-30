@@ -1,5 +1,13 @@
 # What's new
 
+## 0.27.0 (30 December 2026)
+
+### New
+
+- Live shows a generated image as a picture card in the room, with its caption, and opens it large on a tap.
+- While an image is drawn or other long work runs, Live shows what is happening and lets you stop it.
+- Charts, documents and other rich results open their own view from a compact row in Live.
+
 ## 0.26.1 (30 December 2026)
 
 ### Fixed
