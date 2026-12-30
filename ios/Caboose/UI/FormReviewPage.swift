@@ -77,171 +77,7 @@ struct FormReviewPage: View {
     var body: some View {
         Group {
             if let entry, let form {
-                GeometryReader { geo in
-                    let isSplit = geo.size.width >= 600 && !type.isAccessibilitySize
-                    if isSplit {
-                        HStack(spacing: 0) {
-                            FormSplitPhotoPane(
-                                store: chat.store,
-                                form: form,
-                                selectedFieldId: selectedFieldId ?? form.fields.first?.id
-                            )
-                            .frame(width: max(260, geo.size.width * 0.44))
-                            .background(Ink.surface)
-                            Rectangle().fill(Ink.line).frame(width: 1)
-                            fieldsScroll(entry: entry, form: form, compactSplit: true)
-                                .frame(maxWidth: .infinity)
-                        }
-                    } else {
-                        fieldsScroll(entry: entry, form: form, compactSplit: false)
-                    }
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    bottomBar(entry: entry, form: form)
-                }
-                .overlay(alignment: .top) {
-                    AboutSaid(back: $chat.aboutBack)
-                }
-                .sheet(item: $activeSheet, onDismiss: {
-                    if let next = pendingSheet {
-                        pendingSheet = nil
-                        activeSheet = next
-                    } else if let fid = pendingRetake {
-                        pendingRetake = nil
-                        retakeFieldId = fid
-                        showRetakeCamera = true
-                    } else if let id = pendingAboutThing {
-                        pendingAboutThing = nil
-                        openAboutThing = id
-                    } else if let route = pendingPeopleRoute {
-                        pendingPeopleRoute = nil
-                        router.path.append(.people(route))
-                    } else if let formRoute = pendingFormRoute {
-                        pendingFormRoute = nil
-                        router.path.append(.form(formRoute))
-                    } else if let sel = selectedFieldId {
-                        focusedField = sel
-                    }
-                }) { sheet in
-                    sheetContent(sheet, entry: entry, form: form)
-                }
-                .background {
-                    Color.clear.sheet(isPresented: $showModelPicker, onDismiss: {
-                        let model = app.list?.helper ?? app.model(.chat)
-                        if form.serverState == .noModel, app.ready, !model.isEmpty {
-                            chat.retryForm(entry)
-                        }
-                    }) {
-                        NavigationStack {
-                            ModelPicker(job: .chat)
-                                .toolbar {
-                                    ToolbarItem(placement: .cancellationAction) {
-                                        Button(FormWords.actionClose, systemImage: "xmark") { showModelPicker = false }.tint(Ink.text)
-                                    }
-                                }
-                        }
-                    }
-                }
-                .background {
-                    Color.clear.sheet(item: $shareUrl) { item in
-                        SystemShare(items: [item.url]).ignoresSafeArea()
-                    }
-                }
-                .background {
-                    Color.clear.aboutThing($openAboutThing, $chat.aboutBack)
-                }
-                .background {
-                    Color.clear.fileExporter(
-                        isPresented: $showExporter,
-                        document: exportPdf,
-                        contentType: .pdf,
-                        defaultFilename: exportPdf?.fileName
-                    ) { result in
-                        switch result {
-                        case .success:
-                            savedBanner = FormWords.saved
-                            AccessibilityNotification.Announcement(FormWords.saved).post()
-                        case .failure:
-                            savedBanner = FormWords.saveFailed
-                            AccessibilityNotification.Announcement(FormWords.saveFailed).post()
-                        }
-                    }
-                }
-                .background {
-                    Color.clear.choices($showAddChoices, FormWords.actionAddPage, note: FormWords.maxPagesNote) {
-                        (PageCamera.there ? [Choice(label: FormWords.takePhoto, icon: "camera") { cameraOff = false; showCamera = true }] : [])
-                            + [
-                                Choice(label: FormWords.pickPhotos, icon: "photo.on.rectangle") { showPhotos = true },
-                                Choice(label: FormWords.pickPdf, icon: "doc") { showPdf = true },
-                            ]
-                    }
-                }
-                .background {
-                    Color.clear.modifier(PageCamera(open: $showCamera, take: { count, make in
-                        let target = replacingPageNumber
-                        replacingPageNumber = nil
-                        chat.addFormPaperPage(entry, pages: count, replacingPage: target, make)
-                    }, failed: {}, refused: $cameraOff))
-                }
-                .background {
-                    Color.clear.modifier(PageCamera(open: $showRetakeCamera, take: { count, make in
-                        guard count > 0, let fid = retakeFieldId, let data = make(0).jpegData(compressionQuality: 0.9) else { return }
-                        chat.retakeFormAnswerField(entry, fieldId: fid, image: data)
-                    }, failed: {}, refused: $cameraOff))
-                }
-                .background {
-                    Color.clear.photosPicker(
-                        isPresented: $showPhotos,
-                        selection: $photoPicks,
-                        maxSelectionCount: replacingPageNumber != nil ? 1 : max(1, FormCard.maxPages - form.pages.count),
-                        selectionBehavior: .ordered,
-                        matching: .images
-                    )
-                }
-                .onChange(of: photoPicks) { _, picks in
-                    guard !picks.isEmpty else { return }
-                    let target = replacingPageNumber
-                    replacingPageNumber = nil
-                    photoPicks = []
-                    Task {
-                        var loaded: [Data] = []
-                        for p in picks {
-                            if let d = try? await p.loadTransferable(type: Data.self) { loaded.append(d) }
-                        }
-                        if !loaded.isEmpty { chat.addFormPaperPage(entry, photos: loaded, replacingPage: target) }
-                    }
-                }
-                .background {
-                    Color.clear.fileImporter(isPresented: $showPdf, allowedContentTypes: [.pdf]) { res in
-                        let target = replacingPageNumber
-                        replacingPageNumber = nil
-                        guard case .success(let u) = res else { return }
-                        let open = u.startAccessingSecurityScopedResource()
-                        defer { if open { u.stopAccessingSecurityScopedResource() } }
-                        if let d = try? Data(contentsOf: u) { chat.addFormPaperPage(entry, pdf: d, replacingPage: target) }
-                    }
-                }
-                .onDisappear {
-                    FormPdf.clearExports()
-                    savedBanner = nil
-                    exportPdf = nil
-                }
-                .task(id: copyTick) {
-                    guard copyTick > 0 else { return }
-                    if (try? await Task.sleep(for: .seconds(2))) != nil, !Task.isCancelled { copiedFieldId = nil }
-                }
-                .navigationTitle(form.title)
-                .toolbarTitleDisplayMode(.inline)
-                .toolbar {
-                    if form.fields.contains(where: \.hasTranslation) {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(form.showOriginal ? FormWords.actionShowTranslation : FormWords.actionShowOriginal) {
-                                chat.toggleFormOriginal(entry)
-                            }
-                            .tint(Ink.text)
-                        }
-                    }
-                }
+                presented(entry: entry, form: form)
             } else {
                 Text("This form is no longer in the chat.")
                     .voice(.body, Ink.soft)
@@ -249,6 +85,198 @@ struct FormReviewPage: View {
             }
         }
         .grounded()
+    }
+
+    private func presented(entry: Entry, form: FormCard) -> some View {
+        photoAttached(entry: entry, form: form)
+            .onDisappear {
+                FormPdf.clearExports()
+                savedBanner = nil
+                exportPdf = nil
+            }
+            .task(id: copyTick) {
+                guard copyTick > 0 else { return }
+                if (try? await Task.sleep(for: .seconds(2))) != nil, !Task.isCancelled { copiedFieldId = nil }
+            }
+            .navigationTitle(form.title)
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                if form.fields.contains(where: \.hasTranslation) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(form.showOriginal ? FormWords.actionShowTranslation : FormWords.actionShowOriginal) {
+                            chat.toggleFormOriginal(entry)
+                        }
+                        .tint(Ink.text)
+                    }
+                }
+            }
+    }
+
+    private func photoAttached(entry: Entry, form: FormCard) -> some View {
+        cameraAttached(entry: entry, form: form)
+            .background {
+                Color.clear.photosPicker(
+                    isPresented: $showPhotos,
+                    selection: $photoPicks,
+                    maxSelectionCount: replacingPageNumber != nil ? 1 : max(1, FormCard.maxPages - form.pages.count),
+                    selectionBehavior: .ordered,
+                    matching: .images
+                )
+            }
+            .onChange(of: photoPicks) { _, picks in
+                guard !picks.isEmpty else { return }
+                let target = replacingPageNumber
+                replacingPageNumber = nil
+                photoPicks = []
+                Task {
+                    var loaded: [Data] = []
+                    for p in picks {
+                        if let d = try? await p.loadTransferable(type: Data.self) { loaded.append(d) }
+                    }
+                    if !loaded.isEmpty { chat.addFormPaperPage(entry, photos: loaded, replacingPage: target) }
+                }
+            }
+            .background {
+                Color.clear.fileImporter(isPresented: $showPdf, allowedContentTypes: [.pdf]) { res in
+                    let target = replacingPageNumber
+                    replacingPageNumber = nil
+                    guard case .success(let u) = res else { return }
+                    let open = u.startAccessingSecurityScopedResource()
+                    defer { if open { u.stopAccessingSecurityScopedResource() } }
+                    if let d = try? Data(contentsOf: u) { chat.addFormPaperPage(entry, pdf: d, replacingPage: target) }
+                }
+            }
+    }
+
+    private func cameraAttached(entry: Entry, form: FormCard) -> some View {
+        exportAttached(entry: entry, form: form)
+            .background {
+                Color.clear.modifier(PageCamera(open: $showCamera, take: { count, make in
+                    let target = replacingPageNumber
+                    replacingPageNumber = nil
+                    chat.addFormPaperPage(entry, pages: count, replacingPage: target, make)
+                }, failed: {}, refused: $cameraOff))
+            }
+            .background {
+                Color.clear.modifier(PageCamera(open: $showRetakeCamera, take: { count, make in
+                    guard count > 0, let fid = retakeFieldId, let data = make(0).jpegData(compressionQuality: 0.9) else { return }
+                    chat.retakeFormAnswerField(entry, fieldId: fid, image: data)
+                }, failed: {}, refused: $cameraOff))
+            }
+    }
+
+    private func exportAttached(entry: Entry, form: FormCard) -> some View {
+        modelAttached(entry: entry, form: form)
+            .background {
+                Color.clear.fileExporter(
+                    isPresented: $showExporter,
+                    document: exportPdf,
+                    contentType: .pdf,
+                    defaultFilename: exportPdf?.fileName
+                ) { result in
+                    switch result {
+                    case .success:
+                        savedBanner = FormWords.saved
+                        AccessibilityNotification.Announcement(FormWords.saved).post()
+                    case .failure:
+                        savedBanner = FormWords.saveFailed
+                        AccessibilityNotification.Announcement(FormWords.saveFailed).post()
+                    }
+                }
+            }
+            .background {
+                Color.clear.choices($showAddChoices, FormWords.actionAddPage, note: FormWords.maxPagesNote) {
+                    (PageCamera.there ? [Choice(label: FormWords.takePhoto, icon: "camera") { cameraOff = false; showCamera = true }] : [])
+                        + [
+                            Choice(label: FormWords.pickPhotos, icon: "photo.on.rectangle") { showPhotos = true },
+                            Choice(label: FormWords.pickPdf, icon: "doc") { showPdf = true },
+                        ]
+                }
+            }
+    }
+
+    private func modelAttached(entry: Entry, form: FormCard) -> some View {
+        sheetAttached(entry: entry, form: form)
+            .background {
+                Color.clear.sheet(isPresented: $showModelPicker, onDismiss: {
+                    let model = app.list?.helper ?? app.model(.chat)
+                    if form.serverState == .noModel, app.ready, !model.isEmpty {
+                        chat.retryForm(entry)
+                    }
+                }) {
+                    NavigationStack {
+                        ModelPicker(job: .chat)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(FormWords.actionClose, systemImage: "xmark") { showModelPicker = false }.tint(Ink.text)
+                                }
+                            }
+                    }
+                }
+            }
+            .background {
+                Color.clear.sheet(item: $shareUrl) { item in
+                    SystemShare(items: [item.url]).ignoresSafeArea()
+                }
+            }
+            .background {
+                Color.clear.aboutThing($openAboutThing, $chat.aboutBack)
+            }
+    }
+
+    private func sheetAttached(entry: Entry, form: FormCard) -> some View {
+        corePage(entry: entry, form: form)
+            .sheet(item: $activeSheet, onDismiss: {
+                if let next = pendingSheet {
+                    pendingSheet = nil
+                    activeSheet = next
+                } else if let fid = pendingRetake {
+                    pendingRetake = nil
+                    retakeFieldId = fid
+                    showRetakeCamera = true
+                } else if let id = pendingAboutThing {
+                    pendingAboutThing = nil
+                    openAboutThing = id
+                } else if let route = pendingPeopleRoute {
+                    pendingPeopleRoute = nil
+                    router.path.append(.people(route))
+                } else if let formRoute = pendingFormRoute {
+                    pendingFormRoute = nil
+                    router.path.append(.form(formRoute))
+                } else if let sel = selectedFieldId {
+                    focusedField = sel
+                }
+            }) { sheet in
+                sheetContent(sheet, entry: entry, form: form)
+            }
+    }
+
+    private func corePage(entry: Entry, form: FormCard) -> some View {
+        GeometryReader { geo in
+            let isSplit = geo.size.width >= 600 && !type.isAccessibilitySize
+            if isSplit {
+                HStack(spacing: 0) {
+                    FormSplitPhotoPane(
+                        store: chat.store,
+                        form: form,
+                        selectedFieldId: selectedFieldId ?? form.fields.first?.id
+                    )
+                    .frame(width: max(260, geo.size.width * 0.44))
+                    .background(Ink.surface)
+                    Rectangle().fill(Ink.line).frame(width: 1)
+                    fieldsScroll(entry: entry, form: form, compactSplit: true)
+                        .frame(maxWidth: .infinity)
+                }
+            } else {
+                fieldsScroll(entry: entry, form: form, compactSplit: false)
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            bottomBar(entry: entry, form: form)
+        }
+        .overlay(alignment: .top) {
+            AboutSaid(back: $chat.aboutBack)
+        }
     }
 
     private func fieldsScroll(entry: Entry, form: FormCard, compactSplit: Bool) -> some View {
