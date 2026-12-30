@@ -1,0 +1,963 @@
+package app.caboose.forms
+
+import app.caboose.data.Message
+import app.caboose.net.Json
+import app.caboose.scan.Spot
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import java.text.Normalizer
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Fixed state words for every form field. Colour never carries state alone. */
+@Serializable
+enum class FormState(val label: String) {
+    Ready("Ready"),
+    Check("Check"),
+    Unknown("Unknown"),
+    NeedsLook("Needs a look"),
+    AlreadyWritten("Already written"),
+    Locked("Locked"),
+    SignByHand("Sign by hand"),
+}
+
+/** Logical field types used for phone-side matching and privacy blocking. */
+@Serializable
+enum class FormKind {
+    ChildName,
+    Name,
+    BirthDate,
+    Address,
+    Phone,
+    Email,
+    Choice,
+    Text,
+    Locked,
+    Signature,
+}
+
+/** Fixed list of locked field types in code. Never decided by a model alone. */
+@Serializable
+enum class LockedType(val noun: String) {
+    Id("ID numbers"),
+    Passport("passport numbers"),
+    Tax("tax numbers"),
+    SocialSecurity("social security numbers"),
+    Bank("bank account numbers"),
+    Health("health details"),
+    Password("passwords"),
+}
+
+@Serializable
+enum class FormSourceKind {
+    AboutMe,
+    People,
+    EarlierForm,
+    Typed,
+    None,
+}
+
+@Serializable
+enum class FormServerState {
+    Ok,
+    Away,
+    NoModel,
+    PhoneOnly,
+}
+
+/** One line of OCR text and its normalized bounding box on a page. */
+@Serializable
+data class FormLine(val text: String, val spot: Spot)
+
+/** One page of a form kept in printed order (1-indexed). */
+@Serializable
+data class FormPage(
+    val number: Int,
+    val file: String = "",
+    val width: Int = 0,
+    val height: Int = 0,
+    val failed: Boolean = false,
+    val poor: Boolean = false,
+    val language: String = "",
+    val by: String = "",
+    val title: String = "",
+    val lines: List<FormLine> = emptyList(),
+)
+
+/** One matching person option for the plain "Which child?" chooser. */
+@Serializable
+data class FormCandidate(
+    val label: String,
+    val value: String,
+    val sourceLabel: String,
+    val proof: String = "",
+    val birthDate: String = "",
+    val personId: Long = 0,
+)
+
+/** One field in printed order on the paper form. */
+@Serializable
+data class FormField(
+    val id: String,
+    val page: Int,
+    val number: Int,
+    val printedLabel: String,
+    val translatedLabel: String = "",
+    val printedLanguage: String = "",
+    val options: List<String> = emptyList(),
+    val translatedOptions: List<String> = emptyList(),
+    val handwrittenLabel: Boolean = false,
+    val handwrittenValue: String = "",
+    val handwrittenTranslation: String = "",
+    val kind: FormKind = FormKind.Text,
+    val lockedType: LockedType? = null,
+    val state: FormState = FormState.Unknown,
+    val spot: Spot? = null,
+    val cropFile: String = "",
+    val value: String = "",
+    val sourceKind: FormSourceKind = FormSourceKind.None,
+    val sourceLabel: String = "",
+    val sourceProof: String = "",
+    val sourceDate: String = "",
+    val sourceMemoryId: Long = 0,
+    val sourcePersonId: Long = 0,
+    val choices: List<FormCandidate> = emptyList(),
+    val chooserQuestion: String = "",
+    val dismissedValues: List<String> = emptyList(),
+    val confirmed: Boolean = false,
+    val copied: Boolean = false,
+    val typed: Boolean = false,
+    val markedDone: Boolean = false,
+    val notInPhoto: Boolean = false,
+    val blurry: Boolean = false,
+    val remembered: Boolean = false,
+    val rememberedMemoryId: Long = 0,
+    val canonicalKey: String = "",
+)
+
+/** One plain question when a batch of pages looks like two separate forms. */
+@Serializable
+data class FormBatchQuestion(
+    val question: String,
+    val firstTitle: String,
+    val secondTitle: String,
+    val firstPages: List<Int>,
+    val secondPages: List<Int>,
+)
+
+/** Counts shown in words and a segmented bar on top of the form card. */
+data class FormCounts(
+    val ready: Int,
+    val check: Int,
+    val byHand: Int,
+    val done: Int,
+    val total: Int,
+)
+
+/**
+ * The card of one paper or PDF form, stored as JSON in a chat message like [app.caboose.bills.BillNote].
+ * Photos and crops live beside [Message.mediaPath] in the chat's media directory so deleting the chat
+ * deletes them and a locked backup keeps them sealed.
+ */
+@Serializable
+data class FormNote(
+    val title: String = "Paper form",
+    val subtitle: String = "",
+    val sourceKind: String = FormSay.SOURCE_PHOTO,
+    val totalPages: Int = 1,
+    val pages: List<FormPage> = emptyList(),
+    val fields: List<FormField> = emptyList(),
+    val setLanguage: String = "English",
+    val showOriginal: Boolean = false,
+    val serverState: FormServerState = FormServerState.Ok,
+    val splitBatch: FormBatchQuestion? = null,
+    val savedPdfFile: String = "",
+    val savedPdfId: Long = 0,
+    val savedPdfName: String = "",
+    val temporary: Boolean = false,
+    val selectedChildId: Long = 0,
+    val createdAt: Long = 0,
+) {
+    fun row(chat: String, at: Long, file: String?): Message =
+        Message(
+            conversationId = chat,
+            role = "system",
+            content = Json.encodeToString(this),
+            createdAt = at,
+            kind = KIND,
+            mediaPath = file,
+        )
+
+    fun on(m: Message): Message = m.copy(content = Json.encodeToString(this))
+
+    companion object {
+        const val KIND = "form"
+        const val MAX_PAGES = 8
+
+        fun of(m: Message): FormNote? =
+            if (m.kind != KIND) null else runCatching { Json.decodeFromString<FormNote>(m.content) }.getOrNull()
+
+        /** All files belonging to this form card (page photos, field crops, and saved copy if placed in the chat dir). */
+        fun files(m: Message): List<String> {
+            if (m.kind != KIND) return emptyList()
+            val base = m.mediaPath?.takeIf { it.startsWith("/") } ?: return emptyList()
+            val dir = base.substringBeforeLast('/')
+            val note = of(m) ?: return listOf(base)
+            val names = buildSet {
+                add(base.substringAfterLast('/'))
+                note.pages.forEach { if (it.file.isNotEmpty()) add(it.file) }
+                note.fields.forEach { if (it.cropFile.isNotEmpty()) add(it.cropFile) }
+            }
+            return names.map { "$dir/$it" }
+        }
+    }
+}
+
+/** Exact UI words for Fill a form. Checked by FormWordsTest against forbidden actions. */
+object FormSay {
+    const val MENU_ROW = "Fill a form"
+    const val MENU_DETAIL = "Photo of a paper form"
+    const val SOURCE_PHOTO = "Photo of a paper form"
+    const val SOURCE_PDF = "PDF form"
+    const val CAPTURE_TITLE = "Fill a form"
+    const val CAPTURE_HINT = "Keep the whole page in the frame. Add up to 8 pages of one form."
+    const val CAPTURE_CAMERA = "Take photos"
+    const val CAPTURE_PHOTOS = "Pick photos"
+    const val CAPTURE_PDF = "Pick a PDF"
+    const val CAPTURE_PRIVACY = "Caboose reads words on this phone first. When your server has a seeing model, it may read the photo once to find labels and translations. Saved answers are matched on this phone."
+    const val TEMPORARY_NOTICE = "Temporary chat. Nothing from this form is kept after this chat ends."
+
+    const val COPY = "Copy"
+    const val COPIED = "Copied"
+    const val CONFIRM_AND_COPY = "Confirm and copy"
+    const val EDIT = "Edit"
+    const val NOT_SURE = "Not sure"
+    const val TYPE_IT = "Type it"
+    const val RETAKE = "Retake"
+    const val ADD_PAGE = "Add page"
+    const val REMEMBER_THIS_ANSWER = "Remember this answer"
+    const val REMEMBER_FOR_NEXT_TIME = "Remember this for next time"
+    const val KEEP = "Keep"
+    const val NOT_NOW = "Not now"
+    const val CANCEL = "Cancel"
+    const val SAVE_AND_COPY = "Save and copy"
+    const val MARK_DONE = "Mark done"
+    const val DONE = "Done"
+    const val SAVE_FILLED_COPY = "Save filled copy"
+    const val SHARE_COPY = "Share copy"
+    const val COPY_ALL_READY = "Copy all ready"
+    const val SHOW_ORIGINAL = "Show original"
+    const val SHOW_TRANSLATION = "Show translation"
+    const val READ_AGAIN = "Read again"
+    const val READ_THAT_PAGE_AGAIN = "Read that page again"
+    const val TRY_AGAIN = "Try again"
+    const val CHOOSE_A_MODEL = "Choose a model"
+    const val USE_PHONE_READ = "Use the phone read"
+    const val CLOSE = "Close"
+
+    const val HANDWRITTEN = "Handwritten"
+    const val NO_SAVED_ANSWER = "No saved answer. You write this one."
+    const val CHECK_BEFORE_WRITING = "Check this before you write it."
+    const val BLURRY_LINE = "This line is blurry or cut off."
+    const val NOT_IN_PHOTO = "Not in the photo"
+    const val NOT_IN_PHOTO_GENERIC = "This field was not found in the photo."
+    const val ALREADY_WRITTEN_NOTE = "This box already has your writing. Check it before you hand in the form."
+    const val SIGNATURE_BODY = "Caboose never signs a form or fills a signature box."
+    const val WHICH_CHILD = "Which child?"
+    const val EDIT_ANSWER = "Edit answer"
+    const val YOUR_ANSWER = "Your answer"
+    const val TYPED_SOURCE = "You typed this."
+    const val EDIT_DOES_NOT_CHANGE = "Changing it here does not change About me or People unless you tap Remember."
+    const val TEACH_TITLE = "Remember this answer?"
+    const val PDF_NOTE = "Reference copy made by Caboose. Copy or write on the original paper and sign by hand."
+    const val COPY_SAVED_PREFIX = "Saved to Files as "
+    const val SPLIT_BATCH_QUESTION = "These pages look like two different forms. Which one should stay on this card?"
+    const val SPLIT_SECOND = "Keep second form separately"
+    const val SPLIT_BOTH = "Split into two cards"
+
+    const val MASKED_CROP = "Locked field"
+    const val BLURRY_CROP = "too blurry to read"
+
+    /** Exact action labels checked by FormWordsTest. */
+    val ACTION_LABELS = listOf(
+        COPY,
+        CONFIRM_AND_COPY,
+        EDIT,
+        NOT_SURE,
+        TYPE_IT,
+        RETAKE,
+        ADD_PAGE,
+        REMEMBER_THIS_ANSWER,
+        REMEMBER_FOR_NEXT_TIME,
+        KEEP,
+        NOT_NOW,
+        CANCEL,
+        SAVE_AND_COPY,
+        MARK_DONE,
+        SAVE_FILLED_COPY,
+        SHARE_COPY,
+        COPY_ALL_READY,
+        SHOW_ORIGINAL,
+        SHOW_TRANSLATION,
+        READ_AGAIN,
+        READ_THAT_PAGE_AGAIN,
+        TRY_AGAIN,
+        CHOOSE_A_MODEL,
+        USE_PHONE_READ,
+        CLOSE,
+        CAPTURE_CAMERA,
+        CAPTURE_PHOTOS,
+        CAPTURE_PDF,
+        SPLIT_BOTH,
+    )
+
+    /** Every fixed copy line shown on form screens, scanned by FormWordsTest. */
+    val ALL_LINES = ACTION_LABELS + listOf(
+        MENU_ROW,
+        MENU_DETAIL,
+        SOURCE_PHOTO,
+        SOURCE_PDF,
+        CAPTURE_HINT,
+        CAPTURE_PRIVACY,
+        TEMPORARY_NOTICE,
+        HANDWRITTEN,
+        NO_SAVED_ANSWER,
+        CHECK_BEFORE_WRITING,
+        BLURRY_LINE,
+        NOT_IN_PHOTO,
+        NOT_IN_PHOTO_GENERIC,
+        ALREADY_WRITTEN_NOTE,
+        SIGNATURE_BODY,
+        WHICH_CHILD,
+        EDIT_ANSWER,
+        YOUR_ANSWER,
+        TYPED_SOURCE,
+        EDIT_DOES_NOT_CHANGE,
+        TEACH_TITLE,
+        PDF_NOTE,
+        SPLIT_BATCH_QUESTION,
+        MASKED_CROP,
+        BLURRY_CROP,
+    ) + FormState.entries.map { it.label } + LockedType.entries.map { lockedBody(it) }
+
+    fun lockedBody(type: LockedType): String =
+        "Caboose does not read, keep or suggest ${type.noun}. Fill it from your document."
+
+    fun pagesMeta(sourceKind: String, totalPages: Int): String =
+        "$sourceKind \u00B7 ${if (totalPages == 1) "1 page" else "$totalPages pages"}"
+
+    fun fieldPosition(page: Int, totalPages: Int, number: Int, totalFields: Int): String =
+        if (totalPages > 1) "Page $page \u00B7 Field $number of $totalFields" else "Field $number of $totalFields"
+
+    fun copyReadyLabel(readyCount: Int): String =
+        if (readyCount <= 0) COPY_ALL_READY else "Copy $readyCount ready"
+
+    fun serverAway(language: String): String {
+        val lang = language.ifBlank { "the original language" }
+        return "Your server is not answering. Your photo stays on this phone. Field words stay in $lang until it answers."
+    }
+
+    fun noModel(language: String): String {
+        val lang = language.ifBlank { "the original language" }
+        return "No model is set up. Your photo stays on this phone. Field words stay in $lang until you choose one."
+    }
+
+    fun phoneReadHeader(count: Int): String =
+        "Read on the phone \u00B7 $count ${if (count == 1) "field" else "fields"} found"
+
+    fun translationWaiting(language: String): String =
+        "${language.ifBlank { "Original" }} \u00B7 not translated yet"
+
+    fun setLanguageTag(language: String): String =
+        "${language.ifBlank { "Original" }} \u00B7 set language"
+
+    fun missingPageBanner(missing: List<Int>, totalPages: Int): String =
+        if (missing.size == 1) "Page ${missing.first()} of $totalPages is not added yet."
+        else "Pages ${missing.joinToString(", ")} of $totalPages are not added yet."
+
+    fun notInPhotoPage(page: Int): String =
+        "This field is on page $page, which is not added yet. Add the page to read it."
+
+    fun failedPageLine(page: Int): String = "Page $page could not be read."
+
+    fun copiedAnnouncement(value: String): String = "Copied, $value"
+
+    fun fromAboutMe(label: String, dateFormatted: String = ""): String =
+        if (dateFormatted.isBlank()) "From About me: $label" else "From About me: $label, added $dateFormatted"
+
+    fun fromPeople(name: String, role: String): String =
+        if (role.isBlank()) "From People: $name" else "From People: $name, ${role.replaceFirstChar(Char::lowercase)}"
+
+    fun fromEarlierForm(dateFormatted: String): String =
+        if (dateFormatted.isBlank()) "From your last form" else "From your last form, $dateFormatted"
+
+    fun rememberDetail(label: String): String =
+        "Updates $label in About me with today's date. Forms already read keep the old value."
+
+    fun teachDetail(value: String, label: String, formTitle: String, dateFormatted: String): String =
+        "Saves \"$value\" in About me as your ${label.replaceFirstChar(Char::lowercase)}, with $formTitle and $dateFormatted as proof."
+
+    fun countsSpoken(c: FormCounts): String = buildList {
+        if (c.ready > 0) add("${c.ready} ready")
+        if (c.check > 0) add("${c.check} to check")
+        if (c.byHand > 0) add("${c.byHand} by hand")
+        if (c.done > 0) add("${c.done} done")
+    }.joinToString(", ").ifEmpty { "No fields yet" }
+
+    fun cropSpoken(f: FormField): String = when {
+        f.lockedType != null || f.state == FormState.Locked -> MASKED_CROP
+        f.blurry -> "Photo crop of ${f.printedLabel}, $BLURRY_CROP"
+        else -> "Photo crop of ${f.printedLabel}"
+    }
+
+    fun fieldSpoken(f: FormField, total: Int, setLanguage: String, showOriginal: Boolean): String {
+        val (primary, original) = FormRules.displayLabel(f, setLanguage, showOriginal)
+        return buildList {
+            add("field ${f.number} of $total")
+            add(f.state.label)
+            add(primary)
+            if (!original.isNullOrBlank()) {
+                val lang = f.printedLanguage.ifBlank { "original" }
+                add("printed in $lang as $original")
+            }
+            if (f.handwrittenLabel) add(HANDWRITTEN)
+            when {
+                f.state == FormState.Locked -> add(lockedBody(f.lockedType ?: LockedType.Id))
+                f.state == FormState.SignByHand -> add(SIGNATURE_BODY)
+                f.state == FormState.AlreadyWritten -> {
+                    val shown = FormRules.displayHandwritten(f, showOriginal)
+                    if (shown.isNotBlank()) add("written as $shown")
+                }
+                f.blurry -> add(BLURRY_LINE)
+                f.notInPhoto -> add(NOT_IN_PHOTO)
+                f.value.isNotBlank() -> add("suggested answer ${f.value}")
+                f.chooserQuestion.isNotBlank() -> add(f.chooserQuestion)
+                else -> add(NO_SAVED_ANSWER)
+            }
+            if (f.sourceLabel.isNotBlank() && f.state != FormState.Locked && f.state != FormState.SignByHand) {
+                add(f.sourceLabel.replaceFirstChar(Char::lowercase))
+            }
+        }.joinToString(", ")
+    }
+
+    fun stayInHandsHeading(count: Int): String =
+        if (count == 1) "1 field stays in your hands" else "$count fields stay in your hands"
+
+    fun stayInHandsSummary(fields: List<FormField>): String =
+        fields.map { f ->
+            when {
+                f.state == FormState.SignByHand -> "signature"
+                f.lockedType == LockedType.Id -> "ID number"
+                f.lockedType != null -> f.lockedType.noun
+                else -> f.printedLabel
+            }
+        }.distinct().joinToString(" and ").replaceFirstChar(Char::uppercase)
+}
+
+/** Pure rules for form privacy, states, labels, quotes, copying, retrying, and PDF omission. */
+object FormRules {
+    private val DATE_OUT = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+
+    private val FORBIDDEN_ACTION_PATTERNS = listOf(
+        Regex("\\bsubmit\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bsend\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bupload\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bfile\\s+(this|the|form|it|now)\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bauto[- ]?fill\\b", RegexOption.IGNORE_CASE),
+        Regex("^\\s*sign\\s*$", RegexOption.IGNORE_CASE),
+        Regex("^\\s*file\\s*$", RegexOption.IGNORE_CASE),
+        Regex("\\bsign\\s+(this|the|form|it|now)\\b", RegexOption.IGNORE_CASE),
+    )
+
+    private val LANG_ALIASES = mapOf(
+        "en" to "english",
+        "eng" to "english",
+        "english" to "english",
+        "de" to "german",
+        "deu" to "german",
+        "ger" to "german",
+        "german" to "german",
+        "deutsch" to "german",
+        "fr" to "french",
+        "fra" to "french",
+        "fre" to "french",
+        "french" to "french",
+        "es" to "spanish",
+        "spa" to "spanish",
+        "spanish" to "spanish",
+        "it" to "italian",
+        "ita" to "italian",
+        "italian" to "italian",
+        "nl" to "dutch",
+        "nld" to "dutch",
+        "dutch" to "dutch",
+    )
+
+    fun normalize(s: String): String =
+        Normalizer.normalize(s, Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+
+    fun formatDate(date: LocalDate): String = DATE_OUT.format(date)
+
+    fun formatSourceDate(iso: String): String {
+        val trimmed = iso.trim()
+        if (trimmed.isEmpty()) return ""
+        return runCatching { LocalDate.parse(trimmed).format(DATE_OUT) }.getOrDefault(trimmed)
+    }
+
+    fun pdfFileName(title: String, date: LocalDate): String {
+        val cleanTitle = title.trim()
+            .replace(Regex("[/\\\\:*?\"<>|]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .ifBlank { "Paper form" }
+        return "$cleanTitle, ${formatDate(date)}"
+    }
+
+    fun sameLanguage(a: String, b: String): Boolean {
+        val x = a.trim().lowercase(Locale.ROOT)
+        val y = b.trim().lowercase(Locale.ROOT)
+        if (x.isEmpty() || y.isEmpty()) return false
+        val nx = LANG_ALIASES[x] ?: LANG_ALIASES[x.substringBefore('-').substringBefore('_')] ?: x
+        val ny = LANG_ALIASES[y] ?: LANG_ALIASES[y.substringBefore('-').substringBefore('_')] ?: y
+        return nx == ny
+    }
+
+    /** Fixed list of locked field types in code. Checked against both printed and translated labels. */
+    fun lockedTypeOf(label: String): LockedType? {
+        val n = normalize(label)
+        if (n.isEmpty()) return null
+        fun has(vararg terms: String) = terms.any { t ->
+            val nt = normalize(t)
+            Regex("(^| )$nt( |$)").containsMatchIn(n)
+        }
+        return when {
+            has("password", "passwort", "kennwort", "passcode", "pin", "pin code", "secret code", "geheimzahl", "mot de passe") ->
+                LockedType.Password
+            has("passport", "reisepass", "passnummer", "passeport", "passport number", "passport no") ->
+                LockedType.Passport
+            has("social security", "ssn", "sozialversicherung", "sozialversicherungsnummer", "rentenversicherungsnummer", "sv nummer", "national insurance", "ahv", "avs", "securite sociale") ->
+                LockedType.SocialSecurity
+            has("tax", "steuer", "tax id", "tax number", "tax no", "steuernummer", "steuer id", "steueridentifikationsnummer", "tin", "steuer nr", "tax identification", "numero fiscal") ->
+                LockedType.Tax
+            has("iban", "bic", "swift", "bank", "bank account", "bank details", "bankverbindung", "kontonummer", "account number", "account no", "sort code", "routing number", "kreditkarte", "credit card", "card number", "kartennummer", "compte bancaire") ->
+                LockedType.Bank
+            has("health", "health insurance", "krankenversicherung", "krankenkasse", "health detail", "health details", "gesundheit", "diagnosis", "diagnose", "medical", "medizinisch", "medication", "medikament", "allergy", "allergie", "blood group", "blutgruppe", "sante") ->
+                LockedType.Health
+            has("id number", "id no", "id document", "id document number", "identity card", "national id", "ausweis", "ausweisnummer", "personalausweis", "personalausweisnummer", "identitatskarte", "carte d identite", "ausweis nr", "dokumentennummer") ->
+                LockedType.Id
+            else -> null
+        }
+    }
+
+    /** Fixed signature detection in code. */
+    fun isSignature(label: String): Boolean {
+        val n = normalize(label)
+        if (n.isEmpty()) return false
+        return listOf("signature", "unterschrift", "signatur", "sign here", "hier unterschreiben", "autograph", "handzeichen")
+            .any { t -> Regex("(^| )${normalize(t)}( |$)").containsMatchIn(n) }
+    }
+
+    fun classifyKind(printedLabel: String, translatedLabel: String = "", hasOptions: Boolean = false): FormKind {
+        val combined = "$printedLabel $translatedLabel"
+        if (isSignature(printedLabel) || isSignature(translatedLabel)) return FormKind.Signature
+        if (lockedTypeOf(printedLabel) != null || lockedTypeOf(translatedLabel) != null) return FormKind.Locked
+        val n = normalize(combined)
+        fun has(vararg terms: String) = terms.any { t -> Regex("(^| )${normalize(t)}( |$)").containsMatchIn(n) }
+        return when {
+            has("child s name", "childs name", "child name", "name des kindes", "name of child", "vorname des kindes", "kind name", "schulername", "schuler name", "student name", "pupil name", "nom de l enfant") ->
+                FormKind.ChildName
+            has("date of birth", "birth date", "birthdate", "dob", "geburtsdatum", "geboren am", "birthday", "date de naissance", "geburtstag") ->
+                FormKind.BirthDate
+            has("e mail", "email", "e mail adresse", "email address", "mailadresse", "courriel") ->
+                FormKind.Email
+            has("phone", "telephone", "telefon", "telefonnummer", "mobil", "handy", "handynummer", "mobilnummer", "tel", "mobile") ->
+                FormKind.Phone
+            has("address", "anschrift", "adresse", "home address", "wohnanschrift", "street", "strasse", "wohnort", "postal address") ->
+                FormKind.Address
+            has("full name", "your name", "parent name", "guardian", "erziehungsberechtigte", "erziehungsberechtigter", "vor und nachname", "familienname", "nachname", "vorname") ->
+                FormKind.Name
+            hasOptions -> FormKind.Choice
+            else -> FormKind.Text
+        }
+    }
+
+    /** Enforces locked and signature blocking in code, wiping any value, suggestion, or handwritten text. */
+    fun enforcePrivacy(field: FormField): FormField {
+        val locked = lockedTypeOf(field.printedLabel) ?: lockedTypeOf(field.translatedLabel) ?: field.lockedType
+        if (locked != null || field.kind == FormKind.Locked || field.state == FormState.Locked) {
+            return field.copy(
+                kind = FormKind.Locked,
+                lockedType = locked ?: LockedType.Id,
+                state = FormState.Locked,
+                value = "",
+                handwrittenValue = "",
+                handwrittenTranslation = "",
+                sourceKind = FormSourceKind.None,
+                sourceLabel = "",
+                sourceProof = "",
+                sourceDate = "",
+                sourceMemoryId = 0,
+                sourcePersonId = 0,
+                choices = emptyList(),
+                chooserQuestion = "",
+                confirmed = false,
+                copied = false,
+                typed = false,
+                markedDone = false,
+                remembered = false,
+                rememberedMemoryId = 0,
+            )
+        }
+        if (isSignature(field.printedLabel) || isSignature(field.translatedLabel) || field.kind == FormKind.Signature || field.state == FormState.SignByHand) {
+            return field.copy(
+                kind = FormKind.Signature,
+                lockedType = null,
+                state = FormState.SignByHand,
+                value = "",
+                handwrittenValue = "",
+                handwrittenTranslation = "",
+                sourceKind = FormSourceKind.None,
+                sourceLabel = "",
+                sourceProof = "",
+                sourceDate = "",
+                sourceMemoryId = 0,
+                sourcePersonId = 0,
+                choices = emptyList(),
+                chooserQuestion = "",
+                confirmed = false,
+                copied = false,
+                typed = false,
+                markedDone = false,
+                remembered = false,
+                rememberedMemoryId = 0,
+            )
+        }
+        return field
+    }
+
+    /** Returns (primaryLabel, printedOriginalBelowOrNull). Same-language lines are shown once. */
+    fun displayLabel(field: FormField, setLanguage: String, showOriginal: Boolean): Pair<String, String?> {
+        if (showOriginal) return field.printedLabel to null
+        val trans = field.translatedLabel.trim()
+        if (trans.isEmpty()) return field.printedLabel to null
+        if (trans.equals(field.printedLabel.trim(), ignoreCase = true)) return field.printedLabel to null
+        if (sameLanguage(field.printedLanguage, setLanguage)) return field.printedLabel to null
+        return trans to field.printedLabel
+    }
+
+    /** Handwritten value keeps the original first and adds translation in brackets when present. */
+    fun displayHandwritten(field: FormField, showOriginal: Boolean): String {
+        val raw = field.handwrittenValue.trim()
+        if (raw.isEmpty()) return ""
+        val trans = field.handwrittenTranslation.trim()
+        return if (showOriginal || trans.isEmpty() || trans.equals(raw, ignoreCase = true)) raw else "$raw ($trans)"
+    }
+
+    /** Verifies a printed quote stands on the page text (whitespace-normalized whole-word check). */
+    fun verifyPrintedQuote(pageText: String, quote: String): Boolean {
+        val words = quote.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty() || pageText.isBlank()) return false
+        val pattern = Regex(
+            "(?<![\\p{L}\\d])" + words.joinToString("\\s+") { Regex.escape(it) } + "(?![\\p{L}\\d])",
+            RegexOption.IGNORE_CASE,
+        )
+        return pattern.containsMatchIn(pageText)
+    }
+
+    /** Counts in words matching the approved design: ready, to check, by hand (unknown/needs-look/already-written/locked/signature), done. */
+    fun counts(fields: List<FormField>): FormCounts {
+        var ready = 0
+        var check = 0
+        var byHand = 0
+        var done = 0
+        fields.forEach { raw ->
+            val f = enforcePrivacy(raw)
+            when {
+                f.markedDone -> done++
+                f.state == FormState.Ready -> ready++
+                f.state == FormState.Check -> check++
+                else -> byHand++
+            }
+        }
+        return FormCounts(ready = ready, check = check, byHand = byHand, done = done, total = fields.size)
+    }
+
+    /** Missing page numbers between 1 and [totalPages]. */
+    fun missingPages(note: FormNote): List<Int> {
+        val have = note.pages.filter { !it.failed }.map { it.number }.toSet()
+        return (1..note.totalPages).filter { it !in have }
+    }
+
+    /** Ready fields in printed order joined with labels. Never marks anything done on the paper. */
+    fun copyAllReadyText(fields: List<FormField>, setLanguage: String, showOriginal: Boolean): String =
+        fields.asSequence()
+            .map(::enforcePrivacy)
+            .filter { it.state == FormState.Ready && it.value.isNotBlank() && !it.notInPhoto && !it.blurry }
+            .sortedWith(compareBy({ it.page }, { it.number }))
+            .joinToString("\n") { f ->
+                val label = displayLabel(f, setLanguage, showOriginal).first
+                "$label: ${f.value}"
+            }
+
+    /** Enabled after at least one non-locked, non-signature field is copied or confirmed. */
+    fun canSaveFilledCopy(fields: List<FormField>): Boolean =
+        fields.map(::enforcePrivacy).any { f ->
+            f.state != FormState.Locked && f.state != FormState.SignByHand && (f.copied || f.confirmed) && f.value.isNotBlank()
+        }
+
+    /** Fields written to the saved copy PDF. Locked fields and signature boxes are always omitted. */
+    fun pdfFields(fields: List<FormField>): List<FormField> =
+        fields.asSequence()
+            .map(::enforcePrivacy)
+            .filter { f ->
+                f.state != FormState.Locked &&
+                    f.state != FormState.SignByHand &&
+                    !f.notInPhoto &&
+                    (f.value.isNotBlank() || f.handwrittenValue.isNotBlank())
+            }
+            .sortedWith(compareBy({ it.page }, { it.number }))
+            .toList()
+
+    fun hasAnyTranslation(fields: List<FormField>, setLanguage: String): Boolean =
+        fields.any { f ->
+            displayLabel(f, setLanguage, false).second != null ||
+                (f.handwrittenValue.isNotBlank() && f.handwrittenTranslation.isNotBlank() && !f.handwrittenTranslation.equals(f.handwrittenValue, true))
+        }
+
+    fun applyCopy(note: FormNote, fieldId: String): FormNote =
+        note.copy(fields = note.fields.map { raw ->
+            if (raw.id != fieldId) raw
+            else enforcePrivacy(raw).let { f ->
+                if (f.state == FormState.Locked || f.state == FormState.SignByHand || f.value.isBlank()) f
+                else f.copy(copied = true)
+            }
+        })
+
+    fun applyConfirmAndCopy(note: FormNote, fieldId: String): FormNote =
+        note.copy(fields = note.fields.map { raw ->
+            if (raw.id != fieldId) raw
+            else enforcePrivacy(raw).let { f ->
+                if (f.state == FormState.Locked || f.state == FormState.SignByHand || f.value.isBlank()) f
+                else f.copy(state = FormState.Ready, confirmed = true, copied = true)
+            }
+        })
+
+    /** Clears the suggestion for this form only, saves nothing, and remembers not to offer it again here. */
+    fun applyNotSure(note: FormNote, fieldId: String): FormNote =
+        note.copy(fields = note.fields.map { raw ->
+            if (raw.id != fieldId) raw
+            else enforcePrivacy(raw).let { f ->
+                if (f.state == FormState.Locked || f.state == FormState.SignByHand) f
+                else {
+                    val dismissed = if (f.value.isNotBlank()) (f.dismissedValues + f.value.trim()).distinct() else f.dismissedValues
+                    f.copy(
+                        state = FormState.Unknown,
+                        value = "",
+                        sourceKind = FormSourceKind.None,
+                        sourceLabel = "",
+                        sourceProof = "",
+                        sourceDate = "",
+                        sourceMemoryId = 0,
+                        sourcePersonId = 0,
+                        confirmed = false,
+                        copied = false,
+                        typed = false,
+                        remembered = false,
+                        dismissedValues = dismissed,
+                    )
+                }
+            }
+        })
+
+    /** Saves an edit or typed value on this form. About me is updated only when [remember] is true. */
+    fun applyEdit(
+        note: FormNote,
+        fieldId: String,
+        newValue: String,
+        remember: Boolean,
+        today: LocalDate,
+        memoryId: Long = 0,
+        markCopied: Boolean = true,
+    ): FormNote {
+        val cleaned = newValue.trim()
+        val dateStr = formatDate(today)
+        return note.copy(fields = note.fields.map { raw ->
+            if (raw.id != fieldId) raw
+            else enforcePrivacy(raw).let { f ->
+                if (f.state == FormState.Locked || f.state == FormState.SignByHand) f
+                else if (cleaned.isEmpty()) f.copy(value = "", state = FormState.Unknown, sourceKind = FormSourceKind.None, sourceLabel = "", sourceProof = "", typed = false, confirmed = false, copied = false)
+                else {
+                    val label = displayLabel(f, note.setLanguage, false).first
+                    val isAlready = f.state == FormState.AlreadyWritten
+                    f.copy(
+                        value = cleaned,
+                        handwrittenValue = if (isAlready) cleaned else f.handwrittenValue,
+                        handwrittenTranslation = if (isAlready && cleaned != f.handwrittenValue) "" else f.handwrittenTranslation,
+                        state = if (isAlready) FormState.AlreadyWritten else FormState.Ready,
+                        blurry = false,
+                        typed = true,
+                        confirmed = true,
+                        copied = markCopied || f.copied,
+                        remembered = remember,
+                        rememberedMemoryId = if (remember) memoryId else f.rememberedMemoryId,
+                        sourceKind = if (remember) FormSourceKind.AboutMe else FormSourceKind.Typed,
+                        sourceLabel = if (remember) FormSay.fromAboutMe(label, dateStr) else FormSay.TYPED_SOURCE,
+                        sourceDate = today.toString(),
+                        sourceProof = if (remember) "Saved from ${note.title} on $dateStr" else "",
+                        choices = emptyList(),
+                        chooserQuestion = "",
+                    )
+                }
+            }
+        })
+    }
+
+    /** Undoes remembering an answer while keeping the form field consistent. */
+    fun applyUndoRemember(note: FormNote, fieldId: String, previous: FormField): FormNote =
+        note.copy(fields = note.fields.map { if (it.id == fieldId) enforcePrivacy(previous) else it })
+
+    fun applyPickChild(note: FormNote, fieldId: String, candidate: FormCandidate): FormNote =
+        note.copy(
+            selectedChildId = candidate.personId.takeIf { it > 0 } ?: note.selectedChildId,
+            fields = note.fields.map { raw ->
+                if (raw.id != fieldId) raw
+                else enforcePrivacy(raw).copy(
+                    value = candidate.value,
+                    state = FormState.Ready,
+                    sourceKind = FormSourceKind.People,
+                    sourceLabel = candidate.sourceLabel,
+                    sourceProof = candidate.proof,
+                    sourcePersonId = candidate.personId,
+                    choices = emptyList(),
+                    chooserQuestion = "",
+                )
+            },
+        )
+
+    fun applyMarkDone(note: FormNote, fieldId: String): FormNote =
+        note.copy(fields = note.fields.map { raw ->
+            if (raw.id != fieldId) raw
+            else enforcePrivacy(raw).let { f ->
+                if (f.state == FormState.AlreadyWritten) f.copy(markedDone = !f.markedDone) else f
+            }
+        })
+
+    fun toggleOriginal(note: FormNote): FormNote = note.copy(showOriginal = !note.showOriginal)
+
+    /**
+     * Merges a retry read without duplicating fields and without dropping typed answers,
+     * edits, confirmed choices, dismissed suggestions, or mark-done state.
+     */
+    fun mergeRetry(existing: FormNote, fresh: FormNote, onlyPage: Int? = null): FormNote {
+        val mergedPages = if (onlyPage == null) {
+            (existing.pages.associateBy { it.number } + fresh.pages.filter { !it.failed }.associateBy { it.number })
+                .values.sortedBy { it.number }
+        } else {
+            val replacement = fresh.pages.firstOrNull { it.number == onlyPage }
+            existing.pages.map { p -> if (p.number == onlyPage && replacement != null) replacement else p }
+                .let { list -> if (replacement != null && list.none { it.number == onlyPage }) (list + replacement).sortedBy { it.number } else list }
+        }
+
+        val oldByKey = existing.fields.associateBy { fieldKey(it) }
+        val kept = mutableListOf<FormField>()
+        val seenKeys = mutableSetOf<String>()
+
+        fresh.fields.filter { onlyPage == null || it.page == onlyPage }.forEach { incomingRaw ->
+            val incoming = enforcePrivacy(incomingRaw)
+            val key = fieldKey(incoming)
+            if (!seenKeys.add(key)) return@forEach
+            val old = oldByKey[key]
+            if (old == null) {
+                kept += incoming
+            } else {
+                val preserveUser = old.typed || old.confirmed || old.markedDone || old.dismissedValues.isNotEmpty() || old.copied || old.remembered
+                kept += if (preserveUser) {
+                    enforcePrivacy(
+                        old.copy(
+                            translatedLabel = incoming.translatedLabel.ifBlank { old.translatedLabel },
+                            printedLanguage = incoming.printedLanguage.ifBlank { old.printedLanguage },
+                            options = incoming.options.ifEmpty { old.options },
+                            translatedOptions = incoming.translatedOptions.ifEmpty { old.translatedOptions },
+                            cropFile = incoming.cropFile.ifBlank { old.cropFile },
+                            spot = incoming.spot ?: old.spot,
+                            notInPhoto = false,
+                        ),
+                    )
+                } else {
+                    enforcePrivacy(
+                        incoming.copy(
+                            id = old.id,
+                            cropFile = incoming.cropFile.ifBlank { old.cropFile },
+                            spot = incoming.spot ?: old.spot,
+                            dismissedValues = old.dismissedValues,
+                        ),
+                    )
+                }
+            }
+        }
+
+        existing.fields.forEach { old ->
+            val key = fieldKey(old)
+            if (seenKeys.add(key)) kept += enforcePrivacy(old)
+        }
+
+        val ordered = kept.sortedWith(compareBy({ it.page }, { it.number }))
+            .mapIndexed { idx, f -> f.copy(number = idx + 1) }
+
+        return existing.copy(
+            title = if (existing.title == "Paper form" && fresh.title.isNotBlank()) fresh.title else existing.title,
+            subtitle = existing.subtitle.ifBlank { fresh.subtitle },
+            pages = mergedPages,
+            totalPages = maxOf(existing.totalPages, fresh.totalPages, mergedPages.maxOfOrNull { it.number } ?: 1),
+            fields = ordered,
+            serverState = if (onlyPage != null && fresh.pages.any { it.number == onlyPage && !it.failed }) existing.serverState else fresh.serverState,
+        )
+    }
+
+    /** Adds a newly scanned page (up to [FormNote.MAX_PAGES]) in order, replacing missing-page placeholders. */
+    fun mergeAddedPage(existing: FormNote, page: FormPage, newFields: List<FormField>): FormNote {
+        if (existing.pages.size >= FormNote.MAX_PAGES && existing.pages.none { it.number == page.number }) return existing
+        val pages = (existing.pages.filterNot { it.number == page.number } + page).sortedBy { it.number }
+        val dropPlaceholders = existing.fields.filterNot { it.notInPhoto && it.page == page.number }
+        val oldKeys = dropPlaceholders.map(::fieldKey).toSet()
+        val added = newFields.map(::enforcePrivacy).filter { fieldKey(it) !in oldKeys }
+        val ordered = (dropPlaceholders + added)
+            .sortedWith(compareBy({ it.page }, { it.number }))
+            .mapIndexed { idx, f -> f.copy(number = idx + 1) }
+        return existing.copy(
+            pages = pages,
+            totalPages = maxOf(existing.totalPages, pages.maxOfOrNull { it.number } ?: 1),
+            fields = ordered,
+        )
+    }
+
+    /** Detects when a batch holds two clearly different form titles so they are never mixed. */
+    fun detectTwoForms(pages: List<FormPage>): FormBatchQuestion? {
+        val titled = pages.filter { it.title.isNotBlank() && !it.failed }
+        if (titled.size < 2) return null
+        val groups = titled.groupBy { normalize(it.title) }
+        if (groups.size < 2) return null
+        val orderedKeys = groups.keys.toList()
+        val first = groups.getValue(orderedKeys[0])
+        val second = groups.getValue(orderedKeys[1])
+        return FormBatchQuestion(
+            question = FormSay.SPLIT_BATCH_QUESTION,
+            firstTitle = first.first().title,
+            secondTitle = second.first().title,
+            firstPages = first.map { it.number }.sorted(),
+            secondPages = second.map { it.number }.sorted(),
+        )
+    }
+
+    /** Returns true if [text] offers a forbidden action (submit, send, upload, file, auto-fill, sign). */
+    fun offersForbiddenAction(text: String): Boolean =
+        FORBIDDEN_ACTION_PATTERNS.any { it.containsMatchIn(text) }
+
+    private fun fieldKey(f: FormField): String = "${f.page}:${normalize(f.printedLabel).ifEmpty { f.id }}"
+}

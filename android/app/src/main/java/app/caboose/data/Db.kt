@@ -223,7 +223,7 @@ interface ChatDao {
     fun withFiles(): Flow<List<Message>>
     @Query("SELECT * FROM messages WHERE id = :id") suspend fun message(id: Long): Message?
     /** Every message that may name a file, see [ChatFiles]. */
-    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio', 'bill', 'letter') OR tiles IS NOT NULL OR (role = 'user' AND content LIKE '%[attached: %')") suspend fun mediaMessages(): List<Message>
+    @Query("SELECT * FROM messages WHERE kind IN ('image', 'audio', 'bill', 'letter', 'form') OR tiles IS NOT NULL OR (role = 'user' AND content LIKE '%[attached: %')") suspend fun mediaMessages(): List<Message>
     /** Messages a turn wrote after its chat was deleted. */
     @Query("DELETE FROM messages WHERE conversationId NOT IN (SELECT id FROM conversations)") suspend fun deleteStrayMessages()
 
