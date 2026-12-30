@@ -763,20 +763,26 @@ private struct Composer: View {
     }
 
     private var plus: some View {
-        Button { adds = true } label: { Image.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to your message")
-            .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $picks, maxSelectionCount: max(1, chat.room - chat.photos.count), matching: .images)
-            .background { Color.clear.fileImporter(isPresented: $opening, allowedContentTypes: FileReader.types, allowsMultipleSelection: true, onCompletion: opened) }
-            .background { Color.clear.modifier(PageCamera(open: $shooting, take: photographed, failed: noCamera, refused: $cameraOff)) }
-            .background { Color.clear.modifier(PageCamera(open: $scanning, take: scanned, failed: noCamera, refused: $cameraOff)) }
-            .background { Color.clear.choices($scans, "Scan a bill or letter", note: Self.scanNote) { papers } }
-            .background { Color.clear.photosPicker(isPresented: $pickingPages, selection: $pages, maxSelectionCount: BillEye.most, selectionBehavior: .ordered, matching: .images) }
-            .background { Color.clear.fileImporter(isPresented: $openingPaper, allowedContentTypes: [.pdf], onCompletion: openedPaper) }
-            .onChange(of: pages) { pickedPages() }
+        plusScans
             .background { Color.clear.modifier(PageCamera(open: $scanningForm, take: scannedForm, failed: noCamera, refused: $cameraOff)) }
             .background { Color.clear.choices($forms, FormWords.menuTitle, note: formNote) { formSources } }
             .background { Color.clear.photosPicker(isPresented: $pickingFormPages, selection: $formPages, maxSelectionCount: FormCard.maxPages, selectionBehavior: .ordered, matching: .images) }
             .background { Color.clear.fileImporter(isPresented: $openingFormPdf, allowedContentTypes: [.pdf], onCompletion: openedFormPdf) }
             .onChange(of: formPages) { pickedFormPages() }
+    }
+    private var plusScans: some View {
+        plusAttach
+            .background { Color.clear.modifier(PageCamera(open: $scanning, take: scanned, failed: noCamera, refused: $cameraOff)) }
+            .background { Color.clear.choices($scans, "Scan a bill or letter", note: Self.scanNote) { papers } }
+            .background { Color.clear.photosPicker(isPresented: $pickingPages, selection: $pages, maxSelectionCount: BillEye.most, selectionBehavior: .ordered, matching: .images) }
+            .background { Color.clear.fileImporter(isPresented: $openingPaper, allowedContentTypes: [.pdf], onCompletion: openedPaper) }
+            .onChange(of: pages) { pickedPages() }
+    }
+    private var plusAttach: some View {
+        Button { adds = true } label: { Image.glyph("plus", side * 0.36).frame(width: side, height: side).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to your message")
+            .choices($adds, "Your message") { additions }.photosPicker(isPresented: $picking, selection: $picks, maxSelectionCount: max(1, chat.room - chat.photos.count), matching: .images)
+            .background { Color.clear.fileImporter(isPresented: $opening, allowedContentTypes: FileReader.types, allowsMultipleSelection: true, onCompletion: opened) }
+            .background { Color.clear.modifier(PageCamera(open: $shooting, take: photographed, failed: noCamera, refused: $cameraOff)) }
     }
     private func opened(_ r: Result<[URL], any Error>) { if case .success(let all) = r { note = nil; chat.attach(all) } }
     private func photographed(_ pages: Int, _ photo: @escaping (Int) -> UIImage) { note = nil; chat.attach(pages: pages, photo) }
