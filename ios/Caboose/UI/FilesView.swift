@@ -177,7 +177,13 @@ private struct FilePicture: View {
     @Environment(Router.self) private var router
     @Environment(AppModel.self) private var app
     var body: some View {
-        PictureSheet(store: app.store, entry: entry, removal: router.removal, toChat: { p in desk.next = { router.open(.picture(p)) } }, onShow: { desk.shown = $0 }, all: desk.pictures)
+        let cur = desk.shown ?? entry
+        let fill: (() -> Void)? = cur.role == .user && cur.file != nil ? {
+            guard let c = cur.chat, let f = cur.file, let data = app.store.data(f) else { return }
+            let model = router.model(c)
+            desk.next = { router.path.append(.chat(model)); model.fillForm([data]) }
+        } : nil
+        PictureSheet(store: app.store, entry: entry, removal: router.removal, toChat: { p in desk.next = { router.open(.picture(p)) } }, fillForm: fill, onShow: { desk.shown = $0 }, all: desk.pictures)
             .underLock(app.onHealth((desk.shown ?? entry).chat))
             // A private one closes. One that is on a health folder too waits for the unlock, as the others there.
             .underLock(!app.onHealth((desk.shown ?? entry).chat) && app.asks(desk.shown ?? entry, in: app.store), .closes, paper: true)

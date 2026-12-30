@@ -499,6 +499,7 @@ struct EntryView: View {
         case .document: if let c = DocCard.of(entry) { DocumentEntry(card: c, chat: chat, newest: entry.id == chat.entries.last { $0.kind != .fault }?.id) }
         case .research: if let r = entry.research { ResearchCard(entry: entry, run: r, desk: chat.app.research) }
         case .bill: if let b = entry.bill { BillCard(entry: entry, bill: b, chat: chat) }
+        case .form: if let f = entry.form { FormCardView(entry: entry, form: f, chat: chat) }
         case .letter: if let n = entry.letter { LetterCard(entry: entry, note: n, chat: chat) }
         case .folder:
             if let n = FolderTool.tidyCount(entry.text) { TidyChatCard(count: n) }

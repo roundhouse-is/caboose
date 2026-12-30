@@ -20,7 +20,7 @@ extension ChatModel: Hashable {
     var signingIn: Mailbox?
     var live: LiveModel?
     let app: AppModel
-    enum Page: Hashable { case files, timetable, run(Int), watch(UUID), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), people(PeoplePlace), pack(UUID), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
+    enum Page: Hashable { case files, timetable, run(Int), watch(UUID), chat(ChatModel), form(FormPlace), folder(UUID), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), people(PeoplePlace), pack(UUID), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
     var path: [Page] = [] {
         didSet {
             let openChats = path.compactMap { if case .chat(let c) = $0 { c } else { nil } }
@@ -183,7 +183,7 @@ extension ChatModel: Hashable {
         }
     }
     @ViewBuilder static func pageView(_ page: Page, router: Router) -> some View {
-        switch page { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .watch(let id): WatchPlaceView(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .people(let p): PeoplePage(place: p); case .pack(let id): PackPage(id: id).id(id); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) }
+        switch page { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .form(let p): FormReviewPage(chat: p.chat, entryId: p.entryId); case .folder(let id): FolderPage(id: id); case .watch(let id): WatchPlaceView(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .people(let p): PeoplePage(place: p); case .pack(let id): PackPage(id: id).id(id); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) }
     }
     /// From a notice.
     static func show(_ chat: String, about: [String] = []) {
@@ -768,6 +768,9 @@ struct CabooseApp: App {
         if Debug.billSeed != nil {
             Debug.seedBill(app, router: router)
         }
+        if Debug.formSeed != nil {
+            Debug.seedForm(app, router: router)
+        }
         if ShopDebug.seed != nil {
             ShopDebug.apply(app, router: router)
         }
@@ -887,6 +890,7 @@ struct RootView: View {
         case .folder(let id): return app.store.folder(id)?.isHealth == true
         case .mail(let p): return app.store.folder(p.folder)?.isHealth == true
         case .chat(let c): return app.lock.healthFolder(for: c.chat?.id, about: c.about, person: c.secret, store: app.store, links: app.links) != nil
+        case .form(let p): return app.lock.healthFolder(for: p.chat.chat?.id, about: p.chat.about, person: p.chat.secret, store: app.store, links: app.links) != nil
         default: return false
         }
     }

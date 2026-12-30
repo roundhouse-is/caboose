@@ -206,7 +206,10 @@ struct ChatScreen: View {
 
     private func opened(_ e: Entry) -> PictureSheet {
         let can = app.caps.images && !chat.busy && e.kind == .picture && PictureSource(e) != nil
-        return PictureSheet(store: chat.store, entry: e, removal: chat.removal, change: can ? { chat.change(e) } : nil, marks: healthFolder == nil)
+        let fill: (() -> Void)? = e.role == .user && e.file != nil ? { [chat] in
+            if let f = e.file, let data = chat.store.data(f) { chat.fillForm([data]) }
+        } : nil
+        return PictureSheet(store: chat.store, entry: e, removal: chat.removal, change: can ? { chat.change(e) } : nil, fillForm: fill, marks: healthFolder == nil)
     }
     /// What holds until it is turned off, in the menu of the chat.
     private var chatMenuChoices: [Choice] {
@@ -551,7 +554,7 @@ struct ChatScreen: View {
     private func go(to place: UUID, _ reader: ScrollViewProxy) {
         let e = chat.entries.first { $0.id == place }
         let parts = e?.steps.contains { !($0.parts ?? []).isEmpty } == true
-        reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: [.bill, .folder, .letter].contains(e?.kind) || parts ? .top : .center)
+        reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: [.bill, .folder, .letter, .form].contains(e?.kind) || parts ? .top : .center)
     }
     private func follow() { chat.place = nil; follows = true }
     #if DEBUG
@@ -643,6 +646,11 @@ private struct Composer: View {
     @State private var pickingPages = false
     @State private var openingPaper = false
     @State private var pages: [PhotosPickerItem] = []
+    @State private var forms = false
+    @State private var scanningForm = false
+    @State private var pickingFormPages = false
+    @State private var openingFormPdf = false
+    @State private var formPages: [PhotosPickerItem] = []
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .body) private var line = 24
     @ScaledMetric(relativeTo: .body) private var scaled = 44
@@ -694,7 +702,13 @@ private struct Composer: View {
                 .padding(.horizontal, 12).padding(.top, 6)
                 FolderStrip(chat: chat)
                 if !alone { PartRow(part: $chat.part) }
-                if isPaper { Button("Read it as a bill or letter") { typing.wrappedValue = false; note = nil; chat.readDraft() }.buttonStyle(OutlineButton()).padding(6) }
+                if isPaper {
+                    Pair {
+                        Button("Read it as a bill or letter") { typing.wrappedValue = false; note = nil; chat.readDraft() }.buttonStyle(OutlineButton())
+                        Button(FormWords.readDraftButton) { typing.wrappedValue = false; note = nil; chat.fillFormDraft() }.buttonStyle(OutlineButton())
+                    }
+                    .padding(6)
+                }
                 FileDraftsRow(files: chat.files)
                 HStack(alignment: .bottom, spacing: 0) {
                     if !additions.isEmpty {
@@ -753,10 +767,40 @@ private struct Composer: View {
             .background { Color.clear.photosPicker(isPresented: $pickingPages, selection: $pages, maxSelectionCount: BillEye.most, selectionBehavior: .ordered, matching: .images) }
             .background { Color.clear.fileImporter(isPresented: $openingPaper, allowedContentTypes: [.pdf], onCompletion: openedPaper) }
             .onChange(of: pages) { pickedPages() }
+            .background { Color.clear.modifier(PageCamera(open: $scanningForm, take: scannedForm, failed: noCamera, refused: $cameraOff)) }
+            .background { Color.clear.choices($forms, FormWords.menuTitle, note: formNote) { formSources } }
+            .background { Color.clear.photosPicker(isPresented: $pickingFormPages, selection: $formPages, maxSelectionCount: FormCard.maxPages, selectionBehavior: .ordered, matching: .images) }
+            .background { Color.clear.fileImporter(isPresented: $openingFormPdf, allowedContentTypes: [.pdf], onCompletion: openedFormPdf) }
+            .onChange(of: formPages) { pickedFormPages() }
     }
     private func opened(_ r: Result<[URL], any Error>) { if case .success(let all) = r { note = nil; chat.attach(all) } }
     private func photographed(_ pages: Int, _ photo: @escaping (Int) -> UIImage) { note = nil; chat.attach(pages: pages, photo) }
     private func scanned(_ pages: Int, _ photo: @escaping (Int) -> UIImage) { note = nil; chat.scan(pages: pages, photo) }
+    private func scannedForm(_ pages: Int, _ photo: @escaping (Int) -> UIImage) { note = nil; chat.fillForm(pages: pages, photo) }
+    private var formNote: String {
+        chat.temporary ? "\(FormWords.tempChatBeforeRead)\n\n\(FormWords.cameraNote)" : FormWords.cameraNote
+    }
+    private var formSources: [Choice] {
+        (PageCamera.there ? [Choice(label: FormWords.takePhoto, icon: "camera") { cameraOff = false; scanningForm = true }] : [])
+            + [Choice(label: FormWords.pickPhotos, icon: "photo.on.rectangle") { pickingFormPages = true }, Choice(label: FormWords.pickPdf, icon: "doc") { openingFormPdf = true }]
+    }
+    private func openedFormPdf(_ r: Result<URL, any Error>) {
+        guard case .success(let u) = r else { return }
+        let open = u.startAccessingSecurityScopedResource()
+        defer { if open { u.stopAccessingSecurityScopedResource() } }
+        note = nil
+        if let d = try? Data(contentsOf: u) { chat.fillForm(d) } else { note = "The file could not be opened." }
+    }
+    private func pickedFormPages() {
+        guard !formPages.isEmpty else { return }
+        let all = formPages
+        formPages = []; note = nil
+        Task {
+            var read: [Data] = []
+            for p in all { if let d = try? await p.loadTransferable(type: Data.self) { read.append(d) } }
+            if read.count == all.count { chat.fillForm(read) } else { note = FormWords.photosUnreadable }
+        }
+    }
     /// What another app shared may be a paper. One tap shows its card, without a question in words.
     private var isPaper: Bool { chat.shared != nil && chat.mode == .text && chat.draft.isBlank && chat.files.reading == nil && chat.scanning == nil && !chat.busy && (!chat.files.isEmpty || chat.shared?.isEmpty == false) }
     private static let scanNote = "Caboose tells which one it is. The words are read on this phone. A bill that can be read completely stays here. For a letter, or when a bill leaves something open, your server gets the words, never the picture. Caboose pays nothing and answers nobody."
@@ -796,7 +840,10 @@ private struct Composer: View {
         if !alone, chat.files.own.count < FileMessage.most, PageCamera.there { all.append(Choice(label: "Camera", detail: "Photographs pages and reads them", icon: "camera") { cameraOff = false; shooting = true }) }
         if !alone, chat.files.own.count < FileMessage.most { all.append(Choice(label: "File", detail: "PDF, Word, Excel or text", icon: "doc") { opening = true }) }
         if !alone, app.mail.all.contains(where: \.read) { all.append(Choice(label: "Mail", detail: "One or several from your mailbox", icon: "envelope") { typing.wrappedValue = false; chat.pickingMails = true }) }
-        if !chat.busy, chat.scanning == nil { all.append(Choice(label: "Scan a bill or letter", detail: "Shows what it wants and by when", icon: "qrcode.viewfinder") { scans = true }) }
+        if !chat.busy, chat.scanning == nil {
+            all.append(Choice(label: "Scan a bill or letter", detail: "Shows what it wants and by when", icon: "qrcode.viewfinder") { scans = true })
+            all.append(Choice(label: FormWords.menuTitle, detail: FormWords.menuDetail, icon: "doc.text.viewfinder") { forms = true })
+        }
         if has(Need.search.tool) { mode(.search, "Looks on the web for this message") }
         if caps.images, chat.files.isEmpty { if let why = app.away(.images), chat.mode != .image { all.append(Choice(label: ChatModel.Mode.image.name, detail: why, icon: ChatModel.Mode.image.icon, dim: true)) } else { mode(.image, "Draws what you describe") } }
         if has(Research.name), chat.files.isEmpty, chat.photos.isEmpty { mode(.research, "Plans the research first") }
@@ -960,6 +1007,8 @@ struct PictureSheet: View {
     var toChat: ((Entry) -> Void)?
     /// Puts the picture into the message box, to say what shall be different.
     var change: (() -> Void)?
+    /// Opens the same Fill a form page for a photo already in Library or chat.
+    var fillForm: (() -> Void)?
     /// Hears which picture is in view.
     var onShow: ((Entry) -> Void)?
     /// The pictures to swipe through, in the order of the list, `entry` among them. Empty for the picture alone.
@@ -1045,6 +1094,7 @@ struct PictureSheet: View {
                             Button(c.label, action: c.act).buttonStyle(WordButton()).accessibilityHint(c.detail ?? "")
                         }
                         if let change { Button("Change this image") { change(); dismiss() }.buttonStyle(WordButton()) }
+                        if let fillForm { Button(FormWords.menuTitle) { fillForm(); dismiss() }.buttonStyle(WordButton()) }
                         if let toChat { Text(Filed.picture(e).from).voice(.small, Ink.faint).lineLimit(2); Button("Open chat") { toChat(e); dismiss() }.buttonStyle(WordButton()) }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground)

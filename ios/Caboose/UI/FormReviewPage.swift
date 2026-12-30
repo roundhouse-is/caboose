@@ -1,0 +1,837 @@
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Route payload for pushing the field-by-field form review page inside a chat's navigation stack.
+struct FormPlace: Hashable {
+    let chat: ChatModel
+    let entryId: UUID
+}
+
+/// Full field-by-field review page for a paper or PDF form (#461).
+/// Uses a split photo+cards layout in landscape / windows >= 600 pt when text size allows,
+/// and folds each crop into its card on narrow screens or at largest text.
+struct FormReviewPage: View {
+    @Bindable var chat: ChatModel
+    let entryId: UUID
+
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @Environment(\.dynamicTypeSize) private var type
+    @AccessibilityFocusState private var focusedField: UUID?
+
+    @State private var selectedFieldId: UUID?
+    @State private var activeSheet: ActiveSheet?
+    @State private var showAddChoices = false
+    @State private var showCamera = false
+    @State private var cameraOff = false
+    @State private var showPhotos = false
+    @State private var photoPicks: [PhotosPickerItem] = []
+    @State private var showPdf = false
+    @State private var retakeFieldId: UUID?
+    @State private var showRetakeCamera = false
+    @State private var showModelPicker = false
+    @State private var exportPdf: ExportedPdf?
+    @State private var showExporter = false
+    @State private var savedBanner: String?
+    @State private var shareUrl: ShareItem?
+    @State private var copiedFieldId: UUID?
+    @State private var copyTick = 0
+    @State private var showPhoneOnlyNotice = false
+
+    private enum ActiveSheet: Identifiable {
+        case detail(UUID), edit(UUID), teach(UUID), chooser(UUID)
+        var id: String {
+            switch self {
+            case .detail(let id): "detail-\(id)"
+            case .edit(let id): "edit-\(id)"
+            case .teach(let id): "teach-\(id)"
+            case .chooser(let id): "chooser-\(id)"
+            }
+        }
+    }
+
+    private nonisolated struct ExportedPdf: FileDocument {
+        static let readableContentTypes: [UTType] = [.pdf]
+        let data: Data
+        let fileName: String
+        let url: URL
+        init(data: Data, fileName: String, url: URL) {
+            self.data = data; self.fileName = fileName; self.url = url
+        }
+        init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
+        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+    }
+
+    private struct ShareItem: Identifiable { let id = UUID(), url: URL }
+
+    private var entry: Entry? { chat.entries.first { $0.id == entryId } }
+    private var form: FormCard? { entry?.form }
+
+    var body: some View {
+        Group {
+            if let entry, let form {
+                GeometryReader { geo in
+                    let isSplit = geo.size.width >= 600 && !type.isAccessibilitySize
+                    if isSplit {
+                        HStack(spacing: 0) {
+                            FormSplitPhotoPane(
+                                store: chat.store,
+                                form: form,
+                                selectedFieldId: selectedFieldId ?? form.fields.first?.id
+                            )
+                            .frame(width: max(260, geo.size.width * 0.44))
+                            .background(Ink.surface)
+                            Rectangle().fill(Ink.line).frame(width: 1)
+                            fieldsScroll(entry: entry, form: form, compactSplit: true)
+                                .frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        fieldsScroll(entry: entry, form: form, compactSplit: false)
+                    }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    bottomBar(entry: entry, form: form)
+                }
+                .overlay(alignment: .top) {
+                    AboutSaid(back: $chat.aboutBack)
+                }
+                .sheet(item: $activeSheet, onDismiss: {
+                    if let sel = selectedFieldId { focusedField = sel }
+                }) { sheet in
+                    sheetContent(sheet, entry: entry, form: form)
+                }
+                .sheet(isPresented: $showModelPicker) {
+                    NavigationStack {
+                        ModelPicker(job: .chat)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(FormWords.actionClose, systemImage: "xmark") { showModelPicker = false }.tint(Ink.text)
+                                }
+                            }
+                    }
+                }
+                .sheet(item: $shareUrl) { item in
+                    SystemShare(items: [item.url]).ignoresSafeArea()
+                }
+                .fileExporter(
+                    isPresented: $showExporter,
+                    document: exportPdf,
+                    contentType: .pdf,
+                    defaultFilename: exportPdf?.fileName
+                ) { result in
+                    switch result {
+                    case .success:
+                        savedBanner = FormWords.saved
+                        AccessibilityNotification.Announcement(FormWords.saved).post()
+                    case .failure:
+                        savedBanner = FormWords.saveFailed
+                        AccessibilityNotification.Announcement(FormWords.saveFailed).post()
+                    }
+                }
+                .choices($showAddChoices, FormWords.actionAddPage, note: FormWords.maxPagesNote) {
+                    (PageCamera.there ? [Choice(label: FormWords.takePhoto, icon: "camera") { cameraOff = false; showCamera = true }] : [])
+                        + [
+                            Choice(label: FormWords.pickPhotos, icon: "photo.on.rectangle") { showPhotos = true },
+                            Choice(label: FormWords.pickPdf, icon: "doc") { showPdf = true },
+                        ]
+                }
+                .modifier(PageCamera(open: $showCamera, take: { count, make in
+                    chat.addFormPage(entry, pages: count, make)
+                }, failed: {}, refused: $cameraOff))
+                .modifier(PageCamera(open: $showRetakeCamera, take: { count, make in
+                    guard count > 0, let fid = retakeFieldId, let data = make(0).jpegData(compressionQuality: 0.9) else { return }
+                    chat.retakeFormField(entry, fieldId: fid, image: data)
+                }, failed: {}, refused: $cameraOff))
+                .photosPicker(isPresented: $showPhotos, selection: $photoPicks, maxSelectionCount: max(1, FormCard.maxPages - form.pages.count), selectionBehavior: .ordered, matching: .images)
+                .onChange(of: photoPicks) { _, picks in
+                    guard !picks.isEmpty else { return }
+                    photoPicks = []
+                    Task {
+                        var loaded: [Data] = []
+                        for p in picks {
+                            if let d = try? await p.loadTransferable(type: Data.self) { loaded.append(d) }
+                        }
+                        if !loaded.isEmpty { chat.addFormPage(entry, photos: loaded) }
+                    }
+                }
+                .fileImporter(isPresented: $showPdf, allowedContentTypes: [.pdf]) { res in
+                    guard case .success(let u) = res else { return }
+                    let open = u.startAccessingSecurityScopedResource()
+                    defer { if open { u.stopAccessingSecurityScopedResource() } }
+                    if let d = try? Data(contentsOf: u) { chat.addFormPage(entry, pdf: d) }
+                }
+                .task(id: copyTick) {
+                    guard copyTick > 0 else { return }
+                    if (try? await Task.sleep(for: .seconds(2))) != nil, !Task.isCancelled { copiedFieldId = nil }
+                }
+                .navigationTitle(form.title)
+                .toolbarTitleDisplayMode(.inline)
+                .toolbar {
+                    if form.fields.contains(where: \.hasTranslation) {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(form.showOriginal ? FormWords.actionShowTranslation : FormWords.actionShowOriginal) {
+                                chat.toggleFormOriginal(entry)
+                            }
+                            .tint(Ink.text)
+                        }
+                    }
+                }
+            } else {
+                Text("This form is no longer in the chat.")
+                    .voice(.body, Ink.soft)
+                    .padding(24)
+            }
+        }
+        .grounded()
+    }
+
+    private func fieldsScroll(entry: Entry, form: FormCard, compactSplit: Bool) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    headerSection(form)
+
+                    if let split = form.splitPrompt {
+                        FormSplitBanner(prompt: split, onSplit: {
+                            chat.splitForm(entry)
+                        }, onKeepOne: {
+                            chat.keepBatchAsOne(entry)
+                        })
+                    }
+
+                    if form.serverState == .offline {
+                        FormServerBanner(
+                            form: form,
+                            isNoModel: false,
+                            onTryAgain: { chat.retryForm(entry) },
+                            onUsePhoneRead: { showPhoneOnlyNotice = true },
+                            onChooseModel: { showModelPicker = true }
+                        )
+                    } else if form.serverState == .noModel {
+                        FormServerBanner(
+                            form: form,
+                            isNoModel: true,
+                            onTryAgain: { chat.retryForm(entry) },
+                            onUsePhoneRead: { showPhoneOnlyNotice = true },
+                            onChooseModel: { showModelPicker = true }
+                        )
+                    }
+
+                    ForEach(form.missingPages, id: \.self) { missing in
+                        FormMissingPageBanner(missingPage: missing, totalPages: form.pageCount) {
+                            showAddChoices = true
+                        }
+                    }
+
+                    ForEach(form.failedPages) { failed in
+                        FormFailedPageBanner(page: failed.number) {
+                            chat.retryFormPage(entry, page: failed.number)
+                        }
+                    }
+
+                    if form.serverState == .offline || form.serverState == .noModel || showPhoneOnlyNotice {
+                        Text(FormWords.phoneReadHeader(form.fields.count))
+                            .voice(.smallStrong, Ink.soft)
+                    }
+
+                    let total = form.fields.count
+                    ForEach(Array(form.fields.enumerated()), id: \.element.id) { idx, field in
+                        FormFieldCardView(
+                            store: chat.store,
+                            form: form,
+                            field: field,
+                            index: idx + 1,
+                            total: total,
+                            showCropInline: !compactSplit || type.isAccessibilitySize,
+                            isFocused: selectedFieldId == field.id,
+                            isCopied: copiedFieldId == field.id,
+                            onTapCard: {
+                                selectedFieldId = field.id
+                                activeSheet = .detail(field.id)
+                            },
+                            onCopy: { confirm in
+                                selectedFieldId = field.id
+                                if chat.copyFormField(entry, fieldId: field.id, confirm: confirm) != nil {
+                                    copiedFieldId = field.id
+                                    copyTick += 1
+                                }
+                            },
+                            onEdit: {
+                                selectedFieldId = field.id
+                                activeSheet = .edit(field.id)
+                            },
+                            onNotSure: {
+                                selectedFieldId = field.id
+                                chat.dismissFormField(entry, fieldId: field.id)
+                            },
+                            onTypeIt: {
+                                selectedFieldId = field.id
+                                activeSheet = .teach(field.id)
+                            },
+                            onRetake: {
+                                selectedFieldId = field.id
+                                retakeFieldId = field.id
+                                showRetakeCamera = true
+                            },
+                            onMarkDone: {
+                                selectedFieldId = field.id
+                                chat.markFormFieldDone(entry, fieldId: field.id)
+                            },
+                            onChoosePerson: {
+                                selectedFieldId = field.id
+                                activeSheet = .chooser(field.id)
+                            },
+                            onAddPage: {
+                                showAddChoices = true
+                            }
+                        )
+                        .id(field.id)
+                        .accessibilityFocused($focusedField, equals: field.id)
+                    }
+
+                    let handsCount = form.counts.locked + form.counts.signatures
+                    if handsCount > 0, let firstHands = form.fields.first(where: { $0.state == .locked || $0.state == .signByHand }) {
+                        Button {
+                            withAnimation { proxy.scrollTo(firstHands.id, anchor: .top) }
+                            selectedFieldId = firstHands.id
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(FormWords.twoInHandsLine(handsCount, names: form.handsOnlySummary)).voice(.strong)
+                                if !form.handsOnlySummary.isEmpty {
+                                    Text(form.handsOnlySummary).voice(.small, Ink.soft)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .padding(14)
+                            .card(Ink.line)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+        }
+    }
+
+    private func headerSection(_ form: FormCard) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // Headings stop growing before body does at largest text sizes.
+            VStack(alignment: .leading, spacing: 4) {
+                Text(form.title.uppercased())
+                    .voice(.display(30))
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(form.title)
+                    .accessibilityAddTraits(.isHeader)
+                Text(FormWords.sourceLine(kind: form.sourceKind, pages: form.pageCount))
+                    .voice(.small, Ink.soft)
+                Text(FormWords.printedOrderSummary(subtitle: form.subtitle, total: form.fields.count))
+                    .voice(.small, Ink.soft)
+            }
+            if form.temporary {
+                Text(FormWords.tempChatBeforeRead).voice(.small, Ink.amberText)
+            }
+            if (form.serverState == .offline || form.serverState == .noModel) && form.fields.contains(where: { !$0.hasTranslation }) {
+                Text(FormWords.translationWaiting).voice(.small, Ink.soft)
+            }
+            FormCountsBar(counts: form.counts)
+            Rule(heavy: true)
+        }
+    }
+
+    private func bottomBar(entry: Entry, form: FormCard) -> some View {
+        let readyCount = form.counts.ready
+        let canSave = form.copiedOrConfirmedAny && !form.pdfFields.isEmpty
+        return VStack(alignment: .leading, spacing: 8) {
+            if let savedBanner {
+                HStack(spacing: 8) {
+                    Lamp(color: savedBanner == FormWords.saved ? Ink.green : Ink.red)
+                    Text(savedBanner).voice(.small, Ink.soft)
+                    Spacer(minLength: 8)
+                    if savedBanner == FormWords.saved, let url = exportPdf?.url {
+                        Button(FormWords.actionShare) { shareUrl = ShareItem(url: url) }
+                            .buttonStyle(WordButton(color: Ink.text))
+                    }
+                }
+            } else if !canSave {
+                Text(FormWords.copyFirstHint).voice(.small, Ink.soft)
+            }
+
+            ActionPair {
+                Button(FormWords.actionSaveFilledCopy) {
+                    Task {
+                        if let made = await chat.makeFilledCopyPdf(entry) {
+                            exportPdf = ExportedPdf(data: made.data, fileName: made.fileName, url: made.url)
+                            showExporter = true
+                        }
+                    }
+                }
+                .buttonStyle(OutlineButton())
+                .disabled(!canSave)
+            } main: {
+                Button(FormWords.actionCopyReadyCount(readyCount)) {
+                    _ = chat.copyAllReady(entry)
+                }
+                .buttonStyle(MainButton())
+                .disabled(readyCount == 0)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Ink.ground.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rule() }
+    }
+
+    @ViewBuilder private func sheetContent(_ sheet: ActiveSheet, entry: Entry, form: FormCard) -> some View {
+        switch sheet {
+        case .detail(let fid):
+            if let idx = form.fields.firstIndex(where: { $0.id == fid }) {
+                let field = form.fields[idx]
+                FormDetailSheet(
+                    store: chat.store,
+                    form: form,
+                    field: field,
+                    position: idx + 1,
+                    total: form.fields.count,
+                    onToggleOriginal: { chat.toggleFormOriginal(entry) },
+                    onCopy: { confirm in _ = chat.copyFormField(entry, fieldId: fid, confirm: confirm) },
+                    onEdit: { activeSheet = .edit(fid) },
+                    onNotSure: { chat.dismissFormField(entry, fieldId: fid) },
+                    onTypeIt: { activeSheet = .teach(fid) },
+                    onRetake: { retakeFieldId = fid; showRetakeCamera = true },
+                    onMarkDone: { chat.markFormFieldDone(entry, fieldId: fid) },
+                    onChoosePerson: { activeSheet = .chooser(fid) },
+                    onOpenProof: {
+                        if let pid = field.source?.personId, let route = chat.peopleRoute(for: pid) {
+                            activeSheet = nil
+                            router.path.append(.people(route))
+                        }
+                    }
+                )
+            }
+        case .edit(let fid):
+            if let idx = form.fields.firstIndex(where: { $0.id == fid }) {
+                FormEditSheet(
+                    form: form,
+                    field: form.fields[idx],
+                    position: idx + 1,
+                    total: form.fields.count,
+                    temporary: form.temporary,
+                    onSave: { value, remember in
+                        chat.saveFormEdit(entry, fieldId: fid, answer: value, remember: remember, copyAfter: true)
+                    }
+                )
+            }
+        case .teach(let fid):
+            if let idx = form.fields.firstIndex(where: { $0.id == fid }) {
+                FormTeachSheet(
+                    form: form,
+                    field: form.fields[idx],
+                    position: idx + 1,
+                    total: form.fields.count,
+                    temporary: form.temporary,
+                    onFinish: { value, keep in
+                        chat.teachFormAnswer(entry, fieldId: fid, answer: value, keep: keep)
+                    }
+                )
+            }
+        case .chooser(let fid):
+            if let field = form.fields.first(where: { $0.id == fid }) {
+                FormPeopleChooserSheet(
+                    question: field.chooserQuestion ?? FormWords.whichChild,
+                    choices: field.peopleChoices,
+                    onPick: { choice in
+                        chat.pickFormPerson(entry, fieldId: fid, choice: choice)
+                    }
+                )
+            }
+        }
+    }
+}
+
+/// One field card in printed order: crop, state lamp+word, label/original, answer, source/date, max 3 actions.
+struct FormFieldCardView: View {
+    let store: Store
+    let form: FormCard
+    let field: FormField
+    let index: Int
+    let total: Int
+    let showCropInline: Bool
+    let isFocused: Bool
+    let isCopied: Bool
+
+    let onTapCard: () -> Void
+    let onCopy: (Bool) -> Void
+    let onEdit: () -> Void
+    let onNotSure: () -> Void
+    let onTypeIt: () -> Void
+    let onRetake: () -> Void
+    let onMarkDone: () -> Void
+    let onChoosePerson: () -> Void
+    let onAddPage: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var borderColor: Color {
+        if isFocused { return Ink.amber }
+        if field.state == .check || field.state == .needsLook { return Ink.amber }
+        return Ink.line
+    }
+    private var borderWidth: CGFloat { isFocused ? 3 : 2 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Summary stop for VoiceOver; actions below stay separate buttons.
+            Button(action: onTapCard) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if showCropInline {
+                        FormCropView(store: store, field: field, height: type.isAccessibilitySize ? 92 : 68)
+                    }
+
+                    FormStateBadge(field: field)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(field.shownLabel(showOriginal: form.showOriginal))
+                            .voice(.strong)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !form.showOriginal, field.hasTranslation {
+                            Text(field.originalLabel)
+                                .voice(.small, Ink.soft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if form.serverState == .offline || form.serverState == .noModel {
+                            let tag = FormRules.normalized(field.printedLanguage) == FormRules.normalized(form.setLanguage)
+                                ? "\(field.printedLanguage) · \(FormWords.setLanguageTag)"
+                                : "\(field.printedLanguage.isEmpty ? "Original" : field.printedLanguage) · \(FormWords.notTranslatedTag)"
+                            Text(tag).voice(.small, Ink.soft)
+                        }
+                    }
+
+                    answerBody
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(field.spokenSummary(index: index, total: total, showOriginal: form.showOriginal))
+            .accessibilityHint("Opens field details")
+
+            actionsRow
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.surface, in: .rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(borderColor, lineWidth: borderWidth) }
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var answerBody: some View {
+        switch field.state {
+        case .locked:
+            Text(FormWords.lockedExplanation(kind: field.lockedKind ?? .idNumber))
+                .voice(.small, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
+        case .signByHand:
+            Text(FormWords.signatureExplanation)
+                .voice(.small, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
+        case .alreadyWritten:
+            VStack(alignment: .leading, spacing: 2) {
+                Text(field.writtenDisplay ?? "").voice(.body).fixedSize(horizontal: false, vertical: true)
+                Text(field.done ? "Checked" : FormWords.alreadyWrittenNote)
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .needsLook:
+            Text(FormWords.blurryLine).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        case .notInPhoto:
+            Text(field.missingPageNote ?? FormWords.stateNotInPhoto)
+                .voice(.small, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
+        case .unknown where field.chooserQuestion != nil && !field.peopleChoices.isEmpty:
+            Text(field.chooserQuestion ?? FormWords.whichChild).voice(.body)
+        case .unknown:
+            Text(FormWords.noSavedAnswer).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        case .ready, .check:
+            VStack(alignment: .leading, spacing: 2) {
+                Text(field.answer ?? "").voice(.body).fixedSize(horizontal: false, vertical: true)
+                if field.state == .check {
+                    Text(FormWords.checkBeforeWriting).voice(.small, Ink.amberText)
+                }
+                if let source = field.source {
+                    Text(source.displayLine).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    /// At most 3 actions per card; stacked full width with main first at largest text.
+    @ViewBuilder private var actionsRow: some View {
+        switch field.state {
+        case .locked, .signByHand:
+            EmptyView()
+        case .ready:
+            cardActions(
+                mainTitle: isCopied ? FormWords.copied : FormWords.actionCopy,
+                mainAction: { onCopy(false) },
+                secondTitle: FormWords.actionEdit,
+                secondAction: onEdit,
+                quietTitle: FormWords.actionNotSure,
+                quietAction: onNotSure
+            )
+        case .check:
+            cardActions(
+                mainTitle: isCopied ? FormWords.copied : FormWords.actionConfirmAndCopy,
+                mainAction: { onCopy(true) },
+                secondTitle: FormWords.actionEdit,
+                secondAction: onEdit,
+                quietTitle: FormWords.actionNotSure,
+                quietAction: onNotSure
+            )
+        case .unknown where field.chooserQuestion != nil && !field.peopleChoices.isEmpty:
+            cardActions(
+                mainTitle: field.chooserQuestion ?? FormWords.whichChild,
+                mainAction: onChoosePerson,
+                secondTitle: FormWords.actionTypeIt,
+                secondAction: onTypeIt,
+                quietTitle: nil,
+                quietAction: nil
+            )
+        case .unknown:
+            Button(FormWords.actionTypeIt, action: onTypeIt).buttonStyle(OutlineButton())
+        case .needsLook:
+            cardActions(
+                mainTitle: FormWords.actionRetake,
+                mainAction: onRetake,
+                secondTitle: FormWords.actionTypeIt,
+                secondAction: onTypeIt,
+                quietTitle: nil,
+                quietAction: nil
+            )
+        case .alreadyWritten:
+            if field.done {
+                Button(FormWords.actionEdit, action: onEdit).buttonStyle(OutlineButton())
+            } else {
+                cardActions(
+                    mainTitle: FormWords.actionMarkDone,
+                    mainAction: onMarkDone,
+                    secondTitle: FormWords.actionEdit,
+                    secondAction: onEdit,
+                    quietTitle: nil,
+                    quietAction: nil
+                )
+            }
+        case .notInPhoto:
+            if !form.missingPages.isEmpty {
+                Button(FormWords.actionAddPage, action: onAddPage).buttonStyle(OutlineButton())
+            }
+        }
+    }
+
+    @ViewBuilder private func cardActions(
+        mainTitle: String,
+        mainAction: @escaping () -> Void,
+        secondTitle: String,
+        secondAction: @escaping () -> Void,
+        quietTitle: String?,
+        quietAction: (() -> Void)?
+    ) -> some View {
+        if type.isAccessibilitySize {
+            VStack(spacing: 8) {
+                Button(mainTitle, action: mainAction).buttonStyle(MainButton())
+                Button(secondTitle, action: secondAction).buttonStyle(OutlineButton())
+                if let quietTitle, let quietAction {
+                    Button(quietTitle, action: quietAction)
+                        .buttonStyle(WordButton(color: Ink.soft))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Button(mainTitle, action: mainAction).buttonStyle(MainButton())
+                    Button(secondTitle, action: secondAction).buttonStyle(OutlineButton())
+                    if let quietTitle, let quietAction {
+                        Button(quietTitle, action: quietAction).buttonStyle(WordButton(color: Ink.soft))
+                    }
+                }
+                VStack(spacing: 8) {
+                    Button(mainTitle, action: mainAction).buttonStyle(MainButton())
+                    Button(secondTitle, action: secondAction).buttonStyle(OutlineButton())
+                    if let quietTitle, let quietAction {
+                        Button(quietTitle, action: quietAction)
+                            .buttonStyle(WordButton(color: Ink.soft))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Left pane for landscape / window >= 600 pt showing the active page with 3 px amber field outline.
+private struct FormSplitPhotoPane: View {
+    let store: Store
+    let form: FormCard
+    let selectedFieldId: UUID?
+    @State private var image: UIImage?
+
+    private var activeField: FormField? { form.fields.first { $0.id == selectedFieldId } ?? form.fields.first }
+    private var activePage: FormPage? {
+        let num = activeField?.page ?? form.pages.first?.number ?? 1
+        return form.pages.first { $0.number == num }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let activePage {
+                Text("Page \(activePage.number) of \(form.pageCount)").voice(.smallStrong, Ink.soft)
+            }
+            GeometryReader { geo in
+                ZStack {
+                    if let image {
+                        let fit = fitRect(image: image.size, in: geo.size)
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: fit.width, height: fit.height)
+                            .position(x: fit.midX, y: fit.midY)
+                            .accessibilityLabel("Form page \(activePage?.number ?? 1)")
+                        if let field = activeField, field.state != .locked, let box = field.cropBox {
+                            let r = CGRect(
+                                x: fit.minX + box.x * fit.width,
+                                y: fit.minY + box.y * fit.height,
+                                width: max(16, box.width * fit.width),
+                                height: max(14, box.height * fit.height)
+                            )
+                            RoundedRectangle(cornerRadius: 4)
+                                .strokeBorder(Ink.amber, lineWidth: 3)
+                                .frame(width: r.width, height: r.height)
+                                .position(x: r.midX, y: r.midY)
+                                .accessibilityHidden(true)
+                        }
+                    } else {
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Ink.raised)
+                            .overlay { Text("Form preview").voice(.small, Ink.soft) }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .task(id: activePage?.file) {
+            guard let file = activePage?.file else { image = nil; return }
+            image = await Pictures.load(store.media.appending(path: file), most: 1600)
+        }
+    }
+
+    private func fitRect(image: CGSize, in container: CGSize) -> CGRect {
+        guard image.width > 0, image.height > 0 else { return CGRect(origin: .zero, size: container) }
+        let scale = min(container.width / image.width, container.height / image.height)
+        let w = image.width * scale
+        let h = image.height * scale
+        return CGRect(x: (container.width - w) / 2, y: (container.height - h) / 2, width: w, height: h)
+    }
+}
+
+private struct FormMissingPageBanner: View {
+    let missingPage: Int
+    let totalPages: Int
+    let onAddPage: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Lamp(color: Ink.amber).firstLine(of: .strong)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(FormWords.missingPageBanner(missing: missingPage, total: totalPages)).voice(.strong)
+                    Text(FormWords.missingPageSub).voice(.small, Ink.soft)
+                }
+            }
+            Button(FormWords.actionAddPage, action: onAddPage).buttonStyle(OutlineButton())
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.amber, fill: Ink.amberFill)
+    }
+}
+
+private struct FormFailedPageBanner: View {
+    let page: Int
+    let onRetry: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Lamp(color: Ink.amber).firstLine(of: .strong)
+                Text(FormWords.failedPageLine(page)).voice(.body)
+            }
+            Button(FormWords.actionReadThatPageAgain, action: onRetry).buttonStyle(OutlineButton())
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.amber, fill: Ink.amberFill)
+    }
+}
+
+private struct FormServerBanner: View {
+    let form: FormCard
+    let isNoModel: Bool
+    let onTryAgain: () -> Void
+    let onUsePhoneRead: () -> Void
+    let onChooseModel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Lamp(color: Ink.amber).firstLine(of: .strong)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(isNoModel ? FormWords.noModelTitle : FormWords.serverAway(language: form.language))
+                        .voice(.strong)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if isNoModel {
+                        Text(FormWords.noModelBody(language: form.language))
+                            .voice(.small, Ink.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if isNoModel {
+                Button(FormWords.actionChooseModel, action: onChooseModel).buttonStyle(MainButton())
+            } else {
+                ActionPair {
+                    Button(FormWords.actionUsePhoneRead, action: onUsePhoneRead).buttonStyle(OutlineButton())
+                } main: {
+                    Button(FormWords.actionTryAgain, action: onTryAgain).buttonStyle(MainButton())
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.amber, fill: Ink.amberFill)
+    }
+}
+
+private struct FormSplitBanner: View {
+    let prompt: FormSplitPrompt
+    let onSplit: () -> Void
+    let onKeepOne: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Lamp(color: Ink.amber).firstLine(of: .strong)
+                Text(FormWords.splitQuestion).voice(.strong)
+            }
+            Text("\(prompt.firstTitle) / \(prompt.secondTitle)").voice(.small, Ink.soft)
+            ActionPair {
+                Button(FormWords.splitKeepOne, action: onKeepOne).buttonStyle(OutlineButton())
+            } main: {
+                Button(FormWords.splitConfirm, action: onSplit).buttonStyle(MainButton())
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.amber, fill: Ink.amberFill)
+    }
+}

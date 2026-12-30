@@ -126,7 +126,7 @@ struct BackupRestore {
         return out
     }
 
-    private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? []) + (e.letter?.media ?? []) }
+    private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? []) + (e.form?.files ?? []) + (e.letter?.media ?? []) }
 
     /// Puts the skills of the file in the place of those of the phone. The hash is made anew from the text, so one that does not say what was
     /// read is off.
@@ -307,6 +307,10 @@ struct BackupRestore {
             guard var b = Bill(m.content) else { return [] }
             b.keep(media)
             return [Entry(order: 0, role: .system, kind: .bill, text: b.text)]
+        case "form":
+            guard var f = FormCard(m.content) else { return [] }
+            f.keep(media)
+            return [Entry(order: 0, role: .system, kind: .form, text: f.text)]
         case "letter":
             guard var n = LetterNote(m.content) else { return [] }
             n.files = n.files.filter(media.contains)

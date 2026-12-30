@@ -16,7 +16,7 @@ nonisolated struct SearchTexts: Sendable {
         // What a reading that was ended has is not all, see `SearchReads`.
         texts = (Task.isCancelled ? [] : (try? context.fetch(all)) ?? []).compactMap { e in
             guard !Task.isCancelled, e.kind != .fault, let chat = e.chat?.id else { return nil }
-            let words = [.card, .document, .research, .bill, .folder, .letter, .audio].contains(e.kind) ? e.words : e.text
+            let words = [.card, .document, .research, .bill, .folder, .letter, .audio, .form].contains(e.kind) ? e.words : e.text
             // The rows of the cards under an answer, without those of a health folder: the search reads beside the screen and does not ask the lock.
             let rows = e.role == .assistant && e.stepData?.range(of: Self.card) != nil ? CardsAside.words(e.steps, locked: true) : ""
             let all = rows.isEmpty ? words : words + "\n" + rows

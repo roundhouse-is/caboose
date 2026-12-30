@@ -122,6 +122,10 @@ struct BackupMake {
                     guard let b = e.bill else { continue }
                     m.kind = "bill"; m.content = b.text
                     b.files.forEach { add($0) }
+                case .form:
+                    guard let f = e.form else { continue }
+                    m.kind = "form"; m.content = f.text
+                    f.files.forEach { add($0) }
                 case .letter:
                     guard let n = e.letter.map({ add($0, folders: keys) }) else { continue }
                     m.kind = "letter"; m.content = n.text; m.mediaPath = n.media.first.map(BackupWords.path)

@@ -578,7 +578,7 @@ import SwiftData
         let of = entries[at].id
         func stays(_ e: Entry) -> Bool { (e.kind == .folder ? FolderSlip(e.text)?.people : nil).map { $0.state == .kept || $0.message == of } == true }
         let after = entries[(at + 1)...].filter { !jobs.contains($0) && !stays($0) }, tools = Set(after.flatMap(\.steps).map(\.tool))
-        let old = after.filter { !($0.kind == .letter && !tools.contains(LetterTool.name) || $0.kind == .bill && !tools.contains("bill_read")) }
+        let old = after.filter { !($0.kind == .letter && !tools.contains(LetterTool.name) || $0.kind == .bill && !tools.contains("bill_read") || $0.kind == .form) }
         let written = old.compactMap { DocCard.of($0)?.doc }
         // Research that was started behind the plus has no answer in front of it.
         let question = old.first?.kind == .research ? entries[at].text : nil
