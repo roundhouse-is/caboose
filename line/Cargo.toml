@@ -11,8 +11,8 @@ publish = false
 
 [workspace.dependencies]
 # The link library as the computer has it, not changed. It is public, but not published as a package.
-link-core = { package = "tendril-core", git = "https://github.com/agync/tendril", rev = "9681526433e7fce4024450780638fdcc04806bc4" }
-link-runtime = { package = "tendril-runtime", git = "https://github.com/agync/tendril", rev = "9681526433e7fce4024450780638fdcc04806bc4" }
+link-core = { package = "tendril-core", git = "https://github.com/agync/tendril", rev = "b2a81953176268d1430447efbbf005191d79a6d6" }
+link-runtime = { package = "tendril-runtime", git = "https://github.com/agync/tendril", rev = "b2a81953176268d1430447efbbf005191d79a6d6" }
 serde_json = "1"
 
 [workspace.lints.clippy]
