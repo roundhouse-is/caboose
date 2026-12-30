@@ -336,6 +336,7 @@ interface FolderDao {
         return FolderCopy(l, mails, allEntries().filter { it.folderId in ids }, allFiles().filter { it.id in papers }, links = true)
     }
     @Query("SELECT * FROM folder_files WHERE folderId = :id ORDER BY id") fun files(id: Long): Flow<List<FolderFile>>
+    @Query("SELECT * FROM folder_files WHERE id = :id LIMIT 1") suspend fun file(id: Long): FolderFile?
     @Query("SELECT * FROM folder_files") suspend fun allFiles(): List<FolderFile>
     @Insert suspend fun insertFile(f: FolderFile): Long
     @Update suspend fun updateFiles(l: List<FolderFile>)

@@ -269,10 +269,10 @@ object BillMail {
             if (byNum.size == 1 && amountFits(byNum[0])) return byNum[0].id
             if (byNum.isNotEmpty()) return null
         }
-        val whoKey = BillSections.payeeKey(read.who)
+        val whoKey = BillSections.merchantKey(read.who)
         if (whoKey.isNotEmpty() && readCents != null) {
             val byPayee = open.filter { c ->
-                val keys = setOf(BillSections.payeeKey(c.info.payee), BillSections.payeeKey(c.info.creditor), BillSections.payeeKey(c.read)) - ""
+                val keys = setOf(BillSections.merchantKey(c.info.payee), BillSections.merchantKey(c.info.creditor), BillSections.merchantKey(c.read)) - ""
                 whoKey in keys && amountFits(c)
             }
             if (byPayee.size == 1) return byPayee[0].id
@@ -294,9 +294,9 @@ object BillMail {
         return when (how) {
             HOW_MAIL -> {
                 val base = dayText?.let { "Paid $it, by mail" } ?: "Paid, by mail"
-                val whoKey = BillSections.payeeKey(who)
+                val whoKey = BillSections.merchantKey(who)
                 val caseClean = cleanWho(caseName)
-                val caseKey = BillSections.payeeKey(caseClean)
+                val caseKey = BillSections.merchantKey(caseClean)
                 if (who.isNotEmpty() && whoKey.isNotEmpty() && caseKey.isNotEmpty() && caseClean != "A bill" && whoKey != caseKey) "$base from $who" else base
             }
             HOW_STATEMENT -> dayText?.let { "Paid $it, in your statement" } ?: "Paid, in your statement"
@@ -389,6 +389,7 @@ object BillMail {
         if ("£" in raw) return "GBP"
         if ("\$" in raw) return "USD"
         if ("₹" in raw) return "INR"
+        if (tokens.any { it.equals("rs", true) || it.equals("rs.", true) }) return "INR"
         val upper = raw.uppercase()
         if ("CHF" in upper || "FR." in upper) return "CHF"
         if (tokens.any { it.equals("euro", true) }) return "EUR"

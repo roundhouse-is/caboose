@@ -85,11 +85,7 @@ private val longDay = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
 /** What a screen reader says for one purchase: "Pad Thai Box, Lotus Kitchen, Monday 21 December, 19 euros 13." */
 internal fun spokenRow(s: ShopSpend.Shown): String {
     val day = ShopText.date(s.item.day)?.format(longDay).orEmpty()
-    val words = mapOf("EUR" to ("euro" to "euros"), "USD" to ("dollar" to "dollars"), "GBP" to ("pound" to "pounds"))
-    val amount = if (s.item.cents < 0) "" else words[s.item.currency.uppercase()]?.let { (one, many) ->
-        val units = s.item.cents / 100; val cents = s.item.cents % 100
-        "$units ${if (units == 1L) one else many}" + if (cents > 0) " $cents" else ""
-    } ?: ShopText.money(s.item.cents, s.item.currency)
+    val amount = app.caboose.folders.BillCases.spokenCents(s.item.cents, s.item.currency)
     return listOf(s.title, s.shop, day, amount).filter { it.isNotBlank() }.joinToString(", ") + "."
 }
 

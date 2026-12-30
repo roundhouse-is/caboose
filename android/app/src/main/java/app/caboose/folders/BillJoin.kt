@@ -410,9 +410,17 @@ object BillJoin {
 
     private fun account(a: String) = a.filterNot(Char::isWhitespace).uppercase()
 
-    /** True when [a] and [b] are from one payee, by name or by creditor, or one account. */
+    /** True when [a] and [b] are from one merchant, by normalized name or creditor, or one account. */
     fun sender(a: FolderBill.Info, b: FolderBill.Info): Boolean = names(a).intersect(names(b)).isNotEmpty() || account(a.account).isNotEmpty() && account(a.account) == account(b.account)
-    private fun names(i: FolderBill.Info) = setOf(BillSections.payeeKey(i.payee), BillSections.payeeKey(i.creditor)) - ""
+    private fun names(i: FolderBill.Info) = setOf(BillSections.merchantKey(i.payee), BillSections.merchantKey(i.creditor)) - ""
+
+    /** True when [a] and [b] are certainly the exact same paper or payment: identical PDF SHA-256 hash, matching transaction ID, or settled papers sharing the same invoice number, merchant, and amount. */
+    fun exactDuplicate(a: FolderBill.Info, b: FolderBill.Info): Boolean {
+        if (a.pdfHash.isNotEmpty() && a.pdfHash.equals(b.pdfHash, ignoreCase = true)) return true
+        val sameSum = covers(a, b) && covers(b, a)
+        if (key(a.txnId).isNotEmpty() && key(a.txnId).equals(key(b.txnId), true) && sender(a, b) && sameSum) return true
+        return settled(a) && settled(b) && key(a.number).isNotEmpty() && key(a.number).equals(key(b.number), true) && sender(a, b) && sameSum
+    }
     /** True when nothing on [a] and [b] can be held against each other to say who sent them, such as a receipt with a name and a reminder with an account. */
     private fun unnamed(a: FolderBill.Info, b: FolderBill.Info) = (names(a).isEmpty() || names(b).isEmpty()) && (account(a.account).isEmpty() || account(b.account).isEmpty())
 
@@ -442,8 +450,13 @@ object BillJoin {
     }
     fun twice(a: FolderBill.Info, b: FolderBill.Info): Boolean {
         fun words(i: FolderBill.Info) = i.creditor.ifEmpty { i.payee }.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        if (exactDuplicate(a, b)) return false
+        if (key(a.txnId).isNotEmpty() && key(b.txnId).isNotEmpty() && !key(a.txnId).equals(key(b.txnId), true)) return false
         val x = words(a); val y = words(b); val n = minOf(x.size, y.size)
         if (n == 0 || !covers(a, b) || !covers(b, a) || key(a.number).isNotEmpty() && key(b.number).isNotEmpty() || a.due.isNotEmpty() && b.due.isNotEmpty() && a.due != b.due) return false
+        val mkA = BillSections.merchantKey(a.creditor.ifEmpty { a.payee })
+        val mkB = BillSections.merchantKey(b.creditor.ifEmpty { b.payee })
+        if (mkA.isNotEmpty() && mkA == mkB) return true
         return x.take(n) == y.take(n) || x.size == y.size && n > 1 && x.dropLast(1) == y.dropLast(1)
     }
     /** True when the bill [i], which was not listed until now, is the listed [other] once more. A receipt is not its invoice: it settles it. */
@@ -492,6 +505,7 @@ object BillJoin {
         val collector = info.kind == COLLECTOR
         val number = key(info.number); val names = key(info.names)
         fun verdict(g: Group, rule: Int) = if ((rule == 1 || sum(info, g.newest.info)?.ok == true) && belongs(info, g)) Verdict.Same(g.head.id, rule) else Verdict.Ask(g.head.id, rule)
+        newest.firstOrNull { g -> g.all.none { it.info.join == NEW && it.info.rule == TWICE } && g.all.any { exactDuplicate(info, it.info) } }?.let { return Verdict.Same(it.head.id, 1) }
         withNumber(info, newest).takeIf { it.isNotEmpty() }?.let { l ->
             pays(info, l)?.let { return it }
             val fits = l.filter { belongs(info, it) }; val known = l.filter { payInto(info) in accounts(it) }

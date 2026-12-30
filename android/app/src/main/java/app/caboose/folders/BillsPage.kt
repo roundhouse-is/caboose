@@ -172,7 +172,7 @@ object BillsPage {
 
     /** The subscriptions, which are only what is taken by itself, one for each provider. Those to cancel soon are first, then the soonest charge. */
     fun taken(cases: List<BillCase>, today: LocalDate): List<Taken> =
-        cases.filter(::byItself).groupBy { c -> BillSections.payeeKey(c.info.sub.provider.ifEmpty { c.read }) to c.info.currency }.values.map { l ->
+        cases.filter(::byItself).groupBy { c -> BillSections.merchantKey(c.info.sub.provider.ifEmpty { c.read }) to c.info.currency }.values.map { l ->
             val sorted = l.sortedWith(compareBy<BillCase>({ it.paid ?: LocalDate.MIN }, { it.id })); val newest = sorted.last()
             // A contract that came with an earlier bill still says how this one ends.
             val data = sorted.fold(BillSubs.Data()) { d, c -> d.merged(c.info.sub) }

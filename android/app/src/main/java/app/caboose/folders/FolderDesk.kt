@@ -166,7 +166,8 @@ object FolderDesk {
             },
             cursors = AppDb.get(ctx).mailReads(),
             robots = app.caboose.shop.DbShopStore(app.caboose.shop.ShopDesk.dao(ctx)),
-            copied = { f, folder, mail -> withContext(Dispatchers.IO) { FolderFiles.duplicate(ctx, f, folder, mail) } })
+            copied = { f, folder, mail -> withContext(Dispatchers.IO) { FolderFiles.duplicate(ctx, f, folder, mail) } },
+            fileHash = { fid -> withContext(Dispatchers.IO) { AppDb.get(ctx).folders().file(fid)?.let { f -> FolderFiles.file(ctx, f).takeIf { it.isFile }?.let { runCatching { HealthBring.sha256(it) }.getOrNull() } }.orEmpty() } })
         w.serverUnreachable = { down.get() }
         return w
     }

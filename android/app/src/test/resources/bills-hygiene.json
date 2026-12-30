@@ -1,0 +1,82 @@
+{
+  "merchantKeys": [
+    {"name": "Vanta Telecom Limited", "key": "vantatelecom"},
+    {"name": "Vanta Telecom Ltd.", "key": "vantatelecom"},
+    {"name": "Looma AI Limited", "key": "loomaai"},
+    {"name": "Looma AI Ltd.", "key": "loomaai"},
+    {"name": "Nordtel GmbH", "key": "nordtel"},
+    {"name": "Stadtwerk Auenfeld GmbH & Co. KG", "key": "stadtwerkauenfeld"},
+    {"name": "Müller Café GmbH", "key": "müllercafé"},
+    {"name": "GmbH", "key": "gmbh"},
+    {"name": "  Ltd. ", "key": "ltd"},
+    {"name": "", "key": ""}
+  ],
+  "amountLines": [
+    {"line": "Monthly plan INR 1,768.82", "expect": true},
+    {"line": "Monthly plan ₹ 1,768.82", "expect": true},
+    {"line": "Monthly plan Rs. 1,768.82", "expect": true},
+    {"line": "Total 1,768.82 INR", "expect": true},
+    {"line": "Total 1,768.82 ₹", "expect": true},
+    {"line": "Base fee € 69.90", "expect": true},
+    {"line": "Seat add-on $ 12.00", "expect": true},
+    {"line": "Plan £ 9.99", "expect": true},
+    {"line": "Invoice 2026-88412", "expect": false}
+  ],
+  "spokenInr": [
+    {"amount": "1,768.82", "currency": "INR", "expect": "1,768 rupees 82"},
+    {"amount": "1.00", "currency": "INR", "expect": "1 rupee"},
+    {"amount": "799.00", "currency": "inr", "expect": "799 rupees"}
+  ],
+  "foodRidesTotals": [
+    {
+      "id": "no-silent-eur",
+      "items": [
+        {"kind": "food", "day": "2026-12-28", "cents": 1913, "currency": "EUR"},
+        {"kind": "ride", "day": "2026-12-28", "cents": 1140, "currency": ""}
+      ],
+      "expect": "19.13\u00a0€, 11.40, currency not read"
+    },
+    {
+      "id": "inr-and-eur-kept-apart",
+      "items": [
+        {"kind": "food", "day": "2026-12-28", "cents": 176882, "currency": "INR"},
+        {"kind": "food", "day": "2026-12-28", "cents": 1913, "currency": "EUR"}
+      ],
+      "expect": "19.13\u00a0€, 1768.82\u00a0INR"
+    }
+  ],
+  "duplicates": [
+    {
+      "id": "looma-same-pdf-hash-merges",
+      "a": {"payee": "Looma AI Limited", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "pdfHash": "abc123"},
+      "b": {"payee": "Looma AI Ltd.", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "pdfHash": "abc123"},
+      "expectCases": 1,
+      "expectPapers": 2,
+      "expectCompare": false
+    },
+    {
+      "id": "looma-same-txn-id-merges",
+      "a": {"payee": "Looma AI Limited", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "txnId": "TXN-991"},
+      "b": {"payee": "Looma AI Ltd.", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "txnId": "TXN-991"},
+      "expectCases": 1,
+      "expectPapers": 2,
+      "expectCompare": false
+    },
+    {
+      "id": "looma-ambiguous-asks-compare",
+      "a": {"payee": "Looma AI Limited", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "pdfHash": "hash-a"},
+      "b": {"payee": "Looma AI Ltd.", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "pdfHash": "hash-b"},
+      "expectCases": 2,
+      "expectPapers": 1,
+      "expectCompare": true
+    },
+    {
+      "id": "looma-different-txn-ids-stay-separate",
+      "a": {"payee": "Looma AI Limited", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "txnId": "TXN-1"},
+      "b": {"payee": "Looma AI Ltd.", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "txnId": "TXN-2"},
+      "expectCases": 2,
+      "expectPapers": 1,
+      "expectCompare": false
+    }
+  ]
+}

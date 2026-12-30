@@ -74,8 +74,14 @@ object FoodRides {
         ride.takeIf { it > 0 }?.let { if (it == 1) "1 ride" else "$it rides" },
     ).joinToString(", ")
 
-    fun total(items: List<Item>): String = items.filter { it.cents >= 0 }.groupBy { it.currency.uppercase().ifBlank { "EUR" } }.toSortedMap()
-        .map { (cur, l) -> ShopText.money(l.sumOf { it.cents }, cur) }.joinToString(", ")
+    fun total(items: List<Item>): String {
+        val known = items.filter { it.cents >= 0 && it.currency.isNotBlank() }
+            .groupBy { it.currency.uppercase() }.toSortedMap()
+            .map { (cur, l) -> ShopText.money(l.sumOf { it.cents }, cur) }
+        val unknown = items.filter { it.cents >= 0 && it.currency.isBlank() }
+            .map { "${ShopText.money(it.cents, "").trimEnd { c -> c.isWhitespace() || c == '\u00A0' }}, ${app.caboose.folders.BillTotals.NO_COIN}" }
+        return (known + unknown).joinToString(", ")
+    }
 
     fun months(items: List<Item>, today: String): List<Month> {
         val now = ShopText.date(today) ?: LocalDate.now()

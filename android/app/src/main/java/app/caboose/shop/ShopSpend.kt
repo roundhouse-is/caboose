@@ -132,7 +132,7 @@ object ShopSpend {
         val amount = paid?.value ?: items.firstOrNull()?.value
         // Only a total the mail states counts; a sum of the items would leave out fees and tips.
         val cents = paid?.value?.let { ShopText.cents(it) } ?: -1L
-        val currency = amount?.let { FolderExpenses.currency(it) } ?: "EUR"
+        val currency = amount?.let { app.caboose.folders.BillMail.splitMoney(it).second }.orEmpty()
         val to = live.firstOrNull { it.kind == "route" && it.label == "to" }?.value.orEmpty()
         val title = FoodRides.title(page.kind, items.map { FoodRides.Line(it.words, it.label.toIntOrNull() ?: 1) }, to, shop.ifBlank { app })
         val day = ShopText.dateMs(at)

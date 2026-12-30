@@ -113,7 +113,7 @@ object BillCases {
     fun case(id: Long, info: FolderBill.Info, paid: LocalDate?, today: LocalDate, open: Boolean = paid == null, pick: BillSections.Pick = BillSections.of(info, ""), reminders: Int = 1, paidProof: BillMail.PaidProof? = null, title: String = ""): BillCase {
         val due = info.due.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val name = info.named.ifEmpty { FolderBill.who(info.creditor.ifEmpty { info.payee }) }.ifEmpty { title }.ifEmpty { NAMELESS }
-        val paidTo = if (info.creditor.isNotEmpty() && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee)) info.payee else ""
+        val paidTo = if (info.creditor.isNotEmpty() && BillSections.merchantKey(info.creditor) != BillSections.merchantKey(info.payee)) info.payee else ""
         val amount = BillTotals.shown(info.amount, info.currency)
         // A direct debit names the day it takes the money, and a receipt the day it was paid: neither is a day to pay by.
         val settledByPaper = info.paper in BillPaper.settled
@@ -222,7 +222,9 @@ object BillCases {
         val open = state.stepCards.map { it.id }.toSet()
         val bills = state.bills
         val steps = bills.associate { it.first.id to it.first }; val mails = state.mails.associateBy { it.id }
-        val groups = state.groups.filter { g -> steps.getValue(g.newest.id).let { e -> e.doubt != FolderEntry.NEW || e.sure } }
+        val rawGroups = state.groups.filter { g -> steps.getValue(g.newest.id).let { e -> e.doubt != FolderEntry.NEW || e.sure } }
+        // Exact duplicate PDFs or matching transaction/invoice IDs on settled papers collapse silently, keeping all papers.
+        val groups = mergeExact(rawGroups)
         fun day(e: FolderEntry) = java.time.Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
         fun papers(g: BillJoin.Group): List<CasePaper> {
             var n = 0
@@ -301,10 +303,10 @@ object BillCases {
             val pair = listOf(cases[on].current!!, from.papers.first { it.step == debit }).sortedBy { p -> bills.indexOfFirst { it.first.id == p.step } }
             asks[on] = Compare(BillJoin.SETTLES, why(BillJoin.SETTLES, pair[1].info, pair[0].info, emptyList()), pair[1], pair[0], from.id)
         }
-        // Two bills that were both paid on one day may be one that came in two ways. The earlier one counts, and the later one asks. Two receipts are of two payments.
+        // Two paid bills on the same day with the same amount and merchant (without differing IDs or exact hash match) ask once via Compare.
         val paid = groups.indices.filter { i -> cases[i].let { !it.open && it.paid != null && it.rest == null } }
         paid.forEachIndexed { n, i -> if (i !in asks) {
-            val on = paid.take(n).firstOrNull { it !in asks && cases[it].paid == cases[i].paid && !(cases[it].settledByPaper && cases[i].settledByPaper) && BillJoin.twice(groups[it], groups[i]) } ?: return@forEachIndexed
+            val on = paid.take(n).firstOrNull { it !in asks && cases[it].paid == cases[i].paid && BillJoin.twice(groups[it], groups[i]) } ?: return@forEachIndexed
             val here = cases[i].current!!; val there = cases[on].current!!
             asks[i] = Compare(BillJoin.TWICE, why(BillJoin.TWICE, here.info, there.info, emptyList()), here, there, cases[on].id); pairs += i to on
         } }
@@ -355,16 +357,52 @@ object BillCases {
     /** "Wednesday 30 December", with the year when it is not this year's. */
     private fun long(d: LocalDate, today: LocalDate) = d.format(if (d.year == today.year) LONG else LONG_YEAR)
 
+    /** Collapses groups that share an exact PDF hash or matching transaction/settled-invoice ID, keeping every paper. Never merges pairs explicitly marked separate. */
+    private fun mergeExact(raw: List<BillJoin.Group>): List<BillJoin.Group> {
+        if (raw.size < 2) return raw
+        val merged = ArrayList<BillJoin.Group>()
+        for (g in raw) {
+            val at = merged.indexOfFirst { earlier ->
+                val refused = g.all.any { p -> p.info.join == BillJoin.NEW && p.info.rule == BillJoin.TWICE && earlier.all.any { it.id == p.info.ask } } ||
+                    earlier.all.any { p -> p.info.join == BillJoin.NEW && p.info.rule == BillJoin.TWICE && g.all.any { it.id == p.info.ask } }
+                !refused && g.all.any { a -> earlier.all.any { b -> BillJoin.exactDuplicate(a.info, b.info) } }
+            }
+            if (at < 0) merged += g
+            else {
+                val combined = (merged[at].all + g.all).distinctBy { it.id }.sortedWith(compareBy({ it.at }, { it.id }))
+                merged[at] = BillJoin.Group(combined)
+            }
+        }
+        return merged
+    }
+
     /** "189 euros 90" for the currencies with a word, "48.50 CHF" for the rest. */
     fun spokenAmount(i: FolderBill.Info): String? {
         if (i.amount.isEmpty()) return null
-        val word = WORDS[i.currency] ?: return listOf(i.amount, i.currency).filter(String::isNotEmpty).joinToString(" ")
+        val cur = i.currency.uppercase()
+        val word = WORDS[cur] ?: return listOf(i.amount, i.currency).filter(String::isNotEmpty).joinToString(" ")
         val units = i.amount.substringBeforeLast('.'); val cents = if ('.' in i.amount) i.amount.substringAfterLast('.') else ""
         val noun = if (units == "1") word.first else word.second
         return listOf(units, noun, cents.takeIf { it.isNotEmpty() && it.any { c -> c != '0' } }).filterNotNull().joinToString(" ")
     }
 
-    private val WORDS = mapOf("EUR" to ("euro" to "euros"), "USD" to ("dollar" to "dollars"), "GBP" to ("pound" to "pounds"))
+    /** Spoken amount from cents and currency code. Blank currency never guesses EUR. */
+    fun spokenCents(cents: Long, currency: String): String {
+        if (cents < 0) return ""
+        val cur = currency.trim().uppercase()
+        if (cur.isEmpty()) return "${BillTotals.text(BillTotals.Money("", cents))}, ${BillTotals.NO_COIN}"
+        val word = WORDS[cur] ?: return app.caboose.shop.ShopText.money(cents, cur)
+        val units = cents / 100
+        val rem = cents % 100
+        return "$units ${if (units == 1L) word.first else word.second}" + if (rem > 0) " $rem" else ""
+    }
+
+    private val WORDS = mapOf(
+        "EUR" to ("euro" to "euros"),
+        "USD" to ("dollar" to "dollars"),
+        "GBP" to ("pound" to "pounds"),
+        "INR" to ("rupee" to "rupees"),
+    )
     private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
     private val DAY_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     private val LONG = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)

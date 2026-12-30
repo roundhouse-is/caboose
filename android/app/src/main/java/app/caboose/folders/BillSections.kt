@@ -76,13 +76,39 @@ object BillSections {
         return if (best.second >= ENOUGH) Pick(best.first, MODEL) else Pick(ONE_OFF, UNSURE)
     }
 
-    /** The payee as a key, so that a later paper of the same payee finds the move of the person: letters and digits only, in lower case. */
+    /** The payee as a key, so that a later paper of the same payee finds the move of the person: letters and digits only, in lower case. Strict, for bank transfer matching. */
     fun payeeKey(payee: String): String = payee.filter(Char::isLetterOrDigit).lowercase()
 
-    /** The section of the newest earlier bill of the same payee that the person moved, or null. [earlier] is oldest first. */
+    /** Normalized merchant key for grouping, series, dedupe, and lookup caching. Strips trailing legal suffixes while keeping at least one token; never used for bank transfer checks. */
+    fun merchantKey(name: String): String {
+        val tokens = name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toMutableList()
+        if (tokens.isEmpty()) return ""
+        while (tokens.size > 1) {
+            val n = tokens.size
+            if (n > 3 && tokens[n - 2] == "co" && tokens[n - 1] == "kg" && tokens[n - 3] in COMPOUND_PREFIX) {
+                tokens.removeAt(tokens.lastIndex)
+                tokens.removeAt(tokens.lastIndex)
+                tokens.removeAt(tokens.lastIndex)
+                continue
+            }
+            if (n > 2 && tokens[n - 2] in TWO_WORD_PREFIX && tokens[n - 1] == "ltd") {
+                tokens.removeAt(tokens.lastIndex)
+                tokens.removeAt(tokens.lastIndex)
+                continue
+            }
+            if (tokens.last() in LEGAL_SUFFIXES) {
+                tokens.removeAt(tokens.lastIndex)
+                continue
+            }
+            break
+        }
+        return tokens.joinToString("")
+    }
+
+    /** The section of the newest earlier bill of the same merchant that the person moved, or null. [earlier] is oldest first. */
     fun follow(payee: String, earlier: List<FolderBill.Info>): Pick? {
-        val key = payeeKey(payee).takeIf { it.isNotEmpty() } ?: return null
-        return earlier.lastOrNull { payeeKey(it.payee) == key && it.how == PERSON && known(it.section) }?.let { Pick(it.section, PERSON) }
+        val key = merchantKey(payee).takeIf { it.isNotEmpty() } ?: return null
+        return earlier.lastOrNull { merchantKey(it.payee) == key && it.how == PERSON && known(it.section) }?.let { Pick(it.section, PERSON) }
     }
 
     /** The section a case is drawn in, and how it came to it: what was kept, else the rule on its paper. */
@@ -95,7 +121,17 @@ object BillSections {
         if (i.section == MEDICAL && (i.how == PERSON || case.how != PERSON)) i.copy(creditor = case.creditor) else i.copy(section = case.section, how = case.how, creditor = case.creditor)
 
     private const val MOST = 80
-    private val AMOUNT_END = Regex("""\d[\d.,]*[.,]\d{2}\s*(EUR|USD|GBP|CHF|€|\$)?\s*$""", RegexOption.IGNORE_CASE)
+    private val LEGAL_SUFFIXES = setOf(
+        "limited", "ltd", "gmbh", "mbh", "ag", "ug", "kg", "ohg",
+        "inc", "incorporated", "llc", "llp", "corp", "corporation",
+        "bv", "nv", "sarl", "sas", "sa", "sl", "srl", "spa",
+        "oy", "ab", "as", "aps", "plc", "pte", "pty", "pvt",
+    )
+    private val COMPOUND_PREFIX = setOf("gmbh", "ug", "ohg", "ag")
+    private val TWO_WORD_PREFIX = setOf("pte", "pty", "pvt")
+    private const val CUR_WORD = """EUR|USD|GBP|CHF|INR|Rs\.?"""
+    private const val CUR_SIGN = """€|\$|£|₹"""
+    private val AMOUNT_END = Regex("""(?:(?:\b(?:$CUR_WORD)\s*|(?:$CUR_SIGN)\s*))?\d[\d.,]*[.,]\d{2}(?:\s*(?:$CUR_WORD|$CUR_SIGN))?\s*$""", RegexOption.IGNORE_CASE)
     private val CONTRACT = Regex("""(?i)\b(vertrags|contract|policy|police|versicherungsschein|mitglieds|membership)\S*\s*(?:-?nr\.?|nummer|number|no\.?|#)?\s*[:.]?\s*(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}""")
     private val PERIOD = Regex("""(?i)\b(abschlag|vorauszahlung|monatlich|jährlich|zeitraum|abrechnungszeitraum|advance payment|monthly|yearly|per month|billing period|period)|\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\s*(-|bis|to)\s*\d{1,2}\.""")
     private val AUTHORITY = Regex("""(?i)§|\b(gesetz|verordnung|bußgeld|bussgeld|verwarngeld|ordnungsamt|finanzamt|behörde|stadtkasse|statute|penalty notice|tax office|authority|municipal)""")

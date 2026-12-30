@@ -73,8 +73,8 @@ object BillTotals {
     fun coin(i: FolderBill.Info, texts: List<String>, others: List<FolderBill.Info>): String {
         if (i.currency.isNotEmpty() || cents(i.amount) == null) return i.currency
         val own = texts.flatMap { it.lines() }.flatMap(app.caboose.scan.Amounts::of).mapNotNull { it.currency }.distinct(); if (own.isNotEmpty()) return own.singleOrNull().orEmpty()
-        val key = BillSections.payeeKey(i.payee).ifEmpty { return "" }
-        return others.filter { BillSections.payeeKey(it.payee) == key }.map { it.currency }.filter { it.isNotEmpty() }.distinct().singleOrNull().orEmpty()
+        val key = BillSections.merchantKey(i.payee).ifEmpty { return "" }
+        return others.filter { BillSections.merchantKey(it.payee) == key }.map { it.currency }.filter { it.isNotEmpty() }.distinct().singleOrNull().orEmpty()
     }
 
     private val plain = Regex("""\d+(\.\d{1,2})?""")

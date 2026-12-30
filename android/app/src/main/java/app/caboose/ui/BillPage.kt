@@ -130,7 +130,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         val warn = if (c.open) BillsPage.noPay(c.info) else ""
         if (warn.isNotEmpty()) Text(warn, style = T.bold, color = C.text)
         // A card in a chat waits for this answer, so it can be given in a closed folder too.
-        asked?.let { cmp -> CompareView(cmp, BillCases.why(cmp, paperPage(listOf(cmp.here.mail, cmp.there.mail), covered).shut), today, ::join) }
+        asked?.let { cmp -> CompareView(cmp, BillCases.why(cmp, paperPage(listOf(cmp.here.mail, cmp.there.mail), covered).shut), today, onPaper, ::join) }
         if (!closed && c.waits.isNotEmpty()) LampLine(c.waits, Lamp.amber)
         if (c.newAccount.isNotEmpty()) LampLine(c.newAccount, Lamp.amber)
         if (c.again.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -273,31 +273,45 @@ private fun CopyRow(value: String, label: String) {
 
 /** Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other. */
 @Composable
-private fun CompareView(cmp: Compare, why: String, today: LocalDate, answer: (Boolean) -> Unit) {
+private fun CompareView(cmp: Compare, why: String, today: LocalDate, onPaper: (Long) -> Unit, answer: (Boolean) -> Unit) {
     val big = bigText()
+    val twoReceipts = cmp.rule == BillJoin.TWICE && cmp.here.info.paper in BillPaper.settled && cmp.there.info.paper in BillPaper.settled
+    val leftTitle = if (twoReceipts) "Receipt A" else "Earlier"
+    val rightTitle = if (twoReceipts) "Receipt B" else "This paper"
+    val leftOpen: (() -> Unit)? = if (twoReceipts && cmp.there.mail > 0L) ({ onPaper(cmp.there.mail) }) else null
+    val rightOpen: (() -> Unit)? = if (twoReceipts && cmp.here.mail > 0L) ({ onPaper(cmp.here.mail) }) else null
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Is this the same bill?", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+        Text(if (twoReceipts) "Same payment?" else "Is this the same bill?", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
         if (why.isNotEmpty()) Text(glue(why), style = T.body, color = C.text)
-        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, cmp.thereInto, today, cmp.differs); CompareSide("This paper", cmp.here, cmp.hereInto, today, cmp.differs) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, cmp.thereInto, today, cmp.differs) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, cmp.hereInto, today, cmp.differs) } }
+        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CompareSide(leftTitle, cmp.there, cmp.thereInto, today, cmp.differs, if (twoReceipts) "Open Receipt A" else "", leftOpen)
+            CompareSide(rightTitle, cmp.here, cmp.hereInto, today, cmp.differs, if (twoReceipts) "Open Receipt B" else "", rightOpen)
+        } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f)) { CompareSide(leftTitle, cmp.there, cmp.thereInto, today, cmp.differs, if (twoReceipts) "Open Receipt A" else "", leftOpen) }
+            Box(Modifier.weight(1f)) { CompareSide(rightTitle, cmp.here, cmp.hereInto, today, cmp.differs, if (twoReceipts) "Open Receipt B" else "", rightOpen) }
+        }
         ButtonPair {
-            OutlineButton("Not the same", spoken = "These papers are not the same bill") { answer(false) }
+            OutlineButton(if (twoReceipts) "Two separate payments" else "Not the same", spoken = if (twoReceipts) "These are two separate payments" else "These papers are not the same bill") { answer(false) }
             // With another account no answer is the likely one, so none stands out.
-            if (cmp.accounts) OutlineButton("Same bill", spoken = "These papers are the same bill") { answer(true) } else PrimaryButton("Same bill", spoken = "These papers are the same bill") { answer(true) }
+            val sameLabel = if (twoReceipts) "Same payment (keep once)" else "Same bill"
+            val sameSpoken = if (twoReceipts) "These receipts are the same payment, keep once" else "These papers are the same bill"
+            if (cmp.accounts) OutlineButton(sameLabel, spoken = sameSpoken) { answer(true) } else PrimaryButton(sameLabel, spoken = sameSpoken) { answer(true) }
         }
     }
 }
 
 @Composable
-private fun CompareSide(title: String, p: CasePaper, into: String, today: LocalDate, differs: List<BillJoin.Differ>) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun CompareSide(title: String, p: CasePaper, into: String, today: LocalDate, differs: List<BillJoin.Differ>, openLabel: String = "", onOpen: (() -> Unit)? = null) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(title, style = T.small, color = C.text2)
     Text(p.label + (p.day?.let { ", " + FolderBill.day(it, today).replace(' ', ' ') } ?: ""), style = T.bold, color = C.text)
     val amount = glue(BillTotals.shown(p.info.amount, p.info.currency))
     if (amount.isNotEmpty()) Line(amount, T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), BillJoin.Differ.sum in differs)
     p.info.number.takeIf { it.isNotEmpty() }?.let { Text("Number $it", style = T.body, color = C.text) }
+    p.info.txnId.takeIf { it.isNotEmpty() }?.let { Text("Txn $it", style = T.small, color = C.text2) }
     p.info.lines.forEach { l -> Text("${l.label.replaceFirstChar(Char::uppercase)} ${glue(l.amount)}", style = T.body, color = C.text) }
     p.info.due.takeIf { it.isNotEmpty() }?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let { Line("Pay by " + FolderBill.day(it, today).replace(' ', ' '), T.body, BillJoin.Differ.day in differs) } }
     if (BillJoin.Differ.account in differs) Line("Account ${BillSay.account(into)}", T.body, true)
+    if (onOpen != null && openLabel.isNotEmpty()) TextAction(openLabel, C.text) { onOpen() }
 } }
 
 /** A line of a paper. One that differs from the other paper has the colour of a doubt and says so. */

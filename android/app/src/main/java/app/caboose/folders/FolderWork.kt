@@ -147,6 +147,8 @@ class FolderWork(
     internal val sameBring: suspend (String, String) -> Boolean? = { _, _ -> null },
     /** Keeps a copy of a file for another folder and the mail or paper there, see [FolderFiles.duplicate]. Gives its number, or 0 when it could not. */
     internal val copied: suspend (file: FolderFile, folder: Long, mail: Long) -> Long = { _, _, _ -> 0L },
+    /** SHA-256 hex digest for a stored [FolderFile] id, or empty when unavailable. Used for exact PDF duplicate merging. */
+    internal val fileHash: suspend (Long) -> String = { "" },
     /** The chance of each sender that bills or payment notes come from there, null for one without a readable answer, or null when nobody answered. Without a judge every sender may have sent some. */
     internal val billSenders: suspend (List<BillMail.SenderFacts>) -> List<Double?>? = { l -> l.map { null } },
     /** Where the look of Your bills keeps how far it came. */
@@ -1558,7 +1560,8 @@ class FolderWork(
                         payLink = parentSteps.firstNotNullOfOrNull { e -> FolderBill.of(e)?.link?.ifEmpty { null } }.orEmpty()
                         parentSteps.map { it.id }.toSet()
                     } else emptySet()
-                    val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill || sentBefore) null else readBill, saidPaper, payLink) else checked.filterNot { it.kind == BillJoin.KIND }
+                    val pdfHash = if (isBills && m.isPaper && m.file != 0L && readBill != null) fileHash(m.file) else ""
+                    val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill || sentBefore) null else readBill, saidPaper, payLink, pdfHash) else checked.filterNot { it.kind == BillJoin.KIND }
                     val knownForFit = if (replacedIds.isEmpty()) snapKnown else snapKnown.filterNot { it.id in replacedIds }
                     Invites.join(m, Bookings.join(m, billed), zone).let { BoardingCode.join(m, it, snapKnown, zone) }.let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone, isBills) else it }
                         .mapNotNull { e ->
@@ -2060,12 +2063,12 @@ class FolderWork(
         for (paper in papers) {
             if (dao.one(id)?.state != Folder.KEPT) return
             val said = BillSubs.read(dao.entriesOnce(id), paper)
-            val key = BillSections.payeeKey(said.provider).takeIf { it.isNotEmpty() } ?: continue
+            val key = BillSections.merchantKey(said.provider).takeIf { it.isNotEmpty() } ?: continue
             val all = dao.entriesOnce(id).filter { !it.gone }
             val target = all.sortedWith(compareBy({ it.at }, { it.id })).lastOrNull { e ->
                 val info = FolderBill.of(e) ?: return@lastOrNull false
                 val pick = BillSections.of(info, dao.mailsOnce(id).firstOrNull { it.id == e.sourceId }?.text.orEmpty())
-                pick.section == BillSections.SUBSCRIPTIONS && (BillSections.payeeKey(info.payee) == key || BillSections.payeeKey(info.creditor) == key)
+                pick.section == BillSections.SUBSCRIPTIONS && (BillSections.merchantKey(info.payee) == key || BillSections.merchantKey(info.creditor) == key)
             } ?: continue
             val info = FolderBill.of(target) ?: continue
             writing.withLock {
@@ -2088,7 +2091,7 @@ class FolderWork(
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return; val tries = FolderTold.of(f).kinds; if (tries >= KINDS) return
         suspend fun note(n: Int) = writing.withLock { dao.one(id)?.let { now -> dao.setTold(id, FolderTold.write(FolderTold.of(now).copy(kinds = n))) } }
         val mails = dao.mailsOnce(id); val state = FolderState(mails, FolderPapers.counted(mails, dao.entriesOnce(id)), zone)
-        val todo = BillCases.of(state, zone, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()).filter { it.section == BillSections.SUBSCRIPTIONS && !it.medical }.groupBy { BillSections.payeeKey(it.name) }.values
+        val todo = BillCases.of(state, zone, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()).filter { it.section == BillSections.SUBSCRIPTIONS && !it.medical }.groupBy { BillSections.merchantKey(it.name) }.values
             .flatMap { l -> l.sortedWith(compareByDescending<BillCase> { "${it.paid ?: it.due ?: ""}" }.thenByDescending { it.id }).take(2) }.filter { it.info.sub.kind.isEmpty() }
             .mapNotNull { c -> dao.entriesOnce(id).firstOrNull { it.id == c.id }?.let { e -> mails.firstOrNull { it.id == e.sourceId && it.text.isNotBlank() && FolderPapers.ready(it, mails) } } }.distinctBy { it.id }
         if (todo.isEmpty()) { note(KINDS); return }
