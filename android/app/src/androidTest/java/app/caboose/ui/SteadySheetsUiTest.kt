@@ -107,31 +107,36 @@ class SteadySheetsUiTest {
     }
 
     private fun tabBounds(label: String): Rect =
-        page.onNode(hasText(label, ignoreCase = true) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        page.onNode(hasText(label, ignoreCase = true) and hasClickAction()).fetchSemanticsNode().boundsInWindow
 
     private fun iconBounds(desc: String): Rect =
-        page.onNode(hasContentDescription(desc)).fetchSemanticsNode().boundsInRoot
+        page.onNode(hasContentDescription(desc)).fetchSemanticsNode().boundsInWindow
 
     private fun assertSameY(what: String, expected: Rect, actual: Rect) {
         assertTrue("$what moved vertically: expected $expected, got $actual", abs(expected.top - actual.top) <= 2f && abs(expected.bottom - actual.bottom) <= 2f)
     }
 
-    private fun seedThreeTurns(): String = runBlocking {
+    private fun seedFourTurns(): String = runBlocking {
         val id = "steady-details"
         val now = System.currentTimeMillis()
         db.dao().upsert(Conversation(id, "Steps check", now, now))
         val one = listOf(ToolStep("t1-1", "web.search", "{\"item\":\"single-step\"}", "done", "One result"))
-        val twelve = (1..12).map { n ->
+        val twelveA = (1..12).map { n ->
             val tag = "%02d".format(n)
-            ToolStep("t2-$n", "web.search", "{\"item\":\"item-$tag\"}", "done", "Result $tag")
+            ToolStep("t2-$n", if (n == 1) "first_step_a" else "web.search", "{\"item\":\"a-$tag\"}", "done", "Result A$tag")
+        }
+        val twelveB = (1..12).map { n ->
+            val tag = "%02d".format(n)
+            ToolStep("t3-$n", if (n == 1) "first_step_b" else "web.search", "{\"item\":\"b-$tag\"}", "done", "Result B$tag")
         }
         val twoOneFailed = listOf(
-            ToolStep("t3-1", "web.search", "{\"item\":\"ok-step\"}", "done", "Found"),
-            ToolStep("t3-2", "web.fetch", "{\"item\":\"bad-step\"}", "failed", "Offline"),
+            ToolStep("t4-1", "web.search", "{\"item\":\"ok-step\"}", "done", "Found"),
+            ToolStep("t4-2", "web.fetch", "{\"item\":\"bad-step\"}", "failed", "Offline"),
         )
         db.dao().insert(Message(conversationId = id, role = "assistant", content = "First", createdAt = now, toolJson = Json.encodeToString(one)))
-        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Second", createdAt = now + 1, toolJson = Json.encodeToString(twelve)))
-        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Third", createdAt = now + 2, toolJson = Json.encodeToString(twoOneFailed)))
+        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Second", createdAt = now + 1, toolJson = Json.encodeToString(twelveA)))
+        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Third", createdAt = now + 2, toolJson = Json.encodeToString(twelveB)))
+        db.dao().insert(Message(conversationId = id, role = "assistant", content = "Fourth", createdAt = now + 3, toolJson = Json.encodeToString(twoOneFailed)))
         id
     }
 
@@ -140,7 +145,7 @@ class SteadySheetsUiTest {
 
     private fun checkDetailsSheet(scale: Float) {
         font(scale)
-        val chatId = seedThreeTurns()
+        val chatId = seedFourTurns()
         lateinit var chats: ChatVm
         page.runOnUiThread {
             page.activity.enableEdgeToEdge()
@@ -154,13 +159,13 @@ class SteadySheetsUiTest {
                 }
             }
         }
-        waitFor("Answer 3 of 3")
+        waitFor("Answer 4 of 4")
         val stepsTab0 = tabBounds("Steps")
         val aboutTab0 = tabBounds("About me")
         val filesTab0 = tabBounds("Files")
         val back0 = iconBounds("Earlier answer")
         val next0 = iconBounds("Later answer")
-        shot("details-turn3")
+        shot("details-turn4")
 
         // Switch tabs and check that the tab bar stays pinned.
         page.onNode(hasText("About me", ignoreCase = true) and hasClickAction()).performClick()
@@ -177,33 +182,41 @@ class SteadySheetsUiTest {
         shot("details-files")
 
         page.onNode(hasText("Steps", ignoreCase = true) and hasClickAction()).performClick()
-        waitFor("Answer 3 of 3")
+        waitFor("Answer 4 of 4")
         assertSameY("Earlier arrow back on Steps", back0, iconBounds("Earlier answer"))
         assertSameY("Later arrow back on Steps", next0, iconBounds("Later answer"))
 
-        // Step to the 12-step answer, check arrows stay put, scroll to item-12, go to turn 1, then return to turn 2 top.
+        // Step through two adjacent 12-step turns so scroll reset is tested without clamping to a 1-step turn.
         page.onNode(hasContentDescription("Earlier answer")).performClick()
-        waitFor("Answer 2 of 3")
-        assertSameY("Steps tab on 12-step answer", stepsTab0, tabBounds("Steps"))
-        assertSameY("Earlier arrow on 12-step answer", back0, iconBounds("Earlier answer"))
-        assertSameY("Later arrow on 12-step answer", next0, iconBounds("Later answer"))
+        waitFor("Answer 3 of 4")
+        page.waitForIdle()
+        assertSameY("Steps tab on turn 3", stepsTab0, tabBounds("Steps"))
+        assertSameY("Earlier arrow on turn 3", back0, iconBounds("Earlier answer"))
+        assertSameY("Later arrow on turn 3", next0, iconBounds("Later answer"))
+        val firstBTop = page.onNode(hasText("first_step_b")).assertIsDisplayed().fetchSemanticsNode().boundsInWindow.top
+        shot("details-turn3-top")
+
+        page.onNode(hasText("b-12", substring = true)).performScrollTo().assertIsDisplayed()
+        assertSameY("Steps tab after scrolling turn 3", stepsTab0, tabBounds("Steps"))
+        assertSameY("Earlier arrow after scrolling turn 3", back0, iconBounds("Earlier answer"))
+        assertSameY("Later arrow after scrolling turn 3", next0, iconBounds("Later answer"))
+
+        page.onNode(hasContentDescription("Earlier answer")).performClick()
+        waitFor("Answer 2 of 4")
+        page.waitForIdle()
+        assertSameY("Steps tab on turn 2", stepsTab0, tabBounds("Steps"))
+        assertSameY("Earlier arrow on turn 2", back0, iconBounds("Earlier answer"))
+        assertSameY("Later arrow on turn 2", next0, iconBounds("Later answer"))
+        val firstATop = page.onNode(hasText("first_step_a")).assertIsDisplayed().fetchSemanticsNode().boundsInWindow.top
+        assertTrue("First step top moved after switching 12-step answers: $firstBTop vs $firstATop", abs(firstBTop - firstATop) <= 2f)
         shot("details-turn2-top")
 
-        page.onNode(hasText("item-12", substring = true)).performScrollTo().assertIsDisplayed()
-        assertSameY("Steps tab after scrolling 12-step answer", stepsTab0, tabBounds("Steps"))
-        assertSameY("Earlier arrow after scrolling 12-step answer", back0, iconBounds("Earlier answer"))
-        assertSameY("Later arrow after scrolling 12-step answer", next0, iconBounds("Later answer"))
-
         page.onNode(hasContentDescription("Earlier answer")).performClick()
-        waitFor("Answer 1 of 3")
+        waitFor("Answer 1 of 4")
         assertSameY("Steps tab on 1-step answer", stepsTab0, tabBounds("Steps"))
         assertSameY("Earlier arrow on 1-step answer", back0, iconBounds("Earlier answer"))
         assertSameY("Later arrow on 1-step answer", next0, iconBounds("Later answer"))
         shot("details-turn1")
-
-        page.onNode(hasContentDescription("Later answer")).performClick()
-        waitFor("Answer 2 of 3")
-        page.onNode(hasText("item-01", substring = true)).assertIsDisplayed()
     }
 
     @Test fun partialFailedStepsSummaryShot() {
@@ -246,19 +259,19 @@ class SteadySheetsUiTest {
         val save0 = tabBounds("Save")
         val preview0 = tabBounds("Preview")
         page.onNode(hasText("Once", ignoreCase = true) and hasClickAction()).performScrollTo()
-        val repeats0 = page.onNode(hasText("Repeats", ignoreCase = true)).fetchSemanticsNode().boundsInRoot
+        val repeats0 = page.onNode(hasText("Repeats", ignoreCase = true)).fetchSemanticsNode().boundsInWindow
         shot("run-daily")
 
         page.onNode(hasText("Weekly", ignoreCase = true) and hasClickAction()).performClick()
         waitFor("Mon")
-        assertSameY("Repeats on Weekly", repeats0, page.onNode(hasText("Repeats", ignoreCase = true)).fetchSemanticsNode().boundsInRoot)
+        assertSameY("Repeats on Weekly", repeats0, page.onNode(hasText("Repeats", ignoreCase = true)).fetchSemanticsNode().boundsInWindow)
         assertSameY("Preview on Weekly", preview0, tabBounds("Preview"))
         assertSameY("Save on Weekly", save0, tabBounds("Save"))
         shot("run-weekly")
 
         page.onNode(hasText("Once", ignoreCase = true) and hasClickAction()).performClick()
         page.waitForIdle()
-        assertSameY("Repeats on Once", repeats0, page.onNode(hasText("Repeats", ignoreCase = true)).fetchSemanticsNode().boundsInRoot)
+        assertSameY("Repeats on Once", repeats0, page.onNode(hasText("Repeats", ignoreCase = true)).fetchSemanticsNode().boundsInWindow)
         assertSameY("Preview on Once", preview0, tabBounds("Preview"))
         assertSameY("Save on Once", save0, tabBounds("Save"))
         shot("run-once")
@@ -291,7 +304,7 @@ class SteadySheetsUiTest {
         shot("passphrase-key")
 
         page.onNode(hasText("Passphrase", ignoreCase = true) and hasClickAction()).performClick()
-        waitFor("New passphrase")
+        waitFor("Save passphrase")
         assertSameY("Passphrase tab back", passTab0, tabBounds("Passphrase"))
         assertSameY("Cancel back on Passphrase", cancel0, tabBounds("Cancel"))
     }
@@ -311,12 +324,12 @@ class SteadySheetsUiTest {
             }
         }
         waitFor("Add to Bike")
-        val titleTop0 = page.onNode(hasText("Add to Bike", ignoreCase = true)).fetchSemanticsNode().boundsInRoot.top
+        val titleTop0 = page.onNode(hasText("Add to Bike", ignoreCase = true)).fetchSemanticsNode().boundsInWindow.top
         shot("add-menu")
 
         page.onNode(hasText("Note") and hasClickAction()).performScrollTo().performClick()
         waitFor("Add a note")
-        val noteTop = page.onNode(hasText("Add a note", ignoreCase = true)).fetchSemanticsNode().boundsInRoot.top
+        val noteTop = page.onNode(hasText("Add a note", ignoreCase = true)).fetchSemanticsNode().boundsInWindow.top
         assertTrue("Add a note top moved: $titleTop0 vs $noteTop", abs(titleTop0 - noteTop) <= 2f)
         val back0 = tabBounds("Back")
         shot("add-note")
@@ -325,7 +338,7 @@ class SteadySheetsUiTest {
         waitFor("Add to Bike")
         page.onNode(hasText("Expense") and hasClickAction()).performScrollTo().performClick()
         waitFor("Add an expense")
-        val expTop = page.onNode(hasText("Add an expense", ignoreCase = true)).fetchSemanticsNode().boundsInRoot.top
+        val expTop = page.onNode(hasText("Add an expense", ignoreCase = true)).fetchSemanticsNode().boundsInWindow.top
         assertTrue("Add an expense top moved: $titleTop0 vs $expTop", abs(titleTop0 - expTop) <= 2f)
         assertSameY("Back on Expense", back0, tabBounds("Back"))
         page.onNode(hasText("EUR", ignoreCase = true) and hasClickAction()).performScrollTo()
