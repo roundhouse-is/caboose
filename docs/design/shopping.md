@@ -310,7 +310,7 @@ Nothing order-specific is built.
 
 | Place | What shows |
 |---|---|
-| Your shopping, on top under a deal that came in | **Orders**: the ones on the way and the ones still in their return time, newest first, at most five, then **All orders**. A row: product, shop, the step in words, and the next day that counts ("Parcelway expects it Tue 22 Dec", "Return until Mon 21 Dec") |
+| Your shopping, on top under a deal that came in | **Orders**: the ones on the way and the ones still in their return time, newest first, at most five, then **All orders**. A row: product, shop, the step in words, and the next day that counts ("Parcelway expects it Tue 22 Dec", "Return until Mon 21 Dec"). Empty **Watching** and **Gift lists** cards are hidden and started from **Add** in the bar, so **Food and rides** sits directly below **Orders** |
 | **All orders** | Every kept order by month, newest first; a search field from ten orders, which finds the name the person gave, the app's own name with the shop, the order number and the shop's site. Received orders past their return time stay here as the record of what was bought |
 | The order's page | The parts below |
 | Your turn | The delivery day, a step the carrier asks for, and the last day to return, see [Your turn and the Timetable](#your-turn-and-the-timetable) |
@@ -500,7 +500,7 @@ A food delivery or a ride is bought, paid and used within a day. It has no parce
 
 ### How a purchase is told apart
 
-The order read already asks the decision model what a mail is about. Its answer `booking` now also takes `food` and `ride`, and a ride gives its `route`, from and to. The app then checks the structure, never a list of senders or words:
+The order read already asks the decision model what a mail is about, and `ShopLook` includes ride, taxi, `fahrt` and food terms on both phones (keeping numberless food and ride mails on iPhone just as on Android). Its answer `booking` also takes `food` and `ride`, and a ride gives its `route`, from and to. Attached PDFs are read inside `readOrder` as well. The app then checks the structure, never a list of senders or words:
 
 | Check | Then |
 |---|---|
@@ -508,19 +508,33 @@ The order read already asks the decision model what a mail is about. Its answer 
 | A parcel number or a carrier in the mails | An order: "Moved to Orders: Parcelway's mail names a parcel." |
 | A return window stated | An order |
 | Ordered, paid and used more than a day apart | An order |
-| Otherwise, `food` or `ride` | Food and rides. Groceries delivered the same day count as food |
-| `subscription` | Never an order; Your bills keeps those, see the follow-up below |
+| Otherwise, `food` or `ride` | **Food and rides**. Groceries delivered the same day count as food |
+| `subscription` | Handed off from Shopping mailboxes to **Your bills** (for example "Toolforge Pro moved to Your bills (Software & cloud)" with **Undo**) |
+| Shipped order with an unpaid invoice | Stored once in **Orders**; quiet link in **Your bills -> One-off bills** only while unpaid |
 
-The person's word wins and is kept per sender: **This is a parcel** on a food page, or **Food or a ride** on an order page, moves it with Undo, and the next mail of that sender goes the same way. The kept orders were sorted once, by themselves, with the line "4 moved to Food and rides" and **Undo**.
+The person's word wins and is kept per sender: **This is a parcel** on a food page, or **Food or a ride** on an order page, moves it with Undo, and the next mail of that sender goes the same way. Food, rides and shipped retail receipts are excluded from `BillMail` triage so they do not bleed into **Your bills**.
+
+### Taxi mail and multi-page invoice PDFs
+
+A ride often arrives as a receipt mail plus a single two-page PDF holding two legally separate invoices (for example, carrier passenger invoice at 7% VAT and intermediary service fee invoice at 19% VAT, with different issuers). Using the invented HopRide example:
+
+| Step | What happens in code |
+|---|---|
+| 1. Split by invoice header | `readOrder` reads the attached PDF and splits it whenever the invoice number changes on a later page (here `2026-88412-A` from Linden Taxi GmbH, 28.00 EUR at 7% VAT incl. 2.00 EUR tip, and `2026-88412-F` from UrbanLift GmbH, 1.50 EUR at 19% VAT) |
+| 2. Link by shared ID | Links both invoices by shared `Tour ID` / `Fahrt ID` (`T4M9R-2`) with zero model arithmetic |
+| 3. Verify sum and paid proof | Checks `28.00 + 1.50 = 29.50 EUR` to the cent against the mail receipt and inherits the printed payment method (`Google Pay`). If page 1 arrives alone or sums disagree, the ride stays in **Check** state rather than guessing paid |
+| 4. One ride item | Shows one ride ("Ride to Uferweg 7", `29.50 EUR`, "Paid 30 Dec · Google Pay"), route (`Birkenallee 18, 10249 Auenfeld` to `Uferweg 7, 10557 Auenfeld`), breakdown (`26.00` fare, `2.00` tip, `1.50` fee), and both linked tax invoices tucked below. Private addresses and driver names stay out of the list row (driver name stays inside the PDF paper only). **Share for an expense claim** / **Share expense PDF** bundles both invoices with the exact VAT split |
+
+Missing currency is never defaulted to `EUR`: **Food and rides** and shopping spend show `currency not read` instead.
 
 ### Where it shows
 
 | Place | What shows |
 |---|---|
-| Your shopping, last part | **Food and rides**, one row for the newest month: "December: 4 food deliveries, 3 rides", "123.23 € so far" |
-| The list | Months newest first, the open month's newest six, then "1 more in December"; a row has what, the amount, the shop or app and the day. "Only amounts the mails state are counted." |
-| The page of one | When, the restaurant or company and the app it came through, **What** or **From** and **To**, **Paid** with the method, **Receipt** with **Open the mail**, and **Share for an expense claim**, which shares the receipt PDF of the mail or one page made from the entries |
-| A trip | "Food and rides on this trip: 3, 56.80 €", for the trip's dates, opening the list of those only. Nothing is copied into the trip |
+| Your shopping, directly under Orders (Watches and Gifts appear only when non-empty) | **Food and rides**, one row for the newest month: "December: 2 food, 3 rides", "102.63 EUR so far" (or `currency not read` when missing) |
+| The list | Months newest first, the open month's newest six, then "1 more in December"; clean 3-line rows with destination or merchant, day, paid lamp and total (no VAT split, Tour ID, private address or driver name). "Only amounts stated in mails or PDFs are counted." |
+| The page of one | Total, paid proof with method, route (**From** and **To**) or **What**, fare/tip/fee breakdown, linked tax invoices and receipt mail, **Open receipt mail**, and **Share for an expense claim** / **Share expense PDF**. At the largest text, total, paid proof and route stay first and amounts wrap below labels |
+| A trip | "Food and rides on this trip: 3, 56.80 EUR", for the trip's dates, opening the list of those only. Nothing is copied into the trip |
 | Menu | **This is a parcel**, **Write to Dashly about it**, **Not bought by me** |
 
 Nothing of Food and rides comes to Your turn or as a notice. The folder card counts orders only.
@@ -535,9 +549,9 @@ Nothing of Food and rides comes to Your turn or as a notice. The folder card cou
 
 **Not an order** is now **Not bought by me**.
 
-### Subscriptions, a follow-up
+### Subscriptions handoff
 
-Your bills already has **Subscriptions and contracts** ([Your bills](bills-folder.md)), and both phones already keep a mail the model calls `subscription` out of Your shopping. What is left is to hand such a mail found in a shopping mailbox to Your bills as a paper of its subscription, once Your bills exists and with the consent each mailbox already has. It touches the bills mail reading on both phones, so it is its own change.
+**Your bills** holds **Software & cloud** and other recurring plans ([Your bills](bills-folder.md)). Mails the shopping order look marks `subscription` are handed off from Shopping mailboxes to **Your bills** once **Your bills** exists, using the mailbox consent already given, with an inline confirmation ("Toolforge Pro moved to Your bills (Software & cloud)") and **Undo**. Empty **Watching** and **Gift lists** cards stay hidden on **Your shopping** until used; both start from **Add** in the bar.
 
 ## Pages the person asked for
 
@@ -858,7 +872,7 @@ A watch is made only by **Watch it**. The first price is its first record row.
 
 **Watching,** on Your shopping: a row per watch that is on: the title, "84.90 € now. You said 90 €" or "84.90 € now", "Checked 07:15" or the fault line. A tap opens the watch's card (slice 6's deal card without a verdict line when there is none). Menu and long press: **Stop watching**. Under the list **Pause all watches**, which sets `paused`, and then reads **Watch again**. A stopped watch leaves the list and keeps its record.
 
-**The shop on an order row, and Watching with no watch.** The shop is the one the decision model names in `shop` of the order question. A mail from a payment service names the shop that was paid, or no shop: the sender's name or domain never stands in for it, and no address is ever shown. With no shop the row says how it was paid ("Paid with PayPal", from `paid_with`, the payment service the model names) or only the step. The return line then says "The mail says it cannot be returned" instead of naming a shop. With no watch, **Watching** is one plain line ("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.") and one **Add a watch** button, with no card around them.
+**The shop on an order row, and Watching with no watch.** The shop is the one the decision model names in `shop` of the order question. A mail from a payment service names the shop that was paid, or no shop: the sender's name or domain never stands in for it, and no address is ever shown. With no shop the row says how it was paid ("Paid with PayPal", from `paid_with`, the payment service the model names) or only the step. The return line then says "The mail says it cannot be returned" instead of naming a shop. With no watch, **Watching** is hidden and started from **Add** in the bar (approved 30 December 2026).
 
 **Bought it,** on a watch's card: sets the watch `bought`, keeps its record, and makes an order page with the person as source: "You said you bought it at bytehaus.example for 84.90 €." A later order mail with that shop fills the rest by slice 3; a differing value asks **Keep mine** or **Take theirs**, as every folder.
 
@@ -1247,7 +1261,7 @@ Added on 21 December 2026 after the owner found no way to say "never remind me a
 | Gift ideas | **Gift ideas** opens a new chat and sends "Gift ideas for Mia's birthday on Sat 16 Jan" as the person's message, with the gift list for that occasion, the ideas given before and the state of each at the tail of that message, as an attachment is. The model may use web search and memory as in any chat, and shows ideas with the `shop` tool's `ideas` |
 | The ideas card | One row per idea: the idea, the price range as the model gave it, **Open** when it has a link, and **Keep**. The range says "from a web search" only when a search of the chat gave the link, else "About 30 to 40 EUR, an estimate". Prices on this card are the model's, so they are labelled as such and are never a deal or a verdict |
 | Keep | Adds a `shop_gifts` row `idea` to the occasion's list, a receipt with **Undo** |
-| Gift lists | A part **Gift lists** on Your shopping, after **Watching**: one block per occasion, newest day first, a row per idea with one second line, see [A gift idea's own page](#a-gift-ideas-own-page). The row opens that page. A row's menu: **Bought it**, **Given**, **Take it out**. **Add an idea** by hand |
+| Gift lists | A part **Gift lists** on Your shopping, after **Watching**, hidden when empty (start one from **Add** in the bar): one block per occasion, newest day first, a row per idea with one second line, see [A gift idea's own page](#a-gift-ideas-own-page). The row opens that page. A row's menu: **Bought it**, **Given**, **Take it out**. **Add an idea** by hand |
 | A gift list by hand | Works without calendar access and without a server |
 
 The last day to order is not built in this round: nothing reads a shop's last day yet, and a guessed day is worse than none.

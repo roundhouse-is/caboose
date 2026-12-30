@@ -85,3 +85,5 @@ The list of apps is needed for the question which one is the bank. It stays on t
 | Reminder | [Plain reminder](scheduling.md#plain-reminders), quiet while the bill is [paid](../design/pay-a-bill.md#paid-in-one-place), deleted with its chat |
 
 Both apps share the test cases in `android/app/src/test/resources/bills.json`, including the New Zealand Inland Revenue examples and their one-digit-changed failures, New Zealand and BPAY word bills, a UPI code, and several amounts on the line of the total.
+
+For **Your bills** folder behaviour (recurring series, legal-suffix `merchantKey` normalization keeping the strict printed payee intact for bank transfers and account-change checks, `AMOUNT_END` support for `INR`, `₹` and leading currency symbols, spoken `INR` wording in `BillCases.WORDS`, duplicate `settledByPaper` receipt checks, category shelves, auto-pay proof and automatic once-per-merchant web category lookup), see [Folders](folders.md#your-bills).

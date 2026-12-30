@@ -66,11 +66,11 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | Looking through your mail | Only while the first look goes on: mails looked at, all mails of the span, and how far back it is. After it one line says what was found |
 | Is this paid? | One question for all bills that are more than 30 days past their day without a reminder. It names them: a single one with its name, its sum and its day, of several the first three with name and sum, then "And 2 more". What a bill is for is not on it, as on every row while the lock is shut. **Look at them** or **All 5 paid**, with **Undo**. That marks only the bills it counted |
 | To pay next | The first bill as a card with **I paid it** and **Pay**, then two rows, then "2 more". While the question above is shown there are three rows and no card |
-| Have a look | Bills that lack an amount or a day, or need an answer, and the senders that may have sent bills. Absent when empty |
-| The month | What is to pay and what was paid, a row for each currency, never added up, and what is not counted. A sum without a currency gets the one that its papers name, or that all the other bills of the company name, when that is a single one. Else it is in no sum: it has a row of its own, "1,199.00, currency not read", that opens its bill, where **Add the currency** ends it. Hidden until the first look is done, because half a sum is a wrong sum |
-| Subscriptions | Only what is taken by itself, one row for each provider, the ones to cancel soon first |
+| Have a look | Bills that lack an amount or a day, need an answer, senders that may have sent bills, or ambiguous same-day duplicate receipts grouped as one compare row (for example "Looma AI: 2 receipts?"). Absent when empty |
+| The month | What is to pay and what was paid, a row for each currency, never added up across currencies, and what is not counted. A sum without a currency gets the one that its papers name, or that all the other bills of the company name, when that is a single one. Else it is in no sum: it has a row of its own, "1,199.00, currency not read", that opens its bill, where **Add the currency** ends it. Hidden until the first look is done, because half a sum is a wrong sum |
+| **Recurring** | One row per recurring series (monthly, quarterly or yearly), manual and auto-pay alike, grouped by normalized merchant name and currency. Shows the category, auto-pay or pay-by-hand state, last status, charge count and typical amount or range |
 | The line with Undo | The bill as its row names it, then what was done: "Water works: marked paid". It is the same in the questions, and on the row of Your turn |
-| All bills | One row. Its page has the [sections](#sections), open bills first |
+| **All bills** | One row. Its page shows bills under plain category [shelves](#sections), open bills first, with recurring series collapsed to one row each and folded **Taxes & fines** |
 | Mail checked | Small, at the foot. On top only when something is wrong. A tap opens **Where to look** |
 
 **Add** stands in the bar, as in [every folder](dossiers.md#one-add): a mail that Caboose missed, scan, photo, file, and a bank statement.
@@ -95,7 +95,7 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | The mail line on top, always | On top only while it reads or when something is wrong | Nothing to do about it when all is well |
 | Late as soon as the day has passed | At the first look, old bills are asked about once, together | Many were paid at the bank long ago, and a first page full of red would be wrong |
 | The month as one sentence | Short rows, one for each currency | Three currencies in one sentence cannot be read |
-| Phone and power under Subscriptions | Only what is taken by itself. What is paid by hand stands under To pay next, and in All bills under "Power, phone, rent" | The person needs to know which ones need them |
+| Phone and power under one "Power, phone, rent" list | Recurring bills grouped into series on the home page under **Recurring** (marking auto-pay vs pay by hand), and split into plain shelves under **All bills** | The person needs one calm row per recurring service, clear categories, and which ones need paying by hand |
 
 ## How papers, mails and scans join
 
@@ -106,7 +106,7 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | An invoice mail, an invoice attached to a mail | Read only from mailboxes turned on for Your bills, each off until turned on, as for every folder. Its PDF is a paper of the case |
 | A paper already in another folder | **Move to another folder**, see [Tidy up folders](tidy-folders.md). A bill stays in a trip folder for its expenses and also counts in Your bills, linked, not copied |
 | A paper or picture in Library | **Add to a folder**, then Your bills |
-| A subscription seen in a chat, a contract PDF, an order confirmation for a plan | Becomes a subscription row, see [Subscriptions](#subscriptions) |
+| A subscription seen in a chat, a contract PDF, an order confirmation for a plan | Becomes a recurring series row, see [Recurring series and subscriptions](#recurring-series-and-subscriptions) |
 | A bank statement the person shares | Only to mark cases paid and find subscriptions, see [Paid, and how it was checked](#paid-and-how-it-was-checked). Caboose never signs in to a bank |
 
 **Starting it.** Step 1 of New folder has **Your bills** beside Your health, Your shopping and A trip. Step 2 lists mailboxes, all off, with the line of [Where to look](mail-reading.md#where-to-look-for-your-shopping-and-your-health) on what is read. Step 3 is how far back, with the last 12 months chosen, so a yearly contract is found. Starting it from a bill card skips the steps: the folder holds that bill and opens. Asking a chat "collect all my bills and group them" starts it the same way, see [Generated folders](generated-folders.md#from-a-sentence-to-a-folder).
@@ -269,9 +269,26 @@ The answer says nothing of other bills of the company. It counts only for what c
 
 A bill that names nobody is "A bill". Its page says that nobody could read whom it is from and has **Add the name**. The menu of any other bill has **Change the name**. The typed name is the one that is shown, whatever is read later, and it is in a backup. It joins no two bills and matches no payment. It is never the owner of the account: a payment gets the name that the paper gives, and the check of a new account is the same as before. So the page says "You typed the name. The paper says HP Services Ltd." To type the name of the paper takes the typed one away.
 
+### Folder boundaries
+
+Caboose keeps two folders: **Your bills** (obligations, recurring plans, taxes, fines, medical bills) and **Your shopping** (orders, food, rides, and watches/gifts when used). There is no third folder and no chooser.
+
+| Item type | Home | Rule |
+|---|---|---|
+| Mobile, fiber, power, rent, insurance | **Your bills** | Grouped into one recurring series per normalized merchant, currency and cadence |
+| Software or AI subscription | **Your bills** | Handed off from Shopping mailboxes (`booking: subscription`) into **Software & cloud** (with a line such as "Toolforge Pro moved to Your bills (Software & cloud)" and **Undo**) |
+| Food delivery, restaurant, taxi or ride | **Your shopping -> Food and rides** | Excluded from `BillMail` triage; never shown in **Your bills** |
+| One-off retail receipt, shipped order | **Your shopping -> Orders** | Excluded from **Your bills** unless an unpaid invoice needs a transfer |
+| Shipped order with an unpaid invoice | **Orders** + link | Stored once in **Orders**; shows a quiet link in **Your bills -> One-off bills** only while unpaid, so totals never double count |
+
 ### One bill that came in two ways
 
-A bill marked paid by the person and its receipt can come from "Harbour Print Ltd." and "Harbour Print Limited". Two paid bills with the same sum, paid on the same day, whose names are the same but for the last word or for what one has more, stand under **Have a look** as "May be the same bill as another one", and the question names both. Until the answer they count once. Caboose never joins them by itself. Two numbers, two days to pay by, or two receipts are two bills, and nothing is asked.
+For grouping and duplicate checks, `merchantKey` normalizes legal suffixes (`GmbH`, `AG`, `Ltd.`, `Limited`, `Inc.`, `Ireland Limited`, `BV` and similar) so variants such as "Vanta Telecom Limited" and "Vanta Telecom Ltd." join one series. The strict printed payee stays untouched for bank transfers and account-change checks.
+
+Unpaid papers are labelled **Invoice** and settled papers **Receipt**. Receipts and paid invoices are checked for duplicates by PDF hash and invoice or transaction ID even when both are settled by a paper:
+
+- Exact PDF hash or invoice/transaction ID match merges silently as one bill with two papers.
+- Ambiguous same-day, same-sum pairs without matching hashes or IDs (such as "Looma AI Ltd" mail body and "Looma AI Limited" PDF on the same day for 170.00 EUR) stand once under **Have a look** as **Same bill?** with side-by-side **Receipt A** and **Receipt B**, the difference highlighted, **Open Receipt A** / **Open Receipt B**, and two actions: **Same payment (keep once)** or **Two separate payments**. Until answered, the month counts them once.
 
 ### Medical bills
 
@@ -281,17 +298,32 @@ The invoice lines of a medical bill (fee codes, a diagnosis) are shown only on t
 
 ## Sections
 
-| Section | What belongs |
+Plain shelves under **All bills** replace the former grab-bag "Power, phone, rent" heading. A shelf with nothing in it is absent; **Taxes & fines** folds when quiet.
+
+| Shelf | What belongs |
 |---|---|
-| Medical | Treatment, medicine, therapy, care, a lab, a hospital, also through a billing service |
-| Subscriptions and contracts | Charged again and again by an agreement: streaming, phone, power, gym, insurance, rent |
-| One-off bills | Bought or done once: a repair, a craftsman, a delivery |
-| Fines and fees | A penalty or an official fee: parking, speeding, a late fee of an authority |
-| Taxes | Tax, tax prepayments, a municipal levy |
+| **Phone & internet** | Mobile plans, landline, fiber, broadband |
+| **Power & rent** | Electricity, gas, water, heating, rent and housing |
+| **Software & cloud** | AI plans, apps, domains, hosting |
+| **Media** | Music, video, news |
+| **Insurance** | Car, home and other policies |
+| **Gym & clubs** | Gyms, memberships, clubs |
+| **Medical** | Treatment, medicine, therapy, care, lab, hospital (papers locked) |
+| **Taxes & fines** | Tax, tax prepayments, municipal levies, parking and official fees |
+| **One-off bills** | Repairs, craft work, one-off invoices, quiet links to unpaid shipped orders |
+| **Uncategorised** | Category not yet known, with optional **Look up** retry |
 
-**Who decides.** The server's decision model, with one `choice` question per new case. It gets plain facts the app has read, not the picture: the creditor, the words of the "what for" line, whether the paper names a contract number or a period, whether it names a law or an authority, and the line items. Each section comes with its sentence from the table above. No list of payee names or words decides. At 0.6 or more the section stands; below, the case goes to **One-off bills** with "Section not sure" in its menu. The person can move a case with **Move to another section**, and later papers of that payee follow it.
+**How a category is chosen.** The user's choice always wins and persists per merchant with **Undo**. Otherwise Caboose walks a three-step ladder and stops at the first confident answer:
 
-**Without a decision model.** A case with a contract number or a period (a month, "advance payment") is a subscription, by the reading rules that already find them. Everything else is a one-off bill. Sections are never hidden because they are empty; they are simply absent.
+| Step | Source | Rule |
+|---|---|---|
+| 1. Local first | Bill text and model `kind_of`, plus earlier bills and orders, past mails, category corrections and merged name variants, About me, memories, and saved People/contacts | Checked on the phone and with your server first; at 0.6 or more the category is set silently and shows its source (such as "From bill") with one-tap **Change** |
+| 2. One automatic web lookup | Existing [web search chain](../architecture/web-search.md) | Only if step 1 left it unknown **and** the bill is neither delicate nor medical. Sends **only the bare merchant name and country code** (never amount, IBAN, invoice number, addresses, mail text, subject, PDF text or customer name). Cached per normalized `merchantKey` so each new merchant is resolved once, not once per bill. Decision model classifies snippets; at 0.7 or more it sets silently with source **From the web** and one-tap **Change** |
+| 3. Leave calm | **Uncategorised** | If still unsure, offline, turned off or refused, the bill stays **Uncategorised** with a manual **Look up** retry. Never a modal blocking the list and never a word-list guess |
+
+Delicate and medical bills (`faith`, `politics`, `health`, `care`, `love`, `sex`, `debts` and `medical`) **never** leave the phone for merchant lookup, even in automatic mode. Settings provides **Resolve new merchants automatically**, **on by default**, as a tap-only opt-out.
+
+**Without a decision model.** A case with a contract number or a period (a month, "advance payment") groups as recurring by the reading rules that already find them. Everything else is a one-off bill. Empty shelves are absent.
 
 ## What a row shows
 
@@ -337,28 +369,47 @@ Reminder, final notice and collector come from the paper's own words, read by th
 
 ### Paid, and how it was checked
 
-"Paid" always says how it is known.
+"Paid" always says how it is known, and shows the printed payment method when present (such as `Google Pay`, `Card ··4417` masked to the last four digits only, or `SEPA debit`). Unchecked past auto-pay never turns red **Late**.
 
-| How | Words in the case |
-|---|---|
-| The person tapped **Paid** after the bank app | "Paid 21 Dec, you said" |
-| A receipt or "payment received" mail from the creditor | "Paid 22 Dec, by mail" |
-| A line in a bank statement the person shared, with the same amount and reference | "Paid 21 Dec, in your statement" |
-| A newer paper that shows the amount as settled | "Paid, Stromwerk's yearly statement" |
-| Direct debit day passed, nothing returned | "Collected 2 Jan, not checked" |
+| Evidence | Lamp and list words | Detail source line | Moves to **To pay next**? |
+|---|---|---|---|
+| Bank statement match | green, "Paid 27 Dec" | "In your statement" (amount + reference) | No |
+| Receipt, paid invoice or wallet text | green, "Paid 28 Dec" | "Mail receipt · Google Pay" (or `Card ··4417`) | Only if a later reminder contradicts it |
+| You tapped **I paid it** | green, "Paid 27 Dec" | "You said · Mark unpaid" | Only on a new reminder |
+| A newer paper shows it settled | green, "Paid" | "Stromwerk's yearly statement" | No |
+| Auto-pay / SEPA debit (upcoming) | none, "Auto-pay on 2 Jan" | "From bill (SEPA debit)" or you set Auto-pay | No |
+| Auto-pay / debit (past, unchecked) | none, "Collected 2 Jan" | "Not checked against bank statement" | No (never red **Late**) |
+| Auto-pay failed mail | red, "Auto-pay failed" | "Mail says charge declined / bounced" | Yes, immediately |
+| No proof, > 30 days old | amber, "Paid? Not known" | Old bill batch question (never silent Paid) | Grouped question only |
+| Overdue, manual bill | red, "Late, 4 days" | Due day passed, no proof of payment | Yes (only overdue red state) |
+
+Tapping a bill's **Status** row switches between **Mark paid**, **Paid in part**, **Mark unpaid** and **This is auto-pay**, each with **Undo**. Marking a series **Auto-pay** stops future **To pay next** nags for that merchant unless a mail says a payment failed.
 
 A reminder that arrives after **Paid** opens the case again with one line: "Abrechnungsstelle Nord asks again after you said you paid on 21 Dec." with **I paid, write to them** and **Not paid after all**. Payments can cross in the post, so it does not say who is right.
 
 A mail that the person marked as paid can bring several bills as its papers. When one of them has the number or the sum of the mail, that one is paid. Else each stands under **Have a look** with "You said you paid the bill of this mail", and its page has **I paid it** and **Not paid yet**. Until the answer it is in no sum, and **Pay** is not offered. Its notices come on the same days as those of a bill to pay, with "Water works, 84.20 EUR, due today. Is it paid?", and open its page. A medical one is not named: "Is this bill paid? It is due today". A notice about several of those with one day says it once.
 
-## Subscriptions
+## Recurring series and subscriptions
+
+Any repeated bill, auto-pay or paid by hand, groups into a recurring series on top of its payment cases. Series are keyed by normalized `merchantKey` + **currency** + **cadence**, never by a fixed amount.
+
+| Rule | Detail |
+|---|---|
+| Merchant variants | Legal suffixes stripped for grouping only (`Nordtel GmbH`, `Vanta Telecom Limited` / `Vanta Telecom Ltd.`). Strict printed payee stays intact for bank transfers and account-change checks |
+| Cadence | Two or more bills in distinct months: 21 to 38 days = monthly, 80 to 105 days = quarterly, 340 to 390 days = yearly |
+| Small drift and variable amounts | Drift within `max(2%, 1.00)` (such as 69.90 vs 69.95 EUR) groups smoothly. Variable recurring bills (utilities, usage-based plans) stay in the same series: the page shows the recent typical amount or range (such as "usually 69 to 86 EUR"), and flags only a large jump (for example over 50% or 2x the recent median) |
+| Currency isolation | Currency is part of the series key; EUR and INR series stay separate and are never added together. `INR`, the rupee sign and leading currency symbols are parsed alongside EUR/USD/GBP/CHF, with spoken INR wording. Missing currency shows "currency not read", never a silent EUR fallback |
+| Several charges in one month | Distinct invoice numbers stay as separate rows inside the series history (such as "2 in Dec", "Plan ··481" and "Plan ··119"); never auto-merged |
+| Fixing a wrong grouping | **Split from series** and **Not recurring** persist per bill or merchant with **Undo** |
+
+The series page shows the usual amount or range, cadence, next estimated date (`~27 Jan (est.)`, never turning red **Late** from a guess), category source with **Change**, the **Auto-pay** toggle, notice and contract details, the current month's distinct invoices, and earlier history.
 
 | Row shows | Example |
 |---|---|
-| Name and what for | StreamBox, streaming |
-| Amount per month, then per year | 12.99 EUR a month, 155.88 EUR a year |
-| Next charge | "Next charge Sun 3 Jan", or "Last taken Sat 5 Dec" when the papers name no next day |
-| How to end it | "Cancel any time, ends at month end", or "Cancel by Sun 28 Feb 2027" |
+| Name, shelf and payment type | Nordtel GmbH, Phone & internet · Auto-pay |
+| Typical amount or range and cadence | ~69.95 EUR / month, or 14.90 EUR / year |
+| Status and history count | Collected 27 Dec, not checked · 2 in Dec |
+| How to end it (when in contract) | "Cancel any time, ends at month end", or "Cancel by Sun 28 Feb 2027" |
 
 | In the case | From |
 |---|---|
@@ -443,7 +494,9 @@ Each counts in Your turn and in the morning notice. **Keep it** ends a cancel ro
 
 ## Privacy
 
-Bills, cases and subscriptions stay on the phone, in the folder's entries, and in a locked backup only. A paper's words go to the person's server to be read, as for every paper; the picture goes only to a model whose job is reading pictures. A shared bank statement is read for matches and not kept unless the person keeps it as a paper. Nothing goes to a bank, a creditor or a server of ours.
+Bills, cases, series and subscriptions stay on the phone, in the folder's entries, and in a locked backup only. A paper's words go to the person's server to be read, as for every paper; the picture goes only to a model whose job is reading pictures. A shared bank statement is read for matches and not kept unless the person keeps it as a paper.
+
+For an unknown merchant that local data (bill reading, earlier bills and orders, past mails, corrections and merged names, About me, memories, saved People/contacts) could not categorise, and that is neither delicate nor medical, **Resolve new merchants automatically** (on by default in Settings, tap-only opt-out) runs one web lookup through the existing [web search chain](../architecture/web-search.md). Only the **bare merchant name and country code** leave the phone; never the amount, IBAN, invoice number, addresses, mail text, subject, PDF text or customer name. The answer is cached per normalized `merchantKey` so each new merchant is checked once. Delicate and medical bills never leave the phone for lookup, even when automatic lookup is on. Nothing goes to a bank, a creditor or a server of ours.
 
 ## Slices
 
@@ -468,6 +521,16 @@ The owner, 20 December 2026: build Your bills and the generated folders, all sli
 | Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only; the papers of a medical case open only after the lock, as health papers do, until the person [takes it off](private-papers.md) |
 | May Caboose read a bank statement the person shares, to mark bills paid and find subscriptions? | Yes, only when shared, read once and not kept. Never a bank sign-in |
 | Should a private health insurer's refund be part of a medical case? | Later, as a state the person sets. Not in the first slices |
+
+The owner, 30 December 2026: approved the bills and shopping redesign with the five decisions below (superseding any earlier "tap-only" or "off until asked" lookup wording).
+
+| Question | Decision |
+|---|---|
+| Where do food and rides live? | Keep two folders (**Your bills** and **Your shopping**). Food and rides stay in **Your shopping -> Food and rides**; exclude food, rides and shipped retail receipts from `BillMail` |
+| Empty **Watching** and **Gift lists** cards? | Hide both when empty; start a watch or gift list from **Add** in the bar |
+| Multiple charges in one month and varying recurring amounts? | Keep distinct invoices separately inside one merchant series (never auto-merge). Key series by normalized `merchantKey` + currency + cadence, not fixed amount; show typical amount or range for variable recurring bills (utilities, usage-based plans) and flag only large jumps (for example over 50% or 2x recent median). **Split from series** and **Not recurring** persist with **Undo** |
+| Merchant category web lookup? | Three-step ladder: thorough local resolution first; if still unknown and not delicate or medical, one automatic web lookup (**Resolve new merchants automatically**, **on by default** in Settings with tap-only opt-out) sending only bare merchant name + country code, cached per `merchantKey`; unsure/offline/refused stays **Uncategorised** with manual **Look up** |
+| Shipped order with an unpaid invoice? | Store once in **Orders**; show a quiet link in **Your bills -> One-off bills** only while unpaid |
 
 ## Open questions (answered above)
 

@@ -250,3 +250,4 @@ Entries from December 2026.
 - [A folder's name is only a hint](29-a-name-is-a-hint.md)
 - [Ask your computer, and it is done there](29-ask-my-computer.md)
 - [Fill a form design and usage docs](30-form-filling.md)
+- [Bills and shopping approved design docs](30-bills-and-shopping.md)

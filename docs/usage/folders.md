@@ -241,17 +241,19 @@ To find bills, your server sees the name, the domain and the subjects of everyon
 
 | On the page | What you can do |
 |---|---|
-| **To pay next** | **Pay** opens the bill with the best way to pay it. Caboose never pays by itself. **I paid it** marks it, with **Undo**. The line with Undo always names the bill: "Water works: marked paid" |
+| **To pay next** | **Pay** opens the bill with the best way to pay it. Caboose never pays by itself. **I paid it** marks it, with **Undo**. The line with Undo always names the bill: "Water works: marked paid". Failed auto-pay mails move straight here |
 | **Is this paid?** | Asked once after the first look, about bills long past their day, with their names and sums. **All 5 paid** marks those it counted, **Look at them** opens the list. On one bill, tap **I paid it** or **Not paid yet** |
-| **Have a look** | Type an amount or a day that could not be read, or say whether a mail is a bill. Your answers help with the next mails of that kind, and no sender is ever blocked |
-| The month | What is to pay and what you paid, for each currency. It comes after the first look. A sum without a currency stands by itself. Tap it, then **Add the currency** |
-| The menu of a bill | **Not a bill** takes it out of your bills and the sums. Its mail stays, under **Read, but no bill** in **Where to look**, where it can come back. **Change the name** gives it a name of yours. **I sent this invoice** is for one that somebody else pays |
-| **Subscriptions** | What is taken from your account by itself. Tap one to see how to end it |
-| **All bills** | Every bill by kind, also the paid ones |
+| **Have a look** | Type an amount or a day that could not be read, say whether a mail is a bill, or compare ambiguous same-day duplicate receipts in one **Same bill?** row (**Same payment (keep once)** or **Two separate payments**). Identical receipts (same PDF hash or invoice ID) merge silently |
+| The month | What is to pay and what you paid, kept separate for each currency (including EUR and INR, never added together). It comes after the first look. A sum without a currency stands by itself as "currency not read". Tap it, then **Add the currency** |
+| The menu and status of a bill | **Not a bill** takes it out of your bills and the sums. Its mail stays, under **Read, but no bill** in **Where to look**, where it can come back. **Change the name** gives it a name of yours. **I sent this invoice** is for one that somebody else pays. Tap the **Status** row for **Mark paid**, **Paid in part**, **Mark unpaid** or **This is auto-pay**, with **Undo**. Unpaid papers say **Invoice** and settled ones **Receipt**, with the printed payment method (such as `Google Pay`, `Card ··4417` last 4 digits only, or `SEPA debit`) |
+| **Recurring** | Repeated bills (auto-pay and pay by hand alike), one calm row per merchant and currency, with typical amount or range for varying bills (such as utilities) and distinct invoices kept separate inside history. Past unchecked auto-pay says **Collected ..., not checked**, never red **Late**. **Split from series** and **Not recurring** persist with **Undo**. Tap one to see its history and how to end it |
+| **All bills** | Every bill under plain shelves: **Phone & internet**, **Power & rent**, **Software & cloud**, **Media**, **Insurance**, **Gym & clubs**, **Medical** (papers locked), **Taxes & fines** (folded), **One-off bills** (including quiet links to unpaid shipped orders) and **Uncategorised**. Caboose checks local notes, earlier bills, orders, mails and saved names first; if still unknown and not delicate or medical, it looks up the bare merchant name and country once on the web (**From the web**, with one-tap **Change**). Turn this off anytime with **Resolve new merchants automatically** in Settings (on by default); unsure or offline items stay **Uncategorised** with **Look up** |
 | **Add** | In the bar at the top: a scan, a photo, a file, a mail that Caboose missed, or a **Bank statement** that marks bills paid, see [Add to a folder](#add-to-a-folder) |
 | **Mail checked** | At the foot. Tap it for **Where to look**, where you turn mailboxes on and off and find what was read but gave no bill |
 
-The papers and the mail of a bill are on its own page. Those of a medical bill open only after your screen lock when the lock of the app is on.
+Food deliveries, rides and shipped retail orders stay in **Your shopping** instead of **Your bills**; software and AI subscriptions move from Shopping mailboxes to **Your bills** with **Undo**. A shipped order with an unpaid invoice stays once in **Orders** with a quiet link under **One-off bills** only while unpaid.
+
+The papers and the mail of a bill are on its own page. Those of a medical bill open only after your screen lock when the lock of the app is on, and medical or delicate bills never leave the phone for merchant lookup.
 
 ## Your people
 
