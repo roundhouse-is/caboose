@@ -349,4 +349,39 @@ class UndoOrdersTest {
         assertTrue(remoteJob.await()!!.out)
         assertEquals(mapOf("call-1" to "Taken out of your calendar again.", "call-phone" to "Taken out of your calendar again."), stepsNow())
     }
+
+    /** Red while retrying Undo after a crash between write-back and DB save inserted a second identical event. */
+    @Test fun anUndoCutOffAfterWriteBackDoesNotDuplicateTheEvent() = runBlocking {
+        start(Where.Phone)
+        val choirId = phone.rows("_id").single().first()!!.toLong()
+        phone.db.execSQL("INSERT INTO reminders (event_id, minutes, method) VALUES ($choirId, 15, ${android.provider.CalendarContract.Reminders.METHOD_ALERT})")
+        out("Choir")
+        val card = cards().single()
+        val removed = CalendarAdd.written(card.made).single()
+        // Simulate the first Undo writing the event back right before the app ends, leaving the card unsaved.
+        assertEquals(1, CalendarChange.undo(app, listOf(removed)).size)
+        assertEquals(listOf("Choir 2027-01-08T19:00 Old hall"), calendar())
+        val retry = undoEvents(app, dao, card)
+        assertNotNull(retry)
+        assertTrue(retry!!.out)
+        assertEquals(listOf("Choir 2027-01-08T19:00 Old hall"), calendar())
+        val restoredId = phone.rows("_id").single().first()!!
+        val alerts = app.contentResolver.query(android.provider.CalendarContract.Reminders.CONTENT_URI, arrayOf(android.provider.CalendarContract.Reminders.MINUTES), "${android.provider.CalendarContract.Reminders.EVENT_ID} = ?", arrayOf(restoredId), null)?.use { c ->
+            buildList { while (c.moveToNext()) add(c.getInt(0)) }
+        }
+        assertEquals(listOf(15), alerts)
+        assertTrue(cards().isEmpty())
+    }
+
+    /** Red while an offline partial Undo dropped already-removed events before writing the final note. */
+    @Test fun aPartialOfflineUndoKeepsTheFirstEventInGone() = runBlocking {
+        start(Where.Account); add(3); val d = dav!!; d.away = true
+        d.good = d.writes.size + 1
+        val part = undoEvents(app, dao, cards()[0])!!
+        assertFalse(part.out)
+        assertEquals(listOf("Lesson 1"), UndoChain.gone(dao.messagesOnce("c")).map { it.title }.distinct().sorted())
+        d.good = Int.MAX_VALUE
+        assertTrue(undoEvents(app, dao, cards()[0])!!.out)
+        assertEquals(listOf("Lesson 1", "Lesson 2", "Lesson 3"), UndoChain.gone(dao.messagesOnce("c")).map { it.title }.distinct().sorted())
+    }
 }

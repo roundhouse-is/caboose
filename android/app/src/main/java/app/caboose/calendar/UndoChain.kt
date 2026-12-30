@@ -67,8 +67,9 @@ class UndoChain private constructor(private val card: Message, private val acts:
 
         /** The events that the chat [rows] took out and that are still out, for the lists that were read before. */
         fun gone(rows: List<Message>, zone: ZoneId = ZoneId.systemDefault()): List<FactCards.Gone> {
-            val acts = rows.filter { it.kind == CalendarAdd.KIND }.flatMap { CalendarAdd.written(it.made) }
-            val out = acts.filter { it.how == Written.OUT || it.how == Written.HIDDEN } + rows.filter { it.kind == CalendarAdd.OUT }.flatMap { CalendarAdd.written(it.made) }
+            val raw = rows.filter { it.kind == CalendarAdd.KIND }.flatMap { CalendarAdd.allWritten(it.made) }
+            val acts = raw.filterNot { it.undone }
+            val out = raw.filter { it.undone || it.how == Written.OUT || it.how == Written.HIDDEN } + rows.filter { it.kind == CalendarAdd.OUT }.flatMap { CalendarAdd.allWritten(it.made) }
             if (out.isEmpty()) return emptyList()
             val there = acts.filter { a -> a.how.isEmpty() && out.none { it.key == a.key } }.map { it.title to it.begin }.toSet()
             return out.filter { it.id != 0L || (it.title to it.begin) !in there }.flatMap { w ->

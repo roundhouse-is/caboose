@@ -71,6 +71,7 @@ data class Written(
     /** How it stood after the act, and before it for a change, for the card when the calendar cannot be read. Null on a card of an older version. */ val seen: Seen? = null, val from: Seen? = null,
     /** The first row of the card on which the person tapped. 0 for what the assistant did. */ val on: Long = 0, /** The [key] of an event that was put back in the place of another. */ val instead: String = "",
     /** The alerts on this phone before the act, when it changed them. */ val rang: List<List<Int>>? = null,
+    /** An added event already taken out by an earlier offline partial Undo, kept so the final note preserves it for [UndoChain.gone]. */ val undone: Boolean = false,
 ) {
     /** The same for all that was done to one event. */
     val key get() = if (remoteHref.isEmpty()) "phone:$id" else "$remoteAccount $remoteHref"
@@ -259,7 +260,7 @@ object CalendarAdd {
     /** The events that Caboose wrote in the [steps] of this turn, and before the newest message of [chat]. Live keeps the receipt of an event before the words that asked for it, so one message more is looked at. Each has the name it was given and the one since a change, which an Undo of that change takes away again. */
     fun made(steps: List<ToolStep>, chat: List<app.caboose.data.Message>): Set<String> {
         val before = chat.dropLastWhile { it.role != "user" }.dropLast(1); val from = before.withIndex().filter { it.value.role == "user" }.takeLast(2).firstOrNull()?.index ?: 0
-        val rows = before.drop(from).filter { it.kind == KIND }.flatMap { m -> runCatching { Json.decodeFromString<List<Written>>(m.made.orEmpty()) }.getOrDefault(emptyList()) }
+        val rows = before.drop(from).filter { it.kind == KIND }.flatMap { m -> written(m.made) }
         return (steps.filter { it.status == "done" && (it.name == LABEL || it.name == CalendarChange.LABEL) && !it.result.startsWith(NOT_YET) }.flatMap { s -> named.findAll(s.result).map { it.groupValues[1] } } +
             rows.map { w -> EventId.of(if (w.remoteHref.isEmpty()) "phone:${w.id}" else w.uid, w.title, w.begin) }).flatMap { listOf(it, EventId.now(it)) }.toSet()
     }
@@ -643,7 +644,8 @@ object CalendarAdd {
     }
     /** Whether a receipt is about new events alone, and nothing that was there has changed. */
     fun onlyAdded(made: String?) = written(made).all { it.how.isEmpty() }
-    fun written(made: String?): List<Written> = made?.let { runCatching { Json.decodeFromString<List<Written>>(it) }.getOrNull() }.orEmpty()
+    fun written(made: String?): List<Written> = allWritten(made).filterNot { it.undone }
+    internal fun allWritten(made: String?): List<Written> = made?.let { runCatching { Json.decodeFromString<List<Written>>(it) }.getOrNull() }.orEmpty()
 
     /** Before the names of the events that an Undo did not touch. */
     internal const val LEFT = "Changed or deleted since, so left alone: "

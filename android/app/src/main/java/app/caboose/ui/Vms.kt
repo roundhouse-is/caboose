@@ -1944,9 +1944,11 @@ internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.d
             // What the Undo made of the other cards, their steps in the answers and the note of this card are written in one go: a restart between
             // them must not leave a step that says "Added" beside a card that is out.
             val delete = ArrayList<Long>(); val write = ArrayList<Message>(); val steps = ArrayList<Triple<Message, String, String>>()
+            val earlierOut = ArrayList(CalendarAdd.allWritten(m.made).filter { it.undone })
             val others = u.others.mapNotNull { o ->
-                val row = o.row.copy(content = if (o.gone.isEmpty()) o.row.content else UndoChain.content(o.row, o.left), made = UndoChain.encode(o.left)).takeIf { o.left.isNotEmpty() }
-                if (row == null) delete += o.row.id else write += row
+                val earlier = CalendarAdd.allWritten(o.row.made).filter { it.undone }
+                val row = o.row.copy(content = if (o.gone.isEmpty()) o.row.content else UndoChain.content(o.row, o.left), made = UndoChain.encode(o.left + earlier)).takeIf { o.left.isNotEmpty() }
+                if (row == null) { earlierOut += earlier; delete += o.row.id } else write += row
                 o.gone.firstOrNull()?.let { Beside(o.row, it.call, CalendarAdd.wentToo(o.gone, o.left), if (row == null) CalendarAdd.BACK else "", row) }
             }
             others.filter { it.step.isNotEmpty() }.forEach { steps += Triple(it.card, it.call, it.step) }
@@ -1954,7 +1956,8 @@ internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.d
                 // The card, the step of the call and the kept turn say the same: which events are out and which stand. Nothing out, nothing to tell them.
                 val words = CalendarAdd.offline(out, u.left.filter { !CalendarAdd.unproven(it, given) })
                 val call = if (out.isEmpty()) null else made.firstOrNull { it.call.isNotEmpty() }?.call; val step = CalendarAdd.back(made, out)
-                if (out.isNotEmpty() || others.isNotEmpty()) write += m.copy(made = UndoChain.encode(u.left))
+                val taken = earlierOut + out.filter { it.how.isEmpty() }.map { it.copy(undone = true) }
+                if (out.isNotEmpty() || others.isNotEmpty()) write += m.copy(made = UndoChain.encode(u.left + taken))
                 if (call != null && EventResults.on(m) == 0L) steps += Triple(m, call, step)
                 settlingEvents.withLock { dao.settle(delete, write + stepRows(dao, steps), null) }
                 return@withEventLocks EventsOut(words, false, call, "The user took it back, but only in part. $words", step, others = others)
@@ -1965,8 +1968,9 @@ internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.d
             // What a tap wrote has no step of its own.
             if (call != null && EventResults.on(m) == 0L) steps += Triple(m, call, step)
             // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
-            // It keeps the new events that are out, so that a list from before does not show them as if they were there.
-            settlingEvents.withLock { dao.settle(delete, write + stepRows(dao, steps), m.copy(kind = CalendarAdd.OUT, content = said, made = out.filter { it.how.isEmpty() }.ifEmpty { null }?.let(UndoChain::encode))) }
+            // It keeps the new events that are out, including any from an earlier offline try, so that a list from before does not show them as if they were there.
+            val keptOut = earlierOut.map { it.copy(undone = false) } + out.filter { it.how.isEmpty() }
+            settlingEvents.withLock { dao.settle(delete, write + stepRows(dao, steps), m.copy(kind = CalendarAdd.OUT, content = said, made = keptOut.ifEmpty { null }?.let(UndoChain::encode))) }
             EventsOut(said, true, call, CalendarAdd.takenBack(made, out, u.between, u.bare), step, if (out.size == made.size && CalendarAdd.onlyAdded(m.made)) out.size else 0, others)
         }
         if (!retry) return result

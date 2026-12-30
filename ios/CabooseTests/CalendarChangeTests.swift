@@ -417,6 +417,45 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
         #expect(!CalendarChange.written(over: EventBack(was: EventCopy(event()), fields: ["place"]), event { $0.location = "Hafenstraße 3" }), "an older card does not say")
     }
 
+    /// Red while putBack always inserted a new event on retry after an Undo ended before saving.
+    @Test func aRestoredEventMatchesWithoutDuplicatingIt() {
+        let start = Date(timeIntervalSince1970: 1_799_330_400)
+        func event(_ edit: (EKEvent) -> Void = { _ in }) -> EKEvent {
+            let e = EKEvent(eventStore: EKEventStore())
+            e.title = "Tea"; e.startDate = start; e.endDate = start + 3_600; e.location = "Café Müller"; e.notes = "Bring cake"; edit(e); return e
+        }
+        let was = EventCopy(event())
+        #expect(CalendarChange.matches(was, event(), whole: true))
+        #expect(CalendarChange.matches(was, event(), whole: false))
+        #expect(!CalendarChange.matches(was, event { $0.location = "Hafenstraße 3" }, whole: true))
+        #expect(!CalendarChange.matches(was, event { $0.notes = "Other" }, whole: true))
+        #expect(!CalendarChange.matches(was, event { $0.endDate = start + 7_200 }, whole: true))
+        #expect(!CalendarChange.matches(was, event { $0.url = URL(string: "https://example.test") }, whole: true))
+        #expect(!CalendarChange.matches(was, event { $0.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: .init(occurrenceCount: 4))) }, whole: true))
+        #expect(!CalendarChange.matches(was, event { $0.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: .init(occurrenceCount: 4))) }, whole: false))
+    }
+
+    @Test(.enabled(if: CalendarRead.allowed)) func anUndoCutOffAfterWriteBackDoesNotDuplicateTheEvent() async throws {
+        let store = EKEventStore(), home = EKCalendar(for: .event, eventStore: store), c = Calendar.current
+        home.title = "Caboose undo retry test"; home.source = try #require(store.defaultCalendarForNewEvents?.source ?? store.sources.first { $0.sourceType == .local })
+        try store.saveCalendar(home, commit: true)
+        defer { try? store.removeCalendar(home, commit: true) }
+        let day = c.date(byAdding: .day, value: 410, to: c.startOfDay(for: .now))!
+        let e = EKEvent(eventStore: store)
+        e.title = "Choir"; e.location = "Old hall"; e.startDate = day + 19 * 3_600; e.endDate = day + 20 * 3_600; e.calendar = home
+        try store.save(e, span: .thisEvent)
+        let look = CalendarRead.there(off: []), r = CalendarChange.Reach(desk: nil, phone: { from, to in await look?(from, to)?.filter { $0.calendar == "Caboose undo retry test" } })
+        let choirId = EventId.of(try #require(await r.all(day, day + 86_400).first { $0.title == "Choir" }))
+        let removed = try #require(try await CalendarChange.write(CalendarChange.steps(change(#"{"id":"\#(choirId)","remove":true}"#), r), r).back.first)
+        let first = try #require(CalendarChange.putBack(removed, in: store))
+        // Simulate the app ending before saving, then retrying Undo with the same EventBack.
+        let second = try #require(CalendarChange.putBack(removed, in: store))
+        #expect(first == second)
+        store.reset()
+        let found = store.events(matching: store.predicateForEvents(withStart: day, end: day + 86_400, calendars: [home])).filter { $0.title == "Choir" }
+        #expect(found.count == 1)
+    }
+
     @Test func whatSomebodyWroteSinceIsNotWrittenOverWithoutATag() async throws {
         let one = try ics("A place is one new line, and all else stays as it was"), since = one.replacingOccurrences(of: "teal", with: "red")
         web.set(web.path, one)

@@ -377,16 +377,48 @@ object CalendarChange {
         last.how == Written.OUT || last.how == Written.HIDDEN || row(ctx, last.id, now.keys.toTypedArray() + Events.DELETED)?.let { r -> r[Events.DELETED] != "1" && now.all { (k, v) -> same(r[k], v) } } == true
     }
 
+    /** Looks for a matching event already in [calId] so an Undo cut off before saving does not write it a second time. */
+    private fun existing(ctx: Context, w: Written, calId: Long): Long? {
+        val start = w.was[Events.DTSTART] ?: return null
+        val title = w.was[Events.TITLE].orEmpty()
+        val cols = arrayOf(Events._ID, Events.STATUS, Events.ALL_DAY, Events.DTEND, Events.DURATION, Events.EVENT_LOCATION, Events.DESCRIPTION, Events.RRULE, Events.RDATE)
+        val wasCanceled = w.was[Events.STATUS] == "${Events.STATUS_CANCELED}"
+        val wasAllDay = w.was[Events.ALL_DAY] ?: "0"
+        var fallback: Long? = null
+        ctx.contentResolver.query(
+            Events.CONTENT_URI,
+            cols,
+            "${Events.CALENDAR_ID} = ? AND ${Events.DELETED} = 0 AND ${Events.DTSTART} = ? AND COALESCE(${Events.TITLE}, '') = ? AND ${Events.ORIGINAL_ID} IS NULL",
+            arrayOf("$calId", start, title),
+            "${Events._ID} ASC",
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val r = cols.indices.associate { cols[it] to c.getString(it) }
+                if ((r[Events.STATUS] == "${Events.STATUS_CANCELED}") != wasCanceled) continue
+                if ((r[Events.ALL_DAY] ?: "0") != wasAllDay) continue
+                if (!same(r[Events.DTEND], w.was[Events.DTEND]) || !same(r[Events.DURATION], w.was[Events.DURATION])) continue
+                if (!same(r[Events.EVENT_LOCATION], w.was[Events.EVENT_LOCATION]) || !same(r[Events.DESCRIPTION], w.was[Events.DESCRIPTION])) continue
+                if (!same(r[Events.RRULE], w.was[Events.RRULE]) || !same(r[Events.RDATE], w.was[Events.RDATE])) continue
+                val id = c.getLong(0)
+                if (id == w.id) return id
+                if (fallback == null) fallback = id
+            }
+        }
+        return fallback
+    }
+
     private fun back(ctx: Context, w: Written, now: Versions): Boolean {
         val r = ctx.contentResolver; val at = now.ids[w.id] ?: w.id
         if (w.how == Written.OUT) {
+            val calId = w.was[Events.CALENDAR_ID]?.toLongOrNull() ?: return false
             // In a chat from a backup the number can be that of another calendar.
-            val into = r.query(ContentUris.withAppendedId(Calendars.CONTENT_URI, w.was[Events.CALENDAR_ID]?.toLongOrNull() ?: return false), arrayOf(Calendars.ACCOUNT_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0).orEmpty() else null }
+            val into = r.query(ContentUris.withAppendedId(Calendars.CONTENT_URI, calId), arrayOf(Calendars.ACCOUNT_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0).orEmpty() else null }
             if (into == null || into != w.was[Calendars.ACCOUNT_NAME].orEmpty()) return false
             fun again(v: Map<String, String?>) = r.insert(Events.CONTENT_URI, values((v - Calendars.ACCOUNT_NAME).filterValues { it != null }))
             // A color that the account no longer has must not keep the event out.
-            val id = (runCatching { again(w.was) }.getOrNull() ?: again(w.was - Events.EVENT_COLOR_KEY))?.let(ContentUris::parseId) ?: return false
-            runCatching { ring(ctx, id, w.alerts) }
+            val found = existing(ctx, w, calId)
+            val id = found ?: (runCatching { again(w.was) }.getOrNull() ?: again(w.was - Events.EVENT_COLOR_KEY))?.let(ContentUris::parseId) ?: return false
+            if (found == null || alerts(ctx, id).isEmpty() && w.alerts.isNotEmpty()) runCatching { ring(ctx, id, w.alerts) }
             now.ids[w.id] = id
             return true
         }
