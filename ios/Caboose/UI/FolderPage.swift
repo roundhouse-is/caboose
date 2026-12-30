@@ -237,13 +237,15 @@ struct FolderPage: View {
         moving = nil; picking = false; picked = []; joinPick = false; writes = nil
         timing = nil; changing = nil; adding = nil; returning = nil; returned = nil
         bringingNotice = false; bringingFiles = false; showAddWatch = false; pickingMails = false
-        addRequest = nil; addNext = nil
+        addRequest = nil; addNext = nil; addingIdea = false
         editingMedicine = nil; orderingMedicine = nil; addingMedicine = false
         medCamera = false; medFiles = false; reviewingMedicine = false; linkingMedicine = nil
         editingPractice = false; selectedDiagnosis = nil; addingPerson = false
         rolePerson = nil; bookingEntry = nil; findDoctorTarget = nil; doctorTarget = nil; instead = nil
         addReceipt = false; whereOpen = false; connecting = false; statementPick = false; statementState = nil
         if app.shop.tracking == id { app.shop.tracking = nil }
+        if app.shop.findResult != nil { app.shop.findResult = nil }
+        if asking.open { asking.close(app, router) }
     }
     @State private var relookSeen = false
     /// The message of a relook line, or nil when no old picture was looked at again.

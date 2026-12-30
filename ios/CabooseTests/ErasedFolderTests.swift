@@ -107,4 +107,26 @@ import Testing
         app.folders.remove(f)
         #expect(try await comes { _ = picture(w); return w.rootViewController?.presentedViewController == nil }, "a sheet stayed open over a deleted folder")
     }
+
+    /// The order-search sheet closes as soon as its folder is deleted.
+    @Test func aFindResultSheetClosesWhenTheFolderIsRemoved() async throws {
+        let (app, router, f) = try await start(.shopping), id = f.id
+        let w = try window(NavigationStack { FolderPage(id: id) }, app, router); defer { w.isHidden = true; w.rootViewController = nil }
+        app.shop.findResult = ShopDesk.FindResult(orders: [], mailCount: 0)
+        #expect(try await comes { w.rootViewController?.presentedViewController?.isBeingPresented == false })
+        app.folders.remove(f)
+        #expect(try await comes { _ = picture(w); return w.rootViewController?.presentedViewController == nil }, "the find-orders sheet stayed open over a deleted folder")
+        #expect(app.shop.findResult == nil)
+    }
+
+    /// An exchange sheet closes as soon as its folder is deleted.
+    @Test func anAskingSheetClosesWhenTheFolderIsRemoved() async throws {
+        let (app, router, f) = try await start(.plain), id = f.id
+        let w = try window(NavigationStack { FolderPage(id: id) }, app, router); defer { w.isHidden = true; w.rootViewController = nil }
+        router.asking(id).ask(app, router)
+        #expect(try await comes { w.rootViewController?.presentedViewController?.isBeingPresented == false })
+        app.folders.remove(f)
+        #expect(try await comes { _ = picture(w); return w.rootViewController?.presentedViewController == nil }, "an asking sheet stayed open over a deleted folder")
+        #expect(!router.asking(id).open)
+    }
 }
