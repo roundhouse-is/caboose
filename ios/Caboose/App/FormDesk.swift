@@ -113,7 +113,7 @@ extension ChatModel {
     }
 
     /// Replaces one blurry/cut-off field's crop with a newly photographed snippet without losing other fields.
-    func retakeFormField(_ e: Entry, fieldId: UUID, image: Data) {
+    func retakeFormAnswerField(_ e: Entry, fieldId: UUID, image: Data) {
         guard let card = e.form, let idx = card.fields.firstIndex(where: { $0.id == fieldId }) else { return }
         let isLocked = card.fields[idx].state == .locked
         let oldCrop = card.fields[idx].crop
@@ -220,7 +220,7 @@ extension ChatModel {
     }
 
     /// Copies a single non-locked, non-signature field's plain text to clipboard and announces it.
-    func copyFormField(_ e: Entry, fieldId: UUID, confirm: Bool = false) -> String? {
+    func copyFormAnswerField(_ e: Entry, fieldId: UUID, confirm: Bool = false) -> String? {
         guard let card = e.form, let field = card.fields.first(where: { $0.id == fieldId }) else { return nil }
         guard field.state != .locked, field.state != .signByHand, field.lockedKind == nil else { return nil }
         guard let value = field.answer ?? field.writtenValue, !value.isEmpty else { return nil }
@@ -309,7 +309,7 @@ extension ChatModel {
     }
 
     /// Clears a suggestion for this form only, saves nothing, and never offers it again here.
-    func dismissFormField(_ e: Entry, fieldId: UUID) {
+    func dismissFormAnswerField(_ e: Entry, fieldId: UUID) {
         changeForm(e) { f in
             guard let i = f.fields.firstIndex(where: { $0.id == fieldId }) else { return }
             guard f.fields[i].state != .locked, f.fields[i].state != .signByHand else { return }
@@ -323,7 +323,7 @@ extension ChatModel {
     }
 
     /// Marks an `Already written` field checked/done without overwriting its handwritten value.
-    func markFormFieldDone(_ e: Entry, fieldId: UUID) {
+    func markFormAnswerFieldDone(_ e: Entry, fieldId: UUID) {
         changeForm(e) { f in
             guard let i = f.fields.firstIndex(where: { $0.id == fieldId }) else { return }
             f.fields[i].done = true
@@ -578,7 +578,7 @@ extension ChatModel {
         return FormMatch.Context(aboutMe: aboutThings, people: people, earlierForms: earlier, today: Day(.now, .current))
     }
 
-    private func persistToAboutMe(field: FormField, value: String, entryId: UUID) -> (id: UUID, date: String, label: String) {
+    private func persistToAboutMe(field: FormAnswerField, value: String, entryId: UUID) -> (id: UUID, date: String, label: String) {
         let label = field.shownLabel(showOriginal: false)
         let dateStr = FormMatch.formatDate(.now)
         let desk = app.about

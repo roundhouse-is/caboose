@@ -157,7 +157,7 @@ nonisolated struct PersonChoice: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// One field on a form card, kept in printed order.
-nonisolated struct FormField: Codable, Equatable, Sendable, Identifiable {
+nonisolated struct FormAnswerField: Codable, Equatable, Sendable, Identifiable {
     var id = UUID()
     var page: Int
     var number: Int
@@ -343,7 +343,7 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
     var sourceKind: SourceKind = .photo
     var expectedPages: Int = 1
     var pages: [FormPage] = []
-    var fields: [FormField] = []
+    var fields: [FormAnswerField] = []
     var language: String = ""
     var setLanguage: String = "English"
     var showOriginal: Bool = false
@@ -365,7 +365,7 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
         sourceKind: SourceKind = .photo,
         expectedPages: Int = 1,
         pages: [FormPage] = [],
-        fields: [FormField] = [],
+        fields: [FormAnswerField] = [],
         language: String = "",
         setLanguage: String = "English",
         showOriginal: Bool = false,
@@ -485,7 +485,7 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// Fields allowed into the filled copy PDF (never locked fields, never signatures, never unanswered fields).
-    var pdfFields: [FormField] {
+    var pdfFields: [FormAnswerField] {
         fields.filter(\.includableInPdf).sorted { ($0.page, $0.number) < ($1.page, $1.number) }
     }
 

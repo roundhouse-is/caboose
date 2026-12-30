@@ -42,7 +42,7 @@ struct FormRulesTests {
         ]
         for (label, orig, expected) in cases {
             #expect(FormRules.lockedKind(label: label, original: orig) == expected, "expected \(expected) for \(label)")
-            var field = FormField(
+            var field = FormAnswerField(
                 page: 1,
                 number: 1,
                 label: label,
@@ -63,7 +63,7 @@ struct FormRulesTests {
         }
 
         #expect(FormRules.isSignature(label: "Signature", original: "Unterschrift"))
-        var sig = FormField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", state: .ready, answer: "Lena Hartwig")
+        var sig = FormAnswerField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", state: .ready, answer: "Lena Hartwig")
         sig.sanitizeSensitive()
         #expect(sig.state == .signByHand)
         #expect(sig.answer == nil)
@@ -114,7 +114,7 @@ struct FormRulesTests {
     }
 
     @Test func retryMergeNeverDuplicatesFieldsOrDropsTypedAnswers() throws {
-        var typed = FormField(
+        var typed = FormAnswerField(
             page: 2,
             number: 6,
             label: "Preferred instrument",
@@ -132,7 +132,7 @@ struct FormRulesTests {
             expectedPages: 2,
             pages: [page1, page2],
             fields: [
-                FormField(page: 1, number: 1, label: "Name des Kindes", originalLabel: "Name des Kindes", printedLanguage: "German", kind: .childName, state: .unknown),
+                FormAnswerField(page: 1, number: 1, label: "Name des Kindes", originalLabel: "Name des Kindes", printedLanguage: "German", kind: .childName, state: .unknown),
                 typed,
             ],
             language: "German",
@@ -172,15 +172,15 @@ struct FormRulesTests {
             expectedPages: 2,
             pages: [page1, page2],
             fields: [
-                FormField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, answer: "Mila Hartwig"),
-                FormField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", state: .ready, answer: "12 May 2019"),
-                FormField(page: 1, number: 3, label: "Address", originalLabel: "Anschrift", state: .ready, answer: "Kastanienring 14, 21073 Auenfeld"),
-                FormField(page: 1, number: 4, label: "Phone", originalLabel: "Telefon", state: .ready, answer: "+49 151 555 0142"),
-                FormField(page: 1, number: 5, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", state: .ready, answer: "lena.hartwig@example.test"),
-                FormField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", state: .unknown),
-                FormField(page: 2, number: 7, label: "Previous experience", originalLabel: "Bisherige Erfahrung", state: .check, answer: "2 years"),
-                FormField(page: 2, number: 8, label: "ID document number", originalLabel: "Ausweisnummer", state: .locked),
-                FormField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", state: .signByHand),
+                FormAnswerField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, answer: "Mila Hartwig"),
+                FormAnswerField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", state: .ready, answer: "12 May 2019"),
+                FormAnswerField(page: 1, number: 3, label: "Address", originalLabel: "Anschrift", state: .ready, answer: "Kastanienring 14, 21073 Auenfeld"),
+                FormAnswerField(page: 1, number: 4, label: "Phone", originalLabel: "Telefon", state: .ready, answer: "+49 151 555 0142"),
+                FormAnswerField(page: 1, number: 5, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", state: .ready, answer: "lena.hartwig@example.test"),
+                FormAnswerField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", state: .unknown),
+                FormAnswerField(page: 2, number: 7, label: "Previous experience", originalLabel: "Bisherige Erfahrung", state: .check, answer: "2 years"),
+                FormAnswerField(page: 2, number: 8, label: "ID document number", originalLabel: "Ausweisnummer", state: .locked),
+                FormAnswerField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", state: .signByHand),
             ]
         )
         let c = card.counts

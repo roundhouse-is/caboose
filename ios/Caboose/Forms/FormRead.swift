@@ -111,8 +111,8 @@ nonisolated enum FormRead {
     }
 
     /// Phone-first extraction with no server/model required. Works immediately offline.
-    static func readPhoneFields(pages: [FormPage], setLanguage: String) -> [FormField] {
-        var out: [FormField] = []
+    static func readPhoneFields(pages: [FormPage], setLanguage: String) -> [FormAnswerField] {
+        var out: [FormAnswerField] = []
         for page in pages.sorted(by: { $0.number < $1.number }) where !page.failed {
             var n = 0
             for (idx, rawLine) in page.lines.enumerated() {
@@ -122,7 +122,7 @@ nonisolated enum FormRead {
                 let box = idx < page.lineBoxes.count ? page.lineBoxes[idx].box : nil
                 let isBlurry = page.poor || (idx < page.lineBoxes.count && page.lineBoxes[idx].blurry)
                 let lang = page.language.isEmpty ? FormRules.guessLanguage(line) : page.language
-                var field = FormField(
+                var field = FormAnswerField(
                     page: page.number,
                     number: n,
                     label: line,
@@ -222,7 +222,7 @@ nonisolated enum FormRead {
 
         let pagesByNumber = Dictionary(uniqueKeysWithValues: next.pages.map { ($0.number, $0) })
         var keptExisting = next.fields
-        var verifiedNew: [FormField] = []
+        var verifiedNew: [FormAnswerField] = []
 
         for item in extracted.fields {
             if let onlyPages, !onlyPages.contains(item.page) { continue }
@@ -281,7 +281,7 @@ nonisolated enum FormRead {
                 baseState = .unknown
             }
 
-            var field = FormField(
+            var field = FormAnswerField(
                 page: item.page,
                 number: item.number,
                 label: displayLabel,
@@ -434,7 +434,7 @@ nonisolated enum FormRead {
         return q.intersection(lt).count
     }
 
-    private static func fieldKey(_ f: FormField) -> String {
+    private static func fieldKey(_ f: FormAnswerField) -> String {
         "\(f.page)|\(FormRules.normalized(f.originalLabel))"
     }
 

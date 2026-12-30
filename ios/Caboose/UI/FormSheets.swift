@@ -4,7 +4,7 @@ import SwiftUI
 struct FormDetailSheet: View {
     let store: Store
     let form: FormCard
-    let field: FormField
+    let field: FormAnswerField
     let position: Int
     let total: Int
     let canOpenProof: Bool
@@ -202,7 +202,7 @@ struct FormDetailSheet: View {
 }
 
 private extension FormCard {
-    func shownTitleForDetail(_ field: FormField) -> String {
+    func shownTitleForDetail(_ field: FormAnswerField) -> String {
         field.shownLabel(showOriginal: showOriginal)
     }
 }
@@ -210,7 +210,7 @@ private extension FormCard {
 /// Edit sheet for a saved or suggested answer. Never edits About me silently: Remember is explicit.
 struct FormEditSheet: View {
     let form: FormCard
-    let field: FormField
+    let field: FormAnswerField
     let position: Int
     let total: Int
     let temporary: Bool
@@ -221,7 +221,7 @@ struct FormEditSheet: View {
     @State private var text: String
     @State private var remember: Bool
 
-    init(form: FormCard, field: FormField, position: Int, total: Int, temporary: Bool, onSave: @escaping (String, Bool) -> Void) {
+    init(form: FormCard, field: FormAnswerField, position: Int, total: Int, temporary: Bool, onSave: @escaping (String, Bool) -> Void) {
         self.form = form
         self.field = field
         self.position = position
@@ -314,7 +314,7 @@ struct FormEditSheet: View {
 /// Teach sheet for typing an answer into an Unknown field with explicit Keep / Not now offer.
 struct FormTeachSheet: View {
     let form: FormCard
-    let field: FormField
+    let field: FormAnswerField
     let position: Int
     let total: Int
     let temporary: Bool
@@ -457,7 +457,7 @@ struct FormPeopleChooserSheet: View {
 
 /// Lamp + state word + optional Handwritten tag. Colour never carries state alone.
 struct FormStateBadge: View {
-    let field: FormField
+    let field: FormAnswerField
 
     private var lampColor: Color {
         switch field.state {

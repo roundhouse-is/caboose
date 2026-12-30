@@ -186,7 +186,7 @@ struct FormReviewPage: View {
                 .background {
                     Color.clear.modifier(PageCamera(open: $showRetakeCamera, take: { count, make in
                         guard count > 0, let fid = retakeFieldId, let data = make(0).jpegData(compressionQuality: 0.9) else { return }
-                        chat.retakeFormField(entry, fieldId: fid, image: data)
+                        chat.retakeFormAnswerField(entry, fieldId: fid, image: data)
                     }, failed: {}, refused: $cameraOff))
                 }
                 .background {
@@ -333,7 +333,7 @@ struct FormReviewPage: View {
 
                     let total = form.fields.count
                     ForEach(Array(form.fields.enumerated()), id: \.element.id) { idx, field in
-                        FormFieldCardView(
+                        FormAnswerFieldCardView(
                             store: chat.store,
                             form: form,
                             field: field,
@@ -348,7 +348,7 @@ struct FormReviewPage: View {
                             },
                             onCopy: { confirm in
                                 selectedFieldId = field.id
-                                if chat.copyFormField(entry, fieldId: field.id, confirm: confirm) != nil {
+                                if chat.copyFormAnswerField(entry, fieldId: field.id, confirm: confirm) != nil {
                                     copiedFieldId = field.id
                                     copyTick += 1
                                 }
@@ -359,7 +359,7 @@ struct FormReviewPage: View {
                             },
                             onNotSure: {
                                 selectedFieldId = field.id
-                                chat.dismissFormField(entry, fieldId: field.id)
+                                chat.dismissFormAnswerField(entry, fieldId: field.id)
                             },
                             onTypeIt: {
                                 selectedFieldId = field.id
@@ -372,7 +372,7 @@ struct FormReviewPage: View {
                             },
                             onMarkDone: {
                                 selectedFieldId = field.id
-                                chat.markFormFieldDone(entry, fieldId: field.id)
+                                chat.markFormAnswerFieldDone(entry, fieldId: field.id)
                             },
                             onChoosePerson: {
                                 selectedFieldId = field.id
@@ -495,12 +495,12 @@ struct FormReviewPage: View {
                     total: form.fields.count,
                     canOpenProof: proofTarget != nil,
                     onToggleOriginal: { chat.toggleFormOriginal(entry) },
-                    onCopy: { confirm in _ = chat.copyFormField(entry, fieldId: fid, confirm: confirm) },
+                    onCopy: { confirm in _ = chat.copyFormAnswerField(entry, fieldId: fid, confirm: confirm) },
                     onEdit: { pendingSheet = .edit(fid) },
-                    onNotSure: { chat.dismissFormField(entry, fieldId: fid) },
+                    onNotSure: { chat.dismissFormAnswerField(entry, fieldId: fid) },
                     onTypeIt: { pendingSheet = .teach(fid) },
                     onRetake: { pendingRetake = fid },
-                    onMarkDone: { chat.markFormFieldDone(entry, fieldId: fid) },
+                    onMarkDone: { chat.markFormAnswerFieldDone(entry, fieldId: fid) },
                     onChoosePerson: { pendingSheet = .chooser(fid) },
                     onOpenProof: { proofTarget?() }
                 )
@@ -546,10 +546,10 @@ struct FormReviewPage: View {
 }
 
 /// One field card in printed order: crop, state lamp+word, label/original, answer, source/date, max 3 actions.
-struct FormFieldCardView: View {
+struct FormAnswerFieldCardView: View {
     let store: Store
     let form: FormCard
-    let field: FormField
+    let field: FormAnswerField
     let index: Int
     let total: Int
     let showCropInline: Bool
@@ -772,7 +772,7 @@ private struct FormSplitPhotoPane: View {
     let selectedFieldId: UUID?
     @State private var image: UIImage?
 
-    private var activeField: FormField? { form.fields.first { $0.id == selectedFieldId } ?? form.fields.first }
+    private var activeField: FormAnswerField? { form.fields.first { $0.id == selectedFieldId } ?? form.fields.first }
     private var activePage: FormPage? {
         let num = activeField?.page ?? form.pages.first?.number ?? 1
         return form.pages.first { $0.number == num }

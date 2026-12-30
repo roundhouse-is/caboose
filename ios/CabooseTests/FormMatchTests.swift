@@ -26,12 +26,12 @@ struct FormMatchTests {
         let card = FormCard(
             title: "Club form",
             fields: [
-                FormField(page: 1, number: 1, label: "Full name", originalLabel: "Name", kind: .fullName),
-                FormField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", kind: .birthDate),
-                FormField(page: 1, number: 3, label: "Address", originalLabel: "Anschrift", kind: .address),
-                FormField(page: 1, number: 4, label: "Phone", originalLabel: "Telefon", kind: .phone),
-                FormField(page: 1, number: 5, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", kind: .email),
-                FormField(page: 1, number: 6, label: "Emergency contact", originalLabel: "Notfallkontakt", kind: .notes),
+                FormAnswerField(page: 1, number: 1, label: "Full name", originalLabel: "Name", kind: .fullName),
+                FormAnswerField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", kind: .birthDate),
+                FormAnswerField(page: 1, number: 3, label: "Address", originalLabel: "Anschrift", kind: .address),
+                FormAnswerField(page: 1, number: 4, label: "Phone", originalLabel: "Telefon", kind: .phone),
+                FormAnswerField(page: 1, number: 5, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", kind: .email),
+                FormAnswerField(page: 1, number: 6, label: "Emergency contact", originalLabel: "Notfallkontakt", kind: .notes),
             ]
         )
         let matched = FormMatch.apply(to: card, context: .init(aboutMe: memories, today: today))
@@ -53,8 +53,8 @@ struct FormMatchTests {
         let card = FormCard(
             title: "Music school enrolment",
             fields: [
-                FormField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", kind: .childName),
-                FormField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", kind: .childBirthDate),
+                FormAnswerField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", kind: .childName),
+                FormAnswerField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", kind: .childBirthDate),
             ]
         )
         let matched = FormMatch.apply(to: card, context: .init(people: [mila, jonas], today: today))
@@ -75,14 +75,14 @@ struct FormMatchTests {
         let earlier = FormCard(
             title: "Workshop signup",
             fields: [
-                FormField(page: 1, number: 1, label: "Previous experience", originalLabel: "Bisherige Erfahrung", kind: .experience, state: .ready, answer: "2 years"),
+                FormAnswerField(page: 1, number: 1, label: "Previous experience", originalLabel: "Bisherige Erfahrung", kind: .experience, state: .ready, answer: "2 years"),
             ],
             created: nov4
         )
         let current = FormCard(
             title: "Music school enrolment",
             fields: [
-                FormField(page: 2, number: 7, label: "Previous experience", originalLabel: "Bisherige Erfahrung", kind: .experience),
+                FormAnswerField(page: 2, number: 7, label: "Previous experience", originalLabel: "Bisherige Erfahrung", kind: .experience),
             ]
         )
         let matched = FormMatch.apply(to: current, context: .init(earlierForms: [earlier], today: today))
@@ -99,8 +99,8 @@ struct FormMatchTests {
         let card = FormCard(
             title: "Music school enrolment",
             fields: [
-                FormField(page: 1, number: 4, label: "Phone", originalLabel: "Telefon", kind: .phone, state: .unknown, dismissed: true),
-                FormField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", handwrittenValue: true, writtenValue: "Gitarre", writtenTranslation: "Guitar", kind: .text, state: .alreadyWritten),
+                FormAnswerField(page: 1, number: 4, label: "Phone", originalLabel: "Telefon", kind: .phone, state: .unknown, dismissed: true),
+                FormAnswerField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", handwrittenValue: true, writtenValue: "Gitarre", writtenTranslation: "Guitar", kind: .text, state: .alreadyWritten),
             ]
         )
         let matched = FormMatch.apply(to: card, context: .init(aboutMe: memories, today: today))
@@ -110,8 +110,8 @@ struct FormMatchTests {
     }
 
     @Test func showOriginalAndMixedLanguageRulesWorkLocally() {
-        let german = FormField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", printedLanguage: "German")
-        let english = FormField(page: 1, number: 5, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", printedLanguage: "English")
+        let german = FormAnswerField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", printedLanguage: "German")
+        let english = FormAnswerField(page: 1, number: 5, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", printedLanguage: "English")
         #expect(german.hasTranslation)
         #expect(german.shownLabel(showOriginal: false) == "Child's name")
         #expect(german.shownLabel(showOriginal: true) == "Name des Kindes")
@@ -139,15 +139,15 @@ struct FormMatchTests {
         let earlier = FormCard(
             title: "Camp form",
             fields: [
-                FormField(page: 1, number: 1, label: "Emergency contact", originalLabel: "Notfallkontakt", kind: .personName, state: .ready, answer: "Sabine Klein"),
+                FormAnswerField(page: 1, number: 1, label: "Emergency contact", originalLabel: "Notfallkontakt", kind: .personName, state: .ready, answer: "Sabine Klein"),
             ],
             created: nov4
         )
         let current = FormCard(
             title: "Music school enrolment",
             fields: [
-                FormField(page: 1, number: 1, label: "Teacher's name", originalLabel: "Name der Lehrkraft", kind: .personName),
-                FormField(page: 1, number: 2, label: "Emergency contact", originalLabel: "Notfallkontakt", kind: .personName),
+                FormAnswerField(page: 1, number: 1, label: "Teacher's name", originalLabel: "Name der Lehrkraft", kind: .personName),
+                FormAnswerField(page: 1, number: 2, label: "Emergency contact", originalLabel: "Notfallkontakt", kind: .personName),
             ]
         )
         let matched = FormMatch.apply(to: current, context: .init(earlierForms: [earlier], today: today))

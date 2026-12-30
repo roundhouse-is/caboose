@@ -121,7 +121,7 @@ struct FormCountsBar: View {
 /// Renders a form field crop from `store.media`, masked for locked fields and never redrawn for blur.
 struct FormCropView: View {
     let store: Store
-    let field: FormField
+    let field: FormAnswerField
     var height: CGFloat = 68
 
     @State private var image: UIImage?

@@ -55,10 +55,10 @@ struct FormWordsTests {
         let card = FormCard(
             title: "Music school enrolment",
             fields: [
-                FormField(page: 2, number: 6, label: "Previous experience", originalLabel: "Bisherige Erfahrung", state: .check, answer: "2 years"),
-                FormField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", state: .ready, answer: "12 May 2019"),
-                FormField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, answer: "Mila Hartwig"),
-                FormField(page: 2, number: 8, label: "ID document number", originalLabel: "Ausweisnummer", state: .locked),
+                FormAnswerField(page: 2, number: 6, label: "Previous experience", originalLabel: "Bisherige Erfahrung", state: .check, answer: "2 years"),
+                FormAnswerField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", state: .ready, answer: "12 May 2019"),
+                FormAnswerField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, answer: "Mila Hartwig"),
+                FormAnswerField(page: 2, number: 8, label: "ID document number", originalLabel: "Ausweisnummer", state: .locked),
             ]
         )
         #expect(card.copyAllReadyText == "Child's name: Mila Hartwig\nDate of birth: 12 May 2019")
@@ -71,10 +71,10 @@ struct FormWordsTests {
             subtitle: "Musikschule Auenfeld",
             expectedPages: 2,
             fields: [
-                FormField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, answer: "Mila Hartwig", source: AnswerSource(kind: .people, label: "Mila", relation: "your daughter")),
-                FormField(page: 1, number: 3, label: "Address", originalLabel: "Anschrift", state: .ready, answer: "Kastanienring 14, 21073 Auenfeld", source: AnswerSource(kind: .aboutMe, label: "Home address")),
-                FormField(page: 2, number: 8, label: "ID document number", originalLabel: "Ausweisnummer", kind: .locked, lockedKind: .idNumber, state: .locked),
-                FormField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", kind: .signature, state: .signByHand),
+                FormAnswerField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, answer: "Mila Hartwig", source: AnswerSource(kind: .people, label: "Mila", relation: "your daughter")),
+                FormAnswerField(page: 1, number: 3, label: "Address", originalLabel: "Anschrift", state: .ready, answer: "Kastanienring 14, 21073 Auenfeld", source: AnswerSource(kind: .aboutMe, label: "Home address")),
+                FormAnswerField(page: 2, number: 8, label: "ID document number", originalLabel: "Ausweisnummer", kind: .locked, lockedKind: .idNumber, state: .locked),
+                FormAnswerField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", kind: .signature, state: .signByHand),
             ]
         )
         #expect(card.filledCopyFileName(now: dec30) == "Music school enrolment, 30 Dec 2026")
@@ -101,7 +101,7 @@ struct FormWordsTests {
             title: "Music school enrolment",
             expectedPages: 1,
             pages: [FormPage(number: 1, file: pageFile, lines: ["Name des Kindes"])],
-            fields: [FormField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, crop: cropFile, answer: "Mila Hartwig")]
+            fields: [FormAnswerField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, crop: cropFile, answer: "Mila Hartwig")]
         )
         let decoded = try #require(FormCard(card.text))
         #expect(decoded.title == card.title)
@@ -126,7 +126,7 @@ struct FormWordsTests {
     @Test func savedPdfWithMoreThanFourteenFieldsFitsWithoutDroppingRows() throws {
         let dec30 = try #require(BillCheck.date("2026-12-30"))
         let fields = (1...20).map { i in
-            FormField(
+            FormAnswerField(
                 page: i <= 10 ? 1 : 2,
                 number: i,
                 label: "Field \(i)",
@@ -168,7 +168,7 @@ struct FormWordsTests {
         app.store.context.insert(memory)
         try app.store.context.save()
 
-        let field = FormField(
+        let field = FormAnswerField(
             page: 1,
             number: 3,
             label: "Address",
@@ -201,7 +201,7 @@ struct FormWordsTests {
         let (_, chat, _, suite) = try makeFixture()
         defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
 
-        let field = FormField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", kind: .text, state: .unknown)
+        let field = FormAnswerField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", kind: .text, state: .unknown)
         let entry = chat.put(FormCard(title: "Music school enrolment", fields: [field]))
 
         chat.teachFormAnswer(entry, fieldId: field.id, answer: "Violin", keep: false)
@@ -215,7 +215,7 @@ struct FormWordsTests {
         let (_, chat, _, suite) = try makeFixture()
         defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
 
-        let field = FormField(
+        let field = FormAnswerField(
             page: 2,
             number: 7,
             label: "Previous experience",
@@ -227,7 +227,7 @@ struct FormWordsTests {
         )
         let entry = chat.put(FormCard(title: "Music school enrolment", fields: [field]))
 
-        let copied = chat.copyFormField(entry, fieldId: field.id, confirm: true)
+        let copied = chat.copyFormAnswerField(entry, fieldId: field.id, confirm: true)
         #expect(copied == "2 years")
         let updated = try #require(entry.form)
         #expect(updated.fields[0].state == .ready)
@@ -240,7 +240,7 @@ struct FormWordsTests {
         let (app, chat, _, suite) = try makeFixture()
         defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
 
-        let field = FormField(
+        let field = FormAnswerField(
             page: 2,
             number: 7,
             label: "Previous experience",
@@ -252,7 +252,7 @@ struct FormWordsTests {
         )
         let entry = chat.put(FormCard(title: "Music school enrolment", fields: [field]))
 
-        chat.dismissFormField(entry, fieldId: field.id)
+        chat.dismissFormAnswerField(entry, fieldId: field.id)
         let updated = try #require(entry.form)
         #expect(updated.fields[0].state == .unknown)
         #expect(updated.fields[0].answer == nil)

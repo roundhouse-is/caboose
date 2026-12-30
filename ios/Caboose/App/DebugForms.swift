@@ -49,30 +49,30 @@ extension Debug {
         case "server-away":
             card.serverState = .offline
             card.fields = [
-                FormField(page: 1, number: 1, label: "Name des Kindes", originalLabel: "Name des Kindes", printedLanguage: "German", kind: .childName, state: .unknown),
-                FormField(page: 1, number: 2, label: "Telefon", originalLabel: "Telefon", printedLanguage: "German", kind: .phone, state: .unknown),
-                FormField(page: 1, number: 3, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", printedLanguage: "English", kind: .email, state: .unknown),
+                FormAnswerField(page: 1, number: 1, label: "Name des Kindes", originalLabel: "Name des Kindes", printedLanguage: "German", kind: .childName, state: .unknown),
+                FormAnswerField(page: 1, number: 2, label: "Telefon", originalLabel: "Telefon", printedLanguage: "German", kind: .phone, state: .unknown),
+                FormAnswerField(page: 1, number: 3, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", printedLanguage: "English", kind: .email, state: .unknown),
             ]
         case "no-model":
             card.serverState = .noModel
             card.fields = [
-                FormField(page: 1, number: 1, label: "Name des Kindes", originalLabel: "Name des Kindes", printedLanguage: "German", kind: .childName, state: .unknown),
-                FormField(page: 1, number: 2, label: "Telefon", originalLabel: "Telefon", printedLanguage: "German", kind: .phone, state: .unknown),
+                FormAnswerField(page: 1, number: 1, label: "Name des Kindes", originalLabel: "Name des Kindes", printedLanguage: "German", kind: .childName, state: .unknown),
+                FormAnswerField(page: 1, number: 2, label: "Telefon", originalLabel: "Telefon", printedLanguage: "German", kind: .phone, state: .unknown),
             ]
         case "blurry-missing":
             card.expectedPages = 2
             card.pages = [FormPage(number: 1, file: page1Name, lines: ["Bisherige Erfahrung:"], language: "German")]
             card.fields = [
-                FormField(page: 1, number: 1, label: "Previous experience", originalLabel: "Bisherige Erfahrung", printedLanguage: "German", handwrittenLabel: true, kind: .experience, state: .needsLook, blurry: true),
-                FormField(page: 2, number: 2, label: "Notes", originalLabel: "Bemerkungen", printedLanguage: "German", kind: .notes, state: .notInPhoto, missingFromPhoto: true, missingPageNote: FormWords.fieldOnMissingPage(2)),
+                FormAnswerField(page: 1, number: 1, label: "Previous experience", originalLabel: "Bisherige Erfahrung", printedLanguage: "German", handwrittenLabel: true, kind: .experience, state: .needsLook, blurry: true),
+                FormAnswerField(page: 2, number: 2, label: "Notes", originalLabel: "Bemerkungen", printedLanguage: "German", kind: .notes, state: .notInPhoto, missingFromPhoto: true, missingPageNote: FormWords.fieldOnMissingPage(2)),
             ]
         case "already-written":
             card.fields = [
-                FormField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", printedLanguage: "German", handwrittenLabel: true, handwrittenValue: true, writtenValue: "Gitarre", writtenTranslation: "Guitar", kind: .text, state: .alreadyWritten),
+                FormAnswerField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", printedLanguage: "German", handwrittenLabel: true, handwrittenValue: true, writtenValue: "Gitarre", writtenTranslation: "Guitar", kind: .text, state: .alreadyWritten),
             ]
         case "two-children":
             card.fields = [
-                FormField(
+                FormAnswerField(
                     page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", printedLanguage: "German",
                     kind: .childName, state: .unknown, chooserQuestion: FormWords.whichChild,
                     peopleChoices: [
@@ -99,16 +99,16 @@ extension Debug {
     }
 
     private static func inventedMusicSchoolForm(page1: String?, page2: String?) -> FormCard {
-        let fields: [FormField] = [
-            FormField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", printedLanguage: "German", kind: .childName, state: .ready, cropBox: FormRect(x: 0.06, y: 0.14, width: 0.88, height: 0.10), answer: "Mila Hartwig", source: AnswerSource(kind: .people, label: "Mila", relation: "your daughter", personId: 1, proofDetail: "Born 12 May 2019. Tap to open her page.")),
-            FormField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", printedLanguage: "German", kind: .childBirthDate, state: .ready, cropBox: FormRect(x: 0.06, y: 0.28, width: 0.88, height: 0.10), answer: "12 May 2019", source: AnswerSource(kind: .people, label: "Mila", relation: "your daughter", personId: 1, proofDetail: "Born 12 May 2019. Tap to open her page.")),
-            FormField(page: 1, number: 3, label: "Address", originalLabel: "Anschrift", printedLanguage: "German", kind: .address, state: .ready, cropBox: FormRect(x: 0.06, y: 0.42, width: 0.88, height: 0.10), answer: "Kastanienring 14, 21073 Auenfeld", source: AnswerSource(kind: .aboutMe, label: "Home address")),
-            FormField(page: 1, number: 4, label: "Phone", originalLabel: "Telefon", printedLanguage: "German", kind: .phone, state: .ready, cropBox: FormRect(x: 0.06, y: 0.56, width: 0.88, height: 0.10), answer: "+49 151 555 0142", source: AnswerSource(kind: .aboutMe, label: "Phone")),
-            FormField(page: 1, number: 5, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", printedLanguage: "English", kind: .email, state: .ready, cropBox: FormRect(x: 0.06, y: 0.70, width: 0.88, height: 0.10), answer: "lena.hartwig@example.test", source: AnswerSource(kind: .aboutMe, label: "Email")),
-            FormField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", printedLanguage: "German", kind: .text, state: .unknown, cropBox: FormRect(x: 0.06, y: 0.14, width: 0.88, height: 0.10)),
-            FormField(page: 2, number: 7, label: "Previous experience", originalLabel: "Bisherige Erfahrung", printedLanguage: "German", handwrittenLabel: true, kind: .experience, state: .check, cropBox: FormRect(x: 0.06, y: 0.28, width: 0.88, height: 0.10), answer: "2 years", source: AnswerSource(kind: .earlierForm, label: "Music workshop", date: "4 Nov 2026")),
-            FormField(page: 2, number: 8, label: "ID document number", originalLabel: "Ausweisnummer", printedLanguage: "German", kind: .locked, lockedKind: .idNumber, state: .locked, cropBox: FormRect(x: 0.06, y: 0.42, width: 0.88, height: 0.10)),
-            FormField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", printedLanguage: "German", kind: .signature, state: .signByHand, cropBox: FormRect(x: 0.06, y: 0.56, width: 0.88, height: 0.12)),
+        let fields: [FormAnswerField] = [
+            FormAnswerField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", printedLanguage: "German", kind: .childName, state: .ready, cropBox: FormRect(x: 0.06, y: 0.14, width: 0.88, height: 0.10), answer: "Mila Hartwig", source: AnswerSource(kind: .people, label: "Mila", relation: "your daughter", personId: 1, proofDetail: "Born 12 May 2019. Tap to open her page.")),
+            FormAnswerField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", printedLanguage: "German", kind: .childBirthDate, state: .ready, cropBox: FormRect(x: 0.06, y: 0.28, width: 0.88, height: 0.10), answer: "12 May 2019", source: AnswerSource(kind: .people, label: "Mila", relation: "your daughter", personId: 1, proofDetail: "Born 12 May 2019. Tap to open her page.")),
+            FormAnswerField(page: 1, number: 3, label: "Address", originalLabel: "Anschrift", printedLanguage: "German", kind: .address, state: .ready, cropBox: FormRect(x: 0.06, y: 0.42, width: 0.88, height: 0.10), answer: "Kastanienring 14, 21073 Auenfeld", source: AnswerSource(kind: .aboutMe, label: "Home address")),
+            FormAnswerField(page: 1, number: 4, label: "Phone", originalLabel: "Telefon", printedLanguage: "German", kind: .phone, state: .ready, cropBox: FormRect(x: 0.06, y: 0.56, width: 0.88, height: 0.10), answer: "+49 151 555 0142", source: AnswerSource(kind: .aboutMe, label: "Phone")),
+            FormAnswerField(page: 1, number: 5, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", printedLanguage: "English", kind: .email, state: .ready, cropBox: FormRect(x: 0.06, y: 0.70, width: 0.88, height: 0.10), answer: "lena.hartwig@example.test", source: AnswerSource(kind: .aboutMe, label: "Email")),
+            FormAnswerField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", printedLanguage: "German", kind: .text, state: .unknown, cropBox: FormRect(x: 0.06, y: 0.14, width: 0.88, height: 0.10)),
+            FormAnswerField(page: 2, number: 7, label: "Previous experience", originalLabel: "Bisherige Erfahrung", printedLanguage: "German", handwrittenLabel: true, kind: .experience, state: .check, cropBox: FormRect(x: 0.06, y: 0.28, width: 0.88, height: 0.10), answer: "2 years", source: AnswerSource(kind: .earlierForm, label: "Music workshop", date: "4 Nov 2026")),
+            FormAnswerField(page: 2, number: 8, label: "ID document number", originalLabel: "Ausweisnummer", printedLanguage: "German", kind: .locked, lockedKind: .idNumber, state: .locked, cropBox: FormRect(x: 0.06, y: 0.42, width: 0.88, height: 0.10)),
+            FormAnswerField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", printedLanguage: "German", kind: .signature, state: .signByHand, cropBox: FormRect(x: 0.06, y: 0.56, width: 0.88, height: 0.12)),
         ]
         return FormCard(
             title: "Music school enrolment",

@@ -164,7 +164,7 @@ nonisolated enum FormMatch {
 
     // MARK: Internals
 
-    private static func applyChild(_ choice: PersonChoice, to field: FormField, today: Day) -> FormField {
+    private static func applyChild(_ choice: PersonChoice, to field: FormAnswerField, today: Day) -> FormAnswerField {
         var f = field
         f.chooserQuestion = nil
         f.peopleChoices = []
@@ -300,7 +300,7 @@ nonisolated enum FormMatch {
         }
     }
 
-    private static func matchFact(for field: FormField, in facts: [Fact]) -> Fact? {
+    private static func matchFact(for field: FormAnswerField, in facts: [Fact]) -> Fact? {
         let normFieldLabel = FormRules.normalized(field.label)
         let normOriginal = FormRules.normalized(field.originalLabel)
         // Exact custom label match wins (for remembered form answers like "Preferred instrument").
@@ -324,7 +324,7 @@ nonisolated enum FormMatch {
         return false
     }
 
-    private static func matchEarlierForm(for field: FormField, in earlier: [FormCard]) -> (value: String, formTitle: String, date: String, formId: UUID)? {
+    private static func matchEarlierForm(for field: FormAnswerField, in earlier: [FormCard]) -> (value: String, formTitle: String, date: String, formId: UUID)? {
         guard field.kind != .locked, field.kind != .signature else { return nil }
         let normLabel = FormRules.normalized(field.label)
         let normOrig = FormRules.normalized(field.originalLabel)
