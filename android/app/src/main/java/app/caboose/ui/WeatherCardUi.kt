@@ -55,14 +55,14 @@ private fun skyIcon(code: String?): ImageVector {
     }
 }
 
+/** The space between a word and its number. A narrow part breaks a line elsewhere. */
+private val NUMBER = Regex("(\\p{L}) (?=\\d)")
+
 /**
  * The weather card under an answer and in Live, drawn from the numbers of the step. Read as one sentence, then the row that opens and
  * the source, which opens the step details. In a [talk] of Live the source stands beside the time and opens nothing, and today, rain and wind
  * share a row, so the card is a third lower. See docs/design/weather.md.
  */
-/** The space between a word and its number. A narrow part breaks a line elsewhere. */
-private val NUMBER = Regex("(\\p{L}) (?=\\d)")
-
 @Composable
 fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live: Boolean = false, talk: Boolean = false, modifier: Modifier = Modifier) {
     val hour24 = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
