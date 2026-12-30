@@ -58,7 +58,7 @@ extension Debug {
             ctx.insert(h)
         }
         for b in [harbour, oakpost] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = judged == 3_180 ? .now : nil; s.open = judged < 3_180; ctx.insert(s) }
-        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-sent" || mode == "page-answers" || mode == "page-names" || mode == "page-checks" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
+        if mode == "page" || mode == "page-design" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-sent" || mode == "page-answers" || mode == "page-names" || mode == "page-checks" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
         // The card of the first bill in a chat, as Pay on its page leaves it, or that of the last one beside a paid bill.
         let owing = f.entries.filter { FolderBill.of($0) != nil }
         if let e = mode == "page-card" || mode == "page-part-card" || mode == "page-part-back" ? owing.first : mode == "page-paid-card" ? owing.last : nil, let i = FolderBill.of(e) {
@@ -112,6 +112,35 @@ extension Debug {
         }
         func with(_ i: FolderBill.Info, _ change: (inout FolderBill.Info) -> Void) -> FolderBill.Info { var i = i; change(&i); return i }
 
+        // Approved design seed: calm home, Nordtel/Kite/Vanta/Nameyard recurring series, Looma AI duplicate compare,
+        // plain category shelves, locked medical, uncategorised Korsak Systems, and folded Taxes & fines (all invented).
+        if mode == "page-design" {
+            func sub(_ amount: String, _ cur: String, _ due: String, _ paid: String, _ kind: String, paper: String = BillPaper.receipt, num: String = "", ref: String = "", billing: String = BillSubs.month, method: String = "") -> FolderBill.Info {
+                var i = FolderBill.Info(amount: amount, currency: cur, due: due, reference: ref, section: power, how: BillSections.model, number: num, sub: BillSubs.Data(billing: billing, kind: kind), paper: paper, paid: paid)
+                i.paymentMethod = method
+                return i
+            }
+            bill("Stadtwerk Auenfeld", day("2026-12-20"), sub("84.00", "EUR", "2027-01-02", "", "power", paper: BillPaper.pay, num: "SA-102"))
+            bill("Hofmann Hausverw.", day("2026-12-01"), sub("1240.00", "EUR", "", "2026-12-01", "rent", paper: BillPaper.debit, method: "SEPA debit"))
+            bill("Nordtel GmbH", day("2026-12-27"), sub("69.95", "EUR", "", "2026-12-27", "internet", paper: BillPaper.debit, num: "NT-904", ref: "K-481", method: "SEPA debit"))
+            bill("Nordtel GmbH", day("2026-12-25"), sub("69.90", "EUR", "", "2026-12-25", "internet", num: "NT-872", ref: "K-119"), paid: day("2026-12-25"), how: BillMail.howYou)
+            bill("Nordtel GmbH", day("2026-11-27"), sub("69.90", "EUR", "", "2026-11-27", "internet", num: "NT-741", ref: "K-481"), paid: day("2026-11-27"), how: BillMail.howMail)
+            bill("Nordtel GmbH", day("2026-11-25"), sub("69.90", "EUR", "", "2026-11-25", "internet", num: "NT-718", ref: "K-119"), paid: day("2026-11-25"), how: BillMail.howStatement)
+            for m in ["2026-12-27", "2026-11-27", "2026-10-27"] {
+                bill("Kite Mobile", day(m), sub("1768.82", "INR", "", m, "phone"), paid: day(m), how: BillMail.howYou)
+            }
+            bill("Vanta Telecom Limited", day("2026-12-18"), sub("2036.69", "INR", "", "2026-12-18", "phone", paper: BillPaper.debit))
+            bill("Vanta Telecom Ltd.", day("2026-11-18"), sub("2036.69", "INR", "", "2026-11-18", "phone", paper: BillPaper.debit))
+            bill("Nameyard", day("2026-12-12"), sub("14.90", "EUR", "", "2026-12-12", "domain", billing: BillSubs.year))
+            bill("Nameyard", day("2025-12-12"), sub("14.90", "EUR", "", "2025-12-12", "domain", billing: BillSubs.year))
+            // Ambiguous same-day same-sum pair without matching hash/number -> Have a look compare.
+            bill("Looma AI Ltd", day("2026-12-28"), sub("170.00", "EUR", "", "2026-12-28", "software", method: "Card ··4417"), paper: nil)
+            bill("Looma AI Limited", day("2026-12-28"), sub("170.00", "EUR", "", "2026-12-28", "software", num: "LA-55091"))
+            bill("Praxis Dr. Muster", day("2026-12-09"), with(pay("124.50", "EUR", "", "medical")) { $0.paper = BillPaper.receipt; $0.paid = "2026-12-09" })
+            bill("Korsak Systems", day("2026-12-04"), with(pay("29.00", "EUR", "", "one_off")) { $0.paper = BillPaper.receipt; $0.paid = "2026-12-04"; $0.how = BillSections.unsure })
+            bill("Finanzamt Auenfeld", day("2026-12-01"), with(pay("95.00", "EUR", "", "taxes")) { $0.paper = BillPaper.receipt; $0.paid = "2026-12-01" })
+            return
+        }
         // Bills of one company each that ask the same: no day to pay by, taken by itself, and a credit note.
         if mode == "page-answers" {
             func one(_ amount: String, _ due: String, _ number: String, _ why: String = "", _ money: String = "") -> FolderBill.Info { with(pay(amount, "EUR", due, "one_off")) { $0.looked = true; $0.join = BillJoin.new; $0.number = number; $0.check = !why.isEmpty; $0.why = why; $0.noPay = why; $0.money = money; $0.paperWord = money == "back" ? "Credit note" : "" } }

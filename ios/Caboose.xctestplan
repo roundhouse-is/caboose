@@ -30,6 +30,7 @@
         "AnswerMemoryShotsUITests",
         "AuditShotsUITests",
         "BillFolderShotsUITests",
+        "BillsDesignShotsUITests",
         "BillsJoinShotsUITests",
         "BillsMailShotsUITests",
         "BillsMedicalShotsUITests",

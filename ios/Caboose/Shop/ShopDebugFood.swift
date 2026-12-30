@@ -9,7 +9,7 @@ import Foundation
 ///   food_order      Order from Boltbox, received by I have it
 @MainActor
 enum ShopDebugFood {
-    static let modes: Set<String> = ["food_rides", "food_sorted", "food_meal", "food_ride", "food_order"]
+    static let modes: Set<String> = ["food_rides", "food_sorted", "food_meal", "food_ride", "food_order", "calm_shopping", "hopride_detail"]
 
     private static func at(_ iso: String) -> Date { Moment(iso)!.date(.current) }
 
@@ -19,6 +19,18 @@ enum ShopDebugFood {
         if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1; p.sortedAt = .now }
         let orders = seedOrders(app, shopping.id)
         let spend = seedSpend(app, shopping.id)
+        if mode == "calm_shopping" || mode == "hopride_detail" {
+            let hop = seedHopRide(app, shopping.id)
+            try? app.store.context.save()
+            if mode == "calm_shopping" {
+                app.shop.movedSubscription = (message: "Toolforge Pro moved to Your bills (Software & cloud).", undo: { app.shop.movedSubscription = nil })
+                router.path = [.folder(shopping.id)]
+            } else {
+                router.path = [.folder(hop)]
+            }
+            app.shop.bump()
+            return true
+        }
         seedFoodWatch(app, shopping.id)
         try? app.store.context.save()
         switch mode {
@@ -113,6 +125,42 @@ enum ShopDebugFood {
             let firstItem = b.items.first?.0 ?? ""
             return order(app, shoppingId, shop: b.shop, domain: b.shop == b.app ? Providers.domain(b.sender) : "", number: b.number, item: firstItem, mails: mails, entries: entries)
         }
+    }
+
+    private static func seedHopRide(_ app: AppModel, _ shoppingId: UUID) -> UUID {
+        let start = at("2026-12-30T18:33")
+        let receipt = mail(1, "receipts@hopride.example", "HopRide", "Your ride to Uferweg 7", "2026-12-30T18:33",
+                           "HopRide receipt\nFrom: Birkenallee 18, 10249 Auenfeld\nTo: Uferweg 7, 10557 Auenfeld\nFare: 26.00 EUR\nTip: 2.00 EUR\nService fee: 1.50 EUR\nTotal: 29.50 EUR\nGoogle Pay\nTour ID: T4M9R-2")
+        let p1 = """
+        Vermittler im Namen von Leistungserbringer: Linden Taxi GmbH
+        Beförderungsrechnung
+        Rechnungs-Nr.: 2026-88412-A
+        Fahrt ID: T4M9R-2
+        Fahrpreis (inkl. 7% MwSt): 26,00 €
+        Trinkgeld: 2,00 €
+        Fälliger Gesamtbetrag: 28,00 €
+        """
+        let p2 = """
+        UrbanLift GmbH
+        Rechnung für die Gebühren
+        Rechnungs-Nr.: 2026-88412-F
+        Bezogen auf Tour ID: T4M9R-2
+        Servicegebühr (inkl. 19% MwSt): 1,50 €
+        Zahlung mit Google Pay: 1,50 €
+        """
+        let linked = RidePdf.analyze(pages: [p1, p2], mailTotalCents: 2950, mailCurrency: "EUR", mailMethod: "Google Pay")!
+        var pdfMail = FolderMail(id: 2, box: 0, uid: 0, subject: "HopRide-invoices.pdf", at: start, text: p1 + "\n\n" + p2, place: .inside, read: true, readAt: start, paper: .mail)
+        pdfMail.part = 1
+        var entries: [FolderEntry] = [
+            FolderEntry(id: 1, kind: .money, label: "paid", words: "Google Pay", value: "29.50 EUR", quote: "29.50 EUR", mail: 1, at: start),
+            FolderEntry(id: 2, kind: .route, label: "from", value: "Birkenallee 18, 10249 Auenfeld", quote: "Birkenallee 18, 10249 Auenfeld", mail: 1, at: start),
+            FolderEntry(id: 3, kind: .route, label: "to", value: "Uferweg 7, 10557 Auenfeld", quote: "Uferweg 7, 10557 Auenfeld", mail: 1, at: start),
+            FolderEntry(id: 4, kind: .spend, value: Spend.ride, quote: Spend.ride, mail: 1, at: start),
+        ]
+        for e in RidePdf.entries(from: linked, mailId: 1, at: start) {
+            var x = e; x.id = entries.count + 1; entries.append(x)
+        }
+        return order(app, shoppingId, shop: "HopRide", domain: "hopride.example", number: "", item: "Ride to Uferweg 7", mails: [receipt, pdfMail], entries: entries)
     }
 
     private static func seedFoodWatch(_ app: AppModel, _ shoppingId: UUID) {
