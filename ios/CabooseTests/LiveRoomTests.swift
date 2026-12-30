@@ -30,4 +30,17 @@ import Testing
         var b = LiveAnswer(""); b.next("Hello")
         #expect(!b.grew, "nothing was there yet")
     }
+
+    @Test func cardTapGuardBlocksEarlyAllowOnly() {
+        let start = ContinuousClock.now
+        #expect(!LiveCardTapGuard.allows(.once, shownAt: nil, now: start))
+        #expect(!LiveCardTapGuard.allows(.always, shownAt: nil, now: start))
+        #expect(LiveCardTapGuard.allows(.no, shownAt: nil, now: start))
+        #expect(LiveCardTapGuard.allows(.stopped, shownAt: nil, now: start))
+        #expect(!LiveCardTapGuard.allows(.once, shownAt: start, now: start + .milliseconds(299)))
+        #expect(!LiveCardTapGuard.allows(.always, shownAt: start, now: start + .milliseconds(299)))
+        #expect(LiveCardTapGuard.allows(.no, shownAt: start, now: start))
+        #expect(LiveCardTapGuard.allows(.once, shownAt: start, now: start + .milliseconds(300)))
+        #expect(LiveCardTapGuard.allows(.always, shownAt: start, now: start + .milliseconds(300)))
+    }
 }

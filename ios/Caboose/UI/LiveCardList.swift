@@ -1,11 +1,33 @@
 import SwiftUI
 
+/// Ignores an allow tap during the first 300 ms after a card appears so a tap meant for Undo cannot allow the next card.
+nonisolated enum LiveCardTapGuard {
+    static let delay: Duration = .milliseconds(300)
+    static func allows(_ answer: Approval.Answer, shownAt: ContinuousClock.Instant?, now: ContinuousClock.Instant) -> Bool {
+        switch answer {
+        case .once, .always:
+            guard let shownAt else { return false }
+            return now - shownAt >= delay
+        case .no, .stopped:
+            return true
+        }
+    }
+}
+
 /// The card that stands on the buttons of Live until it is answered. The question is spoken by Live, so VoiceOver does not say it a second time by itself.
 struct LiveAsks: View {
     let cards: LiveCards, card: LiveCard
+    var clock: () -> ContinuousClock.Instant = { .now }
     let answer: (LiveCard, Approval.Answer) -> Void
+    @State private var shownAt: ContinuousClock.Instant?
     var body: some View {
-        if let a = card.approval { ApprovalCard(approval: a, focusOnAppear: false, fits: true) { answer(card, $0) }.onChange(of: a.events?.revision) { cards.touched(a) } }
+        if let a = card.approval {
+            ApprovalCard(approval: a, focusOnAppear: false, fits: true) { picked in
+                if LiveCardTapGuard.allows(picked, shownAt: shownAt, now: clock()) { answer(card, picked) }
+            }
+            .onAppear { if shownAt == nil { shownAt = clock() } }
+            .onChange(of: a.events?.revision) { cards.touched(a) }
+        }
     }
 }
 

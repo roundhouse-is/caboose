@@ -39,6 +39,13 @@ class LiveRoomTest {
         assertFalse("nothing was there yet", LiveAnswer("").next("Hello").grew)
     }
 
+    @Test fun cardTapGuardBlocksEarlyAllowOnly() {
+        assertFalse(allowCardTap(1_000L, 1_000L))
+        assertFalse(allowCardTap(1_000L, 1_299L))
+        assertTrue(allowCardTap(1_000L, 1_300L))
+        assertTrue(allowCardTap(1_000L, 2_000L))
+    }
+
     /** Working row (56/72) and picture card (236 normal) keep word top and at least 3 lines (2 under 700). */
     @Test fun richRowsPreserveWordTopAndMinimumLines() {
         val work = LiveRoom.place(600f, 96f, 60f, 35f, 3, 0f, LiveRich.ROW)

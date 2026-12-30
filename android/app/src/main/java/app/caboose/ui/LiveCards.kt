@@ -274,11 +274,21 @@ internal class LiveCards(private val ctx: Context, private val prefs: Prefs, pri
     }
 }
 
+internal const val CARD_TAP_GUARD_MS = 300L
+
+/** True once [CARD_TAP_GUARD_MS] has passed since the card appeared, so a tap meant for Undo cannot allow it. */
+internal fun allowCardTap(shownAtMs: Long, nowMs: Long): Boolean = nowMs - shownAtMs >= CARD_TAP_GUARD_MS
+
 /** The card that stands on the buttons of Live until it is answered. The question is spoken by Live, so a screen reader does not say it a second time by itself. */
 @Composable
-internal fun LiveAsks(id: String, g: GateReq, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) =
-    if (g.secret != null && bigText()) SecretCard(g, g.secret, { answer(id, true, false) }, { answer(id, false, false) })
-    else GateCard(g, { answer(id, true, false) }, { answer(id, false, false) }, { answer(id, true, true) }, stealFocus = false, fits = true)
+internal fun LiveAsks(id: String, g: GateReq, answer: (id: String, allow: Boolean, always: Boolean) -> Unit, nowMs: () -> Long = { System.nanoTime() / 1_000_000L }) {
+    val shownAt = remember(id) { nowMs() }
+    val guarded: (String, Boolean, Boolean) -> Unit = { cardId, allow, always ->
+        if (!allow || allowCardTap(shownAt, nowMs())) answer(cardId, allow, always)
+    }
+    if (g.secret != null && bigText()) SecretCard(g, g.secret, { guarded(id, true, false) }, { guarded(id, false, false) })
+    else GateCard(g, { guarded(id, true, false) }, { guarded(id, false, false) }, { guarded(id, true, true) }, stealFocus = false, fits = true)
+}
 
 /** About the height of the field and both buttons at their own size, for each step of the text size. */
 private const val FOOT_DP = 112f
