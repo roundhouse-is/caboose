@@ -157,7 +157,7 @@ object RidePdf {
         val currency = totalMoney?.currency.orEmpty().ifEmpty {
             lines.map { BillMail.splitMoney(it).second }.firstOrNull { it.isNotEmpty() }.orEmpty()
         }
-        val method = maskMethod(body)
+        val method = app.caboose.folders.BillCategories.extractMethod(body)
         val from = lines.firstNotNullOfOrNull { FROM_LINE.find(it)?.groupValues?.get(1)?.trim() }.orEmpty()
         val to = lines.firstNotNullOfOrNull { TO_LINE.find(it)?.groupValues?.get(1)?.trim() }.orEmpty()
         val issuer = lines.firstOrNull { l ->
@@ -236,6 +236,29 @@ object RidePdf {
 
     /** Encodes a [TaxInvoice] into JSON for [FolderEntry.plan] with kind `invoice`, label `tax`. */
     fun encode(inv: TaxInvoice): String = json.encodeToString(TaxInvoice.serializer(), inv)
+
+    /** Builds missing `route` (`from`/`to`) entries from parsed [invoices] without duplicating [existing] live route entries. */
+    fun routeEntries(
+        invoices: List<TaxInvoice>,
+        existing: List<FolderEntry>,
+        folderId: Long,
+        sourceId: Long,
+        at: Long,
+    ): List<FolderEntry> {
+        val out = ArrayList<FolderEntry>()
+        val live = existing.filter { !it.gone && it.kind == "route" }
+        if (live.none { it.label == "from" }) {
+            invoices.map { it.from }.firstOrNull { it.isNotBlank() }?.let { from ->
+                out += FolderEntry(folderId = folderId, kind = "route", label = "from", value = from, quote = from, source = FolderEntry.MAIL, sourceId = sourceId, at = at)
+            }
+        }
+        if (live.none { it.label == "to" }) {
+            invoices.map { it.to }.firstOrNull { it.isNotBlank() }?.let { to ->
+                out += FolderEntry(folderId = folderId, kind = "route", label = "to", value = to, quote = to, source = FolderEntry.MAIL, sourceId = sourceId, at = at)
+            }
+        }
+        return out
+    }
 
     /** Decodes a stored tax invoice from [entry], or null when not a tax invoice entry. */
     fun decode(entry: FolderEntry): TaxInvoice? {

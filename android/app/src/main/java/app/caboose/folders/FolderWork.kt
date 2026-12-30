@@ -2467,6 +2467,8 @@ class FolderWork(
                             )
                         }
                     }
+                    val existingRoutes = dao.entriesOnce(id).filter { !it.gone && it.kind == "route" }
+                    entries += app.caboose.shop.RidePdf.routeEntries(invoices, existingRoutes + entries, id, cur.id, cur.at)
                     progress(i + 1, todo.size)
                     continue
                 }

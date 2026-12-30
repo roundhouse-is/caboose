@@ -4,7 +4,7 @@
     "mailCurrency": "EUR",
     "mailMethod": "Google Pay",
     "pages": [
-      "Linden Taxi GmbH\nInvoice No. 2026-88412-A\nPersonenbeförderung\nTour ID: T4M9R-2\nFrom: Birkenallee 18, 10249 Auenfeld\nTo: Uferweg 7, 10557 Auenfeld\n7% VAT\nTotal 28.00 EUR\nPaid via Google Pay",
+      "Linden Taxi GmbH\nInvoice No. 2026-88412-A\nPersonenbeförderung\nTour ID: T4M9R-2\nFrom: Birkenallee 18, 10249 Auenfeld\nTo: Uferweg 7, 10557 Auenfeld\n7% VAT\nTotal 28.00 EUR",
       "UrbanLift GmbH\nInvoice No. 2026-88412-F\nService fee\nTour ID: T4M9R-2\n19% VAT\nTotal 1.50 EUR\nPaid via Google Pay"
     ],
     "expectInvoices": 2,

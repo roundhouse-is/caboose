@@ -151,7 +151,8 @@ private fun ShopMovedToBills(shoppingId: Long) {
     mine.forEach { item ->
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${item.title} moved to Your bills (${item.section}).", style = T.body, color = C.text, modifier = Modifier.fillMaxWidth().then(Told))
+                val where = if (item.section.isNotBlank()) "Your bills (${item.section})" else "Your bills"
+                Text("${item.title} moved to $where.", style = T.body, color = C.text, modifier = Modifier.fillMaxWidth().then(Told))
                 ButtonPair {
                     OutlineButton("Undo") { scope.launch { ShopLook.undoMoveToBills(ctx.applicationContext, item) } }
                     PrimaryButton("Done") { ShopLook.movedToBills.value = ShopLook.movedToBills.value.filterNot { it == item } }

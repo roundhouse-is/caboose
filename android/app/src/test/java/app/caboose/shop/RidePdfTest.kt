@@ -18,9 +18,11 @@ class RidePdfTest {
         assertEquals("2026-88412-A", invoices[0].invoiceNumber)
         assertEquals(RidePdf.Role.CARRIER, invoices[0].role)
         assertEquals("7%", invoices[0].vatRate)
+        assertEquals("", invoices[0].paymentMethod)
         assertEquals("2026-88412-F", invoices[1].invoiceNumber)
         assertEquals(RidePdf.Role.INTERMEDIARY, invoices[1].role)
         assertEquals("19%", invoices[1].vatRate)
+        assertEquals("Google Pay", invoices[1].paymentMethod)
 
         val linked = RidePdf.link(
             invoices,
@@ -38,9 +40,22 @@ class RidePdfTest {
     @Test fun `page one alone without mail total stays in Check state`() {
         val p1 = doc.getValue("hopride").jsonObject.getValue("pages").jsonArray.first().jsonPrimitive.content
         val invoices = RidePdf.splitPages(listOf(p1))
+        assertEquals("", invoices.single().paymentMethod)
         val linked = RidePdf.link(invoices, mailTotalCents = null, mailCurrency = "EUR", mailMethod = "")
+        assertEquals("", linked.paymentProof)
         assertTrue(linked.needsCheck)
         assertTrue(linked.checkReason.contains("1 ride invoice"))
+    }
+
+    @Test fun `routeEntries persists missing from and to without duplicating existing`() {
+        val pages = doc.getValue("hopride").jsonObject.getValue("pages").jsonArray.map { it.jsonPrimitive.content }
+        val invoices = RidePdf.splitPages(pages)
+        val added = RidePdf.routeEntries(invoices, emptyList(), folderId = 7L, sourceId = 3L, at = 1_000L)
+        assertEquals(2, added.size)
+        assertEquals("Birkenallee 18, 10249 Auenfeld", added.first { it.label == "from" }.value)
+        assertEquals("Uferweg 7, 10557 Auenfeld", added.first { it.label == "to" }.value)
+        val deduped = RidePdf.routeEntries(invoices, added, folderId = 7L, sourceId = 4L, at = 2_000L)
+        assertTrue(deduped.isEmpty())
     }
 
     @Test fun `sum mismatch against receipt mail flags Check`() {

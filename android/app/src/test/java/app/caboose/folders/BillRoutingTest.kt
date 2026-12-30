@@ -1,8 +1,10 @@
 package app.caboose.folders
 
 import app.caboose.shop.OrderRead
+import app.caboose.shop.ShopLook
 import app.caboose.shop.ShopOrders
 import app.caboose.shop.ShopPage
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -48,5 +50,42 @@ class BillRoutingTest {
 
         val paidEntries = unpaidEntries + FolderEntry(folderId = 42, kind = "money", label = "paid", value = "499.00 EUR", quote = "Paid")
         assertTrue(ShopOrders.unpaidOrderLinks(listOf(page), mapOf(42L to folder), mapOf(42L to paidEntries)).isEmpty())
+    }
+
+    @Test fun `subscription handoff Undo restores mail to Your shopping with prior place`() = runBlocking {
+        val dao = FakeFolders()
+        val shopId = dao.insert(Folder(name = "Your shopping", kind = "", state = Folder.KEPT, createdAt = 1L))
+        val billsId = dao.insert(Folder(name = "Your bills", kind = Folder.BILLS, state = Folder.KEPT, createdAt = 1L))
+        val mail = FolderMail(
+            id = 0,
+            folderId = shopId,
+            account = "a",
+            box = "INBOX",
+            uid = 10,
+            messageId = "<sub@toolforge.example>",
+            sender = "billing@toolforge.example",
+            subject = "Toolforge Pro",
+            at = 1_000L,
+            text = "Monthly subscription",
+            place = FolderMail.IN,
+            fits = "yes",
+        )
+        val origShopId = dao.insertMail(mail)
+        val moved = ShopLook.handOffToBills(dao, shopId, billsId, mail.copy(id = origShopId), "Toolforge", 2_000L)!!
+        assertEquals("", moved.section)
+        assertEquals(FolderMail.IN, dao.mailsOnce(billsId).single().place)
+        assertEquals(FolderMail.OUT, dao.mailsOnce(shopId).single().place)
+
+        ShopLook.restoreMoveToShopping(dao, moved)
+        assertEquals(FolderMail.OUT, dao.mailsOnce(billsId).single().place)
+        assertEquals(FolderMail.IN, dao.mailsOnce(shopId).single().place)
+
+        // Fresh mail not previously stored in Your shopping restores into WAITS.
+        val freshMail = mail.copy(id = 0, uid = 11, messageId = "<fresh@toolforge.example>")
+        val movedFresh = ShopLook.handOffToBills(dao, shopId, billsId, freshMail, "Toolforge", 3_000L)!!
+        ShopLook.restoreMoveToShopping(dao, movedFresh)
+        val restored = dao.mailsOnce(shopId).first { it.messageId == "<fresh@toolforge.example>" }
+        assertEquals(FolderMail.WAITS, restored.place)
+        assertEquals(FolderMail.OUT, dao.mailsOnce(billsId).first { it.messageId == "<fresh@toolforge.example>" }.place)
     }
 }

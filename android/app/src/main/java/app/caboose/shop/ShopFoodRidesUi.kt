@@ -151,7 +151,11 @@ internal fun FoodRidesScreen(loaded: List<ShopSpend.Shown>?, from: String = "", 
 
 @Composable
 private fun FoodRideRow(s: ShopSpend.Shown, big: Boolean, onOpen: () -> Unit) {
-    val amount = if (s.item.cents >= 0) ShopText.money(s.item.cents, s.item.currency) else ""
+    val amount = when {
+        s.item.cents < 0 -> ""
+        s.item.currency.isBlank() -> "${ShopText.money(s.item.cents, "")}, ${app.caboose.folders.BillTotals.NO_COIN}"
+        else -> ShopText.money(s.item.cents, s.item.currency)
+    }
     val status = if (s.item.cents >= 0) "Paid" else ""
     val second = listOf(s.shop, ShopText.day(s.item.day), status).filter { it.isNotBlank() }.joinToString(" · ")
     val spoken = spokenRow(s)

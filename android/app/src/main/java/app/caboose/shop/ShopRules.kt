@@ -93,12 +93,13 @@ object ShopText {
     fun money(cents: Long, currency: String = "EUR"): String {
         val v = BigDecimal.valueOf(cents).divide(BigDecimal(100))
         val num = if (cents % 100 == 0L) v.setScale(0).toPlainString() else v.setScale(2, RoundingMode.HALF_UP).toPlainString()
-        return num + NBSP + symbol(currency)
+        val sym = symbol(currency)
+        return if (sym.isEmpty()) num else num + NBSP + sym
     }
     fun money(value: String?, currency: String = ""): String {
         val c = cents(value) ?: return value.orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(NBSP)
-        val cur = currency.ifBlank { Regex("[A-Z]{3}").find(value.orEmpty())?.value ?: "EUR" }
-        return money(c, cur)
+        val cur = currency.ifBlank { app.caboose.folders.BillMail.splitMoney(value.orEmpty()).second }
+        return if (cur.isBlank()) "${money(c, "")}, ${app.caboose.folders.BillTotals.NO_COIN}" else money(c, cur)
     }
     /** An amount as the mail prints it, written the way the phone's [locale] writes money. Text that holds no amount stays as it is. */
     fun localMoney(value: String?, locale: Locale = Locale.getDefault()): String {
