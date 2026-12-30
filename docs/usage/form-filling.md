@@ -8,7 +8,7 @@ tags: [usage, forms, scan, privacy]
 
 # Fill a form
 
-Take a photo or PDF of a paper form. Caboose shows each field in printed order beside its crop from the form, translates labels when needed, and fills in suggested answers it already knows on your phone. You copy the values or write them on the paper. **Caboose never submits, uploads, auto-fills or signs.**
+Take a photo or PDF of a paper form. Caboose shows each field in printed order beside its crop from the form, translates labels when needed, and shows what to write there when it already knows it on your phone. You copy the values or write them on the paper. **Caboose never submits, uploads, auto-fills or signs.**
 
 All examples below are invented. For the design behind the screens, see [Fill a form](../design/form-filling.md).
 
@@ -34,7 +34,7 @@ Each card shows the crop from the photo (tap to open it larger), the state as a 
 |---|---|---|
 | **Ready** | Matches a saved fact in **About me** or **People** | **Copy**, **Edit**, **Not sure** |
 | **Check** | Suggestion from an earlier form (amber lamp), such as `2 years` from `4 Nov 2026` | **Confirm and copy**, **Edit**, **Not sure** |
-| **Unknown** | No saved answer, or waiting for you to pick (for example, **Which child?**) | **Type it** |
+| **Unknown** | No saved answer, or waiting for you to pick. When two people match, it shows a plain chooser (for example, **Which child?** with both names) instead of `No saved answer` until one is picked | **Type it** |
 | **Needs a look** | Blurry, glared, cut off or unclear; the crop stays as it is | **Retake**, **Type it** |
 | **Already written** | Box already has handwriting, such as `Gitarre (Guitar)`; never overwritten | **Mark done**, **Edit** |
 | **Locked** | ID, passport, tax, social security, bank account, health details or password | Masked crop; fill it from your document. No **Copy** |
@@ -46,7 +46,7 @@ Each card shows the crop from the photo (tap to open it larger), the state as a 
 |---|---|
 | **Copy** | Copies the plain answer, shows **Copied** for 2 seconds and announces it |
 | **Copy all ready** (for example, **Copy 5 ready**) | Copies all **Ready** answers in form order with their labels; does not mark the paper done |
-| **Edit** | Changes the answer for this form. **About me** changes only if you tick **Remember this answer** (with **Undo**) |
+| **Edit** | Changes the answer for this form. **About me** changes only if you save with **Remember** ticked (with **Undo**). Answers kept only on this form stay with this chat on your phone |
 | **Type it** | Lets you type a missing answer, then asks **Remember this answer?** with **Keep** (saves to **About me** with this form and today's date as proof, removable with **Undo**) or **Not now** |
 | **Not sure** | Clears the suggestion for this form, saves nothing, and does not offer it again on this form |
 | **Show original** | Switches the whole form between translated labels and printed originals without calling your server |
@@ -67,7 +67,7 @@ Labels already in the app's language (such as `E-Mail (optional)`) are shown onc
 ## Privacy and what is kept
 
 - Your saved answers from [About me](about-me.md), **People** and earlier forms stay on your phone, and matching runs there.
-- Your phone reads the form's words first. For a picture or scanned form, the upright image may go to your AI server's text-reading or image-capable model when one is set up; otherwise your phone reads it.
+- Your phone reads the form's words first, and your AI server gets the words to list the fields and translate labels. For a picture or scanned form, the upright image may go to your AI server's text-reading or image-capable model when one is set up; otherwise your phone reads the words.
 - Locked fields and signature boxes are never suggested, have no **Copy** button, and are left out of saved copies.
 - Form photos and crops stay with the chat and are deleted when you delete the chat. A [locked backup](backup-and-restore.md) keeps them locked.
 - Saved filled copies live under **Files** in [Library](library.md#files).

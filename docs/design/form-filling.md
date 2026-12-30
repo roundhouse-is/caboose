@@ -59,7 +59,7 @@ Each field card holds six parts in order:
 |---|---|---|---|
 | **Ready** | Exact saved match from **About me** or **People** | Saved value and source | **Copy**, **Edit**, **Not sure** |
 | **Check** | Suggestion from an earlier form (amber lamp) | Earlier value, `Check this before you write it.`, source and date | **Confirm and copy**, **Edit**, **Not sure** |
-| **Unknown** | No saved match, or waiting on a chooser | `No saved answer. You write this one.` | **Type it** |
+| **Unknown** | No saved match, or waiting on a chooser | `No saved answer. You write this one.`, or a plain chooser (for example, **Which child?** with both names) when two people match until one is picked | **Type it** |
 | **Needs a look** | Blurry, glared, cut off or unclear reading | `This line is blurry or cut off.` (never a silent guess) | **Retake**, **Type it** |
 | **Already written** | Box already filled by hand on the paper | Handwritten value (with translation in brackets if needed) | **Mark done**, **Edit** |
 | **Locked** | Field matches the fixed locked list in code | Masked crop; names the type and tells the person to fill it from their document | None (no **Copy**) |
@@ -196,12 +196,10 @@ Rules for answers:
 | Largest text | Review fields, field detail, locked and signature, server away |
 | Audits | Side-by-side contact sheets (Android and iPhone, normal and largest, light and dark); screen reader pass (field order, crop labels, **Copy** announcement, sheet focus and return, counts as words); contrast check (text at least 4.5:1, meaningful marks at least 3:1) |
 
-## Details checked against the final build
+## Open details
 
-While Android and iPhone implement this design, verify these exact details at landing:
-
-- **Remember tick default**: the Edit sheet mockup shows **Remember this for next time** ticked, while the written rule emphasises that **About me** changes only when **Remember** is ticked. Confirm the final default and exact label.
+- **Remember tick default**: the Edit sheet mockup shows **Remember this for next time** ticked, while the written rule states that **About me** changes only when **Remember** is ticked. The default and exact label remain open in this draft.
 - **Copy-all button text**: shown as **Copy all ready** in the rule text and counted (for example **Copy 5 ready**) on the bottom bar.
-- **Saved copy page count**: Decision 4 says "one-page PDF" in one line and "one PDF" in the rule text; longer forms may span more than one page.
-- **Whole-page image vs locked field**: when the server has a text-reading or image-capable model, the upright page image may be sent to that server for reading; verify whether any client-side masking happens before sending, and keep `site/privacy/index.html` accurate.
-- **Locked backup scope**: confirm whether form photos and crops follow locked-only backup or general chat-attachment backup rules.
+- **Saved copy page count**: Decision 4 uses "one-page PDF" in one line and "one PDF" in the rule text; longer forms may span more than one page.
+- **Client-side masking before page read**: when the server has a text-reading or image-capable model, the whole page's words (or its upright image) may reach that server before locked fields are masked on the card; pre-send masking is not specified.
+- **Backup scope**: form photos and crops follow general chat-attachment backup rules unless changed to locked-only backup.
