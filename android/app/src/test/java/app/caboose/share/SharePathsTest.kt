@@ -62,7 +62,7 @@ class SharePathsTest {
     private val stay = setOf(
         "cacheDir/bills", "cacheDir/boarding-codes", "cacheDir/computer", "cacheDir/explain-covered", "cacheDir/filing", "cacheDir/folder-pages-", "cacheDir/mail-files",
         "cacheDir/packing", "cacheDir/paper-marks", "cacheDir/pdf", "cacheDir/phone_voice", "cacheDir/restore-media", "cacheDir/restore.cbk",
-        "cacheDir/share-", "cacheDir/share-bill-", "cacheDir/share-doc-", "cacheDir/share-full-",
+        "cacheDir/share-", "cacheDir/share-bill-", "cacheDir/share-doc-", "cacheDir/share-form-", "cacheDir/share-full-",
         "filesDir/parcels",
     )
 

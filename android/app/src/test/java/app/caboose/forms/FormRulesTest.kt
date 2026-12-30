@@ -534,8 +534,8 @@ class FormRulesTest {
                 FormPage(2, language = "German", failed = true),
             ),
             fields = listOf(
-                FormField("p1-f1", 1, 1, "Name des Kindes", printedLanguage = "German", value = "Mila Hartwig", typed = true, state = FormState.Ready),
-                FormField("p1-f2", 1, 2, "Wunschinstrument", printedLanguage = "German", value = "Violin", typed = true, state = FormState.Ready),
+                FormField("p1-f1", 1, 1, "Name des Kindes", printedLanguage = "German", value = "Mila Hartwig", typedNow = true, state = FormState.Ready),
+                FormField("p1-f2", 1, 2, "Wunschinstrument", printedLanguage = "German", value = "Violin", typedNow = true, state = FormState.Ready),
             ),
             serverState = FormServerState.Away,
         )

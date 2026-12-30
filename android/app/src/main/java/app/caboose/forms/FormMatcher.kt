@@ -78,7 +78,7 @@ object FormMatcher {
         if (f.handwrittenValue.isNotBlank() || f.state == FormState.AlreadyWritten) {
             return f.copy(state = FormState.AlreadyWritten)
         }
-        if (f.typed || f.confirmed) return f
+        if (f.typedNow || f.confirmed) return f
 
         val dismissed = f.dismissedValues.map(FormRules::normalize).toSet()
         fun allowed(v: String) = v.isNotBlank() && FormRules.normalize(v) !in dismissed

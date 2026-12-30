@@ -128,7 +128,7 @@ data class FormField(
     val dismissedValues: List<String> = emptyList(),
     val confirmed: Boolean = false,
     val copied: Boolean = false,
-    val typed: Boolean = false,
+    val typedNow: Boolean = false,
     val markedDone: Boolean = false,
     val notInPhoto: Boolean = false,
     val blurry: Boolean = false,
@@ -625,7 +625,7 @@ object FormRules {
                 chooserQuestion = "",
                 confirmed = false,
                 copied = false,
-                typed = false,
+                typedNow = false,
                 markedDone = false,
                 remembered = false,
                 rememberedMemoryId = 0,
@@ -649,7 +649,7 @@ object FormRules {
                 chooserQuestion = "",
                 confirmed = false,
                 copied = false,
-                typed = false,
+                typedNow = false,
                 markedDone = false,
                 remembered = false,
                 rememberedMemoryId = 0,
@@ -799,7 +799,7 @@ object FormRules {
                         sourcePersonId = 0,
                         confirmed = false,
                         copied = false,
-                        typed = false,
+                        typedNow = false,
                         remembered = false,
                         dismissedValues = dismissed,
                     )
@@ -823,7 +823,7 @@ object FormRules {
             if (raw.id != fieldId) raw
             else enforcePrivacy(raw).let { f ->
                 if (f.state == FormState.Locked || f.state == FormState.SignByHand) f
-                else if (cleaned.isEmpty()) f.copy(value = "", state = FormState.Unknown, sourceKind = FormSourceKind.None, sourceLabel = "", sourceProof = "", typed = false, confirmed = false, copied = false)
+                else if (cleaned.isEmpty()) f.copy(value = "", state = FormState.Unknown, sourceKind = FormSourceKind.None, sourceLabel = "", sourceProof = "", typedNow = false, confirmed = false, copied = false)
                 else {
                     val label = displayLabel(f, note.setLanguage, false).first
                     val isAlready = f.state == FormState.AlreadyWritten
@@ -833,7 +833,7 @@ object FormRules {
                         handwrittenTranslation = if (isAlready && cleaned != f.handwrittenValue) "" else f.handwrittenTranslation,
                         state = if (isAlready) FormState.AlreadyWritten else FormState.Ready,
                         blurry = false,
-                        typed = true,
+                        typedNow = true,
                         confirmed = true,
                         copied = markCopied || f.copied,
                         remembered = remember,
@@ -908,7 +908,7 @@ object FormRules {
             if (old == null) {
                 kept += incoming
             } else {
-                val preserveUser = old.typed || old.confirmed || old.markedDone || old.dismissedValues.isNotEmpty() || old.copied || old.remembered
+                val preserveUser = old.typedNow || old.confirmed || old.markedDone || old.dismissedValues.isNotEmpty() || old.copied || old.remembered
                 kept += if (preserveUser) {
                     enforcePrivacy(
                         old.copy(
