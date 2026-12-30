@@ -223,6 +223,7 @@ import SwiftData
             var forged: [FolderMail] = []
             var attachedByMail: [Int: [FolderMail]] = [:]
             var counted = 0
+            var nextPaperId = maxMails + 1_000
 
             for (box, m) in unique {
                 var fm = ShopGate.judged(Self.folderMail(box, m))
@@ -235,15 +236,43 @@ import SwiftData
                 if MailText.suspicious(fm.subject, fm.text) {
                     continue
                 }
-                let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
-                let raw = try await server.once(modelName, OrderRead.system, input, session: "shop-order", maxOut: maxOut, intent: "background").text
-                guard let answer = OrderRead.decode(raw) else { continue }
+                let hasPdf = Self.hasPdfAttachment(m)
+                var prefetched: (papers: [FolderMail], pageTexts: [[String]])?
+                if Self.needsPdfBeforeRead(mail: m, text: fm.text) {
+                    prefetched = await fetchOrderPdfs(box: box, mail: m, parent: fm)
+                }
+                var readText = Self.combineMailAndPdfText(fm.text, prefetched?.pageTexts ?? [])
+                var input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(readText.prefix(OrderRead.seen)))
+                var raw = try await server.once(modelName, OrderRead.system, input, session: "shop-order", maxOut: maxOut, intent: "background").text
+                var answer = OrderRead.decode(raw)
+                let shouldRetry = answer.map { OrderRead.refuses($0) && !OrderRead.isBooking($0) } ?? true
+                if hasPdf, prefetched == nil, shouldRetry {
+                    let fetched = await fetchOrderPdfs(box: box, mail: m, parent: fm)
+                    prefetched = fetched
+                    let combined = Self.combineMailAndPdfText(fm.text, fetched.pageTexts)
+                    if combined != readText {
+                        readText = combined
+                        input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(readText.prefix(OrderRead.seen)))
+                        raw = try await server.once(modelName, OrderRead.system, input, session: "shop-order", maxOut: maxOut, intent: "background").text
+                        answer = OrderRead.decode(raw)
+                    }
+                }
+                guard let answer else { continue }
+                if answer.booking.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "subscription" {
+                    handoffSubscription(fm, answer: answer)
+                    continue
+                }
                 guard !OrderRead.refuses(answer) else { continue }
-                let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
-                let pdfs = await fetchOrderPdfs(box: box, mail: m, parent: fm)
+                let pdfs = prefetched != nil ? prefetched! : (hasPdf ? await fetchOrderPdfs(box: box, mail: m, parent: fm) : (papers: [], pageTexts: []))
+                let acceptText = Self.combineMailAndPdfText(fm.text, pdfs.pageTexts)
+                let accepted = OrderRead.accept(text: acceptText, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
                 let extra = Self.ridePdfEntries(accepted: accepted, answer: answer, fm: fm, pageTexts: pdfs.pageTexts)
-                let numberedPapers = pdfs.papers.enumerated().map { idx, p -> FolderMail in
-                    var x = p; x.id = counted + 1000 + idx; x.part = fm.id; return x
+                let numberedPapers = pdfs.papers.map { p -> FolderMail in
+                    var x = p
+                    x.id = nextPaperId
+                    nextPaperId += 1
+                    x.part = fm.id
+                    return x
                 }
                 var fullAccepted = accepted
                 if !extra.isEmpty { fullAccepted.kept += extra }

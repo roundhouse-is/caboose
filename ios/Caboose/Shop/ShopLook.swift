@@ -3,7 +3,7 @@ import Foundation
 /// Routing rules for new order and carrier mails arriving after Your shopping is open.
 nonisolated enum ShopLook {
     /// One list of search words for both phones, "Paket" included, expanded with ride, taxi, and food terms (#464). Shared cases: `lookTerms`.
-    static let terms = ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price", "abholcode", "abholung", "packstation", "package", "pickup", "collect", "post office", "pakket", "colis", "point relais", "paquete", "pacco", "paczka", "ride", "taxi", "fahrt", "uber", "bolt", "meal", "food", "essen", "lieferdienst"]
+    static let terms = ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price", "abholcode", "abholung", "packstation", "package", "pickup", "collect", "post office", "pakket", "colis", "point relais", "paquete", "pacco", "paczka", "ride", "taxi", "fahrt", "uber", "bolt", "food", "meal"]
     static let overlapDays = 2
     /// Start of the mailbox search: two days before the last look, by arrival, not the day in a mail's own header.
     static func since(last: Date, zone: TimeZone = .current) -> String { Day(last, zone).plus(days: -overlapDays).iso }
@@ -83,6 +83,29 @@ extension ShopDesk {
         let stamp = now.timeIntervalSince1970
         for key in keys { map[key] = stamp }
         app.defaults.set(map, forKey: Self.dealtKey)
+    }
+
+    /// True when `mail` carries at least one PDF attachment.
+    static func hasPdfAttachment(_ mail: Mail) -> Bool {
+        mail.parsed.attachments.contains { a in
+            FolderFiles.paper(a) && (a.name.lowercased().hasSuffix(".pdf") || a.type.lowercased() == PaperFile.pdf)
+        }
+    }
+
+    /// True when `mail` has PDF attachments and its body is sparse enough that receipts/invoices likely live in the PDF.
+    static func needsPdfBeforeRead(mail: Mail, text: String) -> Bool {
+        hasPdfAttachment(mail) && text.trimmingCharacters(in: .whitespacesAndNewlines).count < 300
+    }
+
+    /// Combines mail body text with extracted PDF page text for order reading and verification.
+    static func combineMailAndPdfText(_ body: String, _ pageTexts: [[String]]) -> String {
+        let pdfText = pageTexts.flatMap { $0 }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+        if pdfText.isEmpty { return body }
+        let cleanBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleanBody.isEmpty ? pdfText : "\(cleanBody)\n\n\(pdfText)"
     }
 
     /// Fetches attached PDFs of an order/ride mail, saves them inside the store, and extracts per-page text.
@@ -236,8 +259,9 @@ extension ShopDesk {
     }
 
     /// What the server says of the order in `fm`, as the prompt asks for it.
-    func readOrder(_ fm: FolderMail) async throws -> String? {
-        let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(OrderRead.seen)))
+    func readOrder(_ fm: FolderMail, bodyOverride: String? = nil) async throws -> String? {
+        let body = bodyOverride ?? fm.text
+        let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(body.prefix(OrderRead.seen)))
         if let lookAsk { return try await lookAsk(OrderRead.system, input) }
         let modelName = app.list?.helper ?? app.model(.chat)
         let server = app.server, budget = app.budget(of: modelName)
@@ -284,15 +308,39 @@ extension ShopDesk {
             var fm = ShopGate.judged(Self.folderMail(box, m))
             fm.id = 1
             if fm.own || fm.failed || MailText.suspicious(fm.subject, fm.text) { handled.append(key); continue }
-            let raw: String?
+            let canFetchPdf = lookMail == nil && Self.hasPdfAttachment(m)
+            var prefetched: (papers: [FolderMail], pageTexts: [[String]])?
+            if canFetchPdf, Self.needsPdfBeforeRead(mail: m, text: fm.text) {
+                prefetched = await fetchOrderPdfs(box: box, mail: m, parent: fm)
+            }
+            var readText = Self.combineMailAndPdfText(fm.text, prefetched?.pageTexts ?? [])
+            var raw: String?
             do {
-                raw = try await readOrder(fm)
+                raw = try await readOrder(fm, bodyOverride: readText)
             } catch {
                 if (error as? ServerError)?.kind == .unreachable { serverAway = true; break }
                 if Task.isCancelled { break }
                 raw = nil
             }
-            guard let raw, let answer = OrderRead.decode(raw) else {
+            var decoded = raw.flatMap(OrderRead.decode)
+            let shouldRetry = decoded.map { OrderRead.refuses($0) && !OrderRead.isBooking($0) } ?? true
+            if canFetchPdf, prefetched == nil, shouldRetry {
+                let fetched = await fetchOrderPdfs(box: box, mail: m, parent: fm)
+                prefetched = fetched
+                let combined = Self.combineMailAndPdfText(fm.text, fetched.pageTexts)
+                if combined != readText {
+                    readText = combined
+                    do {
+                        raw = try await readOrder(fm, bodyOverride: readText)
+                    } catch {
+                        if (error as? ServerError)?.kind == .unreachable { serverAway = true; break }
+                        if Task.isCancelled { break }
+                        raw = nil
+                    }
+                    decoded = raw.flatMap(OrderRead.decode)
+                }
+            }
+            guard raw != nil, let answer = decoded else {
                 // The look goes on and marks its window done; the small list retries this mail.
                 let wait = ShopMailKey.key(for: fm)
                 if !app.store.allShopWaiting.contains(where: { $0.key == wait }) {
@@ -316,9 +364,10 @@ extension ShopDesk {
                 continue
             }
             let current = app.store.orderPages(parent: shopping.id)
-            let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
-            let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
-            let pdfs = (lookMail == nil) ? await fetchOrderPdfs(box: box, mail: m, parent: fm) : (papers: [], pageTexts: [])
+            let pdfs = prefetched != nil ? prefetched! : (canFetchPdf ? await fetchOrderPdfs(box: box, mail: m, parent: fm) : (papers: [], pageTexts: []))
+            let acceptText = Self.combineMailAndPdfText(fm.text, pdfs.pageTexts)
+            let checked = OrderFit.carrierChecked(sender: fm.sender, text: acceptText, failed: fm.failed, orders: ShopLook.fitOrders(current))
+            let accepted = OrderRead.accept(text: acceptText, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
             let extra = Self.ridePdfEntries(accepted: accepted, answer: answer, fm: fm, pageTexts: pdfs.pageTexts)
             applyLookMail(fm, accepted: accepted, answer: answer, start: start, papers: pdfs.papers, extraEntries: extra)
             handled.append(key)

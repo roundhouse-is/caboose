@@ -325,13 +325,37 @@ nonisolated enum ShopWaitRules {
             if Task.isCancelled { return .noUse }
             return (error as? ServerError)?.kind == .unreachable ? .away : .noUse
         }
-        let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(OrderRead.seen)))
-        let raw: String?
-        do { raw = try await askLimited(model, OrderRead.system, input) } catch {
+        let hasPdf = ShopDesk.hasPdfAttachment(mail)
+        var prefetched: (papers: [FolderMail], pageTexts: [[String]])?
+        if ShopDesk.needsPdfBeforeRead(mail: mail, text: fm.text) {
+            prefetched = await app.shop.fetchOrderPdfs(box: box, mail: mail, parent: fm)
+        }
+        var readText = ShopDesk.combineMailAndPdfText(fm.text, prefetched?.pageTexts ?? [])
+        func askMail(_ body: String) async throws -> String? {
+            let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(body.prefix(OrderRead.seen)))
+            return try await askLimited(model, OrderRead.system, input)
+        }
+        var raw: String?
+        do { raw = try await askMail(readText) } catch {
             if Task.isCancelled { return .noUse }
             return (error as? ServerError)?.kind == .unreachable ? .away : .noUse
         }
-        guard let raw, let answer = OrderRead.decode(raw) else { return .noUse }
+        var decoded = raw.flatMap(OrderRead.decode)
+        let shouldRetry = decoded.map { OrderRead.refuses($0) && !OrderRead.isBooking($0) } ?? true
+        if hasPdf, prefetched == nil, shouldRetry {
+            let fetched = await app.shop.fetchOrderPdfs(box: box, mail: mail, parent: fm)
+            prefetched = fetched
+            let combined = ShopDesk.combineMailAndPdfText(fm.text, fetched.pageTexts)
+            if combined != readText {
+                readText = combined
+                do { raw = try await askMail(readText) } catch {
+                    if Task.isCancelled { return .noUse }
+                    return (error as? ServerError)?.kind == .unreachable ? .away : .noUse
+                }
+                decoded = raw.flatMap(OrderRead.decode)
+            }
+        }
+        guard raw != nil, let answer = decoded else { return .noUse }
         if answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "alert" {
             await app.shop.lookAlert(fm, now: .now)
             return .done({})
@@ -345,9 +369,10 @@ nonisolated enum ShopWaitRules {
             return .done({})
         }
         let current = app.store.orderPages(parent: app.store.shoppingFolder()?.0.id)
-        let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
-        let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
-        let pdfs = await app.shop.fetchOrderPdfs(box: box, mail: mail, parent: fm)
+        let pdfs = prefetched != nil ? prefetched! : (hasPdf ? await app.shop.fetchOrderPdfs(box: box, mail: mail, parent: fm) : (papers: [], pageTexts: []))
+        let acceptText = ShopDesk.combineMailAndPdfText(fm.text, pdfs.pageTexts)
+        let checked = OrderFit.carrierChecked(sender: fm.sender, text: acceptText, failed: fm.failed, orders: ShopLook.fitOrders(current))
+        let accepted = OrderRead.accept(text: acceptText, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
         let extra = ShopDesk.ridePdfEntries(accepted: accepted, answer: answer, fm: fm, pageTexts: pdfs.pageTexts)
         return .done { [app] in
             app.shop.applyLookMail(fm, accepted: accepted, answer: answer, start: .now, papers: pdfs.papers, extraEntries: extra)

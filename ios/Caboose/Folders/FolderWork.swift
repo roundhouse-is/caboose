@@ -3277,7 +3277,13 @@ struct FolderWork {
         if f.isReceiptOrder {
             var done = 0
             for mailRow in pending {
-                if !FolderPapers.terms(mailRow) {
+                let rawPages: [String] = {
+                    guard mailRow.isPaper, let file = mailRow.file, file.kind == PaperFile.pdf,
+                          let data = try? Data(contentsOf: FolderFiles.url(store, file)) else { return [] }
+                    return RidePdf.pdfPages(data)
+                }()
+                let bodyText = mailRow.text.isBlank ? rawPages.joined(separator: "\n\n") : mailRow.text
+                if !FolderPapers.terms(mailRow) && bodyText.isBlank {
                     let cur = try one(id), at = now()
                     cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }
                     save()
@@ -3285,7 +3291,7 @@ struct FolderWork {
                     progress(done, pending.count)
                     continue
                 }
-                let input = ReceiptRead.input(mailRow.text)
+                let input = ReceiptRead.input(bodyText)
                 var answer: ReceiptRead.Answer?
                 for _ in 0..<2 where answer == nil {
                     let raw = try await m.ask(ReceiptRead.system, input)
@@ -3293,12 +3299,22 @@ struct FolderWork {
                 }
                 try Task.checkCancellation()
                 let cur = try one(id)
+                var acceptedPaid: FolderEntry?
                 if let answer {
-                    let accepted = ReceiptRead.accept(text: mailRow.text, answer: answer, at: mailRow.at, zone: zone, mailId: mailRow.id)
+                    let accepted = ReceiptRead.accept(text: bodyText, answer: answer, at: mailRow.at, zone: zone, mailId: mailRow.id)
                     cur.entries += accepted.entries.map { e in var e = e; e.id = cur.numbered(); return e }
+                    acceptedPaid = accepted.entries.last { $0.kind == .money && $0.label == "paid" }
                     if !accepted.shop.isEmpty {
                         let first = cur.entries.first { $0.kind == .item }?.words ?? ""
                         cur.name = first.isEmpty ? accepted.shop : "\(accepted.shop): \(first)"
+                    }
+                }
+                if !rawPages.isEmpty, RidePdf.looksLikeRidePdf(rawPages.joined(separator: "\n")) {
+                    let mailCents = acceptedPaid.flatMap { ShopMoney.parseCents($0.value) }
+                    let mailCur = acceptedPaid.map { SpendSummary.currency($0.value) } ?? ""
+                    let mailMethod = acceptedPaid?.words ?? ""
+                    if let linked = RidePdf.analyze(pages: rawPages, mailTotalCents: mailCents, mailCurrency: mailCur, mailMethod: mailMethod) {
+                        cur.entries += RidePdf.entries(from: linked, mailId: mailRow.id, at: mailRow.at).map { e in var e = e; e.id = cur.numbered(); return e }
                     }
                 }
                 let at = now()
