@@ -287,7 +287,11 @@ extension ChatModel {
                 )
             } else {
                 f.fields[i].remembered = false
-                f.fields[i].source = AnswerSource(kind: .typed, label: f.fields[i].shownLabel(showOriginal: false))
+                f.fields[i].source = AnswerSource(
+                    kind: .typed,
+                    label: f.fields[i].shownLabel(showOriginal: false),
+                    memoryId: f.fields[i].source?.memoryId
+                )
             }
             if copyAfter {
                 f.fields[i].copied = true
