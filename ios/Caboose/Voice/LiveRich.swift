@@ -398,6 +398,13 @@ nonisolated enum LiveViewer: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Orders non-asking Done/Undo cards against the Live rich stack so whichever is newest stays open on the buttons.
+nonisolated enum LiveRichOrder {
+    static func cardsAreNewer(lastCardTurn: Int, lastRichTurn: Int, workVisible: Bool) -> Bool {
+        !workVisible && lastCardTurn > lastRichTurn
+    }
+}
+
 /// Owns the Live working row, picture cards, result rows, cancellation/supersede tracking, and viewer state.
 @MainActor @Observable final class LiveRichState {
     private(set) var items: [LiveRichItem] = []
@@ -411,6 +418,8 @@ nonisolated enum LiveViewer: Identifiable, Equatable, Sendable {
     @ObservationIgnored private var cancelledTurns: Set<Int> = []
     @ObservationIgnored private var activeRun: ActiveRun?
     @ObservationIgnored private var stoppedAtMs: Int64?
+    @ObservationIgnored private var approvalWaiting = false
+    @ObservationIgnored private var pausedAtMs: Int64?
     @ObservationIgnored private var announcedDetail: String?
     @ObservationIgnored private var announcedWorkFor: String?
     @ObservationIgnored private var announcedReadyFor: Set<String> = []
@@ -466,6 +475,8 @@ nonisolated enum LiveViewer: Identifiable, Equatable, Sendable {
         currentTurn += 1
         activeRun = nil
         stoppedAtMs = nil
+        approvalWaiting = false
+        pausedAtMs = nil
         announcedDetail = nil
         announcedWorkFor = nil
         items.removeAll { if case .failedImage = $0 { return true }; return false }
@@ -482,11 +493,33 @@ nonisolated enum LiveViewer: Identifiable, Equatable, Sendable {
         currentTurn += 1
         activeRun = nil
         stoppedAtMs = nil
+        approvalWaiting = false
+        pausedAtMs = nil
         announcedDetail = nil
         announcedWorkFor = nil
         work = .hidden
         timerTask?.cancel()
         timerTask = nil
+    }
+
+    /// Pauses the working row timer while an approval card waits so permission prompts never show a working row or consume elapsed time.
+    func setApprovalWaiting(_ waiting: Bool) {
+        guard waiting != approvalWaiting else { return }
+        let now = nowMs()
+        approvalWaiting = waiting
+        if waiting {
+            pausedAtMs = now
+            timerTask?.cancel()
+            timerTask = nil
+            if case .running = work { work = .hidden }
+        } else {
+            if let pausedAtMs {
+                activeRun?.startedMs += max(0, now - pausedAtMs)
+                self.pausedAtMs = nil
+            }
+            reconcile(now: now)
+            scheduleNextTick(now: now)
+        }
     }
 
     /// Stops the current turn's work without closing Live. Returns false if the current work cannot be stopped.
@@ -592,6 +625,10 @@ nonisolated enum LiveViewer: Identifiable, Equatable, Sendable {
             }
             return
         }
+        guard !approvalWaiting else {
+            if case .running = work { work = .hidden }
+            return
+        }
         guard let active = activeRun else { return }
         if isCancelled(active.turn) {
             activeRun = nil
@@ -639,6 +676,7 @@ nonisolated enum LiveViewer: Identifiable, Equatable, Sendable {
         if case .stopped = work, let stoppedAtMs {
             wait = max(0, LiveRichMetrics.stoppedShowMs - (now - stoppedAtMs))
         } else if let active = activeRun {
+            guard !approvalWaiting else { return }
             let elapsed = max(0, now - active.startedMs)
             if elapsed < LiveRichMetrics.workWaitMs {
                 wait = LiveRichMetrics.workWaitMs - elapsed
@@ -795,11 +833,11 @@ nonisolated enum LiveViewer: Identifiable, Equatable, Sendable {
         upsertResult(item)
     }
 
-    func letterReady(_ note: LetterNote, stepId: String?, turn: Int) {
+    func letterReady(_ note: LetterNote, stepId: String?, turn: Int, inHealth: (UUID) -> Bool) {
         guard !isCancelled(turn), let file = note.files.first, !file.isEmpty else { return }
         let title = LiveResultItem.letterTitle(note)
         let detail = LetterSay.title(note.letter, Day(.now, .current))
-        let health = note.kept && note.home != nil
+        let health = note.kept && (note.home.map(inHealth) ?? false)
         let item = LiveResultItem(
             id: "letter-\(turn)-\(file)",
             stepId: stepId,
@@ -862,6 +900,8 @@ nonisolated enum LiveViewer: Identifiable, Equatable, Sendable {
         timerTask = nil
         activeRun = nil
         stoppedAtMs = nil
+        approvalWaiting = false
+        pausedAtMs = nil
         announcedDetail = nil
         announcedWorkFor = nil
         announcedReadyFor = []

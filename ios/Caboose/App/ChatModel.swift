@@ -2109,10 +2109,17 @@ import SwiftData
     // MARK: Approvals
 
     func ask(_ a: Approval) async -> Approval.Answer {
-        defer { talking?.cards.answered(a) }
+        defer {
+            talking?.cards.answered(a)
+            talking?.rich.setApprovalWaiting(talking?.cards.list.contains(where: \.asks) == true)
+        }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { c in
-                if Task.isCancelled { c.resume(returning: .stopped) } else { waiting = c; approval = a; approvalAt = Date(); talking?.cards.ask(a, in: self) }
+                if Task.isCancelled { c.resume(returning: .stopped) } else {
+                    waiting = c; approval = a; approvalAt = Date()
+                    talking?.cards.ask(a, in: self)
+                    talking?.rich.setApprovalWaiting(true)
+                }
             }
         } onCancel: { Task { @MainActor in self.resolve(.stopped) } }
     }

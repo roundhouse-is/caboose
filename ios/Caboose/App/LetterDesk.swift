@@ -79,7 +79,7 @@ extension ChatModel {
             case .note(var n):
                 n.medical = paper.medical
                 readLetters.append(n)
-                talking?.rich.letterReady(n, stepId: steps.last(where: { $0.tool == LetterTool.name })?.id, turn: richTurn)
+                talking?.rich.letterReady(n, stepId: steps.last(where: { $0.tool == LetterTool.name })?.id, turn: richTurn) { store.folder($0)?.isHealth == true }
                 return LetterTool.shown
             case .no(let w): if w == LetterSay.noServer || w == LetterSay.notSetUp { throw ToolFault(w) }; why = w
             }

@@ -76,6 +76,8 @@ import os
     /// How many look-ups were called off: one that ends later is of an older number.
     private var halted = 0
     private var stoppingWork = false
+    /// Set when a Talk-anytime turn finishes so the next direct reply without `ask` starts a new Live rich turn.
+    private var turnEnded = false
     /// The tap: the answer stops, the server forgets what was not heard, and the microphone opens.
     func interrupt() {
         guard talk != nil else { return }
@@ -295,12 +297,13 @@ import os
                 audio.play(pcm)
             case .stop: own?.cancel(); own = nil; audio.stop(); event("stop")
             case .duck(let on): audio.duck(on); event(on ? "duck" : "restore")
-            case .calls(let calls): last = Task { await run(calls) }
+            case .calls(let calls): turnEnded = false; last = Task { await run(calls) }
             case .turn(let t):
                 answered = clock.now
                 endLog()
                 keep(t)
                 steps = []
+                turnEnded = true
             case .reheard(let key, let user):
                 save { [self] in if let e = asked[key] { chat.realtimeReheard(e, user) } }
                 if talk?.heard.isEmpty != false { show.heard(user) }
@@ -483,6 +486,10 @@ import os
         noises = talk.noises
         let line = RealtimeProbeRules.lostLine(talk.lost)
         if line != lost { lost = line; show.lost(line) }
+        if turnEnded, talk.answering, !talk.asking {
+            turnEnded = false
+            live?.rich.beginTurn()
+        }
         // The question of a card and the answer to it stay to be read until the card is answered.
         if asks?.open != true { show.heard(talk.question); show.caption(spoken(talk.said)) }
         show.phase(audio.playing ? .speaking : asks?.open == true && talk.ready ? .listening : talk.answering || talk.asking ? .thinking : talk.ready ? .listening : .starting)

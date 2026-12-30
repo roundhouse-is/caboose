@@ -10,23 +10,29 @@ struct LiveRichStack: View {
     let restBudget: CGFloat
     let big: Bool
     let short: Bool
+    /// True when a newer Done/Undo card stands open below this stack.
+    var foldAll = false
     let stopWork: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var handoff = false
+    @State private var lastActiveId = "empty"
 
     private var activeId: String {
         if rich.work.isVisible { return "work" }
         return rich.items.last?.id ?? "empty"
     }
 
+    private var isHandoff: Bool {
+        lastActiveId == "work" && activeId != "empty" && activeId != "work"
+    }
+
     var body: some View {
         let count = rich.items.count
         VStack(alignment: .leading, spacing: LiveRichMetrics.cardGap) {
             ForEach(Array(rich.items.enumerated()), id: \.element.id) { index, item in
-                let isNewest = !rich.work.isVisible && index == count - 1
+                let isNewest = !foldAll && !rich.work.isVisible && index == count - 1
                 rowView(item, isNewest: isNewest)
                     .id("live-rich-\(item.id)")
-                    .transition(handoff && !still ? .opacity : .identity)
+                    .transition(isHandoff && !still ? .opacity : .identity)
             }
             if rich.work.isVisible {
                 LiveWorkingRowView(
@@ -35,13 +41,13 @@ struct LiveRichStack: View {
                     stop: stopWork
                 )
                 .id(workRowId)
-                .transition(.identity)
+                .transition(isHandoff && !still ? .opacity : .identity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(handoff && !still ? .easeInOut(duration: 0.12) : nil, value: activeId)
-        .onChange(of: activeId) { old, now in
-            handoff = old == "work" && now != "empty" && now != "work"
+        .animation(isHandoff && !still ? .easeInOut(duration: 0.12) : nil, value: activeId)
+        .onChange(of: activeId, initial: true) { _, now in
+            lastActiveId = now
         }
     }
 

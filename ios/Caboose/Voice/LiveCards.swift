@@ -7,6 +7,8 @@ struct LiveCard: Identifiable, Equatable {
     var approval: Approval?
     var facts = ""
     var at = Date.now
+    /// Turn in which this card was created or resolved, so Live orders Done/Undo cards against rich items.
+    var turn = 0
     /// What became of an undo.
     var back = ""
     var id: String { step.id }
@@ -137,7 +139,7 @@ struct LiveCard: Identifiable, Equatable {
 
     /// A tool asks: its card stands in Live, and its question is spoken.
     func ask(_ a: Approval, in from: ChatModel) {
-        put(a.step.id) { _ in LiveCard(step: a.step, approval: a, facts: a.summary) }
+        put(a.step.id) { _ in LiveCard(step: a.step, approval: a, facts: a.summary, turn: from.richTurn) }
         let voice = Voice(a, self, from) { [unowned self] in hidden }
         voices[a.step.id] = voice
         asks.ask(voice)
@@ -149,7 +151,7 @@ struct LiveCard: Identifiable, Equatable {
     }
     /// It was answered, by voice or by hand.
     func answered(_ a: Approval) {
-        put(a.step.id) { $0.map { var c = $0; c.approval = nil; c.facts = a.words; return c } }
+        put(a.step.id) { $0.map { var c = $0; c.approval = nil; c.facts = a.words; c.turn = chat.richTurn; return c } }
         voices[a.step.id] = nil
         asks.done(a.step.id)
     }
@@ -168,8 +170,8 @@ struct LiveCard: Identifiable, Equatable {
         for s in steps where s.state == .running || s.state == .waiting { list.removeAll { $0.id == s.id && !$0.back.isEmpty } }
         for s in steps where LiveCard.shows(s) || list.contains(where: { $0.id == s.id }) {
             put(s.id) { c in
-                guard var c else { return LiveCard(step: s, facts: Self.facts(s)) }
-                if c.step.state != s.state { c.at = .now }
+                guard var c else { return LiveCard(step: s, facts: Self.facts(s), turn: chat.richTurn) }
+                if c.step.state != s.state { c.at = .now; c.turn = chat.richTurn }
                 c.step = s
                 return c
             }

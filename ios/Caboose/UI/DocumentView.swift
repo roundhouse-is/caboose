@@ -62,6 +62,8 @@ struct DocumentSheet: View {
     let chat: ChatModel, removal: Removal<Filed>
     /// The way to its chat, when it is not open under it. It is called before this closes.
     var toChat: (() -> Void)?
+    /// Explicit document to show when presented outside ChatScreen, avoiding mutating `chat.reading`.
+    var reading: ChatModel.Reading? = nil
     @Environment(\.dismiss) private var dismiss
     /// An earlier version that is being read.
     @State private var earlier: Int?
@@ -75,7 +77,7 @@ struct DocumentSheet: View {
 
     private struct Page { var doc: Document?, name: String, line: String, kind: DocKind, text: String, version: Int, busy: Bool }
     private var page: Page? {
-        guard let r = chat.reading else { return nil }
+        guard let r = reading ?? chat.reading else { return nil }
         guard let d = chat.chat?.paper(r.doc) else {
             return chat.papers.first { $0.key == r.key && r.doc == nil }.map { Page(doc: nil, name: $0.name, line: $0.line, kind: $0.kind, text: $0.text, version: 0, busy: $0.busy) }
         }

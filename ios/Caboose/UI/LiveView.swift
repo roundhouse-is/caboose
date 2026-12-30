@@ -119,12 +119,8 @@ struct LiveView: View {
             .onChange(of: question?.id) {
                 if question != nil {
                     large = false
-                    if live.rich.viewer?.isDocumentSheet == true { live.chat.reading = nil }
                     live.rich.onAskArrived()
                 }
-            }
-            .onChange(of: live.rich.viewer) { _, now in
-                if case .document(_, let docId) = now { live.chat.reading = .init(doc: docId) }
             }
             .onChange(of: live.chat.entries.count) { live.refreshRichFiles() }
             .simultaneousGesture(
@@ -143,8 +139,10 @@ struct LiveView: View {
             .sheet(isPresented: introduces) { LookSheet(look: live.look) }
             .sheet(item: $voice) { $0 }
             .viewerUnderLock(item: fullScreenViewer, covered: viewerCovered) { viewerContent($0) }
-            .sheetUnderLock(item: docViewer, covered: { _ in health }) { _ in
-                DocumentSheet(chat: live.chat, removal: live.chat.removal)
+            .sheetUnderLock(item: docViewer, covered: { _ in health }) { v in
+                if case .document(_, let docId) = v {
+                    DocumentSheet(chat: live.chat, removal: live.chat.removal, reading: .init(doc: docId))
+                }
             }
             .sheet(isPresented: $choosing) {
                 LiveWaySheet(way: way, names: names, onPickModel: { pickingModel = true }) { live.drive.pick($0); choosing = false }
@@ -186,7 +184,6 @@ struct LiveView: View {
         case .closeVoiceSheet: voice = nil
         case .closeLookSheet: live.look.decline()
         case .closeViewer:
-            if live.rich.viewer?.isDocumentSheet == true { live.chat.reading = nil }
             live.rich.closeViewer()
             live.refreshRichFiles()
         case .endTalk: end()
@@ -201,7 +198,7 @@ struct LiveView: View {
     private var docViewer: Binding<LiveViewer?> {
         Binding(
             get: { live.rich.viewer?.isDocumentSheet == true ? live.rich.viewer : nil },
-            set: { if $0 == nil, live.rich.viewer?.isDocumentSheet == true { live.chat.reading = nil; live.rich.closeViewer() } }
+            set: { if $0 == nil, live.rich.viewer?.isDocumentSheet == true { live.rich.closeViewer() } }
         )
     }
     private func viewerCovered(_ v: LiveViewer) -> Bool {
@@ -486,22 +483,38 @@ struct LiveView: View {
                 if router.live === live { router.endLive(toFolder: id, openChat: id == nil) }
                 else { end(); if let id { router.path.append(.folder(id)) } }
             } }
-            if live.cards.list.contains(where: { $0.id != question?.id }) {
-                LiveCardList(cards: live.cards, but: question?.id, foldAll: !live.rich.isEmpty) { live.cards.resolve($0, $1) } undo: { c in Task { await live.undo(c.id) } }
-            }
-            if !live.rich.isEmpty {
-                LiveRichStack(
-                    rich: live.rich,
-                    store: live.chat.store,
-                    windowHeight: tall,
-                    restBudget: restBudget,
-                    big: big,
-                    short: short,
-                    stopWork: { live.stopWork() }
-                )
+            let hasCards = live.cards.list.contains(where: { $0.id != question?.id })
+            let hasRich = !live.rich.isEmpty
+            let lastCardTurn = live.cards.list.last(where: { $0.id != question?.id })?.turn ?? 0
+            let cardsBelow = hasCards && hasRich && LiveRichOrder.cardsAreNewer(
+                lastCardTurn: lastCardTurn,
+                lastRichTurn: live.rich.items.last?.turn ?? 0,
+                workVisible: live.rich.work.isVisible
+            )
+            if cardsBelow {
+                richStack(restBudget: restBudget, foldAll: true)
+                cardList(foldAll: false)
+            } else {
+                if hasCards { cardList(foldAll: hasRich) }
+                if hasRich { richStack(restBudget: restBudget, foldAll: false) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func cardList(foldAll: Bool) -> some View {
+        LiveCardList(cards: live.cards, but: question?.id, foldAll: foldAll) { live.cards.resolve($0, $1) } undo: { c in Task { await live.undo(c.id) } }
+    }
+    private func richStack(restBudget: CGFloat, foldAll: Bool) -> some View {
+        LiveRichStack(
+            rich: live.rich,
+            store: live.chat.store,
+            windowHeight: tall,
+            restBudget: restBudget,
+            big: big,
+            short: short,
+            foldAll: foldAll,
+            stopWork: { live.stopWork() }
+        )
     }
     /// What asks, works in the working row, or has a card of its own stays out of the step line.
     private var track: [Step] {
