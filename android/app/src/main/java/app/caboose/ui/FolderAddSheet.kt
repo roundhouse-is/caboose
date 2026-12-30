@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,9 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -146,11 +143,9 @@ internal fun FolderAddSheet(
         return
     }
 
-    // ModalBottomSheet composes in its own window, which drops the outer density used by the rest of the app.
-    val density = LocalDensity.current; val configuration = LocalConfiguration.current
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-        CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) { Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    SteadyModalBottomSheet(onDismissRequest = onClose) {
+        Column(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding().imePadding()) {
+            Column(Modifier.weight(1f).verticalScroll(key(step) { rememberScrollState() }).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (fault.isNotEmpty()) Panel(border = C.amber, fill = C.amberBg) { Text(fault, style = T.body, color = C.text, modifier = Told.padding(14.dp)) }
                 when (step) {
                     AddChoice.Menu -> {
@@ -212,7 +207,7 @@ internal fun FolderAddSheet(
             } else {
                 Spacer(Modifier.height(8.dp))
             }
-        } }
+        }
     }
 }
 

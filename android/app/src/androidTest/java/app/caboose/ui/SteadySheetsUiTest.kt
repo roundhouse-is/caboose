@@ -29,11 +29,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.agent.ToolStep
+import app.caboose.data.Automation
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderAdd
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -219,5 +222,117 @@ class SteadySheetsUiTest {
         }
         waitFor("2 steps, 1 failed")
         shot("steps-partial-failed")
+    }
+
+    @Test fun runSheetSteadyNormal() = checkRunSheet(1f)
+    @Test fun runSheetSteadyLargest() = checkRunSheet(2f)
+
+    private fun checkRunSheet(scale: Float) {
+        font(scale)
+        lateinit var vm: AppVm
+        page.runOnUiThread {
+            page.activity.enableEdgeToEdge()
+            vm = AppVm(app).withPage()
+        }
+        val run = Automation(id = 1L, name = "Morning brief", prompt = "Summarize weather and calendar", kind = "daily", hour = 7, minute = 30)
+        page.setContent {
+            CabooseTheme(theme) {
+                Box(Modifier.fillMaxSize().background(C.bg)) {
+                    RunSheet(vm, run, onClose = {}, onSave = { _, _ -> })
+                }
+            }
+        }
+        waitFor("Edit run")
+        val save0 = tabBounds("Save")
+        val preview0 = tabBounds("Preview")
+        page.onNode(hasText("Once", ignoreCase = true) and hasClickAction()).performScrollTo()
+        val repeats0 = page.onNode(hasText("Repeats", ignoreCase = true)).fetchSemanticsNode().boundsInRoot
+        shot("run-daily")
+
+        page.onNode(hasText("Weekly", ignoreCase = true) and hasClickAction()).performClick()
+        waitFor("Mon")
+        assertSameY("Repeats on Weekly", repeats0, page.onNode(hasText("Repeats", ignoreCase = true)).fetchSemanticsNode().boundsInRoot)
+        assertSameY("Preview on Weekly", preview0, tabBounds("Preview"))
+        assertSameY("Save on Weekly", save0, tabBounds("Save"))
+        shot("run-weekly")
+
+        page.onNode(hasText("Once", ignoreCase = true) and hasClickAction()).performClick()
+        page.waitForIdle()
+        assertSameY("Repeats on Once", repeats0, page.onNode(hasText("Repeats", ignoreCase = true)).fetchSemanticsNode().boundsInRoot)
+        assertSameY("Preview on Once", preview0, tabBounds("Preview"))
+        assertSameY("Save on Once", save0, tabBounds("Save"))
+        shot("run-once")
+    }
+
+    @Test fun passphraseSheetSteadyNormal() = checkPassphraseSheet(1f)
+    @Test fun passphraseSheetSteadyLargest() = checkPassphraseSheet(2f)
+
+    private fun checkPassphraseSheet(scale: Float) {
+        font(scale)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        page.setContent {
+            CabooseTheme(theme) {
+                Box(Modifier.fillMaxSize().background(C.bg)) {
+                    PassphraseDialog(set = false, onSave = { null }, onClose = {})
+                }
+            }
+        }
+        waitFor("Set a passphrase")
+        val passTab0 = tabBounds("Passphrase")
+        val keyTab0 = tabBounds("Generated key")
+        val cancel0 = tabBounds("Cancel")
+        shot("passphrase")
+
+        page.onNode(hasText("Generated key", ignoreCase = true) and hasClickAction()).performClick()
+        waitFor("Copy key")
+        assertSameY("Passphrase tab on Generated key", passTab0, tabBounds("Passphrase"))
+        assertSameY("Generated key tab on Generated key", keyTab0, tabBounds("Generated key"))
+        assertSameY("Cancel on Generated key", cancel0, tabBounds("Cancel"))
+        shot("passphrase-key")
+
+        page.onNode(hasText("Passphrase", ignoreCase = true) and hasClickAction()).performClick()
+        waitFor("New passphrase")
+        assertSameY("Passphrase tab back", passTab0, tabBounds("Passphrase"))
+        assertSameY("Cancel back on Passphrase", cancel0, tabBounds("Cancel"))
+    }
+
+    @Test fun folderAddSheetSteadyNormal() = checkFolderAddSheet(1f)
+    @Test fun folderAddSheetSteadyLargest() = checkFolderAddSheet(2f)
+
+    private fun checkFolderAddSheet(scale: Float) {
+        font(scale)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        val rows = FolderAddRows(FolderAdd.rows("", null, Folder.KEPT, locked = false, mail = false))
+        page.setContent {
+            CabooseTheme(theme) {
+                Box(Modifier.fillMaxSize().background(C.bg)) {
+                    FolderAddSheet(folderId = 1L, folderName = "Bike", rows = rows, onClose = {}, onAdded = { _, _ -> }, onLateFault = {})
+                }
+            }
+        }
+        waitFor("Add to Bike")
+        val titleTop0 = page.onNode(hasText("Add to Bike", ignoreCase = true)).fetchSemanticsNode().boundsInRoot.top
+        shot("add-menu")
+
+        page.onNode(hasText("Note") and hasClickAction()).performScrollTo().performClick()
+        waitFor("Add a note")
+        val noteTop = page.onNode(hasText("Add a note", ignoreCase = true)).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Add a note top moved: $titleTop0 vs $noteTop", abs(titleTop0 - noteTop) <= 2f)
+        val back0 = tabBounds("Back")
+        shot("add-note")
+
+        page.onNode(hasText("Back", ignoreCase = true) and hasClickAction()).performClick()
+        waitFor("Add to Bike")
+        page.onNode(hasText("Expense") and hasClickAction()).performScrollTo().performClick()
+        waitFor("Add an expense")
+        val expTop = page.onNode(hasText("Add an expense", ignoreCase = true)).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Add an expense top moved: $titleTop0 vs $expTop", abs(titleTop0 - expTop) <= 2f)
+        assertSameY("Back on Expense", back0, tabBounds("Back"))
+        page.onNode(hasText("EUR", ignoreCase = true) and hasClickAction()).performScrollTo()
+        val eur0 = tabBounds("EUR")
+        page.onNode(hasText("GBP", ignoreCase = true) and hasClickAction()).performClick()
+        assertSameY("EUR after picking GBP", eur0, tabBounds("EUR"))
+        assertSameY("Back after picking GBP", back0, tabBounds("Back"))
+        shot("add-expense")
     }
 }

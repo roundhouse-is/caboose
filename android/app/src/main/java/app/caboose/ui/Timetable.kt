@@ -304,7 +304,7 @@ internal fun ReplyWaits() {
 /** One sheet for a new run (draft first) and for editing a saved one. Nothing is saved until the button is pressed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSave: (Automation, Set<String>?) -> Unit) {
+internal fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSave: (Automation, Set<String>?) -> Unit) {
     val ctx = LocalContext.current
     // The sheet is a window of its own, with its own focus.
     var leaveField by remember { mutableStateOf({}) }
@@ -384,11 +384,11 @@ private fun RunSheet(app: AppVm, initial: Automation?, onClose: () -> Unit, onSa
 
     val view = LocalView.current
     LaunchedEffect(dry) { if (dry.isNotEmpty()) { scroll.animateScrollTo(scroll.maxValue); delay(SETTLED_MS); view.announceForAccessibility(dry) } }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    SteadyModalBottomSheet(onDismissRequest = onClose) {
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         LaunchedEffect(focus) { leaveField = { focus.clearFocus() } }
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding().imePadding()) {
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Display(if (initial == null) "New run" else "Edit run", 30)
             if (initial == null) {
                 Text("Say when and what, in your own words.", style = T.small, color = C.text2)

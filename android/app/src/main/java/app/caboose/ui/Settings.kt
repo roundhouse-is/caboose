@@ -369,8 +369,9 @@ private fun LanguageDialog(now: String, onPick: (String) -> Unit, onClose: () ->
 }
 
 /** Set the backup passphrase: type one, or generate a 64-character key. A generated key is shown here once, with a copy button. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PassphraseDialog(set: Boolean, /** Why it was not saved, else null. */ onSave: (String) -> String?, onClose: () -> Unit) {
+internal fun PassphraseDialog(set: Boolean, /** Why it was not saved, else null. */ onSave: (String) -> String?, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf("Passphrase") }
     var p1 by remember { mutableStateOf("") }
@@ -379,29 +380,36 @@ private fun PassphraseDialog(set: Boolean, /** Why it was not saved, else null. 
     var copied by remember { mutableStateOf(false) }
     val problem = BackupKey.saveProblem(p1, p2)
     var tried by remember { mutableStateOf(false) }; var fault by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(if (set) "Change passphrase" else "Set a passphrase", style = T.bold, color = C.text) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Segmented(listOf("Passphrase", "Generated key"), mode) { mode = it }
-            if (mode == "Passphrase") {
-                Field(p1, "New passphrase", secret = true) { p1 = it }
-                Field(p2, "Type it again", secret = true) { p2 = it }
-                val why = problem.takeIf { tried || (p1.isNotEmpty() && BackupKey.passphraseProblem(p1) != null) || (p2.isNotEmpty() && p1 != p2) }
-                Text(why ?: if (set) "New backups use it. Older backups still need the passphrase they were made with." else "You need it to restore on another phone.", style = T.small, color = if (why != null) C.accentText else C.text3)
-            } else {
-                Panel { Text(BackupKey.format(gen), style = T.monoB, color = C.text, modifier = Modifier.padding(12.dp)) }
-                OutlineButton(if (copied) "Copied" else "Copy key") {
-                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Caboose backup key", gen).apply {
-                        description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                    })
-                    copied = true
+    SteadyModalBottomSheet(onDismissRequest = onClose) {
+        Column(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding().imePadding()) {
+            Display(if (set) "Change passphrase" else "Set a passphrase", 28, modifier = Modifier.padding(horizontal = 16.dp))
+            Segmented(listOf("Passphrase", "Generated key"), mode, Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { mode = it }
+            Column(Modifier.weight(1f).verticalScroll(key(mode) { rememberScrollState() }).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (mode == "Passphrase") {
+                    Field(p1, "New passphrase", secret = true) { p1 = it }
+                    Field(p2, "Type it again", secret = true) { p2 = it }
+                    val why = problem.takeIf { tried || (p1.isNotEmpty() && BackupKey.passphraseProblem(p1) != null) || (p2.isNotEmpty() && p1 != p2) }
+                    Text(why ?: if (set) "New backups use it. Older backups still need the passphrase they were made with." else "You need it to restore on another phone.", style = T.small, color = if (why != null) C.accentText else C.text3)
+                } else {
+                    Panel { Text(BackupKey.format(gen), style = T.monoB, color = C.text, modifier = Modifier.padding(12.dp)) }
+                    OutlineButton(if (copied) "Copied" else "Copy key") {
+                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Caboose backup key", gen).apply {
+                            description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        })
+                        copied = true
+                    }
+                    Text("This key is shown once. Save it in a password manager now. Without it nobody can restore the backup, including us.", style = T.small, color = C.text3)
                 }
-                Text("This key is shown once. Save it in a password manager now. Without it nobody can restore the backup, including us.", style = T.small, color = C.text3)
+                fault?.let { Text(it, style = T.small, color = C.accentText) }
+                Spacer(Modifier.height(4.dp))
             }
-            fault?.let { Text(it, style = T.small, color = C.accentText) }
-        } },
-        confirmButton = { TextAction(if (mode == "Passphrase") "Save passphrase" else "I saved the key") {
-            if (mode != "Passphrase") fault = onSave(gen) else if (problem == null) fault = onSave(p1) else tried = true
-        } },
-        dismissButton = { TextAction("Cancel", C.text2, onClose) })
+            ButtonPair(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                OutlineButton("Cancel", onClick = onClose)
+                PrimaryButton(if (mode == "Passphrase") "Save passphrase" else "I saved the key") {
+                    if (mode != "Passphrase") fault = onSave(gen) else if (problem == null) fault = onSave(p1) else tried = true
+                }
+            }
+        }
+    }
 }
