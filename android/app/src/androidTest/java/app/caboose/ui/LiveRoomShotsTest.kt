@@ -69,6 +69,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -324,12 +325,14 @@ class LiveRoomShotsTest {
 
     /** On a narrow phone with large text and the camera on, SPEAKING stays on one line beside the picture. */
     @Test fun speakingFitsBesideCameraNarrowLargest() {
-        window(2f, "1080x2340", 540, UiAutomation.ROTATION_FREEZE_0); open()
+        window(2f, "1080x2340", 630, UiAutomation.ROTATION_FREEZE_0); open()
         page.onNodeWithContentDescription("Camera").performClick(); waitFor("the camera") { there("Camera preview") }
         say(LivePhase.Speaking, asked, told); shot("narrow-largest-camera-speaking")
         val layouts = mutableListOf<TextLayoutResult>()
         page.onNodeWithText("SPEAKING").fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-        assertEquals("SPEAKING stays on one line", 1, layouts.single().lineCount)
+        val layout = layouts.single()
+        assertEquals("SPEAKING stays on one line", 1, layout.lineCount)
+        assertFalse("SPEAKING does not clip", layout.didOverflowWidth)
     }
 
     /** A right-to-left answer fills the row and uses right-to-left paragraph direction. */

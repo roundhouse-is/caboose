@@ -201,9 +201,15 @@ internal class LiveAnswer(val first: String) {
     val grew get() = last.length > first.length
 }
 
-/** True when something other than [FollowWords] moved the scroll back (such as TalkBack or a wheel), ignoring clamps to a smaller bottom. */
-internal fun didScrollAway(value: Int, lastAuto: Int, maxValue: Int, autoScrolling: Boolean): Boolean =
-    !autoScrolling && value < lastAuto && (maxValue == Int.MAX_VALUE || value < maxValue)
+/**
+ * Next `(held, lastAuto)` after a scroll observation. Detects non-drag scroll-back (such as TalkBack or a wheel), and lowers [lastAuto] when
+ * the viewport grew and clamped [value] to a smaller [maxValue] so later growth does not look like a scroll-back.
+ */
+internal fun followScrollStep(value: Int, lastAuto: Int, maxValue: Int, autoScrolling: Boolean): Pair<Boolean, Int> = when {
+    autoScrolling -> false to lastAuto
+    maxValue != Int.MAX_VALUE && value == maxValue && value < lastAuto -> false to value
+    else -> (value < lastAuto && (maxValue == Int.MAX_VALUE || value < maxValue)) to lastAuto
+}
 
 /**
  * Starts at the top with each new [answer]. While it grows the view follows its end, which is [bottom], until the person scrolls: then it
@@ -220,7 +226,9 @@ internal fun FollowWords(scroll: ScrollState, answer: LiveAnswer, still: Boolean
         try { scroll.scrollTo(0) } finally { lastAuto = scroll.value; auto.value = false }
         val watch = launch {
             snapshotFlow { Triple(scroll.value, scroll.maxValue, auto.value) }.collect { (v, max, busy) ->
-                if (didScrollAway(v, lastAuto, max, busy)) held = true
+                val (away, nextLast) = followScrollStep(v, lastAuto, max, busy)
+                lastAuto = nextLast
+                if (away) held = true
             }
         }
         try {

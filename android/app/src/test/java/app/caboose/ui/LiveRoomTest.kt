@@ -40,17 +40,20 @@ class LiveRoomTest {
     }
 
     @Test fun cardTapGuardBlocksEarlyAllowOnly() {
-        assertFalse(allowCardTap(1_000L, 1_000L))
-        assertFalse(allowCardTap(1_000L, 1_299L))
-        assertTrue(allowCardTap(1_000L, 1_300L))
-        assertTrue(allowCardTap(1_000L, 2_000L))
+        assertTrue(allowCardTap(false, 1_000L, 1_000L))
+        assertFalse(allowCardTap(true, 1_000L, 1_000L))
+        assertFalse(allowCardTap(true, 1_000L, 1_299L))
+        assertTrue(allowCardTap(true, 1_000L, 1_300L))
+        assertTrue(allowCardTap(true, 1_000L, 2_000L))
     }
 
     @Test fun tightLiveCardScalesDownAtLargeText() {
-        assertEquals(1f, cardFontScale(1f, 150f), 0f)
-        assertEquals(2f, cardFontScale(2f, 300f), 0f)
-        assertEquals(1.3f, cardFontScale(2f, 220f), 0f)
-        assertEquals(1f, cardFontScale(2f, 163f), 0f)
+        assertEquals(1f, cardFontScale(1f, 150f, 457, short = false), 0f)
+        assertEquals(2f, cardFontScale(2f, 300f, 457, short = false), 0f)
+        assertEquals(1.3f, cardFontScale(2f, 220f, 457, short = false), 0f)
+        assertEquals(1f, cardFontScale(2f, 163f, 457, short = false), 0f)
+        assertEquals(2f, cardFontScale(2f, 220f, 609, short = false), 0f)
+        assertEquals(2f, cardFontScale(2f, 220f, 360, short = true), 0f)
     }
 
     @Test fun singleEdgeFadeIsTallerOnTwoLineView() {
@@ -62,10 +65,13 @@ class LiveRoomTest {
     }
 
     @Test fun nonDragScrollBackHoldsFollowWords() {
-        assertTrue(didScrollAway(value = 40, lastAuto = 100, maxValue = 120, autoScrolling = false))
-        assertFalse(didScrollAway(value = 40, lastAuto = 100, maxValue = 120, autoScrolling = true))
-        assertFalse(didScrollAway(value = 40, lastAuto = 100, maxValue = 40, autoScrolling = false))
-        assertFalse(didScrollAway(value = 100, lastAuto = 100, maxValue = 120, autoScrolling = false))
+        assertEquals(true to 100, followScrollStep(value = 40, lastAuto = 100, maxValue = 120, autoScrolling = false))
+        assertEquals(false to 100, followScrollStep(value = 40, lastAuto = 100, maxValue = 120, autoScrolling = true))
+        val (clampedAway, clampedLast) = followScrollStep(value = 40, lastAuto = 100, maxValue = 40, autoScrolling = false)
+        assertFalse(clampedAway)
+        assertEquals(40, clampedLast)
+        assertEquals(false to 40, followScrollStep(value = 40, lastAuto = clampedLast, maxValue = 60, autoScrolling = false))
+        assertEquals(false to 100, followScrollStep(value = 100, lastAuto = 100, maxValue = 120, autoScrolling = false))
     }
 
     /** Working row (56/72) and picture card (236 normal) keep word top and at least 3 lines (2 under 700). */

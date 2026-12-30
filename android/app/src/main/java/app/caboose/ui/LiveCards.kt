@@ -279,11 +279,16 @@ internal const val CARD_TAP_GUARD_MS = 300L
 internal const val TIGHT_CARD_DP = 260f
 private const val LOW_CARD_DP = 200f
 
-/** True once [CARD_TAP_GUARD_MS] has passed since the card appeared, so a tap meant for Undo cannot allow it. */
-internal fun allowCardTap(shownAtMs: Long, nowMs: Long): Boolean = nowMs - shownAtMs >= CARD_TAP_GUARD_MS
+/** Under this portrait window height, GateCard stays in its compact low layout even after font scaling. */
+private const val LOW_WINDOW_DP = 560
 
-/** Scales a tight Live ask card down so its words stay visible above its buttons in a half window at large text. */
-internal fun cardFontScale(fontScale: Float, maxHeightDp: Float): Float = when {
+/** True when the tap may go through: [CARD_TAP_GUARD_MS] guards Allow taps so a tap meant for Undo cannot allow a new card. */
+internal fun allowCardTap(allow: Boolean, shownAtMs: Long, nowMs: Long): Boolean =
+    !allow || nowMs - shownAtMs >= CARD_TAP_GUARD_MS
+
+/** Scales a tight Live ask card down in a portrait window under [LOW_WINDOW_DP] so GateCard stays compact and keeps room for its words. */
+internal fun cardFontScale(fontScale: Float, maxHeightDp: Float, windowHeightDp: Int, short: Boolean): Float = when {
+    short || windowHeightDp >= LOW_WINDOW_DP -> fontScale
     !Adaptive.bigFont(fontScale) || maxHeightDp >= TIGHT_CARD_DP -> fontScale
     maxHeightDp < LOW_CARD_DP -> 1f
     else -> Adaptive.navFontScale(fontScale)
@@ -291,15 +296,15 @@ internal fun cardFontScale(fontScale: Float, maxHeightDp: Float): Float = when {
 
 /** The card that stands on the buttons of Live until it is answered. The question is spoken by Live, so a screen reader does not say it a second time by itself. */
 @Composable
-internal fun LiveAsks(id: String, g: GateReq, answer: (id: String, allow: Boolean, always: Boolean) -> Unit, nowMs: () -> Long = { System.nanoTime() / 1_000_000L }) {
-    val shownAt = remember(id) { nowMs() }
+internal fun LiveAsks(id: String, g: GateReq, answer: (id: String, allow: Boolean, always: Boolean) -> Unit) {
+    val shownAt = remember(id) { System.nanoTime() / 1_000_000L }
     val guarded: (String, Boolean, Boolean) -> Unit = { cardId, allow, always ->
-        if (!allow || allowCardTap(shownAt, nowMs())) answer(cardId, allow, always)
+        if (allowCardTap(allow, shownAt, System.nanoTime() / 1_000_000L)) answer(cardId, allow, always)
     }
     if (g.secret != null && bigText()) SecretCard(g, g.secret, { guarded(id, true, false) }, { guarded(id, false, false) })
     else BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val own = LocalDensity.current; val window = LocalConfiguration.current
-        val scale = if (constraints.hasBoundedHeight) cardFontScale(own.fontScale, maxHeight.value) else own.fontScale
+        val own = LocalDensity.current; val window = LocalConfiguration.current; val win = rememberWin()
+        val scale = if (constraints.hasBoundedHeight) cardFontScale(own.fontScale, maxHeight.value, win.heightDp, win.short) else own.fontScale
         if (scale == own.fontScale) {
             GateCard(g, { guarded(id, true, false) }, { guarded(id, false, false) }, { guarded(id, true, true) }, stealFocus = false, fits = true)
         } else {
