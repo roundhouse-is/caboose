@@ -490,9 +490,12 @@ nonisolated enum BillJoin {
         return due || paid || (number ? (day(i).isEmpty || day(other).isEmpty ? apart : abs(days(day(i), day(other)))) < month : apart == 0)
     }
     /// True when two settled receipt papers are an exact duplicate of the same payment: identical PDF SHA-256 hash,
-    /// or matching invoice number / transaction ID with the same normalized merchant and amount/currency.
+    /// or matching invoice number / transaction ID with the same normalized merchant, amount/currency, and non-empty paid date.
+    /// Direct debits are excluded from number/txId merging so recurring contract numbers (e.g. C-7) stay separate.
     static func exactPaperDuplicate(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
         if !a.pdfHash.isEmpty, a.pdfHash.lowercased() == b.pdfHash.lowercased() { return true }
+        guard a.paper != BillPaper.debit, b.paper != BillPaper.debit else { return false }
+        guard !a.paid.isEmpty, !b.paid.isEmpty, a.paid == b.paid else { return false }
         let mA = BillSections.merchantKey(a.creditor.isEmpty ? a.payee : a.creditor)
         let mB = BillSections.merchantKey(b.creditor.isEmpty ? b.payee : b.creditor)
         guard !mA.isEmpty, mA == mB, covers(a, b), covers(b, a) else { return false }

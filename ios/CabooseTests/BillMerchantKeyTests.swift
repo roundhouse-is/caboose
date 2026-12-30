@@ -102,6 +102,42 @@ import Testing
         #expect(month.waiting.count == 1)
     }
 
+    @Test func recurringContractNumberC7AndDirectDebitsStaySeparate() throws {
+        let zone = TimeZone(identifier: "Europe/Berlin")!, today = try #require(Day("2026-12-30"))
+        let at1 = Moment("2026-10-02T10:00")!.date(zone), at2 = Moment("2026-11-02T10:00")!.date(zone)
+        func paper(_ id: Int, _ at: Date) -> FolderMail {
+            var m = FolderMail(); m.id = id; m.at = at; m.place = .inside; m.read = true
+            m.paper = .mail
+            return m
+        }
+        func step(_ id: Int, _ mail: Int, _ at: Date, _ info: FolderBill.Info) -> FolderEntry {
+            var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: "Paid", mail: mail, at: at)
+            e.id = id; e.yours = true; e.plan = FolderBill.write(info); return e
+        }
+
+        // Two monthly receipts sharing contract number C-7 with different paid dates MUST stay separate.
+        let r1 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", number: "C-7", paper: BillPaper.receipt, paid: "2026-10-02")
+        let r2 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", number: "C-7", paper: BillPaper.receipt, paid: "2026-11-02")
+        #expect(!BillJoin.exactPaperDuplicate(r1, r2))
+        let monthly = BillCases.of(FolderState([paper(1, at1), paper(2, at2)], [step(1, 1, at1, r1), step(2, 2, at2, r2)], zone: zone), zone: zone, today: today)
+        #expect(monthly.count == 2)
+
+        // Two receipts sharing C-7 with empty paid dates MUST NOT collapse either.
+        let u1 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", number: "C-7", paper: BillPaper.receipt, paid: "")
+        let u2 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", number: "C-7", paper: BillPaper.receipt, paid: "")
+        #expect(!BillJoin.exactPaperDuplicate(u1, u2))
+
+        // Direct debits sharing C-7 are excluded from number/txId dedupe even on the same paid date.
+        let d1 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", number: "C-7", paper: BillPaper.debit, paid: "2026-11-02")
+        let d2 = FolderBill.Info(payee: "Muster Netz", amount: "30.00", currency: "EUR", number: "C-7", paper: BillPaper.debit, paid: "2026-11-02")
+        #expect(!BillJoin.exactPaperDuplicate(d1, d2))
+
+        // Identical PDF hash still merges even on direct debits.
+        var dh1 = d1; dh1.pdfHash = "samehash001"
+        var dh2 = d2; dh2.pdfHash = "samehash001"
+        #expect(BillJoin.exactPaperDuplicate(dh1, dh2))
+    }
+
     @Test func paymentMethodMasksCardDigits() {
         #expect(BillMail.maskPaymentMethod("Google Pay") == "Google Pay")
         #expect(BillMail.maskPaymentMethod("SEPA Lastschrift") == "SEPA debit")
