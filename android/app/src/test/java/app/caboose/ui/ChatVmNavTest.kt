@@ -362,8 +362,9 @@ class ChatVmNavTest {
                     (listOf(row("user", "Did the rent go out?"), row("assistant", "I could not see it."), row("system", SignInNote("c-1", "Studio", "bank.example", 1).encode(), SignInNote.KIND)) + later.map { (who, said) -> row(who, said) }).forEach { db.dao().insert(it) }
                 }
                 val chat = vm(); chat.open(id); until { chat.convId.value == id }
-                chat.lookAgain(runBlocking { db.dao().messagesOnce(id).first { it.kind == SignInNote.KIND } }); until { !chat.busy && "card" !in texts(id) && (texts(id).size > stays.size || chat.queue.value.isNotEmpty()) }
-                assertEquals(stays, texts(id).take(stays.size)); assertEquals("Did the rent go out?", texts(id).drop(stays.size).singleOrNull() ?: chat.queue.value.single().content)
+                fun waiting() = chat.queue.value.filter { it.conversationId == id }
+                chat.lookAgain(runBlocking { db.dao().messagesOnce(id).first { it.kind == SignInNote.KIND } }); until { !chat.busy && "card" !in texts(id) && (texts(id).size > stays.size || waiting().isNotEmpty()) }
+                assertEquals(stays, texts(id).take(stays.size)); assertEquals("Did the rent go out?", texts(id).drop(stays.size).singleOrNull() ?: waiting().single().content)
             }
         } finally { Prefs.get(app).update { saved }; GatewayLink.forget(ModelServer.FIRST) }
     }
