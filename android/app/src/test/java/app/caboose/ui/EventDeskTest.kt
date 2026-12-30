@@ -179,4 +179,40 @@ class EventDeskTest {
             desk.back(g); assertEquals(was, calendar()); assertEquals("Added, auto mode", foot(group()))
         }
     }
+
+    /** Red while EventDesk held one chat-wide lock across calendars and gave no immediate undoing state. */
+    @Test fun anUndoOnAnotherCalendarDoesNotWaitInTheDesk() = runBlocking {
+        start(true); lessons("2027-01-07T16:15"); answer()
+        phone.calendar(1, "Family")
+        val phoneAt = ms("2027-01-09T10:00"); val nowMs = System.currentTimeMillis()
+        val phoneId = phone.event(1, "Tea", phoneAt, phoneAt + 3_600_000)
+        dao.insert(Message(conversationId = "c", role = "user", content = "Another", createdAt = nowMs))
+        dao.insert(Message(conversationId = "c", role = "system", content = "Added 1 event to Family\nTea", createdAt = nowMs + 1, kind = CalendarAdd.KIND, made = UndoChain.encode(listOf(Written(phoneId, "Tea", phoneAt, "call-phone")))))
+        dao.insert(Message(conversationId = "c", role = "assistant", content = "Done.", createdAt = nowMs + 2, toolJson = SavedSteps.encode(listOf(ToolStep("call-phone", CalendarAdd.LABEL, status = "done", decision = "auto")))))
+        val groups = EventResults.of(dao.messagesOnce("c"))
+        assertEquals(2, groups.size)
+        val gRemote = groups[0]; val gPhone = groups[1]
+        desk.look(gRemote); desk.look(gPhone)
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        dav!!.before = { started.countDown(); release.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        val remoteJob = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) { desk.back(gRemote) }
+        try {
+            assertTrue("remote undo did not reach server", started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue("remote card should mark undoing immediately", now(gRemote).undoing)
+            assertTrue("remote card should mark saving immediately", now(gRemote).saving)
+            val phoneBack = kotlinx.coroutines.withTimeout(3_000) { desk.back(gPhone) }
+            assertNotNull(phoneBack)
+            assertTrue(phoneBack!!.outs.single().out)
+            assertTrue("remote card should still be undoing after phone finishes", now(gRemote).undoing)
+            assertTrue("phone event should be gone before remote finishes", phone.rows("title").isEmpty())
+        } finally {
+            release.countDown()
+        }
+        val remoteBack = remoteJob.await()
+        assertNotNull(remoteBack)
+        assertTrue(remoteBack!!.outs.single().out)
+        assertFalse(now(gRemote).undoing)
+        assertFalse(now(gRemote).saving)
+    }
 }

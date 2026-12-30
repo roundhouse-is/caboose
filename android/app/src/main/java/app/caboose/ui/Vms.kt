@@ -1993,12 +1993,16 @@ private suspend fun stepRows(dao: app.caboose.data.ChatDao, said: List<Triple<Me
 }
 
 /** The step of [call] in the answer that the card [m] came with says [words] from now on, also after a restart. [undoEvents] has done it when the answer was there; this is for one that a running turn keeps only when it ends. */
-internal suspend fun stepAnew(dao: app.caboose.data.ChatDao, m: Message, call: String, words: String) = stepRows(dao, listOf(Triple(m, call, words))).forEach { dao.update(it) }
+internal suspend fun stepAnew(dao: app.caboose.data.ChatDao, m: Message, call: String, words: String) {
+    settlingEvents.withLock { stepRows(dao, listOf(Triple(m, call, words))).forEach { dao.update(it) } }
+}
 
 internal suspend fun answerAnew(db: AppDb, m: Message, call: String, text: String) {
-    val asked = db.dao().messagesOnce(m.conversationId).lastOrNull { it.role == "user" && it.id < m.id }?.id
-    val turns = db.turns(); val row = turns.of(m.conversationId).firstOrNull { it.messageId == asked } ?: return
-    KeptTurn.decode(row.rounds)?.answering(call, text)?.let { turns.put(row.copy(rounds = it.encode())) }
+    settlingEvents.withLock {
+        val asked = db.dao().messagesOnce(m.conversationId).lastOrNull { it.role == "user" && it.id < m.id }?.id
+        val turns = db.turns(); val row = turns.of(m.conversationId).firstOrNull { it.messageId == asked } ?: return@withLock
+        KeptTurn.decode(row.rounds)?.answering(call, text)?.let { turns.put(row.copy(rounds = it.encode())) }
+    }
 }
 
 /** A chat that is open, for Live to talk in. [title] is blank before its first message, and [began] is told when that has made it. */

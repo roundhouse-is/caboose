@@ -20,10 +20,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -249,11 +252,14 @@ private class EventScope(val g: EventGroup, val n: EventCardNow, val does: Event
         if (n.held != null) return
         if (does.folder.isNotEmpty() && !does.live) { Rule(); Box(Modifier.offset(x = (-8).dp)) { TextAction(does.folder, C.text, onClick = does.onFolder) } }
         val again = n.fault?.again; val undo = undo()
-        if (!undo && again == null && !slow && !does.live) { Spacer(Modifier.height(4.dp)); return }
+        if (!undo && again == null && !slow && !n.undoing && !does.live) { Spacer(Modifier.height(4.dp)); return }
         Rule()
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (slow) "Saving" else if (again != null) "" else EventResults.did(g, does.auto, now, here), style = T.small, color = C.text2, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            Text(if (slow && !n.undoing) "Saving" else if (again != null) "" else EventResults.did(g, does.auto, now, here), style = T.small, color = C.text2, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
             Box(Modifier.offset(x = 8.dp)) { when {
+                n.undoing -> Box(Modifier.heightIn(min = 48.dp).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Undoing"; disabled() }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    Text("Undoing", style = T.bold.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp), color = C.text3)
+                }
                 n.saving -> Spacer(Modifier.height(48.dp))
                 again != null -> TextAction("Try again") { again() }
                 !undo -> {}

@@ -28,7 +28,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /** How one card of [EventGroup] stands now. [looked]: what the calendar says of each event, nothing while it was not asked. */
-data class EventCardNow(val looked: Map<String, Looked> = emptyMap(), val saving: Boolean = false, val fault: Fault? = null, val held: Held? = null) {
+data class EventCardNow(val looked: Map<String, Looked> = emptyMap(), val saving: Boolean = false, val undoing: Boolean = false, val fault: Fault? = null, val held: Held? = null) {
     /** What was tapped and is not saved, by its event. */
     data class Fault(val key: String, val said: String, val again: (() -> Unit)?)
     /** A change of an event with other people, that waits for a word of the person. */
@@ -39,7 +39,19 @@ data class EventCardNow(val looked: Map<String, Looked> = emptyMap(), val saving
 internal class EventDesk(private val ctx: Context, private val scope: CoroutineScope, private val db: () -> AppDb, private val say: (String) -> Unit, /** Tells the kept turn and the steps what became of an undo. */ private val read: suspend (Written) -> Looked = { CalendarChange.look(ctx, it) }, private val anew: suspend (EventsOut, Message) -> Unit) {
     private val _now = MutableStateFlow<Map<Long, EventCardNow>>(emptyMap())
     val now: StateFlow<Map<Long, EventCardNow>> = _now
-    private val one = Mutex()
+    private class CardLock { val mutex = Mutex(); var refs = 0 }
+    private val locks = HashMap<Long, CardLock>()
+    private val activeUndos = HashMap<Long, Int>()
+    private fun isUndoing(id: Long): Boolean = synchronized(activeUndos) { (activeUndos[id] ?: 0) > 0 }
+    /** One after the other per card, so unrelated cards do not wait for each other. */
+    private suspend fun <T> one(g: EventGroup, block: suspend () -> T): T {
+        val slot = synchronized(locks) { locks.getOrPut(g.id) { CardLock() }.also { it.refs++ } }
+        return try {
+            slot.mutex.withLock { block() }
+        } finally {
+            synchronized(locks) { if (--slot.refs == 0 && locks[g.id] === slot) locks.remove(g.id) }
+        }
+    }
     private fun set(g: EventGroup, f: (EventCardNow) -> EventCardNow) = _now.update { it + (g.id to f(it[g.id] ?: EventCardNow())) }
     private val here get() = ZoneId.systemDefault()
 
@@ -60,11 +72,11 @@ internal class EventDesk(private val ctx: Context, private val scope: CoroutineS
     fun takeOut(g: EventGroup, key: String) { scope.launch { save(g, listOf(key), null) } }
     fun undo(g: EventGroup) { scope.launch { back(g) } }
     fun leave(g: EventGroup) = set(g) { it.copy(held = null) }
-    fun send(g: EventGroup) { val h = _now.value[g.id]?.held ?: return; scope.launch { one.withLock { put(g, listOf(h.key), listOf(EventStep(h.was.o, h.now, h.was.facts ?: return@withLock, remind = h.remind, had = h.was.remind))) { send(g) } } } }
+    fun send(g: EventGroup) { val h = _now.value[g.id]?.held ?: return; scope.launch { one(g) { put(g, listOf(h.key), listOf(EventStep(h.was.o, h.now, h.was.facts ?: return@one, remind = h.remind, had = h.was.remind))) { send(g) } } } }
 
     /** Saves [c] for the events [keys] of the card, or takes them out when it is null. */
-    internal suspend fun save(g: EventGroup, keys: List<String>, c: EventChange?) = one.withLock {
-        val s = _now.value[g.id] ?: return@withLock; val again = { if (c == null) takeOut(g, keys.single()) else change(g, keys, c) }
+    internal suspend fun save(g: EventGroup, keys: List<String>, c: EventChange?) = one(g) {
+        val s = _now.value[g.id] ?: return@one; val again = { if (c == null) takeOut(g, keys.single()) else change(g, keys, c) }
         set(g) { it.copy(fault = null) }
         val steps = ArrayList<EventStep>()
         for (key in keys) {
@@ -72,13 +84,13 @@ internal class EventDesk(private val ctx: Context, private val scope: CoroutineS
             val held = s.held?.takeIf { it.key == key }
             val fresh = read(e.last)
             if (fresh is Looked.There && fresh.seen != shown.seen || fresh is Looked.Gone) {
-                set(g) { it.copy(looked = it.looked + (key to fresh), held = null, fault = EventCardNow.Fault(key, "It was changed in your calendar just now, so nothing is saved.", null)) }; return@withLock
+                set(g) { it.copy(looked = it.looked + (key to fresh), held = null, fault = EventCardNow.Fault(key, "It was changed in your calendar just now, so nothing is saved.", null)) }; return@one
             }
-            val (now, remind) = try { if (c == null) null to null else EventResults.after(held?.now ?: shown.o, c, here, EventResults.open(e)) } catch (x: RhException) { set(g) { it.copy(fault = EventCardNow.Fault(key, x.message.orEmpty(), null)) }; return@withLock }
-            if (fresh !is Looked.There) { fault(g, key, shown.seen, now?.let { Seen.of(it, remind) }, if (fresh == Looked.Blind) "Android does not let Caboose change your calendar." else AWAY, again); return@withLock }
-            val f = fresh.facts ?: return@withLock
+            val (now, remind) = try { if (c == null) null to null else EventResults.after(held?.now ?: shown.o, c, here, EventResults.open(e)) } catch (x: RhException) { set(g) { it.copy(fault = EventCardNow.Fault(key, x.message.orEmpty(), null)) }; return@one }
+            if (fresh !is Looked.There) { fault(g, key, shown.seen, now?.let { Seen.of(it, remind) }, if (fresh == Looked.Blind) "Android does not let Caboose change your calendar." else AWAY, again); return@one }
+            val f = fresh.facts ?: return@one
             val ring = remind ?: held?.remind
-            if (now != null && f.guests > 0) { set(g) { it.copy(held = if (now == fresh.o && ring == null) null else EventCardNow.Held(key, fresh, now, ring)) }; return@withLock }
+            if (now != null && f.guests > 0) { set(g) { it.copy(held = if (now == fresh.o && ring == null) null else EventCardNow.Held(key, fresh, now, ring)) }; return@one }
             if (now != null && now == fresh.o && (ring == null || ring == fresh.remind)) continue
             steps += EventStep(fresh.o, now, f, remind = ring, had = fresh.remind)
         }
@@ -86,13 +98,13 @@ internal class EventDesk(private val ctx: Context, private val scope: CoroutineS
     }
 
     private fun fault(g: EventGroup, key: String, was: Seen, now: Seen?, why: String, again: () -> Unit) =
-        set(g) { it.copy(saving = false, held = null, fault = EventCardNow.Fault(key, "${if (now == null) "It is still there." else EventResults.wanted(was, now, System.currentTimeMillis(), here) + " is not saved."} $why", again)) }
+        set(g) { it.copy(saving = isUndoing(g.id), held = null, fault = EventCardNow.Fault(key, "${if (now == null) "It is still there." else EventResults.wanted(was, now, System.currentTimeMillis(), here) + " is not saved."} $why", again)) }
 
     private suspend fun put(g: EventGroup, keys: List<String>, steps: List<EventStep>, again: () -> Unit) {
         set(g) { it.copy(saving = true) }
         val first = steps[0]
         val made = try { CalendarChange.write(ctx, steps, g.events.first { it.key == keys[0] }.last.call) }
-            catch (e: CancellationException) { set(g) { it.copy(saving = false) }; throw e }
+            catch (e: CancellationException) { set(g) { it.copy(saving = isUndoing(g.id)) }; throw e }
             catch (e: Exception) { return fault(g, keys[0], Seen.of(first.was, first.had), first.now?.let { Seen.of(it, first.remind ?: first.had) }, if (e.message == CalendarChange.NO_ANSWER) AWAY else e.message.orEmpty(), again) }
         steps.zip(made).forEach { (s, w) -> CalendarChange.told(s, w, here) }
         val words = if (first.now == null) OUT else EventResults.saved(made[0].from!!, made[0].seen!!, System.currentTimeMillis(), here)
@@ -102,10 +114,10 @@ internal class EventDesk(private val ctx: Context, private val scope: CoroutineS
     }
 
     /** The event is not in the calendar any more, and the person wants it back. */
-    fun again(g: EventGroup, e: KeptEvent) { scope.launch { one.withLock {
-        val s = e.last.seen ?: return@withLock; set(g) { it.copy(saving = true, fault = null) }
+    fun again(g: EventGroup, e: KeptEvent) { scope.launch { one(g) {
+        val s = e.last.seen ?: return@one; set(g) { it.copy(saving = true, fault = null) }
         val w = try { CalendarAdd.again(ctx, e.last, s) } catch (x: CancellationException) { throw x }
-            catch (x: Exception) { set(g) { it.copy(saving = false, fault = EventCardNow.Fault(e.key, "It is not added. ${x.message.orEmpty()}") { again(g, e) }) }; return@withLock }
+            catch (x: Exception) { set(g) { it.copy(saving = isUndoing(g.id), fault = EventCardNow.Fault(e.key, "It is not added. ${x.message.orEmpty()}") { again(g, e) }) }; return@one }
         write(g, AGAIN, listOf(w.copy(seen = s, instead = e.key)))
     } } }
 
@@ -113,39 +125,47 @@ internal class EventDesk(private val ctx: Context, private val scope: CoroutineS
         val row = Message(conversationId = g.rows[0].conversationId, role = "system", content = words, createdAt = System.currentTimeMillis(), kind = CalendarAdd.KIND, made = UndoChain.encode(made.map { it.copy(on = g.id) }))
         db().dao().insert(row)
         val fresh = made.associate { w -> w.instead.ifEmpty { w.key } to if (w.how == Written.OUT || w.how == Written.HIDDEN) Looked.Gone else read(w) }
-        set(g) { it.copy(looked = it.looked + fresh, saving = false, fault = null, held = null) }
+        set(g) { it.copy(looked = it.looked + fresh, saving = isUndoing(g.id), fault = null, held = null) }
     }
 
     /** What one Undo said, and what it did to each of its rows. */
     internal class Back(val said: String, val outs: List<EventsOut>)
     /** Takes back the last step of [g]. What was tapped goes without a trace, and what the answer did leaves one note under it. Null when there was nothing. */
-    internal suspend fun back(g: EventGroup): Back? = one.withLock {
-        val dao = db().dao(); val tapped = g.tapped; val all = g.events; val outs = ArrayList<EventsOut>()
-        set(g) { it.copy(saving = true, fault = null, held = null) }; var said = ""
-        try {
-            for (r in g.step) {
-                val u = undoEvents(ctx, dao, r) ?: continue; outs += u
-                if (tapped) { if (u.out) dao.messagesOnce(r.conversationId).firstOrNull { it.id == r.id && it.kind == CalendarAdd.OUT }?.let { dao.deleteMessage(it.id) } }
-                anew(if (tapped) EventsOut(u.said, u.out, others = u.others) else u, r)
-                // The rows before it are about the same events, and stay whole for the next try.
-                if (!u.out) break
+    internal suspend fun back(g: EventGroup): Back? {
+        synchronized(activeUndos) { activeUndos[g.id] = (activeUndos[g.id] ?: 0) + 1 }
+        set(g) { it.copy(saving = true, undoing = true, fault = null, held = null) }
+        return try {
+            one(g) {
+                val dao = db().dao(); val tapped = g.tapped; val all = g.events; val outs = ArrayList<EventsOut>()
+                var said = ""
+                for (r in g.step) {
+                    val u = undoEvents(ctx, dao, r) ?: continue; outs += u
+                    if (tapped) { if (u.out) dao.messagesOnce(r.conversationId).firstOrNull { it.id == r.id && it.kind == CalendarAdd.OUT }?.let { dao.deleteMessage(it.id) } }
+                    anew(if (tapped) EventsOut(u.said, u.out, others = u.others) else u, r)
+                    // The rows before it are about the same events, and stay whole for the next try.
+                    if (!u.out) break
+                }
+                if (outs.isEmpty()) return@one null
+                val notes = if (tapped) emptyList() else dao.messagesOnce(g.rows[0].conversationId).filter { m -> m.kind == CalendarAdd.OUT && g.step.any { it.id == m.id } }.sortedBy { it.id }
+                if (notes.size > 1) {
+                    // One Undo, one note.
+                    val clean = outs.none { CalendarAdd.LEFT in it.said } && outs.size == g.step.size; val n = all.size
+                    val words = if (!clean) notes.map { it.content }.distinct().joinToString(" ") else if (g.whole && all.isNotEmpty() && all.all { it.first.how.isEmpty() }) CalendarAdd.outAgain(n) else CalendarAdd.BACK
+                    notes.drop(1).forEach { dao.deleteMessage(it.id) }
+                    dao.update(notes[0].copy(content = words, made = notes.flatMap { CalendarAdd.written(it.made) }.ifEmpty { null }?.let(UndoChain::encode)))
+                    said = words; say(words)
+                } else { said = outs.last().said; if (!tapped || CalendarAdd.LEFT in said || !outs.last().out) say(said) }
+                // The card stays with what is left of it.
+                EventResults.of(dao.messagesOnce(g.rows[0].conversationId)).firstOrNull { it.id == g.id }?.let { look(it) }
+                Back(said, outs)
             }
-            if (outs.isEmpty()) return@withLock null
-            val notes = if (tapped) emptyList() else dao.messagesOnce(g.rows[0].conversationId).filter { m -> m.kind == CalendarAdd.OUT && g.step.any { it.id == m.id } }.sortedBy { it.id }
-            if (notes.size > 1) {
-                // One Undo, one note.
-                val clean = outs.none { CalendarAdd.LEFT in it.said } && outs.size == g.step.size; val n = all.size
-                val words = if (!clean) notes.map { it.content }.distinct().joinToString(" ") else if (g.whole && all.isNotEmpty() && all.all { it.first.how.isEmpty() }) CalendarAdd.outAgain(n) else CalendarAdd.BACK
-                notes.drop(1).forEach { dao.deleteMessage(it.id) }
-                dao.update(notes[0].copy(content = words, made = notes.flatMap { CalendarAdd.written(it.made) }.ifEmpty { null }?.let(UndoChain::encode)))
-                said = words; say(words)
-            } else { said = outs.last().said; if (!tapped || CalendarAdd.LEFT in said || !outs.last().out) say(said) }
         } finally {
-            set(g) { it.copy(saving = false) }
+            val left = synchronized(activeUndos) {
+                val n = (activeUndos[g.id] ?: 1) - 1
+                if (n > 0) { activeUndos[g.id] = n; n } else { activeUndos.remove(g.id); 0 }
+            }
+            if (left == 0) set(g) { it.copy(saving = false, undoing = false) }
         }
-        // The card stays with what is left of it.
-        EventResults.of(dao.messagesOnce(g.rows[0].conversationId)).firstOrNull { it.id == g.id }?.let { look(it) }
-        Back(said, outs)
     }
 
     companion object {
