@@ -138,6 +138,20 @@ class MailAddTest {
         val id = ShopDesk.start(app); MailAdd.into(app, id, listOf("1" to order), w); FolderDesk.idle()
         assertEquals(2, forOrder); assertFalse("the first did not see the end", "Gift wrapping" in seen.first()); assertTrue("the second did", "Gift wrapping" in seen.last())
     }
+    /** Android keeps no entries from the first read, so re-reading a >4000-char order mail whole stores each item once. */
+    @Test fun `a long order mail read again whole keeps one copy of its items`() = runBlocking {
+        val body = "Thank you for your order.\nOrder number: VW-418833\nNimbus mini PC N5  229.00 EUR\n" + "Terms of the shop. ".repeat(260)
+        val cut = mail(1, "orders@voltwerk.example", "Voltwerk", "Your order VW-418833", body.take(4_000))
+        val whole = mail(1, "orders@voltwerk.example", "Voltwerk", "Your order VW-418833", body + "\nTotal 229.00 EUR")
+        var forOrder = 0
+        val w = workAsked(listOf(cut), whole = listOf(whole)) { system, user -> if (system == OrderRead.ASK && "VW-418833" in user) forOrder++; reads(user) }; FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app); MailAdd.into(app, id, listOf("1" to cut), w); FolderDesk.idle()
+        val orderId = ShopDesk.dao(app).ordersOnce(id).single().folderId
+        val entries = dao.entriesOnce(orderId)
+        assertEquals(2, forOrder)
+        assertEquals(1, entries.count { it.kind == "item" })
+        assertEquals(1, entries.count { it.kind == "number" && it.value == "VW-418833" })
+    }
     /** What travels with a mail is what the model answered for an order, and only that: a mail that is no order and an answer that cannot be used carry nothing. */
     @Test fun `only the answer for an order travels with its mail`() = runBlocking {
         val w = work(listOf(order, chat), reads)

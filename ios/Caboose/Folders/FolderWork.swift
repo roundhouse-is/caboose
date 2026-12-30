@@ -3262,7 +3262,8 @@ struct FolderWork {
                 let checked = OrderFit.carrierChecked(sender: mailRow.sender, text: mailRow.text, failed: mailRow.failed, orders: orders)
                 let accepted = OrderRead.accept(text: mailRow.text, sender: seen.sender, sentAt: mailRow.at, answer: answer, mailId: mailRow.id, carrierChecked: checked)
                 judged += 1; if accepted.rejected { refused += 1 }
-                cur.entries += accepted.stored.map { e in var e = e; e.id = cur.numbered(); return e }
+                let fresh = accepted.stored.map { e in var e = e; e.id = cur.numbered(); return e }
+                cur.entries = cur.entries.filter { $0.mail != mailRow.id || $0.fix != nil || $0.confirmed } + fresh
             }
             let at = now()
             cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }

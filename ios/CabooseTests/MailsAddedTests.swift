@@ -68,6 +68,30 @@ import Testing
         #expect(!made.entries.isEmpty, "what the first look found stays"); #expect(made.mails.allSatisfy { !$0.read }); #expect(FolderWork.unread(made).count == 1)
         #expect(seenByFirst < long.parsed.text.count, "the first look saw only the start")
     }
+    /// Red while FolderWork.orderEntries appended the whole-mail reading without dropping prior entries for that mail.
+    @Test func aLongOrderMailReReadWholeDoesNotDuplicateEntries() async throws {
+        let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
+        let long = Mail(uid: 5, from: "orders@voltwerk.example", name: "Voltwerk", to: "me@example.test", subject: "Your order VW-418833", date: .now.addingTimeInterval(-60), id: "<5@voltwerk.example>", unread: true,
+                        parsed: Parsed(text: "Thank you for your order.\nOrder number: VW-418833\nNimbus mini PC N5  229.00 EUR\n" + String(repeating: "Terms of the shop. ", count: 260) + "\nTotal 229.00 EUR"))
+        #expect(long.parsed.text.count > OrderRead.seen)
+        app.shop.lookAsk = { _, _ in Self.read }
+        _ = try await MailsAdded.into(app, shopping, [(box.id, long)])
+        let made = try #require(app.store.orderPages(parent: shopping.id).first?.0)
+        #expect(made.entries.filter { $0.kind == .item }.count == 1)
+        #expect(FolderWork.unread(made).count == 1)
+        let work = FolderWork(
+            store: app.store,
+            mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") }),
+            model: { FolderModel(room: 8_000) { _, _ in Self.read } },
+            now: { .now },
+            zone: .current,
+            language: "English"
+        )
+        try await work.read(made.id)
+        #expect(made.mails.allSatisfy(\.read) && FolderWork.unread(made).isEmpty)
+        #expect(made.entries.filter { $0.kind == .item }.count == 1)
+        #expect(made.entries.filter { $0.kind == .number && $0.label == "order" }.count == 1)
+    }
     @Test func aMailThatIsInAnOrderIsThereAlready() async throws {
         let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
         var asked = 0
