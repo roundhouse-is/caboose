@@ -1,5 +1,7 @@
+import CoreGraphics
 import Foundation
 import Testing
+import UIKit
 @testable import Caboose
 
 /// Pure rules tests for locked fields, signature boxes, quote verification,
@@ -184,5 +186,98 @@ struct FormRulesTests {
         let c = card.counts
         #expect(c.ready == 5 && c.check == 1 && c.byHand == 3)
         #expect(c.spokenLine == "5 ready, 1 to check, 3 by hand")
+    }
+
+    @Test func guardianLabelIsNotSignatureAndGuardianSignatureStillIs() {
+        #expect(!FormRules.isSignature(label: "Guardian name", original: "Name der Erziehungsberechtigten"))
+        #expect(!FormRules.isSignature(label: "Guardian phone", original: "Telefon Erziehungsberechtigte"))
+        #expect(FormRules.fieldKind(label: "Guardian phone", original: "Telefon Erziehungsberechtigte") == .phone)
+        #expect(FormRules.isSignature(label: "Signature of guardian", original: "Unterschrift der Erziehungsberechtigten"))
+    }
+
+    @Test func unphotographedPageModelLabelsAreDroppedAndExpectedPagesParsed() throws {
+        let onlyPage1 = FormPage(
+            number: 1,
+            lines: [
+                "Musikschule Auenfeld",
+                "Seite 1 von 2",
+                "Name des Kindes: Mila Hartwig",
+            ],
+            language: "German"
+        )
+        let card = FormRead.buildPhoneCard(pages: [onlyPage1], sourceKind: .photo, setLanguage: "English", serverState: .ok, temporary: false)
+        #expect(card.expectedPages == 2)
+        #expect(card.missingPages == [2])
+        #expect(FormRead.parseExpectedPages(from: [FormPage(number: 1, lines: ["Date 1/2", "Page 1 of 3"])]) == 3)
+        #expect(FormRead.parseExpectedPages(from: [FormPage(number: 1, lines: ["Date 1/2", "Page 1 of 99"])]) == 1)
+
+        let json = """
+        {
+          "title": "Music school enrolment",
+          "fields": [
+            {"page": 1, "number": 1, "originalLabel": "Name des Kindes", "label": "Child's name", "printedLanguage": "German", "kind": "child_name"},
+            {"page": 2, "number": 2, "originalLabel": "Invented Page 2 Label", "label": "Fake label", "printedLanguage": "German", "missingFromPhoto": true, "kind": "text"}
+          ]
+        }
+        """
+        let merged = FormRead.mergeServerResult(try #require(FormRead.parseServerResponse(json)), into: card)
+        #expect(merged.fields.count == 1)
+        #expect(merged.fields[0].originalLabel == "Name des Kindes")
+    }
+
+    @Test func serverStatePrefersOfflineOverMissingModelWhenDown() {
+        #expect(ChatModel.resolveServerState(ready: true, linkDown: true, model: "") == .offline)
+        #expect(ChatModel.resolveServerState(ready: false, linkDown: true, model: "chat-1") == .noModel)
+        #expect(ChatModel.resolveServerState(ready: true, linkDown: false, model: "") == .noModel)
+        #expect(ChatModel.resolveServerState(ready: true, linkDown: false, model: "chat-1") == .ok)
+    }
+
+    @MainActor @Test func partialPageFailureLeavesOtherPagesReady() async throws {
+        let size = CGSize(width: 240, height: 120)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let good = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            ("Telefon: +49 151 555 0142" as NSString).draw(
+                in: CGRect(x: 12, y: 40, width: 216, height: 32),
+                withAttributes: [.font: UIFont.systemFont(ofSize: 16), .foregroundColor: UIColor.black]
+            )
+        }
+        let goodData = try #require(good.jpegData(compressionQuality: 0.9))
+        let badData = Data("not-an-image".utf8)
+
+        let reads = await FormEye.readPhotos([goodData, badData], startPage: 1)
+        #expect(reads.count == 2)
+        #expect(!reads[0].page.failed && reads[0].image != nil)
+        #expect(reads[1].page.failed && reads[1].image == nil)
+        #expect(reads[1].rawData == badData)
+    }
+
+    @MainActor @Test func maskedCropHidesRawSensitivePixels() throws {
+        let size = CGSize(width: 120, height: 40)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let sensitive = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor(red: 1, green: 0, blue: 0, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        let rawCG = try #require(sensitive.cgImage)
+        let maskedData = try #require(FormEye.maskImage(rawCG))
+        let decoded = try #require(UIImage(data: maskedData)?.cgImage)
+        let width = decoded.width
+        let height = decoded.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let space = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+        let ctx = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: bitmapInfo))
+        ctx.draw(decoded, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        var leakedRed = false
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let r = Int(pixels[i]), g = Int(pixels[i + 1])
+            if r > 160 || (r - g) > 20 { leakedRed = true; break }
+        }
+        #expect(!leakedRed)
     }
 }

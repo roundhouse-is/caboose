@@ -122,4 +122,142 @@ struct FormWordsTests {
         #expect(!FileManager.default.fileExists(atPath: store.media.appending(path: pageFile).path))
         #expect(!FileManager.default.fileExists(atPath: store.media.appending(path: cropFile).path))
     }
+
+    @Test func savedPdfWithMoreThanFourteenFieldsFitsWithoutDroppingRows() throws {
+        let dec30 = try #require(BillCheck.date("2026-12-30"))
+        let fields = (1...20).map { i in
+            FormField(
+                page: i <= 10 ? 1 : 2,
+                number: i,
+                label: "Field \(i)",
+                originalLabel: "Feld \(i)",
+                state: .ready,
+                answer: "Answer-\(i)",
+                source: AnswerSource(kind: .aboutMe, label: "Home")
+            )
+        }
+        let card = FormCard(title: "Long enrolment", expectedPages: 2, fields: fields)
+        let data = FormPdf.render(card, now: dec30) { _ in nil }
+        let doc = try #require(PDFDocument(data: data))
+        #expect(doc.pageCount == 1)
+        let text = doc.string ?? ""
+        for i in 1...20 {
+            #expect(text.contains("Answer-\(i)"), "missing Answer-\(i) in rendered PDF")
+        }
+    }
+}
+
+@MainActor struct FormDeskTests {
+    private func makeFixture() throws -> (AppModel, ChatModel, Store, String) {
+        let suite = "form-desk-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let store = try tempStore()
+        let app = AppModel(store: store, defaults: defaults, secrets: Secrets(saved: false))
+        let chat = ChatModel(app)
+        return (app, chat, store, suite)
+    }
+
+    @Test func editWithoutRememberLeavesAboutMeUnchangedAndRememberKeepsLabelDateAndUndo() throws {
+        let (app, chat, _, suite) = try makeFixture()
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let oldDate = try #require(BillCheck.date("2026-11-04"))
+        let memory = Memory(text: "Home address: Kastanienring 14, 21073 Auenfeld", learned: false)
+        memory.topic = "home"
+        memory.created = oldDate
+        app.store.context.insert(memory)
+        try app.store.context.save()
+
+        let field = FormField(
+            page: 1,
+            number: 3,
+            label: "Address",
+            originalLabel: "Anschrift",
+            kind: .address,
+            state: .ready,
+            answer: "Kastanienring 14, 21073 Auenfeld",
+            source: AnswerSource(kind: .aboutMe, label: "Home address", memoryId: memory.id)
+        )
+        let entry = chat.put(FormCard(title: "Music school enrolment", fields: [field]))
+
+        chat.saveFormEdit(entry, fieldId: field.id, answer: "Birkenweg 9, 21073 Auenfeld", remember: false, copyAfter: false)
+        #expect(memory.text == "Home address: Kastanienring 14, 21073 Auenfeld")
+        #expect(entry.form?.fields[0].answer == "Birkenweg 9, 21073 Auenfeld")
+        #expect(entry.form?.fields[0].source?.kind == .typed)
+        #expect(entry.form?.copiedOrConfirmedAny == true)
+
+        chat.saveFormEdit(entry, fieldId: field.id, answer: "Lindenallee 3, 21073 Auenfeld", remember: true, copyAfter: false)
+        #expect(memory.text == "Home address: Lindenallee 3, 21073 Auenfeld")
+        #expect(memory.thing.saved)
+        #expect(entry.form?.fields[0].source?.label == "Home address")
+        #expect(entry.form?.fields[0].source?.date == FormMatch.formatDate(.now))
+
+        let undo = try #require(chat.aboutBack?.undo)
+        undo()
+        #expect(memory.text == "Home address: Kastanienring 14, 21073 Auenfeld")
+    }
+
+    @Test func teachFormAnswerEnablesSaveFilledCopy() throws {
+        let (_, chat, _, suite) = try makeFixture()
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let field = FormField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", kind: .text, state: .unknown)
+        let entry = chat.put(FormCard(title: "Music school enrolment", fields: [field]))
+
+        chat.teachFormAnswer(entry, fieldId: field.id, answer: "Violin", keep: false)
+        let saved = try #require(entry.form)
+        #expect(saved.copiedOrConfirmedAny)
+        #expect(saved.pdfFields.count == 1)
+        #expect(saved.fields[0].answer == "Violin")
+    }
+
+    @Test func confirmAndCopyTurnsEarlierFormCheckIntoReady() throws {
+        let (_, chat, _, suite) = try makeFixture()
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let field = FormField(
+            page: 2,
+            number: 7,
+            label: "Previous experience",
+            originalLabel: "Bisherige Erfahrung",
+            kind: .experience,
+            state: .check,
+            answer: "2 years",
+            source: AnswerSource(kind: .earlierForm, label: "Workshop signup", date: "4 Nov 2026")
+        )
+        let entry = chat.put(FormCard(title: "Music school enrolment", fields: [field]))
+
+        let copied = chat.copyFormField(entry, fieldId: field.id, confirm: true)
+        #expect(copied == "2 years")
+        let updated = try #require(entry.form)
+        #expect(updated.fields[0].state == .ready)
+        #expect(updated.fields[0].confirmed)
+        #expect(updated.fields[0].copied)
+        #expect(updated.copiedOrConfirmedAny)
+    }
+
+    @Test func notSureClearsSuggestionWithoutSaving() throws {
+        let (app, chat, _, suite) = try makeFixture()
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let field = FormField(
+            page: 2,
+            number: 7,
+            label: "Previous experience",
+            originalLabel: "Bisherige Erfahrung",
+            kind: .experience,
+            state: .check,
+            answer: "2 years",
+            source: AnswerSource(kind: .earlierForm, label: "Workshop signup", date: "4 Nov 2026")
+        )
+        let entry = chat.put(FormCard(title: "Music school enrolment", fields: [field]))
+
+        chat.dismissFormField(entry, fieldId: field.id)
+        let updated = try #require(entry.form)
+        #expect(updated.fields[0].state == .unknown)
+        #expect(updated.fields[0].answer == nil)
+        #expect(updated.fields[0].source == nil)
+        #expect(updated.fields[0].dismissed)
+        #expect(app.memories.all.isEmpty)
+    }
 }

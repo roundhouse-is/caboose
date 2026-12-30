@@ -119,4 +119,39 @@ struct FormMatchTests {
         #expect(english.shownLabel(showOriginal: false) == "E-Mail (optional)")
         #expect(english.shownLabel(showOriginal: true) == "E-Mail (optional)")
     }
+
+    @Test func collectChildrenUsesWholeTokensOnly() {
+        let people = [
+            person(id: 1, name: "Robin Berg", role: "my person", birth: "1990-01-01"),
+            person(id: 2, name: "Theo Berg", role: "grandson", birth: "2022-04-04"),
+            person(id: 3, name: "Kai Berg", role: "stepson", birth: "2018-02-02"),
+            person(id: 4, name: "Mila Hartwig", role: "my daughter", birth: "2019-05-12"),
+            person(id: 5, name: "Lukas Hartwig", role: "mein Kind", birth: "2017-08-20"),
+            person(id: 6, name: "Hanna Hartwig", role: "Tochter", birth: "2020-03-15"),
+            person(id: 7, name: "Jonas Hartwig", role: "Sohn", birth: "2016-09-03"),
+        ]
+        let names = FormMatch.collectChildren(from: people).map(\.name)
+        #expect(names == ["Hanna Hartwig", "Jonas Hartwig", "Lukas Hartwig", "Mila Hartwig"])
+    }
+
+    @Test func earlierFormPersonNameDoesNotCrossMatchDifferentLabels() throws {
+        let nov4 = try #require(BillCheck.date("2026-11-04"))
+        let earlier = FormCard(
+            title: "Camp form",
+            fields: [
+                FormField(page: 1, number: 1, label: "Emergency contact", originalLabel: "Notfallkontakt", kind: .personName, state: .ready, answer: "Sabine Klein"),
+            ],
+            created: nov4
+        )
+        let current = FormCard(
+            title: "Music school enrolment",
+            fields: [
+                FormField(page: 1, number: 1, label: "Teacher's name", originalLabel: "Name der Lehrkraft", kind: .personName),
+                FormField(page: 1, number: 2, label: "Emergency contact", originalLabel: "Notfallkontakt", kind: .personName),
+            ]
+        )
+        let matched = FormMatch.apply(to: current, context: .init(earlierForms: [earlier], today: today))
+        #expect(matched.fields[0].state == .unknown && matched.fields[0].answer == nil)
+        #expect(matched.fields[1].state == .check && matched.fields[1].answer == "Sabine Klein")
+    }
 }
