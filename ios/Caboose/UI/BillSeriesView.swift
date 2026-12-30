@@ -109,7 +109,7 @@ struct BillSeriesPage: View {
                     UndoBar(said: back.said, undo: { back.undo(); self.back = nil }, gone: { self.back = nil })
                 }
             }
-            .sheet(isPresented: $addContract) {
+            .sheetUnderLock(isPresented: $addContract) {
                 FolderAddSheet(folder: f, initialChoice: .photo) { msg, _ in
                     addContract = false
                     back = Back(said: msg) {}

@@ -138,7 +138,7 @@ struct ShopFolderPart: View {
                 GiftListsSection(folderId: folder.id, open: open, gifts: gifts, adding: $addingIdea, onOpen: onOpenGift, onUndo: onUndo)
             }
         }
-        .sheet(isPresented: $addingIdea) {
+        .sheetUnderLock(isPresented: $addingIdea) {
             GiftAddSheet { said, undo in onUndo(said, undo) }
                 .environment(app)
         }

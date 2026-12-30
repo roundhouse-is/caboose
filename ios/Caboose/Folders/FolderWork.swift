@@ -3283,7 +3283,7 @@ struct FolderWork {
                     return RidePdf.pdfPages(data)
                 }()
                 let bodyText = mailRow.text.isBlank ? rawPages.joined(separator: "\n\n") : mailRow.text
-                if !FolderPapers.terms(mailRow) && bodyText.isBlank {
+                if !FolderPapers.terms(mailRow) {
                     let cur = try one(id), at = now()
                     cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }
                     save()
@@ -3333,7 +3333,7 @@ struct FolderWork {
                 return RidePdf.pdfPages(data)
             }()
             let bodyText = mailRow.text.isBlank ? rawPages.joined(separator: "\n\n") : mailRow.text
-            if !FolderPapers.terms(mailRow) && bodyText.isBlank {
+            if !FolderPapers.terms(mailRow) {
                 let cur = try one(id), at = now()
                 cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }
                 save()

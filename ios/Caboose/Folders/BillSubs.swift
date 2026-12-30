@@ -277,3 +277,24 @@ nonisolated enum BillSubs {
     private static func shortDay(_ d: Day, _ today: Day) -> String { FolderBill.day(d, today) }
     private static func longDay(_ d: Day, _ today: Day) -> String { "\(shortWeekdays[d.weekday - 1]) \(d.day) \(shortMonths[d.month - 1]) \(d.year)" }
 }
+
+nonisolated extension BillSubs.Data {
+    private enum Keys: String, CodingKey {
+        case provider, what, billing, start, term, notice, renewal, cancelBy, cancelUrl, kind, delicate
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? ""
+        what = try c.decodeIfPresent(String.self, forKey: .what) ?? ""
+        billing = try c.decodeIfPresent(String.self, forKey: .billing) ?? ""
+        start = try c.decodeIfPresent(BillSubs.Clause.self, forKey: .start) ?? BillSubs.Clause()
+        term = try c.decodeIfPresent(BillSubs.Clause.self, forKey: .term) ?? BillSubs.Clause()
+        notice = try c.decodeIfPresent(BillSubs.Clause.self, forKey: .notice) ?? BillSubs.Clause()
+        renewal = try c.decodeIfPresent(BillSubs.Clause.self, forKey: .renewal) ?? BillSubs.Clause()
+        cancelBy = try c.decodeIfPresent(BillSubs.Clause.self, forKey: .cancelBy) ?? BillSubs.Clause()
+        cancelUrl = try c.decodeIfPresent(BillSubs.Clause.self, forKey: .cancelUrl) ?? BillSubs.Clause()
+        kind = try c.decodeIfPresent(String.self, forKey: .kind)
+        delicate = try c.decodeIfPresent(String.self, forKey: .delicate)
+    }
+}
