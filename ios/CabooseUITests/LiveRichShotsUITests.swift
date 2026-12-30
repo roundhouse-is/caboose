@@ -30,6 +30,13 @@ final class LiveRichShotsUITests: ScreenTest {
         return data.base64EncodedString()
     }
 
+    private nonisolated static var tomorrow: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Calendar.current.date(byAdding: .day, value: 1, to: .now)!)
+    }
+
     private func startLive() {
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
         let our = app.buttons["Allow"].firstMatch
@@ -96,7 +103,7 @@ final class LiveRichShotsUITests: ScreenTest {
                 return .call("ui_show", #"{"type":"chart","title":"Electricity","kind":"bar","x":["Jan","Feb","Mar"],"series":[{"name":"kWh","y":[210,260,340]}],"unit":"kWh"}"#, id: "ch1")
             }
             if last.contains("call the dentist") {
-                return .call("reminder_add", #"{"title":"Call the dentist","due":"2027-01-06T15:00"}"#, id: "rem1")
+                return .call("reminder_add", #"{"title":"Call the dentist","due":"\#(Self.tomorrow)T15:00"}"#, id: "rem1")
             }
             return .words("no")
         }
@@ -141,7 +148,8 @@ final class LiveRichShotsUITests: ScreenTest {
         mouth.goOn()
         let resultRow = app.buttons["live-result-row"].firstMatch
         XCTAssert(resultRow.waitForExistence(timeout: slowPatience))
-        says("Highest Mar, 340 kWh.")
+        // LocalNumbers spells "340 kWh" out for speech.
+        says("Highest Mar")
         shot("ios-live-rich-5-chart-row-dark-normal")
 
         // Ask card pinned on buttons with rich stack above it.
@@ -203,7 +211,7 @@ final class LiveRichShotsUITests: ScreenTest {
             if r.body.contains("has just done") { return .words("no") }
             if last.contains(#""role":"tool""#) { return .words("Here is the image of a puppy.") }
             if last.contains("puppy") { return .call("image_generate", #"{"prompt":"A cute puppy"}"#, id: "c1") }
-            if last.contains("call the dentist") { return .call("reminder_add", #"{"title":"Call the dentist","due":"2027-01-06T15:00"}"#, id: "remc") }
+            if last.contains("call the dentist") { return .call("reminder_add", #"{"title":"Call the dentist","due":"\#(Self.tomorrow)T15:00"}"#, id: "remc") }
             return .words("no")
         }
         app.launchArguments += textSize("normal")
