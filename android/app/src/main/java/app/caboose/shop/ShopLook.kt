@@ -25,7 +25,8 @@ object ShopLook {
     /** One list of search words for both phones, "Paket" included. Shared cases: `lookTerms`. */
     val TERMS = listOf("order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung",
         "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price",
-        "abholcode", "abholung", "packstation", "package", "pickup", "collect", "post office", "pakket", "colis", "point relais", "paquete", "pacco", "paczka")
+        "abholcode", "abholung", "packstation", "package", "pickup", "collect", "post office", "pakket", "colis", "point relais", "paquete", "pacco", "paczka",
+        "ride", "taxi", "fahrt", "uber", "bolt", "food", "meal")
     private fun kv(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     /** Start of the mailbox search: two days before the last look, by arrival, not the day in a mail's own header. */
     fun since(lastLook: Long, zone: ZoneId = ZoneId.systemDefault()): String =

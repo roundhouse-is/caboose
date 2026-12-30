@@ -152,17 +152,18 @@ internal fun FoodRidesScreen(loaded: List<ShopSpend.Shown>?, from: String = "", 
 @Composable
 private fun FoodRideRow(s: ShopSpend.Shown, big: Boolean, onOpen: () -> Unit) {
     val amount = if (s.item.cents >= 0) ShopText.money(s.item.cents, s.item.currency) else ""
-    val second = listOf(s.shop, ShopText.day(s.item.day)).filter { it.isNotBlank() }.joinToString(" · ")
+    val status = if (s.item.cents >= 0) "Paid" else ""
+    val second = listOf(s.shop, ShopText.day(s.item.day), status).filter { it.isNotBlank() }.joinToString(" · ")
     val spoken = spokenRow(s)
     Box(Modifier.fillMaxWidth().clickable(onClickLabel = "open it", role = Role.Button, onClick = onOpen).clearAndSetSemantics { contentDescription = spoken }.padding(horizontal = 14.dp, vertical = 12.dp)) {
         if (big || amount.isEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(s.title, style = T.bold, color = C.text)
             if (amount.isNotEmpty()) Text(amount, style = T.bold, color = C.text)
-            Text(second, style = T.small, color = C.text2)
+            LampLine(second, if (s.item.cents >= 0) app.caboose.folders.Lamp.green else app.caboose.folders.Lamp.none)
         } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(s.title, style = T.bold, color = C.text)
-                Text(second, style = T.small, color = C.text2)
+                LampLine(second, if (s.item.cents >= 0) app.caboose.folders.Lamp.green else app.caboose.folders.Lamp.none)
             }
             Text(amount, style = T.bold, color = C.text, textAlign = TextAlign.End)
         }
@@ -206,13 +207,39 @@ internal fun ShopSpendTop(id: Long, f: Folder, mails: List<FolderMail>, entries:
     val under = if (s.app.isNotEmpty() && s.app != shop) "$shop, through ${s.app}" else shop
     val own = mails.filter { !it.isPaper && !it.own && it.place == FolderMail.IN }.sortedBy { it.at }
     val receipt = own.lastOrNull()
-    val paper = remember(mails, files) {
-        mails.filter { it.isPaper && it.file != 0L }.sortedByDescending { it.at }.firstNotNullOfOrNull { m -> files.firstOrNull { it.id == m.file && it.mime == FolderFile.PDF } }
+    val paperMails = remember(mails, files) {
+        mails.filter { it.isPaper && it.file != 0L && files.any { fl -> fl.id == it.file && fl.mime == FolderFile.PDF } }
+            .sortedByDescending { it.at }
+    }
+    val paper = remember(paperMails, files) {
+        paperMails.firstOrNull()?.let { m -> files.firstOrNull { it.id == m.file && it.mime == FolderFile.PDF } }
+    }
+    val paid = live.filter { it.kind == "money" && it.label == "paid" }.maxByOrNull { it.at }
+    val tip = live.filter { it.kind == "money" && it.label == "tip" }.maxByOrNull { it.at }
+    val serviceFee = live.filter { it.kind == "money" && it.label == "service_fee" }.maxByOrNull { it.at }
+    val taxInvoices = remember(live) { live.mapNotNull(RidePdf::decode) }
+    val taxMailByInv = remember(live) {
+        live.filter { it.kind == "invoice" && it.label == "tax" }.mapNotNull { e -> RidePdf.decode(e)?.let { it to e.sourceId } }
+    }
+    val linked = remember(taxInvoices, paid) {
+        if (taxInvoices.isEmpty()) null else RidePdf.link(
+            taxInvoices,
+            paid?.value?.let { ShopText.cents(it) },
+            paid?.value?.let { app.caboose.folders.BillMail.splitMoney(it).second }.orEmpty(),
+            paid?.words.orEmpty(),
+        )
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
             Text(whenLine, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
+            if (paid != null) Text(ShopText.money(paid.value), style = T.bold.copy(fontSize = 28.sp, lineHeight = 34.sp), color = C.text)
             if (under.isNotBlank()) Text(under, style = T.body, color = C.text2)
+            val proofText = linked?.paymentProof?.ifEmpty { paid?.words.orEmpty() } ?: paid?.words.orEmpty()
+            if (linked?.needsCheck == true) {
+                LampLine("Check · ${linked.checkReason}", app.caboose.folders.Lamp.amber)
+            } else if (paid != null) {
+                LampLine(if (proofText.isNotEmpty()) "Paid · $proofText" else "Paid", app.caboose.folders.Lamp.green)
+            }
         }
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -222,26 +249,43 @@ internal fun ShopSpendTop(id: Long, f: Folder, mails: List<FolderMail>, entries:
                 if (ride && (routeFrom.isNotEmpty() || routeTo.isNotEmpty())) {
                     if (routeFrom.isNotEmpty()) SpendDetail("From", listOf(routeFrom))
                     if (routeTo.isNotEmpty()) SpendDetail("To", listOf(routeTo))
-                } else if (items.isNotEmpty()) {
-                    SpendDetail(if (ride) "Ticket" else "What", bold = false, lines = items.map { e ->
-                        val n = e.label.toIntOrNull() ?: 1
-                        listOf((if (n > 1) "$n " else "") + e.words, ShopText.money(e.value)).filter { it.isNotBlank() }.joinToString(", ")
-                    } + listOfNotNull(ShopSpend.delivery(live)?.let { "Delivery, ${ShopText.money(it.value)}" }))
                 }
-                val paid = live.filter { it.kind == "money" && it.label == "paid" }.maxByOrNull { it.at }
-                if (paid != null) SpendDetail("Paid", listOf(ShopText.money(paid.value)) + listOfNotNull(paid.words.takeIf { it.isNotBlank() }))
+                if (items.isNotEmpty() || tip != null || serviceFee != null) {
+                    val lines = buildList {
+                        items.forEach { e ->
+                            val n = e.label.toIntOrNull() ?: 1
+                            add(listOf((if (n > 1) "$n " else "") + e.words.ifBlank { if (ride) "Fare" else "Item" }, ShopText.money(e.value)).filter { it.isNotBlank() }.joinToString(", "))
+                        }
+                        tip?.let { add("Tip, ${ShopText.money(it.value)}") }
+                        serviceFee?.let { add("Service fee, ${ShopText.money(it.value)}") }
+                        ShopSpend.delivery(live)?.let { add("Delivery, ${ShopText.money(it.value)}") }
+                    }
+                    SpendDetail(if (ride) "Breakdown" else "What", bold = false, lines = lines)
+                }
+                val tourId = linked?.tourId?.ifEmpty { null } ?: live.firstOrNull { it.kind == "number" && it.label == "tour" }?.value.orEmpty()
+                if (tourId.isNotEmpty()) SpendDetail("Matched by", listOf(tourId))
                 if (receipt != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        SpendDetail("Receipt", listOf("${ShopOrders.byName(receipt, shop)}'s mail, ${ShopText.stamp(receipt.at)}"))
-                        TextAction("Open the mail", C.text) { onOpenMail(receipt.id) }
+                        SpendDetail("Receipt mail", listOf("${ShopOrders.byName(receipt, shop)}'s mail, ${ShopText.stamp(receipt.at)}"))
+                        TextAction("Open receipt mail", C.text) { onOpenMail(receipt.id) }
                     }
                 }
             }
         }
-        OutlineButton("Share for an expense claim", Modifier.fillMaxWidth()) {
-            // The receipt itself goes out, so a private one asks first.
+        if (taxMailByInv.isNotEmpty()) {
+            Titled("Tax invoices") {
+                Panel {
+                    taxMailByInv.forEachIndexed { idx, (inv, mailId) ->
+                        if (idx > 0) Rule()
+                        GoRow(inv.label, inv.amountText) { if (mailId > 0L) onOpenMail(mailId) }
+                    }
+                }
+            }
+        }
+        OutlineButton("Share expense PDF", Modifier.fillMaxWidth()) {
+            // The receipt PDFs go out, so a private one asks first.
             AppLockUi.unlocked(ctx, paper != null && PrivatePapers.asks(ctx, FolderFiles.file(ctx, paper)), PrivateWords.UNLOCK) { sheet.open {
-                val out = withContext(Dispatchers.IO) { runCatching { ShopSpendShare.file(ctx, f, s, live, own, paper, files) }.getOrNull() }
+                val out = withContext(Dispatchers.IO) { runCatching { ShopSpendShare.file(ctx, f, s, live, own, paper, files, paperMails) }.getOrNull() }
                 val why = if (out == null) "Could not make the receipt." else ShopSpendShare.send(ctx, out)
                 if (why.isNotEmpty()) onSnack(why)
                 why.isEmpty()

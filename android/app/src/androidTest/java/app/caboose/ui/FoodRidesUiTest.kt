@@ -132,7 +132,7 @@ class FoodRidesUiTest {
         tap("food deliveries")
         waitText("Only amounts the mails state are counted.")
         tap("Pad Thai Box")
-        waitText("Share for an expense claim", substring = false)
+        waitText("Share expense PDF", substring = false)
         assertTrue(rule.onAllNodesWithText("Track the parcel", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("I have it", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
     }
@@ -150,7 +150,7 @@ class FoodRidesUiTest {
         scrollEnd("November")
         shot("android-food-list-end-$theme-$size")
         launch("food_page", theme)
-        waitText("Share for an expense claim", substring = false)
+        waitText("Share expense PDF", substring = false)
         shot("android-food-meal-$theme-$size")
         rule.onAllNodesWithContentDescription("More for this folder", useUnmergedTree = true).onFirst().performClick()
         waitText("This is a parcel", substring = false)

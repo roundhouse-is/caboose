@@ -149,6 +149,8 @@ class FolderWork(
     internal val copied: suspend (file: FolderFile, folder: Long, mail: Long) -> Long = { _, _, _ -> 0L },
     /** SHA-256 hex digest for a stored [FolderFile] id, or empty when unavailable. Used for exact PDF duplicate merging. */
     internal val fileHash: suspend (Long) -> String = { "" },
+    /** Extracts per-page text from a stored PDF [FolderFile] id for multi-invoice splitting. */
+    internal val pdfPages: suspend (Long) -> List<String> = { emptyList() },
     /** The chance of each sender that bills or payment notes come from there, null for one without a readable answer, or null when nobody answered. Without a judge every sender may have sent some. */
     internal val billSenders: suspend (List<BillMail.SenderFacts>) -> List<Double?>? = { l -> l.map { null } },
     /** Where the look of Your bills keeps how far it came. */
@@ -2435,7 +2437,39 @@ class FolderWork(
                 if (dao.one(id)?.state != Folder.KEPT) return
                 val cur = texts.getValue(mail.id)
                 readIds += cur.id
-                if (cur.isPaper) { progress(i + 1, todo.size); continue }
+                if (cur.isPaper) {
+                    val pages = if (cur.file != 0L) pdfPages(cur.file) else emptyList()
+                    val invoices = if (pages.isNotEmpty()) app.caboose.shop.RidePdf.splitPages(pages) else app.caboose.shop.RidePdf.splitText(cur.text)
+                    for (inv in invoices) {
+                        if (inv.invoiceNumber.isEmpty() && inv.amountCents == null) continue
+                        entries += FolderEntry(
+                            folderId = id,
+                            kind = "invoice",
+                            label = "tax",
+                            value = inv.invoiceNumber.ifEmpty { inv.role.name.lowercase() },
+                            words = inv.vatRate,
+                            quote = inv.invoiceNumber.ifEmpty { inv.issuer }.ifEmpty { "Invoice" },
+                            source = FolderEntry.MAIL,
+                            sourceId = cur.id,
+                            at = cur.at,
+                            plan = app.caboose.shop.RidePdf.encode(inv),
+                        )
+                        if (inv.tourId.isNotEmpty()) {
+                            entries += FolderEntry(
+                                folderId = id,
+                                kind = "number",
+                                label = "tour",
+                                value = inv.tourId,
+                                quote = inv.tourId,
+                                source = FolderEntry.MAIL,
+                                sourceId = cur.id,
+                                at = cur.at,
+                            )
+                        }
+                    }
+                    progress(i + 1, todo.size)
+                    continue
+                }
                 val sent = Instant.ofEpochMilli(cur.at).atZone(zone).toLocalDateTime().toString().take(16)
                 val view = app.caboose.shop.ShopGate.view(cur.subject, cur.sender, cur.senderName, cur.text)
                 val input = app.caboose.shop.OrderRead.input(view.sender, sent, cur.text)

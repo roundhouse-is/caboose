@@ -167,7 +167,17 @@ object FolderDesk {
             cursors = AppDb.get(ctx).mailReads(),
             robots = app.caboose.shop.DbShopStore(app.caboose.shop.ShopDesk.dao(ctx)),
             copied = { f, folder, mail -> withContext(Dispatchers.IO) { FolderFiles.duplicate(ctx, f, folder, mail) } },
-            fileHash = { fid -> withContext(Dispatchers.IO) { AppDb.get(ctx).folders().file(fid)?.let { f -> FolderFiles.file(ctx, f).takeIf { it.isFile }?.let { runCatching { HealthBring.sha256(it) }.getOrNull() } }.orEmpty() } })
+            fileHash = { fid -> withContext(Dispatchers.IO) { AppDb.get(ctx).folders().file(fid)?.let { f -> FolderFiles.file(ctx, f).takeIf { it.isFile }?.let { runCatching { HealthBring.sha256(it) }.getOrNull() } }.orEmpty() } },
+            pdfPages = { fid -> withContext(Dispatchers.IO) {
+                val f = AppDb.get(ctx).folders().file(fid)?.takeIf { it.mime == FolderFile.PDF } ?: return@withContext emptyList()
+                val raw = FolderFiles.file(ctx, f).takeIf { it.isFile } ?: return@withContext emptyList()
+                if (!app.caboose.docs.PdfWords.able) return@withContext emptyList()
+                runCatching {
+                    android.os.ParcelFileDescriptor.open(raw, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                        app.caboose.docs.PdfWords.read(fd) { _, _ -> }.pages
+                    }
+                }.getOrDefault(emptyList())
+            } })
         w.serverUnreachable = { down.get() }
         return w
     }
