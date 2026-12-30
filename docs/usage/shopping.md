@@ -26,10 +26,6 @@ Nothing is scanned until you start it. With a mailbox connected, Caboose reads n
 
 Empty **Watching** and **Gift lists** cards stay hidden on **Your shopping** until you use them; start a watch or gift list from **Add** in the bar.
 
-## Food and rides
-
-Same-day food deliveries, restaurants, taxis and rides live directly below **Orders** in **Food and rides** (never in **Your bills**). Attached PDFs inside ride and order mails are read too: when a taxi PDF holds two invoices (for example, a passenger fare invoice and a service fee invoice linked by a shared `Tour ID` / `Fahrt ID`), Caboose joins them into one paid ride, checks that they add up to the mail total, keeps the printed payment method (such as `Google Pay`), and keeps **Check** if a page is missing or sums disagree. Private addresses and driver names stay out of the list rows; **Share for an expense claim** / **Share expense PDF** bundles both invoices with their VAT split. Missing currency reads `currency not read` instead of defaulting to `EUR`.
-
 An order is found from its order and shipping mails, from a chat, or from a receipt. A shop's order number decides what is one order, sign by sign: mails with the same number belong together, and a carrier's mail joins the order whose parcel number it names. A carrier mail whose parcel number matches no order waits under **Not sure about**. A mail that asks for money, customs, a card, a new address or a sign-in is marked **New. Check it**, moves no step and never turns its links into buttons.
 
 Under a chat answer that read an order mail, the app draws the order card above **Keep this order in Your shopping?**: the shop, the first item, the step in plain words with the shop's words in quotes, the parcel number with copy, and **Track the parcel** when there is a safe link. An order already kept also has **Open the order** beside it. The card is drawn by the app and never sent to the model.
@@ -92,6 +88,10 @@ In a chat, "my kettle has a tracking number now" with the number puts it on the 
 The last day comes from the shop's mail when it states a return time. Counted from delivery when it says so, or from the order day. When a trader in the EU states nothing, the legal 14 days count from the day after arrival, with **The law, 14 days** as the source. A shop that says the item cannot be returned sets no day. Outside the EU, or when the region is not known, no day is set. Until the parcel arrives, the page says how long after arrival the return runs.
 
 Three days before the last day a row **Last day to return** appears in Your turn, until the last day. **Keeping it** ends that row for good, also from the order page. **Return it** opens the shop's return page when its mail links one on the shop's own domain; otherwise it opens a new chat with the order attached and "Help me return this" in the composer, not sent.
+
+## Food and rides
+
+Same-day food deliveries, restaurants, taxis and rides live directly below **Orders** in **Food and rides** (never in **Your bills**). Attached PDFs inside ride and order mails are read too: when a taxi PDF holds two invoices (for example, a passenger fare invoice and a service fee invoice linked by a shared `Tour ID` / `Fahrt ID`), Caboose joins them into one paid ride, checks that they add up to the mail total, keeps the printed payment method (such as `Google Pay`), and keeps **Check** if a page is missing or sums disagree. Private addresses and driver names stay out of the list rows; **Share for an expense claim** / **Share expense PDF** bundles both invoices with their VAT split. Missing currency reads `currency not read` instead of defaulting to `EUR`.
 
 ## Watches
 

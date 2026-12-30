@@ -321,7 +321,7 @@ Plain shelves under **All bills** replace the former grab-bag "Power, phone, ren
 | 2. One automatic web lookup | Existing [web search chain](../architecture/web-search.md) | Only if step 1 left it unknown **and** the bill is neither delicate nor medical. Sends **only the bare merchant name and country code** (never amount, IBAN, invoice number, addresses, mail text, subject, PDF text or customer name). Cached per normalized `merchantKey` so each new merchant is resolved once, not once per bill. Decision model classifies snippets; at 0.7 or more it sets silently with source **From the web** and one-tap **Change** |
 | 3. Leave calm | **Uncategorised** | If still unsure, offline, turned off or refused, the bill stays **Uncategorised** with a manual **Look up** retry. Never a modal blocking the list and never a word-list guess |
 
-Delicate and medical bills (`faith`, `politics`, `health`, `care`, `love`, `sex`, `debts` and `medical`) **never** leave the phone for merchant lookup, even in automatic mode. Settings provides **Resolve new merchants automatically**, **on by default**, as a tap-only opt-out.
+Delicate and medical bills (`faith`, `politics`, `health`, `care`, `love`, `sex`, `debts` and `medical`) **never** leave the phone for merchant lookup, even in automatic mode. Settings provides **Resolve new merchants automatically**, **on by default**, with a tap-only opt-out.
 
 **Without a decision model.** A case with a contract number or a period (a month, "advance payment") groups as recurring by the reading rules that already find them. Everything else is a one-off bill. Empty shelves are absent.
 
