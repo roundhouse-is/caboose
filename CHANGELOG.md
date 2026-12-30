@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.26.1](https://github.com/roundhouse-is/caboose/compare/v0.26.0...v0.26.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **folders:** check answered steps after reading ([cd58b1c](https://github.com/roundhouse-is/caboose/commit/cd58b1cffb6b6d1474eb7925703840682cfc7f46))
+* **folders:** keep late and unanswered steps open ([9ec2589](https://github.com/roundhouse-is/caboose/commit/9ec258963f9c9177402b25bd3c56037437484f00))
+* **folders:** skip taken-out answered events ([48f7256](https://github.com/roundhouse-is/caboose/commit/48f7256f94a13c4c83f29275ad59d39d69b78191))
+* **ios:** keep unsent chat drafts across restart ([e8caefe](https://github.com/roundhouse-is/caboose/commit/e8caefe1cb6621c32c79f6700cb8b2041102b94f))
+* **trip:** keep peer button order in trip sheet ([04d1bf9](https://github.com/roundhouse-is/caboose/commit/04d1bf989ea77c22c9bab47df28ab6a5f02ce67e)), closes [#458](https://github.com/roundhouse-is/caboose/issues/458)
+
 ## [0.26.0](https://github.com/roundhouse-is/caboose/compare/v0.25.0...v0.26.0) (2026-12-29)
 
 
