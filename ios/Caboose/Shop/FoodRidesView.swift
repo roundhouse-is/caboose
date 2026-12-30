@@ -102,14 +102,18 @@ struct FoodRidesView: View {
     }
 
     private func row(_ f: Folder, _ s: SpendSummary) -> some View {
-        let sub = "\(s.shop) · \(ActionRules.dayText(s.day))"
+        let dayText = ActionRules.dayText(s.day)
+        let isCheck = !s.checkReason.isEmpty
+        let statusWord = isCheck ? "Check" : "Paid"
+        let lamp: BillCase.Lamp = isCheck ? .amber : .green
+        let sub = "\(s.shop) · \(dayText) · \(statusWord)"
         let amount = s.cents >= 0 ? FoodRides.money(s.cents, s.currency) : ""
         return Button { router.path.append(.folder(f.id)) } label: {
             Group {
                 if type.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(s.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                        Text(sub).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                        LampLine(text: sub, lamp: lamp)
                         if !amount.isEmpty { Text(amount).voice(.strong) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -117,10 +121,10 @@ struct FoodRidesView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(s.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                            Text(sub).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                            LampLine(text: sub, lamp: lamp)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        if !amount.isEmpty { Text(amount).voice(.strong) }
+                        if !amount.isEmpty { Text(amount).voice(.strong).fixedSize() }
                     }
                 }
             }

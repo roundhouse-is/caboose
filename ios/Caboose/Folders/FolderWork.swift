@@ -3287,7 +3287,13 @@ struct FolderWork {
         }
         var doneCount = 0, judged = 0, refused = 0
         for mailRow in pending {
-            if !FolderPapers.terms(mailRow) {
+            let rawPages: [String] = {
+                guard mailRow.isPaper, let file = mailRow.file, file.kind == PaperFile.pdf,
+                      let data = try? Data(contentsOf: FolderFiles.url(store, file)) else { return [] }
+                return RidePdf.pdfPages(data)
+            }()
+            let bodyText = mailRow.text.isBlank ? rawPages.joined(separator: "\n\n") : mailRow.text
+            if !FolderPapers.terms(mailRow) && bodyText.isBlank {
                 let cur = try one(id), at = now()
                 cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }
                 save()
@@ -3296,7 +3302,7 @@ struct FolderWork {
                 continue
             }
             let seen = ShopGate.judged(mailRow)
-            let input = MailText.wrap(id: "m", from: seen.name.isBlank ? seen.sender : seen.name, subject: seen.subject, date: Day(mailRow.at, zone).iso, body: String(mailRow.text.prefix(m.room)))
+            let input = MailText.wrap(id: "m", from: seen.name.isBlank ? seen.sender : seen.name, subject: seen.subject, date: Day(mailRow.at, zone).iso, body: String(bodyText.prefix(m.room)))
             var answer: OrderRead.Answer?
             for _ in 0..<2 where answer == nil {
                 let raw = try await m.ask(OrderRead.system, input)
@@ -3313,10 +3319,11 @@ struct FolderWork {
                     }
                 }))
                 let orders = parcels.map { OrderFit.Order(id: id.uuidString, parcel: $0, carrierDomains: carrierDomains) }
-                let checked = OrderFit.carrierChecked(sender: mailRow.sender, text: mailRow.text, failed: mailRow.failed, orders: orders)
-                let accepted = OrderRead.accept(text: mailRow.text, sender: seen.sender, sentAt: mailRow.at, answer: answer, mailId: mailRow.id, carrierChecked: checked)
+                let checked = OrderFit.carrierChecked(sender: mailRow.sender, text: bodyText, failed: mailRow.failed, orders: orders)
+                let accepted = OrderRead.accept(text: bodyText, sender: seen.sender, sentAt: mailRow.at, answer: answer, mailId: mailRow.id, carrierChecked: checked)
                 judged += 1; if accepted.rejected { refused += 1 }
-                let fresh = accepted.stored.map { e in var e = e; e.id = cur.numbered(); return e }
+                let pdfExtras = rawPages.isEmpty ? [] : ShopDesk.ridePdfEntries(accepted: accepted, answer: answer, fm: mailRow, pageTexts: [rawPages])
+                let fresh = (accepted.stored + pdfExtras).map { e in var e = e; e.id = cur.numbered(); return e }
                 cur.entries = cur.entries.filter { $0.mail != mailRow.id || $0.fix != nil || $0.confirmed } + fresh
             }
             let at = now()

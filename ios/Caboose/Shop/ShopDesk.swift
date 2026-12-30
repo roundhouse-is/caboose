@@ -219,6 +219,7 @@ import SwiftData
 
             var reads: [Read] = []
             var forged: [FolderMail] = []
+            var attachedByMail: [Int: [FolderMail]] = [:]
             var counted = 0
 
             for (box, m) in unique {
@@ -237,9 +238,27 @@ import SwiftData
                 guard let answer = OrderRead.decode(raw) else { continue }
                 guard !OrderRead.refuses(answer) else { continue }
                 let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
-                reads.append(Read(mail: fm, answer: answer, accepted: accepted, shop: ShopGate.shop(answer: answer.shop, mail: fm)))
+                let pdfs = await fetchOrderPdfs(box: box, mail: m, parent: fm)
+                let extra = Self.ridePdfEntries(accepted: accepted, answer: answer, fm: fm, pageTexts: pdfs.pageTexts)
+                let numberedPapers = pdfs.papers.enumerated().map { idx, p -> FolderMail in
+                    var x = p; x.id = counted + 1000 + idx; x.part = fm.id; return x
+                }
+                var fullAccepted = accepted
+                if !extra.isEmpty { fullAccepted.kept += extra }
+                reads.append(Read(mail: fm, answer: answer, accepted: fullAccepted, shop: ShopGate.shop(answer: answer.shop, mail: fm)))
+                if !numberedPapers.isEmpty {
+                    attachedByMail[fm.id] = numberedPapers
+                }
             }
             findResult = Self.found(reads, forged: forged)
+            if let res = findResult, !attachedByMail.isEmpty {
+                var enriched = res
+                for idx in enriched.orders.indices {
+                    let extras = enriched.orders[idx].mails.flatMap { attachedByMail[$0.id] ?? [] }
+                    if !extras.isEmpty { enriched.orders[idx].mails.append(contentsOf: extras) }
+                }
+                findResult = enriched
+            }
         } catch {
             findFault = app.told(error, "Could not search your mail for orders.")
         }
@@ -313,6 +332,11 @@ import SwiftData
             // and so is one that was longer than the first reading saw: its total can stand at the end.
             if !copy.read, m.id > 0, m.text.count <= OrderRead.seen, entries.contains(where: { $0.mail == m.id }) { copy.read = true; copy.readAt = foundAt ?? .now }
             remappedMails.append(copy)
+        }
+        for idx in remappedMails.indices {
+            if let oldPart = remappedMails[idx].part, let mapped = mailIdMap[oldPart] {
+                remappedMails[idx].part = mapped
+            }
         }
         let remappedEntries = entries.map { e -> FolderEntry in
             var copy = e

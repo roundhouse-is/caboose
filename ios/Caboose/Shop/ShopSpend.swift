@@ -24,6 +24,17 @@ nonisolated struct SpendSummary: Sendable {
     var currency: String
     /// The receipt PDF that came with the mail, when there is one.
     var paper: FolderMail?
+    /// All PDF papers linked to this ride/food purchase (e.g. passenger + fee invoices).
+    var papers: [FolderMail] = []
+    /// Optional ride/taxi breakdown extracted from attached PDFs and/or receipt mail (#464).
+    var fare = ""
+    var tip = ""
+    var serviceFee = ""
+    var tourId = ""
+    var invoices: [RidePdf.Invoice] = []
+    /// Empty when verified/paid; `"Check: paid?"` or `"Check: sums differ"` when incomplete or mismatched.
+    var checkReason = ""
+    var proofSource = ""
 
     static func shopOf(_ folder: Folder) -> String {
         // A receipt that names no item is kept under its shop alone.
@@ -69,22 +80,42 @@ nonisolated struct SpendSummary: Sendable {
         let shown = shop.isEmpty ? appName : shop
         let from = !shop.isEmpty && !appName.isEmpty && appName.lowercased() != shop.lowercased() ? "\(shop), through \(appName)" : shown
         let paidEntry = live.filter { $0.kind == .money && $0.label == "paid" }.max { $0.at < $1.at }
-        // Only a total the mail states counts; a sum of the items would leave out fees and tips.
-        let cents: Int = paidEntry.flatMap { ShopMoney.parseCents($0.value) } ?? -1
-        let currency = [paidEntry?.value, items.first?.amount].compactMap { $0 }.map(Self.currency).first { !$0.isEmpty } ?? ""
+        let rideMeta = RidePdf.parseMeta(live)
+        let invoices = RidePdf.parseInvoices(live)
+        let fareEntry = live.last { $0.kind == .money && $0.label == "fare" }?.value ?? ""
+        let tipEntry = live.last { $0.kind == .money && $0.label == "tip" }?.value ?? ""
+        let feeEntry = live.last { $0.kind == .money && $0.label == "service_fee" }?.value ?? ""
+        let tourId = rideMeta?.tourId.isEmpty == false ? rideMeta!.tourId : (live.last { $0.kind == .number && $0.label == "tour_id" }?.value ?? "")
+        // Only a total the mail or verified linked PDF states counts; a sum of items would leave out fees and tips.
+        let cents: Int = paidEntry.flatMap { ShopMoney.parseCents($0.value) } ?? rideMeta?.totalCents ?? -1
+        let currency = [paidEntry?.value, rideMeta?.currency, items.first?.amount, fareEntry, feeEntry].compactMap { $0 }.map(Self.currency).first { !$0.isEmpty } ?? ""
         let receipt = mails.last.map { m in
             let t = Moment(m.at, zone)
             return "\(appName)'s mail, \(ActionRules.dayText(t.day)) \(ActionRules.timeText(t.minute))"
         } ?? ""
         let number = page.number.isEmpty ? (live.first { $0.kind == .number && $0.label == "order" }?.value ?? "") : page.number
-        let paper = folder.mails.first { $0.place == .inside && $0.isPaper && ($0.file?.kind == PaperFile.pdf || $0.subject.lowercased().hasSuffix(".pdf")) }
+        let papers = folder.mails.filter { $0.place == .inside && $0.isPaper && ($0.file?.kind == PaperFile.pdf || $0.subject.lowercased().hasSuffix(".pdf")) }
+        let paper = papers.first
+        let method = [paidEntry?.words.trimmingCharacters(in: .whitespaces) ?? "", rideMeta?.paymentMethod ?? ""]
+            .map(BillMail.maskPaymentMethod)
+            .first { !$0.isEmpty } ?? ""
+        let proofSource = (!mails.isEmpty && !papers.isEmpty) ? "mail + PDF" : (!papers.isEmpty ? "PDF" : (!mails.isEmpty ? "mail" : ""))
+        let checkReason = rideMeta?.checkReason ?? ""
         return SpendSummary(
             kind: page.kind, title: title, when: when, from: from, shop: shown, app: appName, items: items + delivery,
             routeFrom: fromPlace, routeTo: to,
             paid: paidEntry.map { let shown = ShopMoney.display($0.value); return currency.isEmpty && !shown.isEmpty ? "\(shown), \(BillTotals.noCoin)" : shown } ?? (cents >= 0 ? FoodRides.money(cents, currency) : ""),
-            method: paidEntry?.words.trimmingCharacters(in: .whitespaces) ?? "",
+            method: method,
             receipt: receipt, receiptMailId: mails.last?.id ?? 0, orderNumber: number,
-            day: start.day, cents: cents, currency: currency, paper: paper
+            day: start.day, cents: cents, currency: currency, paper: paper,
+            papers: papers,
+            fare: fareEntry,
+            tip: tipEntry,
+            serviceFee: feeEntry,
+            tourId: tourId,
+            invoices: invoices,
+            checkReason: checkReason,
+            proofSource: proofSource
         )
     }
 

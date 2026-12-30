@@ -11,20 +11,22 @@ struct SpendPart: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var sharing: URL?
     @State private var fault = ""
+    @State private var showInvoices = false
 
     var body: some View {
         let _ = app.shop.revision
         let s = SpendSummary.build(folder: folder, page: page)
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(s.when).voice(.title).fixedSize(horizontal: false, vertical: true)
-                Text(s.from).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
+            header(s)
             details(s)
+            if hasBreakdown(s) { breakdown(s) }
+            if !s.invoices.isEmpty || s.receiptMailId > 0 { invoicesCard(s) }
             // The receipt itself goes out, so a private one asks first.
-            Button("Share for an expense claim") { app.unlocked(s.paper?.file.map { app.store.privates.asks(FolderFiles.url(app.store, $0)) } == true) { share(s) } }
-                .buttonStyle(OutlineButton())
+            Button(type.isAccessibilitySize ? "Share expense PDF" : "Share for an expense claim") {
+                let anyPrivate = s.papers.contains { $0.file.map { app.store.privates.asks(FolderFiles.url(app.store, $0)) } == true }
+                app.unlocked(anyPrivate) { share(s) }
+            }
+            .buttonStyle(OutlineButton())
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
         }
         .sheetUnderLock(item: Binding(get: { sharing.map(Shared.init) }, set: { if $0 == nil { sharing = nil } }), covered: { app.store.privates.asks($0.url) }, paper: true, when: .closes) { shared in
@@ -33,6 +35,110 @@ struct SpendPart: View {
     }
 
     private struct Shared: Identifiable { let url: URL; var id: String { url.path } }
+
+    private func header(_ s: SpendSummary) -> some View {
+        let isCheck = !s.checkReason.isEmpty
+        let dayShort = ActionRules.dayText(s.day)
+        let proofParts = [isCheck ? s.checkReason : "Paid \(dayShort)", s.method, s.proofSource.isEmpty ? "" : "(\(s.proofSource))"]
+            .filter { !$0.isEmpty }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(s.when).voice(.title).fixedSize(horizontal: false, vertical: true)
+            Text(s.from).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            if !s.paid.isEmpty {
+                Text(BillWords.glue(s.paid)).font(.system(size: 30, weight: .heavy)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+            }
+            LampLine(text: proofParts.joined(separator: " · "), lamp: isCheck ? .amber : .green)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func hasBreakdown(_ s: SpendSummary) -> Bool {
+        !s.fare.isEmpty || !s.tip.isEmpty || !s.serviceFee.isEmpty || !s.tourId.isEmpty
+    }
+
+    private func breakdown(_ s: SpendSummary) -> some View {
+        let passengerVat = s.invoices.first { $0.role == "passenger" }?.vatRate ?? ""
+        let feeVat = s.invoices.first { $0.role == "fee" }?.vatRate ?? ""
+        var rows: [(String, String)] = []
+        if !s.fare.isEmpty { rows.append((passengerVat.isEmpty ? "Fare" : "Fare (incl. \(passengerVat) VAT)", s.fare)) }
+        if !s.tip.isEmpty { rows.append(("Tip", s.tip)) }
+        if !s.serviceFee.isEmpty { rows.append((feeVat.isEmpty ? "Service fee" : "Service fee (incl. \(feeVat) VAT)", s.serviceFee)) }
+        return VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Total breakdown").voice(.strong).accessibilityAddTraits(.isHeader)
+                if !s.tourId.isEmpty {
+                    Text("Matched by \(s.tourId)").voice(.small, Ink.soft)
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { idx, row in
+                    if idx > 0 { Rule() }
+                    breakdownRow(row.0, row.1)
+                }
+            }
+            .card(Ink.edge)
+        }
+    }
+
+    private func breakdownRow(_ label: String, _ amount: String) -> some View {
+        Group {
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(BillWords.glue(ShopMoney.display(amount))).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(label).voice(.body).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Text(BillWords.glue(ShopMoney.display(amount))).voice(.strong).fixedSize()
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func invoicesCard(_ s: SpendSummary) -> some View {
+        let count = s.invoices.count + (s.receiptMailId > 0 ? 1 : 0)
+        return Panel {
+            Button { showInvoices.toggle() } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tax invoices & receipt").voice(.strong)
+                        Text("\(count) linked").voice(.small, Ink.soft)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: showInvoices ? "chevron.down" : "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if showInvoices {
+                ForEach(s.invoices) { inv in
+                    Rule()
+                    VStack(alignment: .leading, spacing: 2) {
+                        let sum = inv.totalCents.map { FoodRides.money($0, inv.currency) } ?? ""
+                        Text(sum.isEmpty ? inv.title : "\(inv.title) (\(sum))").voice(.strong).fixedSize(horizontal: false, vertical: true)
+                        let sub = [inv.issuer, inv.number, inv.vatRate.isEmpty ? "" : "\(inv.vatRate) VAT"].filter { !$0.isEmpty }.joined(separator: " · ")
+                        if !sub.isEmpty { Text(sub).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if s.receiptMailId > 0 {
+                    Rule()
+                    Button("Open receipt mail") { onOpenMail(s.receiptMailId) }
+                        .buttonStyle(WordButton(color: Ink.text))
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 14)
+                }
+            }
+        }
+    }
 
     private func details(_ s: SpendSummary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -92,11 +198,12 @@ struct SpendPart: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The receipt PDF from the mail when there is one, else a one-page receipt made from the entries.
+    /// Bundles all linked receipt PDFs when present, else makes a one-page receipt PDF from the entries.
     private func share(_ s: SpendSummary) {
         fault = ""
         let name = "Receipt \(s.day.iso).pdf"
-        let data = s.paper.flatMap { $0.file }.flatMap { app.store.data($0.name) } ?? SpendReceipt.pdf(s)
+        let pdfDatas = s.papers.compactMap { $0.file.flatMap { app.store.data($0.name) } }
+        let data = (pdfDatas.count > 1 ? RidePdf.bundlePdfs(pdfDatas) : pdfDatas.first) ?? SpendReceipt.pdf(s)
         guard let url = BillFile.write(data, name) else { fault = "The receipt could not be made."; return }
         sharing = url
     }

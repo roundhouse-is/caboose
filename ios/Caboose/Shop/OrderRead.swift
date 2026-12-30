@@ -86,10 +86,16 @@ nonisolated enum OrderRead {
         /// The delivery cost, as the mail prints it.
         var delivery: String = ""
         var route: Route = Route()
+        /// Optional ride/food breakdown fields (#464).
+        var tip: String = ""
+        var serviceFee: String = ""
+        var tourId: String = ""
+        var vatRate: String = ""
 
         enum CodingKeys: String, CodingKey {
             case kind, booking, order, shop, paidWith = "paid_with", step, words, items, paid, expected, carrier, parcel, asks, invoice, act, delivery, route
             case `return` = "return"
+            case tip, serviceFee = "service_fee", tourId = "tour_id", vatRate = "vat_rate"
         }
 
         init(
@@ -150,6 +156,10 @@ nonisolated enum OrderRead {
             act = (try? c.decodeIfPresent(ActInfo.self, forKey: .act)) ?? ActInfo()
             delivery = (try? c.decodeIfPresent(String.self, forKey: .delivery)) ?? ""
             route = (try? c.decodeIfPresent(Route.self, forKey: .route)) ?? Route()
+            tip = (try? c.decodeIfPresent(String.self, forKey: .tip)) ?? ""
+            serviceFee = (try? c.decodeIfPresent(String.self, forKey: .serviceFee)) ?? ""
+            tourId = (try? c.decodeIfPresent(String.self, forKey: .tourId)) ?? ""
+            vatRate = (try? c.decodeIfPresent(String.self, forKey: .vatRate)) ?? ""
         }
     }
 
@@ -207,8 +217,9 @@ nonisolated enum OrderRead {
      "words": "", "items": [{"name": "", "qty": 1, "amount": "549.00 EUR"}], "paid": {"amount": "", "method": ""},
      "expected": {"from": "", "to": ""}, "return": {"days": 0, "from": "delivery|order|", "none": false},
      "carrier": "", "parcel": "", "asks": "money|customs|card|address|signin|",
-     "invoice": {"link": ""}, "act": {"what": "customs|pickup|sign|", "by": "", "words": ""}, "delivery": "", "route": {"from": "", "to": ""}}
-    order is the order number, or on a payment receipt its transaction id, as the mail prints it; never a product title or name, and empty when the mail states none. items are the products bought: name is the product title as printed, without a word for its condition such as new or used. Shipping, delivery and fees are never items: delivery is the delivery or shipping amount when the mail states one. paid.amount is the total the mail says was paid.
+     "invoice": {"link": ""}, "act": {"what": "customs|pickup|sign|", "by": "", "words": ""}, "delivery": "", "route": {"from": "", "to": ""},
+     "tip": "", "service_fee": "", "tour_id": "", "vat_rate": ""}
+    order is the order number, or on a payment receipt its transaction id, as the mail prints it; never a product title or name, and empty when the mail states none. items are the products bought: name is the product title as printed, without a word for its condition such as new or used. Shipping, delivery and fees are never items: delivery is the delivery or shipping amount when the mail states one. paid.amount is the total the mail says was paid. tip is any tip amount printed, service_fee any service or booking fee printed, tour_id any Tour ID / Fahrt ID / Trip ID printed, vat_rate any VAT percentage printed.
     Copy order numbers, parcel numbers, amounts, and words verbatim from the email. parcel is the carrier's number to track the parcel, as the mail prints it; never an article, a quantity or the order number, and empty when the mail states none. Leave unknown fields empty. Set kind to "alert" for a price alert mail from a comparison site or a shop, and "none" for newsletters, sales, or unrelated mail. Set booking to "travel" for a ticket, seat or booking of a train, flight, bus, ferry, hotel or rental car, and to "event" for a ticket to an event; those belong to trip folders and are no order, so kind is "none". Set booking to "subscription" for a receipt or renewal of a subscription or membership, such as from an app store or a streaming service, and to "person" for a mail a person wrote rather than a shop, a payment service or a carrier, such as about ending a contract; those are no order either, so kind is "none". Set booking to "parcel" for a carrier's or parcel service's notice about a parcel, such as that it arrives today or was delivered; it is a delivery update of an order, not an order of its own. Set booking to "food" for a meal or groceries made or brought the same day it was ordered, by a restaurant, a delivery service or a quick grocery service, and to "ride" for a trip taken the day it was paid: a taxi, a ride-hailing ride, a rented scooter or bike, or a local transit ticket for that day. Set route to a ride's pick-up and drop-off as the mail prints them, else leave it empty. Otherwise booking is "none". shop is the company that sells, never the name of a person such as the one in the greeting, the traveller or the one who forwarded the mail, and never a payment service: its receipt names the shop that was paid, and that one is the shop. Set paid_with to the payment service, such as a card network, a wallet or a bank transfer service, when the email is a payment receipt or notice from it, and leave it empty otherwise. When the email does not name the shop that sells, leave shop empty: never guess it, and never take it from the sender. Set asks when the email asks for extra money, customs fee, card details, a new address, or a sign-in. Set invoice.link only when the email names an invoice link on the sender's own site. Set act when a carrier mail asks the user to pay customs, pick up the parcel or sign for it, with the action, its last day and the words from the mail.
     """
 
@@ -362,6 +373,33 @@ nonisolated enum OrderRead {
                 add(FolderEntry(kind: .route, label: label, value: place, quote: place, mail: mailId, at: sentAt))
             } else if !dropped.contains("route") {
                 dropped.append("route")
+            }
+        }
+
+        let tip = answer.tip.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !tip.isEmpty {
+            if FolderCheck.has(text, tip) {
+                add(FolderEntry(kind: .money, label: "tip", words: "Tip", value: tip, quote: tip, mail: mailId, at: sentAt))
+            } else {
+                dropped.append("tip")
+            }
+        }
+
+        let serviceFee = answer.serviceFee.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !serviceFee.isEmpty {
+            if FolderCheck.has(text, serviceFee) {
+                add(FolderEntry(kind: .money, label: "service_fee", words: "Service fee", value: serviceFee, quote: serviceFee, mail: mailId, at: sentAt))
+            } else {
+                dropped.append("service_fee")
+            }
+        }
+
+        let tourId = answer.tourId.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !tourId.isEmpty {
+            if FolderCheck.has(text, tourId) {
+                add(FolderEntry(kind: .number, label: "tour_id", value: tourId, quote: tourId, mail: mailId, at: sentAt))
+            } else {
+                dropped.append("tour_id")
             }
         }
 

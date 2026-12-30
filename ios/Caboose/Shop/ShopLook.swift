@@ -2,8 +2,8 @@ import Foundation
 
 /// Routing rules for new order and carrier mails arriving after Your shopping is open.
 nonisolated enum ShopLook {
-    /// One list of search words for both phones, "Paket" included. Shared cases: `lookTerms`.
-    static let terms = ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price", "abholcode", "abholung", "packstation", "package", "pickup", "collect", "post office", "pakket", "colis", "point relais", "paquete", "pacco", "paczka"]
+    /// One list of search words for both phones, "Paket" included, expanded with ride, taxi, and food terms (#464). Shared cases: `lookTerms`.
+    static let terms = ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price", "abholcode", "abholung", "packstation", "package", "pickup", "collect", "post office", "pakket", "colis", "point relais", "paquete", "pacco", "paczka", "ride", "taxi", "fahrt", "uber", "bolt", "meal", "food", "essen", "lieferdienst"]
     static let overlapDays = 2
     /// Start of the mailbox search: two days before the last look, by arrival, not the day in a mail's own header.
     static func since(last: Date, zone: TimeZone = .current) -> String { Day(last, zone).plus(days: -overlapDays).iso }
@@ -58,7 +58,9 @@ nonisolated enum ShopLook {
             // A delivery update is no order of its own: it joins the order its parcel names, or is left out.
             return UUID(uuidString: OrderFit.carrier(sender: mail.sender, text: mail.text, orders: fitOrders(existing))).map { .carrier($0) } ?? .ignore
         }
-        if !orderNo.isEmpty, !mail.failed, accepted.doubt.isEmpty {
+        // Allow numberless same-day food and ride receipts (parity with Android ShopLook.kt:139).
+        let numberlessSpend = accepted.mark == Spend.food || accepted.mark == Spend.ride
+        if (!orderNo.isEmpty || numberlessSpend), !mail.failed, accepted.doubt.isEmpty {
             return .newOrder(shopName: shop.name, shopDomain: shop.domain, number: orderNo, firstItem: firstItem)
         }
         return .ignore
@@ -83,11 +85,59 @@ extension ShopDesk {
         app.defaults.set(map, forKey: Self.dealtKey)
     }
 
+    /// Fetches attached PDFs of an order/ride mail, saves them inside the store, and extracts per-page text.
+    func fetchOrderPdfs(box: Mailbox, mail: Mail, parent: FolderMail) async -> (papers: [FolderMail], pageTexts: [[String]]) {
+        let pdfAttachments = mail.parsed.attachments.filter { a in
+            FolderFiles.paper(a) && (a.name.lowercased().hasSuffix(".pdf") || a.type.lowercased() == PaperFile.pdf)
+        }.prefix(4)
+        guard !pdfAttachments.isEmpty else { return ([], []) }
+        var papers: [FolderMail] = []
+        var pageTexts: [[String]] = []
+        for a in pdfAttachments {
+            guard let data = try? await app.mail.desk.file(box.id, mail.uid, a),
+                  FolderFiles.kind(data) == PaperFile.pdf,
+                  let file = try? FolderFiles.put(app.store, data, PaperFile.pdf) else { continue }
+            let pages = RidePdf.pdfPages(data)
+            var p = FolderPapers.of(parent, a.name, file, nil, now: parent.at)
+            p.text = pages.joined(separator: "\n\n")
+            p.read = true
+            p.readAt = .now
+            p.part = parent.id
+            papers.append(p)
+            pageTexts.append(pages)
+        }
+        return (papers, pageTexts)
+    }
+
+    /// Runs deterministic multi-invoice ride PDF analysis against accepted receipt mail entries.
+    static func ridePdfEntries(
+        accepted: OrderRead.Accepted,
+        answer: OrderRead.Answer,
+        fm: FolderMail,
+        pageTexts: [[String]]
+    ) -> [FolderEntry] {
+        let allPages = pageTexts.flatMap { $0 }
+        guard !allPages.isEmpty else { return [] }
+        let combinedText = allPages.joined(separator: "\n")
+        guard accepted.mark == Spend.ride || answer.booking.lowercased() == Spend.ride || RidePdf.looksLikeRidePdf(combinedText) else {
+            return []
+        }
+        let paidEntry = accepted.kept.last { $0.kind == .money && $0.label == "paid" }
+        let mailCents = paidEntry.flatMap { ShopMoney.parseCents($0.value) }
+        let mailCur = paidEntry.map { SpendSummary.currency($0.value) } ?? ""
+        let mailMethod = paidEntry?.words ?? ""
+        guard let linked = RidePdf.analyze(pages: allPages, mailTotalCents: mailCents, mailCurrency: mailCur, mailMethod: mailMethod) else {
+            return []
+        }
+        return RidePdf.entries(from: linked, mailId: fm.id, at: fm.at)
+    }
+
     /// Writes what one read mail says into the kept orders, or makes a new order. Answers the kind of row it touched.
     @discardableResult
-    func applyLookMail(_ mail: FolderMail, accepted: OrderRead.Accepted, answer: OrderRead.Answer, start: Date) -> Bool {
+    func applyLookMail(_ mail: FolderMail, accepted: OrderRead.Accepted, answer: OrderRead.Answer, start: Date, papers: [FolderMail] = [], extraEntries: [FolderEntry] = []) -> Bool {
         guard let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept else { return false }
         let current = app.store.orderPages(parent: shopping.id)
+        let storedEntries = accepted.stored + extraEntries
         switch ShopLook.route(mail: mail, accepted: accepted, answer: answer, existing: current) {
         case .existing(let folderId):
             guard let target = app.store.folder(folderId) else { return false }
@@ -96,8 +146,11 @@ extension ShopDesk {
             copy.place = .inside
             copy.read = true
             copy.readAt = start
-            target.mails = target.mails + [copy]
-            target.entries += accepted.stored.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
+            let remappedPapers = papers.map { p -> FolderMail in
+                var x = p; x.id = target.numbered(); x.part = copy.id; x.place = .inside; return x
+            }
+            target.mails = target.mails + [copy] + remappedPapers
+            target.entries += storedEntries.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
             target.said = ""
             app.store.settleSpend(target)
             return true
@@ -110,20 +163,26 @@ extension ShopDesk {
             copy.why = nil
             copy.read = true
             copy.readAt = start
-            target.mails = target.mails + [copy]
-            target.entries += accepted.stored.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
+            let remappedPapers = papers.map { p -> FolderMail in
+                var x = p; x.id = target.numbered(); x.part = copy.id; x.place = .inside; return x
+            }
+            target.mails = target.mails + [copy] + remappedPapers
+            target.entries += storedEntries.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
             target.said = ""
             app.store.settleSpend(target)
             return true
         case .newOrder(let shopName, let shopDomain, let number, let firstItem):
+            let numberedPapers = papers.enumerated().map { idx, p -> FolderMail in
+                var x = p; x.id = mail.id + idx + 1; x.part = mail.id; return x
+            }
             _ = createOrderFolder(
                 shoppingId: shopping.id,
                 shopName: shopName,
                 shopDomain: shopDomain,
                 orderNumber: number,
                 firstItem: firstItem,
-                mails: [mail],
-                entries: accepted.stored,
+                mails: [mail] + numberedPapers,
+                entries: storedEntries,
                 foundAt: start
             )
             return true
@@ -209,7 +268,9 @@ extension ShopDesk {
             let current = app.store.orderPages(parent: shopping.id)
             let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
             let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
-            applyLookMail(fm, accepted: accepted, answer: answer, start: start)
+            let pdfs = (lookMail == nil) ? await fetchOrderPdfs(box: box, mail: m, parent: fm) : (papers: [], pageTexts: [])
+            let extra = Self.ridePdfEntries(accepted: accepted, answer: answer, fm: fm, pageTexts: pdfs.pageTexts)
+            applyLookMail(fm, accepted: accepted, answer: answer, start: start, papers: pdfs.papers, extraEntries: extra)
             handled.append(key)
             known.insert(key)
         }

@@ -340,8 +340,10 @@ nonisolated enum ShopWaitRules {
         let current = app.store.orderPages(parent: app.store.shoppingFolder()?.0.id)
         let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
         let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
+        let pdfs = await app.shop.fetchOrderPdfs(box: box, mail: mail, parent: fm)
+        let extra = ShopDesk.ridePdfEntries(accepted: accepted, answer: answer, fm: fm, pageTexts: pdfs.pageTexts)
         return .done { [app] in
-            app.shop.applyLookMail(fm, accepted: accepted, answer: answer, start: .now)
+            app.shop.applyLookMail(fm, accepted: accepted, answer: answer, start: .now, papers: pdfs.papers, extraEntries: extra)
         }
     }
 
