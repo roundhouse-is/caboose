@@ -112,6 +112,7 @@ final class LiveRoomShotsUITests: ScreenTest {
         if side { XCUIDevice.shared.orientation = .landscapeLeft; XCTAssert(app.buttons["End Live"].waitForExistence(timeout: patience)); settled(app.buttons["End Live"]) }
         seen("Goes on with the screen off."); buttons = controls; shot("\(tag)-1-start")
         mouth.goOn(); says(Self.told); XCTAssert(app.descendants(matching: .any)["weather-card"].waitForExistence(timeout: patience))
+        if side { XCTAssert(app.staticTexts["“Will it stay dry in Ostrelde today?”"].exists, "what the person said stays in landscape") }
         shot("\(tag)-3-weather"); still("the weather")
         XCTAssertFalse(app.staticTexts["Goes on with the screen off."].exists, "the line about the screen stays"); let word = app.staticTexts["show"]
         // The chat under Live has the same card with its foot.

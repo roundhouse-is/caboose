@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -350,7 +351,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             if (earless) Unit else if (look) lookUi.CameraToggle() else Spacer(Modifier.size(64.dp))
         }
     }
-    val state: @Composable (Modifier) -> Unit = { m -> Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = DarkC.text3, modifier = m) }
+    val state: @Composable (Modifier) -> Unit = { m -> FitLabel(phaseWord, T.label.copy(letterSpacing = 1.6.sp), DarkC.text3, m) }
     // Without echo cancelling the phone would hear its own answer, so it does not listen while it speaks.
     // The circle is not drawn in every layout, so the same is a button too.
     val over: @Composable () -> Unit = { if (tapOver != null) CompositionLocalProvider(LocalC provides DarkC) { Box(Modifier.offset(x = (-8).dp)) { TextAction("Speak over the answer") { tapOver() } } } }
@@ -453,9 +454,11 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     LiveWords(health, asks = asks, if (up) TextAlign.Start else TextAlign.Center) {
                         if (up) {
                             Column(Modifier.testTag("live-answer").fillMaxWidth().onSizeChanged { bottom = it.height }) {
-                                if (text.isNotEmpty()) Text(text, style = T.body.copy(fontSize = sp.sp, lineHeight = (sp * 1.25f).sp, fontWeight = FontWeight.Bold), color = DarkC.text, modifier = if (tookBack.isNotBlank()) Told else Modifier)
+                                // On its side the turntable strip is hidden, so keep what was heard above the answer.
+                                if (short && !hidden && heard.isNotBlank()) Text("“$heard”", style = T.small, color = DarkC.text2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp))
+                                if (text.isNotEmpty()) Text(text, style = T.body.copy(fontSize = sp.sp, lineHeight = (sp * 1.25f).sp, fontWeight = FontWeight.Bold, textDirection = TextDirection.Content), color = DarkC.text, modifier = (if (tookBack.isNotBlank()) Told else Modifier).fillMaxWidth())
                                 else if (err.isNotBlank()) Text(err, style = T.body, color = DarkC.accentText, modifier = Told)
-                                else if (heard.isNotBlank()) { if (!quoted) Text("“$heard”", style = T.body, color = DarkC.text2) }
+                                else if (heard.isNotBlank()) { if (!quoted && !short) Text("“$heard”", style = T.body, color = DarkC.text2) }
                                 else if (!begun && cards.isEmpty()) Text(if (phase == LivePhase.Starting) "One moment" else "Say something", style = T.body.copy(fontSize = sp.sp, lineHeight = (sp * 1.25f).sp, fontWeight = FontWeight.Bold), color = DarkC.text)
                                 // On its side there is no turntable to tap. It is followed with the words, or a long answer would hide it.
                                 if (big || short) over()

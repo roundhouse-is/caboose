@@ -188,6 +188,7 @@ class LiveRoomShotsTest {
         assertEquals("the line about the screen is gone", 0, page.onAllNodesWithText("Goes on with the screen off.").fetchSemanticsNodes().size)
         val dial = if (big || short) null else page.onNodeWithTag("live-dial").fetchSemanticsNode().boundsInRoot
         for (n in listOf(40, 80, told.length)) { say(LivePhase.Speaking, asked, told.take(n)); still("$n letters") }
+        if (short) page.onNodeWithText("“$asked”").assertIsDisplayed()
         show { steps.value = weather }; shot("$tag-3-weather"); still("the weather")
         // A small window keeps two lines of it in sight over the card.
         if (tag == "normal") whole(told)
@@ -319,6 +320,28 @@ class LiveRoomShotsTest {
         for (n in listOf(60, 200, 420, long.length)) say(LivePhase.Speaking, "How do I get to Ostrelde on Friday?", long.take(n))
         shot("$tag-over-long"); whole("Speak over the answer")
         assertEquals(2, taps)
+    }
+
+    /** On a narrow phone with large text and the camera on, SPEAKING stays on one line beside the picture. */
+    @Test fun speakingFitsBesideCameraNarrowLargest() {
+        window(2f, "1080x2340", 540, UiAutomation.ROTATION_FREEZE_0); open()
+        page.onNodeWithContentDescription("Camera").performClick(); waitFor("the camera") { there("Camera preview") }
+        say(LivePhase.Speaking, asked, told); shot("narrow-largest-camera-speaking")
+        val layouts = mutableListOf<TextLayoutResult>()
+        page.onNodeWithText("SPEAKING").fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        assertEquals("SPEAKING stays on one line", 1, layouts.single().lineCount)
+    }
+
+    /** A right-to-left answer fills the row and uses right-to-left paragraph direction. */
+    @Test fun rtlAnswerAlignsRight() {
+        window(1f, null, null, UiAutomation.ROTATION_FREEZE_0); open()
+        val rtl = "\u0645\u0631\u062D\u0628\u0627."
+        say(LivePhase.Speaking, asked, rtl); shot("rtl-answer")
+        val layouts = mutableListOf<TextLayoutResult>()
+        page.onNodeWithText(rtl).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        val layout = layouts.single()
+        assertEquals("RTL answer spans full width", page.onNodeWithTag("live-answer").fetchSemanticsNode().size.width, layout.size.width)
+        assertEquals("RTL answer uses RTL paragraph direction", androidx.compose.ui.text.style.ResolvedTextDirection.Rtl, layout.getParagraphDirection(0))
     }
 
     /** A screen reader goes from the head over the words and the card to the buttons, and hears nothing of the turntable. */

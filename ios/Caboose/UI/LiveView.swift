@@ -450,6 +450,8 @@ struct LiveView: View {
         VStack(alignment: .leading, spacing: 10) {
             if hidden { lockedWords } else {
                 VStack(alignment: .leading, spacing: 10) {
+                    // On its side the turntable strip is hidden, so keep what was heard above the answer.
+                    if short, !live.said.isEmpty { Text("“\(live.said)”").voice(.small, Ink.soft).lineLimit(2) }
                     words
                     // On its side there is no turntable to tap. It is followed with the words, or a long answer would hide it.
                     if big || short { over }
@@ -470,7 +472,7 @@ struct LiveView: View {
             Text(text).font(Face.text(points, 700)).foregroundStyle(Ink.text).lineHeight(.multiple(factor: 1.25)).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("live-answer")
         } else if let p = live.problem { Text(p).voice(.body, Ink.redText) } else if !live.said.isEmpty {
             // Where it does not stand beside the turntable it stands for the answer until that comes.
-            if big || short { Text("“\(live.said)”").voice(.body, Ink.soft) }
+            if big && !short { Text("“\(live.said)”").voice(.body, Ink.soft) }
         } else if !begun, live.cards.list.isEmpty, live.rich.isEmpty { Text(live.phase == .starting ? "One moment" : "Say something").font(Face.text(points, 700)).foregroundStyle(Ink.text) }
     }
     /// The cards that ask nothing. The newest stands on the buttons.
