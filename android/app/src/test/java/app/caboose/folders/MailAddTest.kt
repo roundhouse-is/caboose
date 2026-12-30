@@ -56,12 +56,14 @@ class MailAddTest {
     private fun mail(uid: Long, from: String, name: String, subject: String, text: String) =
         Full(Header(uid, from, name, subject, now - uid * 3_600_000, messageId = "<m$uid@${from.substringAfter('@')}>"), "lena@mail.example", Parsed(emptyMap(), text, emptyList(), emptyList()))
     private val order = mail(1, "orders@voltwerk.example", "Voltwerk", "Your order VW-418833", "Thank you for your order.\nOrder number: VW-418833\nNimbus mini PC N5  229.00 EUR\nTotal 229.00 EUR")
+    private val dispatch = mail(2, "orders@voltwerk.example", "Voltwerk", "Your order VW-418833 dispatched", "Your order VW-418833 has been dispatched.")
     private val chat = mail(2, "jonas@post.example", "Jonas Müller", "Which one did you take?", "Was it the small one?")
 
     private fun work(mails: List<Full>, answer: (String) -> String) = workAsked(mails) { _, user -> answer(user) }
     private fun workAsked(mails: List<Full>, whole: List<Full> = mails, answer: (String, String) -> String) = FolderWork(dao, { listOf(Linked("1", "lena@mail.example", MailStore(MapKv()).also { it.update { p -> p.copy(read = true) } }, null) { Box(mails, whole) }) },
         { FolderModel(8_000) { system, user -> answer(system, user) } }, isOrder = { fid -> ShopDesk.dao(app).page(fid)?.role == ShopPage.ORDER }, clock = { now }, zone = ZoneId.of("UTC"))
     private val reads: (String) -> String = { if ("VW-418833" in it) """{"kind":"order","booking":"none","order":"VW-418833","shop":"Voltwerk","step":"ordered","words":"Thank you for your order.","items":[{"name":"Nimbus mini PC N5","qty":1,"amount":"229.00 EUR"}],"paid":{"amount":"229.00 EUR"}}""" else """{"kind":"none"}""" }
+    private val dispatchReads: (String) -> String = { if ("dispatched" in it) """{"kind":"dispatch","booking":"none","order":"VW-418833","shop":"Voltwerk","step":"carrier","words":"Your order VW-418833 has been dispatched."}""" else reads(it) }
 
     @Before fun clean() = runBlocking { TestKeyStore.install(); AppDb.get(app).shop().clearPages(); dao.clear() }
     @After fun end() { runBlocking { FolderDesk.idle(); FolderDesk.workFor = null; AppDb.get(app).shop().clearPages(); dao.clear() } }
@@ -86,6 +88,38 @@ class MailAddTest {
         assertEquals("the first reading, and no second one for the order", 1, asked)
         val made = dao.mailsOnce(ShopDesk.dao(app).ordersOnce(id).single().folderId).single()
         assertTrue("it is read", made.readAt > 0); assertTrue(dao.entriesOnce(made.folderId).any { it.kind == "number" && it.value == "VW-418833" })
+    }
+    /** Red while ShopLook.addToOrder dropped the first reading when a mail joined a kept order. */
+    @Test fun `a mail joining a kept order via ShopLook is asked once`() = runBlocking {
+        var asked = 0
+        val w = workAsked(listOf(order, dispatch)) { system, user -> if (system == OrderRead.ASK) asked++; dispatchReads(user) }; FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app); MailAdd.into(app, id, listOf("1" to order), w); FolderDesk.idle()
+        asked = 0
+        MailAdd.into(app, id, listOf("1" to dispatch), w); FolderDesk.idle()
+        val orderId = ShopDesk.dao(app).ordersOnce(id).single().folderId
+        assertEquals("the joined mail goes to the model once", 1, asked)
+        assertEquals(2, dao.mailsOnce(orderId).size)
+        assertTrue(dao.mailsOnce(orderId).all { it.readAt > 0 })
+        assertTrue(dao.entriesOnce(orderId).any { it.kind == "stage" && it.value == "carrier" })
+    }
+    /** Red while FolderTool.addOrderMails started rest without the first reading when a mail joined a kept order. */
+    @Test fun `a mail joining a kept order via FolderTool is asked once`() = runBlocking {
+        var asked = 0
+        val w = workAsked(listOf(order, dispatch)) { system, user -> if (system == OrderRead.ASK) asked++; dispatchReads(user) }; FolderDesk.workFor = { w }
+        val id = ShopDesk.start(app); MailAdd.into(app, id, listOf("1" to order), w); FolderDesk.idle()
+        asked = 0
+        val args = kotlinx.serialization.json.buildJsonObject {
+            put("action", kotlinx.serialization.json.JsonPrimitive("add"))
+            put("name", kotlinx.serialization.json.JsonPrimitive("Your shopping"))
+            put("mail", kotlinx.serialization.json.JsonPrimitive("1-a2"))
+        }
+        FolderTool.def.run(args, app.caboose.agent.ToolEnv(app, AppDb.get(app), app.caboose.data.Prefs.get(app), show = {}, chat = "shop-join"))
+        FolderDesk.idle()
+        val orderId = ShopDesk.dao(app).ordersOnce(id).single().folderId
+        assertEquals("the joined mail goes to the model once", 1, asked)
+        assertEquals(2, dao.mailsOnce(orderId).size)
+        assertTrue(dao.mailsOnce(orderId).all { it.readAt > 0 })
+        assertTrue(dao.entriesOnce(orderId).any { it.kind == "stage" && it.value == "carrier" })
     }
     /** Red while 16 answers were all that was kept: the 17th mail of a look lost its answer, and its order asked again. */
     @Test fun `an order mail followed by twenty others is asked once`() = runBlocking {

@@ -134,8 +134,12 @@ object ShopLook {
                 if (kept != null) {
                     val page = pages.first { it.folderId == kept }
                     if (page.number.isBlank() && g.number.isNotBlank()) shopDao.setOrder(kept, g.number, page.shop.ifBlank { news.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty() }, shoppingId)
-                    for (r in news) addToOrder(app, kept, r.mail, if (r.kind == "carrier") "parcel" else "", now)
-                    added[kept] = emptyMap()
+                    val firsts = LinkedHashMap<Long, FirstReading>(added[kept].orEmpty())
+                    for (r in news) {
+                        val mailId = addToOrder(app, kept, r.mail, if (r.kind == "carrier") "parcel" else "", now)
+                        if (mailId != null) r.first?.let { firsts[mailId] = it }
+                    }
+                    added[kept] = firsts
                     continue
                 }
                 val own = news.filter { it.kind != "carrier" }
@@ -154,13 +158,13 @@ object ShopLook {
         added.map { (id, first) -> FolderDesk.rest(app, id, first) }.forEach { it.join() }
     }
 
-    private suspend fun addToOrder(ctx: Context, orderId: Long, mail: FolderMail, why: String, now: Long) {
-        if (orderId <= 0L) return
+    private suspend fun addToOrder(ctx: Context, orderId: Long, mail: FolderMail, why: String, now: Long): Long? {
+        if (orderId <= 0L) return null
         val dao = FolderDesk.dao(ctx)
         val old = dao.mailsOnce(orderId)
-        if (old.any { key(it) == key(mail) }) return
+        if (old.any { key(it) == key(mail) }) return null
         val page = ShopDesk.dao(ctx).page(orderId)
-        dao.insertMails(listOf(mail.copy(id = 0, folderId = orderId, place = FolderMail.IN, fits = "yes", byPerson = true, why = why, number = page?.number.orEmpty(), foundAt = now, readAt = 0)))
+        return dao.insertMail(mail.copy(id = 0, folderId = orderId, place = FolderMail.IN, fits = "yes", byPerson = true, why = why, number = page?.number.orEmpty(), foundAt = now, readAt = 0))
     }
 
     private suspend fun addUnsure(ctx: Context, shoppingId: Long, mail: FolderMail, why: String, now: Long) {

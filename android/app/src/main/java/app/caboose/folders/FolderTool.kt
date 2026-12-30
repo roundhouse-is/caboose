@@ -460,11 +460,15 @@ object FolderTool {
             if (existing != null) {
                 folderId = existing.folderId
                 isNew = false
+                val firsts = LinkedHashMap<Long, app.caboose.shop.FirstReading>()
                 for (r in group) {
                     val res = runCatching { work.addMail(folderId, r.account, r.full) }.getOrNull()
-                    if (res != null && res.status != FolderWork.PutStatus.ALREADY) addedIds += res.mail.id
+                    if (res != null && res.status != FolderWork.PutStatus.ALREADY) {
+                        addedIds += res.mail.id
+                        r.first?.let { firsts[res.mail.id] = it }
+                    }
                 }
-                FolderDesk.rest(ctx, folderId).join()
+                FolderDesk.rest(ctx, folderId, firsts).join()
             } else {
                 val rows = group.map { r ->
                     val h = r.full.header; val (sender, name) = senderOf(work, r.account, r.full)

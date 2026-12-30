@@ -39,6 +39,22 @@ import Testing
         #expect(asked == 1); #expect(made.mails.allSatisfy { $0.read && $0.readAt != nil }); #expect(FolderWork.unread(made).isEmpty)
         #expect(!made.entries.isEmpty, "what was read stays")
     }
+    /// Guards that a mail joining a kept order carries its first reading and leaves nothing unread for FolderWork.
+    @Test func aMailJoiningAKeptOrderIsReadOnceAndHasNothingLeftToRead() async throws {
+        let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
+        let dispatch = Mail(uid: 4, from: "orders@voltwerk.example", name: "Voltwerk", to: "me@example.test", subject: "Your order VW-418833 dispatched", date: .now.addingTimeInterval(-30), id: "<4@voltwerk.example>", unread: true,
+                            parsed: Parsed(text: "Your order VW-418833 has been dispatched."))
+        let dispatchRead = #"{"kind":"dispatch","booking":"none","order":"VW-418833","shop":"Voltwerk","step":"carrier","words":"Your order VW-418833 has been dispatched."}"#
+        var asked = 0
+        app.shop.lookAsk = { _, words in asked += 1; return words.contains("dispatched") ? dispatchRead : Self.read }
+        _ = try await MailsAdded.into(app, shopping, [(box.id, order)])
+        asked = 0
+        _ = try await MailsAdded.into(app, shopping, [(box.id, dispatch)])
+        let made = try #require(app.store.orderPages(parent: shopping.id).first?.0)
+        #expect(asked == 1); #expect(made.mails.count == 2)
+        #expect(made.mails.allSatisfy { $0.read && $0.readAt != nil }); #expect(FolderWork.unread(made).isEmpty)
+        #expect(made.entries.contains { $0.kind == .stage && $0.value == "carrier" })
+    }
     /// Red while a mail longer than the first reading saw was marked as read, so its total at the end was never looked at.
     @Test func aLongOrderMailIsReadAgainByItsOrderBecauseTheFirstLookDidNotSeeItsEnd() async throws {
         let (app, box) = try makeApp(), shopping = app.shop.openOrCreateShopping()
