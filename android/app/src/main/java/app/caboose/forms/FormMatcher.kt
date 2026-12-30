@@ -135,7 +135,7 @@ object FormMatcher {
             }
         }
 
-        if (f.kind == FormKind.BirthDate && hasChildField && children.isNotEmpty()) {
+        if (f.kind == FormKind.BirthDate && hasChildField) {
             val chosen = selectedChildId?.let { id -> children.firstOrNull { it.id == id } }
                 ?: children.singleOrNull()
             if (chosen != null) {

@@ -285,6 +285,14 @@ class FormRulesTest {
     }
 
     @Test
+    fun childFormWithNoChildrenNeverLeaksParentsBirthDate() {
+        val matched = FormMatcher.matchNote(parsedMusicForm(), baseMemories(), null, emptyList(), today, utc)
+        assertEquals(FormState.Unknown, matched.fields[1].state)
+        assertEquals("", matched.fields[1].value)
+        assertEquals(FormSourceKind.None, matched.fields[1].sourceKind)
+    }
+
+    @Test
     fun copyAllReadyMarksOnlyReadyFieldsCopiedWithoutMarkingDone() {
         val matched = FormMatcher.matchNote(parsedMusicForm(), baseMemories(), oneChildBook(), listOf(earlierMusicForm()), today, utc)
         assertFalse(FormRules.canSaveFilledCopy(matched.fields))

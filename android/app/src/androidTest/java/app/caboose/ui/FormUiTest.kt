@@ -156,10 +156,10 @@ class FormUiTest {
             }
         }
         page.onNodeWithText("Save filled copy").assertIsNotEnabled()
-        page.onNodeWithContentDescription("Child's name", substring = true).assertExists()
+        page.onNodeWithContentDescription("field 1 of 9, Ready, Child's name", substring = true).assertExists()
         page.onNodeWithText("Show original").performClick()
         page.onAllNodesWithContentDescription("Child's name", substring = true).fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
-        page.onNodeWithContentDescription("Name des Kindes", substring = true).assertExists()
+        page.onNodeWithContentDescription("field 1 of 9, Ready, Name des Kindes", substring = true).assertExists()
         page.onNodeWithContentDescription("Ausweisnummer", substring = true).performScrollTo().assertExists()
         page.onNodeWithContentDescription("Unterschrift", substring = true).performScrollTo().assertExists()
         assertEquals(5, page.onAllNodesWithText("Copy").fetchSemanticsNodes().size)
