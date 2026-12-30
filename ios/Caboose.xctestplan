@@ -52,6 +52,7 @@
         "Finding4ShotsUITests",
         "FlowShotsUITests",
         "FolderShotsUITests",
+        "FormShotsUITests",
         "Health2aShotsUITests",
         "Health2b2ShotsUITests",
         "Health2b3ShotsUITests",

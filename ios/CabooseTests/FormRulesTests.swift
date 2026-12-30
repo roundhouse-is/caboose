@@ -1,0 +1,188 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// Pure rules tests for locked fields, signature boxes, quote verification,
+/// retry merge safety, printed ordering, and two-form batch splitting (#461).
+struct FormRulesTests {
+    private let page1 = FormPage(
+        number: 1,
+        lines: [
+            "Musikschule Auenfeld",
+            "Name des Kindes: Mila Hartwig",
+            "Geburtsdatum: 12 May 2019",
+            "Anschrift: Kastanienring 14, 21073 Auenfeld",
+            "Telefon: +49 151 555 0142",
+            "E-Mail (optional): lena.hartwig@example.test",
+        ],
+        language: "German"
+    )
+    private let page2 = FormPage(
+        number: 2,
+        lines: [
+            "Wunschinstrument: ____________________",
+            "Bisherige Erfahrung: 2 years",
+            "Ausweisnummer: 987654321",
+            "Unterschrift: ____________________",
+        ],
+        language: "German"
+    )
+
+    @Test func allSevenLockedTypesAndSignatureBlockedInCode() {
+        let cases: [(String, String, LockedKind)] = [
+            ("ID document number", "Ausweisnummer", .idNumber),
+            ("Passport number", "Reisepass", .passport),
+            ("Tax ID", "Steuernummer", .tax),
+            ("Social security number", "Sozialversicherungsnummer", .socialSecurity),
+            ("Bank account", "IBAN", .bankAccount),
+            ("Health insurance", "Krankenversicherung", .health),
+            ("Password", "Passwort", .password),
+        ]
+        for (label, orig, expected) in cases {
+            #expect(FormRules.lockedKind(label: label, original: orig) == expected, "expected \(expected) for \(label)")
+            var field = FormField(
+                page: 1,
+                number: 1,
+                label: label,
+                originalLabel: orig,
+                kind: .text,
+                state: .ready,
+                answer: "SHOULD-BE-CLEARED",
+                source: AnswerSource(kind: .aboutMe, label: "Test"),
+                copied: true
+            )
+            field.sanitizeSensitive()
+            #expect(field.state == .locked)
+            #expect(field.lockedKind == expected)
+            #expect(field.answer == nil)
+            #expect(field.source == nil)
+            #expect(!field.copied)
+            #expect(!field.includableInPdf)
+        }
+
+        #expect(FormRules.isSignature(label: "Signature", original: "Unterschrift"))
+        var sig = FormField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", state: .ready, answer: "Lena Hartwig")
+        sig.sanitizeSensitive()
+        #expect(sig.state == .signByHand)
+        #expect(sig.answer == nil)
+        #expect(sig.source == nil)
+        #expect(!sig.includableInPdf)
+    }
+
+    @Test func nineFieldsStayInPrintedOrderAndInventedLabelsAreDropped() throws {
+        let card = FormCard(
+            title: "Music school enrolment",
+            subtitle: "Musikschule Auenfeld",
+            expectedPages: 2,
+            pages: [page1, page2],
+            fields: [],
+            language: "German",
+            setLanguage: "English"
+        )
+        let json = """
+        {
+          "title": "Music school enrolment",
+          "subtitle": "Musikschule Auenfeld",
+          "language": "German",
+          "fields": [
+            {"page": 2, "number": 9, "originalLabel": "Unterschrift", "label": "Signature", "printedLanguage": "German", "kind": "signature"},
+            {"page": 1, "number": 1, "originalLabel": "Name des Kindes", "label": "Child's name", "printedLanguage": "German", "kind": "child_name", "answer": "MODEL-GUESS", "source": "People"},
+            {"page": 1, "number": 2, "originalLabel": "Geburtsdatum", "label": "Date of birth", "printedLanguage": "German", "kind": "child_birth_date"},
+            {"page": 1, "number": 3, "originalLabel": "Anschrift", "label": "Address", "printedLanguage": "German", "kind": "address"},
+            {"page": 1, "number": 4, "originalLabel": "Telefon", "label": "Phone", "printedLanguage": "German", "kind": "phone"},
+            {"page": 1, "number": 5, "originalLabel": "E-Mail (optional)", "label": "E-Mail (optional)", "printedLanguage": "English", "sameLanguage": true, "kind": "email"},
+            {"page": 2, "number": 6, "originalLabel": "Wunschinstrument", "label": "Preferred instrument", "printedLanguage": "German", "kind": "text"},
+            {"page": 2, "number": 7, "originalLabel": "Bisherige Erfahrung", "label": "Previous experience", "printedLanguage": "German", "handwrittenLabel": true, "kind": "experience"},
+            {"page": 2, "number": 8, "originalLabel": "Ausweisnummer", "label": "ID document number", "printedLanguage": "German", "kind": "text"},
+            {"page": 1, "number": 99, "originalLabel": "Invented Missing Label", "label": "Fake", "printedLanguage": "English", "kind": "text"}
+          ]
+        }
+        """
+        let extracted = try #require(FormRead.parseServerResponse(json))
+        let merged = FormRead.mergeServerResult(extracted, into: card)
+
+        #expect(merged.fields.count == 9, "invented label must be dropped")
+        #expect(merged.fields.map(\.number) == [1, 2, 3, 4, 5, 6, 7, 8, 9])
+        #expect(merged.fields[0].answer == nil, "model answer must never be accepted")
+        #expect(merged.fields[0].source == nil, "model source must never be accepted")
+        #expect(merged.fields[4].hasTranslation == false, "same-language English label shown once")
+        #expect(merged.fields[0].hasTranslation == true, "German label keeps translation and original")
+        #expect(merged.fields[7].state == .locked, "code enforces locked even if model said text")
+        #expect(merged.fields[8].state == .signByHand)
+    }
+
+    @Test func retryMergeNeverDuplicatesFieldsOrDropsTypedAnswers() throws {
+        var typed = FormField(
+            page: 2,
+            number: 6,
+            label: "Preferred instrument",
+            originalLabel: "Wunschinstrument",
+            printedLanguage: "German",
+            kind: .text,
+            state: .ready,
+            answer: "Violin",
+            source: AnswerSource(kind: .typed, label: "Preferred instrument"),
+            copied: true
+        )
+        typed.confirmed = true
+        let existing = FormCard(
+            title: "Music school enrolment",
+            expectedPages: 2,
+            pages: [page1, page2],
+            fields: [
+                FormField(page: 1, number: 1, label: "Name des Kindes", originalLabel: "Name des Kindes", printedLanguage: "German", kind: .childName, state: .unknown),
+                typed,
+            ],
+            language: "German",
+            setLanguage: "English"
+        )
+        let json = """
+        {
+          "title": "Music school enrolment",
+          "fields": [
+            {"page": 1, "number": 1, "originalLabel": "Name des Kindes", "label": "Child's name", "printedLanguage": "German", "kind": "child_name"},
+            {"page": 2, "number": 6, "originalLabel": "Wunschinstrument", "label": "Preferred instrument", "printedLanguage": "German", "kind": "text"},
+            {"page": 1, "number": 4, "originalLabel": "Telefon", "label": "Phone", "printedLanguage": "German", "kind": "phone"}
+          ]
+        }
+        """
+        let merged = FormRead.mergeServerResult(try #require(FormRead.parseServerResponse(json)), into: existing)
+        #expect(merged.fields.count == 3, "no duplicates on retry")
+        let violin = try #require(merged.fields.first { $0.originalLabel == "Wunschinstrument" })
+        #expect(violin.answer == "Violin" && violin.source?.kind == .typed && violin.state == .ready)
+    }
+
+    @Test func twoFormsInOneBatchAreSplitNeverMixed() throws {
+        let p1 = FormPage(number: 1, lines: ["Anmeldung Musikschule Auenfeld", "Name des Kindes:"], language: "German")
+        let p2 = FormPage(number: 2, lines: ["Antrag Bibliotheksausweis Nord", "Telefon:"], language: "German")
+        let card = FormRead.buildPhoneCard(pages: [p1, p2], sourceKind: .photo, setLanguage: "English", serverState: .offline, temporary: false)
+        #expect(card.splitPrompt != nil)
+        let split = try #require(FormRead.splitBatch(card))
+        #expect(split.first.pages.map(\.number) == [1])
+        #expect(split.second.pages.map(\.number) == [1])
+        #expect(split.first.fields.allSatisfy { $0.originalLabel != "Telefon" })
+        #expect(split.second.fields.allSatisfy { $0.originalLabel == "Telefon" })
+    }
+
+    @Test func countsMatchApprovedMusicSchoolExample() {
+        let card = FormCard(
+            title: "Music school enrolment",
+            expectedPages: 2,
+            pages: [page1, page2],
+            fields: [
+                FormField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, answer: "Mila Hartwig"),
+                FormField(page: 1, number: 2, label: "Date of birth", originalLabel: "Geburtsdatum", state: .ready, answer: "12 May 2019"),
+                FormField(page: 1, number: 3, label: "Address", originalLabel: "Anschrift", state: .ready, answer: "Kastanienring 14, 21073 Auenfeld"),
+                FormField(page: 1, number: 4, label: "Phone", originalLabel: "Telefon", state: .ready, answer: "+49 151 555 0142"),
+                FormField(page: 1, number: 5, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", state: .ready, answer: "lena.hartwig@example.test"),
+                FormField(page: 2, number: 6, label: "Preferred instrument", originalLabel: "Wunschinstrument", state: .unknown),
+                FormField(page: 2, number: 7, label: "Previous experience", originalLabel: "Bisherige Erfahrung", state: .check, answer: "2 years"),
+                FormField(page: 2, number: 8, label: "ID document number", originalLabel: "Ausweisnummer", state: .locked),
+                FormField(page: 2, number: 9, label: "Signature", originalLabel: "Unterschrift", state: .signByHand),
+            ]
+        )
+        let c = card.counts
+        #expect(c.ready == 5 && c.check == 1 && c.byHand == 3)
+        #expect(c.spokenLine == "5 ready, 1 to check, 3 by hand")
+    }
+}
