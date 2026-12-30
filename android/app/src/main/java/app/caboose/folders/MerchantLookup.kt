@@ -55,7 +55,7 @@ object MerchantLookup {
 
     private val EMAIL = Regex("""\S+@\S+""")
     private val URL = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
-    private val IBAN = Regex("""\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){10,30}\b""", RegexOption.IGNORE_CASE)
+    private val IBAN = Regex("""\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4})(?:\s?(?=[A-Z0-9]*\d)[A-Z0-9]{4}){1,6}(?:\s?(?=[A-Z0-9]*\d)[A-Z0-9]{1,3})?\b""", RegexOption.IGNORE_CASE)
     private val MONEY = Regex("""\b\d[\d.,]*[.,]\d{2}\b""")
     private val LONG_DIGITS = Regex("""\d{4,}""")
     private val INVOICE_TAG = Regex("""(?i)\b(?:inv|invoice|rechnungs?(?:nr)?|ref|order|txn|id)[#:\s-]*[A-Z0-9/-]*\d[A-Z0-9/-]*\b""")
@@ -86,8 +86,8 @@ object MerchantLookup {
         val cleaned = merchantName
             .replace(EMAIL, " ")
             .replace(URL, " ")
-            .replace(IBAN, " ")
             .replace(INVOICE_TAG, " ")
+            .replace(IBAN, " ")
             .replace(MONEY, " ")
             .replace(CUR_TOKENS, " ")
             .replace(LONG_DIGITS, " ")

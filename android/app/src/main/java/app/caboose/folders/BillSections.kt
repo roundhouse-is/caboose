@@ -79,9 +79,12 @@ object BillSections {
     /** The payee as a key, so that a later paper of the same payee finds the move of the person: letters and digits only, in lower case. Strict, for bank transfer matching. */
     fun payeeKey(payee: String): String = payee.filter(Char::isLetterOrDigit).lowercase()
 
+    /** Splits [name] into lowercase letter/digit tokens using the shared compiled regex. */
+    internal fun splitWords(name: String): List<String> = name.lowercase().split(NON_WORD).filter { it.isNotEmpty() }
+
     /** Tokenized merchant name with trailing legal suffixes stripped (keeping at least one token). Never used for bank transfer checks. */
     internal fun merchantTokens(name: String): List<String> {
-        val tokens = name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toMutableList()
+        val tokens = splitWords(name).toMutableList()
         if (tokens.isEmpty()) return emptyList()
         while (tokens.size > 1) {
             val n = tokens.size
@@ -124,6 +127,7 @@ object BillSections {
         if (i.section == MEDICAL && (i.how == PERSON || case.how != PERSON)) i.copy(creditor = case.creditor) else i.copy(section = case.section, how = case.how, creditor = case.creditor)
 
     private const val MOST = 80
+    private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
     private val LEGAL_SUFFIXES = setOf(
         "limited", "ltd", "gmbh", "mbh", "ag", "ug", "kg", "ohg",
         "inc", "incorporated", "llc", "llp", "corp", "corporation",

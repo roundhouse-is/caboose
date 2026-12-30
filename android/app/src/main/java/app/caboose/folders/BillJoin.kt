@@ -422,15 +422,18 @@ object BillJoin {
         return kotlin.math.abs(ChronoUnit.DAYS.between(dA, dB)) <= 3L
     }
 
-    /** True when [a] and [b] are certainly the exact same paper or payment: identical PDF SHA-256 hash, or non-debit papers sharing sender, amount, compatible paid date, and transaction ID or settled invoice number. */
+    /** True when [a] and [b] are certainly the exact same paper or payment: identical PDF SHA-256 hash, or non-debit papers sharing sender, amount, and either matching transaction ID (compatible paid date) or settled invoice number (same paid date). */
     fun exactDuplicate(a: FolderBill.Info, b: FolderBill.Info): Boolean {
         if (a.pdfHash.isNotEmpty() && a.pdfHash.equals(b.pdfHash, ignoreCase = true)) return true
-        val sameSum = covers(a, b) && covers(b, a)
-        if (!sender(a, b) || !sameSum) return false
         if (a.paper == BillPaper.DEBIT || b.paper == BillPaper.DEBIT) return false
-        if (!compatiblePaid(a, b)) return false
-        if (key(a.txnId).isNotEmpty() && key(a.txnId).equals(key(b.txnId), true)) return true
-        return settled(a) && settled(b) && key(a.number).isNotEmpty() && key(a.number).equals(key(b.number), true)
+        val txnA = key(a.txnId); val txnB = key(b.txnId)
+        if (txnA.isNotEmpty() && txnB.isNotEmpty() && !txnA.equals(txnB, true)) return false
+        if (txnA.isNotEmpty() && txnA.equals(txnB, true)) {
+            return compatiblePaid(a, b) && covers(a, b) && covers(b, a) && sender(a, b)
+        }
+        val numA = key(a.number)
+        if (!settled(a) || !settled(b) || a.paid.isEmpty() || a.paid != b.paid || numA.isEmpty() || !numA.equals(key(b.number), true)) return false
+        return covers(a, b) && covers(b, a) && sender(a, b)
     }
     /** True when nothing on [a] and [b] can be held against each other to say who sent them, such as a receipt with a name and a reminder with an account. */
     private fun unnamed(a: FolderBill.Info, b: FolderBill.Info) = (names(a).isEmpty() || names(b).isEmpty()) && (account(a.account).isEmpty() || account(b.account).isEmpty())
@@ -460,14 +463,20 @@ object BillJoin {
         return !refused(a, b) && !refused(b, a) && twice(a.newest.info, b.newest.info)
     }
     fun twice(a: FolderBill.Info, b: FolderBill.Info): Boolean {
-        fun words(i: FolderBill.Info) = i.creditor.ifEmpty { i.payee }.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
-        if (exactDuplicate(a, b)) return false
+        if (a.pdfHash.isNotEmpty() && a.pdfHash.equals(b.pdfHash, ignoreCase = true)) return false
         if (a.paper == BillPaper.DEBIT && b.paper == BillPaper.DEBIT) return false
-        if (key(a.txnId).isNotEmpty() && key(b.txnId).isNotEmpty() && !key(a.txnId).equals(key(b.txnId), true)) return false
-        val x = words(a); val y = words(b); val n = minOf(x.size, y.size)
-        if (n == 0 || !covers(a, b) || !covers(b, a) || key(a.number).isNotEmpty() && key(b.number).isNotEmpty() || a.due.isNotEmpty() && b.due.isNotEmpty() && a.due != b.due) return false
-        val mkA = BillSections.merchantKey(a.creditor.ifEmpty { a.payee })
-        val mkB = BillSections.merchantKey(b.creditor.ifEmpty { b.payee })
+        val txnA = key(a.txnId); val txnB = key(b.txnId)
+        if (txnA.isNotEmpty() && txnB.isNotEmpty() && !txnA.equals(txnB, true)) return false
+        if (key(a.number).isNotEmpty() && key(b.number).isNotEmpty()) return false
+        if (a.due.isNotEmpty() && b.due.isNotEmpty() && a.due != b.due) return false
+        if (!covers(a, b) || !covers(b, a)) return false
+        if (exactDuplicate(a, b)) return false
+        val nameA = a.creditor.ifEmpty { a.payee }
+        val nameB = b.creditor.ifEmpty { b.payee }
+        val x = BillSections.splitWords(nameA); val y = BillSections.splitWords(nameB); val n = minOf(x.size, y.size)
+        if (n == 0) return false
+        val mkA = BillSections.merchantKey(nameA)
+        val mkB = BillSections.merchantKey(nameB)
         if (mkA.isNotEmpty() && mkA == mkB) return true
         return x.take(n) == y.take(n) || x.size == y.size && n > 1 && x.dropLast(1) == y.dropLast(1)
     }

@@ -323,11 +323,20 @@ object BillCases {
         }
         // Two paid bills on the same day with the same amount and merchant (without differing IDs or exact hash match) ask once via Compare.
         val paid = groups.indices.filter { i -> cases[i].let { !it.open && it.paid != null && it.rest == null } }
-        paid.forEachIndexed { n, i -> if (i !in asks) {
-            val on = paid.take(n).firstOrNull { it !in asks && cases[it].paid == cases[i].paid && BillJoin.twice(groups[it], groups[i]) } ?: return@forEachIndexed
-            val here = cases[i].current!!; val there = cases[on].current!!
-            asks[i] = Compare(BillJoin.TWICE, why(BillJoin.TWICE, here.info, there.info, emptyList()), here, there, cases[on].id); pairs += i to on
-        } }
+        val paidByDay = HashMap<LocalDate, MutableList<Int>>()
+        for (i in paid) if (i !in asks) {
+            val day = cases[i].paid!!
+            val seen = paidByDay[day]
+            if (seen != null) {
+                val due = cases[i].info.due
+                val on = seen.firstOrNull { it !in asks && (due.isEmpty() || cases[it].info.due.isEmpty() || cases[it].info.due == due) && BillJoin.twice(groups[it], groups[i]) }
+                if (on != null) {
+                    val here = cases[i].current!!; val there = cases[on].current!!
+                    asks[i] = Compare(BillJoin.TWICE, why(BillJoin.TWICE, here.info, there.info, emptyList()), here, there, cases[on].id); pairs += i to on
+                }
+            }
+            paidByDay.getOrPut(day) { ArrayList() } += i
+        }
         // What may be a medical bill is as private as one, also when only a third paper stands between the two.
         val sick = groups.indices.filter { cases[it].section == BillSections.MEDICAL }.toMutableSet()
         do { val n = sick.size; for ((a, b) in pairs) if (a in sick || b in sick) { sick += a; sick += b } } while (sick.size > n)
@@ -378,17 +387,55 @@ object BillCases {
     /** Collapses groups that share an exact PDF hash or matching transaction/settled-invoice ID, keeping every paper. Never merges pairs explicitly marked separate. */
     private fun mergeExact(raw: List<BillJoin.Group>): List<BillJoin.Group> {
         if (raw.size < 2) return raw
-        val merged = ArrayList<BillJoin.Group>()
+        val merged = ArrayList<BillJoin.Group>(raw.size)
+        val byHash = HashMap<String, MutableList<Int>>()
+        val byTxn = HashMap<String, MutableList<Int>>()
+        val byNum = HashMap<String, MutableList<Int>>()
+        fun index(at: Int, g: BillJoin.Group) {
+            for (item in g.all) {
+                val i = item.info
+                if (i.pdfHash.isNotEmpty()) byHash.getOrPut(i.pdfHash.lowercase()) { ArrayList(2) }.let { if (at !in it) it += at }
+                if (i.paper != BillPaper.DEBIT && i.paid.isNotEmpty()) {
+                    val txn = BillJoin.key(i.txnId)
+                    if (txn.isNotEmpty()) byTxn.getOrPut(txn.lowercase()) { ArrayList(2) }.let { if (at !in it) it += at }
+                    if (i.paper in BillPaper.settled) {
+                        val num = BillJoin.key(i.number)
+                        if (num.isNotEmpty()) byNum.getOrPut("${num.lowercase()}|${i.paid}") { ArrayList(2) }.let { if (at !in it) it += at }
+                    }
+                }
+            }
+        }
+        fun candidates(g: BillJoin.Group): List<Int> {
+            val found = HashSet<Int>()
+            for (item in g.all) {
+                val i = item.info
+                if (i.pdfHash.isNotEmpty()) byHash[i.pdfHash.lowercase()]?.let(found::addAll)
+                if (i.paper != BillPaper.DEBIT && i.paid.isNotEmpty()) {
+                    val txn = BillJoin.key(i.txnId)
+                    if (txn.isNotEmpty()) byTxn[txn.lowercase()]?.let(found::addAll)
+                    if (i.paper in BillPaper.settled) {
+                        val num = BillJoin.key(i.number)
+                        if (num.isNotEmpty()) byNum["${num.lowercase()}|${i.paid}"]?.let(found::addAll)
+                    }
+                }
+            }
+            return if (found.size <= 1) found.toList() else found.sorted()
+        }
         for (g in raw) {
-            val at = merged.indexOfFirst { earlier ->
+            val at = candidates(g).firstOrNull { idx ->
+                val earlier = merged[idx]
                 val refused = g.all.any { p -> p.info.join == BillJoin.NEW && p.info.rule == BillJoin.TWICE && earlier.all.any { it.id == p.info.ask } } ||
                     earlier.all.any { p -> p.info.join == BillJoin.NEW && p.info.rule == BillJoin.TWICE && g.all.any { it.id == p.info.ask } }
                 !refused && g.all.any { a -> earlier.all.any { b -> BillJoin.exactDuplicate(a.info, b.info) } }
             }
-            if (at < 0) merged += g
-            else {
+            if (at == null) {
+                val idx = merged.size
+                merged += g
+                index(idx, g)
+            } else {
                 val combined = (merged[at].all + g.all).distinctBy { it.id }.sortedWith(compareBy({ it.at }, { it.id }))
                 merged[at] = BillJoin.Group(combined)
+                index(at, g)
             }
         }
         return merged
