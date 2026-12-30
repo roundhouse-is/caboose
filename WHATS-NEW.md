@@ -8,6 +8,13 @@
 - While an image is drawn or other long work runs, Live shows what is happening and lets you stop it.
 - Charts, documents and other rich results open their own view from a compact row in Live.
 
+### Fixed
+
+- Android: sheets keep height; failed steps drop the green dot.
+- iPhone: a sheet over a removed folder never stays empty.
+- Undo shows work, avoids double writes; mail reports silent servers.
+- Orders ask once, no duplicates; stops block leave before arrive; Live.
+
 ## 0.26.1 (30 December 2026)
 
 ### Fixed
