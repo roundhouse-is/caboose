@@ -3086,7 +3086,17 @@ struct FolderWork {
                         if payLink.isEmpty { payLink = FolderBill.of(e)?.link ?? "" }
                     }
                 }
-                let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill || sentBefore ? nil : readBill, saidPaper, link: payLink) : checked.filter { $0.kind != .bill }
+                let billedRaw = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill || sentBefore ? nil : readBill, saidPaper, link: payLink) : checked.filter { $0.kind != .bill }
+                let pdfDigest: String = (m.isPaper && m.file?.kind == PaperFile.pdf) ? ((try? Data(contentsOf: FolderFiles.url(store, m.file!))).map(HealthBring.sha256) ?? "") : ""
+                let method = isBills ? BillMail.readPaymentMethod(m.text) : ""
+                let billed = (pdfDigest.isEmpty && method.isEmpty) ? billedRaw : billedRaw.map { e -> FolderEntry in
+                    guard var info = FolderBill.of(e) else { return e }
+                    var changed = false
+                    if info.pdfHash.isEmpty && !pdfDigest.isEmpty { info.pdfHash = pdfDigest; changed = true }
+                    if info.paymentMethod.isEmpty && !method.isEmpty { info.paymentMethod = method; changed = true }
+                    guard changed else { return e }
+                    var out = e; out.plan = FolderBill.write(info); return out
+                }
                 let knownForFit = localReplaced.isEmpty ? known : known.filter { !localReplaced.contains($0.id) }
                 let read = m.isPaper ? FolderPapers.fit(m, BoardingCode.join(m, billed, beside: known, zone), mails, knownForFit, zone: zone, bills: isBills) : Invites.join(m, Bookings.join(m, billed), zone)
                 return read.compactMap { e -> FolderEntry? in

@@ -441,6 +441,41 @@ nonisolated enum BillMail {
     /// The line of a mail that was read and gave no bill.
     static let noBill = "No bill found in it."
 
+    /// Masks payment-method text to at most the last 4 digits of any card number (e.g. `Card ··4417`, `Google Pay`, `SEPA debit`).
+    static func maskPaymentMethod(_ raw: String) -> String {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return "" }
+        let low = s.lowercased()
+        if low.contains("google pay") || low.contains("gpay") { return "Google Pay" }
+        if low.contains("apple pay") { return "Apple Pay" }
+        if low.contains("paypal") { return "PayPal" }
+        if low.contains("sepa") || low.contains("lastschrift") || low.contains("direct debit") { return "SEPA debit" }
+        let brand = low.contains("mastercard") ? "Mastercard" : low.contains("visa") ? "Visa" : low.contains("amex") ? "Amex" : "Card"
+        if let m = s.firstMatch(of: /(?:[*•·.xX]{2,}|\d{4}[\s-]+\d{4}[\s-]*)\s*(\d{4})\b/) {
+            return "\(brand) ··\(m.1)"
+        }
+        if let m = s.firstMatch(of: /\b\d{8,19}\b/) {
+            return "\(brand) ··\(String(m.output.suffix(4)))"
+        }
+        if low.contains("card") || low.contains("karte") || low.contains("visa") || low.contains("mastercard") {
+            if let m = s.firstMatch(of: /\b(\d{4})\s*$/) { return "\(brand) ··\(m.1)" }
+            return brand
+        }
+        return s.replacingOccurrences(of: #"\d{5,}"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Reads a printed payment method line from raw mail/PDF text, masked to at most the last 4 digits.
+    static func readPaymentMethod(_ text: String) -> String {
+        if let m = text.firstMatch(of: /(?i)\b(google\s+pay|apple\s+pay|paypal|sepa(?:\s*(?:lastschrift|direct\s+debit|debit))?)\b/) {
+            return maskPaymentMethod(String(m.1))
+        }
+        if let m = text.firstMatch(of: /(?i)\b(visa|mastercard|amex|card|karte)\b[^\n]{0,24}?(?:(?:[*•·.xX]{2,}\s*|\bending(?:\s+in)?\s+|(?:\d{4}[\s-]+){2,3})(\d{4})|\b(\d{12,19}))\b/) {
+            let tail = m.2.map(String.init) ?? m.3.map { String($0.suffix(4)) } ?? ""
+            if !tail.isEmpty { return maskPaymentMethod("\(m.1) ··\(tail)") }
+        }
+        return ""
+    }
+
     static func splitMoney(_ raw: String) -> (amount: String, currency: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let normalized = normalizeAmount(trimmed) else { return ("", "") }

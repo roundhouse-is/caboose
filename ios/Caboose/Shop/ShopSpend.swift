@@ -32,11 +32,16 @@ nonisolated struct SpendSummary: Sendable {
     }
 
     static func currency(_ amount: String) -> String {
-        let u = amount.uppercased()
-        if u.contains("GBP") || amount.contains("£") { return "GBP" }
-        if u.contains("USD") || amount.contains("$") { return "USD" }
-        if let m = u.firstMatch(of: /\b([A-Z]{3})\b/) { return String(m.1) }
-        return "EUR"
+        let trimmed = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let u = trimmed.uppercased()
+        if u.contains("INR") || trimmed.contains("₹") || u.range(of: #"\bRS\.?\s*\d"#, options: .regularExpression) != nil { return "INR" }
+        if u.contains("GBP") || trimmed.contains("£") { return "GBP" }
+        if u.contains("USD") || trimmed.contains("$") { return "USD" }
+        if u.contains("EUR") || trimmed.contains("€") { return "EUR" }
+        if u.contains("CHF") || u.contains("FR.") { return "CHF" }
+        if let m = u.firstMatch(of: /\b([A-Z]{3})\b/), ShopMoney.codes.contains(String(m.1)) { return String(m.1) }
+        return ""
     }
 
     static func build(folder: Folder, page: ShopPage, zone: TimeZone = .current) -> SpendSummary {
@@ -66,7 +71,7 @@ nonisolated struct SpendSummary: Sendable {
         let paidEntry = live.filter { $0.kind == .money && $0.label == "paid" }.max { $0.at < $1.at }
         // Only a total the mail states counts; a sum of the items would leave out fees and tips.
         let cents: Int = paidEntry.flatMap { ShopMoney.parseCents($0.value) } ?? -1
-        let currency = currency(paidEntry?.value ?? items.first?.amount ?? "")
+        let currency = [paidEntry?.value, items.first?.amount].compactMap { $0 }.map(Self.currency).first { !$0.isEmpty } ?? ""
         let receipt = mails.last.map { m in
             let t = Moment(m.at, zone)
             return "\(appName)'s mail, \(ActionRules.dayText(t.day)) \(ActionRules.timeText(t.minute))"
@@ -76,7 +81,7 @@ nonisolated struct SpendSummary: Sendable {
         return SpendSummary(
             kind: page.kind, title: title, when: when, from: from, shop: shown, app: appName, items: items + delivery,
             routeFrom: fromPlace, routeTo: to,
-            paid: paidEntry.map { ShopMoney.display($0.value) } ?? (cents >= 0 ? FoodRides.money(cents, currency) : ""),
+            paid: paidEntry.map { let shown = ShopMoney.display($0.value); return currency.isEmpty && !shown.isEmpty ? "\(shown), \(BillTotals.noCoin)" : shown } ?? (cents >= 0 ? FoodRides.money(cents, currency) : ""),
             method: paidEntry?.words.trimmingCharacters(in: .whitespaces) ?? "",
             receipt: receipt, receiptMailId: mails.last?.id ?? 0, orderNumber: number,
             day: start.day, cents: cents, currency: currency, paper: paper
@@ -89,8 +94,17 @@ nonisolated struct SpendSummary: Sendable {
     var spoken: String {
         let money: String = {
             guard cents >= 0 else { return "" }
-            let unit = currency == "EUR" ? "euros" : currency == "GBP" ? "pounds" : currency == "USD" ? "dollars" : currency
-            return cents % 100 == 0 ? ", \(cents / 100) \(unit)" : ", \(cents / 100) \(unit) \(cents % 100)"
+            let whole = cents / 100
+            let unit = switch currency.uppercased() {
+            case "EUR": whole == 1 ? "euro" : "euros"
+            case "GBP": whole == 1 ? "pound" : "pounds"
+            case "USD": whole == 1 ? "dollar" : "dollars"
+            case "INR": whole == 1 ? "rupee" : "rupees"
+            case "": BillTotals.noCoin
+            default: currency
+            }
+            if currency.isEmpty { return cents % 100 == 0 ? ", \(whole), \(unit)" : ", \(whole).\(String(format: "%02d", cents % 100)), \(unit)" }
+            return cents % 100 == 0 ? ", \(whole) \(unit)" : ", \(whole) \(unit) \(cents % 100)"
         }()
         return "\(title), \(shop), \(day.full.replacingOccurrences(of: " \(day.year)", with: ""))\(money)."
     }

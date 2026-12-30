@@ -267,7 +267,7 @@ nonisolated enum BillCases {
         let open = Set(state.stepCards.map(\.id))
         let bills = state.bills, asked = state.asked, steps = Dictionary(bills.map { ($0.0.id, $0.0) }) { a, _ in a }
         let mails = Dictionary(state.mails.map { ($0.id, $0) }) { a, _ in a }
-        let groups = state.groups.filter { g in
+        var groups = state.groups.filter { g in
             let newest = steps[g.newest.id]!
             return !(newest.doubt == .new && !newest.sure)
         }
@@ -284,7 +284,7 @@ nonisolated enum BillCases {
             guard [BillPaper.receipt, BillPaper.paid].contains(i.paper), !i.paid.isEmpty else { return nil }
             return BillMail.PaidProof(how: BillMail.howMail, who: i.payee, day: i.paid, mail: mail)
         }
-        let cases: [BillCase] = groups.map { g in
+        var cases: [BillCase] = groups.map { g in
             let newest = steps[g.newest.id]!, head = g.head.info, controller = BillJoin.deciding(g)
             // A receipt, a paid invoice or a direct debit settles its case, whatever file order it came in.
             let byPaper = BillPaper.settled.contains(controller.info.paper)
@@ -339,6 +339,42 @@ nonisolated enum BillCases {
             let found = from.contains(where: \.added) ? nil : from.compactMap { m in m.found ?? m.part.flatMap { p in mails[p]?.found } }.filter { $0 != FolderMail.old }.min()
             return unknown(c, found: found.map { Day($0, zone) }) ? c.asUnknown : c
         }
+        // Merge exact settled-by-paper duplicates silently (matching PDF SHA-256 hash, or matching invoice number / txId with same merchant and sum)
+        // unless the person explicitly marked the pair as two separate payments.
+        var mergedGroups: [BillJoin.Group] = [], mergedCases: [BillCase] = []
+        for i in cases.indices {
+            let c = cases[i], g = groups[i]
+            func refused(_ x: BillJoin.Group, _ y: BillJoin.Group) -> Bool {
+                x.all.contains { p in p.info.join == BillJoin.new && p.info.rule == BillJoin.paidTwice && y.all.contains { $0.id == p.info.ask } }
+            }
+            if !c.open, c.settledByPaper, c.rest == nil,
+               let target = mergedCases.indices.first(where: { k in
+                   let prev = mergedCases[k]
+                   return !prev.open && prev.settledByPaper && prev.rest == nil
+                       && !refused(mergedGroups[k], g) && !refused(g, mergedGroups[k])
+                       && BillJoin.exactPaperDuplicate(prev.info, c.info)
+               }) {
+                var kept = mergedCases[target]
+                for p in c.papers where !kept.papers.contains(where: { $0.step == p.step || (p.mail != 0 && $0.mail == p.mail) }) {
+                    kept.papers.append(p)
+                }
+                if kept.info.paymentMethod.isEmpty || kept.info.number.isEmpty || kept.info.pdfHash.isEmpty || kept.info.txId.isEmpty {
+                    var info = kept.info
+                    if info.paymentMethod.isEmpty { info.paymentMethod = c.info.paymentMethod }
+                    if info.number.isEmpty { info.number = c.info.number }
+                    if info.pdfHash.isEmpty { info.pdfHash = c.info.pdfHash }
+                    if info.txId.isEmpty { info.txId = c.info.txId }
+                    kept = BillCase(id: kept.id, info: info, due: kept.due, paid: kept.paid, open: kept.open, name: kept.name, amount: kept.amount, payBy: kept.payBy, state: kept.state, lamp: kept.lamp, spoken: kept.spoken, section: kept.section, how: kept.how, paidTo: kept.paidTo, papers: kept.papers, sums: kept.sums, compare: kept.compare, again: kept.again, paidProof: kept.paidProof, asked: kept.asked, earlier: kept.earlier, held: kept.held, otherAccount: kept.otherAccount, besideMedical: kept.besideMedical, rest: kept.rest)
+                }
+                mergedCases[target] = kept
+                mergedGroups[target] = BillJoin.Group(mergedGroups[target].all + g.all)
+            } else {
+                mergedCases.append(c)
+                mergedGroups.append(g)
+            }
+        }
+        cases = mergedCases
+        groups = mergedGroups
         // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.
         let into = groups.map(BillJoin.into)
         var asks: [Int: Compare] = [:], about: [Int: [Compare]] = [:], pairs: [(Int, Int)] = []
@@ -362,10 +398,11 @@ nonisolated enum BillCases {
             asks[on] = Compare(rule: BillJoin.settles, why: why(BillJoin.settles, here.info, there.info, []), here: here, there: there, other: cases[its].id)
             pairs.append((on, its))
         }
-        // Two bills that were both paid on one day may be one that came in two ways. The earlier one counts, and the later one asks. Two receipts are of two payments.
+        // Two bills that were both paid on one day may be one that came in two ways. The earlier one counts, and the later one asks.
+        // Exact duplicate settled papers (same PDF hash or invoice/tx ID) were already merged above; ambiguous same-day same-sum pairs pause under Have a look.
         let paid = groups.indices.filter { !cases[$0].open && cases[$0].paid != nil && cases[$0].rest == nil }
         for (n, i) in paid.enumerated() where asks[i] == nil {
-            guard let on = paid.prefix(n).first(where: { asks[$0] == nil && cases[$0].paid == cases[i].paid && !(cases[$0].settledByPaper && cases[i].settledByPaper) && BillJoin.twice(groups[$0], groups[i]) }), let here = cases[i].current, let there = cases[on].current else { continue }
+            guard let on = paid.prefix(n).first(where: { asks[$0] == nil && cases[$0].paid == cases[i].paid && BillJoin.twice(groups[$0], groups[i]) }), let here = cases[i].current, let there = cases[on].current else { continue }
             asks[i] = Compare(rule: BillJoin.paidTwice, why: why(BillJoin.paidTwice, here.info, there.info, []), here: here, there: there, other: cases[on].id)
             pairs.append((i, on))
         }
@@ -418,7 +455,13 @@ nonisolated enum BillCases {
             }
         case BillJoin.copy: return "From the same sender, for the same amount and the same day to pay by."
         case BillJoin.settles: return "From the same sender, for the same amount."
-        case BillJoin.paidTwice: return "The same amount, paid on the same day, from \(FolderBill.who(there.creditor.isEmpty ? there.payee : there.creditor)) and \(FolderBill.who(here.creditor.isEmpty ? here.payee : here.creditor))."
+        case BillJoin.paidTwice:
+            let a = FolderBill.who(there.creditor.isEmpty ? there.payee : there.creditor)
+            let b = FolderBill.who(here.creditor.isEmpty ? here.payee : here.creditor)
+            let sameNorm = a.lowercased() != b.lowercased() && !BillSections.merchantKey(a).isEmpty && BillSections.merchantKey(a) == BillSections.merchantKey(b)
+            return sameNorm
+                ? "Names match after dropping legal suffixes (\(a) and \(b)). Amounts and day match, with no shared invoice number or PDF hash."
+                : "The same amount, paid on the same day, from \(a) and \(b)."
         case 3: return "The same doctor on the same treatment day. Is this about the same treatment?"
         case 4:
             guard let s = [BillJoin.sum(here, there), BillJoin.sum(there, here)].compactMap(\.self).max(by: { !$0.ok && $1.ok }), let open = s.open else { return "" }
@@ -450,7 +493,7 @@ nonisolated enum BillCases {
         return [units, noun, cents.isEmpty || cents.allSatisfy { $0 == "0" } ? nil : cents].compactMap(\.self).joined(separator: " ")
     }
 
-    private static let words: [String: (one: String, many: String)] = ["EUR": ("euro", "euros"), "USD": ("dollar", "dollars"), "GBP": ("pound", "pounds")]
+    private static let words: [String: (one: String, many: String)] = ["EUR": ("euro", "euros"), "USD": ("dollar", "dollars"), "GBP": ("pound", "pounds"), "INR": ("rupee", "rupees")]
     private static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 }

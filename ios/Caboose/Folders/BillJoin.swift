@@ -489,15 +489,33 @@ nonisolated enum BillJoin {
         func day(_ x: FolderBill.Info) -> String { x.due.isEmpty ? x.paid : x.due }
         return due || paid || (number ? (day(i).isEmpty || day(other).isEmpty ? apart : abs(days(day(i), day(other)))) < month : apart == 0)
     }
-    /// True when the two bills, which were both paid on one day, may be one: the same sum, names that say the same but for their last word or that one has more of, and nothing that tells them apart. Not when the person said that they are two.
+    /// True when two settled receipt papers are an exact duplicate of the same payment: identical PDF SHA-256 hash,
+    /// or matching invoice number / transaction ID with the same normalized merchant and amount/currency.
+    static func exactPaperDuplicate(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
+        if !a.pdfHash.isEmpty, a.pdfHash.lowercased() == b.pdfHash.lowercased() { return true }
+        let mA = BillSections.merchantKey(a.creditor.isEmpty ? a.payee : a.creditor)
+        let mB = BillSections.merchantKey(b.creditor.isEmpty ? b.payee : b.creditor)
+        guard !mA.isEmpty, mA == mB, covers(a, b), covers(b, a) else { return false }
+        let nA = key(a.number).lowercased(), nB = key(b.number).lowercased()
+        if !nA.isEmpty, nA == nB { return true }
+        let tA = key(a.txId).lowercased(), tB = key(b.txId).lowercased()
+        return !tA.isEmpty && tA == tB
+    }
+    /// True when the two bills, which were both paid on one day, may be one: the same sum, names that match after legal-suffix
+    /// normalization or that say the same but for their last word or that one has more of, and nothing that tells them apart.
+    /// Not when the person said that they are two.
     static func twice(_ a: Group, _ b: Group) -> Bool {
         func refused(_ x: Group, _ y: Group) -> Bool { x.all.contains { p in p.info.join == new && p.info.rule == paidTwice && y.all.contains { $0.id == p.info.ask } } }
         return !refused(a, b) && !refused(b, a) && twice(a.newest.info, b.newest.info)
     }
     static func twice(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
-        func words(_ i: FolderBill.Info) -> [String] { (i.creditor.isEmpty ? i.payee : i.creditor).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
-        let x = words(a), y = words(b), n = min(x.count, y.count)
+        let nameA = a.creditor.isEmpty ? a.payee : a.creditor
+        let nameB = b.creditor.isEmpty ? b.payee : b.creditor
+        func words(_ raw: String) -> [String] { raw.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+        let x = words(nameA), y = words(nameB), n = min(x.count, y.count)
         guard n > 0, covers(a, b), covers(b, a), key(a.number).isEmpty || key(b.number).isEmpty, a.due.isEmpty || b.due.isEmpty || a.due == b.due else { return false }
+        let mA = BillSections.merchantKey(nameA), mB = BillSections.merchantKey(nameB)
+        if !mA.isEmpty, mA == mB { return true }
         return Array(x.prefix(n)) == Array(y.prefix(n)) || x.count == y.count && n > 1 && x.dropLast() == y.dropLast()
     }
     /// True when the bill `i`, which was not listed until now, is the listed `other` once more. A receipt is not its invoice: it settles it.

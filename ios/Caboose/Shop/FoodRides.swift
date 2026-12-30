@@ -63,17 +63,22 @@ nonisolated enum FoodRides {
     }
 
     static func money(_ cents: Int, _ currency: String) -> String {
-        let symbol: String = switch currency.uppercased() { case "EUR": "€"; case "GBP": "£"; case "USD": "$"; default: currency.uppercased() }
+        let code = currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let num = cents % 100 == 0 ? "\(cents / 100)" : String(format: "%d.%02d", cents / 100, abs(cents % 100))
+        if code.isEmpty { return "\(num), \(BillTotals.noCoin)" }
+        let symbol: String = switch code { case "EUR": "€"; case "GBP": "£"; case "USD": "$"; case "INR": "₹"; default: code }
         // As every other price of the app: no line break between the amount and its sign.
         return "\(num)\(ShopMoney.nbsp)\(symbol)"
     }
 
-    /// Totals per currency, each purchase once and only stated amounts.
+    /// Totals per currency, each purchase once and only stated amounts. Missing currency is never defaulted to EUR.
     static func total(_ items: [Item]) -> String {
         var sums: [String: Int] = [:]
-        for i in items where i.cents >= 0 { sums[i.currency.uppercased(), default: 0] += i.cents }
-        return sums.keys.sorted().map { money(sums[$0]!, $0) }.joined(separator: ", ")
+        for i in items where i.cents >= 0 { sums[i.currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(), default: 0] += i.cents }
+        return sums.keys.sorted { a, b in
+            if a.isEmpty != b.isEmpty { return !a.isEmpty }
+            return a < b
+        }.map { money(sums[$0]!, $0) }.joined(separator: ", ")
     }
 
     static func months(_ items: [Item], today: Day) -> [Month] {

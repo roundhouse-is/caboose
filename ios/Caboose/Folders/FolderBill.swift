@@ -64,6 +64,12 @@ nonisolated enum FolderBill {
         var money = ""
         /// The name that the person typed for the bill, blank for most. It is the name that is shown, whatever is read later. The one who owns the account stays `payee`, which the check of a payment looks at.
         var named = ""
+        /// SHA-256 hex digest of the attached PDF bytes when known, for exact duplicate hygiene across settled receipts.
+        var pdfHash = ""
+        /// Masked payment method printed on the receipt/bill (e.g. `Google Pay`, `Card ··4417`, `SEPA debit`). Never holds more than last 4 digits.
+        var paymentMethod = ""
+        /// Optional transaction/payment reference printed on a settled receipt, separate from the invoice number.
+        var txId = ""
         /// Whom the bill is from, as it is shown.
         var from: String { named.isEmpty ? payee : named }
         /// All the ways to pay that stand on it, the best first: `account`, `code`, `link`, and always `paper`.
@@ -106,8 +112,9 @@ nonisolated enum FolderBill {
             told = try text(.told); follows = try text(.follows); was = try c.decodeIfPresent(BillVendor.Was.self, forKey: .was)
             alone = try c.decodeIfPresent(Bool.self, forKey: .alone) ?? false; money = try text(.money); named = try text(.named); beside = try c.decodeIfPresent(Bool.self, forKey: .beside) ?? false
             part = try c.decodeIfPresent(Int.self, forKey: .part) ?? 0; parts = try c.decodeIfPresent([Part].self, forKey: .parts) ?? []
+            pdfHash = try text(.pdfHash); paymentMethod = try text(.paymentMethod); txId = try text(.txId)
         }
-        private enum Keys: String, CodingKey { case named, beside, part, parts, told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked }
+        private enum Keys: String, CodingKey { case named, beside, part, parts, told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked, pdfHash, paymentMethod, txId }
     }
     /// A part of a bill: its `amount`, the `day` it was paid and when the person said so, in ms.
     struct Part: Codable, Hashable, Sendable {
@@ -370,7 +377,7 @@ nonisolated enum FolderBill {
     /// `i` with what only its twin `b` says. A sum that one of them is sure of needs no look.
     static func filled(_ i: Info, _ b: Info) -> Info {
         var o = i
-        for k in [\Info.payee, \.named, \.currency, \.number, \.reference, \.account, \.doctor, \.treated, \.link] where o[keyPath: k].isEmpty { o[keyPath: k] = b[keyPath: k] }
+        for k in [\Info.payee, \.named, \.currency, \.number, \.reference, \.account, \.doctor, \.treated, \.link, \.pdfHash, \.paymentMethod, \.txId] where o[keyPath: k].isEmpty { o[keyPath: k] = b[keyPath: k] }
         if o.due.isEmpty { o.due = b.due; o.counted = b.counted }
         o.noDay = i.noDay && b.due.isEmpty; o.check = i.check && b.check; o.why = b.check ? i.why : ""; o.codes += b.codes.filter { !i.codes.contains($0) }
         if let h = i.held, h.due.isEmpty { o.held?.due = b.due; o.held?.counted = b.counted }

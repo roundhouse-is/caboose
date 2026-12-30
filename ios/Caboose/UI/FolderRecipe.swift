@@ -736,7 +736,15 @@ struct BillCasePage: View {
         // A card in a chat waits for this answer, so it can be given in a closed folder too.
         if let asked {
             let under = [asked.here.mail, asked.there.mail].filter { view.medical[$0] != nil }
-            CompareView(cmp: asked, why: BillCases.why(asked, under: app.hides(!under.isEmpty) ? Set(under) : []), today: today) { join(f, c, $0) }
+            let locked = app.hides(!under.isEmpty) ? Set(under) : []
+            CompareView(
+                cmp: asked,
+                why: BillCases.why(asked, under: locked),
+                today: today,
+                mailOf: { id in state.mails.first { $0.id == id } },
+                locked: locked,
+                openPaper: { id in if let m = state.mails.first(where: { $0.id == id }) { look(m, view) } }
+            ) { join(f, c, $0) }
         }
         if open, !c.waits.isEmpty { LampLine(text: c.waits, lamp: .amber) }
         if !c.newAccount.isEmpty { LampLine(text: c.newAccount, lamp: .amber) }
@@ -1030,9 +1038,23 @@ private struct PartField: View {
 
 /// Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other.
 private struct CompareView: View {
-    let cmp: Compare, why: String, today: Day, answer: (Bool) -> Void
+    let cmp: Compare, why: String, today: Day
+    var mailOf: (Int) -> FolderMail? = { _ in nil }
+    var locked: Set<Int> = []
+    var openPaper: ((Int) -> Void)? = nil
+    let answer: (Bool) -> Void
     @Environment(\.dynamicTypeSize) private var type
+    private var isPaidTwice: Bool { cmp.rule == BillJoin.paidTwice }
+
     var body: some View {
+        if isPaidTwice {
+            duplicateBody
+        } else {
+            standardBody
+        }
+    }
+
+    private var standardBody: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Is this the same bill?").voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             if !why.isEmpty { Text(BillWords.glue(why)).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -1046,6 +1068,58 @@ private struct CompareView: View {
                 else { Button("Same bill") { answer(true) }.buttonStyle(MainButton()).accessibilityLabel("These papers are the same bill") }
             }
         }
+    }
+
+    private var duplicateBody: some View {
+        let dayText = cmp.here.info.paid.isEmpty ? "" : (Day(cmp.here.info.paid).map { BillCases.short($0, today) } ?? cmp.here.info.paid)
+        let amountText = BillWords.glue(BillTotals.shown(cmp.here.info.amount, cmp.here.info.currency))
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Have a look · 2 receipts").voice(.small, Ink.soft)
+            Text("Are these the same payment?").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text("Both came\(dayText.isEmpty ? "" : " on \(dayText)") for \(amountText), with no shared invoice number. Until you answer, this month counts them once.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            layout { receiptSide("Receipt A", cmp.there, flagged: false); receiptSide("Receipt B · Compare", cmp.here, flagged: true) }
+            if !why.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Why Caboose paused").voice(.small, Ink.soft)
+                    Text(BillWords.glue(why)).voice(.body).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let openPaper, locked.isDisjoint(with: [cmp.there.mail, cmp.here.mail]) {
+                VStack(spacing: 8) {
+                    if cmp.there.mail > 0 { Button("Open Receipt A (\(sourceKind(cmp.there.mail)))") { openPaper(cmp.there.mail) }.buttonStyle(OutlineButton()) }
+                    if cmp.here.mail > 0 { Button("Open Receipt B (\(sourceKind(cmp.here.mail)))") { openPaper(cmp.here.mail) }.buttonStyle(OutlineButton()) }
+                }
+            }
+            ActionPair {
+                Button("Two separate payments") { answer(false) }.buttonStyle(OutlineButton()).accessibilityLabel("Keep as two separate payments")
+            } main: {
+                Button("Same payment (keep once)") { answer(true) }.buttonStyle(MainButton()).accessibilityLabel("Same payment, keep once")
+            }
+        }
+    }
+
+    private func sourceKind(_ mailId: Int) -> String {
+        guard let m = mailOf(mailId) else { return "source" }
+        return m.isPaper ? "PDF" : "mail"
+    }
+
+    private func receiptSide(_ title: String, _ p: CasePaper, flagged: Bool) -> some View {
+        let name = FolderBill.who(p.info.creditor.isEmpty ? p.info.payee : p.info.creditor)
+        let amount = BillTotals.shown(p.info.amount, p.info.currency)
+        let paidDay = p.info.paid.isEmpty ? "" : (Day(p.info.paid).map { BillCases.short($0, today) } ?? p.info.paid)
+        let method = p.info.paymentMethod.isEmpty ? "No card shown" : p.info.paymentMethod
+        let src = sourceKind(p.mail)
+        let sourceLabel = src == "PDF" ? (p.info.number.isEmpty ? "PDF" : "PDF #\(p.info.number)") : (p.info.number.isEmpty ? "Mail body" : "Mail #\(p.info.number)")
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(title).voice(.small, flagged ? Ink.amberText : Ink.soft)
+            if !name.isEmpty { Text(name).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if !amount.isEmpty { Text(BillWords.glue(amount)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if !paidDay.isEmpty { Text("Paid \(paidDay)").voice(.body).fixedSize(horizontal: false, vertical: true) }
+            Text(method).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            Text(sourceLabel).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(flagged ? Ink.amber : Ink.line).accessibilityElement(children: .combine)
     }
     private func side(_ title: String, _ p: CasePaper, _ into: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {

@@ -44,8 +44,10 @@ nonisolated enum ShopMoney {
     /// The ISO code of the currency of `text`: a code it names, else the code of its sign, else EUR.
     static func currency(_ text: String) -> String {
         for m in text.matches(of: /\b[A-Z]{3}\b/) where codes.contains(String(m.output)) { return String(m.output) }
+        if text.contains("₹") || text.uppercased().range(of: #"\bRS\.?\s*\d"#, options: .regularExpression) != nil { return "INR" }
         if text.contains("$") { return "USD" }
         if text.contains("£") { return "GBP" }
+        if text.contains("€") { return "EUR" }
         return "EUR"
     }
 

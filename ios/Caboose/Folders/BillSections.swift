@@ -69,6 +69,54 @@ nonisolated enum BillSections {
     /// The payee as a key, so that a later paper of the same payee finds the move of the person: letters and digits only, in lower case.
     static func payeeKey(_ payee: String) -> String { String(payee.filter { $0.isLetter || $0.isNumber }).lowercased() }
 
+    /// Normalized merchant key for grouping, recurring series, caching, and duplicate comparison only.
+    /// Strips trailing legal-entity suffixes (GmbH, AG, Ltd., Limited, Inc., Ireland Limited, BV, etc.)
+    /// without altering the strict printed payee used by `payeeKey` for bank transfer checks.
+    static func merchantKey(_ payee: String) -> String {
+        let rawTokens = payee.lowercased()
+            .replacingOccurrences(of: "&", with: " ")
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+        guard !rawTokens.isEmpty else { return "" }
+        var tokens = rawTokens
+        // Multi-word legal tails first (only if non-empty name remains).
+        let multiTails: [[String]] = [
+            ["gmbh", "co", "kg"],
+            ["co", "kg"],
+            ["sp", "z", "o", "o"],
+            ["ireland", "limited"],
+            ["ireland", "ltd"],
+            ["germany", "gmbh"],
+            ["deutschland", "gmbh"],
+            ["pvt", "ltd"],
+            ["pty", "ltd"],
+            ["s", "r", "l"],
+            ["s", "a"],
+            ["b", "v"],
+            ["n", "v"],
+        ]
+        var stripped = true
+        while stripped && tokens.count > 1 {
+            stripped = false
+            for tail in multiTails where tokens.count > tail.count && Array(tokens.suffix(tail.count)) == tail {
+                tokens.removeLast(tail.count)
+                stripped = true
+                break
+            }
+            if !stripped, let last = tokens.last, legalSuffixes.contains(last), tokens.count > 1 {
+                tokens.removeLast()
+                stripped = true
+            }
+        }
+        return tokens.joined()
+    }
+
+    private static let legalSuffixes: Set<String> = [
+        "gmbh", "mbh", "ag", "ltd", "limited", "inc", "incorporated", "bv", "nv", "ug",
+        "kg", "ohg", "se", "plc", "llc", "llp", "lp", "srl", "sa", "sas", "sarl", "oy",
+        "ab", "aps", "as", "ou", "oü", "corp", "corporation", "co", "company", "pty", "pvt",
+    ]
+
     /// The section of the newest earlier bill of the same payee that the person moved, or nil. `earlier` is oldest first.
     static func follow(_ payee: String, _ earlier: [FolderBill.Info]) -> Pick? {
         let key = payeeKey(payee)
@@ -89,7 +137,7 @@ nonisolated enum BillSections {
     }
 
     private static let most = 80
-    private static let amountEnd = Finder(#"(?i)\d[\d.,]*[.,]\d{2}\s*(EUR|USD|GBP|CHF|€|\$)?\s*$"#)
+    private static let amountEnd = Finder(#"(?i)(?:(?:EUR|USD|GBP|CHF|INR|RS\.?|FR\.?|€|\$|£|₹)\s*\d[\d.,]*[.,]\d{2}|\d[\d.,]*[.,]\d{2}\s*(?:EUR|USD|GBP|CHF|INR|RS\.?|FR\.?|€|\$|£|₹)?)\s*$"#)
     private static let contractWords = Finder(#"(?i)\b(vertrags|contract|policy|police|versicherungsschein|mitglieds|membership)\S*\s*(?:-?nr\.?|nummer|number|no\.?|#)?\s*[:.]?\s*(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}"#)
     private static let periodWords = Finder(#"(?i)\b(abschlag|vorauszahlung|monatlich|jährlich|zeitraum|abrechnungszeitraum|advance payment|monthly|yearly|per month|billing period|period)|\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\s*(-|bis|to)\s*\d{1,2}\."#)
     private static let authorityWords = Finder(#"(?i)§|\b(gesetz|verordnung|bußgeld|bussgeld|verwarngeld|ordnungsamt|finanzamt|behörde|stadtkasse|statute|penalty notice|tax office|authority|municipal)"#)
