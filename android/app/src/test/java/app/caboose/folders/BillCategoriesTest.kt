@@ -111,7 +111,7 @@ class BillCategoriesTest {
 
         val up = cases.getValue(1L)
         assertTrue(up.autoPay)
-        assertEquals("Auto-pay on 2 Jan", up.state)
+        assertEquals("Auto-pay on 2 Jan 2027", up.state)
         assertEquals(Lamp.none, up.lamp)
         assertEquals("", up.payBy)
 

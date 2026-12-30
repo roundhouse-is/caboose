@@ -81,6 +81,7 @@ class BillHygieneTest {
         val q1 = FolderBill.Info(payee = "Muster Netz", amount = "30.00", currency = "EUR", number = "C-7", paper = BillPaper.RECEIPT, paid = "2026-06-28")
         val q2 = q1.copy(paid = "2026-09-28")
         assertFalse(BillJoin.exactDuplicate(q1, q2))
+        assertFalse("contract receipts on adjacent days must not dedupe", BillJoin.exactDuplicate(q1, q1.copy(paid = "2026-06-29")))
         assertEquals(BillJoin.Verdict.Ask(1L, 1), BillJoin.match(q2, listOf(BillJoin.Group(listOf(BillJoin.Item(1L, q1, 1000L))))))
         assertEquals(BillJoin.Verdict.Same(1L, 1), BillJoin.match(q2.copy(paid = ""), listOf(BillJoin.Group(listOf(BillJoin.Item(1L, q1, 1000L))))))
 

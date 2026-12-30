@@ -1007,7 +1007,7 @@
       "part > account": "new: 50.00 Paid 28 Nov, by mail + 84.00 to the other account Late, 22 days",
       "part > reminder": "new: 50.00 Paid 28 Nov, by mail + 86.50 Late, 7 days",
       "part > receipt": "new: 50.00 Paid 28 Nov, by mail + 84.00 Paid 28 Nov, by mail",
-      "part > part": "new: 50.00 Paid 28 Nov, by mail + 50.00 Paid 28 Nov, by mail",
+      "part > part": "new: 50.00 Paid 28 Nov, by mail + 50.00 Paid 28 Nov, by mail, asked",
       "part > paid": "new: 50.00 Paid 28 Nov, by mail + 84.00 Paid 28 Nov, by mail",
       "part > debit": "new: 50.00 Paid 28 Nov, by mail + 84.00 Collected 1 Dec, not checked",
       "part > credit": "new: 50.00 Paid 28 Nov, by mail + 84.00 To pay",
@@ -1141,9 +1141,9 @@
       1,
       1
     ],
-    "rows": 67414,
+    "rows": 67698,
     "every": 22,
-    "some": 5901
+    "some": 5915
   },
   "longer": [
     {
@@ -2043,7 +2043,7 @@
         "why": "A copy of the receipt is no second payment.",
         "expect": "34.00 Late, 22 days (50.00 of 84.00 paid, 34.00 EUR left)",
         "month": "December: 34.00 EUR due.",
-        "older": "84.00 Late, 22 days + 50.00 Paid 28 Nov, by mail + 50.00 Paid 28 Nov, by mail"
+        "older": "84.00 Late, 22 days + 50.00 Paid 28 Nov, by mail"
       },
       {
         "steps": "invoice > part > same bill > part without a day",
