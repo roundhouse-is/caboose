@@ -132,7 +132,11 @@ internal fun RecipePage(
     }
     val cases = view?.cases.orEmpty(); val senders = view?.maybes.orEmpty().size; val first = view?.first == true
     val sent = view?.sent.orEmpty()
-    val parts = remember(recipe, cases, today, senders, first, sent.size) { RecipeParts.of(recipe, cases, today, senders, first, sent.size) } ?: return false
+    val told = remember(f.told) { FolderTold.of(f) }
+    val series = remember(cases, today, told.splitFromSeries, told.notRecurring, told.autoPayMerchants, told.autoPayBills) {
+        BillSeries.of(cases, today, told.splitFromSeries.toSet(), told.notRecurring.toSet(), told.autoPayMerchants.toSet(), told.autoPayBills.toSet())
+    }
+    val parts = remember(recipe, cases, today, senders, first, sent.size, series) { RecipeParts.of(recipe, cases, today, senders, first, sent.size, series) } ?: return false
     LaunchedEffect(startCase) { if (startCase != null && nav.at.isEmpty()) nav.go("bill:$startCase") }
     val open = { c: BillCase -> nav.go("bill:${c.id}") }
     fun paid(bills: List<BillCase>) = FolderDesk.word(ctx, f.id) { w ->
@@ -180,10 +184,18 @@ internal fun RecipePage(
                     if (missing) { if (rows.isNotEmpty()) Rule(); GoRow(MISSING_BILL, MISSING_BILL_NOTE, "add it", onAdd) }
                 }
             }
-            is RecipeParts.Look -> Titled("Have a look") { Panel {
-                Listed(nav, "look", p.cases, BillsPage.LOOKS) { c -> GoRow(c.name, BillsPage.look(c)) { open(c) } }
-                if (p.senders > 0) { if (p.cases.isNotEmpty()) Rule(); GoRow(BillsPage.maybeTitle(p.senders), BillsPage.maybeLine(p.senders)) { nav.asked.clear(); nav.answers.clear(); nav.go("maybe") } }
-            } }
+            is RecipeParts.Look -> {
+                val totalLook = p.cases.size + if (p.senders > 0) 1 else 0
+                Titled("Have a look", if (totalLook == 1) "1 item" else "$totalLook items") { Panel {
+                    Listed(nav, "look", p.cases, BillsPage.LOOKS) { c ->
+                        val isPair = c.compare?.rule == BillJoin.TWICE && c.settledByPaper
+                        val title = if (isPair) "${c.name}: 2 receipts?" else c.name
+                        val line = if (isPair) listOf(c.amount, c.paid?.let { BillCases.short(it, today) }.orEmpty(), "Compare").filter { it.isNotEmpty() }.joinToString(" · ") else BillsPage.look(c)
+                        GoRow(title, line) { open(c) }
+                    }
+                    if (p.senders > 0) { if (p.cases.isNotEmpty()) Rule(); GoRow(BillsPage.maybeTitle(p.senders), BillsPage.maybeLine(p.senders)) { nav.asked.clear(); nav.answers.clear(); nav.go("maybe") } }
+                } }
+            }
             is RecipeParts.Totals -> Titled(p.month.name) { val m = p.month; val sums = m.due.isNotEmpty() || m.settled.isNotEmpty(); Panel {
                 if (sums || p.notCounted.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Sums("To pay", m.due); Sums("Paid", m.settled)
@@ -191,6 +203,17 @@ internal fun RecipePage(
                 }
                 // A sum whose money nobody could read is no sum of the month. Its bill is where the person can say it.
                 m.coinless.forEachIndexed { i, c -> if (i > 0 || sums || p.notCounted.isNotEmpty()) Rule(); BillTotals.coinless(c).let { (sum, whose) -> GoRow(sum, whose) { open(c) } } }
+            } }
+            is RecipeParts.Recurring -> Titled("Recurring", if (first) "${p.series.size + p.extraSubs.size} so far" else "${p.series.size + p.extraSubs.size}") { Panel {
+                Listed(nav, "series", p.series, BillsPage.ROWS) { s ->
+                    val line = BillSeries.rowLine(s, today)
+                    val spoken = "${s.name}. ${s.amountLine}. ${s.rangeLine}. $line."
+                    MoneyRow(s.name, s.amountLine, line, if (s.largeJump) Lamp.amber else Lamp.none, if (s.drift) s.rangeLine else "", spoken) { nav.go("series:${s.id}") }
+                }
+                p.extraSubs.forEach { s ->
+                    if (p.series.isNotEmpty()) Rule()
+                    MoneyRow(s.sub.name, s.sub.case.amount, s.line, s.lamp, "", "${s.sub.name}. ${BillCases.spokenAmount(s.sub.case.info).orEmpty()}. ${s.line}.") { open(s.sub.case) }
+                }
             } }
             is RecipeParts.Subs -> Titled("Subscriptions", if (first) "${p.subs.size} so far" else "${p.subs.size}") { Panel {
                 val costs = BillsPage.costs(p.subs)
@@ -230,6 +253,9 @@ internal fun RecipePage(
                     val file = paper?.takeIf { it.isPaper }?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
                     onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty(), BillsPage.said(showing).copy(folder = f.id), showing.medical && paper?.id in covered)
                 }) { nav.back() }
+        }
+        at.startsWith("series:") -> series.firstOrNull { "series:${it.id}" == at }?.let { s ->
+            SeriesPage(f, s, today, covered, closed, snack, scope, onAdd = onAdd, onOpenBill = open) { nav.back() }
         }
         at == "all" -> AllBills(cases, nav, today, covered, open) { nav.back() }
         at == "sent" -> SentPage(f, sent, covered, closed, snack, scope, onPaper = onOpenPaper) { nav.back() }

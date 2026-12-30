@@ -15,6 +15,8 @@ object RecipeParts {
     /** The month: what is to pay and what was paid, and what is [notCounted]. */
     data class Totals(val month: BillTotals.Month, val notCounted: String) : Part
     data class Subs(val subs: List<BillsPage.Taken>) : Part
+    /** Recurring merchant series with multi-charge history, plus any ungrouped debit subscriptions. */
+    data class Recurring(val series: List<BillSeries.Series>, val extraSubs: List<BillsPage.Taken> = emptyList()) : Part
     /** The one row that opens every bill by section. */
     data class All(val line: String) : Part
     /** The one quiet row that opens the invoices that the person sent. */
@@ -32,7 +34,7 @@ object RecipeParts {
      * The parts of [r] for a folder with [cases], or null when nothing of it can be drawn. [senders] are those whose mails may be bills. While the
      * [first] look goes on there is no month and no question about old bills: half a sum is a wrong sum, and a reminder may still come.
      */
-    fun of(r: Recipe, cases: List<BillCase>, today: java.time.LocalDate, senders: Int = 0, first: Boolean = false, sent: Int = 0): List<Part>? {
+    fun of(r: Recipe, cases: List<BillCase>, today: java.time.LocalDate, senders: Int = 0, first: Boolean = false, sent: Int = 0, series: List<BillSeries.Series> = emptyList()): List<Part>? {
         // A bill holds its papers and mails, so a page of bills has no lists of them.
         val bills = r.blocks.any { it.block == "due" || it.isBills }
         val parts = buildList {
@@ -47,7 +49,13 @@ object RecipeParts {
                 }
                 b.block == "totals" -> if (!first) BillTotals.month(cases, today).let { m -> if (m.due.isNotEmpty() || m.settled.isNotEmpty() || m.coinless.isNotEmpty()) add(Totals(m, BillsPage.notCounted(cases, m.unknown.size))) }
                 b.isBills -> all = BillsPage.allLine(cases, today)?.let(::All)
-                b.isSubs -> BillsPage.taken(cases, today).takeIf { it.isNotEmpty() }?.let { add(Subs(it)) }
+                b.isSubs -> if (series.isNotEmpty()) {
+                    val inSeries = series.flatMapTo(HashSet()) { s -> s.cases.map { it.id } }
+                    val extra = BillsPage.taken(cases, today).filter { it.sub.id !in inSeries }
+                    add(Recurring(series, extra))
+                } else {
+                    BillsPage.taken(cases, today).takeIf { it.isNotEmpty() }?.let { add(Subs(it)) }
+                }
                 b.block == "papers" -> if (!bills) add(Papers)
                 b.block == "mails" -> if (!bills) add(Mails)
             }

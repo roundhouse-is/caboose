@@ -1,0 +1,81 @@
+{
+  "today": "2026-12-30",
+  "series": [
+    {
+      "id": "nordtel-multi-charge-dec",
+      "why": "Two distinct invoices in December stay separate in history (2 in Dec), same monthly series, drift within 2% does not flag a jump.",
+      "bills": [
+        {"id": 1, "payee": "Nordtel GmbH", "amount": "69.90", "currency": "EUR", "paid": "2026-10-27", "paper": "debit"},
+        {"id": 2, "payee": "Nordtel GmbH", "amount": "69.90", "currency": "EUR", "paid": "2026-11-27", "paper": "debit"},
+        {"id": 3, "payee": "Nordtel GmbH", "amount": "69.95", "currency": "EUR", "paid": "2026-12-27", "paper": "debit", "number": "N-481"},
+        {"id": 4, "payee": "Nordtel GmbH", "amount": "69.90", "currency": "EUR", "paid": "2026-12-28", "paper": "debit", "number": "N-119"}
+      ],
+      "expectSeries": 1,
+      "expectCount": 4,
+      "expectMonthCount": 2,
+      "expectCadence": "MONTHLY",
+      "expectLargeJump": false,
+      "expectNext": "2027-01-28",
+      "expectRange": "Usually 69.90 to 69.95 EUR"
+    },
+    {
+      "id": "stadtwerk-variable-no-jump",
+      "why": "Variable utility bills stay in one series with a range and no jump flag when within 50% of median.",
+      "bills": [
+        {"id": 10, "payee": "Stadtwerk Auenfeld", "amount": "69.00", "currency": "EUR", "paid": "2026-10-05", "paper": "debit"},
+        {"id": 11, "payee": "Stadtwerk Auenfeld", "amount": "86.00", "currency": "EUR", "paid": "2026-11-05", "paper": "debit"},
+        {"id": 12, "payee": "Stadtwerk Auenfeld", "amount": "74.00", "currency": "EUR", "paid": "2026-12-05", "paper": "debit"}
+      ],
+      "expectSeries": 1,
+      "expectCount": 3,
+      "expectMonthCount": 1,
+      "expectCadence": "MONTHLY",
+      "expectLargeJump": false,
+      "expectNext": "2027-01-05",
+      "expectRange": "Usually 69 to 86 EUR"
+    },
+    {
+      "id": "stadtwerk-large-jump",
+      "why": "A utility bill strictly more than 50% above recent median flags largeJump.",
+      "bills": [
+        {"id": 20, "payee": "Stadtwerk Auenfeld", "amount": "69.00", "currency": "EUR", "paid": "2026-09-05", "paper": "debit"},
+        {"id": 21, "payee": "Stadtwerk Auenfeld", "amount": "74.00", "currency": "EUR", "paid": "2026-10-05", "paper": "debit"},
+        {"id": 22, "payee": "Stadtwerk Auenfeld", "amount": "72.00", "currency": "EUR", "paid": "2026-11-05", "paper": "debit"},
+        {"id": 23, "payee": "Stadtwerk Auenfeld", "amount": "150.00", "currency": "EUR", "paid": "2026-12-05", "paper": "debit"}
+      ],
+      "expectSeries": 1,
+      "expectCount": 4,
+      "expectMonthCount": 1,
+      "expectCadence": "MONTHLY",
+      "expectLargeJump": true,
+      "expectNext": "2027-01-05",
+      "expectRange": "Usually 69 to 150 EUR"
+    },
+    {
+      "id": "currency-isolation",
+      "why": "Same merchant billed in USD and EUR stays in two separate series.",
+      "bills": [
+        {"id": 30, "payee": "Looma AI Ltd.", "amount": "20.00", "currency": "USD", "paid": "2026-11-10", "paper": "receipt"},
+        {"id": 31, "payee": "Looma AI Limited", "amount": "20.00", "currency": "USD", "paid": "2026-12-10", "paper": "receipt"},
+        {"id": 32, "payee": "Looma AI Ltd.", "amount": "18.00", "currency": "EUR", "paid": "2026-11-15", "paper": "receipt"},
+        {"id": 33, "payee": "Looma AI Limited", "amount": "18.00", "currency": "EUR", "paid": "2026-12-15", "paper": "receipt"}
+      ],
+      "expectSeries": 2
+    },
+    {
+      "id": "manual-recurring-quarterly",
+      "why": "Quarterly manual invoices (not DEBIT) still group into one quarterly series.",
+      "bills": [
+        {"id": 40, "payee": "Hofmann Hausverw.", "amount": "320.00", "currency": "EUR", "due": "2026-07-01", "paper": "pay"},
+        {"id": 41, "payee": "Hofmann Hausverw.", "amount": "320.00", "currency": "EUR", "due": "2026-10-01", "paper": "pay"}
+      ],
+      "expectSeries": 1,
+      "expectCount": 2,
+      "expectMonthCount": 1,
+      "expectCadence": "QUARTERLY",
+      "expectLargeJump": false,
+      "expectNext": "2027-01-01",
+      "expectRange": "Usually 320 EUR"
+    }
+  ]
+}

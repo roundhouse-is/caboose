@@ -119,6 +119,14 @@ data class FolderTold(
     val owed: Owed? = null,
     /** The person needs no news of what came up to this time. 0 when they never said so. */
     val unneeded: Long = 0,
+    /** Bill entry ids split out of recurring series by the owner. */
+    val splitFromSeries: List<Long> = emptyList(),
+    /** Normalized merchant keys marked not recurring by the owner. */
+    val notRecurring: List<String> = emptyList(),
+    /** Normalized merchant keys marked as auto-pay by the owner. */
+    val autoPayMerchants: List<String> = emptyList(),
+    /** Single bill entry ids marked as auto-pay by the owner. */
+    val autoPayBills: List<Long> = emptyList(),
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about - "$about$EVENING" + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())
