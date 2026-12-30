@@ -102,15 +102,29 @@ nonisolated struct Snug: Layout {
     }
 }
 
-/// What scrolls fades out at the edge where there is more of it. What does not scroll is whole. Where only two lines have room both stay legible.
+/// How tall the top and bottom fades may be: up to `maxFade`, or a third of the viewport when only one edge has hidden text so a two-line
+/// view still shows there is more above or below. When both edges scroll, a fifth keeps both lines legible.
+nonisolated enum LiveFade {
+    static func edges(height: CGFloat, over: CGFloat, under: CGFloat, maxFade: CGFloat = 28) -> (over: CGFloat, under: CGFloat) {
+        let overWant = max(0, over), underWant = max(0, under)
+        let most = min(maxFade, overWant > 0 && underWant > 0 ? height / 5 : height / 3)
+        return (min(most, overWant).rounded(), min(most, underWant).rounded())
+    }
+}
+
+/// What scrolls fades out at the edge where there is more of it. What does not scroll is whole.
 private struct Fades: ViewModifier {
     nonisolated struct Hidden: Equatable { var over: CGFloat = 0, under: CGFloat = 0 }
     @State private var hidden = Hidden()
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: Hidden.self) { g in
-                let most = min(28, g.containerSize.height / 5)
-                return Hidden(over: min(most, max(0, g.contentOffset.y + g.contentInsets.top)).rounded(), under: min(most, max(0, g.contentSize.height - g.contentOffset.y - g.containerSize.height)).rounded())
+                let (over, under) = LiveFade.edges(
+                    height: g.containerSize.height,
+                    over: g.contentOffset.y + g.contentInsets.top,
+                    under: g.contentSize.height - g.contentOffset.y - g.containerSize.height
+                )
+                return Hidden(over: over, under: under)
             } action: { _, now in hidden = now }
             .mask {
                 VStack(spacing: 0) {
@@ -138,6 +152,13 @@ nonisolated struct LiveAnswer: Equatable {
     }
 }
 
+/// True when something other than `FollowedWords` moved the scroll back (such as VoiceOver), ignoring clamps and turn resets.
+nonisolated enum LiveFollow {
+    static func scrolledBack(from: CGFloat, to: CGFloat, maxOffset: CGFloat, resetting: Bool) -> Bool {
+        !resetting && to < from - 1 && to < maxOffset - 1
+    }
+}
+
 /// The words of Live in a scroll view. It starts at the top with each new answer. While the answer grows the view follows its end, until the
 /// person scrolls: then it stays there. What came whole is read from its beginning.
 struct FollowedWords<Content: View>: View {
@@ -149,6 +170,8 @@ struct FollowedWords<Content: View>: View {
     @ViewBuilder let content: Content
     @State private var position = ScrollPosition(edge: .top)
     @State private var held = false
+    @State private var resetting = false
+    @State private var offsetY: CGFloat = 0
     @State private var height: CGFloat = 0
     /// The height of all that scrolls.
     @State private var all: CGFloat = 0
@@ -158,8 +181,19 @@ struct FollowedWords<Content: View>: View {
             ScrollView { content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { all = $0 } }
                 .scrollPosition($position).scrollBounceBehavior(.basedOnSize).fades()
                 .onScrollPhaseChange { _, now in if now == .interacting { held = true } }
+                .onScrollGeometryChange(for: [CGFloat].self) { g in
+                    [g.contentOffset.y + g.contentInsets.top, max(0, g.contentSize.height - g.containerSize.height)]
+                } action: { was, now in
+                    let prev = was[0], y = now[0], maxY = now[1]
+                    offsetY = y
+                    if resetting {
+                        if y <= 1 { resetting = false }
+                    } else if LiveFollow.scrolledBack(from: prev, to: y, maxOffset: maxY, resetting: false) {
+                        held = true
+                    }
+                }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0; follow() }
-                .onChange(of: answer.turn) { held = false; position.scrollTo(edge: .top) }
+                .onChange(of: answer.turn) { held = false; resetting = offsetY > 1; position.scrollTo(edge: .top) }
                 .onChange(of: bottom) { follow() }
                 .onChange(of: revealToken) {
                     guard !held, let revealId else { return }
@@ -171,8 +205,10 @@ struct FollowedWords<Content: View>: View {
     }
     private func follow() {
         guard answer.grew, !held, height > 0, bottom > height else { return }
+        let target = max(0, min(bottom + 28, all) - height)
+        guard target > offsetY else { return }
         // The last line is clear of the edge, where what goes on fades out.
-        withAnimation(still ? nil : .easeOut(duration: 0.2)) { position.scrollTo(y: max(0, min(bottom + 28, all) - height)) }
+        withAnimation(still ? nil : .easeOut(duration: 0.2)) { position.scrollTo(y: target) }
     }
 }
 

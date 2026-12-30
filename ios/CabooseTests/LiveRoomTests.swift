@@ -43,4 +43,23 @@ import Testing
         #expect(LiveCardTapGuard.allows(.once, shownAt: start, now: start + .milliseconds(300)))
         #expect(LiveCardTapGuard.allows(.always, shownAt: start, now: start + .milliseconds(300)))
     }
+
+    @Test func singleEdgeFadeIsTallerOnTwoLineView() {
+        let top = LiveFade.edges(height: 60, over: 50, under: 0)
+        #expect(top.over == 20 && top.under == 0)
+        let bottom = LiveFade.edges(height: 60, over: 0, under: 50)
+        #expect(bottom.over == 0 && bottom.under == 20)
+        let both = LiveFade.edges(height: 60, over: 50, under: 50)
+        #expect(both.over == 12 && both.under == 12)
+        let tall = LiveFade.edges(height: 120, over: 80, under: 0)
+        #expect(tall.over == 28 && tall.under == 0)
+    }
+
+    @Test func nonDragScrollBackHoldsFollowedWords() {
+        #expect(LiveFollow.scrolledBack(from: 100, to: 40, maxOffset: 120, resetting: false))
+        #expect(!LiveFollow.scrolledBack(from: 100, to: 40, maxOffset: 120, resetting: true))
+        #expect(!LiveFollow.scrolledBack(from: 100, to: 40, maxOffset: 40, resetting: false))
+        #expect(!LiveFollow.scrolledBack(from: 100, to: 100, maxOffset: 120, resetting: false))
+        #expect(!LiveFollow.scrolledBack(from: 100, to: 99.5, maxOffset: 120, resetting: false))
+    }
 }

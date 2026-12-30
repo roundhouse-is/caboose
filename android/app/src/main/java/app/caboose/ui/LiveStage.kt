@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
@@ -170,11 +173,22 @@ internal val START_TOP = 10.dp
 
 private operator fun <T> List<T>.component5() = this[4]
 
-/** What scrolls fades out at the edge where there is more of it. What does not scroll is whole. Where only two lines have room both stay legible. */
+/**
+ * How tall the top and bottom fades may be in [viewport]: up to [maxFade], or a third of [viewport] when only one edge has hidden text
+ * so a two-line view still shows there is more above or below. When both edges scroll, a fifth keeps both lines legible.
+ */
+internal fun fadeEdges(viewport: Float, overRaw: Float, underRaw: Float, maxFade: Float): Pair<Float, Float> {
+    val overWant = max(0f, overRaw)
+    val underWant = max(0f, underRaw)
+    val most = min(maxFade, if (overWant > 0f && underWant > 0f) viewport / 5f else viewport / 3f)
+    return min(most, overWant) to min(most, underWant)
+}
+
+/** What scrolls fades out at the edge where there is more of it. What does not scroll is whole. */
 internal fun Modifier.fades(scroll: ScrollState, length: Dp = FADE) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
-    val most = min(length.toPx(), size.height / 5)
-    val over = min(most, scroll.value.toFloat()); val under = if (scroll.maxValue == Int.MAX_VALUE) 0f else min(most, (scroll.maxValue - scroll.value).toFloat())
+    val underRaw = if (scroll.maxValue == Int.MAX_VALUE) 0f else (scroll.maxValue - scroll.value).toFloat()
+    val (over, under) = fadeEdges(size.height, scroll.value.toFloat(), underRaw, length.toPx())
     if (over > 0) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, over), size = Size(size.width, over), blendMode = BlendMode.DstIn)
     if (under > 0) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - under, size.height), Offset(0f, size.height - under), Size(size.width, under), blendMode = BlendMode.DstIn)
 }
@@ -187,6 +201,10 @@ internal class LiveAnswer(val first: String) {
     val grew get() = last.length > first.length
 }
 
+/** True when something other than [FollowWords] moved the scroll back (such as TalkBack or a wheel), ignoring clamps to a smaller bottom. */
+internal fun didScrollAway(value: Int, lastAuto: Int, maxValue: Int, autoScrolling: Boolean): Boolean =
+    !autoScrolling && value < lastAuto && (maxValue == Int.MAX_VALUE || value < maxValue)
+
 /**
  * Starts at the top with each new [answer]. While it grows the view follows its end, which is [bottom], until the person scrolls: then it
  * stays there. What came whole is read from its beginning.
@@ -197,10 +215,33 @@ internal fun FollowWords(scroll: ScrollState, answer: LiveAnswer, still: Boolean
     var held by remember(answer) { mutableStateOf(false) }
     LaunchedEffect(scroll, answer) { scroll.interactionSource.interactions.collect { if (it is DragInteraction.Start) held = true } }
     LaunchedEffect(scroll, answer) {
-        scroll.scrollTo(0)
-        // The last line is clear of the edge, where what goes on fades out.
-        snapshotFlow { (bottom() + edge - scroll.viewportSize).coerceIn(0, scroll.maxValue.takeIf { it != Int.MAX_VALUE } ?: 0) }.collect { to ->
-            if (answer.grew && !held && to > scroll.value) if (still) scroll.scrollTo(to) else scroll.animateScrollTo(to)
+        val auto = mutableStateOf(true)
+        var lastAuto = 0
+        try { scroll.scrollTo(0) } finally { lastAuto = scroll.value; auto.value = false }
+        val watch = launch {
+            snapshotFlow { Triple(scroll.value, scroll.maxValue, auto.value) }.collect { (v, max, busy) ->
+                if (didScrollAway(v, lastAuto, max, busy)) held = true
+            }
+        }
+        try {
+            // The last line is clear of the edge, where what goes on fades out.
+            snapshotFlow { (bottom() + edge - scroll.viewportSize).coerceIn(0, scroll.maxValue.takeIf { it != Int.MAX_VALUE } ?: 0) }.collect { to ->
+                if (answer.grew && !held && to > scroll.value) {
+                    auto.value = true
+                    try {
+                        if (still) scroll.scrollTo(to) else scroll.animateScrollTo(to)
+                    } catch (e: CancellationException) {
+                        if (!currentCoroutineContext().isActive) throw e
+                        // Another scroll (for example TalkBack) interrupted the animation.
+                        held = true
+                    } finally {
+                        lastAuto = scroll.value
+                        auto.value = false
+                    }
+                }
+            }
+        } finally {
+            watch.cancel()
         }
     }
 }

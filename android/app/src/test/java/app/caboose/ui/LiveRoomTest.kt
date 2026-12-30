@@ -53,6 +53,21 @@ class LiveRoomTest {
         assertEquals(1f, cardFontScale(2f, 163f), 0f)
     }
 
+    @Test fun singleEdgeFadeIsTallerOnTwoLineView() {
+        assertEquals(20f to 0f, fadeEdges(60f, 50f, 0f, 28f))
+        assertEquals(0f to 20f, fadeEdges(60f, 0f, 50f, 28f))
+        assertEquals(12f to 12f, fadeEdges(60f, 50f, 50f, 28f))
+        assertEquals(28f to 0f, fadeEdges(120f, 80f, 0f, 28f))
+        assertEquals(0f to 0f, fadeEdges(60f, 0f, 0f, 28f))
+    }
+
+    @Test fun nonDragScrollBackHoldsFollowWords() {
+        assertTrue(didScrollAway(value = 40, lastAuto = 100, maxValue = 120, autoScrolling = false))
+        assertFalse(didScrollAway(value = 40, lastAuto = 100, maxValue = 120, autoScrolling = true))
+        assertFalse(didScrollAway(value = 40, lastAuto = 100, maxValue = 40, autoScrolling = false))
+        assertFalse(didScrollAway(value = 100, lastAuto = 100, maxValue = 120, autoScrolling = false))
+    }
+
     /** Working row (56/72) and picture card (236 normal) keep word top and at least 3 lines (2 under 700). */
     @Test fun richRowsPreserveWordTopAndMinimumLines() {
         val work = LiveRoom.place(600f, 96f, 60f, 35f, 3, 0f, LiveRich.ROW)
