@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.27.0](https://github.com/roundhouse-is/caboose/compare/v0.26.1...v0.27.0) (2026-12-30)
+
+
+### Features
+
+* **android:** add Fill a form chat UI ([ffd9cad](https://github.com/roundhouse-is/caboose/commit/ffd9cadf307b198279d9212c3d6ac6a774a2ca6e))
+* **android:** add filled form PDF export ([4ef21d1](https://github.com/roundhouse-is/caboose/commit/4ef21d12b105535796040c9eb438483f106c96a8))
+* **android:** add form domain, matching, reader ([b0b3028](https://github.com/roundhouse-is/caboose/commit/b0b3028fb3f86bd42f43c616a791d86a329003a7))
+* **ios:** add Live pictures and working row ([93d364f](https://github.com/roundhouse-is/caboose/commit/93d364fa3577f7e987332f3e9496c9bb3b5ec783))
+* **ios:** implement fill a form feature ([#461](https://github.com/roundhouse-is/caboose/issues/461)) ([543c79d](https://github.com/roundhouse-is/caboose/commit/543c79dae7d86240f4d4d707a35e529d9a70ffb0))
+* **live:** add picture cards and working row ([6297688](https://github.com/roundhouse-is/caboose/commit/62976881811b5ad2e02e814ecff6efd714e17977))
+
+
+### Bug Fixes
+
+* **android:** align passphrase buttons ([ae09618](https://github.com/roundhouse-is/caboose/commit/ae096186339a018e1fb339ac231e53fd57b0de6c))
+* **android:** gate Details sheet on height ([3f732ea](https://github.com/roundhouse-is/caboose/commit/3f732eae4df3c66703b326e39977e17edc950fac))
+* **android:** keep other sheets steady ([614a95d](https://github.com/roundhouse-is/caboose/commit/614a95d82f75834788ef4381d2c7278ec9b54068))
+* **android:** narrow form query and birth guard ([ba5ae88](https://github.com/roundhouse-is/caboose/commit/ba5ae88a129d05f25753a78ccfcd1ceee5c5ee40))
+* **android:** resolve form filling review items ([f7e1adb](https://github.com/roundhouse-is/caboose/commit/f7e1adb33a4424f39798d4e4b3f66d36d979e44e))
+* **android:** satisfy form tests and guards ([06dc41f](https://github.com/roundhouse-is/caboose/commit/06dc41f7d18fac0e90cdc56b918f4b2c226634e3))
+* **android:** stabilize Details sheet and dot ([77a6c0f](https://github.com/roundhouse-is/caboose/commit/77a6c0f8cc31661d7d677147c19bc048a0552df6))
+* **calendar:** keep ios putBack private ([0c34aeb](https://github.com/roundhouse-is/caboose/commit/0c34aeb7106162c2bfecd78387d546cd2b25e866)), closes [#450](https://github.com/roundhouse-is/caboose/issues/450)
+* **calendar:** reuse restored event on undo retry ([08df9dd](https://github.com/roundhouse-is/caboose/commit/08df9ddfe7be1187284f521b972bf983ea20b5f6)), closes [#450](https://github.com/roundhouse-is/caboose/issues/450)
+* **calendar:** scope desk undo and step locks ([d139756](https://github.com/roundhouse-is/caboose/commit/d1397562db1766f375ee58bf5823258d93092a9d)), closes [#445](https://github.com/roundhouse-is/caboose/issues/445)
+* **calendar:** scope undo locks per calendar ([a8a272e](https://github.com/roundhouse-is/caboose/commit/a8a272ebd47307aa91b34cfe5859c41299b9fe59)), closes [#445](https://github.com/roundhouse-is/caboose/issues/445)
+* **ios:** address form filling review findings ([51fee9c](https://github.com/roundhouse-is/caboose/commit/51fee9ccfec9af9ef9b1bfeabbca7550b009b09d))
+* **ios:** address Live rich round 1 review ([a79d0b7](https://github.com/roundhouse-is/caboose/commit/a79d0b787ee2cd3d35d619345b07f237109128b2))
+* **ios:** close more deleted folder sheets ([892f7f0](https://github.com/roundhouse-is/caboose/commit/892f7f00009946aa94f10e8db9fcca142fc8f26e))
+* **ios:** close sheets over deleted folder ([b3c01ea](https://github.com/roundhouse-is/caboose/commit/b3c01ead37d41e19552063080cca42d27477cecd))
+* **ios:** gate richTurn cancel on chat.talking ([5231c74](https://github.com/roundhouse-is/caboose/commit/5231c7465eb8d4ee8714de53d4d887f4544510a6))
+* **ios:** mark LiveWork.copy(for:) MainActor ([28cd380](https://github.com/roundhouse-is/caboose/commit/28cd380169f934942d410cc16e2141f3a9b2d2f6))
+* **ios:** preserve memoryId on typed form edits ([9726a6a](https://github.com/roundhouse-is/caboose/commit/9726a6a6c47abe0bd6361b1a44999698cfa200f7))
+* **ios:** rename form answer field type ([778b5e4](https://github.com/roundhouse-is/caboose/commit/778b5e49f611544835315adc4655ae166f69dd8b))
+* **ios:** rename form page type ([da2410d](https://github.com/roundhouse-is/caboose/commit/da2410d29b312f2795b7bbe9d902c6ee61d5e1b0))
+* **ios:** split chat plus modifiers for compiler ([13f4aa9](https://github.com/roundhouse-is/caboose/commit/13f4aa9a9300bd79fdf664dccda529d68295f5b6))
+* **ios:** split form page modifiers for compiler ([204188a](https://github.com/roundhouse-is/caboose/commit/204188a10cd31c6fb43862ec8c5111015c3898f5))
+* **ios:** stop green dot on partial failure ([6e16736](https://github.com/roundhouse-is/caboose/commit/6e167367fdd2f9e1176b95527f2046b67201228e))
+* **ios:** use lock-aware form sheets ([3a6b9d4](https://github.com/roundhouse-is/caboose/commit/3a6b9d411b60aa1b57bcfa65dc3734be3ba74058))
+* **live:** address r1 review for rich cards ([bc6ddda](https://github.com/roundhouse-is/caboose/commit/bc6dddaa7646b3287ad5e73168fe5c7646153773))
+* **live:** align RTL, fit label, keep quote ([ec8382a](https://github.com/roundhouse-is/caboose/commit/ec8382aa2e5093954e09e59aa5ed0f071e8dc4cf))
+* **live:** fit card words in half window ([2ada1ed](https://github.com/roundhouse-is/caboose/commit/2ada1edbe7e65a9a768584027d2aa9870f27c303))
+* **live:** ignore allow taps in first 300 ms ([ceeec00](https://github.com/roundhouse-is/caboose/commit/ceeec00b79b65653a7c89986f8b7158dcfc57e62))
+* **live:** raise single-edge fade, hold on scroll ([367ddbe](https://github.com/roundhouse-is/caboose/commit/367ddbe0a4e5948ae88c33c90c592c07fa6d48f6))
+* **live:** repair Android Live review findings ([8785142](https://github.com/roundhouse-is/caboose/commit/87851420a48de21171ccf159fc63faa883b1118a))
+* **live:** repair iPhone Live review findings ([7337877](https://github.com/roundhouse-is/caboose/commit/7337877f4732ec1a29dacfb9a994e3b6d9010e46))
+* **mail:** tell a silent server in mailbox setup ([d0e3c11](https://github.com/roundhouse-is/caboose/commit/d0e3c1110b62e46b1a318653d46a3a29b226907d)), closes [#453](https://github.com/roundhouse-is/caboose/issues/453)
+* **shop:** avoid duplicate items on long mails ([4560f88](https://github.com/roundhouse-is/caboose/commit/4560f8810a81329e39a0af7a8cef8ad23efd8f19)), closes [#457](https://github.com/roundhouse-is/caboose/issues/457)
+* **shop:** carry first reading to kept orders ([b1fd1db](https://github.com/roundhouse-is/caboose/commit/b1fd1dbfefd20764426ff8487de6cda6bd4b0c25)), closes [#454](https://github.com/roundhouse-is/caboose/issues/454)
+* **trip:** refuse stop leave before its arrive ([56ef705](https://github.com/roundhouse-is/caboose/commit/56ef7058f5dc566108cdc1140c94101e34cc2521)), closes [#455](https://github.com/roundhouse-is/caboose/issues/455)
+* **weather:** keep KDoc on WeatherCardView ([1ff8749](https://github.com/roundhouse-is/caboose/commit/1ff87497e777f6c8cc50d5aca7ce85d991e8b9c6))
+
 ## [0.26.1](https://github.com/roundhouse-is/caboose/compare/v0.26.0...v0.26.1) (2026-12-30)
 
 
