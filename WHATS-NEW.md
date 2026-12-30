@@ -7,6 +7,9 @@
 - Live shows a generated image as a picture card in the room, with its caption, and opens it large on a tap.
 - While an image is drawn or other long work runs, Live shows what is happening and lets you stop it.
 - Charts, documents and other rich results open their own view from a compact row in Live.
+- Fill a form: take a photo or share a PDF to see each field with its crop, translation and saved answer, matched on your phone.
+- Edit or teach answers with Remember or Keep, copy one or all ready fields, or save a filled copy PDF in Files.
+- Locked fields stay masked with no suggestion, and signature boxes say Sign by hand. Caboose never submits, uploads, auto-fills or signs.
 
 ### Fixed
 
