@@ -386,6 +386,21 @@ fun QuietLine(onAgain: () -> Unit) {
     }
 }
 
+internal enum class StepsLamp { Amber, Muted, Red, Green }
+
+/** Summary lamp for [StepsView]: never green while any un-quiet step failed. */
+internal fun stepsLamp(steps: List<ToolStep>, quiet: Set<Int>, failed: Int): StepsLamp {
+    if (steps.any { it.status == "running" || it.status == "waiting" || it.status == CutStep.UNSURE }) return StepsLamp.Amber
+    if (quiet.size == steps.size) return StepsLamp.Muted
+    val active = steps.size - quiet.size
+    return when {
+        failed > 0 && failed >= active -> StepsLamp.Red
+        failed > 0 -> StepsLamp.Amber
+        steps.all { it.status == "denied" } -> StepsLamp.Muted
+        else -> StepsLamp.Green
+    }
+}
+
 @Composable
 fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean = false, chat: String? = null, temporary: Boolean = false, /** The steps whose list is not under the answer. */ behind: List<ToolStep> = emptyList()) {
     if (steps.any { it.parts.isNotEmpty() }) {
@@ -405,7 +420,12 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
     val quiet = remember(steps, live) { JobTold.quiet(steps.map { it.name to it.status }, live) }
     val failed = steps.withIndex().count { (i, it) -> i !in quiet && it.status == "failed" || it.readPage?.failed == true }
     val corrected = steps.count { it.corrected.isNotEmpty() }
-    val lamp = when { steps.any { it.status == "running" || it.status == "waiting" || it.status == CutStep.UNSURE } -> C.amber; quiet.size == steps.size -> C.text3; failed == steps.size -> C.accent; steps.all { it.status == "denied" } -> C.text3; else -> C.green }
+    val lamp = when (stepsLamp(steps, quiet, failed)) {
+        StepsLamp.Amber -> C.amber
+        StepsLamp.Muted -> C.text3
+        StepsLamp.Red -> C.accent
+        StepsLamp.Green -> C.green
+    }
     Column {
         Row(Modifier.heightIn(min = 48.dp).focusRing().clickable { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Lamp(lamp, pulse = steps.any { it.status == "running" || it.status == "waiting" })

@@ -12,8 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -105,24 +105,48 @@ fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, document: DocPage
             }
         }
     }
-    if (state.sheet && !PanelRules.docks(win) && behind != null) AppLockUi.UnderLock(health) { ModalBottomSheet(onDismissRequest = { state.sheet = false }, containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-        Column(Modifier.fillMaxWidth().closeOnKeys(Shortcut.Escape, Shortcut.Details) { state.sheet = false }.semantics { paneTitle = "Details" }) { PanelBody(chat, state) }
-    } }
+    if (state.sheet && !PanelRules.docks(win) && behind != null) AppLockUi.UnderLock(health) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+        SteadyModalBottomSheet(
+            onDismissRequest = { state.sheet = false },
+            sheetState = sheetState,
+            halfway = true,
+            modifier = Modifier.closeOnKeys(Shortcut.Escape, Shortcut.Details) { state.sheet = false }.semantics { paneTitle = "Details" },
+        ) { bottomCut ->
+            PanelBody(chat, state, bottomCut)
+        }
+    }
 }
 
 @Composable
-private fun ColumnScope.PanelBody(chat: ChatVm, state: PanelState) {
+private fun ColumnScope.PanelBody(chat: ChatVm, state: PanelState, bottomCut: () -> Float = { 0f }) {
     val messages by chat.messages.collectAsStateWithLifecycle()
     val live by chat.live.collectAsStateWithLifecycle()
     val convId by chat.convId.collectAsStateWithLifecycle()
     val temporary by chat.temporary.collectAsStateWithLifecycle()
     val running = live?.steps.orEmpty()
+    val turns = remember(messages, running) { PanelLogic.turns(messages, running) }
+    val at = if (turns.isEmpty()) 0 else PanelLogic.turnOf(turns, state.step)
+    val turn = turns.getOrNull(at)
     Segmented(PanelLogic.tabs, state.tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { state.tab = it }
+    if (state.tab == PanelLogic.STEPS && turns.size > 1) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = if (bigText()) Alignment.Top else Alignment.CenterVertically,
+        ) {
+            Text("Answer ${at + 1} of ${turns.size}", style = T.bold, color = C.text, minLines = if (bigText()) 2 else 1, modifier = Modifier.weight(1f))
+            fun go(i: Int) { state.step = turns.getOrNull(i)?.steps?.firstOrNull()?.let { PanelLogic.key(it) } ?: state.step }
+            IconBtn(Ic.Back, "Earlier answer", if (at > 0) C.text else C.edge) { go(at - 1) }
+            IconBtn(Ic.Chevron, "Later answer", if (at < turns.lastIndex) C.text else C.edge) { go(at + 1) }
+        }
+    }
     // Over what scrolls, so that it is seen wherever the tab stands and also when the last thing of it went.
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
-    UnderMessage(Modifier.weight(1f, fill = false).fillMaxWidth(), Modifier.navigationBarsPadding(), message = { PassingMessage(snack, Modifier.fillMaxWidth()) }) { room -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = room).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val scrollKey = if (state.tab == PanelLogic.STEPS) "steps:${turn?.id}" else state.tab
+    val scroll = key(scrollKey) { rememberScrollState() }
+    UnderMessage(Modifier.weight(1f).fillMaxWidth().cutBottom(bottomCut), Modifier.navigationBarsPadding(), message = { PassingMessage(snack, Modifier.fillMaxWidth()) }) { room -> Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(16.dp).padding(bottom = room).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (state.tab) {
-            PanelLogic.STEPS -> StepsTab(remember(messages, running) { PanelLogic.turns(messages, running) }, state, convId, temporary)
+            PanelLogic.STEPS -> StepsTab(turn, state, convId, temporary)
             PanelLogic.MEMORY -> MemoryTab(chat, snack)
             else -> FilesTab(chat, remember(messages) { PanelLogic.files(messages) }) { chat.papers.open(it); state.sheet = false }
         }
@@ -132,16 +156,8 @@ private fun ColumnScope.PanelBody(chat: ChatVm, state: PanelState) {
 @Composable private fun Note(text: String) = Text(text, style = T.small, color = C.text2)
 
 @Composable
-private fun StepsTab(turns: List<PanelLogic.Turn>, state: PanelState, chatId: String?, temporary: Boolean) {
-    if (turns.isEmpty()) { Note("No tools used in this chat yet. Each one shows here, with what was sent and what came back."); return }
-    val at = PanelLogic.turnOf(turns, state.step)
-    val turn = turns[at]
-    if (turns.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Answer ${at + 1} of ${turns.size}", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
-        fun go(i: Int) { state.step = turns.getOrNull(i)?.steps?.firstOrNull()?.let { PanelLogic.key(it) } ?: state.step }
-        IconBtn(Ic.Back, "Earlier answer", if (at > 0) C.text else C.edge) { go(at - 1) }
-        IconBtn(Ic.Chevron, "Later answer", if (at < turns.lastIndex) C.text else C.edge) { go(at + 1) }
-    }
+private fun StepsTab(turn: PanelLogic.Turn?, state: PanelState, chatId: String?, temporary: Boolean) {
+    if (turn == null) { Note("No tools used in this chat yet. Each one shows here, with what was sent and what came back."); return }
     Track(Modifier.fillMaxWidth()) { turn.steps.forEach { s -> key(turn.id, PanelLogic.key(s)) { StepStop(s, picked = PanelLogic.key(s) == state.step, chatId = chatId, temporary = temporary) } } }
 }
 

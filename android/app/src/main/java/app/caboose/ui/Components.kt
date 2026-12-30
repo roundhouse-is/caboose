@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -71,7 +73,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import kotlin.math.roundToInt
 
 val ArchShape: Shape = RoundedCornerShape(androidx.compose.foundation.shape.CornerSize(50), androidx.compose.foundation.shape.CornerSize(50), androidx.compose.foundation.shape.CornerSize(6.dp), androidx.compose.foundation.shape.CornerSize(6.dp))
 val CardShape = RoundedCornerShape(14.dp)
@@ -96,6 +101,58 @@ val PillShape = RoundedCornerShape(percent = 50)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun wholeSheet() = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+
+/**
+ * A [ModalBottomSheet] with one steady height (nearly the whole window) so switching tabs, steps or choices never moves it.
+ * Pass a [sheetState] that allows [SheetValue.PartiallyExpanded] with [halfway] = true to open about halfway and pull up to nearly
+ * the whole; [bottomCut] then keeps the foot of the inner scroll area in view while half-open.
+ * Captures the outer density and configuration before entering the sheet window.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SteadyModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState = wholeSheet(),
+    halfway: Boolean = false,
+    containerColor: Color = C.bg,
+    shape: Shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.(bottomCut: () -> Float) -> Unit,
+) {
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = sheetState, containerColor = containerColor, contentColor = C.text, shape = shape) {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            val bounded = constraints.hasBoundedHeight
+            val heightPx = if (bounded) (constraints.maxHeight * 0.94f).roundToInt() else 0
+            val gapPx = if (bounded) (constraints.maxHeight - heightPx).toFloat() else 0f
+            val bottomCut: () -> Float = if (!halfway) ({ 0f }) else ({
+                val offset = try { sheetState.requireOffset() } catch (_: IllegalStateException) { null }
+                if (offset == null) 0f else (offset - gapPx).coerceAtLeast(0f)
+            })
+            CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
+                Column(
+                    modifier.fillMaxWidth().then(if (bounded) Modifier.height(with(density) { heightPx.toDp() }) else Modifier),
+                ) {
+                    content(bottomCut)
+                }
+            }
+        }
+    }
+}
+
+/** Cuts [bottomCut] pixels off the bottom of this child's measurement without changing the outer container's height. */
+internal fun Modifier.cutBottom(bottomCut: () -> Float): Modifier = layout { measurable, constraints ->
+    if (!constraints.hasBoundedHeight) {
+        val p = measurable.measure(constraints)
+        layout(p.width, p.height) { p.placeRelative(0, 0) }
+    } else {
+        val cut = bottomCut().roundToInt().coerceAtLeast(0)
+        val h = (constraints.maxHeight - cut).coerceAtLeast(0)
+        val p = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
+        layout(p.width, constraints.maxHeight) { p.placeRelative(0, 0) }
+    }
+}
 
 /** A 3dp amber outline while the element has keyboard or switch focus. Place it before the clickable. */
 fun Modifier.focusRing(shape: Shape = PillShape): Modifier = composed {
