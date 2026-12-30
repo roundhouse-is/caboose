@@ -198,7 +198,7 @@ struct FormReviewPage: View {
     private func modelAttached(entry: Entry, form: FormCard) -> some View {
         sheetAttached(entry: entry, form: form)
             .background {
-                Color.clear.sheet(isPresented: $showModelPicker, onDismiss: {
+                Color.clear.sheetUnderLock(isPresented: $showModelPicker, onDismiss: {
                     let model = app.list?.helper ?? app.model(.chat)
                     if form.serverState == .noModel, app.ready, !model.isEmpty {
                         chat.retryForm(entry)
@@ -215,7 +215,7 @@ struct FormReviewPage: View {
                 }
             }
             .background {
-                Color.clear.sheet(item: $shareUrl) { item in
+                Color.clear.sheetUnderLock(item: $shareUrl, when: .closes) { item in
                     SystemShare(items: [item.url]).ignoresSafeArea()
                 }
             }
@@ -226,7 +226,7 @@ struct FormReviewPage: View {
 
     private func sheetAttached(entry: Entry, form: FormCard) -> some View {
         corePage(entry: entry, form: form)
-            .sheet(item: $activeSheet, onDismiss: {
+            .sheetUnderLock(item: $activeSheet, onDismiss: {
                 if let next = pendingSheet {
                     pendingSheet = nil
                     activeSheet = next
