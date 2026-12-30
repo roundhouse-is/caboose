@@ -1990,6 +1990,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     /** Cancels the active turn's work without ending Live. Late results stay in the chat only. */
     internal fun stopWork() {
         val turnId = rich.requestStop() ?: return
+        steps.value = steps.value.filterNot { it.status == "running" || it.status == "waiting" }
         turnCancels[turnId]?.invoke()
     }
     val error = MutableStateFlow("")
@@ -2274,7 +2275,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
                             voice.unsay(); saying.value = ""; phase.value = LivePhase.Thinking
                         }
                         is AgentEvent.Hold -> { voice.patient = ev.on || thinksAloud; voice.add("") }
-                        is AgentEvent.Steps -> { steps.value = ev.steps; this@LiveVm.cards.stepped(ev.steps); rich.onSteps(turnId, ev.steps) }
+                        is AgentEvent.Steps -> if (rich.acceptsTurn(turnId)) { steps.value = ev.steps; this@LiveVm.cards.stepped(ev.steps); rich.onSteps(turnId, ev.steps) }
                         // The question comes after what is said already, not in the middle of it.
                         is AgentEvent.Gate -> { voice.drain(); this@LiveVm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
                         is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas, is AgentEvent.SignIn -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r ->
@@ -2300,7 +2301,9 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
             registerTurnCancel(turnId) { stoppedByUser.set(true); workJob.cancel() }
             workJob.join()
             if (stoppedByUser.get()) {
-                voice.unsay(); speaker.stop(); saying.value = ""; rich.finishStop(turnId)
+                voice.unsay(); speaker.stop(); saying.value = ""
+                steps.value = steps.value.filterNot { it.status == "running" || it.status == "waiting" }
+                rich.finishStop(turnId)
             } else {
                 // A card cannot be spoken. It is in the chat, so say that it is.
                 if (full.isBlank() && cards.isNotEmpty()) { said.value = CARD_SAID; voice.add(CARD_SAID) }
@@ -2313,7 +2316,10 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
         finally {
             unregisterTurnCancel(turnId)
             look.finishSend(false); loading.cancel(); waits.over()
-            if (stoppedByUser.get()) rich.finishStop(turnId)
+            if (stoppedByUser.get()) {
+                steps.value = steps.value.filterNot { it.status == "running" || it.status == "waiting" }
+                rich.finishStop(turnId)
+            }
             // Before the speech ends, and whatever ends the turn: an answer that was cut short by End is kept.
             withContext(NonCancellable) {
                 // Nobody heard the start of an answer that begins again with more words.

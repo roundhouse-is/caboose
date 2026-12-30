@@ -342,6 +342,7 @@ internal class LiveRichTracker(
         }
         _state.value = st.copy(
             work = nextWork,
+            items = st.items.filterNot { it is LiveRichItem.FailedImage },
             supersededTurns = sup,
             lastTurnId = newTurn,
         )
@@ -495,8 +496,8 @@ internal class LiveRichTracker(
             return@synchronized true
         }
 
-        // Retry after a failure replaces the failed row in place.
-        val failIdx = st.items.indexOfLast { it is LiveRichItem.FailedImage && it.turnId == turnId && (stepId.isEmpty() || it.stepId == stepId) }
+        // Retry after a failure replaces the failed row in place (including a new stepId in the same turn).
+        val failIdx = st.items.indexOfLast { it is LiveRichItem.FailedImage && it.turnId == turnId }
         val item = LiveRichItem.Picture(
             seq = st.nextSeq,
             turnId = turnId,
@@ -744,7 +745,7 @@ internal class LiveRichTracker(
             st.items.lastOrNull { it is LiveRichItem.Picture || it is LiveRichItem.Result }?.key
         }
         val claimed = buildSet {
-            if (workView != null && !workView.isStopped) add(workView.stepId)
+            if (workView != null && workView.stepId.isNotEmpty()) add(workView.stepId)
             st.items.forEach { if (it.stepId.isNotEmpty()) add(it.stepId) }
         }
         val newestKey = workView?.key ?: st.items.lastOrNull()?.key

@@ -180,6 +180,7 @@ internal fun LiveWords(health: Boolean?, asks: Boolean, align: TextAlign = TextA
 /** [look] is false when the server has no model that reads images: the camera controls are then not drawn at all. */
 fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can listen. */ onService: () -> Unit, onEnd: (here: Boolean, /** The saved talk's chat, when Live was its own. */ savedChat: String?) -> Unit) {
     val ctx = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val lookUi = rememberLookUi(vm.look)
     LaunchedEffect(look) { if (!look) vm.look.cameraOff() }
     val phase by vm.phase.collectAsStateWithLifecycle()
@@ -236,7 +237,6 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         if ((hears == Who.Phone || hears == Who.System) && !s.phoneHearsTold || speaks == Who.Phone && !s.phoneSpeaksTold) WhoHears.live(hears, speaks, anytime = LiveWays.chosen(s) == LiveWay.Anytime && app.caboose.agent.RtRoutes.pick(s) != null) else "" }
     LaunchedEffect(heard) { if (firstTime.isNotEmpty() && heard.isNotBlank()) vm.prefs.update { it.copy(phoneSpeaksTold = true, phoneHearsTold = it.phoneHearsTold || WhoHears.now(it).firstOrNull() in listOf(Who.Phone, Who.System)) } }
     var denied by remember { mutableStateOf(false) }
-    val view = androidx.compose.ui.platform.LocalView.current
     val still = reducedMotion()
     val settings by vm.prefs.flow.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
@@ -403,19 +403,24 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
                     val richHasOpen = richView.openKey != null || (richView.work != null && !richView.work.isStopped)
                     val doneIsNewer = done.isNotEmpty() && (!richHasOpen || (richView.work == null && done.last().atMs > richView.lastItemAtMs))
                     val effectiveRich = if (doneIsNewer && richView.openKey != null) richView.copy(openKey = null) else richView
-                    if (done.isNotEmpty()) LiveCardList(done, by = vm.cards, openNewest = doneIsNewer, onUndo = vm::undo) { id, allow, always -> vm.resolve(id, allow, always) }
-                    LiveRichList(
-                        view = effectiveRich,
-                        availRest = availRest,
-                        windowHeightDp = win.heightDp.toFloat(),
-                        short = short,
-                        big = big,
-                        still = still,
-                        onStop = vm::stopWork,
-                        onOpenImage = { viewing = it },
-                        onOpenResult = { openResult = it },
-                        onMissing = vm.rich::markMissing,
-                    )
+                    val renderDone: @Composable () -> Unit = {
+                        if (done.isNotEmpty()) LiveCardList(done, by = vm.cards, openNewest = doneIsNewer, onUndo = vm::undo) { id, allow, always -> vm.resolve(id, allow, always) }
+                    }
+                    val renderRich: @Composable () -> Unit = {
+                        LiveRichList(
+                            view = effectiveRich,
+                            availRest = availRest,
+                            windowHeightDp = win.heightDp.toFloat(),
+                            short = short,
+                            big = big,
+                            still = still,
+                            onStop = vm::stopWork,
+                            onOpenImage = { viewing = it },
+                            onOpenResult = { openResult = it },
+                            onMissing = vm.rich::markMissing,
+                        )
+                    }
+                    if (doneIsNewer) { renderRich(); renderDone() } else { renderDone(); renderRich() }
                 }
             }
             // The turntable at the start leaves the room that its words need.

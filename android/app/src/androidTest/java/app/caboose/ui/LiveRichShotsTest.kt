@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.LiveService
 import app.caboose.MockWebServer
+import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Tile
 import app.caboose.agent.Tiles
@@ -33,11 +34,15 @@ import app.caboose.agent.ToolStep
 import app.caboose.agent.UiShow
 import app.caboose.audio.MicBuild
 import app.caboose.audio.pcmToWav
+import app.caboose.data.AppDb
+import app.caboose.data.AppLock
 import app.caboose.data.JobPick
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
+import app.caboose.folders.PrivatePapers
+import app.caboose.turns.Turn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
@@ -46,6 +51,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -156,9 +162,9 @@ class LiveRichShotsTest {
         return f
     }
 
-    private fun open() {
-        page.runOnIdle { vm = LiveVm(app) }
-        page.setContent { view = LocalView.current; CabooseTheme("dark") { LiveScreen(vm, look = true, onService = {}, onEnd = { _, _ -> }) } }
+    private fun open(look: Boolean = true, setup: (LiveVm) -> Unit = {}) {
+        page.runOnIdle { vm = LiveVm(app).also(setup) }
+        page.setContent { view = LocalView.current; CabooseTheme("dark") { LiveScreen(vm, look = look, onService = {}, onEnd = { _, _ -> }) } }
         waitFor("Live to listen") { vm.phase.value == LivePhase.Listening }
         vm.cards.mouth = { true }
     }
@@ -291,7 +297,11 @@ class LiveRichShotsTest {
         val t6 = vm.rich.beginTurn()
         var cancelled = false
         vm.registerTurnCancel(t6) { cancelled = true }
-        show { rich.onSteps(t6, listOf(ToolStep("i6", "image.generate", "{}", "running", risk = "remote"))) }
+        show {
+            val step = ToolStep("i6", "image.generate", "{}", "running", risk = "remote")
+            steps.value = listOf(step)
+            rich.onSteps(t6, listOf(step))
+        }
         waitFor("stop button") { page.onAllNodesWithTag("live-working-stop").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithContentDescription("Stop drawing").performClick()
         assertTrue(cancelled)
@@ -299,11 +309,137 @@ class LiveRichShotsTest {
         show { rich.onImage(t6, AgentEvent.Image(sq.absolutePath, "Late puppy", "image-nsfw", ""), messageId = 6L) }
         show { rich.finishStop(t6) }
         page.onNodeWithText(LiveRich.STOPPED).assertIsDisplayed()
+        assertEquals(0, page.onAllNodesWithText("Draw an image", substring = true).fetchSemanticsNodes().size)
         shot("normal-stop-stopped")
         waitFor("stopped row cleared", timeoutMs = 5_000) {
             page.onAllNodesWithTag("live-working-row").fetchSemanticsNodes().isEmpty()
         }
+        assertEquals(0, page.onAllNodesWithText("Draw an image", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, page.onAllNodesWithContentDescription("Late puppy", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test fun compactFallback() {
+        val wide = samplePng("compact-only", 800, 450, Color.rgb(48, 92, 64))
+        window(1f, "720x980", 320, UiAutomation.ROTATION_FREEZE_0)
+        open(look = false)
+        val t = vm.rich.beginTurn()
+        show {
+            phase.value = LivePhase.Speaking
+            said.value = "Here is the image of a puppy."
+            saying.value = "Here is the image of a puppy."
+            rich.onImage(t, AgentEvent.Image(wide.absolutePath, "A cute puppy", "image-nsfw", ""), messageId = 30L)
+        }
+        page.onNodeWithTag("live-picture-compact").assertIsDisplayed()
+        assertEquals(0, page.onAllNodesWithTag("live-picture-card").fetchSemanticsNodes().size)
+        shot("normal-e-compact-fallback")
+    }
+
+    @Test fun reducedMotionStates() {
+        val sq = samplePng("reduced-sq", 512, 512, Color.rgb(42, 86, 128))
+        val prev = shell("settings get global animator_duration_scale").trim().takeIf { it.isNotEmpty() && it != "null" } ?: "1"
+        try {
+            shell("settings put global animator_duration_scale 0")
+            window(1f, null, null, UiAutomation.ROTATION_FREEZE_0)
+            open()
+            val t = vm.rich.beginTurn()
+            show {
+                phase.value = LivePhase.Thinking
+                heard.value = "Show me an image of a puppy."
+                val step = ToolStep("r1", "image.generate", "{}", "running", risk = "remote")
+                steps.value = listOf(step)
+                rich.onSteps(t, listOf(step))
+            }
+            waitFor("working row reduced motion") { page.onAllNodesWithTag("live-working-row").fetchSemanticsNodes().isNotEmpty() }
+            shot("reduced-motion-working")
+            show {
+                phase.value = LivePhase.Speaking
+                said.value = "Here is the image of a puppy."
+                saying.value = "Here is the image of a puppy."
+                rich.onImage(t, AgentEvent.Image(sq.absolutePath, "A cute puppy", "image-nsfw", ""), messageId = 31L)
+                steps.value = listOf(ToolStep("r1", "image.generate", "{}", "done", risk = "remote"))
+            }
+            page.onNodeWithTag("live-picture-card").assertIsDisplayed()
+            shot("reduced-motion-picture")
+        } finally {
+            shell("settings put global animator_duration_scale $prev")
+        }
+    }
+
+    @Test fun fitAspectShapes() {
+        val shapes = listOf(
+            "1x1" to samplePng("fit-1x1", 512, 512, Color.rgb(42, 86, 128)),
+            "4x3" to samplePng("fit-4x3", 640, 480, Color.rgb(66, 98, 72)),
+            "16x9" to samplePng("fit-16x9", 800, 450, Color.rgb(122, 68, 52)),
+            "portrait" to samplePng("fit-portrait", 360, 640, Color.rgb(92, 64, 120)),
+        )
+        window(1f, null, null, UiAutomation.ROTATION_FREEZE_0)
+        open()
+        var cardHeight = -1f
+        shapes.forEachIndexed { idx, (label, file) ->
+            val t = vm.rich.beginTurn()
+            show {
+                phase.value = LivePhase.Speaking
+                said.value = "Here is the image of a puppy."
+                saying.value = "Here is the image of a puppy."
+                rich.onImage(t, AgentEvent.Image(file.absolutePath, "A cute puppy", "image-nsfw", ""), messageId = 40L + idx)
+            }
+            page.onNodeWithTag("live-picture-card").assertIsDisplayed()
+            val h = page.onNodeWithTag("live-picture-card").fetchSemanticsNode().boundsInRoot.height
+            if (cardHeight < 0f) cardHeight = h else assertEquals("fixed frame height for $label", cardHeight, h, 1f)
+            shot("fit-$label")
+        }
+    }
+
+    @Test fun temporaryChat() {
+        val sq = samplePng("temp-sq", 512, 512, Color.rgb(42, 86, 128))
+        window(1f, null, null, UiAutomation.ROTATION_FREEZE_0)
+        open { it.about(TalkIn(AppDb.get(ctx), Agent(app), Turn(temporary = true), title = "", began = {})) }
+        page.onNodeWithText("In your temporary chat").assertIsDisplayed()
+        val t = vm.rich.beginTurn()
+        show {
+            phase.value = LivePhase.Speaking
+            said.value = "Here is the image of a puppy."
+            saying.value = "Here is the image of a puppy."
+            rich.onImage(t, AgentEvent.Image(sq.absolutePath, "A cute puppy", "image-nsfw", ""), messageId = 50L)
+        }
+        page.onNodeWithTag("live-picture-card").performClick()
+        page.onNodeWithContentDescription("Close").assertIsDisplayed()
+        assertEquals(0, page.onAllNodesWithText("Save").fetchSemanticsNodes().size)
+        shot("temporary-viewer-no-save")
+        page.onNodeWithContentDescription("Close").performClick()
+    }
+
+    @Test fun lockedPicture() {
+        val lockedFile = samplePng("locked-sq", 512, 512, Color.rgb(120, 48, 48))
+        val prevLock = Prefs.get(ctx).value.lockOn
+        var setPin = false
+        try {
+            if (!AppLock.hasScreenLock(ctx)) {
+                shell("locksettings set-pin 1379")
+                setPin = true
+            }
+            assumeTrue("this phone took no screen lock", AppLock.hasScreenLock(ctx))
+            Prefs.get(ctx).update { it.copy(lockOn = true) }
+            AppLock.forgetOpen()
+            runBlocking { PrivatePapers.say(ctx, listOf(PrivatePapers.key(lockedFile)), true) }
+            window(1f, null, null, UiAutomation.ROTATION_FREEZE_0)
+            open()
+            val tl = vm.rich.beginTurn()
+            show {
+                phase.value = LivePhase.Speaking
+                said.value = "Here is the image of a puppy."
+                saying.value = "Here is the image of a puppy."
+                rich.onImage(tl, AgentEvent.Image(lockedFile.absolutePath, "Hidden caption", "image-nsfw", ""), messageId = 51L)
+            }
+            page.onNodeWithContentDescription(PrivateWords.PHOTO).assertIsDisplayed()
+            assertEquals(0, page.onAllNodesWithText("Hidden caption").fetchSemanticsNodes().size)
+            shot("normal-locked-picture")
+        } finally {
+            runBlocking { PrivatePapers.say(ctx, listOf(PrivatePapers.key(lockedFile)), false) }
+            Prefs.get(ctx).update { it.copy(lockOn = prevLock) }
+            AppLock.forgetOpen()
+            if (setPin) shell("locksettings clear --old 1379")
+        }
     }
 
     @Test fun largest() {

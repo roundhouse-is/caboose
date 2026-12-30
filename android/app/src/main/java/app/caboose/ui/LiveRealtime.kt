@@ -197,6 +197,14 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         return if (RtSetup.asks(c)) ask(p, id, c) else RtSetup.ONLY_ASK
     }
 
+    private fun stopTurn(turnId: Long): String {
+        val stopped = turnSteps.map { CutStep.stopped(it) }
+        turnSteps.clear(); turnSteps += stopped
+        vm.steps.value = vm.steps.value.filterNot { it.status == "running" || it.status == "waiting" }
+        vm.rich.finishStop(turnId)
+        return "The user stopped that work. Do not say it is done."
+    }
+
     /** The chat model answers with every tool of the chat. Its steps show as the turn's own, and its gate is the same. */
     private suspend fun ask(p: RtPlan, id: String, c: RtCall): String {
         val question = RtSetup.question(c.arguments) ?: return "Error: say the question in the argument question."
@@ -206,11 +214,11 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
         val job = lasting.async { ask(p, id, question, c.person, c.heard, turnId) }
         vm.registerTurnCancel(turnId) { stoppedByUser.set(true); job.cancel() }
         return try {
-            job.await()
+            val answer = job.await()
+            if (stoppedByUser.get()) stopTurn(turnId) else answer
         } catch (e: CancellationException) {
             if (stoppedByUser.get() && currentCoroutineContext().isActive) {
-                vm.rich.finishStop(turnId)
-                "The user stopped that work. Do not say it is done."
+                stopTurn(turnId)
             } else {
                 // The session went, or the person called it off. A card that waits is theirs to answer, and stays.
                 if (vm.cards.asks.open.value && !job.isCancelled) orphans += job else { vm.rich.supersede(turnId); job.cancel() }
@@ -245,7 +253,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             setup.ask(p, id, question, inChat, person, heard) { ev ->
                 vm.waits.hears(ev)
                 when (ev) {
-                    is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.cards.stepped(ev.steps); vm.rich.onSteps(turnId, ev.steps) }
+                    is AgentEvent.Steps -> if (vm.rich.acceptsTurn(turnId)) { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.cards.stepped(ev.steps); vm.rich.onSteps(turnId, ev.steps) }
                     is AgentEvent.Gate -> { vm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, temporary, live = true) }
                     is AgentEvent.Card -> { dao.insert(Message(conversationId = id, role = "system", content = ev.stored ?: UiShow.textCard(ev.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")); vm.rich.onCard(turnId, ev) }
                     is AgentEvent.Doc -> { dao.insert(ev.card.row(id, System.currentTimeMillis())); vm.rich.onDoc(turnId, ev.card) }

@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -162,7 +163,6 @@ internal fun LiveWorkingRow(
                 .weight(1f)
                 .semantics(mergeDescendants = true) {
                     liveRegion = LiveRegionMode.Polite
-                    contentDescription = if (work.isStopped || work.isStopping) work.main else work.announcement
                 },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -501,11 +501,14 @@ private fun LiveDocViewer(
     covered: Boolean,
     onClose: () -> Unit,
 ) = AppLockUi.UnderLock(covered, onClose) {
+    val ctx = LocalContext.current
     val doc by remember(docId, db) { db.documents().flow(docId).readsFrom(db) }.collectAsStateWithLifecycle(null)
     val ver by remember(docId, db) { db.documents().newestFlow(docId).readsFrom(db) }.collectAsStateWithLifecycle(null)
     val name = doc?.name?.ifBlank { initialName } ?: initialName
     val kind = doc?.kind ?: if (initialWeb) DocKind.WEB else DocKind.MARKDOWN
     val text = ver?.text.orEmpty()
+    val privatePic = remember(text, filesDir, PrivatePapers.turn) { text.isNotEmpty() && PrivatePapers.shows(ctx, text, filesDir) }
+    AppLockUi.UnderLock(privatePic && !covered, onClose) {
     var opening by remember { mutableStateOf<String?>(null) }
     val pageState = rememberSaveable(docId, saver = PageState.Saver) { PageState() }
     var again by remember { mutableIntStateOf(0) }
@@ -596,4 +599,5 @@ private fun LiveDocViewer(
         }
     }
     opening?.let { OpenLink(it) { opening = null } }
+    }
 }

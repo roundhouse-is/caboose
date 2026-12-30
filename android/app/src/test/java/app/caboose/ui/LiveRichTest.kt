@@ -160,16 +160,19 @@ class LiveRichTest {
         assertEquals(0L, tracker.state.value.readySeq)
 
         tracker.finishStop(turn)
-        val stopped = tracker.view(now).work!!
+        val stoppedView = tracker.view(now)
+        val stopped = stoppedView.work!!
         assertTrue(stopped.isStopped)
         assertEquals(LiveRich.STOPPED, stopped.main)
-        assertEquals(LiveRich.STOPPED_SHOW_MS, tracker.view(now).nextDelayMs)
+        assertTrue("s1" in stoppedView.claimedStepIds)
+        assertEquals(LiveRich.STOPPED_SHOW_MS, stoppedView.nextDelayMs)
 
         now += LiveRich.STOPPED_SHOW_MS - 1L
         assertNotNull(tracker.view(now).work)
         now += 1L
         tracker.tick(now)
         assertNull(tracker.view(now).work)
+        assertTrue(tracker.view(now).claimedStepIds.isEmpty())
     }
 
     @Test fun supersededTurnResultIsDiscardedFromLive() {
@@ -258,13 +261,18 @@ class LiveRichTest {
         assertTrue(v1.items.single() is LiveRichItem.FailedImage)
         assertTrue("f1" in v1.claimedStepIds)
 
-        // Retry after failure replaces failed row with picture.
+        // Retry after failure with a different stepId in the same turn replaces failed row in place.
         files += "/retry.png"
-        assertTrue(tracker.onImage(t1, AgentEvent.Image("/retry.png", "A cute puppy", "image-nsfw", "")))
+        assertTrue(tracker.onImage(t1, AgentEvent.Image("/retry.png", "A cute puppy", "image-nsfw", ""), explicitStepId = "f1-retry"))
         assertTrue(tracker.view(now).items.single() is LiveRichItem.Picture)
 
-        // No image model / unavailable -> no card, step line stays.
+        // A new failed row stays until the next turn begins.
+        tracker.onSteps(t1, listOf(ToolStep("f1b", "image.generate", "{}", "failed", result = "Server error")))
+        assertTrue(tracker.view(now).items.last() is LiveRichItem.FailedImage)
         val t2 = tracker.beginTurn()
+        assertFalse(tracker.view(now).items.any { it is LiveRichItem.FailedImage })
+
+        // No image model / unavailable -> no card, step line stays.
         tracker.onSteps(t2, listOf(ToolStep("f2", "image.generate", "{}", "failed", result = "No image model is chosen. Pick one in Settings.")))
         assertEquals(1, tracker.view(now).items.size)
         assertFalse("f2" in tracker.view(now).claimedStepIds)
@@ -331,10 +339,10 @@ class LiveRichTest {
         val billWithFile = billNoFile.copy(id = 2L, mediaPath = "/bill.pdf")
         assertTrue(tracker.onBill(turn, billNote, billWithFile, explicitStepId = "b1"))
 
-        val letterNote = LetterNote(Letter(sender = "Town hall", says = "Renew permit"), files = listOf("/letter.jpg"))
-        val letterRow = Message(id = 3L, conversationId = "c", role = "system", content = "", createdAt = now, kind = LetterNote.KIND, mediaPath = "/letter.jpg")
+        val letterNote = LetterNote(Letter(sender = "Town hall", says = "Renew permit"), files = listOf("letter.jpg"))
+        val letterRow = Message(id = 3L, conversationId = "c", role = "system", content = "", createdAt = now, kind = LetterNote.KIND, mediaPath = "/media/letter.jpg")
         assertFalse(tracker.onLetter(turn, letterNote, letterRow, explicitStepId = "l1"))
-        files += "/letter.jpg"
+        files += "/media/letter.jpg"
         assertTrue(tracker.onLetter(turn, letterNote, letterRow, explicitStepId = "l1"))
 
         val v = tracker.view(now)
