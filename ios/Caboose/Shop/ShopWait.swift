@@ -336,7 +336,14 @@ nonisolated enum ShopWaitRules {
             await app.shop.lookAlert(fm, now: .now)
             return .done({})
         }
-        if OrderRead.isBooking(answer) { return .done({}) }
+        if OrderRead.isBooking(answer) {
+            if answer.booking.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "subscription" {
+                return .done { [app] in
+                    app.shop.handoffSubscription(fm, answer: answer)
+                }
+            }
+            return .done({})
+        }
         let current = app.store.orderPages(parent: app.store.shoppingFolder()?.0.id)
         let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
         let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)

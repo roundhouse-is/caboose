@@ -54,6 +54,8 @@ import SwiftData
     var tracking: UUID?
     /// The orders the once re-sort moved to Food and rides, for its receipt and Undo.
     var sortedMoved: [UUID] = []
+    /// Receipt with Undo when a subscription mail is handed off from Shopping to Your bills (#465).
+    var movedSubscription: (message: String, undo: () -> Void)? = nil
     var sorting = false
     /// The looks of price watches under way, by watch, see `PriceWatches.swift`.
     var watchLive: [UUID: WatchLive] = [:]

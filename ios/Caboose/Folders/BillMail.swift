@@ -22,7 +22,7 @@ nonisolated enum BillMail {
             options: [
                 (triageBill, "An invoice, payment reminder, final notice, collector's letter, or bill to pay (including one whose invoice is attached as a PDF)."),
                 (triagePaid, "A payment receipt, payment confirmation, or creditor statement saying a bill was paid or settled."),
-                (triageOther, "Anything else: a newsletter, an ad, a conversation, a shipping notice, or not a bill. A talk with a help desk is a conversation, also when its subject names a bill."),
+                (triageOther, "Anything else: a newsletter, an ad, a conversation, a shipping notice, a food delivery or restaurant receipt, a taxi or ride-hailing receipt, a shipped retail order receipt that is already paid, or not a bill. A talk with a help desk is a conversation, also when its subject names a bill."),
             ]
         )
     }
@@ -51,7 +51,7 @@ nonisolated enum BillMail {
     }
     /// The question about `f`. The sentence about the examples stands there only when there are some.
     static func question(_ f: MailFacts) -> Question { let q = question; return f.said.isEmpty ? q : Question(name: q.name, words: "\(q.words) \(saidHint)", options: q.options) }
-    static let word = "The text is facts of one mail. Is it an invoice, a bill, a payment reminder, a receipt or a payment confirmation? A mail that says that money is due, that a payment failed or that only a part was paid is one too, also when it gives thanks for an earlier payment. A talk with a help desk is not one, also when its subject names a bill."
+    static let word = "The text is facts of one mail. Is it an invoice, a bill, a payment reminder, a receipt or a payment confirmation? A mail that says that money is due, that a payment failed or that only a part was paid is one too, also when it gives thanks for an earlier payment. A food delivery, a restaurant receipt, a taxi or ride-hailing receipt, a shipped retail order receipt that is already paid, or a talk with a help desk is not one, also when its subject names a bill."
     /// Asked after a yes to `word`, since that one word cannot tell a payment that arrived from a bill.
     static let settled = "The text is facts of one mail. Does it only confirm a payment that was made or arrived, with no new bill and nothing left to pay?"
     /// Its word as chances. An unclear one is no no.

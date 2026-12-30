@@ -560,9 +560,21 @@ struct BillsSubPage: View {
     /// Every bill by section, the open ones first. Sections with few bills in a year are one row until they are tapped.
     @ViewBuilder private func all(_ view: BillsView) -> some View {
         let shelves = BillsPage.shelves(view.cases, today)
+        let orderLinks = BillBoundary.unpaidOrderLinks(store: app.store)
         ForEach(shelves.filter { !$0.folded || unfolded.contains($0.key) }) { s in
             BillsHead(s.heading, "\(s.cases.count)")
             Listed(all: s.cases, most: s.folded ? BillsPage.more : BillsPage.rows) { c in BillRow(c: c, today: today, hidden: view.hidden.contains(c.id), about: true) { go(c) } }
+            if s.key == BillSections.oneOff, !orderLinks.isEmpty {
+                ForEach(orderLinks) { link in
+                    GoRow(title: link.title, line: link.line) { router.path.append(.folder(link.folderId)) }.plainRow()
+                }
+            }
+        }
+        if !orderLinks.isEmpty, !shelves.contains(where: { $0.key == BillSections.oneOff }) {
+            BillsHead("One-off bills", "\(orderLinks.count)")
+            ForEach(orderLinks) { link in
+                GoRow(title: link.title, line: link.line) { router.path.append(.folder(link.folderId)) }.plainRow()
+            }
         }
         let shut = shelves.filter { $0.folded && !unfolded.contains($0.key) }
         ForEach(shut) { s in GoRow(title: s.heading, line: BillsPage.bills(s.cases.count)) { unfolded.insert(s.key) }.padding(.top, s.id == shut.first?.id ? 18 : 0).plainRow() }

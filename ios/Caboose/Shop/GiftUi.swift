@@ -249,10 +249,6 @@ struct GiftListsSection: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .card(Ink.edge)
         }
-        .sheet(isPresented: $adding) {
-            GiftAddSheet { said, undo in onUndo(said, undo) }
-                .environment(app)
-        }
         .choices($menuOpen, menuGift.map { "Gift idea: \($0.idea)" } ?? "Gift idea") {
             guard let gift = menuGift, open else { return [] }
             var all: [Choice] = []

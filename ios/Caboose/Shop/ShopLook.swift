@@ -132,6 +132,50 @@ extension ShopDesk {
         return RidePdf.entries(from: linked, mailId: fm.id, at: fm.at)
     }
 
+    /// Hands a `booking: subscription` mail from Shopping mailboxes to `Your bills` when it exists (#465).
+    /// Returns true when the mail was handed over or already existed in `Your bills`.
+    @discardableResult
+    func handoffSubscription(_ fm: FolderMail, answer: OrderRead.Answer) -> Bool {
+        guard answer.booking.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "subscription",
+              let bills = app.store.folders.first(where: { $0.isBills && $0.state == .kept }) else {
+            return false
+        }
+        let key = fm.messageId.isEmpty ? "u:\(fm.box):\(fm.uid)" : "id:\(fm.messageId)"
+        let alreadyThere = bills.mails.contains { existing in
+            let ek = existing.messageId.isEmpty ? "u:\(existing.box):\(existing.uid)" : "id:\(existing.messageId)"
+            return ek == key
+        }
+        if alreadyThere { return true }
+        var copy = fm
+        let assignedId = bills.numbered()
+        copy.id = assignedId
+        copy.place = .inside
+        copy.read = false
+        copy.readAt = nil
+        bills.mails = bills.mails + [copy]
+        bills.said = ""
+        try? app.store.context.save()
+        let rawLabel = [answer.items.first?.name ?? "", answer.shop, fm.name, fm.subject]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? "Subscription"
+        let low = "\(rawLabel) \(fm.subject)".lowercased()
+        let catHint = (low.contains("ai") || low.contains("cloud") || low.contains("software") || low.contains("pro") || low.contains("domain") || low.contains("hosting")) ? " (Software & cloud)" : ""
+        let billsId = bills.id
+        movedSubscription = (
+            message: "\(rawLabel) moved to Your bills\(catHint).",
+            undo: { [weak self] in
+                guard let self, let target = self.app.store.folder(billsId) else { return }
+                target.mails = target.mails.filter { $0.id != assignedId }
+                try? self.app.store.context.save()
+                self.movedSubscription = nil
+                self.bump()
+            }
+        )
+        app.folders.look(billsId, asked: false)
+        bump()
+        return true
+    }
+
     /// Writes what one read mail says into the kept orders, or makes a new order. Answers the kind of row it touched.
     @discardableResult
     func applyLookMail(_ mail: FolderMail, accepted: OrderRead.Accepted, answer: OrderRead.Answer, start: Date, papers: [FolderMail] = [], extraEntries: [FolderEntry] = []) -> Bool {
@@ -264,7 +308,13 @@ extension ShopDesk {
                 handled.append(key)
                 continue
             }
-            if OrderRead.isBooking(answer) { handled.append(key); continue }
+            if OrderRead.isBooking(answer) {
+                if answer.booking.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "subscription" {
+                    handoffSubscription(fm, answer: answer)
+                }
+                handled.append(key)
+                continue
+            }
             let current = app.store.orderPages(parent: shopping.id)
             let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
             let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)

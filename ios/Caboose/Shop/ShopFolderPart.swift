@@ -64,6 +64,24 @@ struct ShopFolderPart: View {
                 .card()
             }
 
+            if let moved = app.shop.movedSubscription {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(moved.message)
+                        .voice(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ActionPair {
+                        Button("Undo") { moved.undo() }
+                            .buttonStyle(OutlineButton())
+                    } main: {
+                        Button("Done") { app.shop.movedSubscription = nil }
+                            .buttonStyle(MainButton())
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
+            }
+
             if app.shop.finding {
                 HStack(spacing: 8) {
                     Lamp(color: Ink.amber, pulse: true)
@@ -112,13 +130,17 @@ struct ShopFolderPart: View {
                 ordersSection
             }
 
+            foodRidesSection
+
             let gifts = app.store.shopGifts(for: folder.id)
             watching(gifts)
-            if !gifts.isEmpty || open {
+            if !gifts.isEmpty {
                 GiftListsSection(folderId: folder.id, open: open, gifts: gifts, adding: $addingIdea, onOpen: onOpenGift, onUndo: onUndo)
             }
-
-            foodRidesSection
+        }
+        .sheet(isPresented: $addingIdea) {
+            GiftAddSheet { said, undo in onUndo(said, undo) }
+                .environment(app)
         }
         .task {
             app.shop.mergeSameOrders()
@@ -128,10 +150,10 @@ struct ShopFolderPart: View {
         }
     }
 
-    /// The watches of the person. That of a gift idea stands with the idea.
+    /// The watches of the person. Hidden when empty (Decision 2); start a watch from `Add` in the bar.
     @ViewBuilder private func watching(_ gifts: [ShopGift]) -> some View {
         let ofGifts = Set(gifts.filter { $0.state == ShopGift.idea && GiftLook.of($0.look).own }.compactMap(\.watchId)), all = app.store.priceWatches.filter(\.isOn), rows = all.filter { !ofGifts.contains($0.id) }
-        if open || !all.isEmpty {
+        if !all.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
                 if rows.isEmpty {
