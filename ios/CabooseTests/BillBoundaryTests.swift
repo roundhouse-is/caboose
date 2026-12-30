@@ -49,7 +49,7 @@ import Testing
         #expect(spend == nil)
     }
 
-    @Test func subscriptionHandoffCopiesOnceAndUndoesCleanly() throws {
+    @Test func subscriptionHandoffCopiesOnceAndUndoesCleanly() async throws {
         let app = try makeApp()
         let bills = app.folders.work.startBills()
         var fm = FolderMail(id: 1, box: 1, uid: 42, sender: "billing@toolforge.example", name: "Toolforge", subject: "Your Toolforge Pro receipt", at: .now, text: "Toolforge Pro 19.00 EUR monthly")
@@ -73,5 +73,6 @@ import Testing
         app.shop.movedSubscription?.undo()
         #expect(bills.mails.isEmpty)
         #expect(app.shop.movedSubscription == nil)
+        await app.folders.settled(bills.id)
     }
 }
