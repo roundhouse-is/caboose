@@ -123,6 +123,10 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var splitSeriesBills: [Int] = []
     /// Auto-pay overrides keyed by `merchantKey|currency` (`true` = Auto-pay, `false` = Pay by hand).
     var autoPaySeries: [String: Bool] = [:]
+    /// Cached or owner-set category per normalized `merchantKey` (#466, #467).
+    var merchantCategories: [String: BillCategories.CategoryEntry] = [:]
+    /// Owner-merged merchant name variants mapping alias `merchantKey` to canonical `merchantKey`.
+    var merchantVariants: [String: String] = [:]
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -187,6 +191,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         notRecurringSeries = try c.get(.notRecurringSeries, [])
         splitSeriesBills = try c.get(.splitSeriesBills, [])
         autoPaySeries = try c.get(.autoPaySeries, [:])
+        merchantCategories = try c.get(.merchantCategories, [:])
+        merchantVariants = try c.get(.merchantVariants, [:])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

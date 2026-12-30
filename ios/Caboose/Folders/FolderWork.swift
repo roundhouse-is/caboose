@@ -2307,6 +2307,28 @@ struct FolderWork {
         return old
     }
 
+    /// Saves a category override or cached resolution for a normalized `merchantKey`, returning previous `FolderTold` for Undo.
+    @discardableResult func setMerchantCategory(
+        _ f: Folder,
+        merchantKey: String,
+        category: BillCategories.ShelfKey,
+        source: String = BillCategories.sourceYou,
+        confidence: Double = 1.0
+    ) -> FolderTold {
+        let old = f.told
+        guard !merchantKey.isEmpty else { return old }
+        var t = old
+        t.merchantCategories[merchantKey] = BillCategories.CategoryEntry(
+            category: category.rawValue,
+            source: source,
+            confidence: confidence,
+            updatedAt: now().timeIntervalSince1970
+        )
+        f.told = t
+        save()
+        return old
+    }
+
     /// Restores a previous `FolderTold` snapshot for Undo.
     func restoreTold(_ f: Folder, _ old: FolderTold) {
         f.told = old

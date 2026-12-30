@@ -13,8 +13,8 @@ nonisolated enum BillSubs {
         "faith: a church, a prayer, a religion or leaving one. politics: a party, a union, a campaign. health: an illness, the body, its weight, cycle or fertility, the mind, drinking, medicine, a therapy. care: looking after a person. love: dating, whom somebody loves, being gay or trans. sex: anything for adults only. debts: a loan, an instalment, help with debts. " +
         "That is so for a magazine, an app, music, a podcast, a video, a course and a membership too: an app for the cycle is health and not no, a paper of a party is politics and not no. " +
         "no: all that touches none of these, as most bills do: a music service, films, a phone, internet, power, gas, software for work or for pictures, a daily newspaper, a gym, rent, the insurance of a car or a home. That a bill has to be paid is no debt, and training in a gym is no matter of health.\n" +
-        "kind_of: what the money is for, one of: music, video, phone, power, software, news, gym, rent, car insurance, home insurance, other. It is other when delicate is not no. " +
-        "music is a service or a plan to hear music. video is a service or a plan for films, series or television. phone is a phone, a mobile plan, a landline or internet. power is power, gas, heating or an advance payment for them. software is a program, an app, a licence for one, or storage and other services online. " +
+        "kind_of: what the money is for, one of: music, video, phone, internet, power, software, cloud, domain, news, gym, rent, car insurance, home insurance, other. It is other when delicate is not no. " +
+        "music is a service or a plan to hear music. video is a service or a plan for films, series or television. phone is a phone, a mobile plan or a landline. internet is broadband, fiber, DSL or home internet. power is power, gas, heating or an advance payment for them. software is a program, an app or a licence for one. cloud is online storage, AI plans, hosting or cloud services. domain is a web domain name or registrar renewal. " +
         "news is a newspaper or a magazine about the news. gym is a gym or a sports club. rent is the rent of a flat, a house or a garage. car insurance is the insurance of a car or a motorbike. home insurance is the insurance of a home, a household or what is in it. other is also for what is none of these ten.\n" +
         "subscription: one more entry, beside the one of kind bill, for a paper about something that is paid again and again: a subscription, a membership, a contract, rent, an insurance, power or a phone. value is what it is for. Its fields are keys of its own: " +
         "provider (the company that runs the subscription), what (up to 4 words for what it is for, like streaming), billing (month or year, how often it is charged), about, delicate and kind_of as above, " +
@@ -82,7 +82,7 @@ nonisolated enum BillSubs {
 
     /// The kinds of things a price of which says nothing delicate about the person, so that About me may count it. The model that reads the paper
     /// names the kind. Everything else is `other`, and so is a kind that is not here: a new one is counted only when somebody adds it.
-    static let harmless: Set<String> = ["music", "video", "phone", "power", "software", "news", "gym", "rent", "car insurance", "home insurance"]
+    static let harmless: Set<String> = ["music", "video", "phone", "internet", "power", "software", "cloud", "domain", "news", "gym", "rent", "car insurance", "home insurance"]
     static let other = "other"
 
     /// One printed field with its sentence on the paper.

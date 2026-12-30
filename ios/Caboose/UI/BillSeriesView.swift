@@ -28,7 +28,8 @@ private struct RecurringRow: View {
 
     private var metaLine: String {
         let mode = series.autoPay ? "Auto-pay" : "Pay by hand"
-        let cat = series.cadence == .yearly ? "Yearly" : (series.latest.info.sub.kind.flatMap { $0 == BillSubs.other ? nil : $0.prefix(1).uppercased() + $0.dropFirst() } ?? "")
+        let mapped = BillCategories.label(for: series.latest.info.sub.kind)
+        let cat = series.cadence == .yearly ? "Yearly" : mapped
         return [cat, mode].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -65,6 +66,7 @@ struct BillSeriesPage: View {
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     @State private var addContract = false
+    @State private var pickingCategory = false
     @State private var back: Back?
 
     private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
@@ -115,6 +117,19 @@ struct BillSeriesPage: View {
             }
             .navigationTitle(series?.name ?? "Series")
             .toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
+            .background {
+                Color.clear.choices($pickingCategory, "Category") {
+                    guard let series else { return [] }
+                    return BillCategories.ShelfKey.selectable.map { shelf in
+                        Choice(label: shelf.heading, spoken: "Set category to \(shelf.heading)") {
+                            let old = desk.word(f) { $0.setMerchantCategory(f, merchantKey: series.merchantKey, category: shelf) }
+                            back = Back(said: "\(series.name): \(shelf.heading)") {
+                                desk.word(f) { $0.restoreTold(f, old) }
+                            }
+                        }
+                    }
+                }
+            }
         }
         .groundedFlush()
         .toolbarTitleDisplayMode(.inline)
@@ -126,12 +141,21 @@ struct BillSeriesPage: View {
     }
 
     private func seriesHeader(_ f: Folder, _ s: BillSeries.Series) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let cat = BillCategories.resolve(s.latest, overrides: f.told.merchantCategories)
+        return VStack(alignment: .leading, spacing: 8) {
             Text(s.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Rule(heavy: true)
-            Text(s.cadence.label).voice(.small, Ink.soft)
+            Text("\(cat.shelf.heading) · \(s.cadence.label)").voice(.small, Ink.soft)
             Text(BillWords.glue(s.bigAmount)).font(.system(size: 32, weight: .heavy)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
             Text(BillWords.glue(s.rangeLine(today: today))).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            if f.state == .kept {
+                Button("Category \(cat.source.lowercased()) · Change") { pickingCategory = true }
+                    .buttonStyle(.plain)
+                    .voice(.small, Ink.soft)
+                    .frame(minHeight: 32, alignment: .leading)
+            } else {
+                Text("Category \(cat.source.lowercased())").voice(.small, Ink.soft)
+            }
             if let jump = s.jumpLine {
                 LampLine(text: jump, lamp: .amber)
             }
