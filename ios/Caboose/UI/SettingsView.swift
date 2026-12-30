@@ -427,6 +427,29 @@ private struct ShoppingSettingsPage: View {
                 .foregroundStyle(Ink.text)
             }
             .listRowBackground(Ink.surface)
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    if type.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Resolve new merchants automatically").voice(.body)
+                            Toggle("Resolve new merchants automatically", isOn: $app.settings.resolveMerchantsAutomatically).labelsHidden().tint(Ink.green)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    } else {
+                        Toggle(isOn: $app.settings.resolveMerchantsAutomatically) {
+                            Text("Resolve new merchants automatically").voice(.body)
+                        }
+                        .tint(Ink.green)
+                    }
+                    Text("Checks your phone first. If a non-delicate bill merchant is still unknown, sends only the bare merchant name and country code to web search once and caches the result. Medical and delicate bills never leave this phone.")
+                        .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } header: {
+                head("Bills")
+            }
+            .listRowBackground(Ink.surface)
             let stopped = app.shop.stoppedGifts
             if !stopped.isEmpty {
                 Section {

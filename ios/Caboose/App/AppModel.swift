@@ -82,6 +82,10 @@ nonisolated struct Settings: Codable, Equatable {
     var weatherAddress = ""
     /// The last version whose news was seen, or whose line about it was closed. Empty after an update from a version that did not keep it, see `WhatsNew`. Not in backups.
     var newsSeen = ""
+    /// Resolve unknown non-delicate bill merchants once automatically via web search (bare name + country code only). ON by default (Decision 4).
+    var resolveMerchantsAutomatically = true
+    /// Optional one-time notice acknowledgment for merchant web lookup.
+    var merchantLookupNoticeSeen = false
 
     mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
         let k = ResearchDepth.historyKey(depth, server: sv, model: model)
@@ -118,6 +122,8 @@ nonisolated struct Settings: Codable, Equatable {
         giftCalendars = read(.giftCalendars, usual.giftCalendars)
         weatherAddress = read(.weatherAddress, usual.weatherAddress)
         newsSeen = read(.newsSeen, usual.newsSeen)
+        resolveMerchantsAutomatically = read(.resolveMerchantsAutomatically, usual.resolveMerchantsAutomatically)
+        merchantLookupNoticeSeen = read(.merchantLookupNoticeSeen, usual.merchantLookupNoticeSeen)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }
@@ -341,6 +347,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         settings.lockOn = false
         lock.reset()
     }
+
+    func searchWeb(_ q: String) async -> SearchOutcome { await runSearch(q) }
 
     private func runSearch(_ q: String) async -> SearchOutcome {
         let kagiBearer: (@MainActor @Sendable () -> Bearer?)? = { @MainActor @Sendable [weak self] in self?.kagi.bearerIfSignedIn() }

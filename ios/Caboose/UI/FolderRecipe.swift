@@ -575,13 +575,29 @@ struct BillsSubPage: View {
             Listed(all: s.cases, most: s.folded ? BillsPage.more : BillsPage.rows) { c in
                 let cat = BillCategories.resolve(c, overrides: f.told.merchantCategories)
                 let src = s.key == .uncategorised ? "Category not sure" : cat.source
-                MoneyRow(
-                    name: c.name,
-                    amount: BillsPage.sum(c),
-                    line: "\(src) · \(BillsPage.line(c))",
-                    lamp: BillsPage.lamp(c),
-                    spoken: BillsPage.spoken(c, today, shut: view.hidden.contains(c.id))
-                ) { go(c) }
+                HStack(alignment: .center, spacing: 8) {
+                    MoneyRow(
+                        name: c.name,
+                        amount: BillsPage.sum(c),
+                        line: "\(src) · \(BillsPage.line(c))",
+                        lamp: BillsPage.lamp(c),
+                        spoken: BillsPage.spoken(c, today, shut: view.hidden.contains(c.id))
+                    ) { go(c) }
+                    if s.key == .uncategorised, f.state == .kept, !c.medical {
+                        Button("Look up") {
+                            Task {
+                                let res = await app.folders.lookupMerchant(f, bill: c, manual: true)
+                                if let hit = res.hit {
+                                    back = Back(said: "\(c.name): \(hit.shelf.heading) (\(hit.source))", undo: {})
+                                } else {
+                                    back = Back(said: res.offline ? "Offline. Could not look up \(c.name)." : "Still uncategorised.", undo: {})
+                                }
+                            }
+                        }
+                        .buttonStyle(OutlineButton())
+                        .fixedSize()
+                    }
+                }
             }
             if s.key == .oneOff, !orderLinks.isEmpty {
                 ForEach(orderLinks) { link in
@@ -802,6 +818,19 @@ struct BillCasePage: View {
                     Text("\(cat.shelf.heading) · \(cat.source)").voice(.small, Ink.soft)
                     if open {
                         Button("Change") { pickingCategory = true }.buttonStyle(.plain).voice(.small, Ink.text).underline()
+                        if cat.shelf == .uncategorised {
+                            Button("Look up") {
+                                Task {
+                                    let res = await desk.lookupMerchant(f, bill: c, manual: true)
+                                    if let hit = res.hit {
+                                        back = Back(said: "\(c.name): \(hit.shelf.heading) (\(hit.source))", undo: nil)
+                                    } else {
+                                        back = Back(said: res.offline ? "Offline. Could not look up \(c.name)." : "Still uncategorised.", undo: nil)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain).voice(.small, Ink.text).underline()
+                        }
                     }
                 }
             }

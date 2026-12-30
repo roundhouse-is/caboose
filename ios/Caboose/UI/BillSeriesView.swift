@@ -149,10 +149,27 @@ struct BillSeriesPage: View {
             Text(BillWords.glue(s.bigAmount)).font(.system(size: 32, weight: .heavy)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
             Text(BillWords.glue(s.rangeLine(today: today))).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
             if f.state == .kept {
-                Button("Category \(cat.source.lowercased()) · Change") { pickingCategory = true }
-                    .buttonStyle(.plain)
-                    .voice(.small, Ink.soft)
-                    .frame(minHeight: 32, alignment: .leading)
+                HStack(spacing: 12) {
+                    Button("Category \(cat.source.lowercased()) · Change") { pickingCategory = true }
+                        .buttonStyle(.plain)
+                        .voice(.small, Ink.soft)
+                        .frame(minHeight: 32, alignment: .leading)
+                    if cat.shelf == .uncategorised && !s.latest.medical {
+                        Button("Look up") {
+                            Task {
+                                let res = await desk.lookupMerchant(f, bill: s.latest, manual: true)
+                                if let hit = res.hit {
+                                    back = Back(said: "\(s.name): \(hit.shelf.heading) (\(hit.source))") {}
+                                } else {
+                                    back = Back(said: res.offline ? "Offline. Could not look up \(s.name)." : "Still uncategorised.") {}
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .voice(.small, Ink.text)
+                        .underline()
+                    }
+                }
             } else {
                 Text("Category \(cat.source.lowercased())").voice(.small, Ink.soft)
             }

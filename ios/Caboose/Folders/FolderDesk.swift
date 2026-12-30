@@ -137,6 +137,19 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         }
         w.network = { [app] in app.network }
         w.section = { [app] facts in await app.decide([BillSections.question], BillSections.state(facts), seconds: FolderDesk.wait).odds(BillSections.asked) }
+        w.resolveMerchants = { [weak self] folderId in
+            guard let self, let f = self.app.store.folder(folderId), f.isBills, f.state == .kept else { return }
+            let state = FolderState(f.mails, f.entries, zone: .current)
+            let cases = BillCases.of(state, zone: .current, today: Day(self.now(), .current))
+            var seen = Set<String>()
+            for c in cases {
+                let resolved = BillCategories.resolve(c, overrides: f.told.merchantCategories)
+                guard resolved.shelf == .uncategorised, !BillCategories.isDelicate(c) else { continue }
+                let mKey = MerchantCategory.canonicalKey(c.read, variants: f.told.merchantVariants)
+                guard !mKey.isEmpty, seen.insert(mKey).inserted else { continue }
+                _ = await self.lookupMerchant(f, bill: c, manual: false)
+            }
+        }
         w.see = { @MainActor [app] in app.pageEye() }
         w.look = { @MainActor [app] in app.pageLook() }
         w.lookReady = { @MainActor [app] in app.pictureLookReady }
@@ -384,6 +397,61 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         }
         return (o.said, { Task { await self.act(f) { await $0.undo(f, entries: o.was) } } })
     }
+    /// Runs the 3-step merchant category resolution ladder (local -> cache -> bare-name web search) for one bill (#467, Decision 4).
+    /// Caches resolved category per normalized `merchantKey` and returns the hit + offline flag.
+    func lookupMerchant(_ f: Folder, bill: BillCase, manual: Bool) async -> (hit: MerchantCategory.LookupHit?, offline: Bool) {
+        let state = FolderState(f.mails, f.entries, zone: .current)
+        let earlier = BillCases.of(state, zone: .current, today: Day(now(), .current)).compactMap { c -> (String, BillCategories.ShelfKey)? in
+            guard c.id != bill.id else { return nil }
+            let shelf = BillCategories.resolve(c, overrides: f.told.merchantCategories).shelf
+            guard shelf != .uncategorised && shelf != .oneOff else { return nil }
+            return (c.read, shelf)
+        }
+        let orders = app.store.orderPages().map { $0.0.shown }
+        let pastMails = f.mails.filter { !$0.isPaper && $0.place == .inside }.prefix(80).map { ($0.name, $0.subject, String($0.text.prefix(400))) }
+        let mems = app.memories.all.filter { !$0.never }
+        let about = mems.filter(\.pinned).map(\.text)
+        let memories = mems.filter { !$0.pinned }.map(\.text)
+        let people = app.store.folders.filter(\.isPeople).flatMap { pf in
+            pf.entries.filter { !$0.gone && $0.kind == .person }.map { "\($0.words) \($0.value)" }
+        }
+        let sources = MerchantCategory.LocalSources(
+            ownerOverrides: f.told.merchantCategories,
+            variants: f.told.merchantVariants,
+            earlierBills: earlier,
+            orders: orders,
+            pastMails: pastMails,
+            aboutMe: about,
+            memories: memories,
+            contacts: people
+        )
+        let billText = f.mails.first { $0.id == bill.current?.mail }?.text ?? ""
+        let country = SearchWhere.phone(app.settings.language).country
+        let res = await MerchantCategory.resolve(
+            bill,
+            billText: billText,
+            country: country,
+            sources: sources,
+            autoEnabled: app.settings.resolveMerchantsAutomatically,
+            manualTap: manual,
+            now: now().timeIntervalSince1970,
+            search: { [app] q in
+                await app.searchWeb(q).hits
+            },
+            classifyWeb: { [app] snippets in
+                await app.decide([MerchantCategory.webQuestion], .obj(("snippets", .string(snippets))), seconds: FolderDesk.wait).odds(MerchantCategory.asked)
+            }
+        )
+        let wentOffline = res.hit == nil && res.querySent != nil && !app.network
+        if let cached = res.cached {
+            let mKey = MerchantCategory.canonicalKey(bill.read, variants: f.told.merchantVariants)
+            if !mKey.isEmpty {
+                word(f) { $0.setMerchantCategory(f, merchantKey: mKey, category: cached.shelf, source: cached.source, confidence: cached.confidence) }
+            }
+        }
+        return (res.hit, wentOffline)
+    }
+
     /// Your bills, or nil before it is started.
     var bills: Folder? { app.store.folders.first(where: \.isBills) }
     /// What the page of a folder says once when it opens, such as why something could not go in while it was started.

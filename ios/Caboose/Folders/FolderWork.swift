@@ -86,6 +86,8 @@ struct FolderWork {
     /// Whether a later appointment or deadline is the same one moved, by the decision model. Nil when it has no answer.
     var moved: (_ a: FolderEntry, _ b: FolderEntry) async -> Bool? = { _, _ in nil }
     /// The chances that the decision model gives the sections of a bill, by key. Nil when it has no answer: the reading rules decide then.
+    /// Optional hook to run automatic local-first + bare-name merchant resolution after `sectionBills` (#467).
+    var resolveMerchants: ((UUID) async -> Void)? = nil
     var section: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
     /// Whether the words of a paper say what a question of `BillSide.proof` asks, by the decision model. False when it has no answer.
     var proven: (_ question: String, _ words: String) async -> Bool = { _, _ in false }
@@ -1649,7 +1651,7 @@ struct FolderWork {
             let files = try await copy(id, todo)
             pendingPaid = try await entries(id, todo.map(\.id), files, progress)
         }
-        if open(id)?.isBills == true { try await sideBills(id, fresh: Set(todo.map(\.id))); await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id); try await kindsAgain(id) }
+        if open(id)?.isBills == true { try await sideBills(id, fresh: Set(todo.map(\.id))); await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id); try await kindsAgain(id); await resolveMerchants?(id) }
         if let cur = open(id) {
             let st = FolderState(cur.mails, cur.entries, zone: zone)
             if cur.kindName == Folder.tripKind || !st.plans.isEmpty || st.trip != nil || st.dayTrip != nil {
