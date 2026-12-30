@@ -48,6 +48,8 @@ The free chain is a shared order: Parallel, Tavily, Firecrawl and Exa on their k
 5. Wikipedia is last. Its results are marked Wikipedia only and searched in the person's language.
 6. When all free services rest and Wikipedia has nothing, the result is the fault "No web search answers right now" with **Try again now**.
 
+**Your bills** also calls this same chain for automatic once-per-merchant category lookup when local phone sources cannot identify a merchant (Settings **Resolve new merchants automatically**, on by default, tap-only opt-out). That call sends only the bare merchant name and country code (never amount, IBAN, invoice number, addresses, mail text, subject, PDF text or customer name), caches the answer per normalized `merchantKey`, and is hard-blocked for delicate and medical bills.
+
 Responses are read by each service's own reader into `Builtins.Hit` (Android) and `WebHit` (iPhone): title, http or https address, snippet at most 600 characters, date kept as a day or empty when absent or unreadable, and the service that answered. Addresses are deduplicated and limited to six. MCP services, Parallel and Exa, use `initialize`, `tools/list` cached once a day to find the tool and its input field, then `tools/call`; a renamed field does not break a search.
 
 ## Rests

@@ -8,7 +8,7 @@ tags: [search, settings, usage]
 
 # Web search
 
-Caboose searches the web in chats, in Live, in scheduled runs and in research. The **Web search** row under Tools on Android (or Settings, **Connections** on iPhone) opens one list that says who answers, in the order of use.
+Caboose searches the web in chats, in Live, in scheduled runs and in research. **Your bills** also uses the same chain once per unknown merchant to find its category after checking local notes first, sending only the bare merchant name and country code (never delicate or medical bills; switch off **Resolve new merchants automatically** in Settings to stop it). The **Web search** row under Tools on Android (or Settings, **Connections** on iPhone) opens one list that says who answers, in the order of use.
 
 The model keeps one `web_search` tool. Which service answered is never put in the system prompt or the tool block.
 
