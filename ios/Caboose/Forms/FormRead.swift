@@ -24,7 +24,7 @@ nonisolated enum FormRead {
         + PersonLanguage.line(setLanguage)
     }
 
-    static func wordsPayload(pages: [FormPage]) -> String {
+    static func wordsPayload(pages: [FormPaperPage]) -> String {
         pages.map { page in
             let body = page.lines.map(BillRead.tidy).filter { !$0.isEmpty }.joined(separator: "\n")
             return "--- Page \(page.number) ---\n\(body)"
@@ -111,7 +111,7 @@ nonisolated enum FormRead {
     }
 
     /// Phone-first extraction with no server/model required. Works immediately offline.
-    static func readPhoneFields(pages: [FormPage], setLanguage: String) -> [FormAnswerField] {
+    static func readPhoneFields(pages: [FormPaperPage], setLanguage: String) -> [FormAnswerField] {
         var out: [FormAnswerField] = []
         for page in pages.sorted(by: { $0.number < $1.number }) where !page.failed {
             var n = 0
@@ -143,7 +143,7 @@ nonisolated enum FormRead {
 
     /// Builds a clean fallback form card directly from phone-read pages.
     static func buildPhoneCard(
-        pages: [FormPage],
+        pages: [FormPaperPage],
         sourceKind: FormCard.SourceKind,
         setLanguage: String,
         serverState: FormCard.ServerState,
@@ -169,7 +169,7 @@ nonisolated enum FormRead {
     }
 
     /// Parses printed page totals such as "Page 1 of 2" or "Seite 1 von 2", bounded to `1...maxPages`.
-    static func parseExpectedPages(from pages: [FormPage]) -> Int {
+    static func parseExpectedPages(from pages: [FormPaperPage]) -> Int {
         let regex = try? NSRegularExpression(
             pattern: #"(?i)(?<![\p{L}\p{N}])(?:page|seite)\s*(\d+)\s*(?:of|von|/)\s*(\d+)(?![\p{L}\p{N}])"#
         )
@@ -394,7 +394,7 @@ nonisolated enum FormRead {
     }
 
     /// Lightweight offline heuristic detecting two unrelated form headings across pages.
-    static func detectTwoForms(pages: [FormPage]) -> FormSplitPrompt? {
+    static func detectTwoForms(pages: [FormPaperPage]) -> FormSplitPrompt? {
         let sorted = pages.sorted { $0.number < $1.number }
         guard sorted.count >= 2 else { return nil }
         let formHeadings = ["anmeldung", "antrag", "formular", "enrolment", "enrollment", "application", "registration"]
@@ -454,14 +454,14 @@ nonisolated enum FormRead {
             .trimmingCharacters(in: .whitespaces.union(.init(charactersIn: ":-")))
     }
 
-    private static func guessTitle(pages: [FormPage]) -> String {
+    private static func guessTitle(pages: [FormPaperPage]) -> String {
         if let first = pages.sorted(by: { $0.number < $1.number }).first?.lines.first(where: { let t = BillRead.tidy($0); return t.count >= 3 && t.count <= 60 }) {
             return BillRead.tidy(first)
         }
         return "Paper form"
     }
 
-    private static func guessFormLanguage(pages: [FormPage], fallback: String) -> String {
+    private static func guessFormLanguage(pages: [FormPaperPage], fallback: String) -> String {
         let sample = pages.flatMap(\.lines).joined(separator: " ")
         let g = FormRules.guessLanguage(sample)
         return g.isEmpty ? fallback : g

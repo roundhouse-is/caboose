@@ -11,12 +11,12 @@ nonisolated enum FormEye {
     static let maxPages = FormCard.maxPages
 
     struct PageRead: Sendable {
-        var page: FormPage
+        var page: FormPaperPage
         var image: CGImage?
         var rawData: Data? = nil
     }
 
-    /// Reads up to 8 images into upright `FormPage` entries with OCR line boxes.
+    /// Reads up to 8 images into upright `FormPaperPage` entries with OCR line boxes.
     /// A failure on one page leaves all other pages ready.
     @concurrent static func readPhotos(_ photos: [Data], startPage: Int = 1) async -> [PageRead] {
         var results: [PageRead] = []
@@ -24,7 +24,7 @@ nonisolated enum FormEye {
             let number = startPage + offset
             guard let uiImage = Pictures.small(data, fine), let raw = uiImage.cgImage else {
                 results.append(PageRead(
-                    page: FormPage(number: number, failed: true, failureReason: FormWords.photosUnreadable),
+                    page: FormPaperPage(number: number, failed: true, failureReason: FormWords.photosUnreadable),
                     image: nil,
                     rawData: data
                 ))
@@ -38,7 +38,7 @@ nonisolated enum FormEye {
             let poor = lines.isEmpty ? quality.poor : (meanConf < ReadQuality.meanMin || sureShare < ReadQuality.sureMin)
             let lang = FormRules.guessLanguage(lines.map(\.text).joined(separator: " "))
             results.append(PageRead(
-                page: FormPage(
+                page: FormPaperPage(
                     number: number,
                     lines: lines.map(\.text),
                     lineBoxes: lines,
@@ -56,14 +56,14 @@ nonisolated enum FormEye {
     /// PDF form annotation names when a digital PDF form is provided. Never fills the PDF.
     @concurrent static func readPdf(_ pdf: Data, startPage: Int = 1) async -> [PageRead] {
         guard let doc = PDFDocument(data: pdf), !doc.isLocked else {
-            return [PageRead(page: FormPage(number: startPage, failed: true, failureReason: FormWords.pdfUnreadable), image: nil)]
+            return [PageRead(page: FormPaperPage(number: startPage, failed: true, failureReason: FormWords.pdfUnreadable), image: nil)]
         }
         var results: [PageRead] = []
         let count = min(doc.pageCount, maxPages)
         for i in 0..<count {
             let number = startPage + i
             guard let page = doc.page(at: i) else {
-                results.append(PageRead(page: FormPage(number: number, failed: true, failureReason: FormWords.pdfUnreadable), image: nil))
+                results.append(PageRead(page: FormPaperPage(number: number, failed: true, failureReason: FormWords.pdfUnreadable), image: nil))
                 continue
             }
             let drawn = autoreleasepool { PageEye.draw(page, fine) }
@@ -92,7 +92,7 @@ nonisolated enum FormEye {
                 pageLines = boxes.map(\.text)
                 poor = boxes.isEmpty ? quality.poor : (boxes.filter(\.blurry).count * 2 > boxes.count)
             } else {
-                results.append(PageRead(page: FormPage(number: number, failed: true, failureReason: FormWords.pdfUnreadable), image: nil))
+                results.append(PageRead(page: FormPaperPage(number: number, failed: true, failureReason: FormWords.pdfUnreadable), image: nil))
                 continue
             }
 
@@ -103,7 +103,7 @@ nonisolated enum FormEye {
 
             let lang = FormRules.guessLanguage(pageLines.joined(separator: " "))
             results.append(PageRead(
-                page: FormPage(number: number, lines: pageLines, lineBoxes: boxes, language: lang, failed: false, poor: poor),
+                page: FormPaperPage(number: number, lines: pageLines, lineBoxes: boxes, language: lang, failed: false, poor: poor),
                 image: upright
             ))
         }

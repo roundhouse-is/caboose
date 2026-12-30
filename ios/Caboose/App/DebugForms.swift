@@ -61,7 +61,7 @@ extension Debug {
             ]
         case "blurry-missing":
             card.expectedPages = 2
-            card.pages = [FormPage(number: 1, file: page1Name, lines: ["Bisherige Erfahrung:"], language: "German")]
+            card.pages = [FormPaperPage(number: 1, file: page1Name, lines: ["Bisherige Erfahrung:"], language: "German")]
             card.fields = [
                 FormAnswerField(page: 1, number: 1, label: "Previous experience", originalLabel: "Bisherige Erfahrung", printedLanguage: "German", handwrittenLabel: true, kind: .experience, state: .needsLook, blurry: true),
                 FormAnswerField(page: 2, number: 2, label: "Notes", originalLabel: "Bemerkungen", printedLanguage: "German", kind: .notes, state: .notInPhoto, missingFromPhoto: true, missingPageNote: FormWords.fieldOnMissingPage(2)),
@@ -116,8 +116,8 @@ extension Debug {
             sourceKind: .photo,
             expectedPages: 2,
             pages: [
-                FormPage(number: 1, file: page1, lines: fields.filter { $0.page == 1 }.map(\.originalLabel), language: "German"),
-                FormPage(number: 2, file: page2, lines: fields.filter { $0.page == 2 }.map(\.originalLabel), language: "German"),
+                FormPaperPage(number: 1, file: page1, lines: fields.filter { $0.page == 1 }.map(\.originalLabel), language: "German"),
+                FormPaperPage(number: 2, file: page2, lines: fields.filter { $0.page == 2 }.map(\.originalLabel), language: "German"),
             ],
             fields: fields,
             language: "German",

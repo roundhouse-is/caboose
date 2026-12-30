@@ -180,7 +180,7 @@ struct FormReviewPage: View {
                     Color.clear.modifier(PageCamera(open: $showCamera, take: { count, make in
                         let target = replacingPageNumber
                         replacingPageNumber = nil
-                        chat.addFormPage(entry, pages: count, replacingPage: target, make)
+                        chat.addFormPaperPage(entry, pages: count, replacingPage: target, make)
                     }, failed: {}, refused: $cameraOff))
                 }
                 .background {
@@ -208,7 +208,7 @@ struct FormReviewPage: View {
                         for p in picks {
                             if let d = try? await p.loadTransferable(type: Data.self) { loaded.append(d) }
                         }
-                        if !loaded.isEmpty { chat.addFormPage(entry, photos: loaded, replacingPage: target) }
+                        if !loaded.isEmpty { chat.addFormPaperPage(entry, photos: loaded, replacingPage: target) }
                     }
                 }
                 .background {
@@ -218,7 +218,7 @@ struct FormReviewPage: View {
                         guard case .success(let u) = res else { return }
                         let open = u.startAccessingSecurityScopedResource()
                         defer { if open { u.stopAccessingSecurityScopedResource() } }
-                        if let d = try? Data(contentsOf: u) { chat.addFormPage(entry, pdf: d, replacingPage: target) }
+                        if let d = try? Data(contentsOf: u) { chat.addFormPaperPage(entry, pdf: d, replacingPage: target) }
                     }
                 }
                 .onDisappear {
@@ -292,7 +292,7 @@ struct FormReviewPage: View {
 
                     ForEach(form.failedPages) { failed in
                         FormFailedPageBanner(page: failed.number) {
-                            chat.retryFormPage(entry, page: failed.number) {
+                            chat.retryFormPaperPage(entry, page: failed.number) {
                                 replacingPageNumber = failed.number
                                 showAddChoices = true
                             }
@@ -773,7 +773,7 @@ private struct FormSplitPhotoPane: View {
     @State private var image: UIImage?
 
     private var activeField: FormAnswerField? { form.fields.first { $0.id == selectedFieldId } ?? form.fields.first }
-    private var activePage: FormPage? {
+    private var activePage: FormPaperPage? {
         let num = activeField?.page ?? form.pages.first?.number ?? 1
         return form.pages.first { $0.number == num }
     }

@@ -295,7 +295,7 @@ nonisolated struct FormAnswerField: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// One scanned or imported page belonging to a form card.
-nonisolated struct FormPage: Codable, Equatable, Sendable, Identifiable {
+nonisolated struct FormPaperPage: Codable, Equatable, Sendable, Identifiable {
     var number: Int
     var file: String? = nil
     var lines: [String] = []
@@ -342,7 +342,7 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
     var subtitle: String = ""
     var sourceKind: SourceKind = .photo
     var expectedPages: Int = 1
-    var pages: [FormPage] = []
+    var pages: [FormPaperPage] = []
     var fields: [FormAnswerField] = []
     var language: String = ""
     var setLanguage: String = "English"
@@ -364,7 +364,7 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
         subtitle: String = "",
         sourceKind: SourceKind = .photo,
         expectedPages: Int = 1,
-        pages: [FormPage] = [],
+        pages: [FormPaperPage] = [],
         fields: [FormAnswerField] = [],
         language: String = "",
         setLanguage: String = "English",
@@ -457,7 +457,7 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
         return (1...pageCount).filter { !present.contains($0) }
     }
 
-    var failedPages: [FormPage] { pages.filter(\.failed) }
+    var failedPages: [FormPaperPage] { pages.filter(\.failed) }
 
     /// Keeps fields in printed order: page ascending, then number ascending.
     mutating func sortFields() {

@@ -77,7 +77,7 @@ extension ChatModel {
     }
 
     /// Adds pages to an existing form card (up to 8 pages total), keeping printed order.
-    func addFormPage(_ e: Entry, photos: [Data], replacingPage: Int? = nil) {
+    func addFormPaperPage(_ e: Entry, photos: [Data], replacingPage: Int? = nil) {
         guard let existing = e.form, replacingPage != nil || existing.pages.count < FormCard.maxPages else {
             hint = FormWords.maxPagesNote
             return
@@ -91,15 +91,15 @@ extension ChatModel {
         }
     }
 
-    func addFormPage(_ e: Entry, pages: Int, replacingPage: Int? = nil, _ photo: @escaping (Int) -> UIImage) {
+    func addFormPaperPage(_ e: Entry, pages: Int, replacingPage: Int? = nil, _ photo: @escaping (Int) -> UIImage) {
         var all: [Data] = []
         for i in 0..<min(pages, FormCard.maxPages) {
             if let d = photo(i).jpegData(compressionQuality: 0.9) { all.append(d) }
         }
-        addFormPage(e, photos: all, replacingPage: replacingPage)
+        addFormPaperPage(e, photos: all, replacingPage: replacingPage)
     }
 
-    func addFormPage(_ e: Entry, pdf: Data, replacingPage: Int? = nil) {
+    func addFormPaperPage(_ e: Entry, pdf: Data, replacingPage: Int? = nil) {
         guard let existing = e.form, replacingPage != nil || existing.pages.count < FormCard.maxPages else {
             hint = FormWords.maxPagesNote
             return
@@ -153,7 +153,7 @@ extension ChatModel {
 
     /// Retries a single failed page, leaving all other pages ready and untouched.
     /// Falls back to `onNeedsReplace` when no raw bytes are stored or the bytes remain unreadable.
-    func retryFormPage(_ e: Entry, page number: Int, onNeedsReplace: (() -> Void)? = nil) {
+    func retryFormPaperPage(_ e: Entry, page number: Int, onNeedsReplace: (() -> Void)? = nil) {
         guard let card = e.form, let p = card.pages.first(where: { $0.number == number }),
               let file = p.file, let data = store.data(file) else {
             onNeedsReplace?()
@@ -404,7 +404,7 @@ extension ChatModel {
             return
         }
 
-        var pages: [FormPage] = []
+        var pages: [FormPaperPage] = []
         var imagesByPage: [Int: CGImage] = [:]
         let protected = app.lock.covers(chatId: chat?.id, about: about, person: secret, store: store, links: app.links)
         for read in reads {

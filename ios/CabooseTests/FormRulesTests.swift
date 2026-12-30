@@ -7,7 +7,7 @@ import UIKit
 /// Pure rules tests for locked fields, signature boxes, quote verification,
 /// retry merge safety, printed ordering, and two-form batch splitting (#461).
 struct FormRulesTests {
-    private let page1 = FormPage(
+    private let page1 = FormPaperPage(
         number: 1,
         lines: [
             "Musikschule Auenfeld",
@@ -19,7 +19,7 @@ struct FormRulesTests {
         ],
         language: "German"
     )
-    private let page2 = FormPage(
+    private let page2 = FormPaperPage(
         number: 2,
         lines: [
             "Wunschinstrument: ____________________",
@@ -155,8 +155,8 @@ struct FormRulesTests {
     }
 
     @Test func twoFormsInOneBatchAreSplitNeverMixed() throws {
-        let p1 = FormPage(number: 1, lines: ["Anmeldung Musikschule Auenfeld", "Name des Kindes:"], language: "German")
-        let p2 = FormPage(number: 2, lines: ["Antrag Bibliotheksausweis Nord", "Telefon:"], language: "German")
+        let p1 = FormPaperPage(number: 1, lines: ["Anmeldung Musikschule Auenfeld", "Name des Kindes:"], language: "German")
+        let p2 = FormPaperPage(number: 2, lines: ["Antrag Bibliotheksausweis Nord", "Telefon:"], language: "German")
         let card = FormRead.buildPhoneCard(pages: [p1, p2], sourceKind: .photo, setLanguage: "English", serverState: .offline, temporary: false)
         #expect(card.splitPrompt != nil)
         let split = try #require(FormRead.splitBatch(card))
@@ -196,7 +196,7 @@ struct FormRulesTests {
     }
 
     @Test func unphotographedPageModelLabelsAreDroppedAndExpectedPagesParsed() throws {
-        let onlyPage1 = FormPage(
+        let onlyPage1 = FormPaperPage(
             number: 1,
             lines: [
                 "Musikschule Auenfeld",
@@ -208,8 +208,8 @@ struct FormRulesTests {
         let card = FormRead.buildPhoneCard(pages: [onlyPage1], sourceKind: .photo, setLanguage: "English", serverState: .ok, temporary: false)
         #expect(card.expectedPages == 2)
         #expect(card.missingPages == [2])
-        #expect(FormRead.parseExpectedPages(from: [FormPage(number: 1, lines: ["Date 1/2", "Page 1 of 3"])]) == 3)
-        #expect(FormRead.parseExpectedPages(from: [FormPage(number: 1, lines: ["Date 1/2", "Page 1 of 99"])]) == 1)
+        #expect(FormRead.parseExpectedPages(from: [FormPaperPage(number: 1, lines: ["Date 1/2", "Page 1 of 3"])]) == 3)
+        #expect(FormRead.parseExpectedPages(from: [FormPaperPage(number: 1, lines: ["Date 1/2", "Page 1 of 99"])]) == 1)
 
         let json = """
         {

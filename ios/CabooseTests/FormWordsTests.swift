@@ -100,7 +100,7 @@ struct FormWordsTests {
         let card = FormCard(
             title: "Music school enrolment",
             expectedPages: 1,
-            pages: [FormPage(number: 1, file: pageFile, lines: ["Name des Kindes"])],
+            pages: [FormPaperPage(number: 1, file: pageFile, lines: ["Name des Kindes"])],
             fields: [FormAnswerField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, crop: cropFile, answer: "Mila Hartwig")]
         )
         let decoded = try #require(FormCard(card.text))
