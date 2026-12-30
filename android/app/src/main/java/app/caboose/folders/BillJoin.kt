@@ -211,7 +211,8 @@ object BillJoin {
             // A payment or a credit note for less than the bill leaves the rest open, so the person is asked.
             lowers(i) && !settled(n) && less(i, n) -> false
             // Each debit of a contract has its number, and one that is paid says nothing against another that is.
-            settled(i) -> settled(n) && i.paper != BillPaper.RECEIPT || (sum(i, n)?.ok ?: (i.paper != BillPaper.RECEIPT)) && (settled(n) || !early(i, n) && agrees(i, listOf(n)))
+            // A receipt against a settled paper must have a compatible paid date so quarterly contract receipts ask instead of merging.
+            settled(i) -> settled(n) && i.paper != BillPaper.RECEIPT || (sum(i, n)?.ok ?: (i.paper != BillPaper.RECEIPT)) && (if (settled(n)) i.paid.isEmpty() || n.paid.isEmpty() || kotlin.math.abs(days(i.paid, n.paid)) < NEXT else !early(i, n) && agrees(i, listOf(n)))
             stranger(i, g) -> false
             else -> asks(i) || agrees(i, g.items.map { it.info })
         }

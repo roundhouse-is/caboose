@@ -81,7 +81,13 @@ class BillHygieneTest {
         val q1 = FolderBill.Info(payee = "Muster Netz", amount = "30.00", currency = "EUR", number = "C-7", paper = BillPaper.RECEIPT, paid = "2026-06-28")
         val q2 = q1.copy(paid = "2026-09-28")
         assertFalse(BillJoin.exactDuplicate(q1, q2))
-        assertNotEquals(BillJoin.Verdict.Same(1L, 1), BillJoin.match(q2, listOf(BillJoin.Group(listOf(BillJoin.Item(1L, q1, 1000L))))))
+        assertEquals(BillJoin.Verdict.Ask(1L, 1), BillJoin.match(q2, listOf(BillJoin.Group(listOf(BillJoin.Item(1L, q1, 1000L))))))
+        assertEquals(BillJoin.Verdict.Same(1L, 1), BillJoin.match(q2.copy(paid = ""), listOf(BillJoin.Group(listOf(BillJoin.Item(1L, q1, 1000L))))))
+
+        val debit = FolderBill.Info(payee = "Stromwerk Beispiel", amount = "84.00", currency = "EUR", number = "R-100", paper = BillPaper.DEBIT, paid = "2026-12-01")
+        val receipt = debit.copy(paper = BillPaper.RECEIPT, paid = "2026-11-28")
+        assertEquals(BillJoin.Verdict.Same(1L, 1), BillJoin.match(receipt, listOf(BillJoin.Group(listOf(BillJoin.Item(1L, debit, 1000L))))))
+        assertEquals(BillJoin.Verdict.Same(1L, 1), BillJoin.match(debit, listOf(BillJoin.Group(listOf(BillJoin.Item(1L, receipt, 1000L))))))
 
         val dOct = FolderBill.Info(payee = "Muster Netz", amount = "30.00", currency = "EUR", number = "C-7", paper = BillPaper.DEBIT, paid = "2026-10-02")
         val dNov = dOct.copy(paid = "2026-11-02")
