@@ -87,6 +87,7 @@ class ActionsMutationTest {
         override suspend fun clear() { folders.clear(); mails.clear(); entries.clear() }
         override fun files(id: Long): Flow<List<FolderFile>> = flowOf(emptyList())
         override suspend fun allFiles(): List<FolderFile> = emptyList()
+        override suspend fun file(id: Long): FolderFile? = null
         override suspend fun insertFile(f: FolderFile): Long = 0L
         override suspend fun updateFiles(l: List<FolderFile>) {}
         override suspend fun dropFiles(ids: List<Long>) {}

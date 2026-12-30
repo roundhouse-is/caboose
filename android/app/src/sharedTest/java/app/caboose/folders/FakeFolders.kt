@@ -69,6 +69,7 @@ class FakeFolders : FolderDao {
     val files = LinkedHashMap<Long, FolderFile>()
     override fun files(id: Long) = flowOf(files.values.filter { it.folderId == id })
     override suspend fun allFiles() = files.values.toList()
+    override suspend fun file(id: Long): FolderFile? = files[id]
     override suspend fun insertFile(f: FolderFile) = id(f.id).also { files[it] = f.copy(id = it) }
     override suspend fun updateFiles(l: List<FolderFile>) = l.forEach { files[it.id] = it }
     override suspend fun dropFiles(ids: List<Long>) = ids.forEach { files.remove(it) }
