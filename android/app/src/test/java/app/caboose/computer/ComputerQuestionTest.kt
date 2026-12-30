@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Who answers a question to a computer is shown before the first one goes there, held by `computer/answers.json`. */
@@ -249,9 +250,9 @@ class ComputerQuestionTest {
     /** The computer gets ready what this phone has no service for, so it hears of it with each greeting that is new to it, and once after each change. */
     @Test fun theComputerHearsWhatThisPhoneLacks() = soon {
         val on = state(Json.parseToJsonElement("""{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}"""))
-        val told = Channel<ComputerIntroduce>(Channel.UNLIMITED); var breaks = false
+        val told = Channel<ComputerIntroduce>(Channel.UNLIMITED); val breaks = AtomicBoolean(false)
         val line = Scripted(listOf(on)) { call -> when (call) {
-            is ComputerCall.Introduce -> { told.trySend(call.content); if (breaks) throw IOException("The line broke."); ComputerCallResult.Done }
+            is ComputerCall.Introduce -> { val fail = breaks.get(); told.trySend(call.content); if (fail) throw IOException("The line broke."); ComputerCallResult.Done }
             is ComputerCall.Find -> ComputerCallResult.Found(ComputerFound("l-1", emptyList()))
             else -> ComputerCallResult.Done
         } }
@@ -263,10 +264,10 @@ class ComputerQuestionTest {
         says.value = all; told.receive().let { assertEquals(all, it.says()); assertEquals("the key goes along", "mine", it.pickKey); assertEquals(ComputerCan.USES, it.uses) }
         repeat(2) { desk.refresh() }; says.value = all.copy()
         desk.find("plan", "new"); assertEquals("a search keeps the list", all, told.receive().says())
-        val less = all.copy(lacks = PhoneLacks.ALL - "chat"); breaks = true
+        val less = all.copy(lacks = PhoneLacks.ALL - "chat"); breaks.set(true)
         says.value = less; assertEquals("a service was added", less, told.receive().says())
         // The line broke, so the next greeting brings it.
-        breaks = false; desk.refresh(); assertEquals(less, told.receive().says())
+        breaks.set(false); desk.refresh(); assertEquals(less, told.receive().says())
         repeat(2) { desk.refresh() }; desk.find("plan", "new"); assertEquals(less, told.receive().says())
         assertEquals("nothing twice", 6, line.asked.count { it is ComputerCall.Introduce })
     }
