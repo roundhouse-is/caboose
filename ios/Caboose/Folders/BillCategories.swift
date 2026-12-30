@@ -157,6 +157,10 @@ nonisolated enum BillCategories {
     /// NEVER leave the phone for web lookup, even when automatic merchant lookup is enabled.
     static func isDelicate(_ c: BillCase, extraText: String = "") -> Bool {
         if c.medical { return true }
+        if let d = c.info.sub.delicate?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           !d.isEmpty, d != "no", d != "none", d != "false" {
+            return true
+        }
         let hay = [c.name, c.read, c.info.sub.what, c.info.paperWord, extraText]
             .joined(separator: " ")
             .lowercased()

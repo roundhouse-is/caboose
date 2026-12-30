@@ -44,6 +44,8 @@ import Testing
         #expect(searched == 0)
         #expect(res.hit?.shelf == .softwareCloud)
         #expect(res.hit?.source == BillCategories.sourceEarlier)
+        #expect(res.cached?.shelf == .softwareCloud)
+        #expect(res.cached?.source == BillCategories.sourceEarlier)
 
         // Merged variant resolves owner correction locally too.
         let variantSources = MerchantCategory.LocalSources(
@@ -60,13 +62,48 @@ import Testing
         )
         #expect(searched == 0)
         #expect(resVar.hit?.source == BillCategories.sourceYou)
+        #expect(resVar.cached == nil)
+
+        // Local model reading of bill text runs at >= 0.6 and persists result.
+        let resModel = await MerchantCategory.resolve(
+            bill,
+            billText: "Monthly cloud hosting seats",
+            country: "DE",
+            sources: .init(),
+            autoEnabled: true,
+            modelClassify: { _ in ["software_cloud": 0.65, "one_off": 0.35] },
+            search: { _ in searched += 1; return [] },
+            classifyWeb: { _ in nil }
+        )
+        #expect(searched == 0)
+        #expect(resModel.hit?.shelf == .softwareCloud)
+        #expect(resModel.hit?.source == BillCategories.sourceBill)
+        #expect(resModel.cached?.source == BillCategories.sourceBill)
+
+        // Local sources beat a negative cache entry without calling web search.
+        let negCache = BillCategories.CategoryEntry(category: "uncategorised", source: BillCategories.sourceWeb, confidence: 0)
+        let beatNeg = await MerchantCategory.resolve(
+            bill,
+            country: "DE",
+            sources: .init(ownerOverrides: ["korsaksystems": negCache], aboutMe: ["I pay Korsak Systems for cloud backup"]),
+            autoEnabled: true,
+            search: { _ in searched += 1; return [] },
+            classifyWeb: { _ in nil }
+        )
+        #expect(searched == 0)
+        #expect(beatNeg.hit?.shelf == .softwareCloud)
+        #expect(beatNeg.hit?.source == BillCategories.sourceAboutMe)
+        #expect(beatNeg.cached?.source == BillCategories.sourceAboutMe)
     }
 
     @Test func delicateAndMedicalBillsNeverLeavePhoneEvenWhenAutoOn() async {
         var searched = 0
         let med = makeCase(1, payee: "Praxis Dr. Muster", section: BillSections.medical)
         let church = makeCase(2, payee: "Kirche Auenfeld", section: BillSections.oneOff)
-        for bill in [med, church] {
+        var modelDelicateInfo = FolderBill.Info(payee: "Sparkle App", amount: "9.99", currency: "EUR", section: BillSections.oneOff, how: BillSections.unsure)
+        modelDelicateInfo.sub.delicate = "love"
+        let modelDelicate = BillCases.case(3, modelDelicateInfo, paid: Day("2026-12-04"), today: today)
+        for bill in [med, church, modelDelicate] {
             let res = await MerchantCategory.resolve(
                 bill,
                 country: "DE",
@@ -150,6 +187,35 @@ import Testing
         )
         #expect(optOutCalls == 0)
         #expect(skipped.hit == nil)
+
+        // Tool-off (webSearchEnabled: false) skips web lookup even on manual tap.
+        let toolOff = await MerchantCategory.resolve(
+            bill1,
+            country: "DE",
+            sources: .init(),
+            autoEnabled: true,
+            manualTap: true,
+            webSearchEnabled: false,
+            search: { _ in optOutCalls += 1; return [] },
+            classifyWeb: { _ in nil }
+        )
+        #expect(optOutCalls == 0)
+        #expect(toolOff.hit == nil)
+        #expect(toolOff.blockedDelicate == false)
+
+        // Negative cache entry blocks auto retries until manual tap.
+        let negEntry = BillCategories.CategoryEntry(category: "uncategorised", source: BillCategories.sourceWeb, confidence: 0)
+        let negSkipped = await MerchantCategory.resolve(
+            bill1,
+            country: "DE",
+            sources: .init(ownerOverrides: ["korsaksystems": negEntry]),
+            autoEnabled: true,
+            manualTap: false,
+            search: { _ in optOutCalls += 1; return [] },
+            classifyWeb: { _ in nil }
+        )
+        #expect(optOutCalls == 0)
+        #expect(negSkipped.hit == nil)
     }
 
     @Test func settingsDefaultAutoLookupOnForOlderStores() throws {

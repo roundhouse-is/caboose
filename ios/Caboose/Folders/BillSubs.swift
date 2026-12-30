@@ -94,12 +94,15 @@ nonisolated enum BillSubs {
         var start = Clause(), term = Clause(), notice = Clause(), renewal = Clause(), cancelBy = Clause(), cancelUrl = Clause()
         /// One of `harmless`, or `other`. Nil on a paper that was read before there was a kind, whose bill has to stay readable.
         var kind: String?
+        /// Model-detected delicate reason (`faith`, `politics`, `health`, `care`, `love`, `sex`, `debts`). Nil when not delicate or read before this field existed.
+        var delicate: String? = nil
         /// The fields of `other` take the place of blank ones, so a contract added later fills what was missing.
         func merged(_ o: Data) -> Data {
             var d = self
             if !o.provider.isEmpty { d.provider = o.provider }; if !o.what.isEmpty { d.what = o.what }; if !o.billing.isEmpty { d.billing = o.billing }
             if !o.start.value.isEmpty { d.start = o.start }; if !o.term.value.isEmpty { d.term = o.term }; if !o.notice.value.isEmpty { d.notice = o.notice }
             if !o.renewal.value.isEmpty { d.renewal = o.renewal }; if !o.cancelBy.value.isEmpty { d.cancelBy = o.cancelBy }; if !o.cancelUrl.value.isEmpty { d.cancelUrl = o.cancelUrl }; if let k = o.kind { d.kind = k }
+            if let del = o.delicate, delicates.contains(del) { d.delicate = del } else if d.delicate == nil { d.delicate = o.delicate }
             return d
         }
     }
@@ -149,9 +152,11 @@ nonisolated enum BillSubs {
         let said = clause("billing").value.lowercased(), billing = said.hasPrefix(month) || said.hasPrefix("monat") ? month : said.hasPrefix(year) || said.hasPrefix("jahr") || said.hasPrefix("jähr") ? year : ""
         let rawCancel = clause("cancel_url"), ok = url(rawCancel.value, sender), cancel = ok.isEmpty ? Clause() : Clause(value: ok, quote: rawCancel.quote)
         func all(_ label: String) -> [String] { mine.filter { $0.label == label }.map { $0.value.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "_", with: " ") } }
+        let delicateWords = all("delicate")
         return Data(provider: clause("provider").value, what: clause("what").value, billing: billing,
                     start: day(clause("start")), term: time(clause("term"), none: true), notice: time(clause("notice"), none: false), renewal: time(clause("renewal"), none: true),
-                    cancelBy: day(clause("cancel_by")), cancelUrl: cancel, kind: kind(all("kind_of"), all("delicate")))
+                    cancelBy: day(clause("cancel_by")), cancelUrl: cancel, kind: kind(all("kind_of"), delicateWords),
+                    delicate: delicateWords.first(where: delicates.contains))
     }
 
     /// What a paper is, from all that the model `said` of it and whether it is `delicate`. Both have to say that it is harmless. Nil when one of them

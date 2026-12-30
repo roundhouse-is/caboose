@@ -409,7 +409,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         }
         let orders = app.store.orderPages().map { $0.0.shown }
         let pastMails = f.mails.filter { !$0.isPaper && $0.place == .inside }.prefix(80).map { ($0.name, $0.subject, String($0.text.prefix(400))) }
-        let mems = app.memories.all.filter { !$0.never }
+        let mems = app.settings.aboutOff ? [] : app.memories.all.filter { !$0.never }
         let about = mems.filter(\.pinned).map(\.text)
         let memories = mems.filter { !$0.pinned }.map(\.text)
         let people = app.store.folders.filter(\.isPeople).flatMap { pf in
@@ -425,8 +425,11 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             memories: memories,
             contacts: people
         )
-        let billText = f.mails.first { $0.id == bill.current?.mail }?.text ?? ""
+        let billMail = f.mails.first { $0.id == bill.current?.mail }
+        let parentText = billMail?.part.flatMap { pid in f.mails.first { $0.id == pid }?.text } ?? ""
+        let billText = [billMail?.text ?? "", parentText].filter { !$0.isEmpty }.joined(separator: "\n")
         let country = SearchWhere.phone(app.settings.language).country
+        let webSearchEnabled = Tools.named("web_search").map { app.settings.level($0) != .off } == true
         let res = await MerchantCategory.resolve(
             bill,
             billText: billText,
@@ -434,7 +437,11 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             sources: sources,
             autoEnabled: app.settings.resolveMerchantsAutomatically,
             manualTap: manual,
+            webSearchEnabled: webSearchEnabled,
             now: now().timeIntervalSince1970,
+            modelClassify: { [app] text in
+                await app.decide([MerchantCategory.localQuestion], .obj(("bill", .string(text))), seconds: FolderDesk.wait).odds(MerchantCategory.asked)
+            },
             search: { [app] q in
                 await app.searchWeb(q).hits
             },

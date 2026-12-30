@@ -95,7 +95,7 @@ import Testing
         #expect(cardProof.lamp == .green)
     }
 
-    @Test func delicateGateAndHarmlessExpansion() {
+    @Test func delicateGateAndHarmlessExpansion() throws {
         #expect(BillSubs.harmless.contains("internet"))
         #expect(BillSubs.harmless.contains("cloud"))
         #expect(BillSubs.harmless.contains("domain"))
@@ -105,6 +105,25 @@ import Testing
         #expect(BillCategories.isDelicate(med) == true)
         #expect(BillCategories.isDelicate(church) == true)
         #expect(BillCategories.isDelicate(normal) == false)
+
+        // Model-detected delicate tag blocks even without a delicate word in merchant name.
+        let delEntries = [
+            FolderEntry(id: 1, kind: .subscription, label: "delicate", value: "health", quote: "Luna Cycle Pro", mail: 7, at: .distantPast),
+            FolderEntry(id: 2, kind: .subscription, label: "kind_of", value: "other", quote: "Luna Cycle Pro", mail: 7, at: .distantPast),
+        ]
+        let parsedDel = BillSubs.read(delEntries, paper: 7)
+        #expect(parsedDel.kind == BillSubs.other)
+        #expect(parsedDel.delicate == "health")
+        #expect(parsedDel.merged(BillSubs.Data()).delicate == "health")
+        var cycleInfo = FolderBill.Info(payee: "Luna App", amount: "9.99", currency: "EUR", section: BillSections.oneOff, paper: BillPaper.receipt, paid: "2026-12-10")
+        cycleInfo.sub = parsedDel
+        let cycleCase = BillCases.case(4, cycleInfo, paid: Day("2026-12-10"), today: today)
+        #expect(BillCategories.isDelicate(cycleCase) == true)
+
+        // Backwards compatibility: older stored BillSubs.Data JSON without delicate decodes cleanly.
+        let legacy = try JSONDecoder().decode(BillSubs.Data.self, from: Data(#"{"provider":"Nameyard","billing":"year","kind":"domain"}"#.utf8))
+        #expect(legacy.delicate == nil)
+        #expect(legacy.kind == "domain")
 
         var told = FolderTold()
         told.merchantCategories["korsaksystems"] = BillCategories.CategoryEntry(category: "software_cloud", source: BillCategories.sourceYou, confidence: 1.0)
