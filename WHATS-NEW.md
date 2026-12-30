@@ -1,5 +1,19 @@
 # What's new
 
+## 0.28.0 (30 December 2026)
+
+### New
+
+- Recurring bills group in one series with history, range, auto-pay and Undo.
+- Clearer bill categories, payment proof and method, with one-tap fixes.
+- New merchant lookup: local first, then bare name and country only; opt-out in Settings.
+- Taxi mail and multi-page PDFs read as one paid ride for expense sharing.
+
+### Fixed
+
+- Food, rides and shipped orders stay in Shopping; empty Watching and Gift lists hide.
+- Duplicate receipts compare cleanly, INR reads, and no silent EUR fallback.
+
 ## 0.27.0 (30 December 2026)
 
 ### New
