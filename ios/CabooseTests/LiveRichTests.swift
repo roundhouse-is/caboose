@@ -337,12 +337,34 @@ import Testing
 
         // Letter without file gets no result row.
         let emptyLetter = LetterNote(letter: Letter(sender: "City Hall"))
-        rich.letterReady(emptyLetter, stepId: "l0", turn: turn)
+        rich.letterReady(emptyLetter, stepId: "l0", turn: turn) { _ in false }
         #expect(!rich.items.contains { $0.stepId == "l0" })
 
-        let fileLetter = LetterNote(letter: Letter(sender: "City Hall"), files: ["letter.pdf"])
-        rich.letterReady(fileLetter, stepId: "l1", turn: turn)
+        let healthFolder = UUID(), generalFolder = UUID()
+        let fileLetter = LetterNote(letter: Letter(sender: "City Hall"), files: ["letter.pdf"], home: generalFolder, kept: true)
+        rich.letterReady(fileLetter, stepId: "l1", turn: turn) { $0 == healthFolder }
         #expect(rich.hiddenStepIds.contains("l1"))
+        if case .result(let r) = rich.items.first(where: { $0.stepId == "l1" }), case .letter(_, let health, _) = r.target {
+            #expect(!health)
+        } else {
+            Issue.record("expected non-health filed letter result row")
+        }
+
+        let healthLetter = LetterNote(letter: Letter(sender: "Clinic"), files: ["health.pdf"], home: healthFolder, kept: true)
+        rich.letterReady(healthLetter, stepId: "l2", turn: turn) { $0 == healthFolder }
+        if case .result(let r) = rich.items.first(where: { $0.stepId == "l2" }), case .letter(_, let health, _) = r.target {
+            #expect(health)
+        } else {
+            Issue.record("expected health filed letter result row")
+        }
+
+        let unkeptHealthLetter = LetterNote(letter: Letter(sender: "Clinic"), files: ["draft.pdf"], home: healthFolder, kept: false)
+        rich.letterReady(unkeptHealthLetter, stepId: "l3", turn: turn) { $0 == healthFolder }
+        if case .result(let r) = rich.items.first(where: { $0.stepId == "l3" }), case .letter(_, let health, _) = r.target {
+            #expect(!health)
+        } else {
+            Issue.record("expected unkept health-folder letter to stay unlocked")
+        }
 
         // Opening chart viewer, back handling, and closing on ask card arrival.
         if let chartItem = rich.items.first(where: { $0.stepId == "ch1" }) {
@@ -380,6 +402,41 @@ import Testing
         #expect(effects.contains(.halt))
         #expect(!talk.asking)
         #expect(talk.ready)
+    }
+
+    @Test func approvalWaitPausesWorkingRowAndShiftsElapsedTime() {
+        let clock = TestClock()
+        var heard: [String] = []
+        let rich = makeState(clock) { heard.append($0) }
+        rich.beginTurn()
+        rich.stepped([step("d1", tool: "image_generate")], drawing: "Drawing")
+        rich.setApprovalWaiting(true)
+
+        clock.now += 15_000
+        rich.reconcile(now: clock.now)
+        #expect(!rich.work.isVisible)
+        #expect(heard.isEmpty)
+
+        rich.setApprovalWaiting(false)
+        #expect(!rich.work.isVisible)
+        #expect(heard.isEmpty)
+
+        clock.now += 1_000
+        rich.reconcile(now: clock.now)
+        if case .running(_, _, let copy, _) = rich.work {
+            #expect(copy.mainLine == "Drawing an image…")
+            #expect(copy.detailLine == nil)
+        } else {
+            Issue.record("expected running row 1 s after approval resumes")
+        }
+        #expect(heard == ["Drawing an image. Stop, button."])
+    }
+
+    @Test func liveRichOrderKeepsNewerCardOpenBelowOlderRichItem() {
+        #expect(LiveRichOrder.cardsAreNewer(lastCardTurn: 2, lastRichTurn: 1, workVisible: false))
+        #expect(!LiveRichOrder.cardsAreNewer(lastCardTurn: 1, lastRichTurn: 2, workVisible: false))
+        #expect(!LiveRichOrder.cardsAreNewer(lastCardTurn: 2, lastRichTurn: 2, workVisible: false))
+        #expect(!LiveRichOrder.cardsAreNewer(lastCardTurn: 3, lastRichTurn: 1, workVisible: true))
     }
 
     @Test func temporaryChatKeepsPictureFilesReadable() throws {

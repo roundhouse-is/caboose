@@ -1,6 +1,7 @@
 import XCTest
 
 /// Dark-ground Live shots for generated images (#459), rich result rows, and the working row with Stop (#460). Invented data only.
+/// Small-window portrait (< 700 pt) requires running on a compact simulator destination (e.g. iPhone SE/mini); unit tests cover window < 700.
 final class LiveRichShotsUITests: ScreenTest {
     private final class Mouth: @unchecked Sendable {
         private let lock = NSLock()
@@ -81,6 +82,7 @@ final class LiveRichShotsUITests: ScreenTest {
             if r.body.contains("has just done") { return .words("no") }
             if last.contains(#""role":"tool""#) {
                 if last.contains("electricity") { return .words("Highest Mar, 340 kWh.") }
+                if last.contains("img4") { return .words("Here are four puppies.") }
                 if last.contains("puppy") || last.contains("puppies") { return .words("Here is the image of a puppy.") }
                 return .words("Done.")
             }
@@ -129,7 +131,10 @@ final class LiveRichShotsUITests: ScreenTest {
         // Second request folds previous picture into compact row and shows 1 of 4 badge.
         mouth.goOn()
         XCTAssert(app.buttons["live-picture-row"].firstMatch.waitForExistence(timeout: slowPatience))
-        says("Here is the image of a puppy.")
+        says("Here are four puppies.")
+        let multi = app.buttons["live-picture-card"].firstMatch
+        let badge = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '1 of 4'"), object: multi)
+        XCTAssertEqual(XCTWaiter.wait(for: [badge], timeout: patience), .completed, "label: \(multi.label)")
         shot("ios-live-rich-4-multi-and-older-dark-normal")
 
         // Chart result row.
@@ -179,6 +184,77 @@ final class LiveRichShotsUITests: ScreenTest {
     /// Landscape right-column picture cap (140 pt max). Note: simulator runs with Reduce Motion on.
     func testLandscape() throws {
         try capturePicture(size: "normal", side: true, tag: "ios-live-rich-dark-side")
+    }
+
+    /// Compact fallback row when remaining room under an ask card drops below 120 pt.
+    func testCompactFallback() throws {
+        let wav = URL.temporaryDirectory.appending(path: "live-rich-compact.wav")
+        try Data(count: 100).write(to: wav)
+        let mouth = Mouth([
+            "Show me an image of a puppy.",
+            "Remind me tomorrow at three to call the dentist."
+        ])
+        let img = Self.pngBase64(width: 480, height: 360, color: .systemTeal)
+        server.on("/v1/audio/transcriptions") { _ in .json(200, #"{"text":"\#(mouth.next())"}"#) }
+        server.on("/v1/images/generations") { _ in .json(200, #"{"data":[{"b64_json":"\#(img)"}]}"#) }
+        server.on("/v1/chat/completions") { r in
+            let last = r.body.components(separatedBy: #""role":"user""#).last ?? ""
+            if r.body.contains("You take words out of a text") { return .words("none") }
+            if r.body.contains("has just done") { return .words("no") }
+            if last.contains(#""role":"tool""#) { return .words("Here is the image of a puppy.") }
+            if last.contains("puppy") { return .call("image_generate", #"{"prompt":"A cute puppy"}"#, id: "c1") }
+            if last.contains("call the dentist") { return .call("reminder_add", #"{"title":"Call the dentist","due":"2027-01-06T15:00"}"#, id: "remc") }
+            return .words("no")
+        }
+        app.launchArguments += textSize("normal")
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = Array(repeating: wav.path(), count: 120).joined(separator: ":")
+        open()
+        startLive()
+        mouth.goOn()
+        XCTAssert(app.buttons["live-picture-card"].firstMatch.waitForExistence(timeout: slowPatience))
+        says("Here is the image of a puppy.")
+        mouth.goOn()
+        XCTAssert(button("Allow once").waitForExistence(timeout: slowPatience))
+        XCTAssert(app.buttons["live-picture-row"].firstMatch.waitForExistence(timeout: patience))
+        shot("ios-live-rich-compact-dark-normal")
+        tap("Not now")
+        app.buttons["End Live"].tap()
+    }
+
+    /// Picture card alongside active camera preview.
+    func testCameraWithPicture() throws {
+        let wav = URL.temporaryDirectory.appending(path: "live-rich-camera.wav")
+        try Data(count: 100).write(to: wav)
+        let cam = URL.temporaryDirectory.appending(path: "live-rich-cam.jpg")
+        try UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).jpegData(withCompressionQuality: 0.8) { c in
+            UIColor.systemBrown.setFill(); c.fill(CGRect(x: 0, y: 0, width: 600, height: 800))
+            UIColor.systemGreen.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 130, y: 180, width: 340, height: 340))
+        }.write(to: cam)
+        let mouth = Mouth(["Show me an image of a puppy."])
+        let img = Self.pngBase64(width: 480, height: 360, color: .systemBlue)
+        server.on("/v1/audio/transcriptions") { _ in .json(200, #"{"text":"\#(mouth.next())"}"#) }
+        server.on("/v1/images/generations") { _ in .json(200, #"{"data":[{"b64_json":"\#(img)"}]}"#) }
+        server.on("/v1/chat/completions") { r in
+            let last = r.body.components(separatedBy: #""role":"user""#).last ?? ""
+            if r.body.contains("You take words out of a text") { return .words("none") }
+            if r.body.contains("has just done") { return .words("no") }
+            if last.contains(#""role":"tool""#) { return .words("Here is the image of a puppy.") }
+            if last.contains("puppy") { return .call("image_generate", #"{"prompt":"A cute puppy"}"#, id: "cam1") }
+            return .words("no")
+        }
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = Array(repeating: wav.path(), count: 60).joined(separator: ":")
+        app.launchEnvironment["CABOOSE_CAMERA"] = cam.path()
+        open()
+        startLive()
+        mouth.goOn()
+        XCTAssert(app.buttons["live-picture-card"].firstMatch.waitForExistence(timeout: slowPatience))
+        says("Here is the image of a puppy.")
+        app.switches["Camera"].tap()
+        tap("Turn on camera")
+        seen("Camera on")
+        XCTAssert(app.buttons["live-picture-card"].firstMatch.exists || app.buttons["live-picture-row"].firstMatch.exists)
+        shot("ios-live-rich-camera-dark-normal")
+        app.buttons["End Live"].tap()
     }
 
     private func capturePicture(size: String, side: Bool, tag: String) throws {
