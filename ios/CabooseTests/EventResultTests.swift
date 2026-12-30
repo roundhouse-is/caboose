@@ -367,15 +367,18 @@ extension CalendarChangeTests {
         let gWork = r.chat.results[0], gHome = r.chat.results[1]
         await r.chat.events.look(gWork); await r.chat.events.look(gHome)
         let started = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
-        web.beforeRequest = { req in
-            if req.url?.path(percentEncoded: true).contains("/home/work/") == true {
-                started.signal()
-                _ = release.wait(timeout: .now() + 5)
+        web.gateFor = { req in
+            guard req.url?.path(percentEncoded: true).contains("/home/work/") == true else { return nil }
+            started.signal()
+            return release
+        }
+        defer { release.signal(); web.gateFor = { _ in nil } }
+        let workTask = Task { await r.chat.events.back(gWork) }
+        let entered = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            DispatchQueue.global().async {
+                continuation.resume(returning: started.wait(timeout: .now() + 5) == .success)
             }
         }
-        defer { release.signal() }
-        let workTask = Task { await r.chat.events.back(gWork) }
-        let entered = await Task.detached { started.wait(timeout: .now() + 5) == .success }.value
         #expect(entered)
         #expect(r.now(gWork).saving && r.now(gWork).undoing)
         #expect(await r.chat.events.back(gHome))

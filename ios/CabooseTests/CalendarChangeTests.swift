@@ -22,27 +22,40 @@ nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var before: () -> Void = {}
     /// Called before each write with the request, so a test can hold one calendar without blocking another.
     nonisolated(unsafe) static var beforeRequest: (URLRequest) -> Void = { _ in }
+    /// A request whose answer waits for this gate in the background, so one calendar does not block another.
+    nonisolated(unsafe) static var gateFor: (URLRequest) -> DispatchSemaphore? = { _ in nil }
     static let path = "/home/work/a.ics"
 
     static var events: [String: String] { lock.withLock { kept } }
-    static func clear() { lock.withLock { kept = [:]; tags = [:]; writes = []; tells = true; mute = false; good = .max; lose = false; before = {}; beforeRequest = { _ in } } }
+    static func clear() { lock.withLock { kept = [:]; tags = [:]; writes = []; tells = true; mute = false; good = .max; lose = false; before = {}; beforeRequest = { _ in }; gateFor = { _ in nil } } }
     static func take(_ path: String) { lock.withLock { kept[path] = nil } }
     static func set(_ path: String, _ ics: String) { lock.withLock { kept[path] = ics; tags[path, default: 0] += 1 } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        var data = request.httpBody ?? Data()
-        if let s = request.httpBodyStream {
-            s.open()
-            var b = [UInt8](repeating: 0, count: 65_536)
-            while case let n = s.read(&b, maxLength: b.count), n > 0 { data.append(contentsOf: b[0..<n]) }
+        let req = request
+        let load: @Sendable () -> Void = { [self] in
+            var data = req.httpBody ?? Data()
+            if let s = req.httpBodyStream {
+                s.open()
+                var b = [UInt8](repeating: 0, count: 65_536)
+                while case let n = s.read(&b, maxLength: b.count), n > 0 { data.append(contentsOf: b[0..<n]) }
+            }
+            let (code, body, tag) = Self.answer(req, String(decoding: data, as: UTF8.self))
+            if Self.lose, req.httpMethod != "REPORT" { Self.lose = false; client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: req.url!, statusCode: code, httpVersion: "HTTP/1.1", headerFields: tag.map { ["ETag": $0] } ?? [:])!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+            client?.urlProtocolDidFinishLoading(self)
         }
-        let (code, body, tag) = Self.answer(request, String(decoding: data, as: UTF8.self))
-        if Self.lose, request.httpMethod != "REPORT" { Self.lose = false; client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: "HTTP/1.1", headerFields: tag.map { ["ETag": $0] } ?? [:])!, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
-        client?.urlProtocolDidFinishLoading(self)
+        if let gate = Self.gateFor(request) {
+            DispatchQueue.global().async {
+                _ = gate.wait(timeout: .now() + 5)
+                load()
+            }
+        } else {
+            load()
+        }
     }
     override func stopLoading() {}
 
