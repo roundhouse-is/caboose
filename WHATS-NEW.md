@@ -10,10 +10,10 @@
 
 ### Fixed
 
-- Android: sheets keep height; failed steps drop the green dot.
-- iPhone: a sheet over a removed folder never stays empty.
-- Undo shows work, avoids double writes; mail reports silent servers.
-- Orders ask once, no duplicates; stops block leave before arrive; Live.
+- Android: Sheets stay put.
+- iPhone: A removed folder sheet is not empty.
+- Undo gives feedback and writes once. Mail names silent servers.
+- Orders ask once and do not duplicate. Stops cannot leave before arrival. Live guards early Allow taps.
 
 ## 0.26.1 (30 December 2026)
 
