@@ -33,4 +33,22 @@ import Testing
         let s = Step(id: "1", tool: CodeRun.name, arguments: #"{"code":"print(1)","file":"sums.csv"}"#, state: .done)
         #expect(s.about([:]) == "Ran a program on \"sums.csv\"\nprint(1)")
     }
+
+    @Test func trackLampNeverShowsGreenWhileAStepFailed() {
+        func step(_ id: String, _ tool: String = "web_search", state: Step.State, readFailed: Bool = false) -> Step {
+            var s = Step(id: id, tool: tool, arguments: "{}", state: state)
+            if readFailed { s.readPage = ReadPageCard(url: "https://example.org", host: "example.org", title: "", words: 0, failed: true) }
+            return s
+        }
+        #expect(TrackView.stepsLamp([step("1", state: .done), step("2", state: .failed)]) == .amber)
+        #expect(TrackView.stepsLamp([step("1", state: .done), step("2", state: .done, readFailed: true)]) == .amber)
+        #expect(TrackView.stepsLamp([step("1", state: .failed), step("2", state: .failed)]) == .red)
+        #expect(TrackView.stepsLamp([step("1", EventPlan.name, state: .failed), step("2", EventPlan.name, state: .done)]) == .green)
+        #expect(TrackView.stepsLamp([step("1", EventPlan.name, state: .failed)], live: true) == .faint)
+        #expect(TrackView.stepsLamp([step("1", EventPlan.name, state: .failed)], live: false) == .red)
+        #expect(TrackView.stepsLamp([step("1", state: .running)]) == .amber)
+        #expect(TrackView.stepsLamp([step("1", state: .unsure)]) == .amber)
+        #expect(TrackView.stepsLamp([step("1", state: .skipped), step("2", state: .skipped)]) == .faint)
+        #expect(TrackView.stepsLamp([step("1", state: .done), step("2", state: .done)]) == .green)
+    }
 }

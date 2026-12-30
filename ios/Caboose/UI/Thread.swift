@@ -81,7 +81,7 @@ struct TrackView: View {
         VStack(alignment: .leading, spacing: 4) {
             Button { if !live { place?.stay() }; withAnimation(.snappy(duration: 0.22)) { open.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Lamp(color: lamp(shown), pulse: live && lamp(shown) == Ink.amber && !shown.contains { $0.state == .unsure }).firstLine(of: .small)
+                    Lamp(color: lamp(shown), pulse: live && shown.contains { $0.state == .running || $0.state == .waiting }).firstLine(of: .small)
                     Text(summary(shown)).voice(.small, Ink.soft).multilineTextAlignment(.leading)
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).firstLine(of: .small).accessibilityHidden(true)
                 }
@@ -137,10 +137,24 @@ struct TrackView: View {
         guard let s = adding, let add else { return [] }
         return FolderPick.add(folders).map { f in Choice(label: f.shown, icon: "tray.full") { add(s, f) } }
     }
-    private func lamp(_ list: [Step]) -> Color {
-        if list.contains(where: { [.running, .waiting, .unsure].contains($0.state) }) { return Ink.amber }
+    enum StepsLamp { case amber, faint, red, green }
+    static func stepsLamp(_ list: [Step], live: Bool = false) -> StepsLamp {
+        if list.contains(where: { [.running, .waiting, .unsure].contains($0.state) }) { return .amber }
         let quiet = JobTold.quiet(list, live: live)
-        return list.allSatisfy { $0.state == .skipped || quiet.contains($0.id) } ? Ink.faint : list.allSatisfy { $0.state != .done || $0.readPage?.failed == true } ? Ink.red : Ink.green
+        if list.allSatisfy({ $0.state == .skipped || quiet.contains($0.id) }) { return .faint }
+        let active = list.filter { $0.state != .skipped && !quiet.contains($0.id) }
+        let failed = active.count { $0.state == .failed || $0.readPage?.failed == true }
+        if failed > 0 && failed >= active.count { return .red }
+        if failed > 0 { return .amber }
+        return .green
+    }
+    private func lamp(_ list: [Step]) -> Color {
+        switch Self.stepsLamp(list, live: live) {
+        case .amber: Ink.amber
+        case .faint: Ink.faint
+        case .red: Ink.red
+        case .green: Ink.green
+        }
     }
     private func summary(_ list: [Step]) -> String {
         if live, let now = list.last, now.state == .running { return FolderTool.title(now) ?? now.label }
