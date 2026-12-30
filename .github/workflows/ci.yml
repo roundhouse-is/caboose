@@ -244,13 +244,19 @@ jobs:
     # refuses Swift that Xcode 27 takes, such as a memberwise init beside a private stored property.
     # A rented Mac has the same tests and steps, and a shorter limit, which bounds the price of a run that hangs.
     runs-on: ${{ needs.mac.outputs.rented == github.run_attempt && 'avrea-macos-27-8-vcpu' || 'xcode-27' }}
-    timeout-minutes: ${{ needs.mac.outputs.rented == github.run_attempt && 45 || 120 }}
+    timeout-minutes: ${{ needs.mac.outputs.rented == github.run_attempt && 35 || 120 }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
       # The steps below fetch the line or build it once, so no make command builds it again.
       IOS_LINE_READY: "1"
+      # A rented Mac is paid by the minute. Its bounds are tighter than those of a GitHub Mac so that a
+      # simulator, a test or a job that hangs does not keep spending money for ten minutes or more.
+      RENTED: ${{ needs.mac.outputs.rented == github.run_attempt && '1' || '' }}
+      DESTINATION_TIMEOUT: ${{ needs.mac.outputs.rented == github.run_attempt && 120 || 300 }}
+      TEST_TIME_LIMIT: ${{ needs.mac.outputs.rented == github.run_attempt && 300 || 600 }}
+      SIMULATOR_WAIT: ${{ needs.mac.outputs.rented == github.run_attempt && 120 || 900 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -347,7 +353,7 @@ jobs:
           key: derived-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ steps.keys.outputs.derived }}
       - name: Build the app and its tests
         env:
-          IOS_TEST_FLAGS: -destination-timeout 300 -enableCodeCoverage NO COMPILER_INDEX_STORE_ENABLE=NO
+          IOS_TEST_FLAGS: -destination-timeout ${{ env.DESTINATION_TIMEOUT }} -enableCodeCoverage NO COMPILER_INDEX_STORE_ENABLE=NO
         run: make ios/build/tests
       # The tests build Debug alone. On 27 December 2026 the archive of 0.21.0 failed, because the app used a name
       # that stood inside #if DEBUG, and every check before it was green.
@@ -357,7 +363,7 @@ jobs:
       - name: The simulator is ready
         run: |
           cd "$RUNNER_TEMP"
-          end=$((SECONDS + 900))
+          end=$((SECONDS + SIMULATOR_WAIT))
           until [ -f simulator.done ]; do
             [ $SECONDS -lt $end ] || { cat simulator.log; echo "The simulator did not start"; exit 1; }
             sleep 5
@@ -380,9 +386,9 @@ jobs:
         env:
           IOS_BUILT: "1"
           IOS_TEST_FLAGS: >-
-            -destination-timeout 300
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 600
-            -maximum-test-execution-time-allowance 600
+            -destination-timeout ${{ env.DESTINATION_TIMEOUT }}
+            -test-timeouts-enabled YES -default-test-execution-time-allowance ${{ env.TEST_TIME_LIMIT }}
+            -maximum-test-execution-time-allowance ${{ env.TEST_TIME_LIMIT }}
             -enableCodeCoverage NO COMPILER_INDEX_STORE_ENABLE=NO
             ${{ !inputs.everything && '-only-testing:CabooseTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/PhoneEngineTests' || '' }}
@@ -409,12 +415,12 @@ jobs:
         env:
           IOS_BUILT: "1"
           IOS_TEST_FLAGS: >-
-            -destination-timeout 300
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 600
-            -maximum-test-execution-time-allowance 600
+            -destination-timeout ${{ env.DESTINATION_TIMEOUT }}
+            -test-timeouts-enabled YES -default-test-execution-time-allowance ${{ env.TEST_TIME_LIMIT }}
+            -maximum-test-execution-time-allowance ${{ env.TEST_TIME_LIMIT }}
             -enableCodeCoverage NO COMPILER_INDEX_STORE_ENABLE=NO
             -only-testing:CabooseUITests/FirstRunTests
-            -retry-tests-on-failure -test-iterations 2
+            -retry-tests-on-failure -test-iterations ${{ env.RENTED && 1 || 2 }}
         shell: bash
         run: make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID
       # The screenshot classes are a plan of their own (ios/Shots.xctestplan), for the screen review. A shot
@@ -425,12 +431,12 @@ jobs:
         env:
           IOS_BUILT: "1"
           IOS_TEST_FLAGS: >-
-            -destination-timeout 300
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 600
-            -maximum-test-execution-time-allowance 600
+            -destination-timeout ${{ env.DESTINATION_TIMEOUT }}
+            -test-timeouts-enabled YES -default-test-execution-time-allowance ${{ env.TEST_TIME_LIMIT }}
+            -maximum-test-execution-time-allowance ${{ env.TEST_TIME_LIMIT }}
         run: make ios/shots
       - name: Keep the results of a failure
-        if: failure()
+        if: failure() && env.RENTED != '1'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-results

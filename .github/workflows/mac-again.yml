@@ -71,10 +71,10 @@ jobs:
             | "\(.id) \(.status) \($proposal)"' runs > newest
           while read -r run status proposal; do
             gh api --paginate "$api/runs/$run/jobs?filter=all&per_page=100" --jq '.jobs[]' > jobs.json
-            # A rented Mac comes within a minute. One that has not come after 10 is given up, or the job would wait a day.
+            # A rented Mac comes within a minute. One that has not come after 5 is given up, or the job would wait a day.
             if [ "$status" != completed ]; then
               if jq -se --arg rented "$RENTED" 'any(.[]; .status == "queued" and (.labels | index($rented))
-                  and (.created_at | fromdate) < now - 600)' jobs.json > /dev/null; then
+                  and (.created_at | fromdate) < now - 300)' jobs.json > /dev/null; then
                 gh run cancel "$run" && echo "::notice::Run $run: no rented Mac came, so it goes back to GitHub."
               fi
               continue
