@@ -581,13 +581,14 @@ struct BillsSubPage: View {
         var seen = Set<String>()
         var rows: [AllRow] = []
         var seriesCount = 0
+        let pairedOthers = Set(shelf.cases.compactMap { $0.compare?.other })
         for c in shelf.cases {
             if let s = seriesByBillId[c.id] {
                 if seen.insert(s.key).inserted {
                     rows.append(.series(s))
                     seriesCount += 1
                 }
-            } else {
+            } else if !pairedOthers.contains(c.id) || c.compare != nil {
                 rows.append(.bill(c))
             }
         }
@@ -608,7 +609,7 @@ struct BillsSubPage: View {
         switch row {
         case .series(let s):
             let cat = BillCategories.resolve(s.latest, overrides: f.told.merchantCategories)
-            let countPart = s.monthCount > 1 ? s.historyLine : "\(s.cases.count) bills"
+            let countPart = s.monthCount > 1 ? s.historyLine : BillsPage.bills(s.cases.count)
             let line = s.cadence == .yearly ? "Yearly · \(s.latest.state)" : "\(cat.source) · \(countPart)"
             let lamp: BillCase.Lamp = s.largeJumpPercent != nil ? .amber : (s.latest.open && !s.autoPay ? s.latest.lamp : .off)
             let spoken = [s.name, line, s.bigAmount].filter { !$0.isEmpty }.joined(separator: ". ") + "."
@@ -618,12 +619,15 @@ struct BillsSubPage: View {
         case .bill(let c):
             let cat = BillCategories.resolve(c, overrides: f.told.merchantCategories)
             let src = shelf.key == .uncategorised ? "Category not sure" : cat.source
+            let compared = c.compare != nil
+            let line = compared ? "2 receipts? Check" : "\(src) · \(BillsPage.line(c))"
+            let lamp: BillCase.Lamp = compared ? .amber : BillsPage.lamp(c)
             HStack(alignment: .center, spacing: 8) {
                 MoneyRow(
                     name: c.name,
                     amount: BillsPage.sum(c),
-                    line: "\(src) · \(BillsPage.line(c))",
-                    lamp: BillsPage.lamp(c),
+                    line: line,
+                    lamp: lamp,
                     spoken: BillsPage.spoken(c, today, shut: view.hidden.contains(c.id))
                 ) { go(c) }
                 if shelf.key == .uncategorised, f.state == .kept, !c.medical {
