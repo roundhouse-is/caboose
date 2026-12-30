@@ -117,7 +117,7 @@ struct FolderAddSheet: View {
     private var tripDay: Day { dayPrefill ?? Day(.now, .current) }
     private var titleText: String {
         switch step {
-        case .menu: "Add to \(folder.shown)"
+        case .menu: folder.isThere ? "Add to \(folder.shown)" : "Add"
         case .photo: "Add a photo or file"
         case .event: bookingForm ? "Add the booking" : "Add an event"
         case .place: "Add a place"
@@ -251,7 +251,7 @@ struct FolderAddSheet: View {
     // MARK: Actions
 
     private func put(_ e: FolderEntry, _ said: String) {
-        guard !saved else { return }
+        guard !saved, folder.isThere, folder.state != .removed else { dismiss(); return }
         saved = true
         let added = app.folders.word(folder) { $0.addTyped(folder, e) }
         dismiss()
@@ -323,7 +323,7 @@ struct FolderAddSheet: View {
     }
 
     private func putPaper(_ how: FolderPaper, _ data: [Data], name: String = "") {
-        guard !data.isEmpty else { return }
+        guard !data.isEmpty, folder.isThere, folder.state != .removed else { dismiss(); return }
         busy = true; fault = ""
         Task {
             fault = await app.folders.paper(folder, how, data, name: name) ?? ""

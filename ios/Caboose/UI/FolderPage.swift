@@ -224,6 +224,27 @@ struct FolderPage: View {
     /// The questions asked from the box at the foot, see docs/design/folder-work.md.
     private var asking: FolderAsking { router.asking(id) }
     private var folder: Folder? { found.first }
+    private var folderGone: Bool {
+        guard let folder, folder.isThere else { return true }
+        return folder.state == .removed
+    }
+    private func closeFolderSheets() {
+        peopleAsk = nil; missing = false; row = nil; asks = false; more = false; fixing = nil
+        numberHeld = nil; numberThen = nil; numberPick = nil; replying = nil
+        sharing = false; renaming = false; framing = false
+        termSource = nil; termAll = nil; termCompare = nil
+        ticket = nil; openPass = nil; walletPass = nil
+        moving = nil; picking = false; picked = []; joinPick = false; writes = nil
+        timing = nil; changing = nil; adding = nil; returning = nil; returned = nil
+        bringingNotice = false; bringingFiles = false; showAddWatch = false; pickingMails = false
+        addRequest = nil; addNext = nil
+        editingMedicine = nil; orderingMedicine = nil; addingMedicine = false
+        medCamera = false; medFiles = false; reviewingMedicine = false; linkingMedicine = nil
+        editingPractice = false; selectedDiagnosis = nil; addingPerson = false
+        rolePerson = nil; bookingEntry = nil; findDoctorTarget = nil; doctorTarget = nil; instead = nil
+        addReceipt = false; whereOpen = false; connecting = false; statementPick = false; statementState = nil
+        if app.shop.tracking == id { app.shop.tracking = nil }
+    }
     @State private var relookSeen = false
     /// The message of a relook line, or nil when no old picture was looked at again.
     private var relookLine: String? {
@@ -496,6 +517,12 @@ struct FolderPage: View {
             // So does the turn of the others when they owe nothing.
             .onChange(of: Said(cancels: folder?.told.cancels, owed: folder?.told.owed)) { show() }
             .task(id: BillsView.stamp(app, folder?.isBills == true ? folder : nil)) { await showBills() }
+            .onChange(of: folderGone) { _, gone in
+                if gone {
+                    var now = Transaction(); now.disablesAnimations = true
+                    withTransaction(now) { closeFolderSheets() }
+                }
+            }
             .onChange(of: isHealthLocked) { _, locked in
                 // The sheets stay with what was typed, under the lock. A question of iOS cannot be hidden.
                 if locked { instead = nil; openPass = nil }

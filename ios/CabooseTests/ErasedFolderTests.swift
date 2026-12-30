@@ -87,14 +87,24 @@ import Testing
         #expect(try await comes { picture(w) == gone }, "\(kind) \(way): the page does not say that the folder is gone")
     }
 
-    /// A medicine of Your health is open over the page.
+    /// A medicine of Your health is open over the page and closes when the folder is erased.
     @Test func aSheetIsOpenOverIt() async throws {
         let (app, router, f) = try await start(.health), id = f.id, medicine = try #require(f.entries.first).id
         let w = try window(NavigationStack { FolderPage(id: id) }, app, router); defer { w.isHidden = true; w.rootViewController = nil }
         router.spot = FolderSpot(folder: id, about: "\(FolderSpot.medicine)\(medicine)")
         #expect(try await comes { w.rootViewController?.presentedViewController?.isBeingPresented == false })
         app.store.erase(f); try app.store.context.save()
-        for _ in 0..<20 { _ = picture(w); try await Task.sleep(for: .milliseconds(20)) }
+        #expect(try await comes { _ = picture(w); return w.rootViewController?.presentedViewController == nil }, "a sheet stayed open over an erased folder")
         #expect(app.store.folder(id) == nil)
+    }
+
+    /// A medicine sheet closes as soon as its folder is deleted (even while Undo keeps the record).
+    @Test func aSheetClosesWhenTheFolderIsRemoved() async throws {
+        let (app, router, f) = try await start(.health), id = f.id, medicine = try #require(f.entries.first).id
+        let w = try window(NavigationStack { FolderPage(id: id) }, app, router); defer { w.isHidden = true; w.rootViewController = nil }
+        router.spot = FolderSpot(folder: id, about: "\(FolderSpot.medicine)\(medicine)")
+        #expect(try await comes { w.rootViewController?.presentedViewController?.isBeingPresented == false })
+        app.folders.remove(f)
+        #expect(try await comes { _ = picture(w); return w.rootViewController?.presentedViewController == nil }, "a sheet stayed open over a deleted folder")
     }
 }
