@@ -194,7 +194,8 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             if senders > 0 { GoRow(title: BillsPage.maybeTitle(senders), line: BillsPage.maybeLine(senders)) { go(.maybe) }.plainRow() }
         case .totals(let m, let notCounted):
             let lines = BillSeries.monthLines(m)
-            BillsHead(m.name, lines.count > 1 ? "Never summed across currencies" : "")
+            let currencyCount = Set(m.due.map(\.currency) + m.settled.map(\.currency)).count
+            BillsHead(m.name, currencyCount > 1 ? "Never summed across currencies" : "")
             if !lines.isEmpty || !notCounted.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(lines, id: \.self) { line in
@@ -565,39 +566,103 @@ struct BillsSubPage: View {
         .background(Ink.ground).navigationTitle(title).toolbarTitleDisplayMode(.inline)
     }
 
+    private enum AllRow: Identifiable {
+        case series(BillSeries.Series)
+        case bill(BillCase)
+        var id: String {
+            switch self {
+            case .series(let s): "s:\(s.key)"
+            case .bill(let c): "b:\(c.id)"
+            }
+        }
+    }
+
+    private func allRows(for shelf: BillCategories.Shelf, seriesByBillId: [Int: BillSeries.Series]) -> (rows: [AllRow], subtitle: String) {
+        var seen = Set<String>()
+        var rows: [AllRow] = []
+        var seriesCount = 0
+        for c in shelf.cases {
+            if let s = seriesByBillId[c.id] {
+                if seen.insert(s.key).inserted {
+                    rows.append(.series(s))
+                    seriesCount += 1
+                }
+            } else {
+                rows.append(.bill(c))
+            }
+        }
+        let subtitle: String
+        if shelf.key == .medical {
+            subtitle = "Papers locked"
+        } else if shelf.key == .taxesFines {
+            subtitle = "\(BillsPage.bills(rows.count)) · folded"
+        } else if seriesCount > 0 && seriesCount == rows.count {
+            subtitle = "\(seriesCount) series"
+        } else {
+            subtitle = "\(rows.count)"
+        }
+        return (rows, subtitle)
+    }
+
+    @ViewBuilder private func allRow(_ row: AllRow, folder f: Folder, shelf: BillCategories.Shelf, view: BillsView) -> some View {
+        switch row {
+        case .series(let s):
+            let cat = BillCategories.resolve(s.latest, overrides: f.told.merchantCategories)
+            let countPart = s.monthCount > 1 ? s.historyLine : "\(s.cases.count) bills"
+            let line = s.cadence == .yearly ? "Yearly · \(s.latest.state)" : "\(cat.source) · \(countPart)"
+            let lamp: BillCase.Lamp = s.largeJumpPercent != nil ? .amber : (s.latest.open && !s.autoPay ? s.latest.lamp : .off)
+            let spoken = [s.name, line, s.bigAmount].filter { !$0.isEmpty }.joined(separator: ". ") + "."
+            MoneyRow(name: s.name, amount: s.bigAmount, line: line, lamp: lamp, spoken: spoken) {
+                router.path.append(.billSeries(BillSeriesPlace(folder: f.id, key: s.key)))
+            }
+        case .bill(let c):
+            let cat = BillCategories.resolve(c, overrides: f.told.merchantCategories)
+            let src = shelf.key == .uncategorised ? "Category not sure" : cat.source
+            HStack(alignment: .center, spacing: 8) {
+                MoneyRow(
+                    name: c.name,
+                    amount: BillsPage.sum(c),
+                    line: "\(src) · \(BillsPage.line(c))",
+                    lamp: BillsPage.lamp(c),
+                    spoken: BillsPage.spoken(c, today, shut: view.hidden.contains(c.id))
+                ) { go(c) }
+                if shelf.key == .uncategorised, f.state == .kept, !c.medical {
+                    Button("Look up") {
+                        Task {
+                            let res = await app.folders.lookupMerchant(f, bill: c, manual: true)
+                            if let hit = res.hit {
+                                back = Back(said: "\(c.name): \(hit.shelf.heading) (\(hit.source))", undo: {})
+                            } else {
+                                back = Back(said: res.offline ? "Offline. Could not look up \(c.name)." : "Still uncategorised.", undo: {})
+                            }
+                        }
+                    }
+                    .buttonStyle(OutlineButton())
+                    .fixedSize()
+                }
+            }
+        }
+    }
+
     /// Every bill by plain category shelf (`Phone & internet`, `Power & rent`, `Software & cloud`, etc.).
-    /// `Medical` stays locked, `Taxes & fines` starts folded, and `Uncategorised` offers one-tap `Change` / `Look up`.
+    /// Recurring series render as one row tapping into `BillSeriesPage`.
+    /// `Medical` stays locked, `Taxes & fines` starts folded, and `Uncategorised` offers one-tap `Look up`.
     @ViewBuilder private func all(_ f: Folder, _ view: BillsView) -> some View {
+        let grouped = BillSeries.group(
+            view.cases,
+            today: today,
+            notRecurring: Set(f.told.notRecurringSeries),
+            splitSteps: Set(f.told.splitSeriesBills),
+            autoPayOverrides: f.told.autoPaySeries
+        )
+        let seriesByBillId = Dictionary(uniqueKeysWithValues: grouped.series.flatMap { s in s.cases.map { ($0.id, s) } })
         let shelves = BillCategories.shelves(view.cases, overrides: f.told.merchantCategories)
         let orderLinks = BillBoundary.unpaidOrderLinks(store: app.store)
         ForEach(shelves.filter { !$0.folded || unfolded.contains($0.key.rawValue) }) { s in
-            BillsHead(s.heading, s.subtitle)
-            Listed(all: s.cases, most: s.folded ? BillsPage.more : BillsPage.rows) { c in
-                let cat = BillCategories.resolve(c, overrides: f.told.merchantCategories)
-                let src = s.key == .uncategorised ? "Category not sure" : cat.source
-                HStack(alignment: .center, spacing: 8) {
-                    MoneyRow(
-                        name: c.name,
-                        amount: BillsPage.sum(c),
-                        line: "\(src) · \(BillsPage.line(c))",
-                        lamp: BillsPage.lamp(c),
-                        spoken: BillsPage.spoken(c, today, shut: view.hidden.contains(c.id))
-                    ) { go(c) }
-                    if s.key == .uncategorised, f.state == .kept, !c.medical {
-                        Button("Look up") {
-                            Task {
-                                let res = await app.folders.lookupMerchant(f, bill: c, manual: true)
-                                if let hit = res.hit {
-                                    back = Back(said: "\(c.name): \(hit.shelf.heading) (\(hit.source))", undo: {})
-                                } else {
-                                    back = Back(said: res.offline ? "Offline. Could not look up \(c.name)." : "Still uncategorised.", undo: {})
-                                }
-                            }
-                        }
-                        .buttonStyle(OutlineButton())
-                        .fixedSize()
-                    }
-                }
+            let built = allRows(for: s, seriesByBillId: seriesByBillId)
+            BillsHead(s.heading, built.subtitle)
+            Listed(all: built.rows, most: s.folded ? BillsPage.more : BillsPage.rows) { row in
+                allRow(row, folder: f, shelf: s, view: view)
             }
             if s.key == .oneOff, !orderLinks.isEmpty {
                 ForEach(orderLinks) { link in
@@ -612,7 +677,10 @@ struct BillsSubPage: View {
             }
         }
         let shut = shelves.filter { $0.folded && !unfolded.contains($0.key.rawValue) }
-        ForEach(shut) { s in GoRow(title: s.heading, line: s.subtitle) { unfolded.insert(s.key.rawValue) }.padding(.top, s.id == shut.first?.id ? 18 : 0).plainRow() }
+        ForEach(shut) { s in
+            let built = allRows(for: s, seriesByBillId: seriesByBillId)
+            GoRow(title: s.heading, line: built.subtitle) { unfolded.insert(s.key.rawValue) }.padding(.top, s.id == shut.first?.id ? 18 : 0).plainRow()
+        }
     }
     @State private var unfolded = Set<String>()
 
@@ -837,7 +905,8 @@ struct BillCasePage: View {
             ForEach([BillsPage.named(c.info), BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, FolderBill.who(c.info.payee)), c.info.counted ? "The day is counted from the date of the bill." : "", c.sums, c.paidTo.isEmpty ? "" : "Paid to \(c.paidTo)",
                      c.how == BillSections.unsure ? "Section not sure: \(BillSections.heading(c.section)). Move it if it is wrong." : ""].filter { !$0.isEmpty }, id: \.self) { Text(BillWords.glue($0)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
         }
-        if open {
+        let asked = c.question
+        if open, asked == nil, !BillSide.asks(c.info), !BillsPage.doubted(c.info), c.held == nil {
             statusPanel(f, c, state: state, mcKey: mcKey, isAutoPay: isAutoPay)
         }
         if open, c.info.currency.isEmpty, BillTotals.cents(c.info.amount) != nil {
@@ -846,8 +915,6 @@ struct BillCasePage: View {
         }
         if debit { Text("Nothing to do").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
         if c.open, !BillsPage.noPay(c.info).isEmpty { Text(BillsPage.noPay(c.info)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
-        // Both bills ask which of two accounts is right, since neither can be paid before.
-        let asked = c.question
         // A card in a chat waits for this answer, so it can be given in a closed folder too.
         if let asked {
             let under = [asked.here.mail, asked.there.mail].filter { view.medical[$0] != nil }
@@ -934,14 +1001,7 @@ struct BillCasePage: View {
                 Text("This is auto-pay").voice(.body)
             }
             .inPanel()
-            if c.open {
-                Rule()
-                GoRow(title: "Mark paid") { paid(f, c) }.inPanel()
-                if BillTotals.cents(c.info.amount) != nil {
-                    Rule()
-                    GoRow(title: "Paid in part") { asksPart = true }.inPanel()
-                }
-            } else if let done = BillCases.word(c, state) {
+            if !c.open, let done = BillCases.word(c, state) {
                 Rule()
                 GoRow(title: "Mark unpaid") { unpaid(f, c, done) }.inPanel()
             }

@@ -98,7 +98,7 @@ extension Debug {
                 f.mails.append(p)
                 source = p.id
             }
-            var i = info; i.payee = name; i.how = "model"
+            var i = info; i.payee = name; if i.how.isEmpty { i.how = "model" }
             let e = add(f, i, mail: source, day: d)
             if let paid {
                 var done = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: "Done", mail: 0, message: UUID(), at: at(paid), fix: .mine, fixed: at(paid))
@@ -123,11 +123,11 @@ extension Debug {
             bill("Stadtwerk Auenfeld", day("2026-12-20"), sub("84.00", "EUR", "2027-01-02", "", "power", paper: BillPaper.pay, num: "SA-102"))
             bill("Hofmann Hausverw.", day("2026-12-01"), sub("1240.00", "EUR", "", "2026-12-01", "rent", paper: BillPaper.debit, method: "SEPA debit"))
             bill("Nordtel GmbH", day("2026-12-27"), sub("69.95", "EUR", "", "2026-12-27", "internet", paper: BillPaper.debit, num: "NT-904", ref: "K-481", method: "SEPA debit"))
-            bill("Nordtel GmbH", day("2026-12-25"), sub("69.90", "EUR", "", "2026-12-25", "internet", num: "NT-872", ref: "K-119"), paid: day("2026-12-25"), how: BillMail.howYou)
-            bill("Nordtel GmbH", day("2026-11-27"), sub("69.90", "EUR", "", "2026-11-27", "internet", num: "NT-741", ref: "K-481"), paid: day("2026-11-27"), how: BillMail.howMail)
-            bill("Nordtel GmbH", day("2026-11-25"), sub("69.90", "EUR", "", "2026-11-25", "internet", num: "NT-718", ref: "K-119"), paid: day("2026-11-25"), how: BillMail.howStatement)
+            bill("Nordtel GmbH", day("2026-12-25"), sub("69.90", "EUR", "", "", "internet", paper: BillPaper.pay, num: "NT-872", ref: "K-119"), paid: day("2026-12-25"), how: BillMail.howYou)
+            bill("Nordtel GmbH", day("2026-11-27"), sub("69.90", "EUR", "", "", "internet", paper: BillPaper.pay, num: "NT-741", ref: "K-481"), paid: day("2026-11-27"), how: BillMail.howMail)
+            bill("Nordtel GmbH", day("2026-11-25"), sub("69.90", "EUR", "", "", "internet", paper: BillPaper.pay, num: "NT-718", ref: "K-119"), paid: day("2026-11-25"), how: BillMail.howStatement)
             for m in ["2026-12-27", "2026-11-27", "2026-10-27"] {
-                bill("Kite Mobile", day(m), sub("1768.82", "INR", "", m, "phone"), paid: day(m), how: BillMail.howYou)
+                bill("Kite Mobile", day(m), sub("1768.82", "INR", "", "", "phone", paper: BillPaper.pay), paid: day(m), how: BillMail.howYou)
             }
             bill("Vanta Telecom Limited", day("2026-12-18"), sub("2036.69", "INR", "", "2026-12-18", "phone", paper: BillPaper.debit))
             bill("Vanta Telecom Ltd.", day("2026-11-18"), sub("2036.69", "INR", "", "2026-11-18", "phone", paper: BillPaper.debit))

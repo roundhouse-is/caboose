@@ -388,13 +388,36 @@ struct BillsWhere: View {
     let folder: Folder, view: BillsView, state: FolderState, noBill: () -> Void, missing: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        @Bindable var app = app
         let today = Day(.now, .current), since = Day(folder.told.billsSince) ?? BillMail.sinceDate(today: Day(folder.created, .current)), of = BillsPage.boxes(view.cases, state.mails), none = BillsPage.noBill(state).count, mail = view.mail
         SheetPage(title: "Where to look") {
             if mail.boxes.isEmpty { Text("Caboose can look in your mail once a mailbox is connected.").voice(.body).fixedSize(horizontal: false, vertical: true) }
             else {
                 MailboxRows(boxes: mail.boxes, on: mail.on, onChange: { id, on in BillsMail.turn(app, folder, id, on) }, showAddress: false,
                             note: { b in !mail.on.contains(b.id) ? "Off" : mail.reach.first { $0.boxId == b.id }.map { BillsPage.box($0, of[b.id] ?? 0, since: since) } ?? "On" }).card()
+            }
+            Panel {
+                VStack(alignment: .leading, spacing: 6) {
+                    if type.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Resolve new merchants automatically").voice(.body)
+                            Toggle("Resolve new merchants automatically", isOn: $app.settings.resolveMerchantsAutomatically).labelsHidden().tint(Ink.green)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    } else {
+                        Toggle(isOn: $app.settings.resolveMerchantsAutomatically) {
+                            Text("Resolve new merchants automatically").voice(.body)
+                        }
+                        .tint(Ink.green)
+                    }
+                    Text("Checks your phone first. If a non-delicate bill merchant is still unknown, sends only the bare merchant name and country code to web search once and caches the result. Medical and delicate bills never leave this phone.")
+                        .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .inPanel()
             }
             Panel {
                 if none > 0 { GoRow(title: "Read, but no bill", line: BillsPage.mails(none)) { dismiss(); noBill() }.inPanel(); Rule() }

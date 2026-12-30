@@ -65,6 +65,7 @@ struct BillSeriesPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .title) private var bigSize: CGFloat = 32
     @State private var addContract = false
     @State private var pickingCategory = false
     @State private var back: Back?
@@ -142,15 +143,16 @@ struct BillSeriesPage: View {
 
     private func seriesHeader(_ f: Folder, _ s: BillSeries.Series) -> some View {
         let cat = BillCategories.resolve(s.latest, overrides: f.told.merchantCategories)
+        let catLabel = cat.shelf == .uncategorised ? cat.source : "Category \(cat.source.lowercased())"
         return VStack(alignment: .leading, spacing: 8) {
             Text(s.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Rule(heavy: true)
             Text("\(cat.shelf.heading) · \(s.cadence.label)").voice(.small, Ink.soft)
-            Text(BillWords.glue(s.bigAmount)).font(.system(size: 32, weight: .heavy)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+            Text(BillWords.glue(s.bigAmount)).font(.system(size: min(bigSize, 48), weight: .heavy)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
             Text(BillWords.glue(s.rangeLine(today: today))).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
             if f.state == .kept {
                 HStack(spacing: 12) {
-                    Button("Category \(cat.source.lowercased()) · Change") { pickingCategory = true }
+                    Button("\(catLabel) · Change") { pickingCategory = true }
                         .buttonStyle(.plain)
                         .voice(.small, Ink.soft)
                         .frame(minHeight: 32, alignment: .leading)
@@ -171,7 +173,7 @@ struct BillSeriesPage: View {
                     }
                 }
             } else {
-                Text("Category \(cat.source.lowercased())").voice(.small, Ink.soft)
+                Text(catLabel).voice(.small, Ink.soft)
             }
             if let jump = s.jumpLine {
                 LampLine(text: jump, lamp: .amber)

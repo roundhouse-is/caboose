@@ -9,6 +9,7 @@ struct SpendPart: View {
     var onOpenMail: (Int) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
+    @ScaledMetric(relativeTo: .title) private var moneySize: CGFloat = 30
     @State private var sharing: URL?
     @State private var fault = ""
     @State private var showInvoices = false
@@ -18,7 +19,7 @@ struct SpendPart: View {
         let s = SpendSummary.build(folder: folder, page: page)
         VStack(alignment: .leading, spacing: 14) {
             header(s)
-            details(s)
+            if hasDetails(s) { details(s) }
             if hasBreakdown(s) { breakdown(s) }
             if !s.invoices.isEmpty || s.receiptMailId > 0 { invoicesCard(s) }
             // The receipt itself goes out, so a private one asks first.
@@ -38,18 +39,26 @@ struct SpendPart: View {
 
     private func header(_ s: SpendSummary) -> some View {
         let isCheck = !s.checkReason.isEmpty
-        let dayShort = ActionRules.dayText(s.day)
-        let proofParts = [isCheck ? s.checkReason : "Paid \(dayShort)", s.method, s.proofSource.isEmpty ? "" : "(\(s.proofSource))"]
-            .filter { !$0.isEmpty }
+        let dayShort = BillCases.short(s.day, Day(.now, .current))
+        let lead = isCheck ? s.checkReason : "Paid \(dayShort)"
+        let methodWithSource: String = {
+            if s.method.isEmpty { return s.proofSource.isEmpty ? "" : "(\(s.proofSource))" }
+            return s.proofSource.isEmpty ? s.method : "\(s.method) (\(s.proofSource))"
+        }()
+        let proofText = [lead, methodWithSource].filter { !$0.isEmpty }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 6) {
             Text(s.when).voice(.title).fixedSize(horizontal: false, vertical: true)
             Text(s.from).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             if !s.paid.isEmpty {
-                Text(BillWords.glue(s.paid)).font(.system(size: 30, weight: .heavy)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+                Text(BillWords.glue(s.paid)).font(.system(size: min(moneySize, 48), weight: .heavy)).foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
             }
-            LampLine(text: proofParts.joined(separator: " · "), lamp: isCheck ? .amber : .green)
+            LampLine(text: proofText, lamp: isCheck ? .amber : .green)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func hasDetails(_ s: SpendSummary) -> Bool {
+        (s.kind == Spend.ride && (!s.routeFrom.isEmpty || !s.routeTo.isEmpty)) || !s.items.isEmpty
     }
 
     private func hasBreakdown(_ s: SpendSummary) -> Bool {
@@ -155,21 +164,6 @@ struct SpendPart: View {
                     return amount.isEmpty ? name : "\(name), \(amount)"
                 })
             }
-            if !s.paid.isEmpty {
-                Rule()
-                detail("Paid", [s.paid] + (s.method.isEmpty ? [] : [s.method]))
-            }
-            if s.receiptMailId > 0 {
-                Rule()
-                VStack(alignment: .leading, spacing: 2) {
-                    detail("Receipt", [s.receipt])
-                    Button("Open the mail") { onOpenMail(s.receiptMailId) }
-                        .buttonStyle(WordButton(color: Ink.text))
-                        .frame(minHeight: 44)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 6)
-                }
-            }
         }
         .card(Ink.edge)
     }
@@ -221,7 +215,7 @@ enum SpendReceipt {
             let name = i.qty > 1 ? "\(i.qty) \(i.name)" : i.name
             out.append(i.amount.isEmpty ? name : "\(name): \(i.amount)")
         }
-        if !s.paid.isEmpty { out.append("Paid: \(s.paid)" + (s.method.isEmpty ? "" : ", \(s.method)")) }
+        if !s.paid.isEmpty && s.checkReason.isEmpty { out.append("Paid: \(s.paid)" + (s.method.isEmpty ? "" : ", \(s.method)")) }
         if !s.orderNumber.isEmpty { out.append("Order number: \(s.orderNumber)") }
         if !s.receipt.isEmpty { out.append("From \(s.receipt)") }
         return out.map { $0.replacingOccurrences(of: ShopMoney.nbsp, with: " ") }
