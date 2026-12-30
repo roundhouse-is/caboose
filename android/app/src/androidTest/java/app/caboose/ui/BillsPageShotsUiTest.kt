@@ -79,7 +79,7 @@ class BillsPageShotsUiTest {
         page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.PAGE); waits("Mail checked today"); shot("01-page")
         for ((n, s) in listOf("not counted", "All bills", "Mail checked").withIndex()) { down(s); shot("01-page-${n + 2}") }
-        tap("All bills"); waits("Fines and fees"); shot("02-all"); down("Taxes"); shot("02-all-2"); back()
+        tap("All bills"); waits("Taxes & fines"); shot("02-all"); down("Taxes & fines"); shot("02-all-2"); back()
         tap("3 senders"); waits("Are these bills?"); shot("06-ask"); tap("It is a bill: Willow Vet"); tap("Not a bill: Harbour Choir"); waits("Willow Vet is a bill")
         runBlocking { seed.read(dao.mailsOnce(at.first).first { it.senderName == "Willow Vet" }.id) }; waits("Add the day"); shot("07-asked"); tap("Add the day"); waits("Until when"); shot("09-day"); back(); back()
         open(BillsPageSeed.Mode.PAGE, "Fern Street Garage"); waits("What is the total?"); shot("08-amount"); back()
