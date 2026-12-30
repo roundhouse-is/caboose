@@ -61,8 +61,11 @@ import XCTest
 
         open("review", size: "normal", waitFor: "Music school enrolment")
         let typeIt = app.buttons["Type it"].firstMatch
-        for _ in 0..<8 where !(typeIt.exists && typeIt.isHittable) { app.swipeUp(velocity: .slow) }
-        XCTAssert(typeIt.waitForExistence(timeout: patience))
+        for _ in 0..<12 {
+            if typeIt.exists, typeIt.isHittable, typeIt.frame.midY > 120, typeIt.frame.midY < app.frame.height * 0.65 { break }
+            if typeIt.exists, typeIt.frame.midY <= 120 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
+        }
+        XCTAssert(typeIt.exists && typeIt.isHittable && typeIt.frame.midY > 120 && typeIt.frame.midY < app.frame.height * 0.65, "Type it is not clear of the bars")
         typeIt.tap()
         XCTAssert(app.staticTexts["Remember this answer?"].waitForExistence(timeout: patience))
         shoot("06-teach", size: "normal")
