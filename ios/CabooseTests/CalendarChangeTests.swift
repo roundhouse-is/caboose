@@ -447,10 +447,12 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
         let look = CalendarRead.there(off: []), r = CalendarChange.Reach(desk: nil, phone: { from, to in await look?(from, to)?.filter { $0.calendar == "Caboose undo retry test" } })
         let choirId = EventId.of(try #require(await r.all(day, day + 86_400).first { $0.title == "Choir" }))
         let removed = try #require(try await CalendarChange.write(CalendarChange.steps(change(#"{"id":"\#(choirId)","remove":true}"#), r), r).back.first)
-        let first = try #require(CalendarChange.putBack(removed, in: store))
+        let first = await CalendarChange.back([removed], r)
         // Simulate the app ending before saving, then retrying Undo with the same EventBack.
-        let second = try #require(CalendarChange.putBack(removed, in: store))
-        #expect(first == second)
+        let second = await CalendarChange.back([removed], r)
+        #expect(first.done == [0])
+        #expect(second.done == [0])
+        #expect(first.ids[removed.id] == second.ids[removed.id])
         store.reset()
         let found = store.events(matching: store.predicateForEvents(withStart: day, end: day + 86_400, calendars: [home])).filter { $0.title == "Choir" }
         #expect(found.count == 1)

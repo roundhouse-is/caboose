@@ -450,16 +450,16 @@ enum CalendarChange {
         }
         return true
     }
-    nonisolated private static func existing(_ was: EventCopy, in calendar: EKCalendar, whole: Bool, from eventStore: EKEventStore) -> EKEvent? {
-        eventStore.events(matching: eventStore.predicateForEvents(withStart: was.begin - 86_400, end: max(was.end, was.begin) + 86_400, calendars: [calendar]))
+    nonisolated private static func existing(_ was: EventCopy, in calendar: EKCalendar, whole: Bool) -> EKEvent? {
+        store.events(matching: store.predicateForEvents(withStart: was.begin - 86_400, end: max(was.end, was.begin) + 86_400, calendars: [calendar]))
             .first { matches(was, $0, whole: whole) }
     }
     /// The name that the event has then. Nil when it stays.
-    nonisolated static func putBack(_ b: EventBack, in eventStore: EKEventStore = Self.store) -> String? {
+    nonisolated private static func putBack(_ b: EventBack) -> String? {
         guard let was = b.was else { return nil }
-        eventStore.reset()
+        store.reset()
         // The series of a day went, or came back under another name and has that day itself.
-        if b.day, eventStore.event(withIdentifier: series(b.id)) == nil { return nil }
+        if b.day, store.event(withIdentifier: series(b.id)) == nil { return nil }
         do {
             if b.how == .changed {
                 guard let e = find(b.id, b.title, b.begin), !written(over: b, e) else { return nil }
@@ -471,18 +471,18 @@ enum CalendarChange {
                 if b.fields.contains("time") { e.isAllDay = was.allDay; e.timeZone = was.zone.flatMap(TimeZone.init(identifier:)); e.startDate = was.begin; e.endDate = was.end }
                 if b.fields.contains("alarms") { e.alarms = was.alarms.map { EKAlarm(relativeOffset: $0) } + was.alarmsAt.map { EKAlarm(absoluteDate: $0) } }
                 if b.fields.contains("time"), b.all { var old = was.rules.map(\.until)[...]; until(e) { old.popFirst() ?? $0 } }
-                try eventStore.save(e, span: b.all ? .futureEvents : .thisEvent, commit: true)
+                try store.save(e, span: b.all ? .futureEvents : .thisEvent, commit: true)
                 return e.eventIdentifier ?? b.id
             } else {
-                guard let calendar = eventStore.calendar(withIdentifier: was.calendar) else { return nil }
-                if let found = existing(was, in: calendar, whole: b.how == .out, from: eventStore) { return found.eventIdentifier ?? b.id }
-                let e = EKEvent(eventStore: eventStore)
+                guard let calendar = store.calendar(withIdentifier: was.calendar) else { return nil }
+                if let found = existing(was, in: calendar, whole: b.how == .out) { return found.eventIdentifier ?? b.id }
+                let e = EKEvent(eventStore: store)
                 e.calendar = calendar
                 was.fill(e, whole: b.how == .out)
-                try eventStore.save(e, span: .futureEvents, commit: true)
+                try store.save(e, span: .futureEvents, commit: true)
                 return e.eventIdentifier ?? b.id
             }
-        } catch { eventStore.reset(); return nil }
+        } catch { store.reset(); return nil }
     }
 
     // MARK: The tool
