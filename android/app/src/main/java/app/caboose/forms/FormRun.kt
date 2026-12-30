@@ -216,7 +216,13 @@ object FormRun {
                 }
             }
         }
-        matchOnPhone(ctx, existing.copy(fields = updatedFields), db, temp, today)
+        matchOnPhone(
+            ctx,
+            existing.copy(fields = updatedFields, savedPdfFile = "", savedPdfId = 0, savedPdfName = ""),
+            db,
+            temp,
+            today,
+        )
     }
 
     /** Matches saved answers from About me, People, and earlier forms strictly on the phone. */
@@ -370,10 +376,22 @@ object FormRun {
         }
 
         val eyes = app.caboose.scan.PaperServer.eyes(s, lists)
-        val hasVision = eyes is app.caboose.scan.PaperServer.Eyes.Model
-        val model = if (hasVision) (eyes as app.caboose.scan.PaperServer.Eyes.Model).id else chatUse.model
+        val visionModel = (eyes as? app.caboose.scan.PaperServer.Eyes.Model)?.takeUnless { it.reader }
+        val hasVision = visionModel != null
+        val model = visionModel?.id ?: chatUse.model
+        val ocrReader = eyes is app.caboose.scan.PaperServer.Eyes.Model && eyes.reader
 
-        val pageTexts = usable.map { p -> p.number to p.lines.joinToString("\n") { it.text } }
+        val pageTexts = usable.map { p ->
+            val phoneText = p.lines.joinToString("\n") { it.text }
+            val text = if (!hasVision && ocrReader && p.poor && p.file.isNotEmpty()) {
+                val f = File(dir, p.file)
+                val ocr = if (f.isFile) runCatching { f.readBytes() }.getOrNull()?.let { app.caboose.scan.PaperServer.read(s, it, lists) } else null
+                ocr?.takeIf { it.isNotBlank() } ?: phoneText
+            } else {
+                phoneText
+            }
+            p.number to text
+        }
         val promptText = FormRead.userPrompt(setLanguage, pageTexts, hasImages = hasVision)
 
         val userMsg = buildJsonObject {
@@ -426,8 +444,9 @@ object FormRun {
             pageTexts = pageTexts.toMap(),
             pageLines = usable.associate { it.number to it.lines },
             setLanguage = setLanguage,
-            // When vision read a page that Tesseract could not read cleanly, allow visual labels.
-            verifyQuotes = pageTexts.any { it.second.isNotBlank() } && usable.none { it.poor },
+            // Verify printed quotes verbatim on clean pages; only skip poor pages when vision read the image directly.
+            verifyQuotes = true,
+            poorPages = if (hasVision) usable.filter { it.poor }.map { it.number }.toSet() else emptySet(),
         )
         return if (parsed != null) FormServerState.Ok to parsed else FormServerState.Away to null
     }

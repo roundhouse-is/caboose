@@ -260,6 +260,96 @@ class FormRulesTest {
     }
 
     @Test
+    fun twoChildrenWithOneBirthdayNeverLeakParentsBirthDate() {
+        val oneBirthdayEntries = listOf(
+            FolderEntry(id = 10, folderId = 1, kind = People.PERSON, value = "Lena Hartwig", words = "myself", quote = "", at = nov2Ms),
+            FolderEntry(id = 11, folderId = 1, kind = People.PERSON, value = "Mila Hartwig", words = "my daughter", about = 10, quote = "", at = nov2Ms),
+            FolderEntry(id = 12, folderId = 1, kind = People.DATE, label = People.BIRTHDAY, value = "2019-05-12", about = 11, quote = "", at = nov2Ms),
+            FolderEntry(id = 13, folderId = 1, kind = People.PERSON, value = "Theo Hartwig", words = "my son", about = 10, quote = "", at = nov2Ms),
+        )
+        val book = People.Book(oneBirthdayEntries, today)
+        val initial = FormMatcher.matchNote(parsedMusicForm(), baseMemories(), book, emptyList(), today, utc)
+        assertEquals(FormState.Unknown, initial.fields[1].state)
+        assertEquals("", initial.fields[1].value)
+
+        val pickedTheo = FormRules.applyPickChild(initial, initial.fields[0].id, initial.fields[0].choices.last())
+        val matchedTheo = FormMatcher.matchNote(pickedTheo, baseMemories(), book, emptyList(), today, utc)
+        assertEquals("Theo Hartwig", matchedTheo.fields[0].value)
+        assertEquals(FormState.Unknown, matchedTheo.fields[1].state)
+        assertEquals("", matchedTheo.fields[1].value)
+
+        val pickedMila = FormRules.applyPickChild(initial, initial.fields[0].id, initial.fields[0].choices.first())
+        val matchedMila = FormMatcher.matchNote(pickedMila, baseMemories(), book, emptyList(), today, utc)
+        assertEquals("12 May 2019", matchedMila.fields[1].value)
+        assertEquals(FormState.Ready, matchedMila.fields[1].state)
+    }
+
+    @Test
+    fun copyAllReadyMarksOnlyReadyFieldsCopiedWithoutMarkingDone() {
+        val matched = FormMatcher.matchNote(parsedMusicForm(), baseMemories(), oneChildBook(), listOf(earlierMusicForm()), today, utc)
+        assertFalse(FormRules.canSaveFilledCopy(matched.fields))
+        val copied = FormRules.applyCopyAllReady(matched)
+        assertTrue(FormRules.canSaveFilledCopy(copied.fields))
+        assertEquals(5, copied.fields.count { it.copied })
+        assertTrue(copied.fields.none { it.markedDone })
+        assertTrue(copied.fields.filter { it.state != FormState.Ready }.none { it.copied })
+    }
+
+    @Test
+    fun editsAndToggleOriginalClearSavedPdfMetadata() {
+        val base = FormMatcher.matchNote(parsedMusicForm(), baseMemories(), oneChildBook(), listOf(earlierMusicForm()), today, utc)
+            .copy(savedPdfFile = "form_copy_1.pdf", savedPdfId = 7L, savedPdfName = "Music school enrolment, 30 Dec 2026.pdf")
+        fun assertCleared(n: FormNote) {
+            assertEquals("", n.savedPdfFile)
+            assertEquals(0L, n.savedPdfId)
+            assertEquals("", n.savedPdfName)
+        }
+        assertCleared(FormRules.applyConfirmAndCopy(base, base.fields[6].id))
+        assertCleared(FormRules.applyNotSure(base, base.fields[6].id))
+        assertCleared(FormRules.applyEdit(base, base.fields[3].id, "+49 151 555 0199", remember = false, today = today))
+        assertCleared(FormRules.toggleOriginal(base))
+        val hw = base.copy(fields = listOf(base.fields[5].copy(state = FormState.AlreadyWritten, handwrittenValue = "Gitarre")))
+        assertCleared(FormRules.applyMarkDone(hw, hw.fields[0].id))
+        assertCleared(FormRules.mergeAddedPage(base, FormPage(3), emptyList()))
+        assertCleared(FormRules.mergeRetry(base, base.copy(serverState = FormServerState.Ok)))
+    }
+
+    @Test
+    fun cleanPageKeepsQuoteVerificationWhenAnotherPageIsPoor() {
+        val raw = """
+            {
+              "title": "Two page test",
+              "language": "German",
+              "pages": [
+                {
+                  "page": 1,
+                  "language": "German",
+                  "fields": [
+                    {"label": "Name des Kindes", "translation": "Child's name", "language": "German", "kind": "child_name"},
+                    {"label": "Invented On Clean Page", "translation": "Fake", "language": "English", "kind": "text"}
+                  ]
+                },
+                {
+                  "page": 2,
+                  "language": "German",
+                  "fields": [
+                    {"label": "Bisherige Erfahrung", "translation": "Previous experience", "language": "German", "kind": "text"}
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = FormRead.parse(
+            raw = raw,
+            pageTexts = mapOf(1 to "Name des Kindes", 2 to "garbled ocr"),
+            setLanguage = "English",
+            verifyQuotes = true,
+            poorPages = setOf(2),
+        )!!
+        assertEquals(listOf("Name des Kindes", "Bisherige Erfahrung"), parsed.fields.map { it.printedLabel })
+    }
+
+    @Test
     fun wrongKindValueIsNeverSuggested() {
         val form = FormNote(
             title = "Clinic check-in",
@@ -338,13 +428,22 @@ class FormRulesTest {
     fun allLockedTypesAndSignatureAreBlockedAndAbsentFromCopyAndPdf() {
         val labels = listOf(
             "ID document number" to LockedType.Id,
+            "Personalausweisnummer" to LockedType.Id,
             "Reisepassnummer" to LockedType.Passport,
+            "Passnummer" to LockedType.Passport,
             "Steuer-ID" to LockedType.Tax,
+            "Steueridentifikationsnummer" to LockedType.Tax,
             "Social security number" to LockedType.SocialSecurity,
+            "Sozialversicherungsnr" to LockedType.SocialSecurity,
             "IBAN bank account" to LockedType.Bank,
+            "Bankkontonummer" to LockedType.Bank,
             "Health insurance" to LockedType.Health,
+            "Krankenversicherungsnummer" to LockedType.Health,
             "Password" to LockedType.Password,
         )
+        listOf("Opinion", "Starting", "Preferred instrument").forEach { ok ->
+            assertNull("Expected '$ok' not to be locked", FormRules.lockedTypeOf(ok))
+        }
         labels.forEach { (label, expectedType) ->
             assertEquals(label, expectedType, FormRules.lockedTypeOf(label))
             val f = FormRules.enforcePrivacy(
@@ -481,15 +580,42 @@ class FormRulesTest {
 
     @Test
     fun detectsTwoFormsInOneBatchAndAddsPagesInOrder() {
-        val split = FormRules.detectTwoForms(
-            listOf(
-                FormPage(1, title = "Music school enrolment"),
-                FormPage(2, title = "Sports club membership"),
-            ),
+        val pages = listOf(
+            FormPage(1, title = "Music school enrolment"),
+            FormPage(2, title = ""),
+            FormPage(3, title = "Sports club membership"),
         )
+        val split = FormRules.detectTwoForms(pages)
         assertNotNull(split)
-        assertEquals(listOf(1), split!!.firstPages)
-        assertEquals(listOf(2), split.secondPages)
+        assertEquals(listOf(1, 2), split!!.firstPages)
+        assertEquals(listOf(3), split.secondPages)
+
+        val batch = FormNote(
+            title = "Music school enrolment",
+            totalPages = 3,
+            pages = pages,
+            fields = listOf(
+                FormField("f1", 1, 1, "Name des Kindes"),
+                FormField("f2", 2, 2, "Bemerkungen"),
+                FormField("f3", 3, 3, "Mitgliedsart"),
+            ),
+            splitBatch = split,
+            savedPdfFile = "old.pdf",
+            savedPdfId = 5L,
+            savedPdfName = "old.pdf",
+        )
+        val (firstCard, secondCard) = FormRules.splitBatch(batch, nov4Ms)!!
+        assertEquals(2, firstCard.totalPages)
+        assertEquals(listOf(1, 2), firstCard.pages.map { it.number })
+        assertTrue(FormRules.missingPages(firstCard).isEmpty())
+        assertEquals(listOf("Name des Kindes", "Bemerkungen"), firstCard.fields.map { it.printedLabel })
+        assertEquals("", firstCard.savedPdfFile)
+        assertEquals(1, secondCard.totalPages)
+        assertEquals(listOf(1), secondCard.pages.map { it.number })
+        assertTrue(FormRules.missingPages(secondCard).isEmpty())
+        assertEquals(listOf(1), secondCard.fields.map { it.page })
+        assertEquals(listOf("Mitgliedsart"), secondCard.fields.map { it.printedLabel })
+        assertEquals("", secondCard.savedPdfFile)
 
         val base = FormNote(
             title = "Music school enrolment",
@@ -556,5 +682,14 @@ class FormRulesTest {
         assertFalse(FormRules.offersForbiddenAction(FormSay.noModel("German")))
         assertFalse(FormRules.offersForbiddenAction(FormSay.copyReadyLabel(5)))
         assertFalse(FormRules.offersForbiddenAction(FormSay.missingPageBanner(listOf(2), 2)))
+
+        val missingField = FormField("m1", 2, 1, "Bemerkungen", notInPhoto = true)
+        val missingSpoken = FormSay.fieldSpoken(missingField, 1, "English", false)
+        assertTrue(missingSpoken.contains("Not in the photo"))
+        assertFalse(missingSpoken.contains("Unknown"))
+        assertEquals(1, Regex("Not in the photo").findAll(missingSpoken).count())
+
+        val doneField = FormField("d1", 1, 1, "Wunschinstrument", state = FormState.AlreadyWritten, handwrittenValue = "Gitarre", markedDone = true)
+        assertTrue(FormSay.fieldSpoken(doneField, 1, "English", false).contains("Done"))
     }
 }

@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,10 +18,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
@@ -30,7 +36,6 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
 
@@ -112,7 +117,10 @@ class FormUiTest {
     )
 
     private fun waits(text: String) {
-        page.waitUntil(5_000) { page.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) {
+            page.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                page.onAllNodesWithContentDescription(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun shot(name: String) {
@@ -148,24 +156,107 @@ class FormUiTest {
             }
         }
         page.onNodeWithText("Save filled copy").assertIsNotEnabled()
-        page.onNodeWithText("Child's name").assertExists()
+        page.onNodeWithContentDescription("Child's name", substring = true).assertExists()
         page.onNodeWithText("Show original").performClick()
-        page.onNodeWithText("Child's name").assertDoesNotExist()
-        page.onNodeWithText("Name des Kindes").assertExists()
-        page.onNodeWithText("Ausweisnummer").performScrollTo().assertExists()
-        page.onNodeWithText("Unterschrift").performScrollTo().assertExists()
+        page.onAllNodesWithContentDescription("Child's name", substring = true).fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
+        page.onNodeWithContentDescription("Name des Kindes", substring = true).assertExists()
+        page.onNodeWithContentDescription("Ausweisnummer", substring = true).performScrollTo().assertExists()
+        page.onNodeWithContentDescription("Unterschrift", substring = true).performScrollTo().assertExists()
         assertEquals(5, page.onAllNodesWithText("Copy").fetchSemanticsNodes().size)
     }
 
     @Test
     fun pdfWritesValidOnePageDocumentWithoutLockedOrSignature() {
-        val note = inventedNineFieldForm()
-        val out = ByteArrayOutputStream()
-        val pages = FormPdf.write(note, tempDir, out, LocalDate.of(2026, 12, 30))
-        val bytes = out.toByteArray()
-        assertTrue(bytes.size > 100)
-        assertEquals("%PDF-", bytes.copyOfRange(0, 5).decodeToString())
-        assertEquals(1, pages)
+        val base = inventedNineFieldForm()
+        val withRawSecrets = base.copy(
+            fields = base.fields.map { f ->
+                when (f.id) {
+                    "f8" -> f.copy(value = "ID-SECRET-999", handwrittenValue = "HW-ID")
+                    "f9" -> f.copy(value = "Lena Sign", handwrittenValue = "Lena Sign")
+                    else -> f
+                }
+            },
+        )
+        val withoutRestricted = base.copy(fields = base.fields.take(7))
+        assertTrue(FormRules.pdfFields(withRawSecrets.fields).none { it.id == "f8" || it.id == "f9" })
+
+        val today = LocalDate.of(2026, 12, 30)
+        val fWith = File(tempDir, "with.pdf")
+        val fWithout = File(tempDir, "without.pdf")
+        val pagesWith = fWith.outputStream().use { FormPdf.write(withRawSecrets, tempDir, it, today) }
+        val pagesWithout = fWithout.outputStream().use { FormPdf.write(withoutRestricted, tempDir, it, today) }
+        assertEquals(1, pagesWith)
+        assertEquals(1, pagesWithout)
+        assertEquals("%PDF-", fWith.inputStream().use { ByteArray(5).also { buf -> it.read(buf) }.decodeToString() })
+
+        fun render(file: File): Bitmap =
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                PdfRenderer(fd).use { r ->
+                    assertEquals(1, r.pageCount)
+                    r.openPage(0).use { p ->
+                        Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888).also { bmp ->
+                            bmp.eraseColor(Color.WHITE)
+                            p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                        }
+                    }
+                }
+            }
+        val bWith = render(fWith)
+        val bWithout = render(fWithout)
+        try {
+            assertTrue("Locked and signature fields must produce identical rendered PDF output", bWith.sameAs(bWithout))
+        } finally {
+            bWith.recycle()
+            bWithout.recycle()
+        }
+    }
+
+    @Test
+    fun largestTextStacksButtonsWithMinTargetsAndScrollsCapture() {
+        val screen = mutableStateOf("review")
+        val form = inventedNineFieldForm()
+        val scale = 2f
+        val pxPerDp = ctx.resources.displayMetrics.density
+        page.setContent {
+            val d = LocalDensity.current
+            val cfg = Configuration(LocalConfiguration.current).apply {
+                fontScale = scale
+                screenWidthDp = 360
+                screenHeightDp = 640
+            }
+            CompositionLocalProvider(LocalConfiguration provides cfg, LocalDensity provides Density(d.density, scale)) {
+                CabooseTheme("light") {
+                    key(screen.value) {
+                        Box(Modifier.fillMaxSize().background(C.bg).verticalScroll(rememberScrollState())) {
+                            when (screen.value) {
+                                "review" -> FormReviewBody(form, tempDir.path, FormRules.counts(form.fields), emptyList(), emptyList(), true, false, false, "f1")
+                                "capture" -> FormCaptureSheet(false, {}, {}, {}, {})
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        waits("Child's name")
+        val rootBounds = page.onRoot().fetchSemanticsNode().boundsInRoot
+        val copyBounds = page.onAllNodesWithText(FormSay.COPY)[0].fetchSemanticsNode().boundsInRoot
+        val editBounds = page.onAllNodesWithText(FormSay.EDIT)[0].fetchSemanticsNode().boundsInRoot
+        val notSureBounds = page.onAllNodesWithText(FormSay.NOT_SURE)[0].fetchSemanticsNode().boundsInRoot
+        val minPx = 48f * pxPerDp - 1f
+        assertTrue("Copy target >= 48dp", copyBounds.height >= minPx)
+        assertTrue("Edit target >= 48dp", editBounds.height >= minPx)
+        assertTrue("Not sure target >= 48dp", notSureBounds.height >= minPx)
+        assertTrue("Copy stacked above Edit", copyBounds.bottom <= editBounds.top + 1f)
+        assertTrue("Edit stacked above Not sure", editBounds.bottom <= notSureBounds.top + 1f)
+        assertEquals(copyBounds.width, editBounds.width, 2f)
+        assertTrue("No sideways overflow", notSureBounds.right <= rootBounds.right + 1f)
+        val countsBounds = page.onNodeWithContentDescription("5 ready, 1 to check, 3 by hand").fetchSemanticsNode().boundsInRoot
+        assertTrue("Counts wrap within screen width", countsBounds.right <= rootBounds.right + 1f)
+
+        page.runOnIdle { screen.value = "capture" }
+        waits(FormSay.CAPTURE_TITLE)
+        page.onNodeWithText(FormSay.CAPTURE_PDF).performScrollTo().assertIsDisplayed()
+        page.onNodeWithText(FormSay.CAPTURE_PRIVACY).performScrollTo().assertIsDisplayed()
     }
 
     private fun tour(theme: String, scale: Float, tag: String) {
@@ -184,6 +275,11 @@ class FormUiTest {
             serverState = FormServerState.Away,
             fields = form.fields.take(3).map { it.copy(translatedLabel = "", value = "", sourceLabel = "", state = FormState.Unknown) },
         )
+        val noModel = form.copy(
+            serverState = FormServerState.NoModel,
+            fields = form.fields.take(3).map { it.copy(translatedLabel = "", value = "", sourceLabel = "", state = FormState.Unknown) },
+        )
+        val tempForm = form.copy(temporary = true)
         val written = form.copy(
             fields = listOf(form.fields[5].copy(state = FormState.AlreadyWritten, handwrittenValue = "Gitarre", handwrittenTranslation = "Guitar")),
         )
@@ -214,13 +310,17 @@ class FormUiTest {
                         Box(Modifier.fillMaxSize().background(C.bg).verticalScroll(rememberScrollState())) {
                             when (state.value) {
                                 "menu" -> AddSheet({}, true, true, {}, {}, {}, {}, emptyList(), {}, onForm = {})
+                                "capture" -> FormCaptureSheet(false, {}, {}, {}, {})
                                 "review" -> FormReviewBody(form, tempDir.path, FormRules.counts(form.fields), emptyList(), emptyList(), true, false, false, "f1")
+                                "review2" -> FormReviewBody(form, tempDir.path, FormRules.counts(form.fields), emptyList(), emptyList(), true, false, false, "f7")
                                 "locked" -> FormReviewBody(lockedOnly, tempDir.path, FormRules.counts(lockedOnly.fields), emptyList(), emptyList(), true, false, false, null)
                                 "detail" -> FormFieldDetailSheet(form, form.fields[0], tempDir.path, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
                                 "edit" -> FormEditSheet(form, form.fields[3], false, {}) { _, _ -> }
-                                "teach" -> FormTeachSheet(form, form.fields[5].copy(value = "Violin"), {}) {}
+                                "teach" -> FormTeachSheet(form, form.fields[5].copy(value = "Violin"), onNotNow = {}, onKeep = {})
                                 "blurry" -> FormReviewBody(missing, tempDir.path, FormRules.counts(missing.fields), listOf(2), emptyList(), true, false, false, null)
                                 "away" -> FormReviewBody(away, tempDir.path, FormRules.counts(away.fields), emptyList(), emptyList(), false, false, false, null)
+                                "nomodel" -> FormReviewBody(noModel, tempDir.path, FormRules.counts(noModel.fields), emptyList(), emptyList(), false, false, false, null)
+                                "temp" -> FormReviewBody(tempForm, tempDir.path, FormRules.counts(tempForm.fields), emptyList(), emptyList(), true, true, false, "f1")
                                 "written" -> FormReviewBody(written, tempDir.path, FormRules.counts(written.fields), emptyList(), emptyList(), true, false, false, null)
                                 "chooser" -> FormReviewBody(twoChild, tempDir.path, FormRules.counts(twoChild.fields), emptyList(), emptyList(), true, false, false, null)
                                 "landscape" -> FormReviewBody(form, tempDir.path, FormRules.counts(form.fields), emptyList(), emptyList(), true, false, splitLayout = true, selectedFieldId = "f4")
@@ -234,13 +334,17 @@ class FormUiTest {
         val steps = if (scale <= 1.3f) {
             listOf(
                 "menu" to FormSay.MENU_ROW,
+                "capture" to FormSay.CAPTURE_PDF,
                 "review" to "Child's name",
+                "review2" to "Unterschrift",
                 "locked" to "ID document number",
                 "detail" to "Write this",
                 "edit" to FormSay.EDIT_ANSWER,
                 "teach" to FormSay.TEACH_TITLE,
                 "blurry" to "Page 2 of 2 is not added yet.",
                 "away" to "Your server is not answering.",
+                "nomodel" to FormSay.CHOOSE_A_MODEL,
+                "temp" to FormSay.TEMPORARY_NOTICE,
                 "written" to "Gitarre (Guitar)",
                 "chooser" to FormSay.WHICH_CHILD,
                 "landscape" to "Music school enrolment",
@@ -256,6 +360,9 @@ class FormUiTest {
         steps.forEach { (s, marker) ->
             page.runOnIdle { state.value = s }
             waits(marker)
+            if (s == "review2") {
+                page.onNodeWithContentDescription("Unterschrift", substring = true).performScrollTo()
+            }
             shot("form-$s-$tag")
         }
     }

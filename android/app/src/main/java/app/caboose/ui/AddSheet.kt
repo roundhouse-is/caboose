@@ -37,7 +37,7 @@ fun AddSheet(
         onMail?.let { AddRow(Ic.Mail, "Mail") { onClose(); it() } }
         if (canAttach && (todo.isNotEmpty() || onBill != null || onForm != null)) Apart()
         onBill?.let { AddRow(Ic.Bill, "Scan a bill or letter") { onClose(); it() } }
-        onForm?.let { AddRow(Ic.Doc, app.caboose.forms.FormSay.MENU_ROW, app.caboose.forms.FormSay.MENU_DETAIL) { onClose(); it() } }
+        onForm?.let { AddRow(Ic.Doc, app.caboose.forms.FormSay.MENU_ROW, detail = app.caboose.forms.FormSay.MENU_DETAIL) { onClose(); it() } }
         todo.forEach { t -> AddRow(t.icon, t.label, t.needs) { onClose(); onPick(t.mode) } }
         if (canAttach || todo.isNotEmpty() || onBill != null || onForm != null) Apart()
         onTalk?.let { AddRow(Ic.Wave, "Talk in this chat") { onClose(); it() } }
@@ -50,12 +50,12 @@ private fun Apart() { Spacer(Modifier.height(8.dp)); Rule(color = C.line); Space
 
 /** One that cannot work now is dim, says why, and does nothing. */
 @Composable
-private fun AddRow(icon: ImageVector, label: String, needs: String? = null, trailing: ImageVector? = null, onClick: () -> Unit) =
+private fun AddRow(icon: ImageVector, label: String, needs: String? = null, trailing: ImageVector? = null, detail: String? = null, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(enabled = needs == null, role = Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Image(rememberVectorPainter(icon), null, colorFilter = ColorFilter.tint(if (needs == null) C.text else C.edge), modifier = Modifier.size(iconSize()))
         Column(Modifier.weight(1f)) {
             Text(label, style = T.bold, color = if (needs == null) C.text else C.text2)
-            needs?.let { Text(it, style = T.small, color = C.text2) }
+            (needs ?: detail)?.let { Text(it, style = T.small, color = C.text2) }
         }
         trailing?.let { Image(rememberVectorPainter(it), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp)) }
     }

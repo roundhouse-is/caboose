@@ -57,6 +57,7 @@ object FormRead {
         pageLines: Map<Int, List<FormLine>> = emptyMap(),
         setLanguage: String,
         verifyQuotes: Boolean = true,
+        poorPages: Set<Int> = emptySet(),
     ): ParsedForm? {
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
@@ -95,8 +96,8 @@ object FormRead {
                 val handwrittenLabel = fo.bool("handwrittenLabel")
                 val blurry = fo.bool("blurry")
 
-                // Drop fabricated labels when OCR text exists for this page (except explicit missing-page or handwritten labels read visually).
-                if (verifyQuotes && ocrText.isNotBlank() && !notInPhoto && !handwrittenLabel && !blurry) {
+                // Drop fabricated labels when OCR text exists for this clean page (except explicit missing-page or handwritten labels read visually).
+                if (verifyQuotes && pageNum !in poorPages && ocrText.isNotBlank() && !notInPhoto && !handwrittenLabel && !blurry) {
                     if (!FormRules.verifyPrintedQuote(ocrText, printedLabel)) continue
                 }
 

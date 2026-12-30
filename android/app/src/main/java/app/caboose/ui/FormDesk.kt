@@ -138,7 +138,7 @@ class FormDesk(
     }
 
     /** Adds more pages (up to [FormNote.MAX_PAGES]) to an existing form card in order. */
-    fun addPages(m: Message, uris: List<Uri>) {
+    fun addPages(m: Message, uris: List<Uri>, done: () -> Unit = {}) {
         if (uris.isEmpty()) return
         val p = here()
         val before = job
@@ -170,13 +170,16 @@ class FormDesk(
                 }
             } finally {
                 reading.value = null
-                withContext(NonCancellable + Dispatchers.IO) { copies.forEach { it.delete() } }
+                withContext(NonCancellable + Dispatchers.IO) {
+                    copies.forEach { it.delete() }
+                    done()
+                }
             }
         }
     }
 
     /** Replaces the crop of one blurry field after Retake. */
-    fun retakeField(m: Message, fieldId: String, uri: Uri) {
+    fun retakeField(m: Message, fieldId: String, uri: Uri, done: () -> Unit = {}) {
         val p = here()
         reading.value = Reading("the field")
         scope.launch {
@@ -189,7 +192,10 @@ class FormDesk(
                 }
             } finally {
                 reading.value = null
-                withContext(NonCancellable + Dispatchers.IO) { copy?.delete() }
+                withContext(NonCancellable + Dispatchers.IO) {
+                    copy?.delete()
+                    done()
+                }
             }
         }
     }
@@ -219,6 +225,8 @@ class FormDesk(
     }
 
     fun copyField(m: Message, fieldId: String) = change(m) { n, _ -> FormRules.applyCopy(n, fieldId) }
+
+    fun copyAllReady(m: Message) = change(m) { n, _ -> FormRules.applyCopyAllReady(n) }
 
     fun confirmAndCopy(m: Message, fieldId: String) = change(m) { n, _ -> FormRules.applyConfirmAndCopy(n, fieldId) }
 
@@ -328,37 +336,9 @@ class FormDesk(
                 withContext(NonCancellable) {
                     val nowMsg = p.db.dao().message(m.id) ?: return@withContext
                     val note = FormNote.of(nowMsg) ?: return@withContext
-                    val split = note.splitBatch ?: return@withContext
-                    val firstSet = split.firstPages.toSet()
-                    val secondSet = split.secondPages.toSet()
-
-                    val firstPages = note.pages.filter { it.number in firstSet }.sortedBy { it.number }
-                    val secondPages = note.pages.filter { it.number in secondSet }.sortedBy { it.number }
-
-                    val firstFields = note.fields.filter { it.page in firstSet }
-                        .sortedWith(compareBy({ it.page }, { it.number }))
-                        .mapIndexed { idx, f -> f.copy(number = idx + 1) }
-                    val secondFields = note.fields.filter { it.page in secondSet }
-                        .sortedWith(compareBy({ it.page }, { it.number }))
-                        .mapIndexed { idx, f -> f.copy(number = idx + 1) }
-
-                    val firstNote = note.copy(
-                        title = split.firstTitle.ifBlank { note.title },
-                        totalPages = firstPages.size.coerceAtLeast(1),
-                        pages = firstPages,
-                        fields = firstFields,
-                        splitBatch = null,
-                    )
-                    val secondNote = note.copy(
-                        title = split.secondTitle.ifBlank { "Paper form" },
-                        totalPages = secondPages.size.coerceAtLeast(1),
-                        pages = secondPages,
-                        fields = secondFields,
-                        splitBatch = null,
-                        createdAt = System.currentTimeMillis(),
-                    )
+                    val (firstNote, secondNote) = FormRules.splitBatch(note, System.currentTimeMillis()) ?: return@withContext
                     val dir = nowMsg.mediaPath?.substringBeforeLast('/')
-                    val secondFirstPath = secondPages.firstOrNull { it.file.isNotEmpty() }?.file?.let { f ->
+                    val secondFirstPath = secondNote.pages.firstOrNull { it.file.isNotEmpty() }?.file?.let { f ->
                         if (dir != null) "$dir/$f" else null
                     }
                     p.db.dao().update(firstNote.on(nowMsg))
@@ -410,7 +390,7 @@ class FormDesk(
                         )
                     }
                     val updated = note.copy(
-                        savedPdfFile = outFile.path,
+                        savedPdfFile = outFile.name,
                         savedPdfId = fileId,
                         savedPdfName = displayName,
                     )
@@ -419,7 +399,7 @@ class FormDesk(
                 }
             }
             if (savedName != null) {
-                say("${FormSay.COPY_SAVED_PREFIX}$savedName")
+                say(if (p.temp) FormSay.COPY_READY_TEMP else "${FormSay.COPY_SAVED_PREFIX}$savedName")
             } else {
                 say("Could not save the copy.")
             }
@@ -429,14 +409,18 @@ class FormDesk(
     /** Second tap: opens the Android share sheet for the already-saved filled copy PDF. */
     fun shareSavedCopy(m: Message) {
         val note = FormNote.of(m) ?: return
-        val file = note.savedPdfFile.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf(File::isFile)
+        val dir = m.mediaPath?.substringBeforeLast('/')?.takeIf { it.isNotEmpty() }?.let(::File) ?: here().dir
+        val file = note.savedPdfFile.takeIf { it.isNotEmpty() }?.let { saved ->
+            val direct = File(saved)
+            if (direct.isAbsolute && direct.isFile) direct else File(dir, direct.name).takeIf(File::isFile)
+        }
         if (file == null) {
             say(ShareFiles.GONE)
             return
         }
         val kept = runCatching {
             Kept(
-                uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file),
+                uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, note.savedPdfName.ifBlank { file.name }),
                 name = note.savedPdfName.ifBlank { file.name },
                 mime = ShareFiles.PDF,
             )

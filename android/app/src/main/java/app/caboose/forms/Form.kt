@@ -226,7 +226,7 @@ object FormSay {
     const val CAPTURE_CAMERA = "Take photos"
     const val CAPTURE_PHOTOS = "Pick photos"
     const val CAPTURE_PDF = "Pick a PDF"
-    const val CAPTURE_PRIVACY = "Caboose reads words on this phone first. When your server has a seeing model, it may read the photo once to find labels and translations. Saved answers are matched on this phone."
+    const val CAPTURE_PRIVACY = "Caboose reads words on this phone first. Phone-read words (and the photo once when your server has a seeing model) go to your server to find labels and translations. Saved answers are matched on this phone."
     const val TEMPORARY_NOTICE = "Temporary chat. Nothing from this form is kept after this chat ends."
 
     const val COPY = "Copy"
@@ -259,6 +259,7 @@ object FormSay {
 
     const val HANDWRITTEN = "Handwritten"
     const val NO_SAVED_ANSWER = "No saved answer. You write this one."
+    const val NO_SAVED_BEFORE = "No saved answer before. You typed this."
     const val CHECK_BEFORE_WRITING = "Check this before you write it."
     const val BLURRY_LINE = "This line is blurry or cut off."
     const val NOT_IN_PHOTO = "Not in the photo"
@@ -273,6 +274,7 @@ object FormSay {
     const val TEACH_TITLE = "Remember this answer?"
     const val PDF_NOTE = "Reference copy made by Caboose. Copy or write on the original paper and sign by hand."
     const val COPY_SAVED_PREFIX = "Saved to Files as "
+    const val COPY_READY_TEMP = "Copy ready to share (not kept after this chat ends)."
     const val SPLIT_BATCH_QUESTION = "These pages look like two different forms. Which one should stay on this card?"
     const val SPLIT_SECOND = "Keep second form separately"
     const val SPLIT_BOTH = "Split into two cards"
@@ -324,6 +326,7 @@ object FormSay {
         TEMPORARY_NOTICE,
         HANDWRITTEN,
         NO_SAVED_ANSWER,
+        NO_SAVED_BEFORE,
         CHECK_BEFORE_WRITING,
         BLURRY_LINE,
         NOT_IN_PHOTO,
@@ -337,6 +340,7 @@ object FormSay {
         EDIT_DOES_NOT_CHANGE,
         TEACH_TITLE,
         PDF_NOTE,
+        COPY_READY_TEMP,
         SPLIT_BATCH_QUESTION,
         MASKED_CROP,
         BLURRY_CROP,
@@ -414,9 +418,14 @@ object FormSay {
 
     fun fieldSpoken(f: FormField, total: Int, setLanguage: String, showOriginal: Boolean): String {
         val (primary, original) = FormRules.displayLabel(f, setLanguage, showOriginal)
+        val stateWord = when {
+            f.markedDone -> DONE
+            f.notInPhoto -> NOT_IN_PHOTO
+            else -> f.state.label
+        }
         return buildList {
             add("field ${f.number} of $total")
-            add(f.state.label)
+            add(stateWord)
             add(primary)
             if (!original.isNullOrBlank()) {
                 val lang = f.printedLanguage.ifBlank { "original" }
@@ -431,7 +440,7 @@ object FormSay {
                     if (shown.isNotBlank()) add("written as $shown")
                 }
                 f.blurry -> add(BLURRY_LINE)
-                f.notInPhoto -> add(NOT_IN_PHOTO)
+                f.notInPhoto -> Unit
                 f.value.isNotBlank() -> add("suggested answer ${f.value}")
                 f.chooserQuestion.isNotBlank() -> add(f.chooserQuestion)
                 else -> add(NO_SAVED_ANSWER)
@@ -536,20 +545,28 @@ object FormRules {
             val nt = normalize(t)
             Regex("(^| )$nt( |$)").containsMatchIn(n)
         }
+        fun hasStem(vararg stems: String) = stems.any { n.contains(normalize(it)) }
         return when {
-            has("password", "passwort", "kennwort", "passcode", "pin", "pin code", "secret code", "geheimzahl", "mot de passe") ->
+            hasStem("password", "passwort", "kennwort", "passcode", "geheimzahl") ||
+                has("pin", "pin code", "secret code", "mot de passe") ->
                 LockedType.Password
-            has("passport", "reisepass", "passnummer", "passeport", "passport number", "passport no") ->
+            hasStem("passport", "reisepass", "passnummer", "passeport") ||
+                has("passport number", "passport no") ->
                 LockedType.Passport
-            has("social security", "ssn", "sozialversicherung", "sozialversicherungsnummer", "rentenversicherungsnummer", "sv nummer", "national insurance", "ahv", "avs", "securite sociale") ->
+            hasStem("sozialversicherung", "rentenversicherung") ||
+                has("social security", "ssn", "sv nummer", "national insurance", "ahv", "avs", "securite sociale") ->
                 LockedType.SocialSecurity
-            has("tax", "steuer", "tax id", "tax number", "tax no", "steuernummer", "steuer id", "steueridentifikationsnummer", "tin", "steuer nr", "tax identification", "numero fiscal") ->
+            hasStem("steuer") ||
+                has("tax", "tax id", "tax number", "tax no", "tin", "tax identification", "numero fiscal") ->
                 LockedType.Tax
-            has("iban", "bic", "swift", "bank", "bank account", "bank details", "bankverbindung", "kontonummer", "account number", "account no", "sort code", "routing number", "kreditkarte", "credit card", "card number", "kartennummer", "compte bancaire") ->
+            hasStem("kontonummer", "bankkonto", "bankverbindung", "kreditkarte", "kartennummer") ||
+                has("iban", "bic", "swift", "bank", "bank account", "bank details", "account number", "account no", "sort code", "routing number", "credit card", "card number", "compte bancaire") ->
                 LockedType.Bank
-            has("health", "health insurance", "krankenversicherung", "krankenkasse", "health detail", "health details", "gesundheit", "diagnosis", "diagnose", "medical", "medizinisch", "medication", "medikament", "allergy", "allergie", "blood group", "blutgruppe", "sante") ->
+            hasStem("krankenversicherung", "krankenkasse", "gesundheit", "diagnose", "diagnosis", "medikament", "allergie", "blutgruppe") ||
+                has("health", "health insurance", "health detail", "health details", "medical", "medication", "allergy", "blood group", "sante") ->
                 LockedType.Health
-            has("id number", "id no", "id document", "id document number", "identity card", "national id", "ausweis", "ausweisnummer", "personalausweis", "personalausweisnummer", "identitatskarte", "carte d identite", "ausweis nr", "dokumentennummer") ->
+            hasStem("personalausweis", "ausweisnummer", "identitatskarte", "dokumentennummer") ||
+                has("id number", "id no", "id document", "id document number", "identity card", "national id", "ausweis", "carte d identite", "ausweis nr") ->
                 LockedType.Id
             else -> null
         }
@@ -730,12 +747,27 @@ object FormRules {
                 (f.handwrittenValue.isNotBlank() && f.handwrittenTranslation.isNotBlank() && !f.handwrittenTranslation.equals(f.handwrittenValue, true))
         }
 
+    private fun FormNote.clearSavedPdf(): FormNote =
+        if (savedPdfFile.isEmpty() && savedPdfId == 0L && savedPdfName.isEmpty()) this
+        else copy(savedPdfFile = "", savedPdfId = 0, savedPdfName = "")
+
     fun applyCopy(note: FormNote, fieldId: String): FormNote =
         note.copy(fields = note.fields.map { raw ->
             if (raw.id != fieldId) raw
             else enforcePrivacy(raw).let { f ->
                 if (f.state == FormState.Locked || f.state == FormState.SignByHand || f.value.isBlank()) f
                 else f.copy(copied = true)
+            }
+        })
+
+    /** Marks all ready non-locked, non-signature fields as copied without marking anything done on the paper. */
+    fun applyCopyAllReady(note: FormNote): FormNote =
+        note.copy(fields = note.fields.map { raw ->
+            val f = enforcePrivacy(raw)
+            if (f.state == FormState.Ready && f.value.isNotBlank() && !f.notInPhoto && !f.blurry) {
+                f.copy(copied = true)
+            } else {
+                f
             }
         })
 
@@ -746,7 +778,7 @@ object FormRules {
                 if (f.state == FormState.Locked || f.state == FormState.SignByHand || f.value.isBlank()) f
                 else f.copy(state = FormState.Ready, confirmed = true, copied = true)
             }
-        })
+        }).clearSavedPdf()
 
     /** Clears the suggestion for this form only, saves nothing, and remembers not to offer it again here. */
     fun applyNotSure(note: FormNote, fieldId: String): FormNote =
@@ -773,7 +805,7 @@ object FormRules {
                     )
                 }
             }
-        })
+        }).clearSavedPdf()
 
     /** Saves an edit or typed value on this form. About me is updated only when [remember] is true. */
     fun applyEdit(
@@ -815,12 +847,12 @@ object FormRules {
                     )
                 }
             }
-        })
+        }).clearSavedPdf()
     }
 
     /** Undoes remembering an answer while keeping the form field consistent. */
     fun applyUndoRemember(note: FormNote, fieldId: String, previous: FormField): FormNote =
-        note.copy(fields = note.fields.map { if (it.id == fieldId) enforcePrivacy(previous) else it })
+        note.copy(fields = note.fields.map { if (it.id == fieldId) enforcePrivacy(previous) else it }).clearSavedPdf()
 
     fun applyPickChild(note: FormNote, fieldId: String, candidate: FormCandidate): FormNote =
         note.copy(
@@ -838,7 +870,7 @@ object FormRules {
                     chooserQuestion = "",
                 )
             },
-        )
+        ).clearSavedPdf()
 
     fun applyMarkDone(note: FormNote, fieldId: String): FormNote =
         note.copy(fields = note.fields.map { raw ->
@@ -846,9 +878,9 @@ object FormRules {
             else enforcePrivacy(raw).let { f ->
                 if (f.state == FormState.AlreadyWritten) f.copy(markedDone = !f.markedDone) else f
             }
-        })
+        }).clearSavedPdf()
 
-    fun toggleOriginal(note: FormNote): FormNote = note.copy(showOriginal = !note.showOriginal)
+    fun toggleOriginal(note: FormNote): FormNote = note.copy(showOriginal = !note.showOriginal).clearSavedPdf()
 
     /**
      * Merges a retry read without duplicating fields and without dropping typed answers,
@@ -917,7 +949,7 @@ object FormRules {
             totalPages = maxOf(existing.totalPages, fresh.totalPages, mergedPages.maxOfOrNull { it.number } ?: 1),
             fields = ordered,
             serverState = if (onlyPage != null && fresh.pages.any { it.number == onlyPage && !it.failed }) existing.serverState else fresh.serverState,
-        )
+        ).clearSavedPdf()
     }
 
     /** Adds a newly scanned page (up to [FormNote.MAX_PAGES]) in order, replacing missing-page placeholders. */
@@ -934,25 +966,68 @@ object FormRules {
             pages = pages,
             totalPages = maxOf(existing.totalPages, pages.maxOfOrNull { it.number } ?: 1),
             fields = ordered,
-        )
+        ).clearSavedPdf()
     }
 
-    /** Detects when a batch holds two clearly different form titles so they are never mixed. */
+    /** Detects when a batch holds two clearly different form titles, keeping untitled continuation pages with their form. */
     fun detectTwoForms(pages: List<FormPage>): FormBatchQuestion? {
-        val titled = pages.filter { it.title.isNotBlank() && !it.failed }
-        if (titled.size < 2) return null
-        val groups = titled.groupBy { normalize(it.title) }
+        val usable = pages.filter { !it.failed }.sortedBy { it.number }
+        if (usable.size < 2) return null
+        val groups = linkedMapOf<String, MutableList<FormPage>>()
+        val leadingUntitled = mutableListOf<FormPage>()
+        var currentKey: String? = null
+        for (p in usable) {
+            if (p.title.isNotBlank()) {
+                val key = normalize(p.title)
+                currentKey = key
+                val bucket = groups.getOrPut(key) { mutableListOf() }
+                if (leadingUntitled.isNotEmpty()) {
+                    bucket.addAll(leadingUntitled)
+                    leadingUntitled.clear()
+                }
+                bucket += p
+            } else if (currentKey != null) {
+                groups.getValue(currentKey) += p
+            } else {
+                leadingUntitled += p
+            }
+        }
         if (groups.size < 2) return null
         val orderedKeys = groups.keys.toList()
         val first = groups.getValue(orderedKeys[0])
-        val second = groups.getValue(orderedKeys[1])
+        val second = orderedKeys.drop(1).flatMap { groups.getValue(it) }
         return FormBatchQuestion(
             question = FormSay.SPLIT_BATCH_QUESTION,
-            firstTitle = first.first().title,
-            secondTitle = second.first().title,
+            firstTitle = first.first { it.title.isNotBlank() }.title,
+            secondTitle = groups.getValue(orderedKeys[1]).first { it.title.isNotBlank() }.title,
             firstPages = first.map { it.number }.sorted(),
             secondPages = second.map { it.number }.sorted(),
         )
+    }
+
+    /** Splits a two-form batch into two standalone cards, renumbering pages and remapping field page numbers. */
+    fun splitBatch(note: FormNote, secondCreatedAt: Long): Pair<FormNote, FormNote>? {
+        val split = note.splitBatch ?: return null
+        fun renumber(title: String, pageNums: List<Int>, createdAt: Long): FormNote {
+            val chosen = pageNums.toSet()
+            val sortedPages = note.pages.filter { it.number in chosen }.sortedBy { it.number }
+            val pageMap = sortedPages.mapIndexed { idx, p -> p.number to (idx + 1) }.toMap()
+            val newPages = sortedPages.mapIndexed { idx, p -> p.copy(number = idx + 1) }
+            val newFields = note.fields.filter { it.page in chosen }
+                .sortedWith(compareBy({ it.page }, { it.number }))
+                .mapIndexed { idx, f -> f.copy(page = pageMap[f.page] ?: 1, number = idx + 1) }
+            return note.copy(
+                title = title,
+                totalPages = newPages.size.coerceAtLeast(1),
+                pages = newPages,
+                fields = newFields,
+                splitBatch = null,
+                createdAt = createdAt,
+            ).clearSavedPdf()
+        }
+        val firstNote = renumber(split.firstTitle.ifBlank { note.title }, split.firstPages, note.createdAt)
+        val secondNote = renumber(split.secondTitle.ifBlank { "Paper form" }, split.secondPages, secondCreatedAt)
+        return firstNote to secondNote
     }
 
     /** Returns true if [text] offers a forbidden action (submit, send, upload, file, auto-fill, sign). */

@@ -866,6 +866,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     var camBill by rememberSaveable { mutableStateOf(false) }
     /** The photo that is being taken is of a form to fill. */
     var camForm by rememberSaveable { mutableStateOf(false) }
+    var formRetakeMsgId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var formRetakeFieldId by rememberSaveable { mutableStateOf<String?>(null) }
+    var formAddMsgId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var formAddSheetMsgId by rememberSaveable { mutableStateOf<Long?>(null) }
     var viewImage by remember { mutableStateOf<Viewing?>(null) }
     var readySheet by remember { mutableStateOf(false) }
     var imageCount by rememberSaveable(convId) { mutableIntStateOf(1) }
@@ -957,7 +961,19 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     fun photoTaken(ok: Boolean) {
         val u = camUri?.let(Uri::parse) ?: return
         camUri = null
+        val retakeId = formRetakeMsgId
+        val retakeField = formRetakeFieldId
+        val addId = formAddMsgId
+        if (camForm) {
+            formRetakeMsgId = null
+            formRetakeFieldId = null
+            formAddMsgId = null
+        }
+        val retakeMsg = if (ok && camForm && retakeId != null && retakeField != null) messages.firstOrNull { it.id == retakeId } else null
+        val addMsg = if (ok && camForm && addId != null) messages.firstOrNull { it.id == addId } else null
         if (ok && camBill) vm.bills.scan(listOf(u)) { runCatching { ctx.contentResolver.delete(u, null, null) } }
+        else if (retakeMsg != null && retakeField != null) vm.forms.retakeField(retakeMsg, retakeField, u) { runCatching { ctx.contentResolver.delete(u, null, null) } }
+        else if (addMsg != null) vm.forms.addPages(addMsg, listOf(u)) { runCatching { ctx.contentResolver.delete(u, null, null) } }
         else if (ok && camForm) vm.forms.read(listOf(u)) { runCatching { ctx.contentResolver.delete(u, null, null) } }
         else if (ok) add(listOf(Attachment.Image(u, "photo"))) else runCatching { ctx.contentResolver.delete(u, null, null) }
     }
@@ -968,6 +984,16 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val pickBillFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { vm.bills.scan(listOf(it)) } }
     val pickForm = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FormNote.MAX_PAGES)) { vm.forms.read(it) }
     val pickFormFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { vm.forms.read(listOf(it)) } }
+    val pickFormAdd = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FormNote.MAX_PAGES)) { uris ->
+        val target = formAddMsgId?.let { id -> messages.firstOrNull { it.id == id } }
+        formAddMsgId = null
+        if (target != null && uris.isNotEmpty()) vm.forms.addPages(target, uris)
+    }
+    val pickFormAddFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        val target = formAddMsgId?.let { id -> messages.firstOrNull { it.id == id } }
+        formAddMsgId = null
+        if (target != null && u != null) vm.forms.addPages(target, listOf(u))
+    }
     fun openCamera() {
         val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", vm.cameraFile())
         camUri = u.toString()
@@ -992,7 +1018,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val scanPaper = rememberPaperScanner(
         onDelivered = { res ->
             if (camForm) {
-                vm.forms.read(ScanPlan.paperInputs(res.pdf, res.pages, FormNote.MAX_PAGES))
+                val addId = formAddMsgId
+                formAddMsgId = null
+                formRetakeMsgId = null
+                formRetakeFieldId = null
+                val inputs = ScanPlan.paperInputs(res.pdf, res.pages, FormNote.MAX_PAGES)
+                val addMsg = addId?.let { id -> messages.firstOrNull { it.id == id } }
+                if (addMsg != null) vm.forms.addPages(addMsg, inputs)
+                else vm.forms.read(inputs)
             } else if (camBill) {
                 vm.bills.scan(ScanPlan.paperInputs(res.pdf, res.pages, PaperPages.MAX_PAGES))
             } else {
@@ -1251,7 +1284,22 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, onPerson = { vm.choosePerson(m, it) }, here = sheet != null, page = if (sheet != null) vm.exchangeFolder else 0, onPlan = { vm.planTap(m, it) }) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> CompositionLocalProvider(LocalPrivacy provides privacy) { LetterCardRow(m, vm.letters, vm.bills, temporary) }
-                        m.kind == FormNote.KIND -> FormCardRow(m, vm.forms, temporary, snack = snack, onChooseModel = onModels)
+                        m.kind == FormNote.KIND -> FormCardRow(
+                            m = m,
+                            desk = vm.forms,
+                            temporary = temporary,
+                            snack = snack,
+                            onChooseModel = onModels,
+                            onOpenCameraForRetake = { fieldId ->
+                                camForm = true
+                                camBill = false
+                                formAddMsgId = null
+                                formRetakeMsgId = m.id
+                                formRetakeFieldId = fieldId
+                                camera()
+                            },
+                            onOpenAddPage = { formAddSheetMsgId = m.id },
+                        )
                         m.kind == JobNote.KIND -> JobCardRow(m)
                         m.kind == SignInNote.KIND -> SignInCardRow(m, ready = !busy) { vm.lookAgain(m) }
                         m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)
@@ -1492,14 +1540,37 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.coerceAtLeast(0).toDp() }))
     }
     if (showAttach) AddSheet({ showAttach = false }, attach.own().size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        { camBill = false; camForm = false; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.own().size)) },
+        { camBill = false; camForm = false; formRetakeMsgId = null; formRetakeFieldId = null; formAddMsgId = null; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.own().size)) },
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
         { scanning = true }.takeIf { !busy && bill == null && formReading == null },
         menu, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") }, onMail = { pickMails = true }.takeIf { hasMail && mode == "Text" },
         onTalk = if (bigText() && !busy && input.isBlank() && attach.isEmpty() && onTalk != null && caps.live && (convId != null || temporary)) ({ focus.clearFocus(); onTalk() }) else null,
         onForm = { formSheet = true }.takeIf { !busy && bill == null && formReading == null })
-    if (scanning) ScanSheet({ scanning = false }, { camBill = true; camForm = false; scanPaper(ScanPlan.requestForBill(PaperPages.MAX_PAGES)) }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
-    if (formSheet) FormCaptureSheet(temporary, { formSheet = false }, { camForm = true; camBill = false; scanPaper(ScanPlan.requestForPaper(FormNote.MAX_PAGES)) }, { pickForm.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickFormFile.launch(arrayOf("application/pdf", "image/*")) })
+    if (scanning) ScanSheet({ scanning = false }, { camBill = true; camForm = false; formRetakeMsgId = null; formRetakeFieldId = null; formAddMsgId = null; scanPaper(ScanPlan.requestForBill(PaperPages.MAX_PAGES)) }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
+    if (formSheet) FormCaptureSheet(temporary, { formSheet = false }, { camForm = true; camBill = false; formRetakeMsgId = null; formRetakeFieldId = null; formAddMsgId = null; scanPaper(ScanPlan.requestForPaper(FormNote.MAX_PAGES)) }, { pickForm.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickFormFile.launch(arrayOf("application/pdf", "image/*")) })
+    formAddSheetMsgId?.let { targetId ->
+        FormCaptureSheet(
+            temporary = temporary,
+            onClose = { formAddSheetMsgId = null },
+            onCamera = {
+                camForm = true
+                camBill = false
+                formRetakeMsgId = null
+                formRetakeFieldId = null
+                formAddMsgId = targetId
+                scanPaper(ScanPlan.requestForPaper(FormNote.MAX_PAGES))
+            },
+            onPhotos = {
+                formAddMsgId = targetId
+                pickFormAdd.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onPdf = {
+                formAddMsgId = targetId
+                pickFormAddFile.launch(arrayOf("application/pdf", "image/*"))
+            },
+            title = FormSay.ADD_PAGE,
+        )
+    }
     if (askEar) EarSheet(s, { askEar = false }, { askEar = false; onPage(ADD_SERVER) }) {
         askEar = false
         startMic()
