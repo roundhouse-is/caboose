@@ -23,7 +23,8 @@ final class BillsDesignShotsUITests: BillsWalk {
         shot("design-looma-compare")
 
         // All bills clean category shelves + uncategorised Korsak Systems with Look up.
-        open("page-design", "All bills")
+        open("page-design", "To pay next")
+        bring(any("All bills"))
         tap("All bills", then: "Phone & internet")
         shot("design-all-bills")
         bring(any("Korsak Systems"))
