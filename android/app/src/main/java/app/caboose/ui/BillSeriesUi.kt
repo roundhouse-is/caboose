@@ -37,8 +37,11 @@ internal fun SeriesPage(
 ) {
     val ctx = LocalContext.current
     val autoEvidence = if (s.cases.any { it.info.paper == BillPaper.DEBIT }) "Direct debit on paper" else if (s.autoPay) "Marked auto-pay by you" else "Manual payment"
+    val told = FolderTold.of(f)
+    val category = BillCategories.resolve(s.newest, told.categoryOverrides, told.merchantCategories)
     val sub = BillSubs.sub(s.newest, today)
     val monthName = s.currentMonth?.month?.getDisplayName(TextStyle.FULL, Locale.ENGLISH).orEmpty()
+    var pickingCat by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
     fun updateTold(said: String, closeAfter: Boolean = false, change: (FolderTold) -> FolderTold) {
         val before = FolderTold.of(f)
@@ -101,6 +104,15 @@ internal fun SeriesPage(
 
         Panel {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Category", style = T.small, color = C.text2)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(category.heading, style = T.bold, color = C.text)
+                        if (category.source.isNotEmpty()) Text(category.source, style = T.small, color = C.text2)
+                    }
+                    if (!closed) TextAction("Change", C.text) { pickingCat = true }
+                }
+                Rule()
                 Text("Auto-pay", style = T.small, color = C.text2)
                 Text(autoEvidence, style = T.bold, color = C.text)
                 if (!closed) {
@@ -165,6 +177,16 @@ internal fun SeriesPage(
             ButtonPair {
                 OutlineButton("Not recurring") { markNotRecurring() }
                 OutlineButton("Add bill or contract") { onAdd() }
+            }
+        }
+    }
+    if (pickingCat) PickSheet("Category", { pickingCat = false }) {
+        BillCategories.shelves.filter { it.key != BillCategories.UNCATEGORISED && it.key != category.key }.forEach { shelf ->
+            SheetRow(shelf.heading, "") {
+                pickingCat = false
+                updateTold("Category ${shelf.heading}") { t ->
+                    t.copy(categoryOverrides = t.categoryOverrides + (s.merchantKey to shelf.key))
+                }
             }
         }
     }

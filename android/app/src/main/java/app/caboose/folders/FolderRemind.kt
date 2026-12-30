@@ -127,6 +127,10 @@ data class FolderTold(
     val autoPayMerchants: List<String> = emptyList(),
     /** Single bill entry ids marked as auto-pay by the owner. */
     val autoPayBills: List<Long> = emptyList(),
+    /** Owner-assigned plain category key per normalized merchant key. */
+    val categoryOverrides: Map<String, String> = emptyMap(),
+    /** Cached merchant category lookup results per normalized merchant key. */
+    val merchantCategories: Map<String, BillCategories.CachedCategory> = emptyMap(),
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about - "$about$EVENING" + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

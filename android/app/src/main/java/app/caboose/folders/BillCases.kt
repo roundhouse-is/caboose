@@ -116,18 +116,20 @@ object BillCases {
         val paidTo = if (info.creditor.isNotEmpty() && BillSections.merchantKey(info.creditor) != BillSections.merchantKey(info.payee)) info.payee else ""
         val amount = BillTotals.shown(info.amount, info.currency)
         // A direct debit names the day it takes the money, and a receipt the day it was paid: neither is a day to pay by.
-        val settledByPaper = info.paper in BillPaper.settled
+        val settledByPaper = info.paper in BillPaper.settled && !info.autoPayFailed
         val own = info.paid.takeIf { settledByPaper }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         // A receipt or a paid invoice is proof by itself that the money went, so its day says how it is known.
         val proof = paidProof ?: info.paid.takeIf { settledByPaper && info.paper != BillPaper.DEBIT && it.isNotEmpty() }?.let { BillMail.PaidProof(how = BillMail.HOW_MAIL, who = info.payee, day = it) }
         val left = due?.let { ChronoUnit.DAYS.between(today, it) }
         val (state, said, lamp) = when {
+            info.autoPayFailed && open -> Triple("Auto-pay failed", "Auto-pay failed", Lamp.red)
             open && BillSide.asks(info) -> Triple(NOT_KNOWN, NOT_KNOWN, Lamp.amber)
             settledByPaper -> when {
                 info.paper == BillPaper.DEBIT -> (own?.let { d -> if (d < today) "Collected ${short(d, today)}, not checked" else "Collected on ${short(d, today)}" } ?: "Direct debit").let { Triple(it, it, Lamp.none) }
                 else -> (own?.let { "Paid ${short(it, today)}, by mail" } ?: "Paid, by mail").let { Triple(it, it, Lamp.green) }
             }
             !open -> BillMail.paidWords(paidProof, paid, today, name).let { Triple(it, it, Lamp.green) }
+            info.autoPay && due != null && due < today -> "Collected ${short(due, today)}, not checked".let { Triple(it, it, Lamp.none) }
             info.kind == BillJoin.COLLECTOR -> "With ${info.collector.ifEmpty { "a collector" }}".let { Triple(it, it, Lamp.red) }
             info.kind == BillJoin.FINAL -> Triple("Final notice", "Final notice", Lamp.red)
             left != null && left < 0 -> (-left).let { n -> Triple("Late, $n ${if (n == 1L) "day" else "days"}", "Late, $n ${if (n == 1L) "day" else "days"}", Lamp.red) }
@@ -136,7 +138,7 @@ object BillCases {
             left == 0L -> Triple("Due today", "Due today", Lamp.amber)
             else -> Triple("Due ${FolderBill.day(due!!, today)}", "Due ${long(due, today)}", Lamp.amber)
         }
-        val payBy = when { !open || settledByPaper || BillSide.asks(info) -> ""; due == null -> "No pay-by day"; left == 0L -> "Pay by today"; else -> "Pay by ${FolderBill.day(due, today)}" }
+        val payBy = when { info.autoPayFailed && open -> "Pay now"; !open || settledByPaper || BillSide.asks(info) -> ""; due == null -> "No pay-by day"; left == 0L -> "Pay by today"; else -> "Pay by ${FolderBill.day(due, today)}" }
         val payBySaid = when { !open || settledByPaper || BillSide.asks(info) -> null; due == null -> "No pay-by day."; left == 0L -> "Pay by today."; else -> "Pay by ${long(due, today)}." }
         val spoken = listOfNotNull("$name.", "$said.", spokenAmount(info)?.let { "$it." }, payBySaid).joinToString(" ")
         // A settled case leaves the open list, so its day also stands in what orders it.

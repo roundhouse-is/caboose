@@ -80,7 +80,13 @@ object FolderBill {
         /** SHA-256 hex digest of the attached or shared PDF bytes, when known, for exact duplicate detection. */
         val pdfHash: String = "",
         /** Payment or receipt transaction id printed on a paid paper, when distinct from the invoice [number]. */
-        val txnId: String = "") {
+        val txnId: String = "",
+        /** Masked payment method label (e.g. "Google Pay", "Card ··4417", "SEPA debit"). Never holds a full card number. */
+        val paymentMethod: String = "",
+        /** True when this bill is known or marked to be paid by auto-pay / direct debit. */
+        val autoPay: Boolean = false,
+        /** True when a direct debit or auto-pay charge failed, bounced, or was declined. Bounces to To pay next. */
+        val autoPayFailed: Boolean = false) {
         /** Whom the bill is from, as it is shown. */
         val from: String get() = named.ifEmpty { payee }
         /** All the ways to pay that stand on it, the best first: [ACCOUNT], [CODE], [LINK], and always [PAPER]. */
@@ -307,7 +313,7 @@ object FolderBill {
     /** [i] with what only its twin [b] says. A sum that one of them is sure of needs no look. */
     fun filled(i: Info, b: Info): Info = i.copy(payee = i.payee.ifEmpty { b.payee }, named = i.named.ifEmpty { b.named }, currency = i.currency.ifEmpty { b.currency }, number = i.number.ifEmpty { b.number }, reference = i.reference.ifEmpty { b.reference }, account = i.account.ifEmpty { b.account },
         due = i.due.ifEmpty { b.due }, counted = if (i.due.isEmpty()) b.counted else i.counted, noDay = i.noDay && b.due.isEmpty(), check = i.check && b.check, why = if (b.check) i.why else "", doctor = i.doctor.ifEmpty { b.doctor }, treated = i.treated.ifEmpty { b.treated },
-        codes = (i.codes + b.codes).distinct(), link = i.link.ifEmpty { b.link }, parts = i.parts.ifEmpty { b.parts }, pdfHash = i.pdfHash.ifEmpty { b.pdfHash }, txnId = i.txnId.ifEmpty { b.txnId }, held = i.held?.let { h -> if (h.due.isEmpty()) h.copy(due = b.due, counted = b.counted) else h })
+        codes = (i.codes + b.codes).distinct(), link = i.link.ifEmpty { b.link }, parts = i.parts.ifEmpty { b.parts }, pdfHash = i.pdfHash.ifEmpty { b.pdfHash }, txnId = i.txnId.ifEmpty { b.txnId }, paymentMethod = i.paymentMethod.ifEmpty { b.paymentMethod }, autoPay = i.autoPay || b.autoPay, autoPayFailed = i.autoPayFailed || b.autoPayFailed, held = i.held?.let { h -> if (h.due.isEmpty()) h.copy(due = b.due, counted = b.counted) else h })
     /**
      * The place in [bills], all that came with one mail, of the one that is the bill [of] of that mail: the only one with its number, else the only
      * one with its sum. Null when none or several fit, and when they add up to its sum: then the mail was about all of them. With [paid] a
@@ -402,7 +408,10 @@ object FolderBill {
             billedTo = who(saidPaper?.billedTo?.value.orEmpty()), marked = true,
             paper = saidPaper?.kind.orEmpty(), paperWord = saidPaper?.word.orEmpty(),
             paid = saidPaper?.takeIf { it.kind in BillPaper.settled }?.day.orEmpty(),
-            codes = if (saidPaper?.kind in BillPaper.settled) emptyList() else codes(paper), link = if (saidPaper?.kind in BillPaper.settled) "" else BillSubs.url(saidPaper?.link?.value.orEmpty(), paper.sender).ifEmpty { link }, pdfHash = pdfHash)
+            codes = if (saidPaper?.kind in BillPaper.settled) emptyList() else codes(paper), link = if (saidPaper?.kind in BillPaper.settled) "" else BillSubs.url(saidPaper?.link?.value.orEmpty(), paper.sender).ifEmpty { link }, pdfHash = pdfHash,
+            paymentMethod = BillCategories.extractMethod(paper.text),
+            autoPay = saidPaper?.kind == BillPaper.DEBIT,
+            autoPayFailed = BillCategories.isFailedDebit(paper.text))
         fun entry(kind: String, label: String, words: String, quote: String, value: String = "", who: String = "", due: String = "", plan: String = "") =
             FolderEntry(folderId = paper.folderId, kind = kind, label = label, who = who, words = words, value = value, due = due, quote = quote, source = FolderEntry.MAIL, sourceId = paper.id, at = paper.at, plan = plan)
         val step = entry("step", PAY, pay(info), quote(lines, due, bill.amount), who = "person", due = bill.due.orEmpty(), plan = json.encodeToString(Info.serializer(), info))

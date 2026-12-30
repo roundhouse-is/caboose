@@ -108,6 +108,8 @@ object BillSubs {
         val cancelBy: Clause = Clause(), val cancelUrl: Clause = Clause(),
         /** One of [harmless], or [OTHER]. Blank on a paper that was read before there was a kind. */
         val kind: String = "",
+        /** True when the model flagged this bill as delicate (faith, politics, health, care, love, sex, debts). Never leaves the phone. */
+        val delicate: Boolean = false,
     ) {
         /** The fields of [other] take the place of blank ones, so a contract added later fills what was missing. */
         fun merged(other: Data) = Data(
@@ -116,6 +118,7 @@ object BillSubs {
             notice = other.notice.takeUnless { it.value.isEmpty() } ?: notice, renewal = other.renewal.takeUnless { it.value.isEmpty() } ?: renewal,
             cancelBy = other.cancelBy.takeUnless { it.value.isEmpty() } ?: cancelBy, cancelUrl = other.cancelUrl.takeUnless { it.value.isEmpty() } ?: cancelUrl,
             kind = other.kind.ifEmpty { kind },
+            delicate = other.delicate || delicate,
         )
     }
 
@@ -177,7 +180,7 @@ object BillSubs {
         val cancel = clause("cancel_url").let { c -> val ok = url(c.value, sender); if (ok.isEmpty()) Clause() else Clause(ok, c.quote) }
         fun all(label: String) = mine.filter { it.label == label }.map { it.value.trim().lowercase().replace('_', ' ') }
         return Data(clause("provider").value, clause("what").value, billing, day(clause("start")), time(clause("term"), true), time(clause("notice"), false), time(clause("renewal"), true),
-            day(clause("cancel_by")), cancel, kind(all("kind_of"), all("delicate")))
+            day(clause("cancel_by")), cancel, kind(all("kind_of"), all("delicate")), all("delicate").any { it in DELICATE })
     }
 
     /**

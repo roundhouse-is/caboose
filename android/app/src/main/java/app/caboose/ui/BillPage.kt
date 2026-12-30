@@ -81,6 +81,38 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     fun notBill() = leave { w -> w.notBill(f.id, c.id) to NOT_A_BILL }
     fun takeBack() = say(BillVendor.TOOK_BACK) { w -> w.takeBack(f.id, c.id).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } }
     val vendor = FolderBill.who(c.info.payee); val answer = BillVendor.note(c.info, vendor)
+    val told = remember(f.told) { FolderTold.of(f) }
+    val mk = remember(c) { BillSections.merchantKey(c.read) }
+    val category = remember(c, told.categoryOverrides, told.merchantCategories) { BillCategories.resolve(c, told.categoryOverrides, told.merchantCategories) }
+    val isAutoPay = remember(c, told.autoPayMerchants, told.autoPayBills) { c.info.autoPay || BillSeries.isAutoPay(c, told.autoPayMerchants.toSet(), told.autoPayBills.toSet()) }
+    var pickingCat by rememberSaveable(c.id) { mutableStateOf(false) }
+    fun setCategory(key: String) {
+        pickingCat = false
+        val before = told
+        FolderDesk.word(ctx, f.id) { w ->
+            FolderCare(w).tell(f.id) { t -> t.copy(categoryOverrides = t.categoryOverrides + (mk to key)) }
+            scope.launch {
+                if (snack.offerUndo(ctx, BillsPage.did(c.name, "Category ${BillCategories.heading(key)}"))) {
+                    FolderDesk.word(ctx, f.id) { back -> FolderCare(back).tell(f.id) { before } }
+                }
+            }
+        }
+    }
+    fun toggleAutoPay() {
+        val before = told
+        val next = !isAutoPay
+        FolderDesk.word(ctx, f.id) { w ->
+            FolderCare(w).tell(f.id) { t ->
+                val ids = if (next) (t.autoPayBills + c.id).distinct() else t.autoPayBills - c.id
+                t.copy(autoPayBills = ids)
+            }
+            scope.launch {
+                if (snack.offerUndo(ctx, BillsPage.did(c.name, if (next) "Marked auto-pay" else "Turned auto-pay off"))) {
+                    FolderDesk.word(ctx, f.id) { back -> FolderCare(back).tell(f.id) { before } }
+                }
+            }
+        }
+    }
     val earlierPaid = c.earlier
     val receiptMail = remember(state, c.paidProof) {
         c.paidProof?.takeIf { it.how == BillMail.HOW_MAIL && it.mail > 0L }?.let { proof -> state.mails.firstOrNull { it.id == proof.mail } }?.takeIf { m -> c.papers.none { it.mail == m.id } }
@@ -118,8 +150,26 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
             if (c.partly.isNotEmpty()) Text(glue(c.partly), style = T.bold, color = C.text)
             BillsPage.about(c, today, locked).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.body, color = C.text) }
             LampLine(if (debit) c.paid?.let { "${if (it < today) "Taken" else "Will be taken"} from your account on ${FolderBill.day(it, today)}" } ?: "Taken from your account" else BillsPage.line(c), BillsPage.lamp(c))
+            val proofMethod = c.info.paymentMethod.ifEmpty { if (debit) "SEPA debit" else "" }
+            if (proofMethod.isNotEmpty()) Text(glue(if (debit) "Direct debit · $proofMethod" else if (!c.open) "Paid via $proofMethod" else "Method: $proofMethod"), style = T.small, color = C.text2)
             for (l in listOf(BillsPage.named(c.info), BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, vendor), if (c.info.counted) "The day is counted from the date of the bill." else "", c.sums,
                 if (c.paidTo.isNotEmpty()) "Paid to ${c.paidTo}" else "", if (c.how == BillSections.UNSURE) "Section not sure: ${BillSections.heading(c.section)}. Move it if it is wrong." else "")) if (l.isNotEmpty()) Text(glue(l), style = T.small, color = C.text2)
+        }
+        if (!locked) Panel {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Category", style = T.small, color = C.text2)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(category.heading, style = T.bold, color = C.text)
+                        if (category.source.isNotEmpty()) Text(category.source, style = T.small, color = C.text2)
+                    }
+                    if (!closed && mk.isNotEmpty()) TextAction("Change", C.text) { pickingCat = true }
+                }
+                if (!closed) {
+                    Rule()
+                    OutlineButton(if (isAutoPay) "Turn off auto-pay" else "This is auto-pay", Modifier.fillMaxWidth()) { toggleAutoPay() }
+                }
+            }
         }
         if (!closed) NamePart(c, naming, { naming = it }, ::name)
         if (!closed && c.info.currency.isEmpty() && BillTotals.cents(c.info.amount) != null) {
@@ -173,6 +223,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         } }
     }
     if (moving) PickSheet("Move to", { moving = false }) { BillSections.all.filter { it.key != c.section }.forEach { s -> SheetRow(s.heading, "") { move(s.key) } } }
+    if (pickingCat) PickSheet("Category", { pickingCat = false }) { BillCategories.shelves.filter { it.key != BillCategories.UNCATEGORISED && it.key != category.key }.forEach { s -> SheetRow(s.heading, "") { setCategory(s.key) } } }
     if (cancelSheet) CancelSubSheet(f.id, c.id, { cancelSheet = false }) { said -> cancelSheet = false; scope.launch { snack.showSnackbar(said) } }
     if (copying) CopySheet(BillsPage.details(c.info), BillsPage.warn(c, seen)) { copying = false }
     if (code) BillsPage.code(c.info)?.let { CodeScreen(it, BillsPage.warn(c, seen)) { code = false } }

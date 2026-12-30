@@ -1,0 +1,14 @@
+{
+  "categories": [
+    {"id": "phone-kind", "payee": "Kite Mobile", "subKind": "phone", "section": "subscriptions", "expectKey": "phone_internet", "expectSource": "From bill"},
+    {"id": "power-kind", "payee": "Stadtwerk Auenfeld", "subKind": "power", "section": "subscriptions", "expectKey": "power_rent", "expectSource": "From bill"},
+    {"id": "software-kind", "payee": "Toolforge", "subKind": "software", "section": "subscriptions", "expectKey": "software_cloud", "expectSource": "From bill"},
+    {"id": "domain-kind", "payee": "Nameyard", "subKind": "domain", "section": "subscriptions", "expectKey": "software_cloud", "expectSource": "From bill"},
+    {"id": "media-kind", "payee": "StreamBox", "subKind": "music", "section": "subscriptions", "expectKey": "media", "expectSource": "From bill"},
+    {"id": "medical-locked", "payee": "Praxis Dr. Muster", "subKind": "", "section": "medical", "expectKey": "medical", "expectSource": "From bill"},
+    {"id": "tax-folded", "payee": "Town Hall", "subKind": "", "section": "taxes", "expectKey": "taxes_fines", "expectSource": "From bill"},
+    {"id": "unknown-uncategorised", "payee": "Korsak Systems", "subKind": "", "section": "subscriptions", "expectKey": "uncategorised", "expectSource": ""},
+    {"id": "web-below-threshold", "payee": "Korsak Systems", "subKind": "", "section": "subscriptions", "cached": {"category": "software_cloud", "source": "From the web", "confidence": 0.65}, "expectKey": "uncategorised", "expectSource": ""},
+    {"id": "web-above-threshold", "payee": "Korsak Systems", "subKind": "", "section": "subscriptions", "cached": {"category": "software_cloud", "source": "From the web", "confidence": 0.72}, "expectKey": "software_cloud", "expectSource": "From the web"}
+  ]
+}
