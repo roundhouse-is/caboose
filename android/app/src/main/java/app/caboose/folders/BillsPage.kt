@@ -102,8 +102,8 @@ object BillsPage {
     /** Nothing names who sent the bill. The person looks at its paper before they pay anybody. */
     fun nameless(c: BillCase): Boolean = c.name == BillCases.NAMELESS
 
-    /** Every bill to pay that needs no look, by its day. Those of which the person said that there is no day are last. */
-    fun next(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { it.open && !it.unknown && need(it) == null })
+    /** Every bill to pay that needs no look and is not on active auto-pay, by its day. Those of which the person said that there is no day are last. */
+    fun next(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { it.open && !it.unknown && !it.autoPay && need(it) == null })
     fun needs(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { need(it) != null })
     /** The bills found long after their day, which one question asks about. */
     fun old(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { it.unknown && need(it) == null })

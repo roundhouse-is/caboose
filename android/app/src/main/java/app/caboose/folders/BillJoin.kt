@@ -414,12 +414,22 @@ object BillJoin {
     fun sender(a: FolderBill.Info, b: FolderBill.Info): Boolean = names(a).intersect(names(b)).isNotEmpty() || account(a.account).isNotEmpty() && account(a.account) == account(b.account)
     private fun names(i: FolderBill.Info) = setOf(BillSections.merchantKey(i.payee), BillSections.merchantKey(i.creditor)) - ""
 
-    /** True when [a] and [b] are certainly the exact same paper or payment: identical PDF SHA-256 hash, matching transaction ID, or settled papers sharing the same invoice number, merchant, and amount. */
+    private fun compatiblePaid(a: FolderBill.Info, b: FolderBill.Info): Boolean {
+        if (a.paid.isEmpty() || b.paid.isEmpty()) return false
+        val dA = runCatching { LocalDate.parse(a.paid) }.getOrNull() ?: return false
+        val dB = runCatching { LocalDate.parse(b.paid) }.getOrNull() ?: return false
+        return kotlin.math.abs(ChronoUnit.DAYS.between(dA, dB)) <= 3L
+    }
+
+    /** True when [a] and [b] are certainly the exact same paper or payment: identical PDF SHA-256 hash, or non-debit papers sharing sender, amount, compatible paid date, and transaction ID or settled invoice number. */
     fun exactDuplicate(a: FolderBill.Info, b: FolderBill.Info): Boolean {
         if (a.pdfHash.isNotEmpty() && a.pdfHash.equals(b.pdfHash, ignoreCase = true)) return true
         val sameSum = covers(a, b) && covers(b, a)
-        if (key(a.txnId).isNotEmpty() && key(a.txnId).equals(key(b.txnId), true) && sender(a, b) && sameSum) return true
-        return settled(a) && settled(b) && key(a.number).isNotEmpty() && key(a.number).equals(key(b.number), true) && sender(a, b) && sameSum
+        if (!sender(a, b) || !sameSum) return false
+        if (a.paper == BillPaper.DEBIT || b.paper == BillPaper.DEBIT) return false
+        if (!compatiblePaid(a, b)) return false
+        if (key(a.txnId).isNotEmpty() && key(a.txnId).equals(key(b.txnId), true)) return true
+        return settled(a) && settled(b) && key(a.number).isNotEmpty() && key(a.number).equals(key(b.number), true)
     }
     /** True when nothing on [a] and [b] can be held against each other to say who sent them, such as a receipt with a name and a reminder with an account. */
     private fun unnamed(a: FolderBill.Info, b: FolderBill.Info) = (names(a).isEmpty() || names(b).isEmpty()) && (account(a.account).isEmpty() || account(b.account).isEmpty())
@@ -451,6 +461,7 @@ object BillJoin {
     fun twice(a: FolderBill.Info, b: FolderBill.Info): Boolean {
         fun words(i: FolderBill.Info) = i.creditor.ifEmpty { i.payee }.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
         if (exactDuplicate(a, b)) return false
+        if (a.paper == BillPaper.DEBIT && b.paper == BillPaper.DEBIT) return false
         if (key(a.txnId).isNotEmpty() && key(b.txnId).isNotEmpty() && !key(a.txnId).equals(key(b.txnId), true)) return false
         val x = words(a); val y = words(b); val n = minOf(x.size, y.size)
         if (n == 0 || !covers(a, b) || !covers(b, a) || key(a.number).isNotEmpty() && key(b.number).isNotEmpty() || a.due.isNotEmpty() && b.due.isNotEmpty() && a.due != b.due) return false
@@ -505,7 +516,7 @@ object BillJoin {
         val collector = info.kind == COLLECTOR
         val number = key(info.number); val names = key(info.names)
         fun verdict(g: Group, rule: Int) = if ((rule == 1 || sum(info, g.newest.info)?.ok == true) && belongs(info, g)) Verdict.Same(g.head.id, rule) else Verdict.Ask(g.head.id, rule)
-        newest.firstOrNull { g -> g.all.none { it.info.join == NEW && it.info.rule == TWICE } && g.all.any { exactDuplicate(info, it.info) } }?.let { return Verdict.Same(it.head.id, 1) }
+        newest.firstOrNull { g -> g.all.any { exactDuplicate(info, it.info) } }?.let { return Verdict.Same(it.head.id, 1) }
         withNumber(info, newest).takeIf { it.isNotEmpty() }?.let { l ->
             pays(info, l)?.let { return it }
             val fits = l.filter { belongs(info, it) }; val known = l.filter { payInto(info) in accounts(it) }

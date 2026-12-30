@@ -3,7 +3,7 @@ package app.caboose.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -36,12 +36,17 @@ internal fun SeriesPage(
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val autoEvidence = if (s.cases.any { it.info.paper == BillPaper.DEBIT }) "Direct debit on paper" else if (s.autoPay) "Marked auto-pay by you" else "Manual payment"
+    val autoEvidence = when {
+        s.autoPay && s.cases.any { it.info.paper == BillPaper.DEBIT } -> "Direct debit on paper"
+        s.autoPay -> "Marked auto-pay by you"
+        s.cases.any { it.info.paper == BillPaper.DEBIT } -> "Turned off by you"
+        else -> "Manual payment"
+    }
     val told = FolderTold.of(f)
     val category = BillCategories.resolve(s.newest, told.categoryOverrides, told.merchantCategories)
     val sub = BillSubs.sub(s.newest, today)
     val monthName = s.currentMonth?.month?.getDisplayName(TextStyle.FULL, Locale.ENGLISH).orEmpty()
-    var pickingCat by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var pickingCat by remember { mutableStateOf(false) }
 
     fun updateTold(said: String, closeAfter: Boolean = false, change: (FolderTold) -> FolderTold) {
         val before = FolderTold.of(f)
@@ -64,9 +69,13 @@ internal fun SeriesPage(
 
     fun toggleAutoPay() {
         val next = !s.autoPay
+        val caseIds = s.cases.map { it.id }.toSet()
         updateTold(if (next) "Marked auto-pay" else "Turned auto-pay off") { t ->
-            val keys = if (next) (t.autoPayMerchants + s.merchantKey).distinct() else t.autoPayMerchants - s.merchantKey
-            t.copy(autoPayMerchants = keys)
+            val onMerch = if (next) (t.autoPayMerchants + s.merchantKey).distinct() else t.autoPayMerchants - s.merchantKey
+            val offMerch = if (next) t.autoPayOffMerchants - s.merchantKey else (t.autoPayOffMerchants + s.merchantKey).distinct()
+            val onBills = if (next) t.autoPayBills else t.autoPayBills.filterNot { it in caseIds }
+            val offBills = if (next) t.autoPayOffBills.filterNot { it in caseIds } else t.autoPayOffBills
+            t.copy(autoPayMerchants = onMerch, autoPayOffMerchants = offMerch, autoPayBills = onBills, autoPayOffBills = offBills)
         }
     }
 

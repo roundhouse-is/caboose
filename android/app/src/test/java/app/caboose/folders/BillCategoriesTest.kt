@@ -64,4 +64,81 @@ class BillCategoriesTest {
         assertEquals("SEPA debit", BillCategories.extractMethod("Will be collected by SEPA Lastschrift"))
         assertEquals("", BillCategories.extractMethod("Thank you for your invoice"))
     }
+
+    @Test fun `delicate regex matches medical and political German and English stems`() {
+        val delicateNames = listOf(
+            "Dr. Muster",
+            "Zahnarzt Weber",
+            "Physiotherapie Nord",
+            "Therapie Zentrum",
+            "Auenfeld Medical",
+            "Gesundheit Plus",
+            "Ärztin Klein",
+            "Politiker Büro",
+        )
+        for (name in delicateNames) {
+            val c = BillCases.case(1, FolderBill.Info(name, "80.00", "EUR", section = BillSections.ONE_OFF), null, today)
+            assertTrue("$name must be delicate", BillCategories.isDelicate(c))
+        }
+        for (safe in listOf("Korsak Systems", "Nordtel GmbH", "Nameyard", "Stadtwerk Auenfeld")) {
+            val c = BillCases.case(1, FolderBill.Info(safe, "29.00", "EUR", section = BillSections.SUBSCRIPTIONS), null, today)
+            assertFalse("$safe must not be delicate", BillCategories.isDelicate(c))
+        }
+    }
+
+    @Test fun `auto-pay overrides keep bills out of To pay next and explicit off re-opens DEBIT`() {
+        val zone = java.time.ZoneOffset.UTC
+        val mailUp = FolderMail(id = 1, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "", subject = "Inv", at = 1_000L, text = "Bill", place = FolderMail.IN, readAt = 1, paper = FolderMail.CAMERA)
+        val mailPast = mailUp.copy(id = 2, at = 2_000L)
+        val mailDebit = mailUp.copy(id = 3, at = 3_000L)
+        val upInfo = FolderBill.Info("Stadtwerk Auenfeld", "84.00", "EUR", due = "2027-01-02", paper = BillPaper.PAY)
+        val pastInfo = FolderBill.Info("Kite Mobile", "29.00", "EUR", due = "2026-12-10", paper = BillPaper.PAY)
+        val debitInfo = FolderBill.Info("Nordtel GmbH", "69.95", "EUR", paid = "2026-12-27", paper = BillPaper.DEBIT)
+        val steps = listOf(
+            FolderEntry(id = 1, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(upInfo), due = upInfo.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = 1, at = 1_000L, plan = FolderBill.write(upInfo)),
+            FolderEntry(id = 2, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(pastInfo), due = pastInfo.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = 2, at = 2_000L, plan = FolderBill.write(pastInfo)),
+            FolderEntry(id = 3, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(debitInfo), due = debitInfo.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = 3, at = 3_000L, plan = FolderBill.write(debitInfo)),
+        )
+        val state = FolderState(listOf(mailUp, mailPast, mailDebit), steps, zone, today)
+        val cases = BillCases.of(
+            state,
+            zone,
+            today,
+            autoPayMerchants = setOf("stadtwerkauenfeld"),
+            autoPayBills = setOf(2L),
+            autoPayOffBills = setOf(3L),
+        ).associateBy { it.id }
+
+        val up = cases.getValue(1L)
+        assertTrue(up.autoPay)
+        assertEquals("Auto-pay on 2 Jan", up.state)
+        assertEquals(Lamp.none, up.lamp)
+        assertEquals("", up.payBy)
+
+        val past = cases.getValue(2L)
+        assertTrue(past.autoPay)
+        assertEquals("Collected 10 Dec, not checked", past.state)
+        assertEquals(Lamp.none, past.lamp)
+        assertFalse(BillCases.unknown(past, today.plusMonths(3)))
+
+        val debitOff = cases.getValue(3L)
+        assertFalse(debitOff.autoPay)
+        assertFalse(debitOff.settledByPaper)
+        assertTrue(debitOff.open)
+        assertFalse(BillSeries.isAutoPay(debitOff, autoPayOffBills = setOf(3L)))
+        val debitOffMerchant = BillCases.of(state, zone, today, autoPayOffMerchants = setOf("nordtel")).first { it.id == 3L }
+        assertFalse(debitOffMerchant.autoPay)
+        assertFalse(debitOffMerchant.settledByPaper)
+        assertTrue(debitOffMerchant.open)
+
+        val next = BillsPage.next(cases.values.toList())
+        assertEquals(listOf(3L), next.map { it.id })
+
+        // Marking an auto-pay bill paid ("I paid it") works and Undo returns it to auto-pay.
+        val doneEntry = FolderEntry(id = 9, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(steps[0].words), quote = "Done", source = FolderEntry.SAID, sourceId = -9L, at = 9_000L, fix = FolderEntry.MINE, fixedAt = 9_000L, plan = BillMail.writePaid(BillMail.PaidProof(step = 1L, day = "2026-12-30")))
+        val paidCases = BillCases.of(FolderState(listOf(mailUp, mailPast, mailDebit), steps + doneEntry, zone, today), zone, today, autoPayMerchants = setOf("stadtwerkauenfeld")).associateBy { it.id }
+        assertFalse(paidCases.getValue(1L).open)
+        assertEquals("Paid 30 Dec, you said", paidCases.getValue(1L).state)
+        assertEquals(Lamp.green, paidCases.getValue(1L).lamp)
+    }
 }

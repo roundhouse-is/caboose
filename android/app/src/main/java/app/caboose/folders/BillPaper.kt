@@ -123,6 +123,14 @@ object BillPaper {
     }
     private const val QUOTE = 600
     private val NAMES = setOf("payee", "billed_to", "pay_url"); private val NUMBERS = setOf("number", "reference")
+    private val TXN_ID = Regex("""(?i)\b(?:(?:transaction|transaktions|payment|zahlungs)[-_\s]*(?:id|no\.?|nr\.?|number|nummer)|txn(?:[-_\s]*(?:id|no\.?|nr\.?|number|nummer))?)\s*[:#.]?\s*([A-Z0-9][A-Z0-9/_-]{3,39})\b""")
+
+    /** Extracts a labeled transaction id printed on a settled paper, requiring at least one digit. */
+    fun extractTxnId(text: String): String =
+        TXN_ID.findAll(text)
+            .map { it.groupValues[1].trim() }
+            .firstOrNull { id -> id.any(Char::isDigit) }
+            .orEmpty()
     /** True when [v] stands in [text] as whole words, and as a whole [number]: not 17 out of 2217 or 2026-17, and not Ann out of Annahme. */
     internal fun whole(v: String, text: String, number: Boolean = false): Boolean {
         val w = v.trim(); if (w.isEmpty()) return false

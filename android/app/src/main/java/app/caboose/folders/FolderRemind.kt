@@ -127,6 +127,10 @@ data class FolderTold(
     val autoPayMerchants: List<String> = emptyList(),
     /** Single bill entry ids marked as auto-pay by the owner. */
     val autoPayBills: List<Long> = emptyList(),
+    /** Normalized merchant keys explicitly marked not auto-pay by the owner (overrides DEBIT paper default). */
+    val autoPayOffMerchants: List<String> = emptyList(),
+    /** Single bill entry ids explicitly marked not auto-pay by the owner (overrides DEBIT paper or merchant default). */
+    val autoPayOffBills: List<Long> = emptyList(),
     /** Owner-assigned plain category key per normalized merchant key. */
     val categoryOverrides: Map<String, String> = emptyMap(),
     /** Cached merchant category lookup results per normalized merchant key. */

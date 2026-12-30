@@ -79,10 +79,10 @@ object BillSections {
     /** The payee as a key, so that a later paper of the same payee finds the move of the person: letters and digits only, in lower case. Strict, for bank transfer matching. */
     fun payeeKey(payee: String): String = payee.filter(Char::isLetterOrDigit).lowercase()
 
-    /** Normalized merchant key for grouping, series, dedupe, and lookup caching. Strips trailing legal suffixes while keeping at least one token; never used for bank transfer checks. */
-    fun merchantKey(name: String): String {
+    /** Tokenized merchant name with trailing legal suffixes stripped (keeping at least one token). Never used for bank transfer checks. */
+    internal fun merchantTokens(name: String): List<String> {
         val tokens = name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toMutableList()
-        if (tokens.isEmpty()) return ""
+        if (tokens.isEmpty()) return emptyList()
         while (tokens.size > 1) {
             val n = tokens.size
             if (n > 3 && tokens[n - 2] == "co" && tokens[n - 1] == "kg" && tokens[n - 3] in COMPOUND_PREFIX) {
@@ -91,7 +91,7 @@ object BillSections {
                 tokens.removeAt(tokens.lastIndex)
                 continue
             }
-            if (n > 2 && tokens[n - 2] in TWO_WORD_PREFIX && tokens[n - 1] == "ltd") {
+            if (n > 2 && tokens[n - 2] in TWO_WORD_PREFIX && tokens[n - 1] in TWO_WORD_END) {
                 tokens.removeAt(tokens.lastIndex)
                 tokens.removeAt(tokens.lastIndex)
                 continue
@@ -102,8 +102,11 @@ object BillSections {
             }
             break
         }
-        return tokens.joinToString("")
+        return tokens
     }
+
+    /** Normalized merchant key for grouping, series, dedupe, and lookup caching. Strips trailing legal suffixes while keeping at least one token; never used for bank transfer checks. */
+    fun merchantKey(name: String): String = merchantTokens(name).joinToString("")
 
     /** The section of the newest earlier bill of the same merchant that the person moved, or null. [earlier] is oldest first. */
     fun follow(payee: String, earlier: List<FolderBill.Info>): Pick? {
@@ -128,7 +131,8 @@ object BillSections {
         "oy", "ab", "as", "aps", "plc", "pte", "pty", "pvt",
     )
     private val COMPOUND_PREFIX = setOf("gmbh", "ug", "ohg", "ag")
-    private val TWO_WORD_PREFIX = setOf("pte", "pty", "pvt")
+    private val TWO_WORD_PREFIX = setOf("pte", "pty", "pvt", "ireland")
+    private val TWO_WORD_END = setOf("ltd", "limited")
     private const val CUR_WORD = """EUR|USD|GBP|CHF|INR|Rs\.?"""
     private const val CUR_SIGN = """€|\$|£|₹"""
     private val AMOUNT_END = Regex("""(?:(?:\b(?:$CUR_WORD)\s*|(?:$CUR_SIGN)\s*))?\d[\d.,]*[.,]\d{2}(?:\s*(?:$CUR_WORD|$CUR_SIGN))?\s*$""", RegexOption.IGNORE_CASE)

@@ -2,7 +2,9 @@ package app.caboose.folders
 
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -67,5 +69,27 @@ class BillSubsTest {
         val s = BillSubs.sub(BillCases.case(1, info, null, LocalDate.parse("2026-12-20")), LocalDate.parse("2026-12-20"))
         val e = o.getValue("expect").jsonObject
         assertEquals(o.str("id"), e.str("subject") to e.str("body"), BillSubs.cancelDraft(s))
+    }
+
+    @Test fun `internet, domain, and cloud survive BillSubs read and map to plain categories`() {
+        for ((kind, expectShelf) in listOf(
+            "internet" to BillCategories.PHONE_INTERNET,
+            "domain" to BillCategories.SOFTWARE_CLOUD,
+            "cloud" to BillCategories.SOFTWARE_CLOUD,
+        )) {
+            val paper = FolderMail(id = 1, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "billing@example.com", subject = "Bill", at = 1_700_000_000_000L, text = "Service $kind monthly", place = FolderMail.IN, readAt = 1, paper = FolderMail.SHARED, byPerson = true, filesAt = 1)
+            val raw = """{"entries":[{"mail":"1","kind":"bill","label":"invoice","words":"A bill to pay","value":"Invoice","quote":"Service $kind monthly","delicate":"no","kind_of":"$kind"}]}"""
+            val entries = FolderRead.parsed(raw, listOf(FolderRead.Piece(paper, paper.text)), java.time.ZoneId.of("Europe/Berlin")).orEmpty().map { it.copy(sourceId = paper.id) }
+            val data = BillSubs.read(entries, paper.id, paper.sender)
+            assertEquals(kind, kind, data.kind)
+            assertEquals(kind, expectShelf, BillCategories.fromSubKind(data.kind))
+            assertFalse(data.delicate)
+        }
+        val paper = FolderMail(id = 1, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "billing@example.com", subject = "Bill", at = 1_700_000_000_000L, text = "Therapy session monthly", place = FolderMail.IN, readAt = 1, paper = FolderMail.SHARED, byPerson = true, filesAt = 1)
+        val rawDelicate = """{"entries":[{"mail":"1","kind":"bill","label":"invoice","words":"A bill to pay","value":"Invoice","quote":"Therapy session monthly","delicate":"health","kind_of":"other"}]}"""
+        val delicateEntries = FolderRead.parsed(rawDelicate, listOf(FolderRead.Piece(paper, paper.text)), java.time.ZoneId.of("Europe/Berlin")).orEmpty().map { it.copy(sourceId = paper.id) }
+        val delicateData = BillSubs.read(delicateEntries, paper.id, paper.sender)
+        assertTrue(delicateData.delicate)
+        assertTrue(BillCategories.isDelicate(BillCases.case(1, FolderBill.Info("Nordic Studio", "80.00", "EUR", sub = delicateData), null, LocalDate.parse("2026-12-30"))))
     }
 }

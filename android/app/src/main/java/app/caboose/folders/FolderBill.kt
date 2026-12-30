@@ -409,6 +409,7 @@ object FolderBill {
             paper = saidPaper?.kind.orEmpty(), paperWord = saidPaper?.word.orEmpty(),
             paid = saidPaper?.takeIf { it.kind in BillPaper.settled }?.day.orEmpty(),
             codes = if (saidPaper?.kind in BillPaper.settled) emptyList() else codes(paper), link = if (saidPaper?.kind in BillPaper.settled) "" else BillSubs.url(saidPaper?.link?.value.orEmpty(), paper.sender).ifEmpty { link }, pdfHash = pdfHash,
+            txnId = if (saidPaper?.kind in setOf(BillPaper.RECEIPT, BillPaper.PAID)) BillPaper.extractTxnId(paper.text) else "",
             paymentMethod = BillCategories.extractMethod(paper.text),
             autoPay = saidPaper?.kind == BillPaper.DEBIT,
             autoPayFailed = BillCategories.isFailedDebit(paper.text))

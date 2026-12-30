@@ -112,7 +112,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val entriesGot by remember(id) { dao.entries(id) }.collectAsStateWithLifecycle(null)
     val filesGot by remember(id) { dao.files(id) }.collectAsStateWithLifecycle(null)
     // Your bills can hold many hundred. They are worked out beside the screen, and the page draws only what belongs together.
-    val isBills = read?.kind == Folder.BILLS; val worked = if (isBills) rememberBillsWork(id, mailsGot, entriesGot, filesGot) else null
+    val isBills = read?.kind == Folder.BILLS; val worked = if (isBills) rememberBillsWork(id, mailsGot, entriesGot, filesGot, read?.let(FolderTold::of) ?: FolderTold()) else null
     fun <T> got(l: List<T>?, ofBills: List<T>?) = if (isBills) ofBills else l.takeIf { read?.createdAt != -1L }
     val mailsRead = got(mailsGot, worked?.mails); val mails = mailsRead.orEmpty()
     val entriesRead = got(entriesGot, worked?.entriesRead)

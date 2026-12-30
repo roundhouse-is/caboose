@@ -54,11 +54,37 @@ object BillSeries {
     private const val CLUSTER_DAYS = 20L
     private const val RECENT = 6
 
-    /** True when [c] is treated as auto-pay by its paper or the owner's toggle. */
-    fun isAutoPay(c: BillCase, autoPayMerchants: Set<String> = emptySet(), autoPayBills: Set<Long> = emptySet()): Boolean {
-        val mk = BillSections.merchantKey(c.read)
-        return c.info.paper == BillPaper.DEBIT || c.id in autoPayBills || (mk.isNotEmpty() && mk in autoPayMerchants)
+    /** Explicit owner override for auto-pay on [id]/[merchantKey], or null when unset. Per-bill overrides beat merchant overrides. */
+    fun autoPayOverride(
+        id: Long,
+        merchantKey: String,
+        autoPayMerchants: Set<String> = emptySet(),
+        autoPayBills: Set<Long> = emptySet(),
+        autoPayOffMerchants: Set<String> = emptySet(),
+        autoPayOffBills: Set<Long> = emptySet(),
+    ): Boolean? = when {
+        id in autoPayBills -> true
+        id in autoPayOffBills -> false
+        merchantKey.isNotEmpty() && merchantKey in autoPayMerchants -> true
+        merchantKey.isNotEmpty() && merchantKey in autoPayOffMerchants -> false
+        else -> null
     }
+
+    /** True when [c] is treated as auto-pay after applying explicit on/off overrides over paper defaults. */
+    fun isAutoPay(
+        c: BillCase,
+        autoPayMerchants: Set<String> = emptySet(),
+        autoPayBills: Set<Long> = emptySet(),
+        autoPayOffMerchants: Set<String> = emptySet(),
+        autoPayOffBills: Set<Long> = emptySet(),
+    ): Boolean = autoPayOverride(
+        c.id,
+        BillSections.merchantKey(c.read),
+        autoPayMerchants,
+        autoPayBills,
+        autoPayOffMerchants,
+        autoPayOffBills,
+    ) ?: (c.info.autoPay || c.info.paper == BillPaper.DEBIT)
 
     /** Date anchor for a bill case in recurring cadence analysis. */
     fun dateOf(c: BillCase): LocalDate? = c.paid ?: c.due ?: c.papers.firstNotNullOfOrNull { it.day }
@@ -74,6 +100,8 @@ object BillSeries {
         notRecurring: Set<String> = emptySet(),
         autoPayMerchants: Set<String> = emptySet(),
         autoPayBills: Set<Long> = emptySet(),
+        autoPayOffMerchants: Set<String> = emptySet(),
+        autoPayOffBills: Set<Long> = emptySet(),
     ): List<Series> {
         val eligible = cases.filter { c ->
             val mk = BillSections.merchantKey(c.read)
@@ -105,7 +133,7 @@ object BillSeries {
             val inMonth = dated.filter { YearMonth.from(it.second) == currentMonth }.reversed().map { it.first }
             val olderList = dated.filter { YearMonth.from(it.second) != currentMonth }.reversed().map { it.first }
             val nextEst = cadence.next(newestDate)
-            val autoPay = newestFirst.any { isAutoPay(it, autoPayMerchants, autoPayBills) }
+            val autoPay = newestFirst.any { isAutoPay(it, autoPayMerchants, autoPayBills, autoPayOffMerchants, autoPayOffBills) }
             val name = newestFirst.first().name
             val amountLine = "~${BillTotals.text(BillTotals.Money(currency, newestCents))}"
             val rangeLine = if (min == max) {

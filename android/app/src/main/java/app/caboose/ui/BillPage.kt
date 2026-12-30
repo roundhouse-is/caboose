@@ -84,7 +84,9 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     val told = remember(f.told) { FolderTold.of(f) }
     val mk = remember(c) { BillSections.merchantKey(c.read) }
     val category = remember(c, told.categoryOverrides, told.merchantCategories) { BillCategories.resolve(c, told.categoryOverrides, told.merchantCategories) }
-    val isAutoPay = remember(c, told.autoPayMerchants, told.autoPayBills) { c.info.autoPay || BillSeries.isAutoPay(c, told.autoPayMerchants.toSet(), told.autoPayBills.toSet()) }
+    val isAutoPay = remember(c, told.autoPayMerchants, told.autoPayBills, told.autoPayOffMerchants, told.autoPayOffBills) {
+        BillSeries.isAutoPay(c, told.autoPayMerchants.toSet(), told.autoPayBills.toSet(), told.autoPayOffMerchants.toSet(), told.autoPayOffBills.toSet())
+    }
     var pickingCat by rememberSaveable(c.id) { mutableStateOf(false) }
     fun setCategory(key: String) {
         pickingCat = false
@@ -103,8 +105,9 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         val next = !isAutoPay
         FolderDesk.word(ctx, f.id) { w ->
             FolderCare(w).tell(f.id) { t ->
-                val ids = if (next) (t.autoPayBills + c.id).distinct() else t.autoPayBills - c.id
-                t.copy(autoPayBills = ids)
+                val idsOn = if (next) (t.autoPayBills + c.id).distinct() else t.autoPayBills - c.id
+                val idsOff = if (next) t.autoPayOffBills - c.id else (t.autoPayOffBills + c.id).distinct()
+                t.copy(autoPayBills = idsOn, autoPayOffBills = idsOff)
             }
             scope.launch {
                 if (snack.offerUndo(ctx, BillsPage.did(c.name, if (next) "Marked auto-pay" else "Turned auto-pay off"))) {
@@ -144,7 +147,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
             MsgAction("Not a bill", note = "It leaves your bills and the sums") { notBill() },
             if (own.isEmpty()) null else privacy.action(own.any { it.id in covered }) { own.mapNotNull { PrivatePapers.key(ctx, it, files) }.distinctBy { it.hash } }), C.text, "More for this bill", c.name)
     }, scroll = scroll, snack = snack) {
-        val debit = c.info.paper == BillPaper.DEBIT
+        val debit = c.info.paper == BillPaper.DEBIT && isAutoPay
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (c.info.amount.isNotEmpty()) BigMoney(c, if (debit) when (c.info.sub.billing) { BillSubs.MONTH -> " a month"; BillSubs.YEAR -> " a year"; else -> "" } else "")
             if (c.partly.isNotEmpty()) Text(glue(c.partly), style = T.bold, color = C.text)
@@ -167,7 +170,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
                         if (category.key == BillCategories.UNCATEGORISED && !category.delicate) {
                             TextAction("Look up", C.text) {
                                 scope.launch {
-                                    when (val r = MerchantLookup.runForBill(ctx, f.id, c, state.let { BillCases.of(it, ZoneId.systemDefault(), today) }, userTapped = true)) {
+                                    when (val r = MerchantLookup.runForBill(ctx, f.id, c, state.let { BillCases.of(it, ZoneId.systemDefault(), today, told.autoPayMerchants.toSet(), told.autoPayBills.toSet(), told.autoPayOffMerchants.toSet(), told.autoPayOffBills.toSet()) }, userTapped = true)) {
                                         is MerchantLookup.Outcome.Found -> snack.showSnackbar("${c.name}: ${BillCategories.heading(r.key)} (${r.source})")
                                         MerchantLookup.Outcome.DelicateBlocked -> snack.showSnackbar("Kept on this phone.")
                                         else -> snack.showSnackbar("Could not identify ${c.name}. Use Change.")

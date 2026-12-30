@@ -95,7 +95,7 @@ object BillSubs {
      * The kinds of things a price of which says nothing delicate about the person, so that About me may count it. The model that reads the paper names the
      * kind. Everything else is [OTHER], and so is a kind that is not here: a new one is counted only when somebody adds it.
      */
-    val harmless = setOf("music", "video", "phone", "power", "software", "news", "gym", "rent", "car insurance", "home insurance")
+    val harmless = setOf("music", "video", "phone", "internet", "power", "software", "domain", "cloud", "news", "gym", "rent", "car insurance", "home insurance")
     const val OTHER = "other"
 
     /** One printed field with its sentence on the paper. */

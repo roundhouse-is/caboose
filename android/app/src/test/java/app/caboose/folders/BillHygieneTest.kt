@@ -1,6 +1,7 @@
 package app.caboose.folders
 
 import app.caboose.shop.FoodRides
+import app.caboose.shop.ShopText
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -74,5 +75,45 @@ class BillHygieneTest {
             assertEquals("$id papers", o.getValue("expectPapers").jsonPrimitive.int, cases.first().papers.size)
             assertEquals("$id compare", o.getValue("expectCompare").jsonPrimitive.boolean, cases.any { it.compare != null })
         }
+    }
+
+    @Test fun `exactDuplicate guards C-7 contract numbers and requires compatible paid dates`() {
+        val q1 = FolderBill.Info(payee = "Muster Netz", amount = "30.00", currency = "EUR", number = "C-7", paper = BillPaper.RECEIPT, paid = "2026-06-28")
+        val q2 = q1.copy(paid = "2026-09-28")
+        assertFalse(BillJoin.exactDuplicate(q1, q2))
+        assertNotEquals(BillJoin.Verdict.Same(1L, 1), BillJoin.match(q2, listOf(BillJoin.Group(listOf(BillJoin.Item(1L, q1, 1000L))))))
+
+        val dOct = FolderBill.Info(payee = "Muster Netz", amount = "30.00", currency = "EUR", number = "C-7", paper = BillPaper.DEBIT, paid = "2026-10-02")
+        val dNov = dOct.copy(paid = "2026-11-02")
+        assertFalse(BillJoin.exactDuplicate(dOct, dNov))
+        assertFalse(BillJoin.exactDuplicate(dOct, dOct))
+
+        val txnA = FolderBill.Info(payee = "Looma AI Ltd.", amount = "170.00", currency = "EUR", paper = BillPaper.RECEIPT, paid = "2026-12-28", txnId = "TXN-991")
+        assertFalse("empty paid date must not dedupe by txnId", BillJoin.exactDuplicate(txnA, txnA.copy(paid = "")))
+        assertFalse("distant paid dates must not dedupe by txnId", BillJoin.exactDuplicate(txnA, txnA.copy(paid = "2027-01-28")))
+        assertTrue("compatible paid dates dedupe by txnId", BillJoin.exactDuplicate(txnA, txnA.copy(paid = "2026-12-29")))
+        assertEquals(BillJoin.Verdict.Same(1L, 1), BillJoin.match(txnA.copy(paid = "2026-12-29"), listOf(BillJoin.Group(listOf(BillJoin.Item(1L, txnA, 1000L))))))
+
+        val hashA = FolderBill.Info(payee = "Looma AI Ltd.", amount = "170.00", currency = "EUR", paper = BillPaper.RECEIPT, paid = "", pdfHash = "deadbeef")
+        assertTrue("pdfHash dedupes even when paid date is blank", BillJoin.exactDuplicate(hashA, hashA.copy(payee = "Looma AI Limited")))
+    }
+
+    @Test fun `FolderBill merge extracts transaction id from settled receipts only`() {
+        val text = "Looma AI Ltd.\nReceipt\nTransaction ID: TXN-991\nTotal 170.00 EUR\nPaid 2026-12-28"
+        assertEquals("TXN-991", BillPaper.extractTxnId(text))
+        assertEquals("", BillPaper.extractTxnId("Invoice 2026-01\nPayment due 2026-12-30\nTotal 170.00 EUR"))
+        val p = FolderMail(id = 1, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "", subject = "Receipt", at = 1_000L, text = text, place = FolderMail.IN, readAt = 1, paper = FolderMail.CAMERA)
+        val bill = FolderBill.read(text, today, BillPaper.Read(kind = BillPaper.RECEIPT, payee = BillPaper.Field("Looma AI Ltd."), amount = BillPaper.Field("170.00 EUR"), paid = BillPaper.Field("2026-12-28")))
+        val receiptInfo = FolderBill.merge(p, emptyList(), bill, BillPaper.Read(kind = BillPaper.RECEIPT, paid = BillPaper.Field("2026-12-28"))).mapNotNull(FolderBill::of).single()
+        assertEquals("TXN-991", receiptInfo.txnId)
+        val invoiceInfo = FolderBill.merge(p, emptyList(), bill, BillPaper.Read(kind = BillPaper.PAY)).mapNotNull(FolderBill::of).single()
+        assertEquals("", invoiceInfo.txnId)
+    }
+
+    @Test fun `ShopText money parses INR and reports blank currency without defaulting to EUR`() {
+        val nbsp = "\u00a0"
+        assertEquals("1768.82${nbsp}INR", ShopText.money("₹ 1,768.82"))
+        assertEquals("1768.82${nbsp}INR", ShopText.money("Rs. 1,768.82"))
+        assertEquals("19.13, currency not read", ShopText.money("19.13"))
     }
 }

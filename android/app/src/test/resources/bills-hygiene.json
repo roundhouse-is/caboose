@@ -7,6 +7,9 @@
     {"name": "Nordtel GmbH", "key": "nordtel"},
     {"name": "Stadtwerk Auenfeld GmbH & Co. KG", "key": "stadtwerkauenfeld"},
     {"name": "Müller Café GmbH", "key": "müllercafé"},
+    {"name": "Vanta Ireland Limited", "key": "vanta"},
+    {"name": "Bank of Ireland", "key": "bankofireland"},
+    {"name": "Ireland Limited", "key": "ireland"},
     {"name": "GmbH", "key": "gmbh"},
     {"name": "  Ltd. ", "key": "ltd"},
     {"name": "", "key": ""}
@@ -74,6 +77,22 @@
       "id": "looma-different-txn-ids-stay-separate",
       "a": {"payee": "Looma AI Limited", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "txnId": "TXN-1"},
       "b": {"payee": "Looma AI Ltd.", "amount": "170.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-28", "txnId": "TXN-2"},
+      "expectCases": 2,
+      "expectPapers": 1,
+      "expectCompare": false
+    },
+    {
+      "id": "c7-quarterly-receipts-stay-separate",
+      "a": {"payee": "Muster Netz", "amount": "30.00", "currency": "EUR", "number": "C-7", "paper": "receipt", "paid": "2026-06-28"},
+      "b": {"payee": "Muster Netz", "amount": "30.00", "currency": "EUR", "number": "C-7", "paper": "receipt", "paid": "2026-09-28"},
+      "expectCases": 2,
+      "expectPapers": 1,
+      "expectCompare": false
+    },
+    {
+      "id": "c7-same-day-debits-stay-separate",
+      "a": {"payee": "Muster Netz", "amount": "30.00", "currency": "EUR", "number": "C-7", "paper": "debit", "paid": "2026-10-02"},
+      "b": {"payee": "Muster Netz", "amount": "30.00", "currency": "EUR", "number": "C-7", "paper": "debit", "paid": "2026-10-02"},
       "expectCases": 2,
       "expectPapers": 1,
       "expectCompare": false

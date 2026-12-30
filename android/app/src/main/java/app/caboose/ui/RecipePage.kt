@@ -76,9 +76,9 @@ internal class BillsNav(path: MutableState<String>) : PageNav(path) {
 }
 
 /** Your bills as they follow from what the folder holds. All of it is of one reading, so no row is drawn before it is known whether it is under the lock. */
-internal class BillsWork(val mails: List<FolderMail>, val entriesRead: List<FolderEntry>, val files: List<FolderFile>, zone: ZoneId, today: LocalDate, /** The [PrivatePapers.turn] that [say] is of. */ val turn: Int = 0, say: (FolderState) -> Map<Long, Boolean> = { emptyMap() }) {
+internal class BillsWork(val mails: List<FolderMail>, val entriesRead: List<FolderEntry>, val files: List<FolderFile>, zone: ZoneId, today: LocalDate, /** The [PrivatePapers.turn] that [say] is of. */ val turn: Int = 0, told: FolderTold = FolderTold(), say: (FolderState) -> Map<Long, Boolean> = { emptyMap() }) {
     val entries = FolderPapers.counted(mails, entriesRead); val state = FolderState(mails, entries, zone)
-    val cases = BillCases.of(state, zone, today)
+    val cases = BillCases.of(state, zone, today, told.autoPayMerchants.toSet(), told.autoPayBills.toSet(), told.autoPayOffMerchants.toSet(), told.autoPayOffBills.toSet())
     /** The rows under the lock, each with the name that it shows, see [PrivatePapers.covered]. */
     val medical = say(state).let { said -> PaperLock.rows(state, BillCases.medical(state, files, zone, today, said, cases), said) }
     /** What a word on the page of each bill is about, see [BillCases.papers]. */
@@ -92,10 +92,10 @@ internal class BillsWork(val mails: List<FolderMail>, val entriesRead: List<Fold
 
 /** Null until the folder is read and worked out, which is not done on the thread that draws. */
 @Composable
-internal fun rememberBillsWork(id: Long, mails: List<FolderMail>?, entries: List<FolderEntry>?, files: List<FolderFile>?): BillsWork? {
+internal fun rememberBillsWork(id: Long, mails: List<FolderMail>?, entries: List<FolderEntry>?, files: List<FolderFile>?, told: FolderTold = FolderTold()): BillsWork? {
     val ctx = LocalContext.current; val turn = PrivatePapers.turn
-    val work by key(id) { produceState<BillsWork?>(null, mails, entries, files, turn) {
-        if (mails != null && entries != null && files != null) value = withContext(Dispatchers.Default) { BillsWork(mails, entries, files, ZoneId.systemDefault(), app.caboose.agent.TripBuild.today(), turn) { PrivatePapers.said(ctx, it, files) } }
+    val work by key(id) { produceState<BillsWork?>(null, mails, entries, files, turn, told) {
+        if (mails != null && entries != null && files != null) value = withContext(Dispatchers.Default) { BillsWork(mails, entries, files, ZoneId.systemDefault(), app.caboose.agent.TripBuild.today(), turn, told) { PrivatePapers.said(ctx, it, files) } }
     } }
     return work
 }
@@ -133,8 +133,8 @@ internal fun RecipePage(
     val cases = view?.cases.orEmpty(); val senders = view?.maybes.orEmpty().size; val first = view?.first == true
     val sent = view?.sent.orEmpty()
     val told = remember(f.told) { FolderTold.of(f) }
-    val series = remember(cases, today, told.splitFromSeries, told.notRecurring, told.autoPayMerchants, told.autoPayBills) {
-        BillSeries.of(cases, today, told.splitFromSeries.toSet(), told.notRecurring.toSet(), told.autoPayMerchants.toSet(), told.autoPayBills.toSet())
+    val series = remember(cases, today, told.splitFromSeries, told.notRecurring, told.autoPayMerchants, told.autoPayBills, told.autoPayOffMerchants, told.autoPayOffBills) {
+        BillSeries.of(cases, today, told.splitFromSeries.toSet(), told.notRecurring.toSet(), told.autoPayMerchants.toSet(), told.autoPayBills.toSet(), told.autoPayOffMerchants.toSet(), told.autoPayOffBills.toSet())
     }
     val parts = remember(recipe, cases, today, senders, first, sent.size, series) { RecipeParts.of(recipe, cases, today, senders, first, sent.size, series) } ?: return false
     LaunchedEffect(startCase) { if (startCase != null && nav.at.isEmpty()) nav.go("bill:$startCase") }

@@ -49,7 +49,7 @@ object BillCategories {
     val assignableKeys = setOf(PHONE_INTERNET, POWER_RENT, SOFTWARE_CLOUD, MEDIA, INSURANCE, GYM_CLUBS, ONE_OFF)
 
     private val DELICATE_WORDS = Regex(
-        """(?i)\b(praxis|dr\.|doctor|arzt|ärzt|klinik|clinic|hospital|krankenhaus|therap|apotheke|pharmacy|medic|health|gesund|dental|zahn|lab\b|labor|rehab|faith|kirche|church|religion|politi[ck]|partei|union|gewerkschaft|dating|adult|sex|debt\s*help|schuldner)\b""",
+        """(?i)(?:\b(?:praxis|doctor|hospital|krankenhaus|lab|labor|rehab|faith|kirche|church|partei|union|dating|adult|sex|debt\s*help)\b|\b(?:dr\.(?=\s|$|\p{L})|pharmac|medic|health|gesund|dental|politi[ck]|religi|gewerkschaft|schuldner|clinic|zahn)|(?:therap|apothek|medizin|klinik|arzt|ärzt))""",
     )
     private val FAILED_DEBIT = Regex(
         """(?i)\b(auto-?pay\s+failed|payment\s+failed|debit\s+failed|direct\s+debit\s+(?:failed|returned|bounced|declined)|card\s+declined|payment\s+declined|charge\s+failed|bounced|rücklastschrift|lastschrift\s+(?:fehlgeschlagen|zurückgegeben|abgelehnt)|zahlung\s+fehlgeschlagen|abbuchung\s+fehlgeschlagen|nicht\s+eingelöst)\b""",
@@ -72,6 +72,7 @@ object BillCategories {
         c.medical ||
             c.info.sub.delicate ||
             DELICATE_WORDS.containsMatchIn(c.name) ||
+            DELICATE_WORDS.containsMatchIn(c.read) ||
             DELICATE_WORDS.containsMatchIn(c.info.sub.what)
 
     /** True when text clearly indicates a failed, declined, or bounced automatic payment. */
