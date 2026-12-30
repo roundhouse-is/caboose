@@ -61,4 +61,14 @@ struct TripKindTests {
         #expect(days.count >= 5)
         for c in days { #expect((TripKind.daysFault(first: s(c, "first"), last: s(c, "last")) ?? "") == s(c, "expect"), "\(s(c, "id"))") }
     }
+
+    /// Red while an existing stop's Leave picker accepted a day before Arrive without refusal.
+    @Test func anExistingStopRefusesALeaveBeforeItsArrive() throws {
+        let expected = try #require(TripKind.stopFault(from: "2027-05-14", to: "2027-05-10"))
+        #expect(TripFrameSheet.stopLeave(from: "2027-05-14", day: "2027-05-10", currentTo: "2027-05-18") == ("2027-05-18", expected))
+        #expect(TripFrameSheet.stopLeave(from: "2027-05-14", day: "2027-05-10", currentTo: "") == ("", expected))
+        #expect(TripFrameSheet.stopLeave(from: "2027-05-14", day: "2027-05-14", currentTo: "2027-05-18") == ("2027-05-14", ""))
+        #expect(TripFrameSheet.stopLeave(from: "2027-05-14", day: "2027-05-19", currentTo: "2027-05-18") == ("2027-05-19", ""))
+        #expect(TripFrameSheet.stopLeave(from: "", day: "2027-05-10", currentTo: "") == ("2027-05-10", ""))
+    }
 }

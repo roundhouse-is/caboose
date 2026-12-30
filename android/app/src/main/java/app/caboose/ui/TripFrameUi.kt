@@ -85,7 +85,7 @@ internal fun TripFrameLine(frame: TripFrame, phase: TripPhase, open: Boolean, re
 }
 
 /** One stop as the sheet edits it. [key] is the stop of the bookings it was, blank for one of the person or the line. */
-private data class Edit(val place: String, val from: String, val to: String, val source: String, val key: String = "", val touched: Boolean = false)
+private data class Edit(val place: String, val from: String, val to: String, val source: String, val key: String = "", val touched: Boolean = false, val fault: String = "")
 
 /** "Starts in 3 days" or "Starts tomorrow"; "Day 2 of 8" as it is. */
 
@@ -97,6 +97,10 @@ private fun bookingSource(s: String) = s.contains(" mail of ") || s == "You adde
 
 /** "Arrive Wed 23 Dec", or [unset] while the day is not set. */
 internal fun dayWords(word: String, unset: String, iso: String): String = app.caboose.folders.FolderCheck.date(iso)?.let { "$word ${TripFrame.short(it)}" } ?: unset
+
+/** The leave day picked for an existing stop. One before arrive is refused and keeps [currentTo]. */
+internal fun stopLeave(from: String, day: String, currentTo: String): Pair<String, String> =
+    app.caboose.folders.TripKind.stopFault(from, day)?.let { currentTo to it } ?: (day to "")
 
 /** Change the trip: the stops with their days, the days of the trip and who travels. What the person sets here stays. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,7 +128,10 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
         if (first.isEmpty()) first = frame.first?.toString()?.let { minOf(it, day) } ?: day
     }
     fun save() {
-        val named = edits.filter { it.key.isEmpty() || it.touched }.map { TripStated(it.place, it.from, it.to, if (it.source == TripStated.LINE && !it.touched) TripStated.LINE else TripStated.MINE) }
+        val named = edits.filter { it.key.isEmpty() || it.touched }.map {
+            val to = if (app.caboose.folders.TripKind.stopFault(it.from, it.to) != null) it.from else it.to
+            TripStated(it.place, it.from, to, if (it.source == TripStated.LINE && !it.touched) TripStated.LINE else TripStated.MINE)
+        }
         val names = who.split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val keepWho = if (names == frame.who && data.who.isEmpty()) emptyList() else names
         onSave(data.copy(stops = named, from = first, to = if (first.isEmpty()) "" else last.ifEmpty { first }.let { if (it < first) first else it }, who = keepWho, dropped = (dropped + edits.filter { it.touched && it.key.isNotEmpty() }.map { it.key }).distinct()))
@@ -147,9 +154,14 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
                     Text(days(app.caboose.folders.FolderCheck.date(e.from), app.caboose.folders.FolderCheck.date(e.to)), style = T.body, color = C.text)
                     Text(nbsp(if (e.touched) TripFrame.SET else e.source.let { if (it == TripStated.LINE) TripFrame.LINE else if (it == TripStated.MINE) TripFrame.SET else it }), style = T.small, color = C.text)
                     ButtonPair(keepOrder = true) {
-                        OutlineButton(dayWords("Arrive", "Set arrival", e.from), spoken = "Day you arrive in ${e.place}") { pick(e.from, frame.first) { d -> edits[i] = e.copy(from = d, to = e.to.takeIf { it > d }.orEmpty(), touched = true) } }
-                        OutlineButton(dayWords("Leave", "Set leave", e.to), spoken = "Day you leave ${e.place}") { pick(e.to, app.caboose.folders.FolderCheck.date(e.from)?.plusDays(1)) { d -> edits[i] = edits[i].copy(to = d, touched = true) } }
+                        OutlineButton(dayWords("Arrive", "Set arrival", e.from), spoken = "Day you arrive in ${e.place}") { pick(e.from, frame.first) { d -> edits[i].let { cur -> edits[i] = cur.copy(from = d, to = cur.to.takeIf { it > d }.orEmpty(), touched = true, fault = "") } } }
+                        OutlineButton(dayWords("Leave", "Set leave", e.to), spoken = "Day you leave ${e.place}") { pick(e.to, app.caboose.folders.FolderCheck.date(e.from)?.plusDays(1)) { d ->
+                            val cur = edits[i]
+                            val (to, problem) = stopLeave(cur.from, d, cur.to)
+                            edits[i] = cur.copy(to = to, touched = cur.touched || problem.isEmpty(), fault = problem)
+                        } }
                     }
+                    if (e.fault.isNotEmpty()) Text(e.fault, style = T.body, color = C.accentText, modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
                     TextAction("Remove", C.accentText, "Remove ${e.place}") { removing = i }
                 } }
             }

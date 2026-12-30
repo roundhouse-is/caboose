@@ -94,7 +94,7 @@ struct TripFrameSheet: View {
     @Environment(\.dynamicTypeSize) private var type
 
     /// One stop as the sheet edits it. `key` is the stop of the bookings it was, empty for one of the person or the line.
-    private struct Edit: Identifiable { let id = UUID(); var place: String, from: String, to: String, source: String, key = "", touched = false }
+    private struct Edit: Identifiable { let id = UUID(); var place: String, from: String, to: String, source: String, key = "", touched = false, fault = "" }
     @State private var edits: [Edit] = []
     @State private var dropped: [String] = []
     @State private var first = ""
@@ -117,6 +117,11 @@ struct TripFrameSheet: View {
     private func date(_ value: String, _ fallback: Day?, _ set: @escaping (String) -> Void) -> Binding<Date> {
         let d = FolderCheck.date(value) ?? fallback ?? today
         return Binding { Self.calendar.date(from: DateComponents(year: d.year, month: d.month, day: d.day, hour: 12)) ?? .now } set: { set(Day($0, .current).iso) }
+    }
+    /// The leave day picked for an existing stop. One before arrive is refused and keeps `currentTo`.
+    nonisolated static func stopLeave(from: String, day: String, currentTo: String) -> (to: String, fault: String) {
+        if let problem = TripKind.stopFault(from: from, to: day) { return (currentTo, problem) }
+        return (day, "")
     }
     /// The last day that the person picked. One before the first day is not taken: the field says so.
     private func setLast(_ day: String) {
@@ -164,8 +169,13 @@ struct TripFrameSheet: View {
                         Text(e.place).voice(.strong)
                         Text(days(e.from, e.to)).voice(.body)
                         Text(TripFrameLine.nbsp(e.touched ? TripFrame.set : e.source == TripStated.line ? TripFrame.fromLine : e.source == TripStated.mine ? TripFrame.set : e.source)).voice(.small)
-                        picker("a\(e.id)", "Arrive", "Set arrival", e.from, frame.first) { e.from = $0; e.touched = true; if e.to <= $0 { e.to = "" } }
-                        picker("l\(e.id)", "Leave", "Set leave", e.to, FolderCheck.date(e.from)?.plus(days: 1)) { e.to = $0; e.touched = true }
+                        picker("a\(e.id)", "Arrive", "Set arrival", e.from, frame.first) { e.from = $0; e.touched = true; e.fault = ""; if e.to <= $0 { e.to = "" } }
+                        picker("l\(e.id)", "Leave", "Set leave", e.to, FolderCheck.date(e.from)?.plus(days: 1)) {
+                            let (to, problem) = Self.stopLeave(from: e.from, day: $0, currentTo: e.to)
+                            e.to = to; e.fault = problem
+                            if problem.isEmpty { e.touched = true } else { AccessibilityNotification.Announcement(problem).post() }
+                        }
+                        if !e.fault.isEmpty { Text(e.fault).voice(.body, Ink.redText).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.updatesFrequently) }
                         Button("Remove") { removing = e.id }
                             .buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Remove \(e.place)")
                     }
@@ -233,7 +243,10 @@ struct TripFrameSheet: View {
     }
 
     private func done() {
-        let named = edits.filter { $0.key.isEmpty || $0.touched }.map { TripStated(place: $0.place, from: $0.from, to: $0.to, source: $0.source == TripStated.line && !$0.touched ? TripStated.line : TripStated.mine) }
+        let named = edits.filter { $0.key.isEmpty || $0.touched }.map { e -> TripStated in
+            let to = TripKind.stopFault(from: e.from, to: e.to) == nil ? e.to : e.from
+            return TripStated(place: e.place, from: e.from, to: to, source: e.source == TripStated.line && !e.touched ? TripStated.line : TripStated.mine)
+        }
         let names = who.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var d = data
         d.stops = named; d.from = first; d.to = first.isEmpty ? "" : (last.isEmpty ? first : max(first, last))

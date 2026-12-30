@@ -101,4 +101,14 @@ class TripKindTest {
         assertTrue(days.size >= 5)
         for (c in days) assertEquals(c.s("id"), c.s("expect"), TripKind.daysFault(c.s("first"), c.s("last")).orEmpty())
     }
+
+    /** Red while an existing stop's Leave picker accepted a day before Arrive without refusal. */
+    @Test fun anExistingStopRefusesALeaveBeforeItsArrive() {
+        val expected = TripKind.stopFault("2027-05-14", "2027-05-10")!!
+        assertEquals("2027-05-18" to expected, app.caboose.ui.stopLeave("2027-05-14", "2027-05-10", "2027-05-18"))
+        assertEquals("" to expected, app.caboose.ui.stopLeave("2027-05-14", "2027-05-10", ""))
+        assertEquals("2027-05-14" to "", app.caboose.ui.stopLeave("2027-05-14", "2027-05-14", "2027-05-18"))
+        assertEquals("2027-05-19" to "", app.caboose.ui.stopLeave("2027-05-14", "2027-05-19", "2027-05-18"))
+        assertEquals("2027-05-10" to "", app.caboose.ui.stopLeave("", "2027-05-10", ""))
+    }
 }
