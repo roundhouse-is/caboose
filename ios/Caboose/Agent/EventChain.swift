@@ -17,13 +17,32 @@ import Foundation
 
     init(_ steps: [Step], _ reach: CalendarChange.Reach) {
         self.steps = steps; self.reach = reach
-        acts = steps.enumerated().flatMap { i, s -> [Act] in
+        acts = Self.makeActs(steps)
+    }
+    private static func makeActs(_ steps: [Step]) -> [Act] {
+        steps.enumerated().flatMap { i, s -> [Act] in
             let far = s.adds ?? []
             // The days of a series share one name in iOS, so each stands for itself.
             let changes = CalendarChange.decoded(s.undo).enumerated().map { n, b in Act(step: i, kind: .change, made: b, key: b.href.isEmpty && (b.all || b.was?.rules.isEmpty == false) ? "\(i) \(n)" : Self.key(b)) }
             let here = far.isEmpty ? Self.added(s) : []
             return changes + far.map { Act(step: i, kind: .far, made: $0, key: Self.key($0)) } + here.map { Act(step: i, kind: .here, made: $0, key: Self.key($0)) }
         }
+    }
+    /// The calendar lock keys for undoing the step at `at`, so unrelated calendars do not wait for each other.
+    static func lockKeys(_ steps: [Step], at: Int) -> Set<String> {
+        guard steps.indices.contains(at) else { return [] }
+        let acts = makeActs(steps)
+        let mine = acts.filter { $0.step == at }
+        guard !mine.isEmpty else { return [] }
+        let eventKeys = Set(mine.map(\.key))
+        let touchedSteps = Set(acts.filter { eventKeys.contains($0.key) }.map(\.step))
+        return Set(acts.filter { touchedSteps.contains($0.step) }.map { calendarKey($0.made) })
+    }
+    private static func calendarKey(_ b: EventBack) -> String {
+        if b.href.isEmpty { return "phone" }
+        if !b.calendar.isEmpty { return "remote:\(b.account):\(b.calendar)" }
+        let dir = b.href.range(of: "/", options: .backwards).map { String(b.href[..<$0.lowerBound]) } ?? b.href
+        return "remote:\(b.account):\(dir)"
     }
     private static func key(_ b: EventBack) -> String { b.href.isEmpty ? "phone:\(b.id)" : "\(b.account) \(b.href)" }
     /// The events of this iPhone that a step added. Only their ids are kept, and the call has the rest.

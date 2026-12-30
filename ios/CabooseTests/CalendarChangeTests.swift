@@ -20,10 +20,12 @@ nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var lose = false
     /// Called before each write, to change something in between.
     nonisolated(unsafe) static var before: () -> Void = {}
+    /// Called before each write with the request, so a test can hold one calendar without blocking another.
+    nonisolated(unsafe) static var beforeRequest: (URLRequest) -> Void = { _ in }
     static let path = "/home/work/a.ics"
 
     static var events: [String: String] { lock.withLock { kept } }
-    static func clear() { lock.withLock { kept = [:]; tags = [:]; writes = []; tells = true; mute = false; good = .max; lose = false; before = {} } }
+    static func clear() { lock.withLock { kept = [:]; tags = [:]; writes = []; tells = true; mute = false; good = .max; lose = false; before = {}; beforeRequest = { _ in } } }
     static func take(_ path: String) { lock.withLock { kept[path] = nil } }
     static func set(_ path: String, _ ics: String) { lock.withLock { kept[path] = ics; tags[path, default: 0] += 1 } }
 
@@ -54,6 +56,7 @@ nonisolated final class DavWeb: URLProtocol, @unchecked Sendable {
             }.joined() + "</d:multistatus>", nil) }
         }
         before()
+        beforeRequest(r)
         let match = r.value(forHTTPHeaderField: "If-Match")
         return lock.withLock {
             writes.append((r.httpMethod ?? "", match))
@@ -113,6 +116,21 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
     private func facts(_ f: JSON?) -> EventFacts { EventFacts(repeats: f?["repeats"]?.flag == true, changed: f?["changed"]?.count ?? 0, guests: f?["guests"]?.count ?? 0, host: f?["host"]?.text ?? "") }
     private func lines(_ l: JSON?) -> String? { l?.items.map { $0.compactMap(\.text).map { $0 + "\r\n" }.joined() } }
     private func ics(_ say: String) throws -> String { try #require(lines(cases("ics").first { $0["say"]?.text == say }?["ics"])) }
+
+    @Test func lockKeysSeparateCalendars() {
+        let p = Step(id: "p", tool: EventPlan.name, arguments: "{}", state: .done, events: ["p1"])
+        let w = EventBack(how: .added, id: "caldav:1:/home/work/a.ics", title: "A", begin: .now, account: 1, calendar: "work", href: "/home/work/a.ics", uid: "a")
+        let h = EventBack(how: .added, id: "caldav:1:/home/home/b.ics", title: "B", begin: .now, account: 1, calendar: "home", href: "/home/home/b.ics", uid: "b")
+        let sW = Step(id: "w", tool: EventPlan.name, arguments: "{}", state: .done, adds: [w])
+        let sH = Step(id: "h", tool: EventPlan.name, arguments: "{}", state: .done, adds: [h])
+        var wChanged = w; wChanged.how = .changed
+        var hChanged = h; hChanged.how = .changed
+        let sBoth = Step(id: "b", tool: CalendarChange.name, arguments: "{}", state: .done, undo: CalendarChange.encoded([wChanged, hChanged]))
+        #expect(EventChain.lockKeys([p, sW, sH], at: 0) == ["phone"])
+        #expect(EventChain.lockKeys([p, sW, sH], at: 1) == ["remote:1:work"])
+        #expect(EventChain.lockKeys([p, sW, sH], at: 2) == ["remote:1:home"])
+        #expect(EventChain.lockKeys([sW, sBoth], at: 0) == ["remote:1:work", "remote:1:home"])
+    }
 
     @Test func anIdIsTheSameOnBothPhones() throws {
         for c in try cases("ids") {

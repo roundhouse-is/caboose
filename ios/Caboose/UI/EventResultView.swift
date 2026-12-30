@@ -295,15 +295,15 @@ struct EventResultView: View {
         if n.held == nil {
             if !folder.isEmpty { Rule(); Button(folder, action: onFolder).buttonStyle(WordButton(color: Ink.text)) }
             let again = n.fault?.again
-            if undoes || again != nil || slow || live {
+            if undoes || again != nil || slow || n.undoing || live {
                 Rule()
                 let many = !group.tapped && group.events.count > 1
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(slow ? "Saving" : again != nil ? "" : EventResults.did(group, auto: auto, now, zone)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(slow && !n.undoing ? "Saving" : again != nil ? "" : EventResults.did(group, auto: auto, now, zone)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     if let again { Button("Try again", action: again).buttonStyle(WordButton()) } else if undoes {
-                        Button(many ? "Undo all" : "Undo") { if let onUndo { onUndo() } else { desk.undo(group) } }.buttonStyle(WordButton()).disabled(n.saving)
-                            .accessibilityLabel(group.tapped ? "Undo the last change" : many ? "Undo all, take back what was done to your calendar" : "Undo, take back what was done to your calendar")
+                        Button(n.undoing ? "Undoing" : many ? "Undo all" : "Undo") { if let onUndo { onUndo() } else { desk.undo(group) } }.buttonStyle(WordButton()).disabled(n.saving)
+                            .accessibilityLabel(n.undoing ? "Undoing" : group.tapped ? "Undo the last change" : many ? "Undo all, take back what was done to your calendar" : "Undo, take back what was done to your calendar")
                     }
                 }
                 .frame(minHeight: 44)

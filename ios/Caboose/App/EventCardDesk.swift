@@ -7,7 +7,7 @@ import Foundation
     /// A change of an event with other people, that waits for a word of the person.
     struct Held: Equatable { var key: String, was: EventLook.There, now: Occurrence, remind: Int? }
     /// How one card stands now. `looked`: what the calendar says of each event, nothing while it was not asked.
-    struct Now { var looked: [String: EventLook] = [:], saving = false, fault: Fault?, held: Held? }
+    struct Now { var looked: [String: EventLook] = [:], saving = false, undoing = false, fault: Fault?, held: Held? }
 
     private(set) var now: [String: Now] = [:]
     /// What the last Undo of a card said when it did not go whole and the reason was not a change since: which events are out and which still stand, or that nothing is out because the calendar cannot be reached. Not there for a card that went whole.
@@ -15,7 +15,8 @@ import Foundation
     @ObservationIgnored private unowned let chat: ChatModel
     @ObservationIgnored private let reach: () -> CalendarChange.Reach
     @ObservationIgnored private let read: (EventBack) async -> EventLook
-    @ObservationIgnored private var last: Task<Void, Never>?
+    @ObservationIgnored private var queues: [String: (id: UUID, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var activeUndos: [String: Int] = [:]
     static let noReach = "The calendar of your mail account cannot be reached.", out = "Taken out", again = "Added again"
 
     init(_ chat: ChatModel, reach: (() -> CalendarChange.Reach)? = nil, read: ((EventBack) async -> EventLook)? = nil) {
@@ -24,11 +25,13 @@ import Foundation
         self.reach = reach; self.read = read ?? { await CalendarChange.look($0, reach()) }
     }
     private func set(_ g: EventGroup, _ f: (inout Now) -> Void) { f(&now[g.id, default: Now()]) }
-    /// One after the other: each one changes what the next has to look at.
-    private func one(_ what: @escaping () async -> Void) async {
-        let before = last, now = Task { await before?.value; await what() }
-        last = now
+    /// One after the other per card, so unrelated cards do not wait for each other.
+    private func one(_ g: EventGroup, _ what: @escaping () async -> Void) async {
+        let before = queues[g.id]?.task, token = UUID()
+        let now = Task { await before?.value; await what() }
+        queues[g.id] = (token, now)
         await now.value
+        if queues[g.id]?.id == token { queues[g.id] = nil }
     }
 
     /// Reads the events of `g` as they are now.
@@ -55,11 +58,11 @@ import Foundation
     func send(_ g: EventGroup) { Task { await sendNow(g) } }
     func sendNow(_ g: EventGroup) async {
         guard let h = now[g.id]?.held, let f = h.was.facts else { return }
-        await one { [self] in await put(g, [h.key], [EventStep(was: h.was.event, now: h.now, facts: f, all: false, remind: h.remind, had: h.was.remind)]) { [weak self] in self?.send(g) } }
+        await one(g) { [self] in await put(g, [h.key], [EventStep(was: h.was.event, now: h.now, facts: f, all: false, remind: h.remind, had: h.was.remind)]) { [weak self] in self?.send(g) } }
     }
 
     /// Saves `c` for the events `keys` of the card, or takes them out when it is nil.
-    func save(_ g: EventGroup, _ keys: [String], _ c: EventChange?) async { await one { [self] in await saveNow(g, keys, c) } }
+    func save(_ g: EventGroup, _ keys: [String], _ c: EventChange?) async { await one(g) { [self] in await saveNow(g, keys, c) } }
     private func saveNow(_ g: EventGroup, _ keys: [String], _ c: EventChange?) async {
         guard let s = now[g.id] else { return }
         let again: () -> Void = { [weak self] in if let c { self?.change(g, keys, c) } else { self?.takeOut(g, keys[0]) } }
@@ -96,7 +99,7 @@ import Foundation
     }
     private func fault(_ g: EventGroup, _ key: String, _ was: EventSeen, _ next: EventSeen?, _ why: String, _ again: @escaping () -> Void) {
         let said = (next.map { EventResults.wanted(was, $0, .now, .current) + " is not saved." } ?? "It is still there.") + " " + why
-        set(g) { $0.saving = false; $0.held = nil; $0.fault = Fault(key: key, said: said, again: again) }
+        set(g) { $0.saving = (activeUndos[g.id] ?? 0) > 0; $0.held = nil; $0.fault = Fault(key: key, said: said, again: again) }
     }
 
     private func put(_ g: EventGroup, _ keys: [String], _ steps: [EventStep], _ again: @escaping () -> Void) async {
@@ -116,7 +119,7 @@ import Foundation
     /// The event is not in the calendar any more, and the person wants it back.
     func again(_ g: EventGroup, _ e: KeptEvent) { Task { await putAgain(g, e) } }
     func putAgain(_ g: EventGroup, _ e: KeptEvent) async {
-        await one { [self] in
+        await one(g) { [self] in
             guard let s = e.last.seen else { return }
             set(g) { $0.saving = true; $0.fault = nil }
             do {
@@ -126,7 +129,7 @@ import Foundation
                 await write(g, Self.again, [b], args)
             } catch {
                 let why = error.told("The calendar did not take it.")
-                set(g) { $0.saving = false; $0.fault = Fault(key: e.id, said: "It is not added. \(why)", again: { [weak self] in self?.again(g, e) }) }
+                set(g) { $0.saving = (activeUndos[g.id] ?? 0) > 0; $0.fault = Fault(key: e.id, said: "It is not added. \(why)", again: { [weak self] in self?.again(g, e) }) }
             }
         }
     }
@@ -143,18 +146,23 @@ import Foundation
             let l = b.how == .out || b.how == .hidden ? EventLook.gone : await read(b)
             set(g) { $0.looked[b.instead ?? b.key] = l }
         }
-        set(g) { $0.saving = false; $0.fault = nil; $0.held = nil }
+        set(g) { $0.saving = (activeUndos[g.id] ?? 0) > 0; $0.fault = nil; $0.held = nil }
     }
 
     /// Takes back the last step of `g`. What was tapped goes without a trace, and what the answer did leaves its words under it. False when some of it stays.
     @discardableResult func back(_ g: EventGroup) async -> Bool {
         var ok = true, part = ""
-        await one { [self] in
-            set(g) { $0.saving = true; $0.fault = nil; $0.held = nil }
+        activeUndos[g.id, default: 0] += 1
+        set(g) { $0.saving = true; $0.undoing = true; $0.fault = nil; $0.held = nil }
+        await one(g) { [self] in
+            defer {
+                let left = (activeUndos[g.id] ?? 1) - 1
+                activeUndos[g.id] = left > 0 ? left : nil
+                if left <= 0 { set(g) { $0.saving = false; $0.undoing = false } }
+            }
             // The rows before one that stays are about the same events, and stay whole for the next try.
             for r in g.step where ok { let t = await chat.takeBackSaying(row: r.id); ok = t.ok; part = t.said }
             parts[g.id] = part.isEmpty ? nil : part
-            set(g) { $0.saving = false }
             // The card stays with what is left of it. The sentence hangs on the first event that is still on it: one that went with the Undo is not shown any more.
             let left = EventResults.of(EventResults.items(chat.entries)).first(where: { $0.id == g.id })
             if !ok, let e = left?.events.first ?? g.events.first { set(g) { $0.fault = Fault(key: e.id, said: part.isEmpty ? Self.stays : part) } }

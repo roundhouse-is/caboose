@@ -340,6 +340,7 @@ private struct PlainReceipt: View {
     let takeBacks: TakeBacks
     @State private var set = false
     @State private var stuck = false
+    @State private var undoing = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         // In large text the words need the whole line.
@@ -355,9 +356,9 @@ private struct PlainReceipt: View {
             .padding(.vertical, 10)
             if step.settings == true { OpenSettings().buttonStyle(WordButton()) }
             if set, let id = step.alarm { Button("Cancel") { Phone.cancel(id); set = Phone.stillSet(id) }.buttonStyle(WordButton()).accessibilityLabel("Cancel \(step.label.lowercased())") }
-            if [SelfHelp.changeName, NotForMeTool.name].contains(step.tool), step.undo != nil, let change { Button("Undo") { takeBackChange(change) }.buttonStyle(WordButton()).accessibilityLabel("Undo, take back this change") }
-            else if changed, step.events?.isEmpty != false, undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, put the calendar back as it was") }
-            else if ReceiptView.offers(step, answer), undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
+            if [SelfHelp.changeName, NotForMeTool.name].contains(step.tool), step.undo != nil, let change { Button(undoing ? "Undoing" : "Undo") { takeBackChange(change) }.buttonStyle(WordButton()).disabled(undoing).accessibilityLabel(undoing ? "Undoing" : "Undo, take back this change") }
+            else if changed, step.events?.isEmpty != false, undo != nil { Button(undoing ? "Undoing" : "Undo", action: takeBack).buttonStyle(WordButton()).disabled(undoing).accessibilityLabel(undoing ? "Undoing" : "Undo, put the calendar back as it was") }
+            else if ReceiptView.offers(step, answer), undo != nil { Button(undoing ? "Undoing" : "Undo", action: takeBack).buttonStyle(WordButton()).disabled(undoing).accessibilityLabel(undoing ? "Undoing" : "Undo, take out of the calendar") }
             if step.events?.isEmpty == false, step.undo == nil, let folder, let addToFolder {
                 Button("Also add to \(folder.shown)") { addToFolder(step, folder) }.buttonStyle(WordButton(color: Ink.redText))
             }
@@ -376,12 +377,18 @@ private struct PlainReceipt: View {
         if let ids = step.events, !ids.isEmpty, step.adds?.isEmpty != false { takeBacks.ask(ids) }
     }
     private func takeBack() {
+        guard !undoing else { return }
+        undoing = true
         Task { @MainActor in
+            defer { undoing = false }
             if await undo?(step) == true { takeBacks.taken(step.events ?? []) } else { stuck = true }
         }
     }
     private func takeBackChange(_ act: @escaping (Step) async -> Bool) {
+        guard !undoing else { return }
+        undoing = true
         Task { @MainActor in
+            defer { undoing = false }
             stuck = await !act(step)
             AccessibilityNotification.Announcement(stuck ? FactCards.since : "Taken back").post()
         }

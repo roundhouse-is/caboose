@@ -318,4 +318,35 @@ class UndoOrdersTest {
         start(Where.Phone); add(1); byHand("Lesson 1", place = "Garden"); move("Lesson 1", "18:00"); val c = cards()
         undoEvents(app, dao, c[0]); assertEquals("This change is taken back.", undoEvents(app, dao, c[1])!!.said); assertTrue("Lesson 1 2027-01-04T15:00 Garden" in calendar())
     }
+
+    /** Red while the process-wide Undo lock kept a phone calendar Undo waiting behind a hung remote account Undo. */
+    @Test fun anUndoOnThePhoneDoesNotWaitForAHungAccount() = runBlocking {
+        start(Where.Account); phone.calendar(1, "Family")
+        val phoneAt = ms("2027-01-09T10:00")
+        add(1)
+        val firstAnswer = dao.messagesOnce("c").first { it.role == "assistant" }
+        val phoneId = phone.event(1, "Tea", phoneAt, phoneAt + 3_600_000)
+        val phoneMsgId = dao.insert(Message(conversationId = "c", role = "system", content = "Added 1 event to Family\nTea", createdAt = 2, kind = CalendarAdd.KIND, made = UndoChain.encode(listOf(Written(phoneId, "Tea", phoneAt, "call-phone")))))
+        // Both steps live in one assistant message placed after both cards, so settling must preserve both updates.
+        val bothSteps = Json.decodeFromString<List<ToolStep>>(firstAnswer.toolJson!!) + ToolStep("call-phone", CalendarAdd.LABEL, args = "{}", status = "done", result = "Added 1 event to Family.")
+        dao.deleteMessage(firstAnswer.id)
+        dao.insert(firstAnswer.copy(id = 0, toolJson = SavedSteps.encode(bothSteps)))
+        val remoteCard = cards().first { it.id != phoneMsgId }
+        val phoneCard = cards().first { it.id == phoneMsgId }
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        dav!!.before = { started.countDown(); release.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        val remoteJob = kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) { undoEvents(app, dao, remoteCard) }
+        try {
+            assertTrue("remote undo did not reach server", started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val phoneOut = kotlinx.coroutines.withTimeout(3_000) { undoEvents(app, dao, phoneCard) }
+            assertNotNull(phoneOut)
+            assertTrue(phoneOut!!.out)
+            assertTrue("phone event should be gone before remote finishes", phone.rows("title").isEmpty())
+        } finally {
+            release.countDown()
+        }
+        assertTrue(remoteJob.await()!!.out)
+        assertEquals(mapOf("call-1" to "Taken out of your calendar again.", "call-phone" to "Taken out of your calendar again."), stepsNow())
+    }
 }

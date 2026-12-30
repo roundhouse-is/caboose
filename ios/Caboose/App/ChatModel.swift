@@ -262,30 +262,45 @@ import SwiftData
     /// The same for a row of a card. One that was tapped goes from the card as well.
     func takeBack(row: String) async -> Bool { await takeBackSaying(row: row).ok }
     func takeBackSaying(row: String) async -> Taken {
-        // One after the other: each one changes what the next has to look at.
-        let before = takingBack, now = Task { _ = await before?.value; return await takeBackNow(row) }
-        takingBack = now
-        return await now.value
+        // Serialize only calendars and chains that share events, so an unrelated calendar does not wait.
+        let all = EventResults.places(entries)
+        guard let at = all.firstIndex(where: { $0.id == row }) else { return Taken() }
+        let keys = EventChain.lockKeys(all.map(\.step), at: at)
+        let lockKeys = keys.isEmpty ? ["row:\(row)"] : keys
+        let waits = lockKeys.compactMap { takingBack[$0]?.task }
+        let token = UUID()
+        let task = Task { [weak self] () -> Taken in
+            for w in waits { await w.value }
+            guard let self else { return Taken() }
+            return await self.takeBackNow(row)
+        }
+        let done = Task { _ = await task.value }
+        for k in lockKeys { takingBack[k] = (token, done) }
+        let result = await task.value
+        for k in lockKeys where takingBack[k]?.id == token { takingBack[k] = nil }
+        return result
     }
     private func takeBackNow(_ row: String) async -> Taken {
         let all = EventResults.places(entries)
         guard let at = all.firstIndex(where: { $0.id == row }) else { return Taken() }
+        let targets = all.map { (entry: $0.entry, tap: $0.tap, id: $0.step.id) }
         let out = await EventChain(all.map(\.step), .init(desk: app.calendars, off: app.settings.calendarsOff)).undo(at)
         for (i, step) in out.steps {
-            let e = all[i].entry, k = all[i].at
-            if all[i].tap { if e.taps.indices.contains(k), e.taps[k].id == step.id { e.taps[k] = step } } else { var l = e.steps; if l.indices.contains(k), l[k].id == step.id { l[k] = step; e.steps = l } }
+            let e = targets[i].entry
+            if targets[i].tap { if let k = e.taps.firstIndex(where: { $0.id == step.id }) { e.taps[k] = step } }
+            else { var l = e.steps; if let k = l.firstIndex(where: { $0.id == step.id }) { l[k] = step; e.steps = l } }
         }
         if out.ok, let words = out.steps[at]?.result { AccessibilityNotification.Announcement(words).post() }
-        if out.ok, all[at].tap { all[at].entry.taps.removeAll { $0.id == row } }
-        for (i, words) in out.told where !all[i].tap {
+        if out.ok, targets[at].tap { targets[at].entry.taps.removeAll { $0.id == row } }
+        for (i, words) in out.told where !targets[i].tap {
             // Some servers give every round the same ids, so only the turn of the step is told.
-            let id = all[i].step.id, asked = entries.prefix { $0 !== all[i].entry }.last { $0.role == .user }
+            let id = targets[i].id, asked = entries.prefix { $0 !== targets[i].entry }.last { $0.role == .user }
             if let asked, let now = asked.kept?.answering(id, words) { asked.kept = now }
         }
         try? store.context.save()
         return Taken(ok: out.ok, said: out.said)
     }
-    @ObservationIgnored private var takingBack: Task<Taken, Never>?
+    @ObservationIgnored private var takingBack: [String: (id: UUID, task: Task<Void, Never>)] = [:]
 
     /// Takes back an `app_change` from its receipt and makes the next turn read what became of it.
     func takeBackChange(_ s: Step, _ e: Entry? = nil) async -> Bool {

@@ -352,4 +352,38 @@ extension CalendarChangeTests {
         #expect(r.foot(try await r.group()) == "Added, auto mode")
         await r.clear()
     }
+
+    /// Red while one chat-wide Undo queue blocked another calendar's card and delayed its working state.
+    @Test func anUndoOnAnotherCalendarDoesNotWaitForAHungOne() async throws {
+        let r = try Rig(true), id = try #require(r.app.mail.all.first?.id)
+        r.app.mail.change(id) {
+            $0.caldavCalendars = [
+                RemoteCalendar(id: "work", name: "Work", href: "https://imap.post.example/home/work/", account: "me@example.test"),
+                RemoteCalendar(id: "home", name: "Home", href: "https://imap.post.example/home/home/", account: "me@example.test"),
+            ]
+        }
+        r.answer([try await r.act(EventPlan.name, "{\"events\":[{\"title\":\"\(r.lesson) work\",\"start\":\"2027-01-07T16:15\"}],\"calendar\":\"Work\"}")])
+        r.answer([try await r.act(EventPlan.name, "{\"events\":[{\"title\":\"\(r.lesson) home\",\"start\":\"2027-01-08T16:15\"}],\"calendar\":\"Home\"}")])
+        let gWork = r.chat.results[0], gHome = r.chat.results[1]
+        await r.chat.events.look(gWork); await r.chat.events.look(gHome)
+        let started = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        web.beforeRequest = { req in
+            if req.url?.path(percentEncoded: true).contains("/home/work/") == true {
+                started.signal()
+                _ = release.wait(timeout: .now() + 5)
+            }
+        }
+        defer { release.signal() }
+        let workTask = Task { await r.chat.events.back(gWork) }
+        let entered = await Task.detached { started.wait(timeout: .now() + 5) == .success }.value
+        #expect(entered)
+        #expect(r.now(gWork).saving && r.now(gWork).undoing)
+        #expect(await r.chat.events.back(gHome))
+        #expect(r.now(gWork).saving && r.now(gWork).undoing)
+        release.signal()
+        #expect(await workTask.value)
+        #expect(!r.now(gWork).saving && !r.now(gWork).undoing)
+        #expect(try await r.calendar().isEmpty)
+        await r.clear()
+    }
 }

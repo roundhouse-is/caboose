@@ -1878,44 +1878,99 @@ internal class EventsOut(val said: String, val out: Boolean, val call: String? =
 /** Another [card] whose events went too. [told] and [step] are for its call as in [EventsOut], and [row] is the card with what it still holds, or null when nothing is left. */
 internal class Beside(val card: Message, val call: String, val told: String, val step: String, val row: Message?)
 
-/** One Undo after the other: each one changes what the next has to look at. */
-private val undoingEvents = Mutex()
+private class EventLockSlot { val mutex = Mutex(); var refs = 0 }
+private val eventLockMap = HashMap<String, EventLockSlot>()
+/** Short DB-only lock so concurrent Undos in the same chat do not overwrite each other's step row updates. */
+private val settlingEvents = Mutex()
+
+private fun calendarLockKey(w: app.caboose.calendar.Written): String = when {
+    w.remoteHref.isEmpty() -> "phone"
+    w.remoteAccount.isNotEmpty() && w.remoteCalendar.isNotEmpty() -> "remote:${w.remoteAccount}:${w.remoteCalendar}"
+    else -> "remote:${w.remoteHref.substringBeforeLast('/')}"
+}
+
+private fun undoLockKeys(rows: List<Message>, m: Message): Set<String> {
+    val initial = CalendarAdd.written(m.made)
+    if (initial.isEmpty()) return emptySet()
+    val keys = initial.mapTo(HashSet()) { it.key }
+    val locks = HashSet<String>()
+    for (w in initial) locks += calendarLockKey(w)
+    for (r in rows) if (r.kind == CalendarAdd.KIND) {
+        val all = CalendarAdd.written(r.made)
+        if (all.any { it.key in keys }) for (w in all) locks += calendarLockKey(w)
+    }
+    return locks
+}
+
+private suspend fun <T> withEventLocks(keys: Collection<String>, block: suspend () -> T): T {
+    val sorted = keys.distinct().sorted()
+    if (sorted.isEmpty()) return block()
+    val locked = ArrayList<Pair<String, EventLockSlot>>(sorted.size)
+    try {
+        for (k in sorted) {
+            val slot = synchronized(eventLockMap) { eventLockMap.getOrPut(k) { EventLockSlot() }.also { it.refs++ } }
+            try { slot.mutex.lock() } catch (t: Throwable) {
+                synchronized(eventLockMap) { if (--slot.refs == 0 && eventLockMap[k] === slot) eventLockMap.remove(k) }
+                throw t
+            }
+            locked += k to slot
+        }
+        return block()
+    } finally {
+        for ((k, slot) in locked.asReversed()) {
+            slot.mutex.unlock()
+            synchronized(eventLockMap) { if (--slot.refs == 0 && eventLockMap[k] === slot) eventLockMap.remove(k) }
+        }
+    }
+}
 
 /** Takes the events of [tapped] out of the calendar again, with what later cards did to them, see [UndoChain]. Null when its card is a note by now. */
-internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.data.ChatDao, tapped: Message): EventsOut? = undoingEvents.withLock {
-    val rows = dao.messagesOnce(tapped.conversationId)
-    // The screen may still show a card that is a note by now.
-    val m = rows.firstOrNull { it.id == tapped.id && it.kind == CalendarAdd.KIND } ?: return null
-    val given = CalendarAdd.given(rows, m); val made = CalendarAdd.written(m.made)
-    val u = UndoChain.of(rows, m, given).undo(ctx)
-    val out = u.out ?: return EventsOut("Android no longer lets Caboose change the calendar. Delete the events there.", false)
-    // What the Undo made of the other cards, their steps in the answers and the note of this card are written in one go: a restart between
-    // them must not leave a step that says "Added" beside a card that is out.
-    val delete = ArrayList<Long>(); val write = ArrayList<Message>(); val steps = ArrayList<Triple<Message, String, String>>()
-    val others = u.others.mapNotNull { o ->
-        val row = o.row.copy(content = if (o.gone.isEmpty()) o.row.content else UndoChain.content(o.row, o.left), made = UndoChain.encode(o.left)).takeIf { o.left.isNotEmpty() }
-        if (row == null) delete += o.row.id else write += row
-        o.gone.firstOrNull()?.let { Beside(o.row, it.call, CalendarAdd.wentToo(o.gone, o.left), if (row == null) CalendarAdd.BACK else "", row) }
+internal suspend fun undoEvents(ctx: android.content.Context, dao: app.caboose.data.ChatDao, tapped: Message): EventsOut? {
+    var need = emptySet<String>()
+    while (true) {
+        val previewRows = dao.messagesOnce(tapped.conversationId)
+        // The screen may still show a card that is a note by now.
+        val preview = previewRows.firstOrNull { it.id == tapped.id && it.kind == CalendarAdd.KIND } ?: return null
+        need = need + undoLockKeys(previewRows, preview)
+        var retry = false
+        val result = withEventLocks(need) {
+            val rows = dao.messagesOnce(tapped.conversationId)
+            val m = rows.firstOrNull { it.id == tapped.id && it.kind == CalendarAdd.KIND } ?: return@withEventLocks null
+            val actual = undoLockKeys(rows, m)
+            if (!need.containsAll(actual)) { need = need + actual; retry = true; return@withEventLocks null }
+            val given = CalendarAdd.given(rows, m); val made = CalendarAdd.written(m.made)
+            val u = UndoChain.of(rows, m, given).undo(ctx)
+            val out = u.out ?: return@withEventLocks EventsOut("Android no longer lets Caboose change the calendar. Delete the events there.", false)
+            // What the Undo made of the other cards, their steps in the answers and the note of this card are written in one go: a restart between
+            // them must not leave a step that says "Added" beside a card that is out.
+            val delete = ArrayList<Long>(); val write = ArrayList<Message>(); val steps = ArrayList<Triple<Message, String, String>>()
+            val others = u.others.mapNotNull { o ->
+                val row = o.row.copy(content = if (o.gone.isEmpty()) o.row.content else UndoChain.content(o.row, o.left), made = UndoChain.encode(o.left)).takeIf { o.left.isNotEmpty() }
+                if (row == null) delete += o.row.id else write += row
+                o.gone.firstOrNull()?.let { Beside(o.row, it.call, CalendarAdd.wentToo(o.gone, o.left), if (row == null) CalendarAdd.BACK else "", row) }
+            }
+            others.filter { it.step.isNotEmpty() }.forEach { steps += Triple(it.card, it.call, it.step) }
+            if (u.offline) {
+                // The card, the step of the call and the kept turn say the same: which events are out and which stand. Nothing out, nothing to tell them.
+                val words = CalendarAdd.offline(out, u.left.filter { !CalendarAdd.unproven(it, given) })
+                val call = if (out.isEmpty()) null else made.firstOrNull { it.call.isNotEmpty() }?.call; val step = CalendarAdd.back(made, out)
+                if (out.isNotEmpty() || others.isNotEmpty()) write += m.copy(made = UndoChain.encode(u.left))
+                if (call != null && EventResults.on(m) == 0L) steps += Triple(m, call, step)
+                settlingEvents.withLock { dao.settle(delete, write + stepRows(dao, steps), null) }
+                return@withEventLocks EventsOut(words, false, call, "The user took it back, but only in part. $words", step, others = others)
+            }
+            val said = CalendarAdd.undone(made, out, given, u.between, u.bare)
+            if (out.isEmpty() && !CalendarAdd.undoes(rows, m)) { settlingEvents.withLock { dao.settle(delete, write, null) }; return@withEventLocks EventsOut(said, false) }
+            val call = made.firstOrNull { it.call.isNotEmpty() }?.call; val step = CalendarAdd.back(made, out, u.between, u.bare)
+            // What a tap wrote has no step of its own.
+            if (call != null && EventResults.on(m) == 0L) steps += Triple(m, call, step)
+            // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
+            // It keeps the new events that are out, so that a list from before does not show them as if they were there.
+            settlingEvents.withLock { dao.settle(delete, write + stepRows(dao, steps), m.copy(kind = CalendarAdd.OUT, content = said, made = out.filter { it.how.isEmpty() }.ifEmpty { null }?.let(UndoChain::encode))) }
+            EventsOut(said, true, call, CalendarAdd.takenBack(made, out, u.between, u.bare), step, if (out.size == made.size && CalendarAdd.onlyAdded(m.made)) out.size else 0, others)
+        }
+        if (!retry) return result
     }
-    others.filter { it.step.isNotEmpty() }.forEach { steps += Triple(it.card, it.call, it.step) }
-    if (u.offline) {
-        // The card, the step of the call and the kept turn say the same: which events are out and which stand. Nothing out, nothing to tell them.
-        val words = CalendarAdd.offline(out, u.left.filter { !CalendarAdd.unproven(it, given) })
-        val call = if (out.isEmpty()) null else made.firstOrNull { it.call.isNotEmpty() }?.call; val step = CalendarAdd.back(made, out)
-        if (out.isNotEmpty() || others.isNotEmpty()) write += m.copy(made = UndoChain.encode(u.left))
-        if (call != null && EventResults.on(m) == 0L) steps += Triple(m, call, step)
-        dao.settle(delete, write + stepRows(dao, steps), null)
-        return EventsOut(words, false, call, "The user took it back, but only in part. $words", step, others = others)
-    }
-    val said = CalendarAdd.undone(made, out, given, u.between, u.bare)
-    if (out.isEmpty() && !CalendarAdd.undoes(rows, m)) { dao.settle(delete, write, null); return EventsOut(said, false) }
-    val call = made.firstOrNull { it.call.isNotEmpty() }?.call; val step = CalendarAdd.back(made, out, u.between, u.bare)
-    // What a tap wrote has no step of its own.
-    if (call != null && EventResults.on(m) == 0L) steps += Triple(m, call, step)
-    // The row stays where it is, as a note that the answer shows below itself, and the next turn reads what became of the call.
-    // It keeps the new events that are out, so that a list from before does not show them as if they were there.
-    dao.settle(delete, write + stepRows(dao, steps), m.copy(kind = CalendarAdd.OUT, content = said, made = out.filter { it.how.isEmpty() }.ifEmpty { null }?.let(UndoChain::encode)))
-    return EventsOut(said, true, call, CalendarAdd.takenBack(made, out, u.between, u.bare), step, if (out.size == made.size && CalendarAdd.onlyAdded(m.made)) out.size else 0, others)
 }
 
 /** The rows of the answers with the step of each call in its new words. [said]: the card that the call came with, the call and its words. The row is that of the first answer from the card on that holds the call. */
