@@ -7,6 +7,7 @@ struct FormDetailSheet: View {
     let field: FormField
     let position: Int
     let total: Int
+    let canOpenProof: Bool
     let onToggleOriginal: () -> Void
     let onCopy: (Bool) -> Void
     let onEdit: () -> Void
@@ -134,7 +135,10 @@ struct FormDetailSheet: View {
     @ViewBuilder private var proofSection: some View {
         if let source = field.source {
             VStack(alignment: .leading, spacing: 4) {
-                Button(action: onOpenProof) {
+                Button {
+                    onOpenProof()
+                    dismiss()
+                } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(source.displayLine).voice(.smallStrong, Ink.soft)
                         if let detail = source.proofDetail, !detail.isEmpty {
@@ -145,7 +149,7 @@ struct FormDetailSheet: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .disabled(source.kind != .people && source.kind != .aboutMe)
+                .disabled(!canOpenProof)
 
                 if source.kind == .people {
                     Text(FormWords.changeDoesNotEditPeople).voice(.small, Ink.soft)
@@ -168,28 +172,28 @@ struct FormDetailSheet: View {
                     onCopy(false); copiedNow = true; copyTick += 1
                 }
                 .buttonStyle(MainButton())
-                Button(FormWords.actionEdit) { dismiss(); onEdit() }.buttonStyle(OutlineButton())
+                Button(FormWords.actionEdit) { onEdit(); dismiss() }.buttonStyle(OutlineButton())
                 Button(FormWords.actionNotSure) { onNotSure(); dismiss() }.buttonStyle(WordButton(color: Ink.soft))
             case .check:
                 Button(copiedNow ? FormWords.copied : FormWords.actionConfirmAndCopy) {
                     onCopy(true); copiedNow = true; copyTick += 1
                 }
                 .buttonStyle(MainButton())
-                Button(FormWords.actionEdit) { dismiss(); onEdit() }.buttonStyle(OutlineButton())
+                Button(FormWords.actionEdit) { onEdit(); dismiss() }.buttonStyle(OutlineButton())
                 Button(FormWords.actionNotSure) { onNotSure(); dismiss() }.buttonStyle(WordButton(color: Ink.soft))
             case .unknown where field.chooserQuestion != nil && !field.peopleChoices.isEmpty:
-                Button(field.chooserQuestion ?? FormWords.whichChild) { dismiss(); onChoosePerson() }.buttonStyle(MainButton())
-                Button(FormWords.actionTypeIt) { dismiss(); onTypeIt() }.buttonStyle(OutlineButton())
+                Button(field.chooserQuestion ?? FormWords.whichChild) { onChoosePerson(); dismiss() }.buttonStyle(MainButton())
+                Button(FormWords.actionTypeIt) { onTypeIt(); dismiss() }.buttonStyle(OutlineButton())
             case .unknown:
-                Button(FormWords.actionTypeIt) { dismiss(); onTypeIt() }.buttonStyle(MainButton())
+                Button(FormWords.actionTypeIt) { onTypeIt(); dismiss() }.buttonStyle(MainButton())
             case .needsLook:
-                Button(FormWords.actionRetake) { dismiss(); onRetake() }.buttonStyle(MainButton())
-                Button(FormWords.actionTypeIt) { dismiss(); onTypeIt() }.buttonStyle(OutlineButton())
+                Button(FormWords.actionRetake) { onRetake(); dismiss() }.buttonStyle(MainButton())
+                Button(FormWords.actionTypeIt) { onTypeIt(); dismiss() }.buttonStyle(OutlineButton())
             case .alreadyWritten:
                 if !field.done {
                     Button(FormWords.actionMarkDone) { onMarkDone(); dismiss() }.buttonStyle(MainButton())
                 }
-                Button(FormWords.actionEdit) { dismiss(); onEdit() }.buttonStyle(OutlineButton())
+                Button(FormWords.actionEdit) { onEdit(); dismiss() }.buttonStyle(OutlineButton())
             case .notInPhoto:
                 EmptyView()
             }

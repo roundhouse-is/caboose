@@ -13,6 +13,7 @@ nonisolated enum FormEye {
     struct PageRead: Sendable {
         var page: FormPage
         var image: CGImage?
+        var rawData: Data? = nil
     }
 
     /// Reads up to 8 images into upright `FormPage` entries with OCR line boxes.
@@ -24,7 +25,8 @@ nonisolated enum FormEye {
             guard let uiImage = Pictures.small(data, fine), let raw = uiImage.cgImage else {
                 results.append(PageRead(
                     page: FormPage(number: number, failed: true, failureReason: FormWords.photosUnreadable),
-                    image: nil
+                    image: nil,
+                    rawData: data
                 ))
                 continue
             }

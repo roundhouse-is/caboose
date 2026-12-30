@@ -148,6 +148,11 @@ struct ChatScreen: View {
             .onChange(of: app.network, initial: true) { _, _ in chat.clearRetry() }
             .onChange(of: app.settings.of(.chat).id, initial: true) { _, _ in chat.clearRetry() }
             .onChange(of: phase) { _, now in if now == .active { chat.expireRetry() } }
+            .onChange(of: chat.openForm, initial: true) { _, id in
+                guard let id else { return }
+                chat.openForm = nil
+                router.path.append(.form(FormPlace(chat: chat, entryId: id)))
+            }
             .onChange(of: chat.files.reading == nil) {
                 guard chat.files.reading == nil, let said = chat.files.problem ?? chat.files.all.last.map({ "\($0.name), \($0.seen(app.caps.vision).text.status)" }) else { return }
                 AccessibilityNotification.Announcement(said).post()

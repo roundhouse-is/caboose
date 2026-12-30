@@ -6,6 +6,11 @@ import UIKit
 /// Locked fields and signature boxes are strictly excluded. Never writes on the photo or fills a PDF form.
 nonisolated enum FormPdf {
     static let a4 = CGSize(width: 595, height: 842)
+    static let exportDir = URL.temporaryDirectory.appending(path: "forms-export")
+
+    static func clearExports() {
+        try? FileManager.default.removeItem(at: exportDir)
+    }
 
     /// Renders a one-page PDF holding title, date, and each answered non-sensitive field's
     /// crop, label, answer and source. `cropData` resolves stored filenames from `store.media`.
@@ -54,13 +59,23 @@ nonisolated enum FormPdf {
             cg.strokePath()
             y += 12
 
-            // Scale rows cleanly so all answered fields stay on one page.
+            // Scale rows cleanly so up to ~24 fields fit on one page without overlapping the footer;
+            // paginate beyond that so rows stay legible.
             let footerReserve: CGFloat = 28
-            let availableH = max(120, a4.height - margin - footerReserve - y)
-            let gap: CGFloat = 6
+            let pageBottom = a4.height - margin - footerReserve
+            let availableH = max(120, pageBottom - y)
+            let gap: CGFloat = fields.count > 14 ? 4 : 6
             let rowCount = max(1, fields.count)
-            let rowH = min(74, max(40, (availableH - gap * CGFloat(rowCount - 1)) / CGFloat(rowCount)))
-            let cropW: CGFloat = rowH >= 52 ? 120 : 96
+            let rawRowH = (availableH - gap * CGFloat(rowCount - 1)) / CGFloat(rowCount)
+            let paginates = rawRowH < 24
+            let rowH: CGFloat = paginates ? 40 : min(74, max(24, rawRowH))
+            let compact = rowH < 52
+            let pad: CGFloat = rowH < 36 ? 3 : 6
+            let cropW: CGFloat = rowH >= 52 ? 120 : (rowH >= 36 ? 96 : 64)
+            let footer = "Caboose · \(FormWords.filledCopyNote)"
+            let compactLabelFont = UIFont.systemFont(ofSize: rowH < 32 ? 7.5 : 8.5, weight: .semibold)
+            let compactValueFont = UIFont.systemFont(ofSize: rowH < 32 ? 8 : 9.5, weight: .bold)
+            let compactMetaFont = UIFont.systemFont(ofSize: rowH < 32 ? 6.5 : 7.5, weight: .regular)
 
             if fields.isEmpty {
                 ("No answered fields yet." as NSString).draw(in: CGRect(x: margin, y: y, width: contentW, height: 20), withAttributes: subAttr)
@@ -70,6 +85,14 @@ nonisolated enum FormPdf {
                 // Hard safety check: locked and signature fields are never drawn.
                 guard field.state != .locked, field.state != .signByHand, field.lockedKind == nil else { continue }
                 guard let answer = field.pdfValue, !answer.isEmpty else { continue }
+
+                if paginates && y + rowH > pageBottom {
+                    (footer as NSString).draw(in: CGRect(x: margin, y: a4.height - margin - 14, width: contentW, height: 14), withAttributes: metaAttr)
+                    ctx.beginPage()
+                    UIColor.white.setFill()
+                    cg.fill(bounds)
+                    y = margin
+                }
 
                 let rowRect = CGRect(x: margin, y: y, width: contentW, height: rowH)
                 let path = UIBezierPath(roundedRect: rowRect, cornerRadius: 6)
@@ -81,7 +104,7 @@ nonisolated enum FormPdf {
 
                 var textX = margin + 10
                 if let cropName = field.crop, let data = cropData(cropName), let img = UIImage(data: data) {
-                    let imgRect = CGRect(x: margin + 6, y: y + 6, width: cropW, height: rowH - 12)
+                    let imgRect = CGRect(x: margin + 6, y: y + pad, width: cropW, height: max(8, rowH - pad * 2))
                     cg.saveGState()
                     UIBezierPath(roundedRect: imgRect, cornerRadius: 4).addClip()
                     img.draw(in: aspectFit(img.size, inside: imgRect))
@@ -90,21 +113,39 @@ nonisolated enum FormPdf {
                 }
 
                 let textW = rowRect.maxX - textX - 10
-                var ty = y + 6
                 let heading = field.hasTranslation
                     ? "\(field.label) (\(field.originalLabel))"
                     : field.originalLabel
-                (heading as NSString).draw(in: CGRect(x: textX, y: ty, width: textW, height: 14), withAttributes: labelAttr)
-                ty += 15
-                (answer as NSString).draw(in: CGRect(x: textX, y: ty, width: textW, height: 16), withAttributes: valueAttr)
-                ty += 16
                 let sourceText = field.source?.displayLine ?? field.state.word
-                (sourceText as NSString).draw(in: CGRect(x: textX, y: ty, width: textW, height: 13), withAttributes: metaAttr)
+
+                if compact {
+                    let combined = NSMutableAttributedString(
+                        string: "\(heading): ",
+                        attributes: [.font: compactLabelFont, .foregroundColor: inkDark]
+                    )
+                    combined.append(NSAttributedString(
+                        string: answer,
+                        attributes: [.font: compactValueFont, .foregroundColor: inkDark]
+                    ))
+                    let topH = max(10, (rowH - pad * 2) * 0.56)
+                    let metaH = max(8, (rowH - pad * 2) * 0.42)
+                    combined.draw(in: CGRect(x: textX, y: y + pad, width: textW, height: topH))
+                    (sourceText as NSString).draw(
+                        in: CGRect(x: textX, y: y + pad + topH, width: textW, height: metaH),
+                        withAttributes: [.font: compactMetaFont, .foregroundColor: inkMuted]
+                    )
+                } else {
+                    var ty = y + 6
+                    (heading as NSString).draw(in: CGRect(x: textX, y: ty, width: textW, height: 14), withAttributes: labelAttr)
+                    ty += 15
+                    (answer as NSString).draw(in: CGRect(x: textX, y: ty, width: textW, height: 16), withAttributes: valueAttr)
+                    ty += 16
+                    (sourceText as NSString).draw(in: CGRect(x: textX, y: ty, width: textW, height: 13), withAttributes: metaAttr)
+                }
 
                 y += rowH + gap
             }
 
-            let footer = "Caboose · \(FormWords.filledCopyNote)"
             (footer as NSString).draw(in: CGRect(x: margin, y: a4.height - margin - 14, width: contentW, height: 14), withAttributes: metaAttr)
         }
     }

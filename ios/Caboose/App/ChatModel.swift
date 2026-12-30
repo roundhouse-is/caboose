@@ -139,6 +139,8 @@ import SwiftData
     let removal: Removal<Filed>
     /// The message that stands on the screen first, instead of the newest.
     @ObservationIgnored var place: UUID?
+    /// Form card to push straight onto `router.path` once reading finishes.
+    var openForm: UUID?
     /// The messages that were read for Your people or still are, see `peopleTail`.
     @ObservationIgnored var peopleReads: [UUID: Task<PeopleRead, Never>] = [:]
     /// How many of them still are.

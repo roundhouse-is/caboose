@@ -60,7 +60,7 @@ nonisolated enum FormRules {
         let needles = [
             "signature", "unterschrift", "sign here", "signatur", "handzeichen",
             "signed by", "sign below", "datum und unterschrift", "ort datum unterschrift",
-            "place date signature", "unterschrift des", "unterschrift der", "erziehungsberechtigte",
+            "place date signature", "unterschrift des", "unterschrift der",
         ]
         return needles.contains { combined.contains(" \($0) ") || combined.contains($0) && $0.count >= 8 }
     }

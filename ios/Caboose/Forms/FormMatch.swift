@@ -207,7 +207,8 @@ nonisolated enum FormMatch {
         func maybeAdd(_ p: People.Person) {
             guard !p.away, p.named, seen.insert(p.id).inserted else { return }
             let roleNorm = FormRules.normalized(p.entry.words + " " + p.role)
-            let isChild = ["child", "daughter", "son", "kind", "tochter", "sohn"].contains { roleNorm.contains($0) }
+            let tokens = Set(roleNorm.split(separator: " ").map(String.init))
+            let isChild = ["child", "daughter", "son", "kind", "tochter", "sohn"].contains { tokens.contains($0) }
             guard isChild else { return }
             let rel = p.role.isEmpty ? "your child" : p.role.lowercased()
             let detail = formatBirth(p.birthday?.value).map { "Born \($0)" } ?? p.role
@@ -334,7 +335,8 @@ nonisolated enum FormMatch {
                 // Match by exact label/original or matching specific non-generic field kind.
                 let sameLabel = (!normLabel.isEmpty && FormRules.normalized(prev.label) == normLabel)
                     || (!normOrig.isEmpty && FormRules.normalized(prev.originalLabel) == normOrig)
-                let sameKind = prev.kind == field.kind && ![FieldKind.text, .notes, .choice].contains(field.kind)
+                let sameKind = prev.kind == field.kind
+                    && ![FieldKind.text, .notes, .choice, .personName, .childName, .childBirthDate].contains(field.kind)
                 guard (sameLabel && compatible(factKind: prev.kind, fieldKind: field.kind)) || sameKind else { continue }
                 guard isValidValue(val, for: field.kind) else { continue }
                 return (val, form.title, formatDate(form.created), form.id)

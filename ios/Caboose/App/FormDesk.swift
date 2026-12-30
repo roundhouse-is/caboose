@@ -77,36 +77,36 @@ extension ChatModel {
     }
 
     /// Adds pages to an existing form card (up to 8 pages total), keeping printed order.
-    func addFormPage(_ e: Entry, photos: [Data]) {
-        guard let existing = e.form, existing.pages.count < FormCard.maxPages else {
+    func addFormPage(_ e: Entry, photos: [Data], replacingPage: Int? = nil) {
+        guard let existing = e.form, replacingPage != nil || existing.pages.count < FormCard.maxPages else {
             hint = FormWords.maxPagesNote
             return
         }
-        let room = FormCard.maxPages - existing.pages.count
+        let room = replacingPage != nil ? 1 : FormCard.maxPages - existing.pages.count
         let batch = Array(photos.prefix(room))
-        let startPage = nextPageNumber(for: existing)
+        let startPage = replacingPage ?? nextPageNumber(for: existing)
         reads("Reading the new page") { [self] in
             let reads = await FormEye.readPhotos(batch, startPage: startPage)
             await mergeAddedPages(reads, into: e, onlyPages: Set(reads.map(\.page.number)))
         }
     }
 
-    func addFormPage(_ e: Entry, pages: Int, _ photo: @escaping (Int) -> UIImage) {
+    func addFormPage(_ e: Entry, pages: Int, replacingPage: Int? = nil, _ photo: @escaping (Int) -> UIImage) {
         var all: [Data] = []
         for i in 0..<min(pages, FormCard.maxPages) {
             if let d = photo(i).jpegData(compressionQuality: 0.9) { all.append(d) }
         }
-        addFormPage(e, photos: all)
+        addFormPage(e, photos: all, replacingPage: replacingPage)
     }
 
-    func addFormPage(_ e: Entry, pdf: Data) {
-        guard let existing = e.form, existing.pages.count < FormCard.maxPages else {
+    func addFormPage(_ e: Entry, pdf: Data, replacingPage: Int? = nil) {
+        guard let existing = e.form, replacingPage != nil || existing.pages.count < FormCard.maxPages else {
             hint = FormWords.maxPagesNote
             return
         }
-        let startPage = nextPageNumber(for: existing)
+        let startPage = replacingPage ?? nextPageNumber(for: existing)
         reads("Reading the new page") { [self] in
-            let room = FormCard.maxPages - existing.pages.count
+            let room = replacingPage != nil ? 1 : FormCard.maxPages - existing.pages.count
             let reads = Array((await FormEye.readPdf(pdf, startPage: startPage)).prefix(room))
             await mergeAddedPages(reads, into: e, onlyPages: Set(reads.map(\.page.number)))
         }
@@ -152,25 +152,53 @@ extension ChatModel {
     }
 
     /// Retries a single failed page, leaving all other pages ready and untouched.
-    func retryFormPage(_ e: Entry, page number: Int) {
+    /// Falls back to `onNeedsReplace` when no raw bytes are stored or the bytes remain unreadable.
+    func retryFormPage(_ e: Entry, page number: Int, onNeedsReplace: (() -> Void)? = nil) {
         guard let card = e.form, let p = card.pages.first(where: { $0.number == number }),
-              let file = p.file, let data = store.data(file) else { return }
+              let file = p.file, let data = store.data(file) else {
+            onNeedsReplace?()
+            return
+        }
         reads("Reading page \(number) again") { [self] in
             let results = await FormEye.readPhotos([data], startPage: number)
             guard let read = results.first else { return }
+            if read.page.failed {
+                onNeedsReplace?()
+                return
+            }
             var next = card
+            var pageImages: [Int: CGImage] = [:]
+            var newFile = file
+            if let img = read.image {
+                pageImages[number] = img
+                let protected = app.lock.covers(chatId: chat?.id, about: about, person: secret, store: store, links: app.links)
+                if let jpeg = FormEye.jpegData(img), let saved = try? store.keep(jpeg, as: "jpg", complete: protected) {
+                    newFile = saved
+                }
+            }
             if let idx = next.pages.firstIndex(where: { $0.number == number }) {
                 var page = read.page
-                page.file = file
+                page.file = newFile
                 next.pages[idx] = page
             }
-            var pageImages: [Int: CGImage] = [:]
-            if let img = read.image { pageImages[number] = img }
+            next.expectedPages = max(next.expectedPages, FormRead.parseExpectedPages(from: next.pages))
+            if let retried = next.pages.first(where: { $0.number == number }) {
+                let phoneAdded = FormRead.readPhoneFields(pages: [retried], setLanguage: next.setLanguage)
+                for pf in phoneAdded where !next.fields.contains(where: { $0.page == pf.page && FormRules.normalized($0.originalLabel) == FormRules.normalized(pf.originalLabel) }) {
+                    next.fields.append(pf)
+                }
+                next.fields.removeAll { $0.state == .notInPhoto && $0.page == number }
+            }
             next = await enrichWithServer(next, pageImages: pageImages, onlyPages: [number])
             next = await generateMissingCrops(next, using: pageImages)
             next = FormMatch.apply(to: next, context: matchContext(excluding: next.id))
             changeForm(e) { $0 = next }
+            if newFile != file { store.removeMedia([file]) }
         }
+    }
+
+    func useFormPhoneRead(_ e: Entry) {
+        changeForm(e) { $0.serverState = .phoneOnly }
     }
 
     /// Splits a two-form batch into two separate form cards in this chat.
@@ -231,10 +259,12 @@ extension ChatModel {
 
         var savedMemoryId: UUID?
         var addedDate: String?
+        var savedLabel: String?
         if remember, !temporary {
             let result = persistToAboutMe(field: field, value: trimmed, entryId: e.id)
             savedMemoryId = result.id
             addedDate = result.date
+            savedLabel = result.label
         }
 
         changeForm(e) { f in
@@ -242,14 +272,15 @@ extension ChatModel {
             f.fields[i].answer = trimmed
             f.fields[i].state = .ready
             f.fields[i].confirmed = true
+            f.copiedOrConfirmedAny = true
             f.fields[i].dismissed = false
             f.fields[i].blurry = false
             f.fields[i].pendingTeach = false
-            if let savedMemoryId, let addedDate {
+            if let savedMemoryId, let addedDate, let savedLabel {
                 f.fields[i].remembered = true
                 f.fields[i].source = AnswerSource(
                     kind: .aboutMe,
-                    label: f.fields[i].shownLabel(showOriginal: false),
+                    label: savedLabel,
                     date: addedDate,
                     memoryId: savedMemoryId,
                     proofDetail: "Saved from \(f.title), \(addedDate)."
@@ -260,7 +291,6 @@ extension ChatModel {
             }
             if copyAfter {
                 f.fields[i].copied = true
-                f.copiedOrConfirmedAny = true
             }
         }
         if copyAfter {
@@ -313,7 +343,8 @@ extension ChatModel {
             if let name = field.crop, let data = store.data(name) { acc[name] = data }
         }
         let pdfData = FormPdf.render(card, now: .now) { cropMap[$0] }
-        let tempDir = URL.temporaryDirectory.appending(path: "forms-export")
+        let tempDir = FormPdf.exportDir
+        FormPdf.clearExports()
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         let fullName = "\(fileName).pdf"
         let outUrl = tempDir.appending(path: fullName)
@@ -328,6 +359,26 @@ extension ChatModel {
         let book = People.Book(folder.entries, today: Day(.now, .current))
         let topId = book.of(personId)?.id ?? personId
         return PeoplePlace(folder: folder.id, what: .person(topId))
+    }
+
+    /// Resolves an earlier form's owning chat and entry id for proof navigation.
+    func earlierFormTarget(for formId: UUID) -> (chat: Chat, entryId: UUID)? {
+        let kindRaw = Entry.Kind.form.rawValue
+        let pastEntries = (try? app.store.context.fetch(FetchDescriptor<Entry>(
+            predicate: #Predicate { $0.kindName == kindRaw },
+            sortBy: [SortDescriptor(\.created, order: .reverse)]
+        ))) ?? []
+        guard let match = pastEntries.first(where: { $0.form?.id == formId && $0.form?.temporary == false }),
+              let targetChat = match.chat else { return nil }
+        return (targetChat, match.id)
+    }
+
+    /// Determines server state without misclassifying an unreachable server as having no model.
+    nonisolated static func resolveServerState(ready: Bool, linkDown: Bool, model: String) -> FormCard.ServerState {
+        if !ready { return .noModel }
+        if linkDown { return .offline }
+        if model.isEmpty { return .noModel }
+        return .ok
     }
 
     // MARK: Internal pipeline
@@ -351,7 +402,7 @@ extension ChatModel {
 
         var pages: [FormPage] = []
         var imagesByPage: [Int: CGImage] = [:]
-        let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
+        let protected = app.lock.covers(chatId: chat?.id, about: about, person: secret, store: store, links: app.links)
         for read in reads {
             var p = read.page
             if let img = read.image {
@@ -359,19 +410,14 @@ extension ChatModel {
                 if let jpeg = FormEye.jpegData(img) {
                     p.file = try? store.keep(jpeg, as: "jpg", complete: protected)
                 }
+            } else if let raw = read.rawData {
+                p.file = try? store.keep(raw, as: "jpg", complete: protected)
             }
             pages.append(p)
         }
 
-        let serverState: FormCard.ServerState
-        let chatModel = app.model(.chat)
-        if !app.ready || chatModel.isEmpty {
-            serverState = .noModel
-        } else if app.link == .down {
-            serverState = .offline
-        } else {
-            serverState = .ok
-        }
+        let model = app.list?.helper ?? app.model(.chat)
+        let serverState = Self.resolveServerState(ready: app.ready, linkDown: app.link == .down, model: model)
 
         var card = FormRead.buildPhoneCard(
             pages: pages,
@@ -388,13 +434,15 @@ extension ChatModel {
         card = await generateMissingCrops(card, using: imagesByPage)
         card = FormMatch.apply(to: card, context: matchContext(excluding: card.id))
         let entry = put(card)
-        // Store the created form id on the chat route if opened immediately by the UI.
         place = entry.id
+        openForm = entry.id
     }
 
     private func mergeAddedPages(_ reads: [FormEye.PageRead], into e: Entry, onlyPages: Set<Int>) async {
         guard var card = e.form else { return }
-        let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
+        let replacedNumbers = Set(reads.map(\.page.number))
+        let oldFiles = card.pages.filter { replacedNumbers.contains($0.number) }.compactMap(\.file)
+        let protected = app.lock.covers(chatId: chat?.id, about: about, person: secret, store: store, links: app.links)
         var pageImages: [Int: CGImage] = [:]
         for read in reads {
             var p = read.page
@@ -403,12 +451,14 @@ extension ChatModel {
                 if let jpeg = FormEye.jpegData(img) {
                     p.file = try? store.keep(jpeg, as: "jpg", complete: protected)
                 }
+            } else if let raw = read.rawData {
+                p.file = try? store.keep(raw, as: "jpg", complete: protected)
             }
             card.pages.removeAll { $0.number == p.number }
             card.pages.append(p)
         }
         card.pages.sort { $0.number < $1.number }
-        card.expectedPages = max(card.expectedPages, card.pages.map(\.number).max() ?? 1)
+        card.expectedPages = max(card.expectedPages, FormRead.parseExpectedPages(from: card.pages))
         let phoneAdded = FormRead.readPhoneFields(pages: card.pages.filter { onlyPages.contains($0.number) }, setLanguage: card.setLanguage)
         for pf in phoneAdded where !card.fields.contains(where: { $0.page == pf.page && FormRules.normalized($0.originalLabel) == FormRules.normalized(pf.originalLabel) }) {
             card.fields.append(pf)
@@ -418,18 +468,17 @@ extension ChatModel {
         card = await generateMissingCrops(card, using: pageImages)
         card = FormMatch.apply(to: card, context: matchContext(excluding: card.id))
         changeForm(e) { $0 = card }
+        let keptFiles = Set(card.pages.compactMap(\.file))
+        let dropped = oldFiles.filter { !keptFiles.contains($0) }
+        if !dropped.isEmpty { store.removeMedia(dropped) }
     }
 
     private func enrichWithServer(_ card: FormCard, pageImages: [Int: CGImage], onlyPages: Set<Int>?) async -> FormCard {
         let model = app.list?.helper ?? app.model(.chat)
-        guard app.ready, !model.isEmpty else {
+        let resolved = Self.resolveServerState(ready: app.ready, linkDown: app.link == .down, model: model)
+        guard resolved == .ok else {
             var copy = card
-            copy.serverState = .noModel
-            return copy
-        }
-        guard app.link != .down else {
-            var copy = card
-            copy.serverState = .offline
+            copy.serverState = resolved
             return copy
         }
 
@@ -472,7 +521,7 @@ extension ChatModel {
                 pool[page.number] = img
             }
         }
-        let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
+        let protected = app.lock.covers(chatId: chat?.id, about: about, person: secret, store: store, links: app.links)
         for i in next.fields.indices {
             guard next.fields[i].crop == nil,
                   let box = next.fields[i].cropBox,
@@ -496,7 +545,7 @@ extension ChatModel {
     }
 
     private func storeImage(_ data: Data, masked: Bool) -> String? {
-        let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
+        let protected = app.lock.covers(chatId: chat?.id, about: about, person: secret, store: store, links: app.links)
         let bytes: Data?
         if masked, let cg = Pictures.small(data, FormEye.fine)?.cgImage {
             bytes = FormEye.maskImage(cg)
@@ -525,20 +574,26 @@ extension ChatModel {
         return FormMatch.Context(aboutMe: aboutThings, people: people, earlierForms: earlier, today: Day(.now, .current))
     }
 
-    private func persistToAboutMe(field: FormField, value: String, entryId: UUID) -> (id: UUID, date: String) {
+    private func persistToAboutMe(field: FormField, value: String, entryId: UUID) -> (id: UUID, date: String, label: String) {
         let label = field.shownLabel(showOriginal: false)
-        let memoryText = FormMatch.memoryText(label: label, answer: value)
         let dateStr = FormMatch.formatDate(.now)
         let desk = app.about
 
         if let existingId = field.source?.memoryId,
            let existing = app.memories.all.first(where: { $0.id == existingId }) {
+            let keptLabel = Self.existingAboutLabel(existing.text, fallback: field.source?.label, or: label)
+            let memoryText = FormMatch.memoryText(label: keptLabel, answer: value)
             let old = desk.old([existingId])
             desk.change(existingId, memoryText, topic: existing.topic.isEmpty ? "other" : existing.topic)
-            aboutBack = AboutUndo(said: "Updated \(label) in About me.") { desk.back(old) }
-            return (existingId, dateStr)
+            // Keep form origin so `Memory.thing.saved` stays true and the updated date proof remains visible.
+            existing.chat = chat?.id
+            existing.origin = entryId
+            try? store.context.save()
+            aboutBack = AboutUndo(said: "Updated \(keptLabel) in About me.") { desk.back(old) }
+            return (existingId, dateStr, keptLabel)
         }
 
+        let memoryText = FormMatch.memoryText(label: label, answer: value)
         let m = Memory(text: memoryText, learned: false, from: entryId)
         m.topic = field.kind == .address ? "home" : "other"
         m.chat = chat?.id
@@ -547,6 +602,17 @@ extension ChatModel {
         try? store.context.save()
         let createdId = m.id
         aboutBack = AboutUndo(said: "Saved \"\(value)\" in About me.") { desk.delete([createdId]) }
-        return (createdId, dateStr)
+        return (createdId, dateStr, label)
+    }
+
+    private static func existingAboutLabel(_ text: String, fallback: String?, or fieldLabel: String) -> String {
+        if let colon = text.firstIndex(of: ":") {
+            let prefix = text[..<colon].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !prefix.isEmpty { return prefix }
+        }
+        if let fallback, !fallback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return fallback.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return fieldLabel
     }
 }

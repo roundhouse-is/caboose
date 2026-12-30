@@ -22,6 +22,13 @@ struct FormReviewPage: View {
 
     @State private var selectedFieldId: UUID?
     @State private var activeSheet: ActiveSheet?
+    @State private var pendingSheet: ActiveSheet?
+    @State private var pendingRetake: UUID?
+    @State private var pendingAboutThing: UUID?
+    @State private var pendingPeopleRoute: PeoplePlace?
+    @State private var pendingFormRoute: FormPlace?
+    @State private var openAboutThing: UUID?
+    @State private var replacingPageNumber: Int?
     @State private var showAddChoices = false
     @State private var showCamera = false
     @State private var cameraOff = false
@@ -37,7 +44,6 @@ struct FormReviewPage: View {
     @State private var shareUrl: ShareItem?
     @State private var copiedFieldId: UUID?
     @State private var copyTick = 0
-    @State private var showPhoneOnlyNotice = false
 
     private enum ActiveSheet: Identifiable {
         case detail(UUID), edit(UUID), teach(UUID), chooser(UUID)
@@ -97,69 +103,128 @@ struct FormReviewPage: View {
                     AboutSaid(back: $chat.aboutBack)
                 }
                 .sheet(item: $activeSheet, onDismiss: {
-                    if let sel = selectedFieldId { focusedField = sel }
+                    if let next = pendingSheet {
+                        pendingSheet = nil
+                        activeSheet = next
+                    } else if let fid = pendingRetake {
+                        pendingRetake = nil
+                        retakeFieldId = fid
+                        showRetakeCamera = true
+                    } else if let id = pendingAboutThing {
+                        pendingAboutThing = nil
+                        openAboutThing = id
+                    } else if let route = pendingPeopleRoute {
+                        pendingPeopleRoute = nil
+                        router.path.append(.people(route))
+                    } else if let formRoute = pendingFormRoute {
+                        pendingFormRoute = nil
+                        router.path.append(.form(formRoute))
+                    } else if let sel = selectedFieldId {
+                        focusedField = sel
+                    }
                 }) { sheet in
                     sheetContent(sheet, entry: entry, form: form)
                 }
-                .sheet(isPresented: $showModelPicker) {
-                    NavigationStack {
-                        ModelPicker(job: .chat)
-                            .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button(FormWords.actionClose, systemImage: "xmark") { showModelPicker = false }.tint(Ink.text)
+                .background {
+                    Color.clear.sheet(isPresented: $showModelPicker, onDismiss: {
+                        let model = app.list?.helper ?? app.model(.chat)
+                        if form.serverState == .noModel, app.ready, !model.isEmpty {
+                            chat.retryForm(entry)
+                        }
+                    }) {
+                        NavigationStack {
+                            ModelPicker(job: .chat)
+                                .toolbar {
+                                    ToolbarItem(placement: .cancellationAction) {
+                                        Button(FormWords.actionClose, systemImage: "xmark") { showModelPicker = false }.tint(Ink.text)
+                                    }
                                 }
-                            }
+                        }
                     }
                 }
-                .sheet(item: $shareUrl) { item in
-                    SystemShare(items: [item.url]).ignoresSafeArea()
-                }
-                .fileExporter(
-                    isPresented: $showExporter,
-                    document: exportPdf,
-                    contentType: .pdf,
-                    defaultFilename: exportPdf?.fileName
-                ) { result in
-                    switch result {
-                    case .success:
-                        savedBanner = FormWords.saved
-                        AccessibilityNotification.Announcement(FormWords.saved).post()
-                    case .failure:
-                        savedBanner = FormWords.saveFailed
-                        AccessibilityNotification.Announcement(FormWords.saveFailed).post()
+                .background {
+                    Color.clear.sheet(item: $shareUrl) { item in
+                        SystemShare(items: [item.url]).ignoresSafeArea()
                     }
                 }
-                .choices($showAddChoices, FormWords.actionAddPage, note: FormWords.maxPagesNote) {
-                    (PageCamera.there ? [Choice(label: FormWords.takePhoto, icon: "camera") { cameraOff = false; showCamera = true }] : [])
-                        + [
-                            Choice(label: FormWords.pickPhotos, icon: "photo.on.rectangle") { showPhotos = true },
-                            Choice(label: FormWords.pickPdf, icon: "doc") { showPdf = true },
-                        ]
+                .background {
+                    Color.clear.aboutThing($openAboutThing, $chat.aboutBack)
                 }
-                .modifier(PageCamera(open: $showCamera, take: { count, make in
-                    chat.addFormPage(entry, pages: count, make)
-                }, failed: {}, refused: $cameraOff))
-                .modifier(PageCamera(open: $showRetakeCamera, take: { count, make in
-                    guard count > 0, let fid = retakeFieldId, let data = make(0).jpegData(compressionQuality: 0.9) else { return }
-                    chat.retakeFormField(entry, fieldId: fid, image: data)
-                }, failed: {}, refused: $cameraOff))
-                .photosPicker(isPresented: $showPhotos, selection: $photoPicks, maxSelectionCount: max(1, FormCard.maxPages - form.pages.count), selectionBehavior: .ordered, matching: .images)
+                .background {
+                    Color.clear.fileExporter(
+                        isPresented: $showExporter,
+                        document: exportPdf,
+                        contentType: .pdf,
+                        defaultFilename: exportPdf?.fileName
+                    ) { result in
+                        switch result {
+                        case .success:
+                            savedBanner = FormWords.saved
+                            AccessibilityNotification.Announcement(FormWords.saved).post()
+                        case .failure:
+                            savedBanner = FormWords.saveFailed
+                            AccessibilityNotification.Announcement(FormWords.saveFailed).post()
+                        }
+                    }
+                }
+                .background {
+                    Color.clear.choices($showAddChoices, FormWords.actionAddPage, note: FormWords.maxPagesNote) {
+                        (PageCamera.there ? [Choice(label: FormWords.takePhoto, icon: "camera") { cameraOff = false; showCamera = true }] : [])
+                            + [
+                                Choice(label: FormWords.pickPhotos, icon: "photo.on.rectangle") { showPhotos = true },
+                                Choice(label: FormWords.pickPdf, icon: "doc") { showPdf = true },
+                            ]
+                    }
+                }
+                .background {
+                    Color.clear.modifier(PageCamera(open: $showCamera, take: { count, make in
+                        let target = replacingPageNumber
+                        replacingPageNumber = nil
+                        chat.addFormPage(entry, pages: count, replacingPage: target, make)
+                    }, failed: {}, refused: $cameraOff))
+                }
+                .background {
+                    Color.clear.modifier(PageCamera(open: $showRetakeCamera, take: { count, make in
+                        guard count > 0, let fid = retakeFieldId, let data = make(0).jpegData(compressionQuality: 0.9) else { return }
+                        chat.retakeFormField(entry, fieldId: fid, image: data)
+                    }, failed: {}, refused: $cameraOff))
+                }
+                .background {
+                    Color.clear.photosPicker(
+                        isPresented: $showPhotos,
+                        selection: $photoPicks,
+                        maxSelectionCount: replacingPageNumber != nil ? 1 : max(1, FormCard.maxPages - form.pages.count),
+                        selectionBehavior: .ordered,
+                        matching: .images
+                    )
+                }
                 .onChange(of: photoPicks) { _, picks in
                     guard !picks.isEmpty else { return }
+                    let target = replacingPageNumber
+                    replacingPageNumber = nil
                     photoPicks = []
                     Task {
                         var loaded: [Data] = []
                         for p in picks {
                             if let d = try? await p.loadTransferable(type: Data.self) { loaded.append(d) }
                         }
-                        if !loaded.isEmpty { chat.addFormPage(entry, photos: loaded) }
+                        if !loaded.isEmpty { chat.addFormPage(entry, photos: loaded, replacingPage: target) }
                     }
                 }
-                .fileImporter(isPresented: $showPdf, allowedContentTypes: [.pdf]) { res in
-                    guard case .success(let u) = res else { return }
-                    let open = u.startAccessingSecurityScopedResource()
-                    defer { if open { u.stopAccessingSecurityScopedResource() } }
-                    if let d = try? Data(contentsOf: u) { chat.addFormPage(entry, pdf: d) }
+                .background {
+                    Color.clear.fileImporter(isPresented: $showPdf, allowedContentTypes: [.pdf]) { res in
+                        let target = replacingPageNumber
+                        replacingPageNumber = nil
+                        guard case .success(let u) = res else { return }
+                        let open = u.startAccessingSecurityScopedResource()
+                        defer { if open { u.stopAccessingSecurityScopedResource() } }
+                        if let d = try? Data(contentsOf: u) { chat.addFormPage(entry, pdf: d, replacingPage: target) }
+                    }
+                }
+                .onDisappear {
+                    FormPdf.clearExports()
+                    savedBanner = nil
+                    exportPdf = nil
                 }
                 .task(id: copyTick) {
                     guard copyTick > 0 else { return }
@@ -205,7 +270,7 @@ struct FormReviewPage: View {
                             form: form,
                             isNoModel: false,
                             onTryAgain: { chat.retryForm(entry) },
-                            onUsePhoneRead: { showPhoneOnlyNotice = true },
+                            onUsePhoneRead: { chat.useFormPhoneRead(entry) },
                             onChooseModel: { showModelPicker = true }
                         )
                     } else if form.serverState == .noModel {
@@ -213,26 +278,57 @@ struct FormReviewPage: View {
                             form: form,
                             isNoModel: true,
                             onTryAgain: { chat.retryForm(entry) },
-                            onUsePhoneRead: { showPhoneOnlyNotice = true },
+                            onUsePhoneRead: { chat.useFormPhoneRead(entry) },
                             onChooseModel: { showModelPicker = true }
                         )
                     }
 
                     ForEach(form.missingPages, id: \.self) { missing in
                         FormMissingPageBanner(missingPage: missing, totalPages: form.pageCount) {
+                            replacingPageNumber = nil
                             showAddChoices = true
                         }
                     }
 
                     ForEach(form.failedPages) { failed in
                         FormFailedPageBanner(page: failed.number) {
-                            chat.retryFormPage(entry, page: failed.number)
+                            chat.retryFormPage(entry, page: failed.number) {
+                                replacingPageNumber = failed.number
+                                showAddChoices = true
+                            }
                         }
                     }
 
-                    if form.serverState == .offline || form.serverState == .noModel || showPhoneOnlyNotice {
+                    if form.serverState == .phoneOnly {
+                        HStack(spacing: 8) {
+                            Text(FormWords.phoneReadHeader(form.fields.count))
+                                .voice(.smallStrong, Ink.soft)
+                            Spacer(minLength: 8)
+                            Button(FormWords.actionTryAgain) { chat.retryForm(entry) }
+                                .buttonStyle(WordButton(color: Ink.soft))
+                        }
+                    } else if form.serverState == .offline || form.serverState == .noModel {
                         Text(FormWords.phoneReadHeader(form.fields.count))
                             .voice(.smallStrong, Ink.soft)
+                    }
+
+                    let handsCount = form.counts.locked + form.counts.signatures
+                    if handsCount > 0, let firstHands = form.fields.first(where: { $0.state == .locked || $0.state == .signByHand }) {
+                        Button {
+                            withAnimation { proxy.scrollTo(firstHands.id, anchor: .top) }
+                            selectedFieldId = firstHands.id
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(FormWords.twoInHandsLine(handsCount, names: form.handsOnlySummary)).voice(.strong)
+                                if !form.handsOnlySummary.isEmpty {
+                                    Text(form.handsOnlySummary).voice(.small, Ink.soft)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .padding(14)
+                            .card(Ink.line)
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     let total = form.fields.count
@@ -283,30 +379,12 @@ struct FormReviewPage: View {
                                 activeSheet = .chooser(field.id)
                             },
                             onAddPage: {
+                                replacingPageNumber = nil
                                 showAddChoices = true
                             }
                         )
                         .id(field.id)
                         .accessibilityFocused($focusedField, equals: field.id)
-                    }
-
-                    let handsCount = form.counts.locked + form.counts.signatures
-                    if handsCount > 0, let firstHands = form.fields.first(where: { $0.state == .locked || $0.state == .signByHand }) {
-                        Button {
-                            withAnimation { proxy.scrollTo(firstHands.id, anchor: .top) }
-                            selectedFieldId = firstHands.id
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(FormWords.twoInHandsLine(handsCount, names: form.handsOnlySummary)).voice(.strong)
-                                if !form.handsOnlySummary.isEmpty {
-                                    Text(form.handsOnlySummary).voice(.small, Ink.soft)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                            .padding(14)
-                            .card(Ink.line)
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -333,7 +411,7 @@ struct FormReviewPage: View {
             if form.temporary {
                 Text(FormWords.tempChatBeforeRead).voice(.small, Ink.amberText)
             }
-            if (form.serverState == .offline || form.serverState == .noModel) && form.fields.contains(where: { !$0.hasTranslation }) {
+            if (form.serverState == .offline || form.serverState == .noModel || form.serverState == .phoneOnly) && form.fields.contains(where: { !$0.hasTranslation }) {
                 Text(FormWords.translationWaiting).voice(.small, Ink.soft)
             }
             FormCountsBar(counts: form.counts)
@@ -389,26 +467,42 @@ struct FormReviewPage: View {
         case .detail(let fid):
             if let idx = form.fields.firstIndex(where: { $0.id == fid }) {
                 let field = form.fields[idx]
+                let proofTarget: (() -> Void)? = {
+                    guard let source = field.source else { return nil }
+                    switch source.kind {
+                    case .people:
+                        if let pid = source.personId, let route = chat.peopleRoute(for: pid) {
+                            return { pendingPeopleRoute = route }
+                        }
+                    case .aboutMe:
+                        if let mid = source.memoryId, app.memories.all.contains(where: { $0.id == mid }) {
+                            return { pendingAboutThing = mid }
+                        }
+                    case .earlierForm:
+                        if let formId = source.entryId, let target = chat.earlierFormTarget(for: formId) {
+                            return { pendingFormRoute = FormPlace(chat: router.model(target.chat), entryId: target.entryId) }
+                        }
+                    case .typed, .handwritten:
+                        break
+                    }
+                    return nil
+                }()
                 FormDetailSheet(
                     store: chat.store,
                     form: form,
                     field: field,
                     position: idx + 1,
                     total: form.fields.count,
+                    canOpenProof: proofTarget != nil,
                     onToggleOriginal: { chat.toggleFormOriginal(entry) },
                     onCopy: { confirm in _ = chat.copyFormField(entry, fieldId: fid, confirm: confirm) },
-                    onEdit: { activeSheet = .edit(fid) },
+                    onEdit: { pendingSheet = .edit(fid) },
                     onNotSure: { chat.dismissFormField(entry, fieldId: fid) },
-                    onTypeIt: { activeSheet = .teach(fid) },
-                    onRetake: { retakeFieldId = fid; showRetakeCamera = true },
+                    onTypeIt: { pendingSheet = .teach(fid) },
+                    onRetake: { pendingRetake = fid },
                     onMarkDone: { chat.markFormFieldDone(entry, fieldId: fid) },
-                    onChoosePerson: { activeSheet = .chooser(fid) },
-                    onOpenProof: {
-                        if let pid = field.source?.personId, let route = chat.peopleRoute(for: pid) {
-                            activeSheet = nil
-                            router.path.append(.people(route))
-                        }
-                    }
+                    onChoosePerson: { pendingSheet = .chooser(fid) },
+                    onOpenProof: { proofTarget?() }
                 )
             }
         case .edit(let fid):
@@ -500,7 +594,7 @@ struct FormFieldCardView: View {
                             Text(field.originalLabel)
                                 .voice(.small, Ink.soft)
                                 .fixedSize(horizontal: false, vertical: true)
-                        } else if form.serverState == .offline || form.serverState == .noModel {
+                        } else if form.serverState == .offline || form.serverState == .noModel || form.serverState == .phoneOnly {
                             let tag = FormRules.normalized(field.printedLanguage) == FormRules.normalized(form.setLanguage)
                                 ? "\(field.printedLanguage) · \(FormWords.setLanguageTag)"
                                 : "\(field.printedLanguage.isEmpty ? "Original" : field.printedLanguage) · \(FormWords.notTranslatedTag)"

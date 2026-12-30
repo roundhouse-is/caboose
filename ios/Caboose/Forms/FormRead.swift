@@ -157,7 +157,7 @@ nonisolated enum FormRead {
             title: title,
             subtitle: "",
             sourceKind: sourceKind,
-            expectedPages: pages.map(\.number).max() ?? 1,
+            expectedPages: parseExpectedPages(from: pages),
             pages: pages,
             fields: fields,
             language: lang,
@@ -166,6 +166,29 @@ nonisolated enum FormRead {
             splitPrompt: split,
             temporary: temporary
         )
+    }
+
+    /// Parses printed page totals such as "Page 1 of 2" or "Seite 1 von 2", bounded to `1...maxPages`.
+    static func parseExpectedPages(from pages: [FormPage]) -> Int {
+        let regex = try? NSRegularExpression(
+            pattern: #"(?i)(?<![\p{L}\p{N}])(?:page|seite)\s*(\d+)\s*(?:of|von|/)\s*(\d+)(?![\p{L}\p{N}])"#
+        )
+        var highest = pages.map(\.number).max() ?? 1
+        guard let regex else { return max(1, highest) }
+        for page in pages where !page.failed {
+            for line in page.lines {
+                let range = NSRange(line.startIndex..<line.endIndex, in: line)
+                for match in regex.matches(in: line, range: range) {
+                    guard let xRange = Range(match.range(at: 1), in: line),
+                          let yRange = Range(match.range(at: 2), in: line),
+                          let x = Int(line[xRange]),
+                          let y = Int(line[yRange]),
+                          x >= 1, y >= x, y <= FormCard.maxPages else { continue }
+                    highest = max(highest, y)
+                }
+            }
+        }
+        return max(1, highest)
     }
 
     /// Merges server extraction into an existing `FormCard`, strictly enforcing:
@@ -198,32 +221,13 @@ nonisolated enum FormRead {
         }
 
         let pagesByNumber = Dictionary(uniqueKeysWithValues: next.pages.map { ($0.number, $0) })
-        let presentNumbers = Set(next.pages.filter { !$0.failed }.map(\.number))
         var keptExisting = next.fields
         var verifiedNew: [FormField] = []
 
         for item in extracted.fields {
             if let onlyPages, !onlyPages.contains(item.page) { continue }
             guard let page = pagesByNumber[item.page], !page.failed else {
-                // Field belongs to a missing page that has not been added yet.
-                if item.missingFromPhoto, !presentNumbers.contains(item.page), item.page <= next.pageCount {
-                    var missing = FormField(
-                        page: item.page,
-                        number: item.number,
-                        label: item.sameLanguage ? item.originalLabel : item.label,
-                        originalLabel: item.originalLabel,
-                        printedLanguage: item.printedLanguage,
-                        options: item.options,
-                        handwrittenLabel: item.handwrittenLabel,
-                        kind: FormRules.fieldKind(label: item.label, original: item.originalLabel, hint: item.kindHint),
-                        lockedKind: FormRules.lockedKind(label: item.label, original: item.originalLabel),
-                        state: .notInPhoto,
-                        missingFromPhoto: true,
-                        missingPageNote: FormWords.fieldOnMissingPage(item.page)
-                    )
-                    missing.sanitizeSensitive()
-                    verifiedNew.append(missing)
-                }
+                // Never accept unverified model labels for unphotographed or failed pages.
                 continue
             }
 
@@ -336,6 +340,7 @@ nonisolated enum FormRead {
             }
         }
 
+        next.expectedPages = max(next.expectedPages, parseExpectedPages(from: next.pages))
         next.fields = keptExisting
         next.sortFields()
         next.serverState = .ok

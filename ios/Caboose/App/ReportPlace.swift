@@ -40,6 +40,7 @@ extension Router {
         return switch path.last {
         case nil: .chats
         case .chat: .chat
+        case .form: .chat
         case .files: .files
         case .timetable: .turn
         case .run: .run
