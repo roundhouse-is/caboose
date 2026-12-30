@@ -466,12 +466,13 @@ nonisolated enum LiveBack {
         asks.aside = { [unowned self] in let words = await cards.answer($0, live: self); _ = await say(words) }
         before = chat.finished
         if again { chat.again(text, look: seen) } else { chat.submit(text, waits: false, look: seen, spoken: true); turns += 1 }
-        let richTurn = chat.richTurn
+        // Only track cancellation against rich turns when this Live session owns the chat turn counter.
+        let richTurn = chat.talking === self ? chat.richTurn : nil
         await withTaskCancellationHandler {
             await chat.wait()
             chat.heard = nil; chat.unheard = nil; chat.waits = nil; chat.reached = nil
             look.sent(false)
-            if rich.isCancelled(richTurn) {
+            if let richTurn, rich.isCancelled(richTurn) {
                 voice.stop()
                 rich.finishStop()
                 return
