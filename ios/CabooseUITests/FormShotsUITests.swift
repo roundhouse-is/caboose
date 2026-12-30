@@ -64,7 +64,7 @@ import XCTest
         for _ in 0..<8 where !(typeIt.exists && typeIt.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssert(typeIt.waitForExistence(timeout: patience))
         typeIt.tap()
-        XCTAssert(app.buttons["Keep"].waitForExistence(timeout: patience))
+        XCTAssert(app.staticTexts["Remember this answer?"].waitForExistence(timeout: patience))
         shoot("06-teach", size: "normal")
 
         open("locked", size: "normal", waitFor: "ID document number")
