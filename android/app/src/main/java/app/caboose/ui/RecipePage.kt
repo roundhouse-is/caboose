@@ -206,9 +206,7 @@ internal fun RecipePage(
             } }
             is RecipeParts.Recurring -> Titled("Recurring", if (first) "${p.series.size + p.extraSubs.size} so far" else "${p.series.size + p.extraSubs.size}") { Panel {
                 Listed(nav, "series", p.series, BillsPage.ROWS) { s ->
-                    val line = BillSeries.rowLine(s, today)
-                    val spoken = "${s.name}. ${s.amountLine}. ${s.rangeLine}. $line."
-                    MoneyRow(s.name, s.amountLine, line, if (s.largeJump) Lamp.amber else Lamp.none, if (s.drift) s.rangeLine else "", spoken) { nav.go("series:${s.id}") }
+                    SeriesRow(s, today) { nav.go("series:${s.id}") }
                 }
                 p.extraSubs.forEach { s ->
                     if (p.series.isNotEmpty()) Rule()
@@ -257,7 +255,7 @@ internal fun RecipePage(
         at.startsWith("series:") -> series.firstOrNull { "series:${it.id}" == at }?.let { s ->
             SeriesPage(f, s, today, covered, closed, snack, scope, onAdd = onAdd, onOpenBill = open) { nav.back() }
         }
-        at == "all" -> AllBills(f, cases, nav, today, covered, closed, snack, scope, open, onOpenFolder) { nav.back() }
+        at == "all" -> AllBills(f, cases, series, nav, today, covered, closed, snack, scope, open, onOpenFolder) { nav.back() }
         at == "sent" -> SentPage(f, sent, covered, closed, snack, scope, onPaper = onOpenPaper) { nav.back() }
         at == "old" -> { val old = BillsPage.old(cases); LaunchedEffect(old.isEmpty()) { if (old.isEmpty()) nav.back() }
             Shown("Older bills", { nav.back() }) {
@@ -272,9 +270,93 @@ internal fun RecipePage(
     return true
 }
 
+/** One visible row of All bills: a recurring series or a single (or compare-owner) bill. */
+internal sealed class AllBillRow {
+    data class Series(val series: BillSeries.Series) : AllBillRow()
+    data class Bill(val bill: BillCase) : AllBillRow()
+}
+
+/** Collapsed rows of one shelf and how many of them are recurring series. */
+internal data class AllBillShelfRows(val rows: List<AllBillRow>, val seriesCount: Int) {
+    fun subtitle(extras: Int = 0): String =
+        if (seriesCount > 0 && seriesCount == rows.size && extras == 0) "$seriesCount series"
+        else "${rows.size + extras}"
+}
+
+/** Collapses recurring series to their first case position and drops the non-owner side of same-shelf compare pairs. */
+internal fun allBillRows(shelf: BillCategories.Shelf, seriesByBillId: Map<Long, BillSeries.Series>): AllBillShelfRows {
+    val pairedOthers = shelf.cases.mapNotNull { it.compare?.other }.toSet()
+    val seenSeries = HashSet<String>()
+    val rows = ArrayList<AllBillRow>()
+    var seriesCount = 0
+    for (c in shelf.cases) {
+        val s = seriesByBillId[c.id]
+        if (s != null) {
+            if (seenSeries.add(s.id)) {
+                rows += AllBillRow.Series(s)
+                seriesCount++
+            }
+        } else if (c.id !in pairedOthers || c.compare != null) {
+            rows += AllBillRow.Bill(c)
+        }
+    }
+    return AllBillShelfRows(rows, seriesCount)
+}
+
+@Composable
+private fun SeriesRow(s: BillSeries.Series, today: LocalDate, onOpen: () -> Unit) {
+    val line = BillSeries.rowLine(s, today)
+    val spoken = "${s.name}. ${s.amountLine}. ${s.rangeLine}. $line."
+    MoneyRow(s.name, s.amountLine, line, if (s.largeJump) Lamp.amber else Lamp.none, if (s.drift) s.rangeLine else "", spoken, onOpen)
+}
+
+@Composable
+private fun AllBillItemRow(
+    row: AllBillRow,
+    f: Folder,
+    shelfKey: String,
+    cases: List<BillCase>,
+    today: LocalDate,
+    covered: Set<Long>,
+    closed: Boolean,
+    snack: SnackbarHostState,
+    scope: CoroutineScope,
+    nav: BillsNav,
+    open: (BillCase) -> Unit,
+) {
+    val ctx = LocalContext.current
+    when (row) {
+        is AllBillRow.Series -> SeriesRow(row.series, today) { nav.go("series:${row.series.id}") }
+        is AllBillRow.Bill -> {
+            val c = row.bill
+            Column(Modifier.fillMaxWidth()) {
+                if (c.compare != null) {
+                    val shut = billLocked(c, covered)
+                    MoneyRow(c.name, BillsPage.sum(c), "2 receipts? Check", Lamp.amber, "", BillsPage.spoken(c, today, shut)) { open(c) }
+                } else {
+                    BillRow(c, today, covered, about = true) { open(c) }
+                }
+                if (!closed && shelfKey == BillCategories.UNCATEGORISED && !BillCategories.isDelicate(c)) {
+                    Box(Modifier.padding(start = 6.dp, bottom = 6.dp)) {
+                        TextAction("Look up", C.text) {
+                            scope.launch {
+                                when (val r = MerchantLookup.runForBill(ctx, f.id, c, cases, userTapped = true)) {
+                                    is MerchantLookup.Outcome.Found -> snack.showSnackbar("${c.name}: ${BillCategories.heading(r.key)} (${r.source})")
+                                    MerchantLookup.Outcome.DelicateBlocked -> snack.showSnackbar("Kept on this phone.")
+                                    else -> snack.showSnackbar("Could not identify ${c.name}.")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Every bill by section, the open ones first. Sections with few bills in a year are one row until they are tapped. */
 @Composable
-private fun AllBills(f: Folder, cases: List<BillCase>, nav: BillsNav, today: LocalDate, covered: Set<Long>, closed: Boolean, snack: SnackbarHostState, scope: CoroutineScope, open: (BillCase) -> Unit, onOpenFolder: (Long) -> Unit = {}, onBack: () -> Unit) = Shown("All bills", onBack) {
+private fun AllBills(f: Folder, cases: List<BillCase>, series: List<BillSeries.Series>, nav: BillsNav, today: LocalDate, covered: Set<Long>, closed: Boolean, snack: SnackbarHostState, scope: CoroutineScope, open: (BillCase) -> Unit, onOpenFolder: (Long) -> Unit = {}, onBack: () -> Unit) = Shown("All bills", onBack) {
     val ctx = LocalContext.current
     val told = remember(f.told) { FolderTold.of(f) }
     val settings by app.caboose.data.Prefs.get(ctx).flow.collectAsStateWithLifecycle()
@@ -299,31 +381,20 @@ private fun AllBills(f: Folder, cases: List<BillCase>, nav: BillsNav, today: Loc
             app.caboose.shop.ShopOrders.unpaidOrderLinks(orders, folders, entries)
         }
     }
+    val seriesByBillId = remember(series) {
+        buildMap<Long, BillSeries.Series> { for (s in series) for (c in s.cases) put(c.id, s) }
+    }
     val shelves = remember(cases, told.categoryOverrides, told.merchantCategories) {
         BillCategories.shelves(cases, told.categoryOverrides, told.merchantCategories)
     }
     val hasOneOffShelf = shelves.any { it.key == BillCategories.ONE_OFF }
     for (s in shelves.filter { !it.folded }) {
+        val built = allBillRows(s, seriesByBillId)
         val extras = if (s.key == BillCategories.ONE_OFF) unpaidOrders else emptyList()
-        Titled(s.heading, "${s.cases.size + extras.size}") {
+        Titled(s.heading, built.subtitle(extras.size)) {
             Panel {
-                Listed(nav, "all ${s.key}", s.cases, BillsPage.ROWS) { c ->
-                    Column(Modifier.fillMaxWidth()) {
-                        BillRow(c, today, covered, about = true) { open(c) }
-                        if (!closed && s.key == BillCategories.UNCATEGORISED && !BillCategories.isDelicate(c)) {
-                            Box(Modifier.padding(start = 6.dp, bottom = 6.dp)) {
-                                TextAction("Look up", C.text) {
-                                    scope.launch {
-                                        when (val r = MerchantLookup.runForBill(ctx, f.id, c, cases, userTapped = true)) {
-                                            is MerchantLookup.Outcome.Found -> snack.showSnackbar("${c.name}: ${BillCategories.heading(r.key)} (${r.source})")
-                                            MerchantLookup.Outcome.DelicateBlocked -> snack.showSnackbar("Kept on this phone.")
-                                            else -> snack.showSnackbar("Could not identify ${c.name}.")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Listed(nav, "all ${s.key}", built.rows, BillsPage.ROWS) { row ->
+                    AllBillItemRow(row, f, s.key, cases, today, covered, closed, snack, scope, nav, open)
                 }
                 extras.forEach { link ->
                     Rule()
@@ -342,8 +413,23 @@ private fun AllBills(f: Folder, cases: List<BillCase>, nav: BillsNav, today: Loc
     }
     val folded = shelves.filter { it.folded }
     val (shut, unfolded) = folded.partition { "all ${it.key}" !in nav.shown }
-    for (s in unfolded) Titled(s.heading, "${s.cases.size}") { Panel { Listed(nav, "all ${s.key}", s.cases, BillsPage.MORE) { c -> BillRow(c, today, covered, about = true) { open(c) } } } }
-    if (shut.isNotEmpty()) Panel { shut.forEachIndexed { i, s -> if (i > 0) Rule(); GoRow(s.heading, BillsPage.bills(s.cases.size)) { nav.shown["all ${s.key}"] = BillsPage.MORE } } }
+    for (s in unfolded) {
+        val built = allBillRows(s, seriesByBillId)
+        Titled(s.heading, built.subtitle()) {
+            Panel {
+                Listed(nav, "all ${s.key}", built.rows, BillsPage.MORE) { row ->
+                    AllBillItemRow(row, f, s.key, cases, today, covered, closed, snack, scope, nav, open)
+                }
+            }
+        }
+    }
+    if (shut.isNotEmpty()) Panel {
+        shut.forEachIndexed { i, s ->
+            if (i > 0) Rule()
+            val built = allBillRows(s, seriesByBillId)
+            GoRow(s.heading, BillsPage.bills(built.rows.size)) { nav.shown["all ${s.key}"] = BillsPage.MORE }
+        }
+    }
 }
 
 /** The first look through the mailboxes, with how far it is. */

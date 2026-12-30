@@ -204,6 +204,11 @@ class BillsShoppingShotsUiTest {
         waits("Uncategorised")
         waits("Look up")
         waits("BoxMini N100 PC")
+        page.onAllNodes(hasText("1 series", substring = false, ignoreCase = true) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(1)
+        page.onAllNodes(hasText("2 receipts? Check", substring = false) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(1)
+        page.onAllNodes(hasText("1 bill", substring = false) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(1)
+        page.onAllNodes(hasText("Looma AI", substring = true) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(1)
+        page.onAllNodes(hasText("Nordtel GmbH", substring = true) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(1)
         shot("04-all-bills")
         back()
 
