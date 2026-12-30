@@ -281,6 +281,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     val papers by lazy { DocDesk(viewModelScope, store, convId, live) }
     /** The bills of the chat that is open, see [BillDesk]. */
     val bills by lazy { BillDesk(ctx, viewModelScope, prefs, { notice.tryEmit(it) }, { chat, id -> place.value = Place(chat, id) }) { here().let { s -> BillDesk.Place(s.db, s.dir, s.temp, sharing(), { Originals.of(ctx, temp?.files?.dir, it) }) { title -> ensureConversation(s, title) } } } }
+    /** The paper and PDF forms of the chat that is open, see [FormDesk]. */
+    val forms by lazy { FormDesk(ctx, viewModelScope, prefs, { notice.tryEmit(it) }, { chat, id -> place.value = Place(chat, id) }) { here().let { s -> BillDesk.Place(s.db, s.dir, s.temp, sharing(), { Originals.of(ctx, temp?.files?.dir, it) }) { title -> ensureConversation(s, title) } } } }
     /** The letters of the chat that is open, see [LetterDesk]. */
     val letters by lazy { LetterDesk(ctx, viewModelScope, prefs, { notice.tryEmit(it) }, { here().let { s -> BillDesk.Place(s.db, s.dir, s.temp, null, { null }) { convId.value.orEmpty() } } }, { chat, step, then -> oneStep(chat, step) { _, ended -> then(ended) } }) { t, a -> send(t, a, "Text") } }
     /** The file of this chat that is being read, for the line above the text box. Nothing can be sent here before it is done. */

@@ -1,0 +1,1300 @@
+package app.caboose.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.caboose.data.Message
+import app.caboose.forms.*
+import app.caboose.scan.Spot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Where a new form comes from, opened from the **Fill a form** row in the + menu. */
+@Composable
+fun FormCaptureSheet(
+    temporary: Boolean,
+    onClose: () -> Unit,
+    onCamera: () -> Unit,
+    onPhotos: () -> Unit,
+    onPdf: () -> Unit,
+) = PaperSheet(onClose) {
+    PaperHead(FormSay.CAPTURE_TITLE)
+    if (temporary) {
+        PaperLine(FormSay.TEMPORARY_NOTICE, C.amber)
+    }
+    Text(FormSay.CAPTURE_HINT, style = T.body, color = C.text)
+    PrimaryButton(FormSay.CAPTURE_CAMERA, Modifier.fillMaxWidth()) { onClose(); onCamera() }
+    OutlineButton(FormSay.CAPTURE_PHOTOS, Modifier.fillMaxWidth()) { onClose(); onPhotos() }
+    OutlineButton(FormSay.CAPTURE_PDF, Modifier.fillMaxWidth()) { onClose(); onPdf() }
+    Text(FormSay.CAPTURE_PRIVACY, style = T.small, color = C.text2)
+}
+
+/**
+ * The chat card for one paper or PDF form. Matches the approved design: header, counts in words
+ * plus segmented bar, optional split-pane photo beside cards on wide/landscape windows, fields in
+ * printed order with crop, lamp+word state, translated label + printed original, answer, source,
+ * and at most 3 actions per card.
+ */
+@Composable
+fun FormCardRow(
+    m: Message,
+    desk: FormDesk,
+    temporary: Boolean,
+    snack: SnackbarHostState? = null,
+    onChooseModel: () -> Unit = {},
+    onOpenCameraForRetake: ((String) -> Unit)? = null,
+) {
+    val note = remember(m.content) { FormNote.of(m) } ?: return
+    val dir = remember(m.mediaPath) { m.mediaPath?.substringBeforeLast('/') }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+
+    var detailFieldId by rememberSaveable(m.id) { mutableStateOf<String?>(null) }
+    var editFieldId by rememberSaveable(m.id) { mutableStateOf<String?>(null) }
+    var teachFieldId by rememberSaveable(m.id) { mutableStateOf<String?>(null) }
+    var selectedFieldId by rememberSaveable(m.id) { mutableStateOf(note.fields.firstOrNull()?.id) }
+    var returnFocusId by remember { mutableStateOf<String?>(null) }
+    var pendingRetakeId by rememberSaveable(m.id) { mutableStateOf<String?>(null) }
+
+    val addPagePhotos = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(FormNote.MAX_PAGES),
+    ) { uris ->
+        if (uris.isNotEmpty()) desk.addPages(m, uris)
+    }
+    val retakePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        val fid = pendingRetakeId
+        pendingRetakeId = null
+        if (uri != null && fid != null) desk.retakeField(m, fid, uri)
+    }
+
+    fun copyPlain(value: String, fieldId: String?) {
+        val cm = ctx.getSystemService(ClipboardManager::class.java)
+        cm.setPrimaryClip(ClipData.newPlainText("form field", value))
+        view.announceForAccessibility(FormSay.copiedAnnouncement(value))
+        if (fieldId != null) desk.copyField(m, fieldId)
+    }
+
+    val counts = remember(note.fields) { FormRules.counts(note.fields) }
+    val missingPages = remember(note.pages, note.totalPages) { FormRules.missingPages(note) }
+    val failedPages = remember(note.pages) { note.pages.filter { it.failed } }
+    val hasTranslation = remember(note.fields, note.setLanguage) { FormRules.hasAnyTranslation(note.fields, note.setLanguage) }
+    val win = rememberWin()
+    val splitLayout = win.widthDp >= Adaptive.MEDIUM_DP && !win.bigFont && note.pages.any { it.file.isNotEmpty() && !it.failed }
+
+    val detailField = detailFieldId?.let { id -> note.fields.firstOrNull { it.id == id } }
+    val editField = editFieldId?.let { id -> note.fields.firstOrNull { it.id == id } }
+    val teachField = teachFieldId?.let { id -> note.fields.firstOrNull { it.id == id } }
+
+    FormReviewBody(
+        note = note,
+        dir = dir,
+        counts = counts,
+        missingPages = missingPages,
+        failedPages = failedPages,
+        hasTranslation = hasTranslation,
+        temporary = temporary || note.temporary,
+        splitLayout = splitLayout,
+        selectedFieldId = selectedFieldId,
+        returnFocusId = returnFocusId,
+        onReturnFocusConsumed = { returnFocusId = null },
+        onSelectField = { selectedFieldId = it },
+        onOpenDetail = { id ->
+            selectedFieldId = id
+            detailFieldId = id
+        },
+        onCopyField = { f -> copyPlain(f.value, f.id) },
+        onConfirmAndCopy = { f ->
+            copyPlain(f.value, null)
+            desk.confirmAndCopy(m, f.id)
+        },
+        onEditField = { f -> editFieldId = f.id },
+        onNotSure = { f -> desk.notSure(m, f.id) },
+        onRetake = { f ->
+            if (onOpenCameraForRetake != null) {
+                onOpenCameraForRetake(f.id)
+            } else {
+                pendingRetakeId = f.id
+                retakePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+        },
+        onMarkDone = { f -> desk.markDone(m, f.id) },
+        onPickChild = { f, c -> desk.pickChild(m, f.id, c) },
+        onAddPage = {
+            addPagePhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
+        onToggleOriginal = { desk.toggleOriginal(m) },
+        onRetry = { desk.retry(m, onlyPage = null) },
+        onRetryPage = { pageNum -> desk.retry(m, onlyPage = pageNum) },
+        onChooseModel = onChooseModel,
+        onSplitBatch = { desk.splitBatch(m) },
+        onCopyAllReady = {
+            val joined = FormRules.copyAllReadyText(note.fields, note.setLanguage, note.showOriginal)
+            if (joined.isNotBlank()) {
+                val cm = ctx.getSystemService(ClipboardManager::class.java)
+                cm.setPrimaryClip(ClipData.newPlainText("form fields", joined))
+                view.announceForAccessibility(FormSay.copiedAnnouncement("${counts.ready} ready fields"))
+                desk.tell("Copied ${counts.ready} ready fields.")
+            }
+        },
+        onSaveFilledCopy = { desk.saveFilledCopy(m) },
+        onShareSavedCopy = { desk.shareSavedCopy(m) },
+    )
+
+    if (detailField != null) {
+        FormFieldDetailSheet(
+            note = note,
+            field = detailField,
+            dir = dir,
+            onClose = {
+                val prev = detailField.id
+                detailFieldId = null
+                returnFocusId = prev
+            },
+            onToggleOriginal = { desk.toggleOriginal(m) },
+            onCopy = { copyPlain(detailField.value, detailField.id) },
+            onConfirmAndCopy = {
+                copyPlain(detailField.value, null)
+                desk.confirmAndCopy(m, detailField.id)
+            },
+            onEdit = {
+                detailFieldId = null
+                editFieldId = detailField.id
+            },
+            onNotSure = {
+                val prev = detailField.id
+                desk.notSure(m, detailField.id)
+                detailFieldId = null
+                returnFocusId = prev
+            },
+            onRetake = {
+                detailFieldId = null
+                if (onOpenCameraForRetake != null) onOpenCameraForRetake(detailField.id)
+                else {
+                    pendingRetakeId = detailField.id
+                    retakePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+            },
+            onMarkDone = {
+                desk.markDone(m, detailField.id)
+            },
+            onPickChild = { c ->
+                desk.pickChild(m, detailField.id, c)
+            },
+            onAddPage = {
+                detailFieldId = null
+                addPagePhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+        )
+    }
+
+    if (editField != null) {
+        FormEditSheet(
+            note = note,
+            field = editField,
+            temporary = temporary || note.temporary,
+            onClose = {
+                val prev = editField.id
+                editFieldId = null
+                returnFocusId = prev
+            },
+            onSave = { value, rememberNow ->
+                val isNewTyped = editField.value.isBlank() && editField.sourceKind == FormSourceKind.None
+                editFieldId = null
+                if (!rememberNow && isNewTyped && value.isNotBlank() && !(temporary || note.temporary)) {
+                    desk.edit(m, editField.id, value, remember = false, markCopied = true)
+                    teachFieldId = editField.id
+                } else {
+                    if (value.isNotBlank()) copyPlain(value, null)
+                    desk.edit(m, editField.id, value, remember = rememberNow, markCopied = value.isNotBlank()) { msg, undo ->
+                        if (snack != null) {
+                            scope.launch {
+                                if (snack.offerUndo(ctx, msg)) undo()
+                            }
+                        } else {
+                            desk.tell(msg)
+                        }
+                    }
+                    returnFocusId = editField.id
+                }
+            },
+        )
+    }
+
+    if (teachField != null) {
+        FormTeachSheet(
+            note = note,
+            field = teachField,
+            onNotNow = {
+                val prev = teachField.id
+                teachFieldId = null
+                returnFocusId = prev
+            },
+            onKeep = {
+                val prev = teachField.id
+                teachFieldId = null
+                desk.edit(m, teachField.id, teachField.value, remember = true, markCopied = true) { msg, undo ->
+                    if (snack != null) {
+                        scope.launch {
+                            if (snack.offerUndo(ctx, msg)) undo()
+                        }
+                    } else {
+                        desk.tell(msg)
+                    }
+                }
+                returnFocusId = prev
+            },
+        )
+    }
+}
+
+/** Pure stateless body so UI and shot tests can render every state directly without a ViewModel. */
+@Composable
+fun FormReviewBody(
+    note: FormNote,
+    dir: String?,
+    counts: FormCounts,
+    missingPages: List<Int>,
+    failedPages: List<FormPage>,
+    hasTranslation: Boolean,
+    temporary: Boolean,
+    splitLayout: Boolean,
+    selectedFieldId: String?,
+    returnFocusId: String? = null,
+    onReturnFocusConsumed: () -> Unit = {},
+    onSelectField: (String) -> Unit = {},
+    onOpenDetail: (String) -> Unit = {},
+    onCopyField: (FormField) -> Unit = {},
+    onConfirmAndCopy: (FormField) -> Unit = {},
+    onEditField: (FormField) -> Unit = {},
+    onNotSure: (FormField) -> Unit = {},
+    onRetake: (FormField) -> Unit = {},
+    onMarkDone: (FormField) -> Unit = {},
+    onPickChild: (FormField, FormCandidate) -> Unit = { _, _ -> },
+    onAddPage: () -> Unit = {},
+    onToggleOriginal: () -> Unit = {},
+    onRetry: () -> Unit = {},
+    onRetryPage: (Int) -> Unit = {},
+    onChooseModel: () -> Unit = {},
+    onSplitBatch: () -> Unit = {},
+    onCopyAllReady: () -> Unit = {},
+    onSaveFilledCopy: () -> Unit = {},
+    onShareSavedCopy: () -> Unit = {},
+) {
+    val big = bigText()
+    val canSave = remember(note.fields) { FormRules.canSaveFilledCopy(note.fields) }
+    val selectedField = note.fields.firstOrNull { it.id == selectedFieldId } ?: note.fields.firstOrNull()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = gutter())
+            .clip(CardShape)
+            .background(C.surface)
+            .border(2.dp, C.edge, CardShape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Header
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            PaperHead(note.title)
+            Text(
+                FormSay.pagesMeta(note.sourceKind, note.totalPages),
+                style = T.small,
+                color = C.text2,
+            )
+            if (note.subtitle.isNotBlank()) {
+                Text(
+                    "${note.subtitle}. ${note.fields.size} ${if (note.fields.size == 1) "field" else "fields"}, in printed order.",
+                    style = T.small,
+                    color = C.text2,
+                )
+            }
+        }
+
+        if (temporary) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .background(C.amberBg)
+                    .padding(10.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(Modifier.padding(top = 5.dp)) { Lamp(C.amber) }
+                Text(FormSay.TEMPORARY_NOTICE, style = T.small, color = C.text)
+            }
+        }
+
+        // Counts in words plus segmented bar (never colour alone)
+        FormCountsBar(counts)
+
+        // Local language toggle
+        if (hasTranslation) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                Chip(
+                    text = if (note.showOriginal) FormSay.SHOW_TRANSLATION else FormSay.SHOW_ORIGINAL,
+                    on = note.showOriginal,
+                    onClick = onToggleOriginal,
+                )
+            }
+        }
+
+        // Two forms detected in one batch
+        note.splitBatch?.let { split ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .background(C.amberBg)
+                    .border(2.dp, C.amber, CardShape)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(split.question, style = T.bold, color = C.text)
+                Text(
+                    "${split.firstTitle} (pages ${split.firstPages.joinToString(", ")}) and ${split.secondTitle} (pages ${split.secondPages.joinToString(", ")}).",
+                    style = T.small,
+                    color = C.text,
+                )
+                PrimaryButton(FormSay.SPLIT_BOTH, Modifier.fillMaxWidth(), onClick = onSplitBatch)
+            }
+        }
+
+        // Missing page banner
+        if (missingPages.isNotEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .background(C.amberBg)
+                    .border(2.dp, C.amber, CardShape)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.padding(top = 5.dp)) { Lamp(C.amber) }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(FormSay.missingPageBanner(missingPages, note.totalPages), style = T.bold, color = C.text)
+                        Text("Some fields may be missing.", style = T.small, color = C.text)
+                    }
+                }
+                OutlineButton(FormSay.ADD_PAGE, Modifier.fillMaxWidth(), onClick = onAddPage)
+            }
+        }
+
+        // Failed pages
+        failedPages.forEach { fp ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .background(C.redBg)
+                    .border(2.dp, C.accent, CardShape)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(FormSay.failedPageLine(fp.number), style = T.bold, color = C.text)
+                OutlineButton(FormSay.READ_THAT_PAGE_AGAIN, Modifier.fillMaxWidth()) { onRetryPage(fp.number) }
+            }
+        }
+
+        // Server away / No model card
+        if (note.serverState == FormServerState.Away || note.serverState == FormServerState.NoModel) {
+            val printedLang = note.pages.firstOrNull { it.language.isNotBlank() }?.language.orEmpty()
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .background(C.amberBg)
+                    .border(2.dp, C.amber, CardShape)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    if (note.serverState == FormServerState.NoModel) FormSay.noModel(printedLang)
+                    else FormSay.serverAway(printedLang),
+                    style = T.bold,
+                    color = C.text,
+                )
+                if (note.fields.isNotEmpty()) {
+                    Text(FormSay.phoneReadHeader(note.fields.size), style = T.small, color = C.text2)
+                }
+                if (note.serverState == FormServerState.NoModel) {
+                    PrimaryButton(FormSay.CHOOSE_A_MODEL, Modifier.fillMaxWidth(), onClick = onChooseModel)
+                } else {
+                    PrimaryButton(FormSay.TRY_AGAIN, Modifier.fillMaxWidth(), onClick = onRetry)
+                }
+            }
+        }
+
+        val fieldListContent: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                note.fields.forEach { raw ->
+                    val f = FormRules.enforcePrivacy(raw)
+                    FormFieldCard(
+                        note = note,
+                        field = f,
+                        dir = dir,
+                        showCropInsideCard = !splitLayout,
+                        selected = splitLayout && selectedField?.id == f.id,
+                        focusOnReturn = returnFocusId == f.id,
+                        onReturnFocusConsumed = onReturnFocusConsumed,
+                        onOpenDetail = { onOpenDetail(f.id) },
+                        onSelect = { onSelectField(f.id) },
+                        onCopy = { onCopyField(f) },
+                        onConfirmAndCopy = { onConfirmAndCopy(f) },
+                        onEdit = { onEditField(f) },
+                        onNotSure = { onNotSure(f) },
+                        onRetake = { onRetake(f) },
+                        onMarkDone = { onMarkDone(f) },
+                        onPickChild = { c -> onPickChild(f, c) },
+                        onAddPage = onAddPage,
+                    )
+                }
+            }
+        }
+
+        if (splitLayout) {
+            val activePage = note.pages.firstOrNull { it.number == (selectedField?.page ?: 1) && it.file.isNotEmpty() }
+                ?: note.pages.firstOrNull { it.file.isNotEmpty() && !it.failed }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                Box(Modifier.weight(0.46f)) {
+                    FormPagePreview(
+                        page = activePage,
+                        dir = dir,
+                        highlight = selectedField?.spot?.takeUnless { selectedField.state == FormState.Locked },
+                    )
+                }
+                Box(Modifier.weight(0.54f)) {
+                    fieldListContent()
+                }
+            }
+        } else {
+            fieldListContent()
+        }
+
+        // Bottom actions (at most 2, main first when stacked at largest text)
+        val hasSavedPdf = note.savedPdfFile.isNotEmpty() && note.savedPdfName.isNotEmpty()
+        if (hasSavedPdf) {
+            Text("${FormSay.COPY_SAVED_PREFIX}${note.savedPdfName}", style = T.small, color = C.text2)
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (big) {
+                if (counts.ready > 0) {
+                    PrimaryButton(FormSay.copyReadyLabel(counts.ready), Modifier.fillMaxWidth(), onClick = onCopyAllReady)
+                }
+                if (hasSavedPdf) {
+                    OutlineButton(FormSay.SHARE_COPY, Modifier.fillMaxWidth(), onClick = onShareSavedCopy)
+                } else {
+                    OutlineButton(FormSay.SAVE_FILLED_COPY, Modifier.fillMaxWidth(), enabled = canSave, onClick = onSaveFilledCopy)
+                }
+            } else {
+                ButtonPair(gap = 8.dp, even = false) {
+                    if (hasSavedPdf) {
+                        OutlineButton(FormSay.SHARE_COPY, onClick = onShareSavedCopy)
+                    } else {
+                        OutlineButton(FormSay.SAVE_FILLED_COPY, enabled = canSave, onClick = onSaveFilledCopy)
+                    }
+                    if (counts.ready > 0) {
+                        PrimaryButton(FormSay.copyReadyLabel(counts.ready), onClick = onCopyAllReady)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormCountsBar(counts: FormCounts) {
+    val spoken = FormSay.countsSpoken(counts)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val parts = buildList {
+            if (counts.ready > 0) add(Triple("${counts.ready} ready", C.green, counts.ready))
+            if (counts.check > 0) add(Triple("${counts.check} to check", C.amber, counts.check))
+            if (counts.byHand > 0) add(Triple("${counts.byHand} by hand", C.edge, counts.byHand))
+            if (counts.done > 0) add(Triple("${counts.done} done", C.green, counts.done))
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            parts.forEach { (text, color, _) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Lamp(color, 8.dp)
+                    Text(text, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text)
+                }
+            }
+        }
+        if (counts.total > 0) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(PillShape)
+                    .background(C.surface2)
+                    .clearAndSetSemantics {},
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                parts.forEach { (_, color, n) ->
+                    Box(
+                        Modifier
+                            .weight(n.toFloat())
+                            .fillMaxHeight()
+                            .background(color),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormPagePreview(page: FormPage?, dir: String?, highlight: Spot?) {
+    val path = page?.file?.takeIf { it.isNotEmpty() && dir != null }?.let { "$dir/$it" }
+    val bmp by produceState<Bitmap?>(null, path) {
+        value = if (path == null) null else withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
+    }
+    val shape = CardShape
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(C.bg)
+            .border(2.dp, C.edge, shape),
+    ) {
+        val image = bmp
+        if (image != null) {
+            val ratio = (image.width.toFloat() / image.height.coerceAtLeast(1).toFloat()).coerceIn(0.55f, 1.8f)
+            Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
+                Image(
+                    image.asImageBitmap(),
+                    contentDescription = "Page ${page?.number ?: 1} of the form",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                )
+                if (highlight != null) {
+                    val accent = C.amber
+                    Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+                        drawRect(
+                            color = accent,
+                            topLeft = Offset(highlight.left * size.width, highlight.top * size.height),
+                            size = Size(
+                                ((highlight.right - highlight.left) * size.width).coerceAtLeast(4f),
+                                ((highlight.bottom - highlight.top) * size.height).coerceAtLeast(4f),
+                            ),
+                            style = Stroke(width = 3.dp.toPx()),
+                        )
+                    }
+                }
+            }
+        } else {
+            Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                Text("Page ${page?.number ?: 1}", style = T.small, color = C.text2)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormFieldCard(
+    note: FormNote,
+    field: FormField,
+    dir: String?,
+    showCropInsideCard: Boolean,
+    selected: Boolean,
+    focusOnReturn: Boolean,
+    onReturnFocusConsumed: () -> Unit,
+    onOpenDetail: () -> Unit,
+    onSelect: () -> Unit,
+    onCopy: () -> Unit,
+    onConfirmAndCopy: () -> Unit,
+    onEdit: () -> Unit,
+    onNotSure: () -> Unit,
+    onRetake: () -> Unit,
+    onMarkDone: () -> Unit,
+    onPickChild: (FormCandidate) -> Unit,
+    onAddPage: () -> Unit,
+) {
+    val big = bigText()
+    val cardFocus = remember { FocusRequester() }
+    LaunchedEffect(focusOnReturn) {
+        if (focusOnReturn) {
+            runCatching { cardFocus.requestFocus() }
+            onReturnFocusConsumed()
+        }
+    }
+
+    var copied by remember(field.id, field.value) { mutableStateOf(false) }
+    var copyTicks by remember(field.id) { mutableIntStateOf(0) }
+    LaunchedEffect(copyTicks) {
+        if (copyTicks > 0) {
+            delay(2_000)
+            copied = false
+        }
+    }
+
+    val (primaryLabel, printedBelow) = FormRules.displayLabel(field, note.setLanguage, note.showOriginal)
+    val stateColor = when (field.state) {
+        FormState.Ready -> C.green
+        FormState.Check -> C.amber
+        FormState.NeedsLook -> C.amber
+        FormState.AlreadyWritten -> C.green
+        FormState.Locked -> C.text2
+        FormState.SignByHand -> C.text2
+        FormState.Unknown -> C.edge
+    }
+    val borderColor = if (selected) C.amber else if (field.state == FormState.Check) C.amber else C.line
+    val spoken = FormSay.fieldSpoken(field, note.fields.size, note.setLanguage, note.showOriginal)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(C.bg)
+            .border(if (selected) 3.dp else 2.dp, borderColor, CardShape)
+            .focusRequester(cardFocus)
+            .focusTarget()
+            .focusRing(CardShape)
+            .clickable(role = Role.Button) {
+                onSelect()
+                onOpenDetail()
+            }
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // One screen-reader stop for the field summary; actions follow as separate buttons.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) { contentDescription = spoken },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // 1. Crop on top (always on top at largest text and narrow screens)
+            if (showCropInsideCard && !field.notInPhoto) {
+                FormCropImage(field = field, dir = dir, large = false)
+            }
+
+            // 2. State lamp + word (+ Handwritten tag + page tag when multi-page)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Lamp(stateColor, 9.dp)
+                Text(
+                    if (field.markedDone) FormSay.DONE else field.state.label,
+                    style = T.small.copy(fontWeight = FontWeight.ExtraBold),
+                    color = C.text,
+                )
+                if (field.handwrittenLabel) {
+                    Text(
+                        FormSay.HANDWRITTEN,
+                        style = T.label.copy(letterSpacing = 0.4.sp),
+                        color = C.text2,
+                        modifier = Modifier
+                            .border(1.dp, C.edge, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (note.totalPages > 1) {
+                    Text("P${field.page}", style = T.small, color = C.text2)
+                }
+            }
+
+            // 3. Label in app's set language (printed original directly underneath when translated)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(primaryLabel, style = T.bold, color = C.text)
+                if (!printedBelow.isNullOrBlank()) {
+                    Text(printedBelow, style = T.small, color = C.text2)
+                } else if (note.serverState == FormServerState.Away || note.serverState == FormServerState.NoModel) {
+                    val tag = if (FormRules.sameLanguage(field.printedLanguage, note.setLanguage)) {
+                        FormSay.setLanguageTag(field.printedLanguage)
+                    } else {
+                        FormSay.translationWaiting(field.printedLanguage)
+                    }
+                    Text(tag, style = T.small, color = C.text2)
+                }
+            }
+
+            // 4. Answer line
+            when {
+                field.state == FormState.Locked -> {
+                    Text(
+                        FormSay.lockedBody(field.lockedType ?: LockedType.Id),
+                        style = T.small,
+                        color = C.text2,
+                    )
+                }
+                field.state == FormState.SignByHand -> {
+                    Text(FormSay.SIGNATURE_BODY, style = T.small, color = C.text2)
+                }
+                field.notInPhoto -> {
+                    val msg = if (field.page > note.pages.size) FormSay.notInPhotoPage(field.page)
+                    else FormSay.NOT_IN_PHOTO_GENERIC
+                    Text(msg, style = T.small, color = C.text2)
+                }
+                field.blurry -> {
+                    Text(FormSay.BLURRY_LINE, style = T.body, color = C.text)
+                }
+                field.state == FormState.AlreadyWritten -> {
+                    Text(
+                        FormRules.displayHandwritten(field, note.showOriginal),
+                        style = T.bold.copy(fontSize = 17.sp),
+                        color = C.text,
+                    )
+                    Text(FormSay.ALREADY_WRITTEN_NOTE, style = T.small, color = C.text2)
+                }
+                field.value.isNotBlank() -> {
+                    Text(field.value, style = T.bold.copy(fontSize = 17.sp), color = C.text)
+                    if (field.state == FormState.Check) {
+                        Text(FormSay.CHECK_BEFORE_WRITING, style = T.small, color = C.text2)
+                    }
+                }
+                field.chooserQuestion.isNotBlank() -> {
+                    Text(field.chooserQuestion, style = T.bold, color = C.text)
+                }
+                else -> {
+                    Text(FormSay.NO_SAVED_ANSWER, style = T.small, color = C.text2)
+                }
+            }
+
+            // 5. Source / date (uses text2, never text3)
+            if (field.sourceLabel.isNotBlank() && field.state != FormState.Locked && field.state != FormState.SignByHand) {
+                Text(field.sourceLabel, style = T.small, color = C.text2)
+            }
+        }
+
+        // 6. Actions (at most 3 per card, separate buttons, stacked full width with main first at largest text)
+        when {
+            field.state == FormState.Locked || field.state == FormState.SignByHand -> Unit
+            field.notInPhoto -> {
+                if (field.page > note.pages.size) {
+                    OutlineButton(FormSay.ADD_PAGE, Modifier.fillMaxWidth(), onClick = onAddPage)
+                }
+            }
+            field.chooserQuestion.isNotBlank() && field.choices.isNotEmpty() -> {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    field.choices.forEach { candidate ->
+                        OutlineButton(candidate.label, Modifier.fillMaxWidth()) { onPickChild(candidate) }
+                    }
+                }
+            }
+            field.state == FormState.NeedsLook -> {
+                val mod = if (big) Modifier.fillMaxWidth() else Modifier
+                FormActionGroup(big = big) {
+                    PrimaryButton(FormSay.TYPE_IT, mod, onClick = onEdit)
+                    OutlineButton(FormSay.RETAKE, mod, onClick = onRetake)
+                }
+            }
+            field.state == FormState.AlreadyWritten -> {
+                val mod = if (big) Modifier.fillMaxWidth() else Modifier
+                FormActionGroup(big = big) {
+                    PrimaryButton(
+                        if (field.markedDone) FormSay.DONE else FormSay.MARK_DONE,
+                        mod,
+                        onClick = onMarkDone,
+                    )
+                    OutlineButton(FormSay.EDIT, mod, onClick = onEdit)
+                }
+            }
+            field.state == FormState.Check -> {
+                val mod = if (big) Modifier.fillMaxWidth() else Modifier
+                FormActionGroup(big = big) {
+                    PrimaryButton(
+                        if (copied) FormSay.COPIED else FormSay.CONFIRM_AND_COPY,
+                        mod,
+                    ) {
+                        copied = true
+                        copyTicks++
+                        onConfirmAndCopy()
+                    }
+                    OutlineButton(FormSay.EDIT, mod, onClick = onEdit)
+                    if (big) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction(FormSay.NOT_SURE, C.text2, onClick = onNotSure) }
+                    else TextAction(FormSay.NOT_SURE, C.text2, onClick = onNotSure)
+                }
+            }
+            field.state == FormState.Ready -> {
+                val mod = if (big) Modifier.fillMaxWidth() else Modifier
+                FormActionGroup(big = big) {
+                    PrimaryButton(
+                        if (copied) FormSay.COPIED else FormSay.COPY,
+                        mod,
+                        spoken = if (copied) FormSay.COPIED else "${FormSay.COPY} $primaryLabel",
+                    ) {
+                        copied = true
+                        copyTicks++
+                        onCopy()
+                    }
+                    OutlineButton(FormSay.EDIT, mod, onClick = onEdit)
+                    if (big) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextAction(FormSay.NOT_SURE, C.text2, onClick = onNotSure) }
+                    else TextAction(FormSay.NOT_SURE, C.text2, onClick = onNotSure)
+                }
+            }
+            else -> {
+                OutlineButton(FormSay.TYPE_IT, if (big) Modifier.fillMaxWidth() else Modifier, onClick = onEdit)
+            }
+        }
+    }
+}
+
+/** Side-by-side wrapping row at normal text; stacked full width with main first at largest text. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FormActionGroup(big: Boolean, content: @Composable () -> Unit) {
+    if (big) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            content()
+        }
+    } else {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun FormCropImage(field: FormField, dir: String?, large: Boolean) {
+    val locked = field.state == FormState.Locked || field.lockedType != null
+    val cropPath = field.cropFile.takeIf { it.isNotEmpty() && dir != null }?.let { "$dir/$it" }
+    val bmp by produceState<Bitmap?>(null, cropPath, locked) {
+        value = if (locked || cropPath == null) null else withContext(Dispatchers.IO) {
+            runCatching { BitmapFactory.decodeFile(cropPath) }.getOrNull()
+        }
+    }
+    val height = if (large) 160.dp else 72.dp
+    val shape = RoundedCornerShape(10.dp)
+    val desc = FormSay.cropSpoken(field)
+
+    if (locked) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(shape)
+                .background(C.surface2)
+                .border(1.dp, C.edge, shape)
+                .semantics { contentDescription = desc },
+            contentAlignment = Alignment.Center,
+        ) {
+            val stripe = C.edge.copy(alpha = 0.4f)
+            Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+                var x = -size.height
+                while (x < size.width + size.height) {
+                    drawLine(stripe, Offset(x, size.height), Offset(x + size.height, 0f), 4.dp.toPx())
+                    x += 18.dp.toPx()
+                }
+            }
+            Row(
+                Modifier
+                    .clip(PillShape)
+                    .background(C.surface)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Lamp(C.text2, 8.dp)
+                Text(FormSay.MASKED_CROP, style = T.small.copy(fontWeight = FontWeight.Bold), color = C.text)
+            }
+        }
+    } else if (bmp != null) {
+        Image(
+            bmp!!.asImageBitmap(),
+            contentDescription = desc,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp, max = height)
+                .clip(shape)
+                .background(Color.White)
+                .border(1.dp, C.edge, shape),
+            contentScale = ContentScale.Fit,
+        )
+    }
+}
+
+/** Detail sheet with larger crop, proof, Show original toggle, and field actions. Moves focus to title on open. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FormFieldDetailSheet(
+    note: FormNote,
+    field: FormField,
+    dir: String?,
+    onClose: () -> Unit,
+    onToggleOriginal: () -> Unit,
+    onCopy: () -> Unit,
+    onConfirmAndCopy: () -> Unit,
+    onEdit: () -> Unit,
+    onNotSure: () -> Unit,
+    onRetake: () -> Unit,
+    onMarkDone: () -> Unit,
+    onPickChild: (FormCandidate) -> Unit,
+    onAddPage: () -> Unit,
+) {
+    val safe = remember(field) { FormRules.enforcePrivacy(field) }
+    val (primaryLabel, printedBelow) = FormRules.displayLabel(safe, note.setLanguage, note.showOriginal)
+    val titleFocus = remember { FocusRequester() }
+    LaunchedEffect(safe.id) {
+        runCatching { titleFocus.requestFocus() }
+    }
+    var copied by remember(safe.id) { mutableStateOf(false) }
+    var ticks by remember(safe.id) { mutableIntStateOf(0) }
+    LaunchedEffect(ticks) { if (ticks > 0) { delay(2_000); copied = false } }
+
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = wholeSheet(),
+        containerColor = C.bg,
+        contentColor = C.text,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    primaryLabel,
+                    style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp),
+                    color = C.text,
+                    modifier = Modifier.focusRequester(titleFocus).focusTarget().semantics { heading() },
+                )
+                Text(
+                    FormSay.fieldPosition(safe.page, note.totalPages, safe.number, note.fields.size),
+                    style = T.small,
+                    color = C.text2,
+                )
+            }
+
+            if (!safe.notInPhoto) {
+                FormCropImage(field = safe, dir = dir, large = true)
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val color = when (safe.state) {
+                    FormState.Ready, FormState.AlreadyWritten -> C.green
+                    FormState.Check, FormState.NeedsLook -> C.amber
+                    else -> C.edge
+                }
+                Lamp(color, 10.dp)
+                Text(safe.state.label, style = T.bold, color = C.text)
+                if (safe.printedLanguage.isNotBlank()) {
+                    Text(safe.printedLanguage, style = T.small, color = C.text2)
+                }
+            }
+
+            if (FormRules.hasAnyTranslation(listOf(safe), note.setLanguage)) {
+                Chip(
+                    text = if (note.showOriginal) FormSay.SHOW_TRANSLATION else FormSay.SHOW_ORIGINAL,
+                    on = note.showOriginal,
+                    onClick = onToggleOriginal,
+                )
+            }
+
+            if (!printedBelow.isNullOrBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Printed", style = T.small, color = C.text2)
+                    Text(printedBelow, style = T.body, color = C.text)
+                }
+            }
+
+            if (safe.options.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Options", style = T.small, color = C.text2)
+                    safe.options.forEachIndexed { idx, opt ->
+                        val trans = if (note.showOriginal) "" else safe.translatedOptions.getOrNull(idx).orEmpty()
+                        Text(
+                            if (trans.isNotBlank() && !trans.equals(opt, true)) "$trans ($opt)" else opt,
+                            style = T.small,
+                            color = C.text,
+                        )
+                    }
+                }
+            }
+
+            when {
+                safe.state == FormState.Locked -> Text(FormSay.lockedBody(safe.lockedType ?: LockedType.Id), style = T.body, color = C.text)
+                safe.state == FormState.SignByHand -> Text(FormSay.SIGNATURE_BODY, style = T.body, color = C.text)
+                safe.notInPhoto -> Text(FormSay.notInPhotoPage(safe.page), style = T.body, color = C.text)
+                safe.blurry -> Text(FormSay.BLURRY_LINE, style = T.body, color = C.text)
+                safe.state == FormState.AlreadyWritten -> {
+                    Text(FormRules.displayHandwritten(safe, note.showOriginal), style = T.bold.copy(fontSize = 20.sp), color = C.text)
+                    Text(FormSay.ALREADY_WRITTEN_NOTE, style = T.small, color = C.text2)
+                }
+                safe.value.isNotBlank() -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Write this", style = T.small, color = C.text2)
+                        Text(safe.value, style = T.bold.copy(fontSize = 20.sp), color = C.text)
+                        if (safe.sourceLabel.isNotBlank()) Text(safe.sourceLabel, style = T.small, color = C.text2)
+                        if (safe.sourceProof.isNotBlank()) Text(safe.sourceProof, style = T.small, color = C.text2)
+                        Text(FormSay.EDIT_DOES_NOT_CHANGE, style = T.small, color = C.text2)
+                    }
+                }
+                safe.chooserQuestion.isNotBlank() -> {
+                    Text(safe.chooserQuestion, style = T.bold, color = C.text)
+                    safe.choices.forEach { c ->
+                        OutlineButton(c.label, Modifier.fillMaxWidth()) { onPickChild(c) }
+                    }
+                }
+                else -> Text(FormSay.NO_SAVED_ANSWER, style = T.body, color = C.text)
+            }
+
+            when {
+                safe.state == FormState.Locked || safe.state == FormState.SignByHand -> {
+                    OutlineButton(FormSay.CLOSE, Modifier.fillMaxWidth(), onClick = onClose)
+                }
+                safe.notInPhoto -> {
+                    OutlineButton(FormSay.ADD_PAGE, Modifier.fillMaxWidth(), onClick = onAddPage)
+                }
+                safe.state == FormState.NeedsLook -> {
+                    PrimaryButton(FormSay.TYPE_IT, Modifier.fillMaxWidth(), onClick = onEdit)
+                    OutlineButton(FormSay.RETAKE, Modifier.fillMaxWidth(), onClick = onRetake)
+                }
+                safe.state == FormState.AlreadyWritten -> {
+                    PrimaryButton(if (safe.markedDone) FormSay.DONE else FormSay.MARK_DONE, Modifier.fillMaxWidth(), onClick = onMarkDone)
+                    OutlineButton(FormSay.EDIT, Modifier.fillMaxWidth(), onClick = onEdit)
+                }
+                safe.state == FormState.Check -> {
+                    PrimaryButton(if (copied) FormSay.COPIED else FormSay.CONFIRM_AND_COPY, Modifier.fillMaxWidth()) {
+                        copied = true; ticks++; onConfirmAndCopy()
+                    }
+                    OutlineButton(FormSay.EDIT, Modifier.fillMaxWidth(), onClick = onEdit)
+                    TextAction(FormSay.NOT_SURE, C.text2, onClick = onNotSure)
+                }
+                safe.state == FormState.Ready -> {
+                    PrimaryButton(if (copied) FormSay.COPIED else FormSay.COPY, Modifier.fillMaxWidth()) {
+                        copied = true; ticks++; onCopy()
+                    }
+                    OutlineButton(FormSay.EDIT, Modifier.fillMaxWidth(), onClick = onEdit)
+                    TextAction(FormSay.NOT_SURE, C.text2, onClick = onNotSure)
+                }
+                else -> {
+                    PrimaryButton(FormSay.TYPE_IT, Modifier.fillMaxWidth(), onClick = onEdit)
+                    OutlineButton(FormSay.CLOSE, Modifier.fillMaxWidth(), onClick = onClose)
+                }
+            }
+        }
+    }
+}
+
+/** Edit sheet with explicit Remember tick (never updates About me silently). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FormEditSheet(
+    note: FormNote,
+    field: FormField,
+    temporary: Boolean,
+    onClose: () -> Unit,
+    onSave: (String, Boolean) -> Unit,
+) {
+    val safe = remember(field) { FormRules.enforcePrivacy(field) }
+    val (primaryLabel, printedBelow) = FormRules.displayLabel(safe, note.setLanguage, false)
+    var value by rememberSaveable(safe.id) {
+        mutableStateOf(if (safe.state == FormState.AlreadyWritten) safe.handwrittenValue else safe.value)
+    }
+    var rememberIt by rememberSaveable(safe.id) { mutableStateOf(false) }
+    val titleFocus = remember { FocusRequester() }
+    LaunchedEffect(safe.id) { runCatching { titleFocus.requestFocus() } }
+
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = wholeSheet(),
+        containerColor = C.bg,
+        contentColor = C.text,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                FormSay.EDIT_ANSWER,
+                style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp),
+                color = C.text,
+                modifier = Modifier.focusRequester(titleFocus).focusTarget().semantics { heading() },
+            )
+            Text(
+                FormSay.fieldPosition(safe.page, note.totalPages, safe.number, note.fields.size),
+                style = T.small,
+                color = C.text2,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(primaryLabel, style = T.bold, color = C.text)
+                if (!printedBelow.isNullOrBlank()) Text(printedBelow, style = T.small, color = C.text2)
+            }
+            Field(
+                value = value,
+                hint = primaryLabel,
+                singleLine = false,
+                label = FormSay.YOUR_ANSWER,
+            ) { value = it }
+
+            if (safe.value.isNotBlank() && safe.sourceLabel.isNotBlank()) {
+                Text("Saved before: ${safe.value}. ${safe.sourceLabel}.", style = T.small, color = C.text2)
+            } else {
+                Text(FormSay.TYPED_SOURCE, style = T.small, color = C.text2)
+            }
+
+            if (temporary) {
+                Text(FormSay.TEMPORARY_NOTICE, style = T.small, color = C.text2)
+            } else {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(CardShape)
+                        .toggleable(rememberIt, role = Role.Checkbox) { rememberIt = it }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Checkbox(
+                        checked = rememberIt,
+                        onCheckedChange = null,
+                        colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(FormSay.REMEMBER_FOR_NEXT_TIME, style = T.bold, color = C.text)
+                        Text(FormSay.rememberDetail(primaryLabel), style = T.small, color = C.text2)
+                    }
+                }
+            }
+
+            ButtonPair(gap = 10.dp) {
+                OutlineButton(FormSay.CANCEL, onClick = onClose)
+                PrimaryButton(FormSay.SAVE_AND_COPY, enabled = value.isNotBlank()) {
+                    onSave(value, rememberIt && !temporary)
+                }
+            }
+        }
+    }
+}
+
+/** Teach offer shown after typing a brand-new answer: Keep saves to About me with proof, Not now saves nothing. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FormTeachSheet(
+    note: FormNote,
+    field: FormField,
+    onNotNow: () -> Unit,
+    onKeep: () -> Unit,
+) {
+    val (primaryLabel, printedBelow) = FormRules.displayLabel(field, note.setLanguage, false)
+    val today = remember { FormRules.formatDate(java.time.LocalDate.now()) }
+    val titleFocus = remember { FocusRequester() }
+    LaunchedEffect(field.id) { runCatching { titleFocus.requestFocus() } }
+
+    ModalBottomSheet(
+        onDismissRequest = onNotNow,
+        sheetState = wholeSheet(),
+        containerColor = C.bg,
+        contentColor = C.text,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                FormSay.TEACH_TITLE,
+                style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp),
+                color = C.text,
+                modifier = Modifier.focusRequester(titleFocus).focusTarget().semantics { heading() },
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(primaryLabel, style = T.bold, color = C.text)
+                if (!printedBelow.isNullOrBlank()) Text(printedBelow, style = T.small, color = C.text2)
+            }
+            Text(field.value, style = T.bold.copy(fontSize = 20.sp), color = C.text)
+            Text(FormSay.teachDetail(field.value, primaryLabel, note.title, today), style = T.small, color = C.text2)
+            ButtonPair(gap = 10.dp) {
+                OutlineButton(FormSay.NOT_NOW, onClick = onNotNow)
+                PrimaryButton(FormSay.KEEP, onClick = onKeep)
+            }
+        }
+    }
+}

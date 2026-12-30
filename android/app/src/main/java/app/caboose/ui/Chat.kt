@@ -5,6 +5,8 @@ import app.caboose.docs.ChatMail
 import app.caboose.notforme.NotForMeChip
 import app.caboose.notforme.NotSuggestedStore
 import app.caboose.bills.BillNote
+import app.caboose.forms.FormNote
+import app.caboose.forms.FormSay
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.SharedShopRow
 import app.caboose.shop.ShopLinks
@@ -862,6 +864,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     var camUri by rememberSaveable { mutableStateOf<String?>(null) }
     /** The photo that is being taken is of a bill to pay. */
     var camBill by rememberSaveable { mutableStateOf(false) }
+    /** The photo that is being taken is of a form to fill. */
+    var camForm by rememberSaveable { mutableStateOf(false) }
     var viewImage by remember { mutableStateOf<Viewing?>(null) }
     var readySheet by remember { mutableStateOf(false) }
     var imageCount by rememberSaveable(convId) { mutableIntStateOf(1) }
@@ -954,12 +958,16 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         val u = camUri?.let(Uri::parse) ?: return
         camUri = null
         if (ok && camBill) vm.bills.scan(listOf(u)) { runCatching { ctx.contentResolver.delete(u, null, null) } }
+        else if (ok && camForm) vm.forms.read(listOf(u)) { runCatching { ctx.contentResolver.delete(u, null, null) } }
         else if (ok) add(listOf(Attachment.Image(u, "photo"))) else runCatching { ctx.contentResolver.delete(u, null, null) }
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> photoTaken(ok) }
     var scanning by remember { mutableStateOf(false) }
+    var formSheet by remember { mutableStateOf(false) }
     val pickBill = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_ATTACH)) { vm.bills.scan(it) }
     val pickBillFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { vm.bills.scan(listOf(it)) } }
+    val pickForm = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FormNote.MAX_PAGES)) { vm.forms.read(it) }
+    val pickFormFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { vm.forms.read(listOf(it)) } }
     fun openCamera() {
         val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", vm.cameraFile())
         camUri = u.toString()
@@ -983,7 +991,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     }
     val scanPaper = rememberPaperScanner(
         onDelivered = { res ->
-            if (camBill) {
+            if (camForm) {
+                vm.forms.read(ScanPlan.paperInputs(res.pdf, res.pages, FormNote.MAX_PAGES))
+            } else if (camBill) {
                 vm.bills.scan(ScanPlan.paperInputs(res.pdf, res.pages, PaperPages.MAX_PAGES))
             } else {
                 val room = (MAX_ATTACH - attach.own().size).coerceAtLeast(1)
@@ -1090,8 +1100,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val attachFault = attachNote(mode, attach.size)
     val reading by vm.readingFile.collectAsStateWithLifecycle()
     val bill by vm.bills.reading.collectAsStateWithLifecycle()
+    val formReading by vm.forms.reading.collectAsStateWithLifecycle()
     val shared by vm.paper
-    val cannotSend = reading != null || bill != null || attachFault != null || (mode == "Image" && input.isBlank() && photos == attach.size) || (mode == "Audio" && input.length > AudioStore.MAX_CHARS) || (mode in SendQueue.needsGateway && away(SendQueue.job(mode)))
+    val cannotSend = reading != null || bill != null || formReading != null || attachFault != null || (mode == "Image" && input.isBlank() && photos == attach.size) || (mode == "Audio" && input.length > AudioStore.MAX_CHARS) || (mode in SendQueue.needsGateway && away(SendQueue.job(mode)))
     fun submit() {
         // Research and Audio never call the chat model; every mode is one-shot.
         val took = when (mode) { "Research" -> { vm.planResearch(input); true }; "Audio" -> { vm.makeAudio(input); true }; else -> vm.send(input, attach, mode, count = imageCount, about = if (vm.quotes(mode)) vm.quote.value else "") }
@@ -1240,6 +1251,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, onPerson = { vm.choosePerson(m, it) }, here = sheet != null, page = if (sheet != null) vm.exchangeFolder else 0, onPlan = { vm.planTap(m, it) }) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> CompositionLocalProvider(LocalPrivacy provides privacy) { LetterCardRow(m, vm.letters, vm.bills, temporary) }
+                        m.kind == FormNote.KIND -> FormCardRow(m, vm.forms, temporary, snack = snack, onChooseModel = onModels)
                         m.kind == JobNote.KIND -> JobCardRow(m)
                         m.kind == SignInNote.KIND -> SignInCardRow(m, ready = !busy) { vm.lookAgain(m) }
                         m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)
@@ -1418,9 +1430,13 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(picked != null) { PickedLine(picked.orEmpty()) { mode = "Text" } }
             OptionSlot(reading != null) { reading?.let { ReadingLine(it, vm::stopReading) } }
             OptionSlot(bill != null) { bill?.let { ReadingLine(it, vm.bills::stop) } }
-            // What another app shared may be a paper. One tap shows its card, without a question in words.
-            OptionSlot(shared && mode == "Text" && attach.isNotEmpty() && input.isBlank() && reading == null && bill == null && !busy) {
-                OutlineButton("Read it as a bill or letter", Modifier.padding(vertical = 4.dp)) { focus.clearFocus(); val l = attach; attach = emptyList(); vm.paper.value = false; vm.bills.attached(l) }
+            OptionSlot(formReading != null) { formReading?.let { ReadingLine(it, vm.forms::stop) } }
+            // What another app shared may be a paper or a form. One tap opens the right card, without a question in words.
+            OptionSlot(shared && mode == "Text" && attach.isNotEmpty() && input.isBlank() && reading == null && bill == null && formReading == null && !busy) {
+                FlowRow(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlineButton("Read it as a bill or letter") { focus.clearFocus(); val l = attach; attach = emptyList(); vm.paper.value = false; vm.bills.attached(l) }
+                    OutlineButton(FormSay.MENU_ROW) { focus.clearFocus(); val l = attach; attach = emptyList(); vm.paper.value = false; vm.forms.attached(l) }
+                }
             }
             OptionSlot(shared && attach.isNotEmpty() && !temporary) { KeepAttached(attach, { attach = attach - it.toSet() }) { vm.notice.tryEmit(it) } }
             val cards = remember(attach) { if (attach.none { it is Attachment.Doc && it.text.mail.isNotEmpty() }) emptyList() else attach.mailCards(vm.window()) }
@@ -1476,12 +1492,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.coerceAtLeast(0).toDp() }))
     }
     if (showAttach) AddSheet({ showAttach = false }, attach.own().size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        { camBill = false; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.own().size)) },
+        { camBill = false; camForm = false; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.own().size)) },
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
-        { scanning = true }.takeIf { !busy && bill == null },
+        { scanning = true }.takeIf { !busy && bill == null && formReading == null },
         menu, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") }, onMail = { pickMails = true }.takeIf { hasMail && mode == "Text" },
-        onTalk = if (bigText() && !busy && input.isBlank() && attach.isEmpty() && onTalk != null && caps.live && (convId != null || temporary)) ({ focus.clearFocus(); onTalk() }) else null)
-    if (scanning) ScanSheet({ scanning = false }, { camBill = true; scanPaper(ScanPlan.requestForBill(PaperPages.MAX_PAGES)) }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
+        onTalk = if (bigText() && !busy && input.isBlank() && attach.isEmpty() && onTalk != null && caps.live && (convId != null || temporary)) ({ focus.clearFocus(); onTalk() }) else null,
+        onForm = { formSheet = true }.takeIf { !busy && bill == null && formReading == null })
+    if (scanning) ScanSheet({ scanning = false }, { camBill = true; camForm = false; scanPaper(ScanPlan.requestForBill(PaperPages.MAX_PAGES)) }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
+    if (formSheet) FormCaptureSheet(temporary, { formSheet = false }, { camForm = true; camBill = false; scanPaper(ScanPlan.requestForPaper(FormNote.MAX_PAGES)) }, { pickForm.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickFormFile.launch(arrayOf("application/pdf", "image/*")) })
     if (askEar) EarSheet(s, { askEar = false }, { askEar = false; onPage(ADD_SERVER) }) {
         askEar = false
         startMic()
