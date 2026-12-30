@@ -290,13 +290,14 @@ internal fun allBillRows(shelf: BillCategories.Shelf, seriesByBillId: Map<Long, 
     val rows = ArrayList<AllBillRow>()
     var seriesCount = 0
     for (c in shelf.cases) {
+        if (c.id in pairedOthers && c.compare == null) continue
         val s = seriesByBillId[c.id]
         if (s != null) {
             if (seenSeries.add(s.id)) {
                 rows += AllBillRow.Series(s)
                 seriesCount++
             }
-        } else if (c.id !in pairedOthers || c.compare != null) {
+        } else {
             rows += AllBillRow.Bill(c)
         }
     }
