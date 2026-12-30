@@ -379,6 +379,9 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     func leftBill(_ id: UUID) -> (said: String, undo: () -> Void)? {
         guard let o = billOut, o.folder == id, let f = app.store.folder(id) else { return nil }
         billOut = nil
+        if let told = o.told {
+            return (o.said, { self.word(f) { $0.restoreTold(f, told) } })
+        }
         return (o.said, { Task { await self.act(f) { await $0.undo(f, entries: o.was) } } })
     }
     /// Your bills, or nil before it is started.

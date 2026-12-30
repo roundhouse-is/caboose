@@ -101,6 +101,16 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
     @Environment(\.scenePhase) private var phase
     private var today: Day { Day(.now, .current) }
     private var cases: [BillCase] { view?.cases ?? [] }
+    private var seriesList: [BillSeries.Series] {
+        BillSeries.group(
+            cases,
+            today: today,
+            notRecurring: Set(folder.told.notRecurringSeries),
+            splitSteps: Set(folder.told.splitSeriesBills),
+            autoPayOverrides: folder.told.autoPaySeries
+        ).series
+    }
+    private var hasSubsPart: Bool { parts.contains { if case .subs = $0 { true } else { false } } }
     private var since: Day? { Day(folder.told.billsSince) }
     /// Where bills stand somebody sees that one is not there. An empty page has its own way to add one.
     private var missing: Bool { view.map { open && !$0.mail.first && $0.face == .bills } == true }
@@ -119,7 +129,12 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             }
             .accessibilityElement(children: .combine).padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.green).block()
         }
-        ForEach(Array(parts.enumerated()), id: \.offset) { _, p in part(p) }
+        ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
+            if case .all = p, !hasSubsPart, !seriesList.isEmpty {
+                RecurringSeriesRows(folder: folder.id, series: seriesList, looking: looking) { go($0) }
+            }
+            part(p)
+        }
         if missing, !parts.contains(where: { if case .due = $0 { true } else { false } }) { GoRow(title: BillWords.missing, line: BillWords.missingNote, tap: add).plainRow() }
         if !parts.contains(.papers) { work() }
         if let view, open, !view.mail.on.isEmpty, !view.mail.first, !view.mail.failing, view.face == .bills {
@@ -133,6 +148,7 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
 
     private func hides(_ c: BillCase) -> Bool { view?.hidden.contains(c.id) != false }
     private func go(_ c: BillCase) { router.path.append(.bill(BillPlace(folder: folder.id, step: c.id))) }
+    private func go(_ s: BillSeries.Series) { router.path.append(.billSeries(BillSeriesPlace(folder: folder.id, key: s.key))) }
     private func go(_ w: BillsPlace.What) { router.path.append(.bills(BillsPlace(folder: folder.id, what: w))) }
     private func paid(_ l: [BillCase]) { BillsPaid.mark(app, folder, l).map { say(BillsPage.didPay(l.map(\.name)), $0) } }
 
@@ -165,14 +181,17 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             Listed(all: Array(l.dropFirst(card ? 1 : 0)), most: card ? show - 1 : show, says: { BillsPage.days($0, today) }) { c in BillRow(c: c, today: today, hidden: hides(c)) { go(c) } }
             if missing { GoRow(title: BillWords.missing, line: BillWords.missingNote, tap: add).plainRow() }
         case .look(let l, let senders):
-            BillsHead("Have a look")
-            Listed(all: l, most: BillsPage.looks) { c in GoRow(title: c.name, line: BillsPage.look(c)) { go(c) } }
+            BillsHead("Have a look", l.count > 0 ? "\(l.count) \(l.count == 1 ? "item" : "items")" : "")
+            Listed(all: BillSeries.groupHaveALook(l, today: today), most: BillsPage.looks) { row in GoRow(title: row.title, line: row.line) { go(row.bill) } }
             if senders > 0 { GoRow(title: BillsPage.maybeTitle(senders), line: BillsPage.maybeLine(senders)) { go(.maybe) }.plainRow() }
         case .totals(let m, let notCounted):
-            BillsHead(m.name)
-            if !m.due.isEmpty || !m.settled.isEmpty || !notCounted.isEmpty {
+            let lines = BillSeries.monthLines(m)
+            BillsHead(m.name, lines.count > 1 ? "Never summed across currencies" : "")
+            if !lines.isEmpty || !notCounted.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Sums(label: "To pay", sums: m.due); Sums(label: "Paid", sums: m.settled)
+                    ForEach(lines, id: \.self) { line in
+                        Text(BillWords.glue(line)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    }
                     if !notCounted.isEmpty { Text(notCounted).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 }
                 .padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).plainRow().listRowSeparator(.hidden)
@@ -180,16 +199,20 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             // A sum whose money nobody could read is no sum of the month. Its bill is where the person can say it.
             ForEach(m.coinless) { c in GoRow(title: BillTotals.coinless(c).sum, line: BillTotals.coinless(c).whose) { go(c) }.plainRow() }
         case .subs(let l):
-            BillsHead("Subscriptions", looking ? "\(l.count) so far" : "\(l.count)")
-            if !looking {
-                ForEach(Array(BillsPage.costs(l).enumerated()), id: \.offset) { _, c in
-                    VStack(alignment: .leading, spacing: 2) { Text(BillWords.glue(c.month)).voice(.strong).fixedSize(horizontal: false, vertical: true); Text(BillWords.glue(c.year)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                        .accessibilityElement(children: .combine).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).plainRow()
+            if !seriesList.isEmpty {
+                RecurringSeriesRows(folder: folder.id, series: seriesList, looking: looking) { go($0) }
+            } else {
+                BillsHead("Subscriptions", looking ? "\(l.count) so far" : "\(l.count)")
+                if !looking {
+                    ForEach(Array(BillsPage.costs(l).enumerated()), id: \.offset) { _, c in
+                        VStack(alignment: .leading, spacing: 2) { Text(BillWords.glue(c.month)).voice(.strong).fixedSize(horizontal: false, vertical: true); Text(BillWords.glue(c.year)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                            .accessibilityElement(children: .combine).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).plainRow()
+                    }
+                    if !BillsPage.notInCosts(l).isEmpty { Text(BillsPage.notInCosts(l)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).plainRow() }
                 }
-                if !BillsPage.notInCosts(l).isEmpty { Text(BillsPage.notInCosts(l)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).plainRow() }
-            }
-            Listed(all: l, most: BillsPage.rows) { s in
-                MoneyRow(name: s.sub.name, amount: s.sub.case.amount, line: s.line, lamp: s.lamp, spoken: [s.sub.name, BillCases.spokenAmount(s.sub.case.info) ?? "", s.line].filter { !$0.isEmpty }.joined(separator: ". ") + ".") { go(s.sub.case) }
+                Listed(all: l, most: BillsPage.rows) { s in
+                    MoneyRow(name: s.sub.name, amount: s.sub.case.amount, line: s.line, lamp: s.lamp, spoken: [s.sub.name, BillCases.spokenAmount(s.sub.case.info) ?? "", s.line].filter { !$0.isEmpty }.joined(separator: ". ") + ".") { go(s.sub.case) }
+                }
             }
         case .all(let line): GoRow(title: "All bills", line: line) { go(.all) }.padding(.top, 18).plainRow().listRowSeparator(.visible)
         case .sent(let line): GoRow(title: "Invoices you sent", line: line) { go(.sent) }.plainRow().listRowSeparator(.visible)
@@ -491,7 +514,7 @@ struct BillsHost<Content: View>: View {
 }
 
 /// A bill that left Your bills from its own page, for the line with Undo on the page under it.
-struct BillOut { let folder: UUID, said: String, was: [FolderEntry] }
+struct BillOut { let folder: UUID, said: String, was: [FolderEntry]; var told: FolderTold? = nil }
 
 struct BillsSubPage: View {
     let place: BillsPlace

@@ -117,6 +117,12 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var owed: Owed?
     /// The person needs no news of what came up to this time. Nil when they never said so.
     var unneeded: Date?
+    /// Recurring series keys the person marked "Not recurring".
+    var notRecurringSeries: [String] = []
+    /// Bill step IDs the person split out of a recurring series.
+    var splitSeriesBills: [Int] = []
+    /// Auto-pay overrides keyed by `merchantKey|currency` (`true` = Auto-pay, `false` = Pay by hand).
+    var autoPaySeries: [String: Bool] = [:]
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -178,6 +184,9 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         backTries = try c.get(.backTries, 0); backOn = try c.get(.backOn, ""); backMore = try c.get(.backMore, false)
         stop = try c.decodeIfPresent(LookStop.self, forKey: .stop)
         owed = try c.decodeIfPresent(Owed.self, forKey: .owed); unneeded = try c.decodeIfPresent(Date.self, forKey: .unneeded)
+        notRecurringSeries = try c.get(.notRecurringSeries, [])
+        splitSeriesBills = try c.get(.splitSeriesBills, [])
+        autoPaySeries = try c.get(.autoPaySeries, [:])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -219,6 +228,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
             guard p.count > 1, p[0] == "cancel", let n = Int(p[1]).flatMap({ entries[$0] }) else { return k }
             var q = p; q[1] = "\(n)"; return q.joined(separator: ":")
         }
+        t.splitSeriesBills = splitSeriesBills.compactMap { entries[$0] }
         return t
     }
 }

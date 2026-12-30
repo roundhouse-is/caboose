@@ -2269,6 +2269,50 @@ struct FolderWork {
         return held + [old]
     }
 
+    /// Marks a recurring series as "Not recurring", returning the previous `FolderTold` snapshot for Undo.
+    @discardableResult func setNotRecurring(_ f: Folder, seriesKey: String, notRecurring: Bool = true) -> FolderTold {
+        let old = f.told
+        var t = old
+        if notRecurring {
+            if !t.notRecurringSeries.contains(seriesKey) { t.notRecurringSeries.append(seriesKey) }
+        } else {
+            t.notRecurringSeries.removeAll { $0 == seriesKey }
+        }
+        f.told = t
+        save()
+        return old
+    }
+
+    /// Splits one bill step out of its recurring series, returning the previous `FolderTold` snapshot for Undo.
+    @discardableResult func setSplitSeriesBill(_ f: Folder, step: Int, split: Bool = true) -> FolderTold {
+        let old = f.told
+        var t = old
+        if split {
+            if !t.splitSeriesBills.contains(step) { t.splitSeriesBills.append(step) }
+        } else {
+            t.splitSeriesBills.removeAll { $0 == step }
+        }
+        f.told = t
+        save()
+        return old
+    }
+
+    /// Overrides auto-pay for a recurring merchant/currency series (`true` = Auto-pay, `false` = Pay by hand).
+    @discardableResult func setAutoPaySeries(_ f: Folder, key: String, on: Bool?) -> FolderTold {
+        let old = f.told
+        var t = old
+        t.autoPaySeries[key] = on
+        f.told = t
+        save()
+        return old
+    }
+
+    /// Restores a previous `FolderTold` snapshot for Undo.
+    func restoreTold(_ f: Folder, _ old: FolderTold) {
+        f.told = old
+        save()
+    }
+
     /// Gives each bill of Your bills that has no section one, the oldest first: that of an earlier bill of the same payee that the person moved,
     /// else what the decision model says of the facts on its paper. With no answer nothing is kept, and the page draws the reading rules'
     /// section until one comes.
