@@ -42,7 +42,8 @@ import XCTest
     func testNormalFlowAndStates() {
         open("menu", size: "normal", waitFor: "Add to your message")
         app.buttons["Add to your message"].firstMatch.tap()
-        XCTAssert(app.buttons["Fill a form"].waitForExistence(timeout: patience))
+        let fillRow = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Fill a form")).firstMatch
+        XCTAssert(fillRow.waitForExistence(timeout: patience))
         shoot("01-menu", size: "normal")
 
         open("review", size: "normal", waitFor: "Music school enrolment")
