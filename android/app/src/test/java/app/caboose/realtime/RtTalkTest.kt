@@ -91,7 +91,8 @@ class RtTalkTest {
                 },
             ) { q, _, _ ->
                 assertTrue(q in listOf(RtOwes.QUESTION, RtOwes.WAITS, RtOwes.CLAIMS, RtOwes.REASONING))
-                Word.entries.first { it.name.lowercase() == words.removeAt(0) }
+                val next = words.removeAt(0)
+                Word.entries.first { it.name.lowercase() == next }
             }
             assertEquals(c.s("name"), c["owes"]!!.jsonPrimitive.boolean, got)
             assertEquals(c.s("name"), emptyList<String>(), words)
