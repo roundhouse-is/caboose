@@ -816,6 +816,7 @@ extension ChatModel {
         let client = app.server
         let model = translateRes.model
         let timeout = Self.formReadSeconds
+        let entryID = e.id
 
         let (finalCard, trace) = await FormTranslateRunner.run(
             card: card,
@@ -836,7 +837,9 @@ extension ChatModel {
                 await MainActor.run {
                     guard let self else { return }
                     self.formProgress = progress
-                    self.applyTranslationUpdate(from: updated, onto: e)
+                    if let live = try? self.app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.id == entryID })).first {
+                        self.applyTranslationUpdate(from: updated, onto: live)
+                    }
                     if progress.completedBatches > 0 {
                         AccessibilityNotification.Announcement(
                             FormWords.translatingBatch(completed: progress.completedBatches, total: progress.totalBatches)
