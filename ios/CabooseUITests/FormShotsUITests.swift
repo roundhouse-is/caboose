@@ -27,8 +27,9 @@ import XCTest
         XCTAssert(target.waitForExistence(timeout: patience), "\(waitFor) did not appear for \(mode) (\(size))")
     }
 
-    private func shoot(_ name: String, size: String) {
+    private func shoot(_ name: String, size: String, check: (String) -> Void = { _ in }) {
         lightAndDark { look in
+            check(look)
             let shot = XCUIScreen.main.screenshot()
             let a = XCTAttachment(screenshot: shot)
             a.name = "iphone-form-\(name)-\(size)-\(look)"
@@ -112,8 +113,21 @@ import XCTest
 
         open("review", size: "large", waitFor: "Child's name")
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Child's name")).firstMatch.tap()
-        XCTAssert(app.buttons["Show original"].waitForExistence(timeout: patience))
-        shoot("04-detail", size: "large")
+        let showOriginal = app.buttons["Show original"]
+        XCTAssert(showOriginal.waitForExistence(timeout: patience))
+        let stateLabel = app.staticTexts["Ready"].firstMatch
+        let languageLabel = app.staticTexts["German"].firstMatch
+        XCTAssert(stateLabel.waitForExistence(timeout: patience))
+        XCTAssert(languageLabel.waitForExistence(timeout: patience))
+        shoot("04-detail", size: "large") { look in
+            for item in [stateLabel, languageLabel, showOriginal] {
+                XCTAssertGreaterThanOrEqual(item.frame.minX, -1, "\(item.label) overflows leading edge (\(look))")
+                XCTAssertLessThanOrEqual(item.frame.maxX, app.frame.width + 1, "\(item.label) overflows trailing edge (\(look))")
+            }
+            XCTAssertGreaterThanOrEqual(languageLabel.frame.minY, stateLabel.frame.maxY - 2, "Language must stack below state at largest text (\(look))")
+            XCTAssertGreaterThanOrEqual(showOriginal.frame.minY, languageLabel.frame.maxY - 2, "Show original must stack below language at largest text (\(look))")
+            XCTAssertGreaterThanOrEqual(showOriginal.frame.width, app.frame.width * 0.25, "Show original must not squeeze into mid-word wraps (\(look))")
+        }
 
         open("locked", size: "large", waitFor: "Locked")
         shoot("07-locked-signature", size: "large")

@@ -40,17 +40,40 @@ struct FormDetailSheet: View {
 
                     FormCropView(store: store, field: field, height: type.isAccessibilitySize ? 140 : 120)
 
-                    HStack(spacing: 8) {
-                        FormStateBadge(field: field, showSourceTag: form.hasMixedTranslationSources)
-                        if !field.printedLanguage.isEmpty {
-                            Text(FormWords.languageName(field.printedLanguage)).voice(.small, Ink.soft)
-                        }
-                        Spacer(minLength: 8)
-                        if field.hasTranslation {
-                            Button(form.showOriginal ? FormWords.actionShowTranslation : FormWords.actionShowOriginal) {
-                                onToggleOriginal()
+                    if type.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 8) {
+                            FormStateBadge(field: field, showSourceTag: form.hasMixedTranslationSources)
+                            if !field.printedLanguage.isEmpty {
+                                Text(FormWords.languageName(field.printedLanguage))
+                                    .voice(.small, Ink.soft)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            .buttonStyle(WordButton(color: Ink.text))
+                            if field.hasTranslation {
+                                Button {
+                                    onToggleOriginal()
+                                } label: {
+                                    Text(form.showOriginal ? FormWords.actionShowTranslation : FormWords.actionShowOriginal)
+                                        .multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .buttonStyle(WordButton(color: Ink.text))
+                            }
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            FormStateBadge(field: field, showSourceTag: form.hasMixedTranslationSources)
+                            if !field.printedLanguage.isEmpty {
+                                Text(FormWords.languageName(field.printedLanguage))
+                                    .voice(.small, Ink.soft)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 8)
+                            if field.hasTranslation {
+                                Button(form.showOriginal ? FormWords.actionShowTranslation : FormWords.actionShowOriginal) {
+                                    onToggleOriginal()
+                                }
+                                .buttonStyle(WordButton(color: Ink.text))
+                            }
                         }
                     }
 
@@ -481,11 +504,14 @@ struct FormStateBadge: View {
         Wrap(gap: 8) {
             HStack(spacing: 6) {
                 Lamp(color: lampColor, size: 9)
-                Text(field.state.word).voice(.smallStrong)
+                Text(field.state.word)
+                    .voice(.smallStrong)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let flagWord = field.validationFlag.word {
                 Text(flagWord)
                     .voice(.label, Ink.amberText)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Ink.amberFill, in: RoundedRectangle(cornerRadius: 6))
@@ -494,6 +520,7 @@ struct FormStateBadge: View {
             if field.translationWaiting {
                 Text(FormWords.waitingTag(language: field.printedLanguage))
                     .voice(.label, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.line, lineWidth: 1) }
@@ -501,12 +528,14 @@ struct FormStateBadge: View {
             if showSourceTag, field.translationSource == .onDevice {
                 Text(FormWords.sourceOnDeviceCard)
                     .voice(.label, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.line, lineWidth: 1) }
             } else if showSourceTag, field.translationSource == .server {
                 Text(FormWords.sourceServer)
                     .voice(.label, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.line, lineWidth: 1) }
@@ -514,6 +543,7 @@ struct FormStateBadge: View {
             if field.handwrittenLabel {
                 Text(FormWords.handwrittenTag)
                     .voice(.label, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.line, lineWidth: 1) }
