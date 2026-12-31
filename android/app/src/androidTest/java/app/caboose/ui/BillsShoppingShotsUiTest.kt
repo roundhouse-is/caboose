@@ -126,7 +126,7 @@ class BillsShoppingShotsUiTest {
         addBill("Nordtel GmbH", LocalDate.of(2026, 10, 27), FolderBill.Info(amount = "69.90", currency = "EUR", paper = BillPaper.DEBIT, paid = "2026-10-27", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "phone", billing = BillSubs.MONTH)))
         addBill("Nordtel GmbH", LocalDate.of(2026, 11, 27), FolderBill.Info(amount = "69.90", currency = "EUR", paper = BillPaper.DEBIT, paid = "2026-11-27", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "phone", billing = BillSubs.MONTH)))
         addBill("Nordtel GmbH", LocalDate.of(2026, 12, 27), FolderBill.Info(amount = "69.95", currency = "EUR", paper = BillPaper.DEBIT, paid = "2026-12-27", number = "N-481", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "phone", billing = BillSubs.MONTH)))
-        addBill("Nordtel GmbH", LocalDate.of(2026, 12, 28), FolderBill.Info(amount = "69.90", currency = "EUR", paper = BillPaper.DEBIT, paid = "2026-12-28", number = "N-119", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "phone", billing = BillSubs.MONTH)))
+        addBill("Nordtel GmbH", LocalDate.of(2026, 12, 28), FolderBill.Info(amount = "69.90", currency = "EUR", paper = BillPaper.DEBIT, paid = "2026-12-28", number = "N-119", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "phone", billing = BillSubs.MONTH, what = "Mobilfunk, DSL")))
         // Looma AI: ambiguous same-day duplicate pair.
         addBill("Looma AI Limited", LocalDate.of(2026, 12, 28), FolderBill.Info(amount = "170.00", currency = "EUR", paper = BillPaper.RECEIPT, paid = "2026-12-28", pdfHash = "hash-a", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "software")))
         addBill("Looma AI Ltd.", LocalDate.of(2026, 12, 28), FolderBill.Info(amount = "170.00", currency = "EUR", paper = BillPaper.RECEIPT, paid = "2026-12-28", pdfHash = "hash-b", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "software")))
@@ -185,11 +185,14 @@ class BillsShoppingShotsUiTest {
         page.runOnIdle { screen = "bills" to billsId; turn++ }
         waits("Have a look")
         waits("Recurring")
+        waits("Looma AI")
+        page.onAllNodes(hasText("Looma AI Limited", substring = true, ignoreCase = true), useUnmergedTree = true).assertCountEquals(0)
         shot("01-bills-home")
 
         // Nordtel series detail
         tap("Nordtel GmbH")
         waits("Usually 69.90 to 69.95 EUR")
+        waits("Category from bill lines (\"Mobilfunk, DSL\")")
         shot("02-nordtel-series")
         back()
 
@@ -208,6 +211,7 @@ class BillsShoppingShotsUiTest {
         page.onAllNodes(hasText("2 receipts? Check", substring = false) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(1)
         page.onAllNodes(hasText("1 bill", substring = false) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(1)
         page.onAllNodes(hasText("Looma AI", substring = true) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(1)
+        page.onAllNodes(hasText("Looma AI Limited", substring = true, ignoreCase = true) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(0)
         page.onAllNodes(hasText("Nordtel GmbH", substring = true) and hasAnyAncestor(isDialog()), useUnmergedTree = true).assertCountEquals(1)
         shot("04-all-bills")
         back()
