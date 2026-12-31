@@ -1139,6 +1139,9 @@ object FormRules {
         val existingKeys = keyFields(existing.fields)
         val oldByKey = existingKeys.toMap()
         val oldById = existing.fields.associateBy { it.id }
+        val oldLegacyByBase = existing.fields
+            .filterNot { FormIds.isStable(it.id) }
+            .groupBy { legacyBaseKey(it) }
         val kept = mutableListOf<FormField>()
         val seenExistingIds = mutableSetOf<String>()
         val seenFreshKeys = mutableSetOf<String>()
@@ -1147,9 +1150,19 @@ object FormRules {
         incomingPairs.forEach { (key, incomingRaw) ->
             val incoming = enforcePrivacy(incomingRaw)
             if (!seenFreshKeys.add(key)) return@forEach
-            val old = (if (FormIds.isStable(incoming.id)) oldById[incoming.id] else null)
-                ?: oldByKey[key]
-                ?: oldById[incoming.id]?.takeIf { FormRules.normalize(it.printedLabel) == FormRules.normalize(incoming.printedLabel) && it.page == incoming.page }
+            val old = (if (FormIds.isStable(incoming.id)) oldById[incoming.id] else null)?.takeIf { it.id !in seenExistingIds }
+                ?: oldByKey[key]?.takeIf { it.id !in seenExistingIds }
+                ?: oldById[incoming.id]?.takeIf {
+                    it.id !in seenExistingIds &&
+                        FormRules.normalize(it.printedLabel) == FormRules.normalize(incoming.printedLabel) &&
+                        it.page == incoming.page
+                }
+                ?: if (FormIds.isStable(incoming.id)) {
+                    // Match pre-upgrade non-stable IDs (e.g. p1-f1) to incoming stable IDs by (page, label) occurrence.
+                    oldLegacyByBase[legacyBaseKey(incoming)]?.firstOrNull { it.id !in seenExistingIds }
+                } else {
+                    null
+                }
             if (old == null) {
                 kept += incoming
             } else {
@@ -1291,6 +1304,9 @@ object FormRules {
     fun offersForbiddenAction(text: String): Boolean =
         FORBIDDEN_ACTION_PATTERNS.any { it.containsMatchIn(text) }
 
+    private fun legacyBaseKey(f: FormField): String =
+        "${f.page}:${normalize(f.printedLabel).ifEmpty { f.id }}"
+
     /** Keys stable bbox/column IDs directly; legacy IDs include occurrence index so duplicate labels survive. */
     private fun keyFields(fields: List<FormField>): List<Pair<String, FormField>> {
         val counts = mutableMapOf<String, Int>()
@@ -1298,7 +1314,7 @@ object FormRules {
             if (FormIds.isStable(f.id)) {
                 "id:${f.id}" to f
             } else {
-                val base = "${f.page}:${normalize(f.printedLabel).ifEmpty { f.id }}"
+                val base = legacyBaseKey(f)
                 val occ = counts.getOrDefault(base, 0)
                 counts[base] = occ + 1
                 "legacy:$base#$occ" to f
