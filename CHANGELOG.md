@@ -1,5 +1,66 @@
 # Changelog
 
+## [0.28.0](https://github.com/roundhouse-is/caboose/compare/v0.27.0...v0.28.0) (2026-12-31)
+
+
+### Features
+
+* **bills:** add merchant lookup and settings ([262d6f6](https://github.com/roundhouse-is/caboose/commit/262d6f6034ff8462f252681975f2362497f10e6b))
+* **bills:** add recurring series and history ([d221d07](https://github.com/roundhouse-is/caboose/commit/d221d07f31b0a3084e69c690ffea5237c4a4b928))
+* **bills:** add shelves, methods, and auto-pay ([32f73b0](https://github.com/roundhouse-is/caboose/commit/32f73b0e3dcc2dfc578d375325fde2d36e88dcdb))
+* **forms:** add form translation prefs and types ([a049881](https://github.com/roundhouse-is/caboose/commit/a0498817aee2446c5c2be5d03611c57e216078cd))
+* **forms:** add ML Kit and cached pipeline ([8d020ec](https://github.com/roundhouse-is/caboose/commit/8d020eced1b26c925d5f3f15752ef7fb22999995))
+* **forms:** add text-only translate helpers ([4bb3330](https://github.com/roundhouse-is/caboose/commit/4bb33304edd391d33d470fb95a75481c57d82d73))
+* **ios:** add column OCR and split form reads ([fb4c1b3](https://github.com/roundhouse-is/caboose/commit/fb4c1b3e89e2ad675db8a6011169f04c21122415))
+* **ios:** add form translation models and cache ([50bfa28](https://github.com/roundhouse-is/caboose/commit/50bfa2843e14168ab6d191f402dff16bf01bf97e))
+* **ios:** add model roles and truncation reply ([08c3558](https://github.com/roundhouse-is/caboose/commit/08c3558af8db082093930b0075d5c778b4e892cb)), closes [#468](https://github.com/roundhouse-is/caboose/issues/468)
+* **ios:** categories, payment method, auto-pay ([d705438](https://github.com/roundhouse-is/caboose/commit/d70543893afb6eca9cf62242d18c3b2cb12e0c41))
+* **ios:** folder boundaries and calm Shopping ([494b1db](https://github.com/roundhouse-is/caboose/commit/494b1dbf44e65c1917941e495d7f1a8fb90cc2cb))
+* **ios:** local-first merchant lookup and cache ([911a76b](https://github.com/roundhouse-is/caboose/commit/911a76bfa9fdaef56392b9302deeb809ff5373d8))
+* **ios:** merchant keys, INR, receipt dedupe ([8dbe6d4](https://github.com/roundhouse-is/caboose/commit/8dbe6d4ed1d5a23125542d36036c046edf7d7c0a))
+* **ios:** recurring bill series and history ([f821274](https://github.com/roundhouse-is/caboose/commit/f821274b5a5ffd940acd5227667bbf54da7be21c))
+* **ios:** ride/taxi mail and multi-page PDF split ([a72a619](https://github.com/roundhouse-is/caboose/commit/a72a61947e86ade976ecc30e90c039e30c45afb7))
+* **ios:** wire progressive form translation UI ([44a2737](https://github.com/roundhouse-is/caboose/commit/44a27375c67deb25b430f7cb5fb802407088b2f6))
+* **shop:** parse ride mail and multi-page PDFs ([e2f975a](https://github.com/roundhouse-is/caboose/commit/e2f975ac986c0a5c2826734b3f5e9c461d7c09ba))
+* **shop:** tighten boundaries and calm Shopping ([b2afbe2](https://github.com/roundhouse-is/caboose/commit/b2afbe2afe0adcc1e79d73ec12786290536c60ee))
+* **ui:** add form progress, flags, and settings ([663039a](https://github.com/roundhouse-is/caboose/commit/663039a99133ddc7b3860f373914e1539b53c2db))
+
+
+### Bug Fixes
+
+* **android:** floor scaled form image size ([2dd77eb](https://github.com/roundhouse-is/caboose/commit/2dd77ebd75a3743c64e3b93a483b56929609511a))
+* **android:** group All bills series and pairs ([2ab0db2](https://github.com/roundhouse-is/caboose/commit/2ab0db2d04d062acf252e788733652dc8d7328af))
+* **android:** hide paired bill from series ([9bdad5f](https://github.com/roundhouse-is/caboose/commit/9bdad5f0825355581ec935142881e3d31b52ac87))
+* **android:** import BillMail for spend currency ([8f69bcd](https://github.com/roundhouse-is/caboose/commit/8f69bcd621e13bcf7637cf0a9aed5ba76595d436))
+* **android:** preserve form values on retry ([b0d826e](https://github.com/roundhouse-is/caboose/commit/b0d826e1c2c0de451b199728086e773080b48ded))
+* **android:** tighten bill dedupe and perf ([7e87104](https://github.com/roundhouse-is/caboose/commit/7e87104352190f6265327789e819175d87f14392))
+* **bills:** check paid dates in BillJoin.belongs ([8a99107](https://github.com/roundhouse-is/caboose/commit/8a9910705bba978d021bf7e17b28cee2cc894e74))
+* **bills:** drop min currency in rangeLine ([7aaa43a](https://github.com/roundhouse-is/caboose/commit/7aaa43ae4bd8e8596e6d1c1576ea67d56f4efb72))
+* **bills:** guard dedupe, privacy, and auto-pay ([2a06de6](https://github.com/roundhouse-is/caboose/commit/2a06de62f9c8bece2decfbd8e59c6c7a3975f2ec))
+* **bills:** normalize merchant keys, INR, dedupe ([c1741d2](https://github.com/roundhouse-is/caboose/commit/c1741d2b601ad71cc04d3e2dcd5859d4ff624792))
+* **bills:** wire Decide into merchant lookup ([5edb791](https://github.com/roundhouse-is/caboose/commit/5edb7915160c64dc22c5f7ee788ce7b0f370e04c))
+* **ci:** omit first-screens retry on rented Mac ([8552717](https://github.com/roundhouse-is/caboose/commit/855271725bdf814c0eca4516171805328772e9ab))
+* **forms:** guard addPages translation ([119adc7](https://github.com/roundhouse-is/caboose/commit/119adc7cfed0faab241056568df1135a43e29529))
+* **forms:** harden extract routing and translate ([7c87f7c](https://github.com/roundhouse-is/caboose/commit/7c87f7c66c182ceb3bbf3a4c6c3b7ce3cf6f23d0))
+* **forms:** match legacy ids on retry ([8d17005](https://github.com/roundhouse-is/caboose/commit/8d17005b6be094fe0690aac3a2648c1b31b7e353))
+* **ios:** address r2 bill and shopping findings ([77d997b](https://github.com/roundhouse-is/caboose/commit/77d997bed7951322bd6dcf1765e7b7dc2fcc0c82))
+* **ios:** calm All bills duplicate rows ([3a12249](https://github.com/roundhouse-is/caboose/commit/3a122493fcfc4ba291c04a30ac6a0e22dfbcf6fc))
+* **ios:** fetch live form entry on batch update ([08f377f](https://github.com/roundhouse-is/caboose/commit/08f377f4d244eb6b6b9e59e0bdc3cf7dfc7c421b))
+* **ios:** fix extract roles, payloads and wording ([2726910](https://github.com/roundhouse-is/caboose/commit/2726910850643ce4b40b881fd0bb77f0c9737a2f))
+* **ios:** fix form translation rules and glossary ([ac8c707](https://github.com/roundhouse-is/caboose/commit/ac8c707c5f43cd94dd09a8b46f473191815f7ff9))
+* **ios:** hide paired bill from All bills series ([18e8bf8](https://github.com/roundhouse-is/caboose/commit/18e8bf83506b5c1590ff582101812606ff0e94d3))
+* **ios:** keep label skip, legacy decode, lock ([d30b687](https://github.com/roundhouse-is/caboose/commit/d30b687b62f5c1a6c2e6ffd732128f46f899292b))
+* **ios:** make pack download modifier Swift 6 safe ([eade49d](https://github.com/roundhouse-is/caboose/commit/eade49d618e2f207c3b3a0d46ae97f5745cbc3de))
+* **ios:** map bill series page for reports ([102b4e6](https://github.com/roundhouse-is/caboose/commit/102b4e6406f9e75b2bfb182ac539eec4bde9bfbf))
+* **ios:** read ride PDFs, handoff, align terms ([92c28ad](https://github.com/roundhouse-is/caboose/commit/92c28ad4319cb1fb0ffc9af653db9979cf6b7275))
+* **ios:** relax Translation sendability checks ([f6d3ca0](https://github.com/roundhouse-is/caboose/commit/f6d3ca0aa28cc026301d31a0846f403c70ae8454))
+* **ios:** require paid date in exact paper dedupe ([b64cec0](https://github.com/roundhouse-is/caboose/commit/b64cec068521ffd527c04f34cac042350a1a0a3c))
+* **ios:** tighten bills UI, SpendPart, settings ([b89072e](https://github.com/roundhouse-is/caboose/commit/b89072e3977b51ce926156d60c8290b3329eb827))
+* **ios:** wire local lookup and delicate gate ([ea3b8aa](https://github.com/roundhouse-is/caboose/commit/ea3b8aae10399e525ac81aef139fef79a15bdd31))
+* **scan:** restore PaperPage 6-arg constructor ([f554241](https://github.com/roundhouse-is/caboose/commit/f5542415168d85ced4b6b805e36514180091bcc8))
+* **shop:** fix orders, ride PDFs, and handoff ([99c07cf](https://github.com/roundhouse-is/caboose/commit/99c07cf3fe8b9409170c1136e74001e048f286f6))
+* **ui:** preserve edits and wire form language ([d5b3a53](https://github.com/roundhouse-is/caboose/commit/d5b3a5302daaad99b315951589324905de4784ec))
+
 ## [0.27.0](https://github.com/roundhouse-is/caboose/compare/v0.26.1...v0.27.0) (2026-12-30)
 
 
