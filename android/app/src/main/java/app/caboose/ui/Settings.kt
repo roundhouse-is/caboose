@@ -14,6 +14,9 @@ import app.caboose.actions.ActionsStore
 import app.caboose.skills.SkillPrefs
 import app.caboose.agent.Router
 import app.caboose.scan.ScanWords
+import app.caboose.forms.FormModelRole
+import app.caboose.forms.FormParallelism
+import app.caboose.forms.FormSay
 import app.caboose.automation.ScreenLane
 import app.caboose.calls.CallLane
 import app.caboose.browser.BrowserSettings
@@ -176,6 +179,77 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             Section(ScanWords.SECTION, SettingsQuiet.state(if (s.googleScanner) "On" else "Off")) {
                 SwitchRow(ScanWords.TITLE, s.googleScanner, ScanWords.DETAIL) { v ->
                     app.prefs.update { it.copy(googleScanner = v) }
+                }
+            }
+
+            Section(FormSay.SETTINGS_SECTION, SettingsQuiet.state(if (s.formsOnDevice) "On device" else "Server only")) {
+                SwitchRow(FormSay.ON_DEVICE_TITLE, s.formsOnDevice, FormSay.ON_DEVICE_DETAIL) { v ->
+                    app.prefs.update { it.copy(formsOnDevice = v) }
+                }
+                if (s.servers.isNotEmpty()) {
+                    var advancedForms by rememberSaveable { mutableStateOf(false) }
+                    Rule()
+                    s.servers.forEach { sv ->
+                        val chosen = s.formParallelism[sv.id]
+                        val options = listOf(FormSay.PARALLELISM_AUTO, "1", "2", "3", "4", "5")
+                        val current = chosen?.toString() ?: FormSay.PARALLELISM_AUTO
+                        val label = if (s.servers.size > 1) "${FormSay.PARALLELISM_TITLE} (${sv.name})" else FormSay.PARALLELISM_TITLE
+                        Text(label, style = T.bold, color = C.text)
+                        Segmented(options, current) { v ->
+                            app.prefs.update { st ->
+                                val next = if (v == FormSay.PARALLELISM_AUTO) st.formParallelism - sv.id
+                                else st.formParallelism + (sv.id to FormParallelism.clamp(v.toIntOrNull() ?: FormParallelism.AUTO_GATEWAY))
+                                st.copy(formParallelism = next)
+                            }
+                        }
+                    }
+                    Text(FormSay.PARALLELISM_DETAIL, style = T.small, color = C.text2)
+                    TextAction(if (advancedForms) "Less" else "Advanced", C.text2) { advancedForms = !advancedForms }
+                    if (advancedForms) {
+                        val activeSv = s.of(ModelJob.Chat)
+                        val activeList = lists[activeSv.id]
+                        val activeModel = s.chatModel
+                        if (activeModel.isNotBlank()) {
+                            val mKey = FormParallelism.modelKey(activeSv.id, activeModel)
+                            val mVal = s.formModelParallelism[mKey]
+                            val mOpts = listOf(FormSay.PARALLELISM_AUTO, "1", "2", "3", "4", "5")
+                            Text("${FormSay.MODEL_PARALLELISM_TITLE}: $activeModel", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = C.text)
+                            Segmented(mOpts, mVal?.toString() ?: FormSay.PARALLELISM_AUTO) { v ->
+                                app.prefs.update { st ->
+                                    val next = if (v == FormSay.PARALLELISM_AUTO) st.formModelParallelism - mKey
+                                    else st.formModelParallelism + (mKey to FormParallelism.clamp(v.toIntOrNull() ?: FormParallelism.AUTO_GATEWAY))
+                                    st.copy(formModelParallelism = next)
+                                }
+                            }
+                        }
+                        if (activeList != null && activeList.models.isNotEmpty()) {
+                            var rolePick by remember { mutableStateOf<FormModelRole?>(null) }
+                            Text(FormSay.MODEL_ROLES_TITLE, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = C.text)
+                            val overrides = s.formRoleOverrides[activeSv.id].orEmpty()
+                            FormModelRole.entries.forEach { role ->
+                                ValueRow(role.label, overrides[role.key]?.ifBlank { null } ?: FormSay.PARALLELISM_AUTO) {
+                                    rolePick = role
+                                }
+                            }
+                            rolePick?.let { role ->
+                                val modelIds = activeList.models.filter { it.modality == ModelJob.Chat.kind }.map { it.id }
+                                PickSheet(
+                                    title = role.label,
+                                    groups = listOf(PickGroup(activeSv.id, "", "", modelIds)),
+                                    current = JobPick(activeSv.id, overrides[role.key].orEmpty()),
+                                    none = FormSay.PARALLELISM_AUTO,
+                                    onClose = { rolePick = null },
+                                ) { picked ->
+                                    app.prefs.update { st ->
+                                        val curMap = st.formRoleOverrides[activeSv.id].orEmpty()
+                                        val updatedMap = if (picked.model.isBlank()) curMap - role.key else curMap + (role.key to picked.model)
+                                        val nextAll = if (updatedMap.isEmpty()) st.formRoleOverrides - activeSv.id else st.formRoleOverrides + (activeSv.id to updatedMap)
+                                        st.copy(formRoleOverrides = nextAll)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

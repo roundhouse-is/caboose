@@ -43,6 +43,7 @@ import app.caboose.mem.MemStatus
 import app.caboose.messages.canListen
 import app.caboose.messages.openMessages
 import app.caboose.net.McpAuth
+import app.caboose.forms.FormSay
 import app.caboose.scan.ScanWords
 import app.caboose.skills.SkillPrefs
 import kotlinx.coroutines.launch
@@ -58,6 +59,7 @@ private fun startPage(start: String): String = when (start) {
     "Backup" -> "section:Backup"
     "Lock" -> "section:${HealthWords.LOCK_SECTION}"
     "Scanning", ScanWords.SECTION -> "section:${ScanWords.SECTION}"
+    "Forms", FormSay.SETTINGS_SECTION -> "section:${FormSay.SETTINGS_SECTION}"
     "Suggestions" -> "section:Suggestions"
     "Skills" -> "skills"
     News.TITLE -> "whats-new"
@@ -131,7 +133,7 @@ private fun ServerSettingsPage(app: AppVm, onBack: () -> Unit, onServer: (String
 }
 
 @Composable
-private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen: (String) -> Unit) {
+private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, formsOnDevice: Boolean, onOpen: (String) -> Unit) {
     val ctx = LocalContext.current
     val open: (String) -> Unit = { id ->
         when (id) {
@@ -146,6 +148,7 @@ private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen:
                 "browser" -> "section:Browser"
                 "bank" -> "section:Bank app"
                 "scanning" -> "section:${ScanWords.SECTION}"
+                "forms" -> "section:${FormSay.SETTINGS_SECTION}"
                 "python" -> "section:Run code"
                 "lock" -> "section:${HealthWords.LOCK_SECTION}"
                 "about" -> "section:About"
@@ -158,6 +161,7 @@ private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen:
             "bills" to "Merchant lookup",
             "bank" to "Where a scanned bill opens",
             "scanning" to ScanWords.TITLE,
+            "forms" to FormSay.ON_DEVICE_TITLE,
             "replyHelp" to "Drafts replies to chats you pick",
             "calls" to "Notes on missed calls",
         )
@@ -165,7 +169,10 @@ private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen:
             result.more.forEach { e ->
                 if (e.id == "shopping") add(SettingsEntry("bills", "Your bills"))
                 add(e)
-                if (e.id == "bank") add(SettingsEntry("scanning", ScanWords.SECTION, if (scannerOn) "On" else "Off"))
+                if (e.id == "bank") {
+                    add(SettingsEntry("scanning", ScanWords.SECTION, if (scannerOn) "On" else "Off"))
+                    add(SettingsEntry("forms", FormSay.SETTINGS_SECTION, if (formsOnDevice) "On" else "Off"))
+                }
             }
         }
         entries.forEach { e -> key(e.id) { SettingsEntryRow(e, what[e.id].orEmpty()) { open(e.id) } } }
@@ -263,7 +270,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
             page == "connections" -> ToolsScreen(app, win, onSettings = { onBack() }, onServer = onServer, onBack = { pop() }, part = "connections")
             page == "may-do" -> ToolsScreen(app, win, onSettings = { onBack() }, onServer = onServer, onBack = { pop() }, part = "may-do")
             page == "server" -> ServerSettingsPage(app, { pop() }, onServer)
-            page == "more" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) { MoreSettingsPage(result, s.googleScanner) { p -> push(p) } }
+            page == "more" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) { MoreSettingsPage(result, s.googleScanner, s.formsOnDevice) { p -> push(p) } }
             page == "whats-new" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) { WhatsNewPage() }
             page == "report" -> ReportPage()
             page == "computer" && ComputerSwitch.on -> ComputerPages(onBack = { pop() })

@@ -13,11 +13,14 @@ import app.caboose.docs.Reading
 import app.caboose.forms.FormCandidate
 import app.caboose.forms.FormField
 import app.caboose.forms.FormKind
+import app.caboose.forms.FormLanguagePackPrompt
 import app.caboose.forms.FormNote
+import app.caboose.forms.FormOnDeviceHub
 import app.caboose.forms.FormPdf
 import app.caboose.forms.FormRules
 import app.caboose.forms.FormRun
 import app.caboose.forms.FormSay
+import app.caboose.forms.FormTranslate
 import app.caboose.share.Kept
 import app.caboose.share.ShareFiles
 import androidx.core.content.FileProvider
@@ -53,7 +56,20 @@ class FormDesk(
 
     fun stop() { job?.cancel() }
 
-    /** Reads up to [FormNote.MAX_PAGES] photos or PDFs into a single form card in chat. */
+    /** Cancels an active translation run while keeping every finished batch already stored. */
+    fun cancelTranslation(m: Message) {
+        job?.cancel()
+        // If no job is active (e.g., after a process restart), mark any lingering progress banner stopped.
+        if (job?.isActive != true) {
+            change(m) { n, _ ->
+                val p = n.translationProgress ?: return@change n
+                if (p.stopped) n
+                else FormTranslate.applyLanguage(n.copy(translationProgress = p.copy(stopped = true)), n.setLanguage)
+            }
+        }
+    }
+
+    /** Reads up to [FormNote.MAX_PAGES] photos or PDFs into a single form card in chat, updating progressively per batch. */
     fun read(uris: List<Uri>, done: () -> Unit = {}) {
         if (uris.isEmpty()) return
         val capped = uris.take(FormNote.MAX_PAGES)
@@ -64,6 +80,8 @@ class FormDesk(
         job = scope.launch {
             before?.join()
             var copies: List<File> = emptyList()
+            var insertedId = 0L
+            var chatId = ""
             try {
                 copies = withContext(Dispatchers.IO) { capped.mapNotNull(::copyTemp) }
                 if (copies.size < capped.size) say("A picture could not be opened.")
@@ -77,15 +95,39 @@ class FormDesk(
                         dir = p.dir,
                         temp = p.temp,
                         step = { n, of -> reading.value = Reading(NAME, n, of) },
+                        onProgress = { partial ->
+                            lock.withLock {
+                                withContext(NonCancellable) {
+                                    if (insertedId == 0L) {
+                                        chatId = p.chat(CHAT_TITLE)
+                                        val firstPath = partial.pages.firstOrNull { it.file.isNotEmpty() }?.file?.let { File(p.dir, it).path }
+                                        insertedId = p.db.dao().insert(partial.row(chatId, System.currentTimeMillis(), firstPath))
+                                        shown(chatId, insertedId)
+                                    } else {
+                                        val cur = p.db.dao().message(insertedId) ?: return@withContext
+                                        p.db.dao().update(partial.on(cur))
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
                 if (made == null) {
-                    say("Could not read this form. Take the photo again, or pick a PDF.")
+                    if (insertedId == 0L) say("Could not read this form. Take the photo again, or pick a PDF.")
                     return@launch
                 }
-                val chat = p.chat(CHAT_TITLE)
-                val id = p.db.dao().insert(made.note.row(chat, System.currentTimeMillis(), made.firstPageFile?.path))
-                shown(chat, id)
+                lock.withLock {
+                    withContext(NonCancellable) {
+                        if (insertedId == 0L) {
+                            chatId = p.chat(CHAT_TITLE)
+                            insertedId = p.db.dao().insert(made.note.row(chatId, System.currentTimeMillis(), made.firstPageFile?.path))
+                            shown(chatId, insertedId)
+                        } else {
+                            val cur = p.db.dao().message(insertedId) ?: return@withContext
+                            p.db.dao().update(made.note.on(cur))
+                        }
+                    }
+                }
             } finally {
                 reading.value = null
                 withContext(NonCancellable + Dispatchers.IO) {
@@ -105,6 +147,8 @@ class FormDesk(
         job = scope.launch {
             before?.join()
             var copies: List<File> = emptyList()
+            var insertedId = 0L
+            var chatId = ""
             try {
                 val docs = l.filterIsInstance<Attachment.Doc>()
                 val imgs = l.filterIsInstance<Attachment.Image>().filter { i -> docs.none { it.id == i.of } }
@@ -121,15 +165,39 @@ class FormDesk(
                         dir = p.dir,
                         temp = p.temp,
                         step = { n, of -> reading.value = Reading(NAME, n, of) },
+                        onProgress = { partial ->
+                            lock.withLock {
+                                withContext(NonCancellable) {
+                                    if (insertedId == 0L) {
+                                        chatId = p.chat(CHAT_TITLE)
+                                        val firstPath = partial.pages.firstOrNull { it.file.isNotEmpty() }?.file?.let { File(p.dir, it).path }
+                                        insertedId = p.db.dao().insert(partial.row(chatId, System.currentTimeMillis(), firstPath))
+                                        shown(chatId, insertedId)
+                                    } else {
+                                        val cur = p.db.dao().message(insertedId) ?: return@withContext
+                                        p.db.dao().update(partial.on(cur))
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
                 if (made == null) {
-                    say("Could not read this form. Take the photo again, or pick a PDF.")
+                    if (insertedId == 0L) say("Could not read this form. Take the photo again, or pick a PDF.")
                     return@launch
                 }
-                val chat = p.chat(CHAT_TITLE)
-                val id = p.db.dao().insert(made.note.row(chat, System.currentTimeMillis(), made.firstPageFile?.path))
-                shown(chat, id)
+                lock.withLock {
+                    withContext(NonCancellable) {
+                        if (insertedId == 0L) {
+                            chatId = p.chat(CHAT_TITLE)
+                            insertedId = p.db.dao().insert(made.note.row(chatId, System.currentTimeMillis(), made.firstPageFile?.path))
+                            shown(chatId, insertedId)
+                        } else {
+                            val cur = p.db.dao().message(insertedId) ?: return@withContext
+                            p.db.dao().update(made.note.on(cur))
+                        }
+                    }
+                }
             } finally {
                 reading.value = null
                 withContext(NonCancellable + Dispatchers.IO) { copies.forEach { it.delete() } }
@@ -200,28 +268,76 @@ class FormDesk(
         }
     }
 
-    /** Retries the server read or a single failed page without duplicates or dropping typed answers. */
-    fun retry(m: Message, onlyPage: Int? = null) {
+    /** Retries missing/flagged translations (zero images, no re-extraction when cached) or a failed page. */
+    fun retry(m: Message, onlyPage: Int? = null, onlyFieldIds: Set<String>? = null, preferChatModel: Boolean = false) {
         val p = here()
         val before = job
         reading.value = Reading(NAME)
         job = scope.launch {
             before?.join()
             try {
+                val now = p.db.dao().message(m.id) ?: return@launch
+                val old = FormNote.of(now) ?: return@launch
+                val next = safely {
+                    FormRun.retry(
+                        ctx = ctx,
+                        existing = old,
+                        s = prefs.value,
+                        db = p.db,
+                        dir = p.dir,
+                        temp = p.temp,
+                        onlyPage = onlyPage,
+                        onlyFieldIds = onlyFieldIds,
+                        preferChatModel = preferChatModel,
+                        onProgress = { partial ->
+                            lock.withLock {
+                                withContext(NonCancellable) {
+                                    val cur = p.db.dao().message(m.id) ?: return@withContext
+                                    p.db.dao().update(partial.on(cur))
+                                }
+                            }
+                        },
+                    )
+                } ?: return@launch
                 lock.withLock {
                     withContext(NonCancellable) {
-                        val now = p.db.dao().message(m.id) ?: return@withContext
-                        val old = FormNote.of(now) ?: return@withContext
-                        val next = safely {
-                            FormRun.retry(ctx, old, prefs.value, p.db, p.dir, p.temp, onlyPage = onlyPage)
-                        } ?: return@withContext
-                        p.db.dao().update(next.on(now))
+                        val cur = p.db.dao().message(m.id) ?: return@withContext
+                        p.db.dao().update(next.on(cur))
                     }
                 }
             } finally {
                 reading.value = null
             }
         }
+    }
+
+    /** Retries one flagged field label (text only, zero images) using the chat model fallback when needed. */
+    fun retryField(m: Message, fieldId: String) =
+        retry(m, onlyPage = null, onlyFieldIds = setOf(fieldId), preferChatModel = true)
+
+    /** Accepts the one-time prompt to download an on-device ML Kit language model and translates offline. */
+    fun downloadLanguagePack(m: Message, prompt: FormLanguagePackPrompt) {
+        val pairKey = "${prompt.sourceCode}->${prompt.targetCode}"
+        prefs.update { it.copy(formPackAsked = it.formPackAsked + pairKey) }
+        change(m) { n, _ -> n.copy(packPrompt = null) }
+        scope.launch {
+            say("Downloading ${prompt.language} language model\u2026")
+            val ok = withContext(Dispatchers.IO) {
+                FormOnDeviceHub.current.download(prompt.sourceCode, prompt.targetCode)
+            }
+            if (ok) {
+                retry(m, onlyPage = null)
+            } else {
+                say("Could not download the ${prompt.language} language model.")
+            }
+        }
+    }
+
+    /** Dismisses the one-time language model prompt for this language pair without blocking form review. */
+    fun dismissLanguagePack(m: Message, prompt: FormLanguagePackPrompt) {
+        val pairKey = "${prompt.sourceCode}->${prompt.targetCode}"
+        prefs.update { it.copy(formPackAsked = it.formPackAsked + pairKey) }
+        change(m) { n, _ -> n.copy(packPrompt = null) }
     }
 
     fun copyField(m: Message, fieldId: String) = change(m) { n, _ -> FormRules.applyCopy(n, fieldId) }

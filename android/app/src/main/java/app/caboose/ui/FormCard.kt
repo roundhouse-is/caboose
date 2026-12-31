@@ -220,6 +220,10 @@ fun FormCardRow(
         onToggleOriginal = { desk.toggleOriginal(m) },
         onRetry = { desk.retry(m, onlyPage = null) },
         onRetryPage = { pageNum -> desk.retry(m, onlyPage = pageNum) },
+        onRetryField = { f -> desk.retryField(m, f.id) },
+        onCancelTranslation = { desk.cancelTranslation(m) },
+        onDownloadPack = { prompt -> desk.downloadLanguagePack(m, prompt) },
+        onDismissPack = { prompt -> desk.dismissLanguagePack(m, prompt) },
         onChooseModel = onChooseModel,
         onSplitBatch = { desk.splitBatch(m) },
         onCopyAllReady = {
@@ -376,6 +380,10 @@ fun FormReviewBody(
     onToggleOriginal: () -> Unit = {},
     onRetry: () -> Unit = {},
     onRetryPage: (Int) -> Unit = {},
+    onRetryField: (FormField) -> Unit = {},
+    onCancelTranslation: () -> Unit = {},
+    onDownloadPack: (FormLanguagePackPrompt) -> Unit = {},
+    onDismissPack: (FormLanguagePackPrompt) -> Unit = {},
     onChooseModel: () -> Unit = {},
     onSplitBatch: () -> Unit = {},
     onCopyAllReady: () -> Unit = {},
@@ -400,11 +408,21 @@ fun FormReviewBody(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FormHeading(note.title, 18)
             Text(
-                FormSay.pagesMeta(note.sourceKind, note.totalPages),
+                FormSay.pagesMeta(note.sourceKind, note.totalPages) +
+                    if (note.extractionDone) " \u00B7 Layout cached" else "",
                 style = T.small,
                 color = C.text2,
             )
-            if (note.subtitle.isNotBlank()) {
+            val sourceHeader = FormSay.headerSource(note.translationSource)
+            if (sourceHeader.isNotBlank()) {
+                val subtitleLine = buildString {
+                    if (note.subtitle.isNotBlank()) append(note.subtitle).append(". ")
+                    append(sourceHeader)
+                    append('.')
+                    if (note.onDeviceHint) append(' ').append(FormSay.ON_DEVICE_CAVEAT)
+                }
+                Text(subtitleLine, style = T.small, color = C.text2)
+            } else if (note.subtitle.isNotBlank()) {
                 Text(
                     "${note.subtitle}. ${note.fields.size} ${if (note.fields.size == 1) "field" else "fields"}, in printed order.",
                     style = T.small,
@@ -425,6 +443,9 @@ fun FormReviewBody(
             onRetryPage = onRetryPage,
             onChooseModel = onChooseModel,
             onRetry = onRetry,
+            onCancelTranslation = onCancelTranslation,
+            onDownloadPack = onDownloadPack,
+            onDismissPack = onDismissPack,
             onSplitBatch = onSplitBatch,
         )
 
@@ -448,6 +469,7 @@ fun FormReviewBody(
                         onNotSure = { onNotSure(f) },
                         onRetake = { onRetake(f) },
                         onMarkDone = { onMarkDone(f) },
+                        onRetryField = { onRetryField(f) },
                         onPickChild = { c -> onPickChild(f, c) },
                         onAddPage = onAddPage,
                     )
@@ -540,6 +562,9 @@ private fun FormReviewNotices(
     onRetryPage: (Int) -> Unit,
     onChooseModel: () -> Unit,
     onRetry: () -> Unit,
+    onCancelTranslation: () -> Unit,
+    onDownloadPack: (FormLanguagePackPrompt) -> Unit,
+    onDismissPack: (FormLanguagePackPrompt) -> Unit,
     onSplitBatch: () -> Unit,
 ) {
     if (temporary) {
@@ -600,31 +625,143 @@ private fun FormReviewNotices(
             OutlineButton(FormSay.READ_THAT_PAGE_AGAIN, Modifier.fillMaxWidth()) { onRetryPage(fp.number) }
         }
     }
-    if (note.serverState == FormServerState.Away || note.serverState == FormServerState.NoModel) {
+    if (note.serverState == FormServerState.Away || note.serverState == FormServerState.NoModel || note.serverState == FormServerState.Truncated) {
         FormServerNotice(note, onChooseModel, onRetry)
+    }
+    note.packPrompt?.let { prompt ->
+        FormLanguagePackNotice(prompt, onDownloadPack, onDismissPack)
+    }
+    val progress = note.translationProgress
+    if (progress != null) {
+        FormTranslationProgressStrip(progress, onCancelTranslation, onRetry)
+    } else if (note.serverState == FormServerState.Ok) {
+        val flagged = remember(note.fields, note.setLanguage, note.translations, note.translationProgress) {
+            FormTranslate.flaggedCount(note)
+        }
+        if (flagged > 0) {
+            Column(
+                Modifier.fillMaxWidth().clip(CardShape).background(C.surface2).border(1.dp, C.edge, CardShape).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(FormSay.missingLabelsTitle(flagged), style = T.bold, color = C.text)
+                    Text(FormSay.MISSING_LABELS_DETAIL, style = T.small, color = C.text2)
+                }
+                OutlineButton(FormSay.TRANSLATE_AGAIN, Modifier.fillMaxWidth(), onClick = onRetry)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormTranslationProgressStrip(
+    progress: FormTranslationProgress,
+    onCancel: () -> Unit,
+    onTranslateAgain: () -> Unit,
+) {
+    val big = bigText()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(C.surface2)
+            .border(1.dp, C.edge, CardShape)
+            .padding(12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (progress.stopped) {
+            Text(FormSay.stoppedBanner(progress.keptFields, progress.totalTranslatable), style = T.bold, color = C.text)
+            OutlineButton(FormSay.TRANSLATE_AGAIN, Modifier.fillMaxWidth(), onClick = onTranslateAgain)
+        } else {
+            val headingText = if (progress.updating) {
+                FormSay.UPDATING_TRANSLATIONS
+            } else {
+                FormSay.translatingProgress(progress.doneBatches, progress.totalBatches)
+            }
+            val detailText = if (progress.updating) {
+                FormSay.updatingDetail((progress.totalFields - progress.doneFields).coerceAtLeast(1))
+            } else {
+                FormSay.translatingReadyDetail(progress.doneFields, progress.totalFields)
+            }
+            if (big) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(headingText, style = T.bold, color = C.text)
+                    Text(detailText, style = T.small, color = C.text2)
+                }
+                OutlineButton(FormSay.CANCEL, Modifier.fillMaxWidth(), onClick = onCancel)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(headingText, style = T.bold, color = C.text)
+                        Text(detailText, style = T.small, color = C.text2)
+                    }
+                    OutlineButton(FormSay.CANCEL, onClick = onCancel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormLanguagePackNotice(
+    prompt: FormLanguagePackPrompt,
+    onDownload: (FormLanguagePackPrompt) -> Unit,
+    onDismiss: (FormLanguagePackPrompt) -> Unit,
+) {
+    val big = bigText()
+    Column(
+        Modifier.fillMaxWidth().clip(CardShape).background(C.surface2).border(1.dp, C.edge, CardShape).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(FormSay.PACK_PROMPT_TITLE, style = T.bold, color = C.text)
+        Text(FormSay.packPromptBody(prompt.language), style = T.small, color = C.text2)
+        if (big) {
+            PrimaryButton(FormSay.getLanguageButton(prompt.language), Modifier.fillMaxWidth()) { onDownload(prompt) }
+            OutlineButton(FormSay.NOT_NOW, Modifier.fillMaxWidth()) { onDismiss(prompt) }
+        } else {
+            ButtonPair(gap = 8.dp, even = false) {
+                OutlineButton(FormSay.NOT_NOW) { onDismiss(prompt) }
+                PrimaryButton(FormSay.getLanguageButton(prompt.language)) { onDownload(prompt) }
+            }
+        }
     }
 }
 
 @Composable
 private fun FormServerNotice(note: FormNote, onChooseModel: () -> Unit, onRetry: () -> Unit) {
     val printedLang = note.pages.firstOrNull { it.language.isNotBlank() }?.language.orEmpty()
+    val totalTranslatable = remember(note.fields, note.setLanguage) {
+        FormTranslate.translatableFields(note.fields, note.setLanguage).size
+    }
+    val savedCount = remember(note.fields, note.setLanguage, note.translations) {
+        val cache = note.translations[FormTranslate.languageKey(note.setLanguage)].orEmpty()
+        cache.values.count { it.status == TranslationStatus.Ready }
+    }
     Column(
         Modifier.fillMaxWidth().clip(CardShape).background(C.amberBg).border(2.dp, C.amber, CardShape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            if (note.serverState == FormServerState.NoModel) FormSay.noModel(printedLang)
-            else FormSay.serverAway(printedLang),
-            style = T.bold,
-            color = C.text,
-        )
-        if (note.fields.isNotEmpty()) {
-            Text(FormSay.phoneReadHeader(note.fields.size), style = T.small, color = C.text2)
-        }
-        if (note.serverState == FormServerState.NoModel) {
-            PrimaryButton(FormSay.CHOOSE_A_MODEL, Modifier.fillMaxWidth(), onClick = onChooseModel)
-        } else {
-            PrimaryButton(FormSay.TRY_AGAIN, Modifier.fillMaxWidth(), onClick = onRetry)
+        when (note.serverState) {
+            FormServerState.NoModel -> {
+                Text(FormSay.noModel(printedLang), style = T.bold, color = C.text)
+                if (note.fields.isNotEmpty()) Text(FormSay.phoneReadHeader(note.fields.size), style = T.small, color = C.text2)
+                PrimaryButton(FormSay.CHOOSE_A_MODEL, Modifier.fillMaxWidth(), onClick = onChooseModel)
+            }
+            FormServerState.Truncated -> {
+                Text(FormSay.TRUNCATED_TITLE, style = T.bold, color = C.text)
+                Text(FormSay.serverTruncated(savedCount, totalTranslatable, printedLang), style = T.small, color = C.text2)
+                OutlineButton(FormSay.TRANSLATE_AGAIN, Modifier.fillMaxWidth(), onClick = onRetry)
+            }
+            else -> {
+                Text(FormSay.serverAway(printedLang), style = T.bold, color = C.text)
+                if (note.fields.isNotEmpty()) Text(FormSay.phoneReadHeader(note.fields.size), style = T.small, color = C.text2)
+                PrimaryButton(FormSay.TRY_AGAIN, Modifier.fillMaxWidth(), onClick = onRetry)
+            }
         }
     }
 }
@@ -744,6 +881,7 @@ private fun FormFieldCard(
     onNotSure: () -> Unit,
     onRetake: () -> Unit,
     onMarkDone: () -> Unit,
+    onRetryField: () -> Unit,
     onPickChild: (FormCandidate) -> Unit,
     onAddPage: () -> Unit,
 ) {
@@ -810,6 +948,7 @@ private fun FormFieldCard(
         )
 
         FormFieldActions(
+            note = note,
             field = field,
             big = big,
             copied = copied,
@@ -829,12 +968,14 @@ private fun FormFieldCard(
             onNotSure = onNotSure,
             onRetake = onRetake,
             onMarkDone = onMarkDone,
+            onRetryField = onRetryField,
             onPickChild = onPickChild,
             onAddPage = onAddPage,
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FormFieldSummary(
     note: FormNote,
@@ -867,13 +1008,16 @@ private fun FormFieldSummary(
         if (showCropInsideCard && !field.notInPhoto) {
             FormCropImage(field = field, dir = dir, large = false)
         }
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Lamp(stateColor, 9.dp)
-            Text(stateLabel, style = T.small.copy(fontWeight = FontWeight.ExtraBold), color = C.text)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Lamp(stateColor, 9.dp)
+                Text(stateLabel, style = T.small.copy(fontWeight = FontWeight.ExtraBold), color = C.text)
+            }
             if (field.handwrittenLabel) {
                 Text(
                     FormSay.HANDWRITTEN,
@@ -882,14 +1026,43 @@ private fun FormFieldSummary(
                     modifier = Modifier.border(1.dp, C.edge, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
+            val showPill = field.state != FormState.Locked && field.state != FormState.SignByHand &&
+                (note.serverState == FormServerState.Ok || note.serverState == FormServerState.Truncated || note.translationProgress?.stopped == true) &&
+                field.translationFlag != TranslationFlag.None
+            if (showPill) {
+                val pillText = if (field.translationFlag == TranslationFlag.NotTranslated) FormSay.PILL_NOT_TRANSLATED else FormSay.PILL_CHECK_TRANSLATION
+                val pillBg = if (field.translationFlag == TranslationFlag.NotTranslated) C.amberBg else C.surface2
+                Text(
+                    pillText,
+                    style = T.label.copy(letterSpacing = 0.2.sp),
+                    color = C.text,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(pillBg).border(1.dp, C.edge, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            if (note.translationSource == TranslationSource.Mixed && field.translationSource != TranslationSource.None && field.state != FormState.Locked && field.state != FormState.SignByHand) {
+                val cardTag = if (field.translationSource == TranslationSource.OnDevice) FormSay.CARD_TAG_ON_DEVICE else FormSay.CARD_TAG_SERVER
+                Text(cardTag, style = T.small, color = C.text2)
+            }
             if (note.totalPages > 1) {
                 Text("P${field.page}", style = T.small, color = C.text2)
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(primaryLabel, style = T.bold, color = C.text)
+            val isWaiting = note.translationProgress != null && !note.translationProgress.stopped &&
+                field.state != FormState.Locked && field.state != FormState.SignByHand &&
+                field.translatedLabel.isBlank() && !FormRules.sameLanguage(field.printedLanguage, note.setLanguage)
             if (!printedBelow.isNullOrBlank()) {
-                Text(printedBelow, style = T.small, color = C.text2)
+                val belowText = if (field.translationReason == TranslationReason.OptionCountMismatch && field.expectedOptions > 0) {
+                    "$printedBelow \u00B7 ${FormSay.optionsMatched(field.matchedOptions, field.expectedOptions)}"
+                } else {
+                    printedBelow
+                }
+                Text(belowText, style = T.small, color = C.text2)
+            } else if (field.state == FormState.Locked) {
+                Text(FormSay.LOCKED_NOT_SENT, style = T.small, color = C.text2)
+            } else if (isWaiting) {
+                Text(FormSay.waitingTag(field.printedLanguage), style = T.small, color = C.text2)
             } else if (note.serverState == FormServerState.Away || note.serverState == FormServerState.NoModel) {
                 val tag = if (FormRules.sameLanguage(field.printedLanguage, note.setLanguage)) {
                     FormSay.setLanguageTag(field.printedLanguage)
@@ -897,6 +1070,8 @@ private fun FormFieldSummary(
                     FormSay.translationWaiting(field.printedLanguage)
                 }
                 Text(tag, style = T.small, color = C.text2)
+            } else if (field.translationReason == TranslationReason.OptionCountMismatch && field.expectedOptions > 0) {
+                Text(FormSay.optionsMatched(field.matchedOptions, field.expectedOptions), style = T.small, color = C.text2)
             }
         }
         FormFieldAnswer(note, field, pageMissing)
@@ -928,6 +1103,7 @@ private fun FormFieldAnswer(note: FormNote, field: FormField, pageMissing: Boole
 
 @Composable
 private fun FormFieldActions(
+    note: FormNote,
     field: FormField,
     big: Boolean,
     copied: Boolean,
@@ -939,9 +1115,16 @@ private fun FormFieldActions(
     onNotSure: () -> Unit,
     onRetake: () -> Unit,
     onMarkDone: () -> Unit,
+    onRetryField: () -> Unit,
     onPickChild: (FormCandidate) -> Unit,
     onAddPage: () -> Unit,
 ) {
+    // Keep per-field Retry strictly inside the existing action row (max 3 buttons total, never a 4th).
+    val canRetryField = field.state != FormState.Locked &&
+        field.state != FormState.SignByHand &&
+        field.translationFlag != TranslationFlag.None &&
+        (note.serverState == FormServerState.Ok || note.serverState == FormServerState.Truncated || note.translationProgress?.stopped == true)
+
     when {
         field.state == FormState.Locked || field.state == FormState.SignByHand -> Unit
         field.notInPhoto -> {
@@ -961,6 +1144,7 @@ private fun FormFieldActions(
             FormActionGroup(big = big) {
                 PrimaryButton(FormSay.TYPE_IT, mod, onClick = onEdit)
                 OutlineButton(FormSay.RETAKE, mod, onClick = onRetake)
+                if (canRetryField) OutlineButton(FormSay.RETRY, mod, onClick = onRetryField)
             }
         }
         field.state == FormState.AlreadyWritten -> {
@@ -968,6 +1152,7 @@ private fun FormFieldActions(
             FormActionGroup(big = big) {
                 PrimaryButton(if (field.markedDone) FormSay.DONE else FormSay.MARK_DONE, mod, onClick = onMarkDone)
                 OutlineButton(FormSay.EDIT, mod, onClick = onEdit)
+                if (canRetryField) OutlineButton(FormSay.RETRY, mod, onClick = onRetryField)
             }
         }
         field.state == FormState.Check -> {
@@ -975,7 +1160,8 @@ private fun FormFieldActions(
             FormActionGroup(big = big) {
                 PrimaryButton(if (copied) FormSay.COPIED else FormSay.CONFIRM_AND_COPY, mod, onClick = onConfirm)
                 OutlineButton(FormSay.EDIT, mod, onClick = onEdit)
-                FormNotSure(big, onNotSure)
+                if (canRetryField) OutlineButton(FormSay.RETRY, mod, onClick = onRetryField)
+                else FormNotSure(big, onNotSure)
             }
         }
         field.state == FormState.Ready -> {
@@ -988,11 +1174,20 @@ private fun FormFieldActions(
                     onClick = onCopy,
                 )
                 OutlineButton(FormSay.EDIT, mod, onClick = onEdit)
-                FormNotSure(big, onNotSure)
+                if (canRetryField) OutlineButton(FormSay.RETRY, mod, onClick = onRetryField)
+                else FormNotSure(big, onNotSure)
             }
         }
         else -> {
-            OutlineButton(FormSay.TYPE_IT, if (big) Modifier.fillMaxWidth() else Modifier, onClick = onEdit)
+            val mod = if (big) Modifier.fillMaxWidth() else Modifier
+            if (canRetryField) {
+                FormActionGroup(big = big) {
+                    OutlineButton(FormSay.TYPE_IT, mod, onClick = onEdit)
+                    OutlineButton(FormSay.RETRY, mod, onClick = onRetryField)
+                }
+            } else {
+                OutlineButton(FormSay.TYPE_IT, mod, onClick = onEdit)
+            }
         }
     }
 }
