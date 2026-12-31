@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "description": "Shared invented vectors for form translation slices #468-#472 (both Android and iOS read this file).",
+  "words": ["Müller", "Café", "Straße", "東京", "😀"],
+  "imageResize": [
+    { "width": 1273, "height": 1800, "maxEdge": 1600, "expectSample": 1, "expectWidth": 1131, "expectHeight": 1600 },
+    { "width": 3600, "height": 4800, "maxEdge": 1600, "expectSample": 2, "expectWidth": 1200, "expectHeight": 1600 },
+    { "width": 800, "height": 1200, "maxEdge": 1600, "expectSample": 1, "expectWidth": 800, "expectHeight": 1200 }
+  ],
+  "columnOcr": {
+    "gapThreshold": 0.06,
+    "formPieces": [
+      { "text": "Tagesstempel", "left": 0.06, "top": 0.08, "right": 0.30, "bottom": 0.11 },
+      { "text": "Amtl. Vermerke", "left": 0.54, "top": 0.081, "right": 0.80, "bottom": 0.111 },
+      { "text": "Neue Wohnung", "left": 0.06, "top": 0.14, "right": 0.32, "bottom": 0.17 },
+      { "text": "Bisherige Wohnung", "left": 0.54, "top": 0.141, "right": 0.84, "bottom": 0.171 },
+      { "text": "Name", "left": 0.06, "top": 0.22, "right": 0.18, "bottom": 0.25 },
+      { "text": "Name", "left": 0.54, "top": 0.22, "right": 0.66, "bottom": 0.25 }
+    ],
+    "expectFormLines": [
+      { "text": "Tagesstempel", "column": 1, "row": 1 },
+      { "text": "Amtl. Vermerke", "column": 2, "row": 1 },
+      { "text": "Neue Wohnung", "column": 1, "row": 2 },
+      { "text": "Bisherige Wohnung", "column": 2, "row": 2 },
+      { "text": "Name", "column": 1, "row": 3 },
+      { "text": "Name", "column": 2, "row": 3 }
+    ],
+    "billRegressionPieces": [
+      { "text": "Netto", "left": 0.10, "top": 0.30, "right": 0.20, "bottom": 0.32 },
+      { "text": "165,50 €", "left": 0.80, "top": 0.302, "right": 0.90, "bottom": 0.322 }
+    ],
+    "expectBillJoined": ["Netto 165,50 €"]
+  },
+  "errorClassification": [
+    { "id": "finish_length", "finish": "length", "raw": "{\"title\":\"Wohnungsanmeldung\",\"pages\":[{\"page\":1,\"fields\":[{\"label\":\"Neue", "expect": "Truncated", "expectTitle": "The server cut its reply short.", "expectAction": "Translate again" },
+    { "id": "broken_json_stop", "finish": "stop", "raw": "{\"title\":\"Wohnungsanmeldung\",\"pages\":[{\"page\":1,\"fields\":[{\"label\":\"Name\"}", "expect": "Truncated", "expectTitle": "The server cut its reply short.", "expectAction": "Translate again" },
+    { "id": "invalid_json_body", "finish": "stop", "raw": "Sorry, I cannot complete JSON right now.", "expect": "BrokenJson", "expectTitle": "The server cut its reply short.", "expectAction": "Translate again" },
+    { "id": "empty_response", "finish": "stop", "raw": "", "expect": "Away", "expectTitle": "Your server is not answering.", "expectAction": "Try again" }
+  ],
+  "validationCases": [
+    { "id": "empty", "printed": "Amtl. Vermerke", "sourceLang": "German", "targetLang": "English", "rawLabel": "", "options": [], "rawOptions": [], "detectedLang": null, "expectStatus": "Missing", "expectFlag": "NotTranslated", "expectReason": "Empty" },
+    { "id": "leftover_german", "printed": "Amtl. Vermerke", "sourceLang": "German", "targetLang": "English", "rawLabel": "Amtl. Vermerke", "options": [], "rawOptions": [], "detectedLang": "de", "expectStatus": "Missing", "expectFlag": "NotTranslated", "expectReason": "SameAsSource" },
+    { "id": "allowlist_email_optional", "printed": "E-Mail (optional)", "sourceLang": "German", "targetLang": "English", "rawLabel": "E-Mail (optional)", "options": [], "rawOptions": [], "detectedLang": null, "expectStatus": "Ready", "expectFlag": "None", "expectReason": "None" },
+    { "id": "allowlist_iban", "printed": "IBAN", "sourceLang": "German", "targetLang": "English", "rawLabel": "IBAN", "options": [], "rawOptions": [], "detectedLang": null, "expectStatus": "Ready", "expectFlag": "None", "expectReason": "None" },
+    { "id": "allowlist_name", "printed": "Name", "sourceLang": "German", "targetLang": "English", "rawLabel": "Name", "options": [], "rawOptions": [], "detectedLang": null, "expectStatus": "Ready", "expectFlag": "None", "expectReason": "None" },
+    { "id": "script_mismatch_latin", "printed": "Neue Wohnung", "sourceLang": "German", "targetLang": "English", "rawLabel": "Neue Wohnung", "options": [], "rawOptions": [], "detectedLang": "de", "expectStatus": "Missing", "expectFlag": "NotTranslated", "expectReason": "SameAsSource" },
+    { "id": "wrong_lang_detected", "printed": "Wohnungsgeber", "sourceLang": "German", "targetLang": "English", "rawLabel": "Vermieterwohnung", "options": [], "rawOptions": [], "detectedLang": "de", "expectStatus": "Check", "expectFlag": "CheckTranslation", "expectReason": "ScriptMismatch" },
+    { "id": "non_latin_script", "printed": "Ort", "sourceLang": "German", "targetLang": "English", "rawLabel": "Город", "options": [], "rawOptions": [], "detectedLang": null, "expectStatus": "Check", "expectFlag": "CheckTranslation", "expectReason": "ScriptMismatch" },
+    { "id": "option_mismatch", "printed": "Familienstand", "sourceLang": "German", "targetLang": "English", "rawLabel": "Marital status", "options": ["ledig", "verheiratet", "geschieden"], "rawOptions": ["single", "married"], "detectedLang": "en", "expectStatus": "Check", "expectFlag": "CheckTranslation", "expectReason": "OptionCountMismatch", "expectMatchedOptions": 2, "expectExpectedOptions": 3 },
+    { "id": "option_parity_ok", "printed": "Familienstand", "sourceLang": "German", "targetLang": "English", "rawLabel": "Marital status", "options": ["ledig", "verheiratet", "geschieden"], "rawOptions": ["single", "married", "divorced"], "detectedLang": "en", "expectStatus": "Ready", "expectFlag": "None", "expectReason": "None", "expectMatchedOptions": 3, "expectExpectedOptions": 3 }
+  ],
+  "glossaryConsistency": {
+    "glossary": [
+      { "source": "Amtl. Vermerke", "target": "Official notes" },
+      { "source": "Amtliche Vermerke", "target": "Official notes" },
+      { "source": "Wohnungsgeber", "target": "Landlord" }
+    ],
+    "pairs": [
+      { "id": "p1-c2-f02", "printed": "Amtl. Vermerke", "rawLabel": "Official notes", "expectLabel": "Official notes" },
+      { "id": "p1-c2-f28", "printed": "Amtliche Vermerke", "rawLabel": "Official remarks", "expectLabel": "Official notes" }
+    ]
+  },
+  "duplicateKeys": {
+    "existing": [
+      { "id": "p1-c1-f07", "page": 1, "column": 1, "label": "Name", "value": "Jonas Lindner", "translated": "Name (applicant)", "typedNow": true },
+      { "id": "p1-c2-f19", "page": 1, "column": 2, "label": "Name", "value": "Clara Becker", "translated": "Name (landlord)", "typedNow": false }
+    ],
+    "incoming": [
+      { "id": "p1-c1-f07", "page": 1, "column": 1, "label": "Name", "translated": "Name (applicant)" },
+      { "id": "p1-c2-f19", "page": 1, "column": 2, "label": "Name", "translated": "Name (landlord)" }
+    ],
+    "expectCount": 2,
+    "expectValues": { "p1-c1-f07": "Jonas Lindner", "p1-c2-f19": "Clara Becker" }
+  },
+  "parallelismDefaults": [
+    { "id": "gateway_auto", "program": null, "perServer": {}, "perModel": {}, "expect": 3 },
+    { "id": "ollama_auto", "program": "Ollama", "perServer": {}, "perModel": {}, "expect": 1 },
+    { "id": "lmstudio_auto", "program": "LM Studio", "perServer": {}, "perModel": {}, "expect": 1 },
+    { "id": "lemonade_auto", "program": "Lemonade", "perServer": {}, "perModel": {}, "expect": 1 },
+    { "id": "server_override", "program": null, "perServer": { "s1": 5 }, "perModel": {}, "expect": 5 },
+    { "id": "server_override_clamped", "program": null, "perServer": { "s1": 9 }, "perModel": {}, "expect": 5 },
+    { "id": "model_override_wins", "program": null, "perServer": { "s1": 4 }, "perModel": { "s1|tight-model": 1 }, "expect": 1 }
+  ],
+  "forbiddenTerms": ["submit", "send", "upload", "file", "auto-fill", "autofill", "sign"],
+  "form55": {
+    "title": "Wohnungsanmeldung",
+    "subtitle": "Bürgeramt Auenfeld",
+    "language": "German",
+    "targetLanguage": "English",
+    "retryMissingIds": ["p1-c2-f02", "p1-c2-f28", "p1-c1-f39"],
+    "maxRetryBytes": 5000,
+    "fields": [
+      { "id": "p1-c1-f01", "page": 1, "column": 1, "section": "Office use", "label": "Tagesstempel", "options": [], "kind": "text", "english": "Date stamp" },
+      { "id": "p1-c2-f02", "page": 1, "column": 2, "section": "Office use", "label": "Amtl. Vermerke", "options": [], "kind": "text", "english": "Official notes" },
+      { "id": "p1-c1-f03", "page": 1, "column": 1, "section": "Neue Wohnung", "label": "Neue Wohnung", "options": [], "kind": "address", "english": "New address" },
+      { "id": "p1-c2-f04", "page": 1, "column": 2, "section": "Bisherige Wohnung", "label": "Bisherige Wohnung", "options": [], "kind": "address", "english": "Previous address" },
+      { "id": "p1-c1-f05", "page": 1, "column": 1, "section": "Neue Wohnung", "label": "Einzugsdatum", "options": [], "kind": "text", "english": "Move-in date" },
+      { "id": "p1-c2-f06", "page": 1, "column": 2, "section": "Bisherige Wohnung", "label": "Auszugsdatum", "options": [], "kind": "text", "english": "Move-out date" },
+      { "id": "p1-c1-f07", "page": 1, "column": 1, "section": "Meldepflichtige Person", "label": "Name", "options": [], "kind": "name", "english": "Name" },
+      { "id": "p1-c2-f08", "page": 1, "column": 2, "section": "Meldepflichtige Person", "label": "Vorname", "options": [], "kind": "name", "english": "First name" },
+      { "id": "p1-c1-f09", "page": 1, "column": 1, "section": "Meldepflichtige Person", "label": "Geburtsname", "options": [], "kind": "text", "english": "Birth name" },
+      { "id": "p1-c2-f10", "page": 1, "column": 2, "section": "Meldepflichtige Person", "label": "Geburtsdatum", "options": [], "kind": "birth_date", "english": "Date of birth" },
+      { "id": "p1-c1-f11", "page": 1, "column": 1, "section": "Meldepflichtige Person", "label": "Geburtsort", "options": [], "kind": "text", "english": "Place of birth" },
+      { "id": "p1-c2-f12", "page": 1, "column": 2, "section": "Meldepflichtige Person", "label": "Staatsangehörigkeit", "options": [], "kind": "text", "english": "Nationality" },
+      { "id": "p1-c1-f13", "page": 1, "column": 1, "section": "Meldepflichtige Person", "label": "Geschlecht", "options": ["weiblich", "männlich", "divers"], "kind": "choice", "english": "Gender" },
+      { "id": "p1-c2-f14", "page": 1, "column": 2, "section": "Meldepflichtige Person", "label": "Familienstand", "options": ["ledig", "verheiratet", "geschieden"], "kind": "choice", "english": "Marital status" },
+      { "id": "p1-c1-f15", "page": 1, "column": 1, "section": "Neue Wohnung", "label": "Straße und Hausnummer", "options": [], "kind": "address", "english": "Street and house number" },
+      { "id": "p1-c2-f16", "page": 1, "column": 2, "section": "Neue Wohnung", "label": "Postleitzahl", "options": [], "kind": "text", "english": "Postal code" },
+      { "id": "p1-c1-f17", "page": 1, "column": 1, "section": "Neue Wohnung", "label": "Wohnort", "options": [], "kind": "text", "english": "City" },
+      { "id": "p1-c2-f18", "page": 1, "column": 2, "section": "Neue Wohnung", "label": "Stockwerk", "options": [], "kind": "text", "english": "Floor" },
+      { "id": "p1-c2-f19", "page": 1, "column": 2, "section": "Wohnungsgeber", "label": "Name", "options": [], "kind": "name", "english": "Name" },
+      { "id": "p1-c1-f20", "page": 1, "column": 1, "section": "Wohnungsgeber", "label": "Wohnungsgeber", "options": [], "kind": "text", "english": "Landlord" },
+      { "id": "p1-c2-f21", "page": 1, "column": 2, "section": "Wohnungsgeber", "label": "Anschrift Vermieter", "options": [], "kind": "address", "english": "Landlord address" },
+      { "id": "p1-c1-f22", "page": 1, "column": 1, "section": "Kontakt", "label": "E-Mail (optional)", "options": [], "kind": "email", "english": "E-Mail (optional)" },
+      { "id": "p1-c2-f23", "page": 1, "column": 2, "section": "Kontakt", "label": "Telefonnummer", "options": [], "kind": "phone", "english": "Phone number" },
+      { "id": "p1-c1-f24", "page": 1, "column": 1, "section": "Kontakt", "label": "Mobilnummer", "options": [], "kind": "phone", "english": "Mobile number" },
+      { "id": "p1-c2-f25", "page": 1, "column": 2, "section": "Neue Wohnung", "label": "Wohnungsart", "options": ["Hauptwohnung", "Nebenwohnung"], "kind": "choice", "english": "Residence type" },
+      { "id": "p1-c1-f26", "page": 1, "column": 1, "section": "Bisherige Wohnung", "label": "Frühere Straße", "options": [], "kind": "address", "english": "Previous street" },
+      { "id": "p1-c2-f27", "page": 1, "column": 2, "section": "Bisherige Wohnung", "label": "Früherer Ort", "options": [], "kind": "text", "english": "Previous city" },
+      { "id": "p1-c2-f28", "page": 1, "column": 2, "section": "Office use", "label": "Amtliche Vermerke", "options": [], "kind": "text", "english": "Official notes" },
+      { "id": "p1-c1-f29", "page": 1, "column": 1, "section": "Ausweis", "label": "Ausweisnummer", "options": [], "kind": "locked", "english": "" },
+      { "id": "p1-c2-f30", "page": 1, "column": 2, "section": "Ausweis", "label": "Ausstellungsdatum", "options": [], "kind": "text", "english": "Issue date" },
+      { "id": "p1-c1-f31", "page": 1, "column": 1, "section": "Ausweis", "label": "Ausstellende Behörde", "options": [], "kind": "text", "english": "Issuing authority" },
+      { "id": "p1-c2-f32", "page": 1, "column": 2, "section": "Ausweis", "label": "Gültig bis", "options": [], "kind": "text", "english": "Valid until" },
+      { "id": "p1-c1-f33", "page": 1, "column": 1, "section": "Zahlung", "label": "IBAN", "options": [], "kind": "locked", "english": "" },
+      { "id": "p1-c2-f34", "page": 1, "column": 2, "section": "Steuer", "label": "Steuer-ID", "options": [], "kind": "locked", "english": "" },
+      { "id": "p1-c1-f35", "page": 1, "column": 1, "section": "Weitere Personen", "label": "Ehegatte Nachname", "options": [], "kind": "text", "english": "Spouse last name" },
+      { "id": "p1-c2-f36", "page": 1, "column": 2, "section": "Weitere Personen", "label": "Ehegatte Vorname", "options": [], "kind": "text", "english": "Spouse first name" },
+      { "id": "p1-c1-f37", "page": 1, "column": 1, "section": "Weitere Personen", "label": "Kind 1 Name", "options": [], "kind": "child_name", "english": "Child 1 name" },
+      { "id": "p1-c2-f38", "page": 1, "column": 2, "section": "Weitere Personen", "label": "Kind 1 Geburtsdatum", "options": [], "kind": "birth_date", "english": "Child 1 date of birth" },
+      { "id": "p1-c1-f39", "page": 1, "column": 1, "section": "Religion", "label": "Religionszugehörigkeit", "options": ["ev.", "rk.", "keine"], "kind": "choice", "english": "Religious affiliation" },
+      { "id": "p1-c2-f40", "page": 1, "column": 2, "section": "Neue Wohnung", "label": "Wohnungsnummer", "options": [], "kind": "text", "english": "Apartment number" },
+      { "id": "p1-c1-f41", "page": 1, "column": 1, "section": "Neue Wohnung", "label": "Gebäudeteil", "options": [], "kind": "text", "english": "Building section" },
+      { "id": "p1-c2-f42", "page": 1, "column": 2, "section": "Neue Wohnung", "label": "Zuzug aus Ausland", "options": ["ja", "nein"], "kind": "choice", "english": "Moving from abroad" },
+      { "id": "p1-c1-f43", "page": 1, "column": 1, "section": "Neue Wohnung", "label": "Herkunftsland", "options": [], "kind": "text", "english": "Country of origin" },
+      { "id": "p1-c2-f44", "page": 1, "column": 2, "section": "Bisherige Wohnung", "label": "Alte Postleitzahl", "options": [], "kind": "text", "english": "Previous postal code" },
+      { "id": "p1-c1-f45", "page": 1, "column": 1, "section": "Bisherige Wohnung", "label": "Wohnung behalten", "options": ["ja", "nein"], "kind": "choice", "english": "Keep previous home" },
+      { "id": "p1-c2-f46", "page": 1, "column": 2, "section": "Wohnungsgeber", "label": "Bestätigung beigefügt", "options": ["ja", "nein"], "kind": "choice", "english": "Confirmation attached" },
+      { "id": "p1-c1-f47", "page": 1, "column": 1, "section": "Wohnungsgeber", "label": "Eigentümer", "options": [], "kind": "text", "english": "Owner" },
+      { "id": "p1-c2-f48", "page": 1, "column": 2, "section": "Wohnungsgeber", "label": "Telefon Vermieter", "options": [], "kind": "phone", "english": "Landlord phone" },
+      { "id": "p1-c1-f49", "page": 1, "column": 1, "section": "Kontakt", "label": "Zustellanschrift", "options": [], "kind": "address", "english": "Mailing address" },
+      { "id": "p1-c2-f50", "page": 1, "column": 2, "section": "Kontakt", "label": "Rückfragen tagsüber", "options": [], "kind": "text", "english": "Daytime contact" },
+      { "id": "p1-c1-f51", "page": 1, "column": 1, "section": "Hinweise", "label": "Auskunftssperre", "options": ["ja", "nein"], "kind": "choice", "english": "Information block" },
+      { "id": "p1-c2-f52", "page": 1, "column": 2, "section": "Hinweise", "label": "Übermittlungssperre", "options": ["ja", "nein"], "kind": "choice", "english": "Transfer block" },
+      { "id": "p1-c1-f53", "page": 1, "column": 1, "section": "Abschluss", "label": "Ort der Erklärung", "options": [], "kind": "text", "english": "Place of declaration" },
+      { "id": "p1-c2-f54", "page": 1, "column": 2, "section": "Abschluss", "label": "Datum", "options": [], "kind": "text", "english": "Date" },
+      { "id": "p1-c1-f55", "page": 1, "column": 1, "section": "Abschluss", "label": "Unterschrift", "options": [], "kind": "signature", "english": "" }
+    ]
+  }
+}

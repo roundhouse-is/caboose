@@ -280,6 +280,29 @@ class FormUiTest {
             fields = form.fields.take(3).map { it.copy(translatedLabel = "", value = "", sourceLabel = "", state = FormState.Unknown) },
         )
         val tempForm = form.copy(temporary = true)
+        val translating = inventedFiftyFivePreview().copy(
+            translationProgress = FormTranslationProgress(doneBatches = 2, totalBatches = 3, doneFields = 36, totalFields = 55, keptFields = 36, totalTranslatable = 55),
+            translationSource = TranslationSource.Server,
+        )
+        val flaggedServerOk = inventedFlaggedPreview()
+        val updating = flaggedServerOk.copy(
+            translationProgress = FormTranslationProgress(doneBatches = 0, totalBatches = 1, doneFields = 52, totalFields = 55, updating = true, keptFields = 52, totalTranslatable = 55),
+        )
+        val truncated = inventedFiftyFivePreview().copy(
+            serverState = FormServerState.Truncated,
+            translationSource = TranslationSource.Server,
+            translations = mapOf(
+                "english" to mapOf(
+                    "p1-c1-f03" to CachedTranslation(label = "New address", source = TranslationSource.Server, status = TranslationStatus.Ready),
+                    "p1-c2-f04" to CachedTranslation(label = "Previous address", source = TranslationSource.Server, status = TranslationStatus.Ready),
+                ),
+            ),
+        )
+        val onDevice = inventedFiftyFivePreview().copy(
+            translationSource = TranslationSource.OnDevice,
+            onDeviceHint = true,
+            packPrompt = FormLanguagePackPrompt("German", "de", "en"),
+        )
         val written = form.copy(
             fields = listOf(form.fields[5].copy(state = FormState.AlreadyWritten, handwrittenValue = "Gitarre", handwrittenTranslation = "Guitar")),
         )
@@ -320,6 +343,11 @@ class FormUiTest {
                                 "blurry" -> FormReviewBody(missing, tempDir.path, FormRules.counts(missing.fields), listOf(2), emptyList(), true, false, false, null)
                                 "away" -> FormReviewBody(away, tempDir.path, FormRules.counts(away.fields), emptyList(), emptyList(), false, false, false, null)
                                 "nomodel" -> FormReviewBody(noModel, tempDir.path, FormRules.counts(noModel.fields), emptyList(), emptyList(), false, false, false, null)
+                                "translating" -> FormReviewBody(translating, tempDir.path, FormRules.counts(translating.fields), emptyList(), emptyList(), true, false, false, null)
+                                "flagged" -> FormReviewBody(flaggedServerOk, tempDir.path, FormRules.counts(flaggedServerOk.fields), emptyList(), emptyList(), true, false, false, null)
+                                "updating" -> FormReviewBody(updating, tempDir.path, FormRules.counts(updating.fields), emptyList(), emptyList(), true, false, false, null)
+                                "truncated" -> FormReviewBody(truncated, tempDir.path, FormRules.counts(truncated.fields), emptyList(), emptyList(), true, false, false, null)
+                                "ondevice" -> FormReviewBody(onDevice, tempDir.path, FormRules.counts(onDevice.fields), emptyList(), emptyList(), true, false, false, null)
                                 "temp" -> FormReviewBody(tempForm, tempDir.path, FormRules.counts(tempForm.fields), emptyList(), emptyList(), true, true, false, "f1")
                                 "written" -> FormReviewBody(written, tempDir.path, FormRules.counts(written.fields), emptyList(), emptyList(), true, false, false, null)
                                 "chooser" -> FormReviewBody(twoChild, tempDir.path, FormRules.counts(twoChild.fields), emptyList(), emptyList(), true, false, false, null)
@@ -344,6 +372,11 @@ class FormUiTest {
                 "blurry" to "Page 2 of 2 is not added yet.",
                 "away" to "Your server is not answering.",
                 "nomodel" to FormSay.CHOOSE_A_MODEL,
+                "translating" to "Translating labels",
+                "flagged" to FormSay.TRANSLATE_AGAIN,
+                "updating" to FormSay.UPDATING_TRANSLATIONS,
+                "truncated" to FormSay.TRUNCATED_TITLE,
+                "ondevice" to FormSay.PACK_PROMPT_TITLE,
                 "temp" to FormSay.TEMPORARY_NOTICE,
                 "written" to "Gitarre (Guitar)",
                 "chooser" to FormSay.WHICH_CHILD,
@@ -355,6 +388,10 @@ class FormUiTest {
                 "detail" to "Write this",
                 "locked" to "ID document number",
                 "away" to "Your server is not answering.",
+                "translating" to "Translating labels",
+                "flagged" to FormSay.TRANSLATE_AGAIN,
+                "truncated" to FormSay.TRUNCATED_TITLE,
+                "ondevice" to FormSay.PACK_PROMPT_TITLE,
             )
         }
         steps.forEach { (s, marker) ->
@@ -365,6 +402,81 @@ class FormUiTest {
             }
             shot("form-$s-$tag")
         }
+    }
+
+    private fun inventedFiftyFivePreview(): FormNote = FormNote(
+        title = "Residence registration",
+        subtitle = "Bürgeramt Auenfeld",
+        sourceKind = FormSay.SOURCE_PDF,
+        totalPages = 1,
+        pages = listOf(FormPage(1, language = "German", fromPicture = false)),
+        setLanguage = "English",
+        extractionDone = true,
+        fields = listOf(
+            FormField("p1-c1-f03", 1, 1, "Neue Wohnung", "New address", "German", kind = FormKind.Address, state = FormState.Ready, value = "Birkenweg 22, 21073 Auenfeld", sourceKind = FormSourceKind.AboutMe, sourceLabel = "From About me: Home address", column = 1, translationSource = TranslationSource.Server),
+            FormField("p1-c2-f04", 1, 2, "Bisherige Wohnung", "Previous address", "German", kind = FormKind.Address, state = FormState.Unknown, column = 2, translationSource = TranslationSource.Server),
+            FormField("p1-c1-f05", 1, 3, "Einzugsdatum", "", "German", kind = FormKind.Text, state = FormState.Unknown, column = 1),
+            FormRules.enforcePrivacy(FormField("p1-c1-f29", 1, 4, "Ausweisnummer", "", "German", kind = FormKind.Locked, state = FormState.Locked, column = 1)),
+        ),
+    )
+
+    private fun inventedFlaggedPreview(): FormNote = FormNote(
+        title = "Residence registration",
+        subtitle = "Bürgeramt Auenfeld",
+        sourceKind = FormSay.SOURCE_PDF,
+        totalPages = 1,
+        pages = listOf(FormPage(1, language = "German", fromPicture = false)),
+        setLanguage = "English",
+        extractionDone = true,
+        translationSource = TranslationSource.Mixed,
+        fields = listOf(
+            FormField("p1-c2-f02", 1, 1, "Amtl. Vermerke", "", "German", kind = FormKind.Text, state = FormState.Unknown, column = 2, translationSource = TranslationSource.Server, translationFlag = TranslationFlag.NotTranslated, translationReason = TranslationReason.SameAsSource),
+            FormField("p1-c1-f22", 1, 2, "E-Mail (optional)", "", "German", kind = FormKind.Email, state = FormState.Ready, value = "jonas@example.test", sourceKind = FormSourceKind.AboutMe, sourceLabel = "From About me: Email", column = 1, translationSource = TranslationSource.OnDevice),
+            FormField("p1-c2-f14", 1, 3, "Familienstand", "Marital status", "German", options = listOf("ledig", "verheiratet", "geschieden"), translatedOptions = listOf("single", "married"), kind = FormKind.Choice, state = FormState.Unknown, column = 2, translationSource = TranslationSource.Server, translationFlag = TranslationFlag.CheckTranslation, translationReason = TranslationReason.OptionCountMismatch, matchedOptions = 2, expectedOptions = 3),
+        ),
+    )
+
+    @Test
+    fun translationStatesShowHonestErrorsAndFlaggedRetryWithoutOverflow() {
+        val screen = mutableStateOf("flagged")
+        val flagged = inventedFlaggedPreview()
+        val truncated = inventedFiftyFivePreview().copy(serverState = FormServerState.Truncated, translationSource = TranslationSource.Server)
+        val scale = 2f
+        val pxPerDp = ctx.resources.displayMetrics.density
+        page.setContent {
+            val d = LocalDensity.current
+            val cfg = Configuration(LocalConfiguration.current).apply {
+                fontScale = scale
+                screenWidthDp = 360
+                screenHeightDp = 640
+            }
+            CompositionLocalProvider(LocalConfiguration provides cfg, LocalDensity provides Density(d.density, scale)) {
+                CabooseTheme("dark") {
+                    key(screen.value) {
+                        Box(Modifier.fillMaxSize().background(C.bg).verticalScroll(rememberScrollState())) {
+                            when (screen.value) {
+                                "flagged" -> FormReviewBody(flagged, tempDir.path, FormRules.counts(flagged.fields), emptyList(), emptyList(), true, false, false, null)
+                                "truncated" -> FormReviewBody(truncated, tempDir.path, FormRules.counts(truncated.fields), emptyList(), emptyList(), true, false, false, null)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        waits(FormSay.TRANSLATE_AGAIN)
+        val rootBounds = page.onRoot().fetchSemanticsNode().boundsInRoot
+        val retryBtn = page.onAllNodesWithText(FormSay.RETRY)[0].fetchSemanticsNode().boundsInRoot
+        assertTrue("Retry target >= 48dp", retryBtn.height >= 48f * pxPerDp - 1f)
+        assertTrue("No sideways overflow on Retry", retryBtn.right <= rootBounds.right + 1f)
+        page.onNodeWithText(FormSay.PILL_NOT_TRANSLATED).assertExists()
+        page.onNodeWithText(FormSay.PILL_CHECK_TRANSLATION).performScrollTo().assertExists()
+        page.onNodeWithText("2 of 3 options matched", substring = true).performScrollTo().assertExists()
+        assertTrue(page.onAllNodesWithText(FormSay.TRY_AGAIN).fetchSemanticsNodes().isEmpty())
+
+        page.runOnIdle { screen.value = "truncated" }
+        waits(FormSay.TRUNCATED_TITLE)
+        page.onNodeWithText(FormSay.TRANSLATE_AGAIN).assertExists()
+        assertTrue(page.onAllNodesWithText(FormSay.TRY_AGAIN).fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun shotsLightNormal() = tour("light", 1f, "light-normal")
