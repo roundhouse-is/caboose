@@ -129,6 +129,15 @@ struct FormTranslationTests {
         let brokenStop = AskReply(text: "{\"fields\":[", finish: "stop", failure: nil)
         #expect(FormRead.classifyExtractionFailure(reply: brokenStop, parsed: nil) == .truncated)
 
+        let invalidJsonBody = AskReply(text: "Sorry, I cannot complete JSON right now.", finish: "stop", failure: nil)
+        #expect(FormRead.classifyExtractionFailure(reply: invalidJsonBody, parsed: nil) == .truncated)
+
+        let emptyStop = AskReply(text: "", finish: "stop", failure: nil)
+        #expect(FormRead.classifyExtractionFailure(reply: emptyStop, parsed: nil) == .offline)
+
+        let whitespaceStop = AskReply(text: "   \n  ", finish: "stop", failure: nil)
+        #expect(FormRead.classifyExtractionFailure(reply: whitespaceStop, parsed: nil) == .offline)
+
         let offlineBackend = FakeChatBackend(error: ServerError.unreachable)
         let offlineReply = await offlineBackend.askReply("qwen-test", messages: [Prompt.message(.user, "hi")], session: "form-extract", seconds: 5, maxOut: 4_096)
         #expect(offlineReply.failure == .offline)
@@ -154,10 +163,48 @@ struct FormTranslationTests {
         #expect(extractText.model == "chat-main")
         #expect(extractText.source == .chatFallback)
 
-        // Vision extraction picks OCR-capable role when needed.
+        // Vision extraction prefers the open chat model when it can see images instead of OCR readers.
         let extractVision = ModelRoles.resolve(.extract, in: list, chatModel: "chat-main", server: server, needsVision: true)
-        #expect(extractVision.model == "custom-reader")
+        #expect(extractVision.model == "chat-main")
         #expect(extractVision.acceptsImages)
+
+        // When chat lacks vision, prefer the first open non-OCR vision model over OCR-only text readers.
+        let textOnlyList = ModelList(
+            models: [
+                ServerModel(id: "chat-text", kind: "text", alias: false, window: 128_000, vision: false),
+                ServerModel(id: "ocr-reader", kind: "text", alias: true, window: 64_000, vision: true, ocr: true, role: "extract"),
+                ServerModel(id: "vision-chat", kind: "text", alias: true, window: 64_000, vision: true),
+            ],
+            kinds: true,
+            roundhouse: true,
+            url: server.url
+        )
+        let visionPicked = ModelRoles.resolve(.extract, in: textOnlyList, chatModel: "chat-text", server: server, needsVision: true)
+        #expect(visionPicked.model == "vision-chat")
+        #expect(visionPicked.acceptsImages)
+
+        // Closed non-OCR vision models are skipped, falling back to an open declared extract role.
+        let closedVisionList = ModelList(
+            models: textOnlyList.models,
+            kinds: true,
+            roundhouse: true,
+            url: server.url,
+            closedUntil: ["vision-chat": .now.addingTimeInterval(3_600)]
+        )
+        let declaredFallback = ModelRoles.resolve(.extract, in: closedVisionList, chatModel: "chat-text", server: server, needsVision: true)
+        #expect(declaredFallback.model == "ocr-reader")
+        #expect(declaredFallback.acceptsImages)
+
+        // With no open vision or extract model, fall back to chatModel without claiming vision support.
+        let noVisionList = ModelList(
+            models: [ServerModel(id: "chat-text", kind: "text", alias: false, window: 64_000, vision: false)],
+            kinds: true,
+            roundhouse: true,
+            url: server.url
+        )
+        let noVisionFallback = ModelRoles.resolve(.extract, in: noVisionList, chatModel: "chat-text", server: server, needsVision: true)
+        #expect(noVisionFallback.model == "chat-text")
+        #expect(!noVisionFallback.acceptsImages)
 
         // Translation on Roundhouse uses declared provider helper default when unmapped.
         let translateAuto = ModelRoles.resolve(.translate, in: list, chatModel: "chat-main", server: server)
@@ -325,15 +372,206 @@ struct FormTranslationTests {
         #expect(parsed["fields"]?.items?.first?["label"]?.text == Self.sharedWords)
     }
 
+    @Test func extractWordsPayloadRetainsColumnTagsWhenWidgetLabelsAppendLines() {
+        let boxes = [
+            FormLineBox(text: "Tagesstempel", box: FormRect(x: 0.06, y: 0.08, width: 0.24, height: 0.03), column: 1),
+            FormLineBox(text: "Amtl. Vermerke", box: FormRect(x: 0.54, y: 0.08, width: 0.26, height: 0.03), column: 2),
+        ]
+        let page = FormPaperPage(
+            number: 1,
+            lines: ["Tagesstempel", "Amtl. Vermerke", "Aktenzeichen:"],
+            lineBoxes: boxes,
+            language: "German",
+            hasEmbeddedText: true
+        )
+        let payload = FormRead.extractWordsPayload(pages: [page])
+        #expect(payload.contains("[c1] Tagesstempel"))
+        #expect(payload.contains("[c2] Amtl. Vermerke"))
+        #expect(payload.contains("\nAktenzeichen:"))
+    }
+
     @Test func glossaryGroupsAbbreviationPairsAndStaysBounded() {
-        let card = Self.make55FieldCard()
+        var card = Self.make55FieldCard()
+        card.fields.append(FormAnswerField(
+            page: 1,
+            number: 56,
+            label: "Geburtsdatum",
+            originalLabel: "Geburtsdatum",
+            printedLanguage: "German",
+            kind: .birthDate,
+            fieldKey: "p1-c1-f56",
+            column: 1
+        ))
+        card.fields.append(FormAnswerField(
+            page: 1,
+            number: 57,
+            label: "Geburtsdatum",
+            originalLabel: "Geburtsdatum",
+            printedLanguage: "German",
+            kind: .birthDate,
+            fieldKey: "p1-c2-f57",
+            column: 2
+        ))
         let glossary = FormTranslate.buildGlossary(title: card.title, fields: card.fields, targetLanguage: "English")
         #expect(glossary.count <= FormTranslate.maxGlossaryTerms)
         #expect(glossary["Amtl. Vermerke"] != nil)
         #expect(glossary["Amtliche Vermerke"] != nil)
         #expect(glossary["E-Mail (optional)"] == "E-Mail (optional)")
+        #expect(glossary["Name"] == "Name")
+        #expect(glossary["Geburtsdatum"] == "", "non-allowlisted repeated labels must not map to themselves")
         #expect(glossary["IBAN"] == nil, "locked fields must never enter glossary")
         #expect(glossary["Unterschrift"] == nil, "signature fields must never enter glossary")
+    }
+
+    @Test func glossaryConsistencyAlignsAbbreviationAndFullFormAcrossBatches() async {
+        let f1 = FormAnswerField(page: 1, number: 1, label: "Amtl. Vermerke", originalLabel: "Amtl. Vermerke", printedLanguage: "German", fieldKey: "p1-c2-f02", column: 2)
+        let f2 = FormAnswerField(page: 1, number: 2, label: "Amtliche Vermerke", originalLabel: "Amtliche Vermerke", printedLanguage: "German", fieldKey: "p1-c2-f28", column: 2)
+        let fieldsById = ["p1-c2-f02": f1, "p1-c2-f28": f2]
+        let aligned = FormTranslate.enforceGlossaryConsistency(
+            glossary: ["Amtl. Vermerke": "Official notes"],
+            items: [
+                FormTranslate.ParsedItem(id: "p1-c2-f02", label: "Official notes", options: [], writtenTranslation: ""),
+                FormTranslate.ParsedItem(id: "p1-c2-f28", label: "Official remarks", options: [], writtenTranslation: ""),
+            ],
+            fieldsById: fieldsById
+        )
+        #expect(aligned.map(\.label) == ["Official notes", "Official notes"])
+
+        // When batch 2 finishes before batch 1 carries the canonical glossary term, realignment updates batch 2.
+        var card = Self.make55FieldCard()
+        card.language = "German"
+        let seenCalls = AtomicBox(0)
+        let (resultCard, _) = await FormTranslateRunner.run(
+            card: card,
+            maxConcurrency: 1,
+            translateCall: { _, payload, _ in
+                let idx = seenCalls.update { cur in let prev = cur; cur += 1; return prev }
+                let parsed = JSON.parse(payload)
+                let items = (parsed?["fields"]?.items ?? []).map { field -> JSON in
+                    let id = field["id"]?.text ?? ""
+                    let orig = field["label"]?.text ?? ""
+                    let tr: String
+                    if orig == "Amtl. Vermerke" { tr = "Official remarks" }
+                    else if orig == "Amtliche Vermerke" { tr = "Official notes" }
+                    else { tr = FormTranslate.isAllowedSameAsSource(orig) ? orig : "EN \(orig)" }
+                    let opts = (field["options"]?.items ?? []).map { JSON.string("EN " + ($0.text ?? "")) }
+                    return .obj(("id", .string(id)), ("label", .string(tr)), ("options", .array(opts)), ("writtenTranslation", .string("")))
+                }
+                let glossary: JSON = idx == 1 ? .obj(("Amtliche Vermerke", .string("Official notes"))) : .obj()
+                return AskReply(text: JSON.obj(("translations", .array(items)), ("glossary", glossary)).encoded, finish: "stop")
+            },
+            languageDetector: { _ in nil },
+            onBatch: { _, _ in }
+        )
+        #expect(resultCard.fields.first { $0.stableId == "p1-c2-f02" }?.label == "Official notes")
+        #expect(resultCard.fields.first { $0.stableId == "p1-c1-f09" }?.label == "Official notes")
+    }
+
+    @MainActor @Test func sameLanguageMixedLanguageAndLanguageSwitchResetFields() async throws {
+        let suite = "form-lang-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let store = try tempStore()
+        let app = AppModel(store: store, defaults: defaults, secrets: Secrets(saved: false))
+        let chat = ChatModel(app)
+        let fake = FakeFormTranslator(status: .installed)
+        chat.formTranslator = fake
+
+        // Same-language form reports zero missing labels and Translate again is a no-op.
+        var englishCard = Self.make55FieldCard(sourceLang: "English")
+        englishCard.setLanguage = "English"
+        #expect(englishCard.translatableFields.isEmpty)
+        #expect(englishCard.missingTranslationCount == 0)
+        #expect(FormTranslate.eligibleFields(in: englishCard).isEmpty)
+        #expect(FormTranslate.missingFieldIds(in: englishCard, targetLanguage: "English").isEmpty)
+        let englishEntry = chat.put(englishCard)
+        chat.translateAgain(englishEntry)
+        #expect(fake.translateCalls.withLock { $0 } == 0)
+        #expect(englishEntry.form?.translationStatus != .translating)
+
+        // Mixed-language form excludes fields already in setLanguage and validates each field against its own language.
+        let mixed = FormCard(
+            title: "Mixed",
+            pages: [FormPaperPage(number: 1, lines: ["Street", "Neue Wohnung"])],
+            fields: [
+                FormAnswerField(page: 1, number: 1, label: "Street", originalLabel: "Street", printedLanguage: "English", fieldKey: "p1-c1-f01", column: 1),
+                FormAnswerField(page: 1, number: 2, label: "Neue Wohnung", originalLabel: "Neue Wohnung", printedLanguage: "German", fieldKey: "p1-c1-f02", column: 1),
+                FormAnswerField(page: 1, number: 3, label: "Stadt", originalLabel: "Stadt", printedLanguage: "", fieldKey: "p1-c1-f03", column: 1),
+            ],
+            language: "English",
+            setLanguage: "English",
+            extractionDone: true
+        )
+        #expect(mixed.translatableFields.map(\.stableId) == ["p1-c1-f02"])
+        #expect(FormTranslate.eligibleFields(in: mixed).map(\.stableId) == ["p1-c1-f02"])
+        #expect(FormTranslate.missingFieldIds(in: mixed, targetLanguage: "English") == ["p1-c1-f02"])
+        let sameCheck = FormTranslate.validate(
+            original: "Street",
+            translated: "Street",
+            originalOptions: [],
+            translatedOptions: [],
+            sourceLanguage: "English",
+            targetLanguage: "English",
+            languageDetector: { _ in nil }
+        )
+        #expect(sameCheck.flag == .none)
+
+        // Switching to source language or an uncached target resets fields to originalLabel with .none source/flag.
+        var cached = FormCard(
+            title: "Anmeldung",
+            pages: [FormPaperPage(number: 1, lines: ["Wohnort", "Geschlecht"])],
+            fields: [
+                FormAnswerField(
+                    page: 1,
+                    number: 1,
+                    label: "City",
+                    originalLabel: "Wohnort",
+                    printedLanguage: "German",
+                    writtenValue: "Berlin",
+                    writtenTranslation: "Berlin (EN)",
+                    state: .alreadyWritten,
+                    fieldKey: "p1-c1-f01",
+                    column: 1,
+                    translationSource: .server,
+                    validationFlag: .checkTranslation
+                ),
+                FormAnswerField(
+                    page: 1,
+                    number: 2,
+                    label: "Gender",
+                    originalLabel: "Geschlecht",
+                    printedLanguage: "German",
+                    options: [FormOption(original: "weiblich", translated: "female")],
+                    fieldKey: "p1-c1-f02",
+                    column: 1,
+                    translationSource: .server
+                ),
+            ],
+            language: "German",
+            setLanguage: "English",
+            extractionDone: true,
+            translations: ["en": ["p1-c1-f01": FormFieldTranslation(label: "City", source: .server)]],
+            translationSource: .server
+        )
+        let sourceReady = cached.applyCachedTranslations(for: "German")
+        #expect(sourceReady)
+        #expect(cached.fields[0].label == "Wohnort")
+        #expect(cached.fields[0].writtenTranslation == nil)
+        #expect(cached.fields[0].translationSource == .none)
+        #expect(cached.fields[0].validationFlag == .none)
+        #expect(cached.fields[1].label == "Geschlecht")
+        #expect(cached.fields[1].options[0].translated.isEmpty)
+        #expect(cached.headerTranslationSource == .none)
+        #expect(cached.missingTranslationCount == 0)
+
+        cached.fields[0].label = "City"
+        cached.fields[0].translationSource = .server
+        let spanishReady = cached.applyCachedTranslations(for: "Spanish")
+        #expect(!spanishReady)
+        #expect(cached.fields[0].label == "Wohnort")
+        #expect(cached.fields[0].translationSource == .none)
+        #expect(cached.headerTranslationSource == .none)
     }
 
     @Test func languageSwitchUsesCacheWithoutReExtraction() {
@@ -374,6 +612,7 @@ struct FormTranslationTests {
         #expect(FormTranslate.resolvedConcurrency(setting: 0, isLocalProgram: false) == 3)
         #expect(FormTranslate.resolvedConcurrency(setting: 9, isLocalProgram: false) == 5)
         #expect(FormTranslate.resolvedConcurrency(setting: -2, isLocalProgram: false) == 1)
+        #expect(FormTranslate.resolvedConcurrency(setting: -2, isLocalProgram: true) == 1)
 
         var settings = Settings()
         let sv = ModelServer(id: "s1", url: "https://rh.example.test", name: "RH")
@@ -445,6 +684,75 @@ struct FormTranslationTests {
         )
         #expect(langMismatch.flag == .checkTranslation)
         #expect(langMismatch.note == "Still looks like German")
+
+        let wrongLangShortKey = FormTranslate.validate(
+            original: "Wohnungsgeber",
+            translated: "Vermieterwohnung",
+            originalOptions: [],
+            translatedOptions: [],
+            sourceLanguage: "de",
+            targetLanguage: "English",
+            languageDetector: { _ in "de" }
+        )
+        #expect(wrongLangShortKey.flag == .checkTranslation)
+
+        let nonLatinUnexpected = FormTranslate.validate(
+            original: "Ort",
+            translated: "\u{0413}\u{043e}\u{0440}\u{043e}\u{0434}",
+            originalOptions: [],
+            translatedOptions: [],
+            sourceLanguage: "German",
+            targetLanguage: "English",
+            languageDetector: { _ in nil }
+        )
+        #expect(nonLatinUnexpected.flag == .checkTranslation)
+        #expect(!FormTranslate.isAllowedSameAsSource("\u{0413}\u{043e}\u{0440}\u{043e}\u{0434}"))
+        #expect(FormTranslate.isAllowedSameAsSource("---"))
+
+        let nonLatinSame = FormTranslate.validate(
+            original: "\u{0413}\u{043e}\u{0440}\u{043e}\u{0434}",
+            translated: "\u{0413}\u{043e}\u{0440}\u{043e}\u{0434}",
+            originalOptions: [],
+            translatedOptions: [],
+            sourceLanguage: "Russian",
+            targetLanguage: "English",
+            languageDetector: { _ in nil }
+        )
+        #expect(nonLatinSame.flag == .notTranslated)
+
+        let nonLatinDiff = FormTranslate.validate(
+            original: "\u{0413}\u{043e}\u{0440}\u{043e}\u{0434}",
+            translated: "\u{041c}\u{043e}\u{0441}\u{043a}\u{0432}\u{0430}",
+            originalOptions: [],
+            translatedOptions: [],
+            sourceLanguage: "Russian",
+            targetLanguage: "English",
+            languageDetector: { _ in nil }
+        )
+        #expect(nonLatinDiff.flag == .checkTranslation)
+
+        let sameBeforeOptions = FormTranslate.validate(
+            original: "Familienstand",
+            translated: "Familienstand",
+            originalOptions: ["ledig", "verheiratet", "geschieden"],
+            translatedOptions: ["Single"],
+            sourceLanguage: "German",
+            targetLanguage: "English",
+            languageDetector: { _ in nil }
+        )
+        #expect(sameBeforeOptions.flag == .notTranslated)
+
+        let blankOption = FormTranslate.validate(
+            original: "Familienstand",
+            translated: "Marital status",
+            originalOptions: ["ledig", "verheiratet", "geschieden"],
+            translatedOptions: ["single", "   ", "divorced"],
+            sourceLanguage: "German",
+            targetLanguage: "English",
+            languageDetector: { _ in nil }
+        )
+        #expect(blankOption.flag == .checkTranslation)
+        #expect(blankOption.note == "2 of 3 options matched")
     }
 
     @Test func parallelRunnerEmitsProgressivelyAndKeepsPartialOnTruncation() async {
@@ -499,33 +807,28 @@ struct FormTranslationTests {
 
     @Test func parallelRunnerCancelKeepsFinishedBatches() async {
         let card = Self.make55FieldCard()
-        let taskHolder = AtomicBox<Task<(card: FormCard, trace: FormTrace), Never>?>(nil)
         let batchCalls = AtomicBox(0)
 
-        let task = Task {
-            await FormTranslateRunner.run(
-                card: card,
-                maxConcurrency: 1,
-                translateCall: { _, payload, _ in
-                    batchCalls.update { $0 += 1 }
-                    let parsed = JSON.parse(payload)
-                    let items = (parsed?["fields"]?.items ?? []).map { field -> JSON in
-                        let id = field["id"]?.text ?? ""
-                        let orig = field["label"]?.text ?? ""
-                        return .obj(("id", .string(id)), ("label", .string("Label \(id) \(orig)")), ("options", .array([])), ("writtenTranslation", .string("")))
-                    }
-                    return AskReply(text: JSON.obj(("translations", .array(items))).encoded, finish: "stop")
-                },
-                languageDetector: { _ in nil },
-                onBatch: { _, progress in
-                    if progress.completedBatches == 1 {
-                        taskHolder.read { $0?.cancel() }
-                    }
+        let (cancelledCard, _) = await FormTranslateRunner.run(
+            card: card,
+            maxConcurrency: 1,
+            translateCall: { _, payload, _ in
+                batchCalls.update { $0 += 1 }
+                let parsed = JSON.parse(payload)
+                let items = (parsed?["fields"]?.items ?? []).map { field -> JSON in
+                    let id = field["id"]?.text ?? ""
+                    let orig = field["label"]?.text ?? ""
+                    return .obj(("id", .string(id)), ("label", .string("Label \(id) \(orig)")), ("options", .array([])), ("writtenTranslation", .string("")))
                 }
-            )
-        }
-        taskHolder.update { $0 = task }
-        let (cancelledCard, _) = await task.value
+                return AskReply(text: JSON.obj(("translations", .array(items))).encoded, finish: "stop")
+            },
+            languageDetector: { _ in nil },
+            onBatch: { _, progress in
+                if progress.completedBatches == 1 {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            }
+        )
         #expect(cancelledCard.translationStatus == .cancelled)
         #expect(cancelledCard.serverState == .ok)
         #expect(cancelledCard.translatedCount >= 17)
@@ -553,15 +856,44 @@ struct FormTranslationTests {
         let fake = FakeFormTranslator(status: .installed)
         chat.formTranslator = fake
 
-        let entry = chat.put(Self.make55FieldCard())
+        var card = Self.make55FieldCard()
+        card.serverState = .offline
+        let entry = chat.put(card)
         chat.translateAgain(entry)
         try await waitFor { entry.form?.translationStatus == .complete }
 
         let updated = try #require(entry.form)
+        #expect(updated.serverState == .ok)
         #expect(updated.headerTranslationSource == .onDevice)
         #expect(fake.translateCalls.withLock { $0 } == 1)
         #expect(fake.lastSentIds.withLock { !$0.contains("p1-c2-f08") && !$0.contains("p1-c1-f11") })
         #expect(updated.fields.first { $0.stableId == "p1-c1-f01" }?.label == "Translated p1-c1-f01")
+    }
+
+    @MainActor @Test func onDeviceOmittedItemMarksPartialAndAllowsServerStepUp() async throws {
+        let suite = "form-ondevice-omit-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+
+        let store = try tempStore()
+        let app = AppModel(store: store, defaults: defaults, secrets: Secrets(saved: false))
+        let chat = ChatModel(app)
+        chat.formTranslator = FakeFormTranslator(status: .installed, omittedIds: ["p1-c2-f02"])
+
+        var card = Self.make55FieldCard()
+        card.serverState = .noModel
+        let entry = chat.put(card)
+        chat.translateAgain(entry)
+        try await waitFor { entry.form?.translationStatus == .partial }
+
+        let updated = try #require(entry.form)
+        #expect(updated.serverState == .ok)
+        let omitted = try #require(updated.fields.first { $0.stableId == "p1-c2-f02" })
+        #expect(omitted.translationSource == .none)
+        #expect(omitted.validationFlag == .notTranslated)
+        #expect(FormTranslate.shouldStepUpToServer(card: updated, onlyIds: ["p1-c2-f02"], isRetry: true, online: true))
+        #expect(!FormTranslate.shouldStepUpToServer(card: updated, onlyIds: ["p1-c2-f02"], isRetry: true, online: false))
+        #expect(!FormTranslate.shouldStepUpToServer(card: updated, onlyIds: ["p1-c2-f02"], isRetry: false, online: true))
     }
 
     @MainActor @Test func downloadablePackPromptsOnceAndRespectsNotNow() throws {
@@ -653,11 +985,13 @@ private nonisolated final class AtomicBox<T>: @unchecked Sendable {
 
 private nonisolated final class FakeFormTranslator: FormOnDeviceTranslating, Sendable {
     let status: FormPackStatus
+    let omittedIds: Set<String>
     let translateCalls = Mutex(0)
     let lastSentIds = Mutex<Set<String>>([])
 
-    init(status: FormPackStatus) {
+    init(status: FormPackStatus, omittedIds: Set<String> = []) {
         self.status = status
+        self.omittedIds = omittedIds
     }
 
     func availability(from source: String, to target: String) async -> FormPackStatus {
@@ -667,7 +1001,7 @@ private nonisolated final class FakeFormTranslator: FormOnDeviceTranslating, Sen
     func translate(_ items: [FormOnDeviceItem], from source: String, to target: String) async throws -> [FormOnDeviceResult] {
         translateCalls.withLock { $0 += 1 }
         lastSentIds.withLock { $0 = Set(items.map(\.id)) }
-        return items.map { item in
+        return items.filter { !omittedIds.contains($0.id) }.map { item in
             let label = FormTranslate.isAllowedSameAsSource(item.label) ? item.label : "Translated \(item.id)"
             let opts = item.options.enumerated().map { "Option \($0.offset + 1)" }
             return FormOnDeviceResult(id: item.id, label: label, options: opts, writtenTranslation: item.writtenValue.map { _ in "Translated value" })
