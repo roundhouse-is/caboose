@@ -15,7 +15,7 @@ Live has two routes. The **loop** records a sentence, has it written down, runs 
 | Fact | Route |
 |---|---|
 | The list of the chat server marks a model as realtime, stated or found by probing, see below, and it has not refused lately | Realtime, with the first such model in the list's order. No setting and no ranking |
-| No model is marked, the server is signed in to (a ChatGPT plan), or the marked one refused | The loop |
+| No model is marked, the server is signed in to (a ChatGPT plan), or the marked one refused | The loop (**One at a time**). Always uses the chosen chat model for reasoning; a realtime model is voice only and is never used as the loop reasoning model, though it may be offered for text to speech when it exposes voices |
 | `Caps.live` | True when the loop can run (something hears and something speaks) or a realtime model is marked |
 
 On 19 December 2026 the owner decided that realtime voice is found implicitly on any OpenAI-compatible server, not through a table of known providers. A realtime model reached over `/v1/responses` or chat completions is not used for voice; only a real `/v1/realtime` session counts.
@@ -144,7 +144,7 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 
 ### `ask`
 
-`ask` has the argument `question`. Its description tells the voice model to call it only when the person asks for something that the conversation and the background it was given, such as the date and the time, cannot answer, never for small talk or to guess what was meant, and once with the whole request. It runs one turn of the chat model as the loop does: `Agent.run` with the chat's full tool set, its gate and auto mode, the chat's history and the question as the last user message. The question is not written to the chat, the spoken turn is. Its tool steps show as the turn's, its cards and documents are saved, and its answer, capped, with the first line of each tool that set, sent or changed something, is the result that the realtime model says. Its definition is the same bytes in both apps, the `ask` object of `realtime.json`. When speech recognition wrote down what the person said by then, the chat model is sent those words first and the question behind them (`LiveText.asked`), and everything else in the turn reads the question alone: the voice model made 4:30 of "quarter past eight". With their words first 29 of 30 calls had the right time, with the question first 18 of 30.
+`ask` has the argument `question`. Its description tells the voice model to call it once with the whole request for every request that needs reasoning, calculation, planning, general knowledge, current facts, tools or actions, even if the voice model thinks it knows the answer; only greetings, thanks, short social replies and simple clarifications stay local. It runs one turn of the chat model as the loop does: `Agent.run` with the chat's full tool set, its gate and auto mode, the chat's history and the question as the last user message. The question is not written to the chat, the spoken turn is. Its tool steps show as the turn's, its cards and documents are saved, and its answer, capped, with the first line of each tool that set, sent or changed something, is the result that the realtime model says. Its definition is the same bytes in both apps, the `ask` object of `realtime.json`. When speech recognition wrote down what the person said by then, the chat model is sent those words first and the question behind them (`LiveText.asked`), and everything else in the turn reads the question alone: the voice model made 4:30 of "quarter past eight". With their words first 29 of 30 calls had the right time, with the question first 18 of 30.
 
 ### Words during a look-up
 
@@ -183,12 +183,12 @@ For a server that hears the turns, the phone hears quieter words during a look-u
 
 ### A promise without a call
 
-Small voice models often say "Let me check your calendar" and call nothing. So each answer without a call is judged while its sound plays (`RtOwes`, `RealtimeOwes`): does it still owe the person a look-up or an action? A second question asks whether the answer waits for the person, such as "Which Anna?" or "Shall I send it?": then it owes nothing. Only a yes to the first and a clear no to the second count. A third question asks whether the answer says that something was just done, such as "Your haircut is scheduled". Nothing ran, so it is not true, and the call is made too. The [decision model](model-routing.md) says both at once, or the chat model where there is none, one after the other. They get the person's words where those are written down, and wait for them where the server writes them. There is no word list, and no model is told apart by its name.
+Small voice models often say "Let me check your calendar" and call nothing, or answer a reasoning, calculation or knowledge question directly without calling `ask`. So each answer without a call is judged while its sound plays (`RtOwes`, `RealtimeOwes`): does it still owe the person a look-up or an action? A second question asks whether the answer waits for the person, such as "Which Anna?" or "Shall I send it?": then it owes nothing. Only a yes to the first and a clear no to the second count. A third question asks whether the answer says that something was just done, such as "Your haircut is scheduled". Nothing ran, so it is not true, and the call is made too. A fourth substantive-answer check (with its own threshold) catches direct reasoning, calculation, planning or knowledge answers given without calling `ask`, while short social replies, greetings, thanks, clarifications, stops and fillers stay local and do not trigger it. The [decision model](model-routing.md) answers the questions, or the chat model where there is none, one after the other. They get the person's words where those are written down, and wait for them where the server writes them. There is no word list, and no model is told apart by its name.
 
 | Judged | What follows |
 |---|---|
-| It owes nothing, or no judgement came in 3 s (5 s from the chat model) | Nothing. The turn is saved as it is |
-| It owes a look-up, or says that something was done | The model is told in one user text item to call `ask` now, then `response.create` goes with `tool_choice: required` and text alone. That answer has no sound, and its words are dropped. The call runs like any other `ask`, with the same gate, and its result is spoken after the promise, in the same turn. Meanwhile Live shows Thinking and the steps |
+| It owes nothing, is small talk, clarification, stop or filler, or no judgement came in 3 s (5 s from the chat model) | Nothing. The turn is saved as it is |
+| It owes a look-up, says that something was done, or gives a direct substantive answer | The model is told in one user text item to call `ask` now, then `response.create` goes with `tool_choice: required` and text alone. That answer has no sound, and its words are dropped. The call runs like any other `ask`, with the same gate, and its result is spoken after the promise, in the same turn. Meanwhile Live shows Thinking and the steps |
 | The person speaks or taps first, also after the sound has ended | The turn is saved, a call that has not begun is dropped, and the new words are answered |
 | The result says nearly the same, in the same words, as the answer the person heard | It is not said again |
 | The server refuses to be told to call | The turn is saved, and nothing is judged for the rest of the session. After an error that passes, such as a busy server, the next answer is judged again |
@@ -198,7 +198,7 @@ The sentence that was not true may have been heard by then. So the result is spo
 
 **What changes something needs the person's own words.** The question of such a call is the model's, so no yes of the person stands behind it. A tool that changes something then runs only when a check says clearly that what the person said asks for it, or agrees to an offer. Else the card comes, also with auto mode on and for a tool that is always allowed, and it has no "Always" (`Unasked` in both apps). Where nobody wrote the words down, the card always comes. The browser asks as if auto mode were off and no site trusted. Reading is not held up. See [approvals](../adr/0003-approvals-are-the-users-to-set.md).
 
-The `owes` cases of `realtime.json` hold both phones to it.
+The `owes` cases of `realtime.json` hold both phones to it, covering direct reasoning answers (such as arithmetic), direct knowledge answers, small talk, clarifications and action promises.
 
 Measured with the real llama.cpp server and LFM3-Audio 2B in Q4_K_M, with a small chat model as the judge and invented results of `ask`. 20 spoken questions, 10 that need a look-up and 10 that do not, each in a session of its own and in sessions of five:
 
@@ -210,7 +210,7 @@ Measured with the real llama.cpp server and LFM3-Audio 2B in Q4_K_M, with a smal
 
 The person's words were not written down there. With the first question alone 52 of 58 look-ups came through, but nearly every question back was taken for a promise. On written examples that the wording was not made with, 8 of 12 promises were found, and of 14 questions back 0 were taken for one with the person's words and 1 without. What is lost most is an answer that only repeats the request as a question.
 
-The judgement took 112 ms at the median and the call 143 ms, which the sound of the answer mostly covers. A plain question that is sent on costs one more answer of the chat model. Most of those had only been said back to the person. An answer that states an invented fact, such as weather that nobody looked up, is not caught.
+The judgement took 112 ms at the median and the call 143 ms, which the sound of the answer mostly covers. A plain question that is sent on costs one more answer of the chat model. Most of those had only been said back to the person. Before the substantive-answer check was added, an answer that stated an invented fact, such as weather that nobody looked up, was not caught.
 
 With a decision model, on 28 written examples of which 11 owe something: the first two questions alone found 1 of 9 answers that say something was done. With the third all 11 were found, and 1 of 17 others was sent on, "Yes, it is on Thursday at three", which the chat model then looks up.
 

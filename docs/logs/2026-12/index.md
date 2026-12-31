@@ -252,3 +252,4 @@ Entries from December 2026.
 - [Fill a form design and usage docs](30-form-filling.md)
 - [Bills and shopping approved design docs](30-bills-and-shopping.md)
 - [Form translation approved v3 design docs](31-form-translation.md)
+- [Realtime reasoning, form fixes and bills polish](31-fx-fixes.md)

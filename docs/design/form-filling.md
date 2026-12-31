@@ -117,8 +117,8 @@ The v3 design replaces single-shot extract-plus-translate calls with a two-stage
 | Stage | What is stored or sent |
 |---|---|
 | Extract once and cache | Language-independent structure is extracted once and persisted on the existing form note/card JSON (`extractionDone`, `sourceHash`, `translations[lang]`, `translationStatus`), keeping older stored forms readable with no schema migration unless unavoidable |
-| Local filter and glossary | Locked fields and signatures are filtered out in code before translation. Build a short shared glossary (10 to 20 terms, keeping abbreviations such as `Amtl. Vermerke` and `Amtliche Vermerke` mapped to the same term across batches) |
-| Text-only translation pass | Dedicated prompt with form title, page/section context, neighbour labels, shared glossary, and the anti-overthinking line from [Quick answers](quick-answers.md). Payload carries only `{id, label, options, section}` plus context: never PDF bytes, page images, saved answers, locked fields or signatures |
+| Local filter and glossary | Locked fields and signatures are filtered out in code before translation. Build a short shared glossary (10 to 20 terms, keeping genuine abbreviations such as `Amtl. Vermerke` and `Amtliche Vermerke` mapped to the same term across batches). Matching uses the safe abbreviation-pair rule so numbered or masked labels (such as `Kind 1 Name` vs `Kind 2 Name`, or `E-Mail (optional)` vs `E-* (optional)`) never collide |
+| Text-only translation pass | Dedicated prompt with form title, page/section context, neighbour labels, shared glossary, and the anti-overthinking line from [Quick answers](quick-answers.md). On mixed-language forms where the form's top-level language equals the app's set language, the prompt takes its source language from the first eligible field whose printed language differs from the target language. Payload carries only `{id, label, options, section}` plus context: never PDF bytes, page images, saved answers, locked fields or signatures |
 | Batching and parallelism | Chunk into 15 to 20 fields per batch (or per section/page) with an identical prompt prefix for KV cache reuse. **Translate at once** defaults to **Auto**: **3** concurrent batches on gateway servers, **1** on local `HomeProgram`. Advanced per-server setting **1 to 5**, plus an optional per-model override for tight models |
 | Language change and retry | Changing the app language skips extraction and only translates (or reads `translations[lang]`). Retry sends only missing or failed field IDs as text, with zero images, zero finished fields and zero re-extraction |
 
@@ -182,7 +182,7 @@ On clean digital PDFs, skipping the page image uses the text path (~42.6s total 
 | Box already written by hand | Shows what is written, translated in brackets when needed, with **Mark done** and **Edit**. Never replaced by a saved answer. **Edit** changes only this form unless **Remember** is chosen |
 | Missing page | Banner: `Page 2 of 2 is not added yet. Some fields may be missing.` with **Add page**. Fields on present pages stay usable |
 | One failed page | Other pages stay ready. A line names the failed page with **Read that page again**. An error is never shown as an empty form |
-| Reply cut off mid-JSON | Classify `finish == "length"` or broken JSON separately from offline: `The server cut its reply short.` with saved label count kept and **Translate again** for only the missing IDs |
+| Reply cut off mid-JSON | Classify `finish == "length"` or broken JSON separately from offline: `The server cut its reply short.` with saved label count kept and **Translate again** for only the missing IDs. An empty batch reply with `finish == "stop"` classifies as offline (matching extraction), not truncated |
 | Offline or server away | Card: `Your server is not answering. Your photo stays on this phone. Field words stay in German until it answers.` Phone read and typing stay usable. **Try again** retries without duplicating fields or dropping typed answers |
 | No model set up | Card: `No model is set up. Field words stay in German until you choose one.` with **Choose a model** replacing **Try again** |
 | Temporary chat | Keeps nothing after the chat ends and says so before the first photo is read. See [Temporary chat](../usage/temporary-chat.md) |
@@ -222,7 +222,7 @@ On clean digital PDFs, skipping the page image uses the text path (~42.6s total 
 | Sheet focus | Opening a sheet moves focus to its title; closing returns focus to the field card |
 | Contrast and focus | Focus outline is 3 px amber. Sources and helper lines use `text-2`, never `text-3`. Text contrast at least 4.5:1; meaningful marks at least 3:1. See [Design foundations](foundations.md) |
 | Touch targets | At least 48 dp on Android and 44 pt on iPhone |
-| Largest text | Crop sits on top of its field, labels wrap, actions stack full width with the main one first, no sideways scroll, and headings stop growing before body text |
+| Largest text | Crop sits on top of its field, labels wrap, actions stack full width with the main one first, no sideways scroll, and headings stop growing before body text. On the form detail sheet, the top row (state lamp and word, language name, **Show original**) stacks or wraps whole words with no mid-word breaking or overflow in both light and dark themes; normal text sizes stay compact |
 | Landscape and windows from 600 px | Form photo stays on the left with the current field outlined; cards scroll on the right. Below 600 px, or when largest text leaves no room side by side, the photo folds into each card's crop |
 
 ## Decisions settled (30 December 2026)
@@ -272,7 +272,7 @@ On clean digital PDFs, skipping the page image uses the text path (~42.6s total 
 | 13 | **Copy** puts plain value on clipboard, shows **Copied** for 2 seconds and announces it; **Copy all ready** joins ready answers in form order with labels |
 | 14 | **Save filled copy** PDF holds answered fields' crop, label, answer and source, no locked fields or signature box, plain filename with date, share only on second tap |
 | 15 | Words test: no form string offers submit, send, upload, file, auto-fill or sign as an action |
-| 16 | Shared invented 55-field two-column German `Anmeldung` vector: duplicate `Name`, `Amtl. Vermerke` / `Amtliche Vermerke` glossary parity, `E-Mail (optional)`, `IBAN`, option arrays, merged-column regression, truncation/broken JSON classification, missing-ID-only retry payload with zero images, validation/allowlist cases |
+| 16 | Shared invented 55-field two-column German `Anmeldung` vector: duplicate `Name`, `Amtl. Vermerke` / `Amtliche Vermerke` glossary parity, non-colliding numbered and masked labels (`Kind 1 Name` vs `Kind 2 Name`, `E-Mail (optional)` vs `E-* (optional)`), mixed-language source selection when the card language matches the target language, `E-Mail (optional)`, `IBAN`, option arrays, merged-column regression, truncation/broken JSON classification (empty `finish == "stop"` classified as offline), missing-ID-only retry payload with zero images, validation/allowlist cases |
 
 Debug/local-only trace metrics carry counts and hashes only, never form text: `ocr_ms`, `extract_ms`, `extract_req_bytes`, `extract_out_tokens`, `translate_ms`, `translate_batches`, `translate_failed_ids`, `retry_req_bytes`, `truncated`.
 

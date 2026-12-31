@@ -66,7 +66,7 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | Looking through your mail | Only while the first look goes on: mails looked at, all mails of the span, and how far back it is. After it one line says what was found |
 | Is this paid? | One question for all bills that are more than 30 days past their day without a reminder. It names them: a single one with its name, its sum and its day, of several the first three with name and sum, then "And 2 more". What a bill is for is not on it, as on every row while the lock is shut. **Look at them** or **All 5 paid**, with **Undo**. That marks only the bills it counted |
 | To pay next | The first bill as a card with **I paid it** and **Pay**, then two rows, then "2 more". While the question above is shown there are three rows and no card |
-| Have a look | Bills that lack an amount or a day, need an answer, senders that may have sent bills, or ambiguous same-day duplicate receipts grouped as one compare row (for example "Looma AI: 2 receipts?"). Absent when empty |
+| Have a look | Bills that lack an amount or a day, need an answer, senders that may have sent bills, or ambiguous same-day duplicate receipts grouped as one compare row showing the short merchant display name with the legal suffix stripped (for example "Looma AI: 2 receipts?" instead of "Looma AI Limited"). Absent when empty |
 | The month | What is to pay and what was paid, a row for each currency, never added up across currencies, and what is not counted. A sum without a currency gets the one that its papers name, or that all the other bills of the company name, when that is a single one. Else it is in no sum: it has a row of its own, "1,199.00, currency not read", that opens its bill, where **Add the currency** ends it. Hidden until the first look is done, because half a sum is a wrong sum |
 | **Recurring** | One row per recurring series (monthly, quarterly or yearly), manual and auto-pay alike, grouped by normalized merchant name and currency. Shows the category, auto-pay or pay-by-hand state, last status, charge count and typical amount or range |
 | The line with Undo | The bill as its row names it, then what was done: "Water works: marked paid". It is the same in the questions, and on the row of Your turn |
@@ -283,12 +283,12 @@ Caboose keeps two folders: **Your bills** (obligations, recurring plans, taxes, 
 
 ### One bill that came in two ways
 
-For grouping and duplicate checks, `merchantKey` normalizes legal suffixes (`GmbH`, `AG`, `Ltd.`, `Limited`, `Inc.`, `Ireland Limited`, `BV` and similar) so variants such as "Vanta Telecom Limited" and "Vanta Telecom Ltd." join one series. The strict printed payee stays untouched for bank transfers and account-change checks.
+For grouping and duplicate checks, `merchantKey` normalizes legal suffixes (`GmbH`, `AG`, `Ltd.`, `Limited`, `Inc.`, `Ireland Limited`, `BV` and similar) so variants such as "Vanta Telecom Limited" and "Vanta Telecom Ltd." join one series. Compare rows on home, **All bills** and **Your bills** also show the short display name with the legal suffix stripped (for example, `Looma AI: 2 receipts?` and `Looma AI` instead of `Looma AI Limited`), for display only. The strict printed legal payee stays untouched inside compare details, receipts, bank transfers and account-change checks.
 
 Unpaid papers are labelled **Invoice** and settled papers **Receipt**. Receipts and paid invoices are checked for duplicates by PDF hash and invoice or transaction ID even when both are settled by a paper:
 
 - Exact PDF hash or invoice/transaction ID match merges silently as one bill with two papers.
-- Ambiguous same-day, same-sum pairs without matching hashes or IDs (such as "Looma AI Ltd" mail body and "Looma AI Limited" PDF on the same day for 170.00 EUR) stand once under **Have a look** as **Same bill?** with side-by-side **Receipt A** and **Receipt B**, the difference highlighted, **Open Receipt A** / **Open Receipt B**, and two actions: **Same payment (keep once)** or **Two separate payments**. Until answered, the month counts them once.
+- Ambiguous same-day, same-sum pairs without matching hashes or IDs (such as "Looma AI Ltd" mail body and "Looma AI Limited" PDF on the same day for 170.00 EUR) stand once under **Have a look** as **Same bill?** with the short display name (`Looma AI: 2 receipts?`). Inside the compare detail, side-by-side **Receipt A** and **Receipt B** keep the printed legal names, with the difference highlighted, **Open Receipt A** / **Open Receipt B**, and two actions: **Same payment (keep once)** or **Two separate payments**. Until answered, the month counts them once.
 
 ### Medical bills
 
@@ -317,7 +317,7 @@ Plain shelves under **All bills** replace the former grab-bag "Power, phone, ren
 
 | Step | Source | Rule |
 |---|---|---|
-| 1. Local first | Bill text and model `kind_of`, plus earlier bills and orders, past mails, category corrections and merged name variants, About me, memories, and saved People/contacts | Checked on the phone and with your server first; at 0.6 or more the category is set silently and shows its source (such as "From bill") with one-tap **Change** |
+| 1. Local first | Bill text and model `kind_of`, plus earlier bills and orders, past mails, category corrections and merged name variants, About me, memories, and saved People/contacts | Checked on the phone and with your server first; at 0.6 or more the category is set silently and shows its source with one-tap **Change**. When it comes from bill text with extracted line evidence, series detail (and **All bills** where applicable) shows the short lines, for example `Category from bill lines ("Mobilfunk, DSL") · Change`; otherwise it falls back to the existing wording (such as "From bill") |
 | 2. One automatic web lookup | Existing [web search chain](../architecture/web-search.md) | Only if step 1 left it unknown **and** the bill is neither delicate nor medical. Sends **only the bare merchant name and country code** (never amount, IBAN, invoice number, addresses, mail text, subject, PDF text or customer name). Cached per normalized `merchantKey` so each new merchant is resolved once, not once per bill. Decision model classifies snippets; at 0.7 or more it sets silently with source **From the web** and one-tap **Change** |
 | 3. Leave calm | **Uncategorised** | If still unsure, offline, turned off or refused, the bill stays **Uncategorised** with a manual **Look up** retry. Never a modal blocking the list and never a word-list guess |
 
@@ -402,7 +402,7 @@ Any repeated bill, auto-pay or paid by hand, groups into a recurring series on t
 | Several charges in one month | Distinct invoice numbers stay as separate rows inside the series history (such as "2 in Dec", "Plan ··481" and "Plan ··119"); never auto-merged |
 | Fixing a wrong grouping | **Split from series** and **Not recurring** persist per bill or merchant with **Undo** |
 
-The series page shows the usual amount or range, cadence, next estimated date (`~27 Jan (est.)`, never turning red **Late** from a guess), category source with **Change**, the **Auto-pay** toggle, notice and contract details, the current month's distinct invoices, and earlier history.
+The series page shows the usual amount or range, cadence, next estimated date (`~27 Jan (est.)`, never turning red **Late** from a guess), category source with short bill-line evidence when available (such as `Category from bill lines ("Mobilfunk, DSL") · Change`, falling back to the existing wording without line evidence), the **Auto-pay** toggle, notice and contract details, the current month's distinct invoices, and earlier history.
 
 | Row shows | Example |
 |---|---|
