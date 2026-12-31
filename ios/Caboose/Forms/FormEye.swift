@@ -8,7 +8,16 @@ import Vision
 /// `Pictures.small`, and `PhotoPages` without redrawing blurry crops.
 nonisolated enum FormEye {
     static let fine: CGFloat = 2_600
+    /// Ceiling edge for photos or scanned PDF pages sent to a seeing model (matches Android).
+    static let maxSendEdge: CGFloat = 1_600
     static let maxPages = FormCard.maxPages
+
+    /// One line box paired with its detected 1-based column (0 for spanning header/footer bands) and row.
+    struct ClusteredLine: Equatable, Sendable {
+        var column: Int
+        var row: Int
+        var box: FormLineBox
+    }
 
     struct PageRead: Sendable {
         var page: FormPaperPage
@@ -77,13 +86,18 @@ nonisolated enum FormEye {
             var pageLines: [String] = []
             var boxes: [FormLineBox] = []
             var poor = false
+            var hasEmbeddedText = false
             var upright = drawn
 
             if FileText.readable(embedded) {
-                pageLines = embedded.components(separatedBy: .newlines).map(BillRead.tidy).filter { !$0.isEmpty }
+                hasEmbeddedText = true
+                let embeddedLines = embedded.components(separatedBy: .newlines).map(BillRead.tidy).filter { !$0.isEmpty }
                 if let upright {
                     boxes = await recognizeLines(in: upright)
                 }
+                let embeddedCount = embeddedLines.joined().filter { $0.isLetter || $0.isNumber }.count
+                let boxCount = boxes.map(\.text).joined().filter { $0.isLetter || $0.isNumber }.count
+                pageLines = (!boxes.isEmpty && boxCount * 2 >= embeddedCount) ? boxes.map(\.text) : embeddedLines
             } else if let drawn {
                 let (turn, quality) = await PageTurn.of(drawn)
                 let rotated = PageTurn.rotated(drawn, turn) ?? drawn
@@ -103,7 +117,15 @@ nonisolated enum FormEye {
 
             let lang = FormRules.guessLanguage(pageLines.joined(separator: " "))
             results.append(PageRead(
-                page: FormPaperPage(number: number, lines: pageLines, lineBoxes: boxes, language: lang, failed: false, poor: poor),
+                page: FormPaperPage(
+                    number: number,
+                    lines: pageLines,
+                    lineBoxes: boxes,
+                    language: lang,
+                    failed: false,
+                    poor: poor,
+                    hasEmbeddedText: hasEmbeddedText
+                ),
                 image: upright
             ))
         }
@@ -149,6 +171,113 @@ nonisolated enum FormEye {
         UIImage(cgImage: image).jpegData(compressionQuality: 0.85)
     }
 
+    /// Encodes a page image capped at `maxEdge` px for vision calls on scanned pages.
+    static func cappedJpeg(_ image: CGImage, maxEdge: CGFloat = maxSendEdge, quality: CGFloat = 0.82) -> Data? {
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let longest = max(w, h)
+        guard longest > maxEdge, w > 0, h > 0 else {
+            return UIImage(cgImage: image).jpegData(compressionQuality: quality)
+        }
+        let scale = maxEdge / longest
+        let size = CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: quality)
+    }
+
+    /// Clusters Vision OCR boxes into left-to-right columns before sorting top-to-bottom within each column.
+    /// Wide spanning boxes (headers, section banners, footers) split vertical bands without fusing adjacent columns.
+    static func clusterColumnsWithIndex(
+        _ boxes: [FormLineBox],
+        gapThreshold: Double = 0.06,
+        spanningWidth: Double = 0.55
+    ) -> [ClusteredLine] {
+        guard !boxes.isEmpty else { return [] }
+        let narrow = boxes.filter { $0.box.width <= spanningWidth }
+        if narrow.count < 2 {
+            let sorted = sortByY(boxes)
+            return sorted.enumerated().map { idx, box in
+                var copy = box
+                copy.column = 1
+                return ClusteredLine(column: 1, row: idx + 1, box: copy)
+            }
+        }
+
+        // Only wide boxes that do not vertically overlap narrow boxes act as section dividers.
+        var dividers: [FormLineBox] = []
+        var nonDividerWide: [FormLineBox] = []
+        for wide in sortByY(boxes.filter { $0.box.width > spanningWidth }) {
+            let wTop = wide.box.y
+            let wBottom = wide.box.y + wide.box.height
+            let overlapsNarrow = narrow.contains { n in
+                let nMid = n.box.y + n.box.height / 2
+                return nMid >= wTop && nMid <= wBottom
+            }
+            if overlapsNarrow { nonDividerWide.append(wide) } else { dividers.append(wide) }
+        }
+
+        let allClusterable = narrow + nonDividerWide
+        var output: [ClusteredLine] = []
+        var lastBottom = -Double.infinity
+
+        func emitBand(_ band: [FormLineBox]) {
+            guard !band.isEmpty else { return }
+            let byX = band.sorted { ($0.box.x, $0.box.y) < ($1.box.x, $1.box.y) }
+            var columns: [[FormLineBox]] = []
+            var maxRight: Double = -.infinity
+            for item in byX {
+                if columns.isEmpty || (item.box.x - maxRight) >= gapThreshold {
+                    columns.append([item])
+                    maxRight = item.box.x + item.box.width
+                } else {
+                    columns[columns.count - 1].append(item)
+                    maxRight = max(maxRight, item.box.x + item.box.width)
+                }
+            }
+            for (colOffset, cluster) in columns.enumerated() {
+                let colNumber = colOffset + 1
+                for (rowOffset, item) in sortByY(cluster).enumerated() {
+                    var copy = item
+                    copy.column = colNumber
+                    output.append(ClusteredLine(column: colNumber, row: rowOffset + 1, box: copy))
+                }
+            }
+        }
+
+        var dividerRow = 0
+        for divider in dividers {
+            let dTop = divider.box.y
+            let band = allClusterable.filter { b in
+                let mid = b.box.y + b.box.height / 2
+                return mid >= lastBottom && mid < dTop
+            }
+            emitBand(band)
+            dividerRow += 1
+            var copy = divider
+            copy.column = 0
+            output.append(ClusteredLine(column: 0, row: dividerRow, box: copy))
+            lastBottom = divider.box.y + divider.box.height
+        }
+
+        let tail = allClusterable.filter { ($0.box.y + $0.box.height / 2) >= lastBottom }
+        emitBand(tail)
+        return output
+    }
+
+    static func clusterColumns(_ boxes: [FormLineBox], gapThreshold: Double = 0.06) -> [FormLineBox] {
+        clusterColumnsWithIndex(boxes, gapThreshold: gapThreshold).map(\.box)
+    }
+
+    private static func sortByY(_ boxes: [FormLineBox]) -> [FormLineBox] {
+        boxes.sorted { a, b in
+            if abs(a.box.y - b.box.y) < 0.015 { return a.box.x < b.box.x }
+            return a.box.y < b.box.y
+        }
+    }
+
     private static func recognizeLines(in image: CGImage) async -> [FormLineBox] {
         var ask = RecognizeTextRequest()
         ask.automaticallyDetectsLanguage = true
@@ -166,9 +295,6 @@ nonisolated enum FormEye {
             let conf = Double(l.confidence)
             return FormLineBox(text: text, box: rect, confidence: conf, blurry: conf < ReadQuality.lineSure)
         }
-        return boxes.sorted { a, b in
-            if abs(a.box.y - b.box.y) < 0.015 { return a.box.x < b.box.x }
-            return a.box.y < b.box.y
-        }
+        return clusterColumns(boxes)
     }
 }
