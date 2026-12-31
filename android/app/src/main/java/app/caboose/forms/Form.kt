@@ -536,12 +536,12 @@ object FormSay {
         if (readyCount <= 0) COPY_ALL_READY else "Copy $readyCount ready"
 
     fun serverAway(language: String): String {
-        val lang = language.ifBlank { "the original language" }
+        val lang = languageName(language).ifBlank { "the original language" }
         return "Your server is not answering. Your photo stays on this phone. Field words stay in $lang until it answers."
     }
 
     fun noModel(language: String): String {
-        val lang = language.ifBlank { "the original language" }
+        val lang = languageName(language).ifBlank { "the original language" }
         return "No model is set up. Your photo stays on this phone. Field words stay in $lang until you choose one."
     }
 
@@ -551,7 +551,7 @@ object FormSay {
             val missingWord = if (missing == 1) "1 missing label" else "$missing missing labels"
             "$savedCount of $totalCount labels are saved on this phone. Retrying checks only the $missingWord."
         } else {
-            val lang = language.ifBlank { "the original language" }
+            val lang = languageName(language).ifBlank { "the original language" }
             "Field words stay in $lang until you translate again."
         }
     }
@@ -576,16 +576,25 @@ object FormSay {
     fun optionsMatched(matched: Int, expected: Int): String =
         "$matched of $expected options matched"
 
+    /** A language as a person reads it: `de` and `German` both show as German. */
+    fun languageName(raw: String): String {
+        val t = raw.trim()
+        if (t.isEmpty()) return ""
+        return PersonLanguage.of(t).ifBlank { t }
+    }
+
     fun packPromptBody(language: String): String {
-        val lang = language.ifBlank { "this" }
+        val lang = languageName(language).ifBlank { "this" }
         return "Download the $lang language model (~30 MB) to translate labels on this phone. Google gets basic diagnostics, not your form text."
     }
 
-    fun getLanguageButton(language: String): String =
-        if (language.isBlank()) GET_LANGUAGE else "Get $language"
+    fun getLanguageButton(language: String): String {
+        val name = languageName(language)
+        return if (name.isBlank()) GET_LANGUAGE else "Get $name"
+    }
 
     fun waitingTag(language: String): String =
-        "${language.ifBlank { "Original" }} \u00B7 waiting"
+        "${languageName(language).ifBlank { "Original" }} \u00B7 waiting"
 
     fun headerSource(source: TranslationSource): String = when (source) {
         TranslationSource.Server -> SOURCE_SERVER
@@ -598,10 +607,10 @@ object FormSay {
         "Read on the phone \u00B7 $count ${if (count == 1) "field" else "fields"} found"
 
     fun translationWaiting(language: String): String =
-        "${language.ifBlank { "Original" }} \u00B7 not translated yet"
+        "${languageName(language).ifBlank { "Original" }} \u00B7 not translated yet"
 
     fun setLanguageTag(language: String): String =
-        "${language.ifBlank { "Original" }} \u00B7 set language"
+        "${languageName(language).ifBlank { "Original" }} \u00B7 set language"
 
     fun missingPageBanner(missing: List<Int>, totalPages: Int): String =
         if (missing.size == 1) "Page ${missing.first()} of $totalPages is not added yet."
@@ -661,7 +670,7 @@ object FormSay {
             }
             add(primary)
             if (!original.isNullOrBlank()) {
-                val lang = f.printedLanguage.ifBlank { "original" }
+                val lang = languageName(f.printedLanguage).ifBlank { "original" }
                 add("printed in $lang as $original")
             }
             if (f.handwrittenLabel) add(HANDWRITTEN)

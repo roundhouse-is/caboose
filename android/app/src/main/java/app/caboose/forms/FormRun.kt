@@ -544,7 +544,7 @@ object FormRun {
                     OnDeviceAvailability.NeedsDownload -> {
                         val pairKey = "$srcCode->$dstCode"
                         if (pairKey !in s.formPackAsked) {
-                            working = working.copy(packPrompt = FormLanguagePackPrompt(srcLang, srcCode, dstCode))
+                            working = working.copy(packPrompt = FormLanguagePackPrompt(FormSay.languageName(srcLang).ifBlank { srcLang }, srcCode, dstCode))
                             onProgress(working)
                         }
                     }

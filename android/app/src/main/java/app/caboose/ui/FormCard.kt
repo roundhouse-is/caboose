@@ -1392,7 +1392,7 @@ fun FormFieldDetailSheet(
                 Lamp(color, 10.dp)
                 Text(stateLabel, style = T.bold, color = C.text)
                 if (safe.printedLanguage.isNotBlank()) {
-                    Text(safe.printedLanguage, style = T.small, color = C.text2)
+                    Text(FormSay.languageName(safe.printedLanguage), style = T.small, color = C.text2)
                 }
             }
 

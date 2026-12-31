@@ -598,6 +598,11 @@ class FormTranslationTest {
         assertFalse("gateways wording should use servers", "gateway" in FormSay.PARALLELISM_DETAIL.lowercase())
         assertTrue("servers wording present", "servers" in FormSay.PARALLELISM_DETAIL.lowercase())
         assertNotEquals(ScanWords.TERMS_LABEL, FormSay.ON_DEVICE_TERMS_LABEL)
+        assertEquals("German", FormSay.languageName("de"))
+        assertEquals("German", FormSay.languageName("German"))
+        assertEquals("Get German", FormSay.getLanguageButton("de"))
+        assertEquals("German \u00B7 waiting", FormSay.waitingTag("de"))
+        assertTrue(FormSay.packPromptBody("de").contains("the German language model"))
     }
 
     @Test

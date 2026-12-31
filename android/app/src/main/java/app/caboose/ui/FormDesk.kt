@@ -370,15 +370,16 @@ class FormDesk(
         val pairKey = "${prompt.sourceCode}->${prompt.targetCode}"
         prefs.update { it.copy(formPackAsked = it.formPackAsked + pairKey) }
         change(m) { n, _ -> n.copy(packPrompt = null) }
+        val langName = FormSay.languageName(prompt.language)
         scope.launch {
-            say("Downloading ${prompt.language} language model\u2026")
+            say("Downloading $langName language model\u2026")
             val ok = withContext(Dispatchers.IO) {
                 FormOnDeviceHub.current.download(prompt.sourceCode, prompt.targetCode)
             }
             if (ok) {
                 retry(m, onlyPage = null)
             } else {
-                say("Could not download the ${prompt.language} language model.")
+                say("Could not download the $langName language model.")
             }
         }
     }
