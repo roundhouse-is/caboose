@@ -4,15 +4,16 @@
 
 ### New
 
-- Recurring bills group in one series with history, range, auto-pay and Undo.
-- Clearer bill categories, payment proof and method, with one-tap fixes.
-- New merchant lookup: local first, then bare name and country only; opt-out in Settings.
-- Taxi mail and multi-page PDFs read as one paid ride for expense sharing.
+- Recurring bills group (history, range, auto-pay, Undo); clearer categories, proof and fixes.
+- Merchant lookup: local first, bare name/country (opt-out). Taxi mail and PDFs join one ride.
+- iPhone: Fill a form translates labels on this iPhone after a pack download; switch off in Settings.
+- Android: Fill a form translates labels on this phone after a model download; switch off in Settings.
 
 ### Fixed
 
-- Food, rides and shipped orders stay in Shopping; empty Watching and Gift lists hide.
-- Duplicate receipts compare cleanly, INR reads, and no silent EUR fallback.
+- Food, rides and orders stay in Shopping; empty Watching and Gift lists hide.
+- Duplicate receipts compare, INR reads, no silent EUR fallback.
+- Fill a form splits columns, batches text-only labels, retries unfinished ones.
 
 ## 0.27.0 (30 December 2026)
 
