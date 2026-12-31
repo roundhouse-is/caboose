@@ -88,6 +88,18 @@ import XCTest
         open("two-children", size: "normal", waitFor: "Which child?")
         shoot("11-which-child", size: "normal")
 
+        open("translating", size: "normal", waitFor: "Translating labels")
+        shoot("13-translating", size: "normal")
+
+        open("missing-labels", size: "normal", waitFor: "Translate again")
+        shoot("14-missing-labels", size: "normal")
+
+        open("truncated", size: "normal", waitFor: "The server cut its reply short")
+        shoot("15-truncated", size: "normal")
+
+        open("offline-pack", size: "normal", waitFor: "Get German pack")
+        shoot("16-offline-pack", size: "normal")
+
         open("review", size: "normal", waitFor: "Music school enrolment")
         XCUIDevice.shared.orientation = .landscapeLeft
         shoot("12-landscape", size: "normal")
@@ -108,5 +120,14 @@ import XCTest
 
         open("server-away", size: "large", waitFor: "Your server is not answering")
         shoot("09-server-away", size: "large")
+
+        open("translating", size: "large", waitFor: "Translating labels")
+        shoot("13-translating", size: "large")
+
+        open("missing-labels", size: "large", waitFor: "Translate again")
+        shoot("14-missing-labels", size: "large")
+
+        open("truncated", size: "large", waitFor: "The server cut its reply short")
+        shoot("15-truncated", size: "large")
     }
 }
