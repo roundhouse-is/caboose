@@ -425,6 +425,121 @@ struct FormTranslationTests {
         #expect(glossary["Unterschrift"] == nil, "signature fields must never enter glossary")
     }
 
+    @Test func mixedLanguagePromptSourceUsesFirstDifferentFieldLanguage() async {
+        var card = FormCard(
+            title: "Mixed form",
+            language: "English",
+            setLanguage: "English",
+            fields: [
+                FormAnswerField(page: 1, number: 1, label: "Name", originalLabel: "Name", printedLanguage: "English", fieldKey: "p1-c1-f01", column: 1),
+                FormAnswerField(page: 1, number: 2, label: "Vorname", originalLabel: "Vorname", printedLanguage: "German", fieldKey: "p1-c1-f02", column: 1),
+            ]
+        )
+        card.extractionDone = true
+        let eligible = FormTranslate.eligibleFields(in: card)
+        #expect(eligible.map(\.stableId) == ["p1-c1-f02"])
+        #expect(FormTranslate.promptSourceLanguage(for: card, eligible: eligible) == "German")
+
+        let seenSystem = Mutex("")
+        _ = await FormTranslateRunner.run(
+            card: card,
+            maxConcurrency: 1,
+            translateCall: { system, _, _ in
+                seenSystem.withLock { $0 = system }
+                let items: [JSON] = [.obj(("id", .string("p1-c1-f02")), ("label", .string("First name")), ("options", .array([])), ("writtenTranslation", .string("")))]
+                return AskReply(text: JSON.obj(("translations", .array(items))).encoded, finish: "stop")
+            },
+            languageDetector: { _ in nil },
+            onBatch: { _, _ in }
+        )
+        #expect(seenSystem.withLock { $0 }.contains("from German into English"))
+        #expect(!seenSystem.withLock { $0 }.contains("from English into English"))
+    }
+
+    @Test func mixedLanguagePromptSourceWithoutFieldLanguageAvoidsSameLanguagePrompt() {
+        let germanCard = FormCard(
+            title: "Mixed form",
+            language: "English",
+            setLanguage: "English",
+            fields: [
+                FormAnswerField(page: 1, number: 1, label: "Geburtsdatum", originalLabel: "Geburtsdatum", printedLanguage: "", fieldKey: "p1-c1-f01", column: 1),
+            ]
+        )
+        #expect(FormTranslate.promptSourceLanguage(for: germanCard, eligible: germanCard.fields) == "German")
+
+        let unknownCard = FormCard(
+            title: "Mixed form",
+            language: "English",
+            setLanguage: "English",
+            fields: [
+                FormAnswerField(page: 1, number: 1, label: "Name", originalLabel: "Name", printedLanguage: "", fieldKey: "p1-c1-f01", column: 1),
+            ]
+        )
+        let src = FormTranslate.promptSourceLanguage(for: unknownCard, eligible: unknownCard.fields)
+        #expect(src == "")
+        let prompt = FormTranslate.systemPrompt(sourceLanguage: src, targetLanguage: "English", formTitle: unknownCard.title, glossary: [:])
+        #expect(prompt.contains("from the printed language into English"))
+        #expect(!prompt.contains("from English into English"))
+    }
+
+    @Test func emptyStopBatchReplyClassifiesAsOfflineNotTruncated() async {
+        let card = Self.make55FieldCard()
+        for blank in ["", "   \n  "] {
+            let (resultCard, trace) = await FormTranslateRunner.run(
+                card: card,
+                maxConcurrency: 1,
+                translateCall: { _, _, _ in AskReply(text: blank, finish: "stop", failure: nil) },
+                languageDetector: { _ in nil },
+                onBatch: { _, _ in }
+            )
+            #expect(resultCard.translationStatus == .offline)
+            #expect(resultCard.serverState == .offline)
+            #expect(!trace.truncated)
+        }
+
+        let (brokenCard, brokenTrace) = await FormTranslateRunner.run(
+            card: card,
+            maxConcurrency: 1,
+            translateCall: { _, _, _ in AskReply(text: "{\"translations\":[", finish: "stop", failure: nil) },
+            languageDetector: { _ in nil },
+            onBatch: { _, _ in }
+        )
+        #expect(brokenCard.translationStatus == .truncated)
+        #expect(brokenCard.serverState == .truncated)
+        #expect(brokenTrace.truncated)
+    }
+
+    @Test func abbreviationPairMatchingDoesNotCollideNumberedOrEPrefixedLabels() {
+        #expect(FormTranslate.areAbbreviationPair("Amtl. Vermerke", "Amtliche Vermerke"))
+        #expect(!FormTranslate.areAbbreviationPair("Kind 1 Name", "Kind 2 Name"))
+        #expect(!FormTranslate.areAbbreviationPair("E-Mail (optional)", "E-* (optional)"))
+        #expect(!FormTranslate.areAbbreviationPair("E-Mail (optional)", "E-Post (optional)"))
+
+        let fieldsById = [
+            "p1-c1-f01": FormAnswerField(page: 1, number: 1, label: "Kind 1 Name", originalLabel: "Kind 1 Name", printedLanguage: "German", fieldKey: "p1-c1-f01", column: 1),
+            "p1-c1-f02": FormAnswerField(page: 1, number: 2, label: "Kind 2 Name", originalLabel: "Kind 2 Name", printedLanguage: "German", fieldKey: "p1-c1-f02", column: 1),
+            "p1-c1-f03": FormAnswerField(page: 1, number: 3, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)", printedLanguage: "German", fieldKey: "p1-c1-f03", column: 1),
+            "p1-c1-f04": FormAnswerField(page: 1, number: 4, label: "E-Post (optional)", originalLabel: "E-Post (optional)", printedLanguage: "German", fieldKey: "p1-c1-f04", column: 1),
+            "p1-c1-f05": FormAnswerField(page: 1, number: 5, label: "Amtliche Vermerke", originalLabel: "Amtliche Vermerke", printedLanguage: "German", fieldKey: "p1-c1-f05", column: 1),
+        ]
+        let aligned = FormTranslate.enforceGlossaryConsistency(
+            glossary: [
+                "Kind 1 Name": "Child 1 name",
+                "E-Mail (optional)": "Email (optional)",
+                "Amtl. Vermerke": "Official notes",
+            ],
+            items: [
+                FormTranslate.ParsedItem(id: "p1-c1-f01", label: "Child 1 name", options: [], writtenTranslation: ""),
+                FormTranslate.ParsedItem(id: "p1-c1-f02", label: "Child 2 name", options: [], writtenTranslation: ""),
+                FormTranslate.ParsedItem(id: "p1-c1-f03", label: "Email (optional)", options: [], writtenTranslation: ""),
+                FormTranslate.ParsedItem(id: "p1-c1-f04", label: "E-Post (optional)", options: [], writtenTranslation: ""),
+                FormTranslate.ParsedItem(id: "p1-c1-f05", label: "Official remarks", options: [], writtenTranslation: ""),
+            ],
+            fieldsById: fieldsById
+        )
+        #expect(aligned.map(\.label) == ["Child 1 name", "Child 2 name", "Email (optional)", "E-Post (optional)", "Official notes"])
+    }
+
     @Test func glossaryConsistencyAlignsAbbreviationAndFullFormAcrossBatches() async {
         let f1 = FormAnswerField(page: 1, number: 1, label: "Amtl. Vermerke", originalLabel: "Amtl. Vermerke", printedLanguage: "German", fieldKey: "p1-c2-f02", column: 2)
         let f2 = FormAnswerField(page: 1, number: 2, label: "Amtliche Vermerke", originalLabel: "Amtliche Vermerke", printedLanguage: "German", fieldKey: "p1-c2-f28", column: 2)

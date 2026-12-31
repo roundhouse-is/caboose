@@ -709,15 +709,7 @@ extension ChatModel {
             return
         }
 
-        let sourceLang: String = {
-            if let fieldLang = eligible.map({ $0.printedLanguage.trimmingCharacters(in: .whitespacesAndNewlines) }).first(where: { !$0.isEmpty && FormRules.languageKey($0) != dstKey }) {
-                return fieldLang
-            }
-            if !card.language.isEmpty, FormRules.languageKey(card.language) != dstKey {
-                return card.language
-            }
-            return card.language.isEmpty ? FormRules.guessLanguage(eligible.map(\.originalLabel).joined(separator: " ")) : card.language
-        }()
+        let sourceLang = FormTranslate.promptSourceLanguage(for: card, eligible: eligible)
         let srcKey = FormRules.languageKey(sourceLang)
 
         // Check whether an on-device language pack is installed or downloadable.

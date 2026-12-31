@@ -75,6 +75,23 @@ nonisolated enum FormTranslate {
         return printed.isEmpty ? cardLanguage : printed
     }
 
+    /// Source language for the translation prompt: prefers the first eligible field printed in a language
+    /// different from `card.setLanguage` so mixed-language forms never ask to translate a language into itself.
+    static func promptSourceLanguage(for card: FormCard, eligible: [FormAnswerField]) -> String {
+        let dstKey = FormRules.languageKey(card.setLanguage)
+        if let fieldLang = eligible
+            .map({ $0.printedLanguage.trimmingCharacters(in: .whitespacesAndNewlines) })
+            .first(where: { !$0.isEmpty && FormRules.languageKey($0) != dstKey }) {
+            return fieldLang
+        }
+        if !card.language.isEmpty, FormRules.languageKey(card.language) != dstKey {
+            return card.language
+        }
+        let guessed = FormRules.guessLanguage(eligible.map(\.originalLabel).joined(separator: " "))
+        let guessedKey = FormRules.languageKey(guessed)
+        return (!guessedKey.isEmpty && guessedKey != dstKey) ? guessed : ""
+    }
+
     /// True when a retry should step up to the server even if an on-device pack is installed.
     static func shouldStepUpToServer(
         card: FormCard,
@@ -448,15 +465,7 @@ nonisolated enum FormTranslate {
         return out
     }
 
-    private static func abbreviationStem(_ label: String) -> String? {
-        let words = FormRules.normalized(label).split(separator: " ").map(String.init)
-        guard words.count >= 2, let first = words.first, let last = words.last, !first.isEmpty, !last.isEmpty else {
-            return nil
-        }
-        return "\(first.prefix(4))|\(last)"
-    }
-
-    /// Aligns parsed labels with canonical glossary terms and abbreviation/full-form stems.
+    /// Aligns parsed labels with canonical glossary terms and safe abbreviation/full-form pairs.
     static func enforceGlossaryConsistency(
         glossary: [String: String],
         items: [ParsedItem],
@@ -464,7 +473,7 @@ nonisolated enum FormTranslate {
     ) -> [ParsedItem] {
         guard !glossary.isEmpty else { return items }
         var directTargets: [String: String] = [:]
-        var stemTargets: [String: String] = [:]
+        var entries: [(source: String, target: String)] = []
         for (source, rawTarget) in glossary.sorted(by: { $0.key < $1.key }) {
             let target = rawTarget.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !target.isEmpty else { continue }
@@ -472,9 +481,7 @@ nonisolated enum FormTranslate {
             if !normSource.isEmpty {
                 directTargets[normSource] = target
             }
-            if let stem = abbreviationStem(source), stemTargets[stem] == nil {
-                stemTargets[stem] = target
-            }
+            entries.append((source: source, target: target))
         }
         return items.map { item in
             guard let field = fieldsById[item.id] else { return item }
@@ -482,10 +489,11 @@ nonisolated enum FormTranslate {
             guard !cleanLabel.isEmpty else { return item }
             let normSrc = FormRules.normalized(field.originalLabel)
             let direct = directTargets[normSrc].flatMap { $0.caseInsensitiveCompare(field.originalLabel) == .orderedSame ? nil : $0 }
-            let stemHit = abbreviationStem(field.originalLabel)
-                .flatMap { stemTargets[$0] }
-                .flatMap { $0.caseInsensitiveCompare(field.originalLabel) == .orderedSame ? nil : $0 }
-            guard let anchor = direct ?? stemHit,
+            let pairHit = entries.first {
+                areAbbreviationPair($0.source, field.originalLabel)
+                    && $0.target.caseInsensitiveCompare(field.originalLabel) != .orderedSame
+            }?.target
+            guard let anchor = direct ?? pairHit,
                   cleanLabel.caseInsensitiveCompare(anchor) != .orderedSame else {
                 return item
             }
@@ -564,13 +572,13 @@ nonisolated enum FormTranslateRunner {
         var trace = FormTrace(sourceHash: card.sourceHash)
         let targetLang = card.setLanguage
         let langKey = FormRules.languageKey(targetLang)
-        let sourceLang = card.language
         let eligible = FormTranslate.eligibleFields(in: card, onlyIds: onlyIds)
         guard !eligible.isEmpty else {
             card.translationStatus = card.missingTranslationCount == 0 ? .complete : .partial
             card.refreshTranslationSource()
             return (card, trace)
         }
+        let sourceLang = FormTranslate.promptSourceLanguage(for: card, eligible: eligible)
 
         let glossary = FormTranslate.buildGlossary(
             title: card.title,
@@ -651,8 +659,11 @@ nonisolated enum FormTranslateRunner {
                     continue
                 }
 
-                let parsed = outcome.reply.failure == nil ? FormTranslate.parseResponse(outcome.reply.text) : nil
-                if outcome.reply.isTruncated || (outcome.reply.failure == nil && parsed == nil) {
+                let isEmptyReply = !outcome.reply.isTruncated
+                    && outcome.reply.failure == nil
+                    && outcome.reply.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                let parsed = outcome.reply.failure == nil && !isEmptyReply ? FormTranslate.parseResponse(outcome.reply.text) : nil
+                if outcome.reply.isTruncated || (outcome.reply.failure == nil && !isEmptyReply && parsed == nil) {
                     sawTruncated = true
                     trace.truncated = true
                     for i in card.fields.indices where batchIds.contains(card.fields[i].stableId) {
@@ -667,7 +678,7 @@ nonisolated enum FormTranslateRunner {
                         entry.updated = .now
                         cache[sid] = entry
                     }
-                } else if outcome.reply.failure != nil {
+                } else if outcome.reply.failure != nil || isEmptyReply {
                     sawOffline = true
                     for i in card.fields.indices where batchIds.contains(card.fields[i].stableId) {
                         card.fields[i].translationWaiting = false
