@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.28.1](https://github.com/roundhouse-is/caboose/compare/v0.28.0...v0.28.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **android:** keep cut research lines unstarted ([799bb7a](https://github.com/roundhouse-is/caboose/commit/799bb7a623c62697239bd8bcb5e646f8e201692d))
+* **android:** show language names not codes ([c2a3ed6](https://github.com/roundhouse-is/caboose/commit/c2a3ed68e042418921664664b1fea52013e72b81))
+* **ios:** show language names not codes ([36ca1e2](https://github.com/roundhouse-is/caboose/commit/36ca1e28067213406b32ce238f9ed705e6fff4da))
+
 ## [0.28.0](https://github.com/roundhouse-is/caboose/compare/v0.27.0...v0.28.0) (2026-12-31)
 
 
