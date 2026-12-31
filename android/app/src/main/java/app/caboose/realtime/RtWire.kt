@@ -31,7 +31,7 @@ object RtWire {
      */
     val askTool: JsonObject = buildJsonObject {
         put("type", "function"); put("name", ASK)
-        put("description", "Hand a request of the user to the chat model of this chat, which can act: the web, this phone and where it is now, mail, the calendar, memory and the rest, and it asks the user first where that needs a yes. Call it only when the user asks for something that you cannot answer from the conversation and the background you were given, such as the date and the time. Never call it for small talk, or to guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.")
+        put("description", "Hand a request of the user to the chat model of this chat, which has the chat's tools (the web, this phone and where it is now, mail, the calendar, memory and the rest) and asks the user first where that needs a yes. Call it for every request that needs reasoning, calculation, planning, general knowledge, current facts, tools or actions, even if you think you know the answer. Keep only greetings, thanks, short social replies and simple clarifications to yourself, and never guess what the user meant: ask the user. Call it once, with the whole request, and say its answer in your own words.")
         putJsonObject("parameters") {
             put("type", "object")
             putJsonObject("properties") { putJsonObject("question") { put("type", "string"); put("description", "The whole question, with what the user said that it needs") } }

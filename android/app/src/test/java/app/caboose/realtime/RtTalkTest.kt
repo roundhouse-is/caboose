@@ -66,11 +66,36 @@ class RtTalkTest {
     }
 
     /** Red while an answer that only promised to look was the end of the turn. */
-    @Test fun aPromiseWithoutACallGetsTheCall() {
+    @Test fun aPromiseWithoutACallGetsTheCall() = kotlinx.coroutines.runBlocking {
         turnless("owes", 16)
-        assertEquals(cases["owes"]!!.jsonObject.s("question"), RtOwes.QUESTION)
-        assertEquals(cases["owes"]!!.jsonObject.s("waits"), RtOwes.WAITS)
-        assertEquals(cases["owes"]!!.jsonObject.s("claims"), RtOwes.CLAIMS)
+        val owes = cases["owes"]!!.jsonObject
+        assertEquals(owes.s("question"), RtOwes.QUESTION)
+        assertEquals(owes.s("waits"), RtOwes.WAITS)
+        assertEquals(owes.s("claims"), RtOwes.CLAIMS)
+        assertEquals(owes.s("reasoning"), RtOwes.REASONING)
+        assertEquals(owes["reasoning_at"]!!.jsonPrimitive.double, RtOwes.REASONING_AT, 0.0)
+        val owesCases = owes["cases"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(12, owesCases.size)
+        for (c in owesCases) {
+            val words = c["words"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty().toMutableList()
+            val got = RtOwes.ask(
+                c.s("person"),
+                c.s("assistant"),
+                c["only_claims"]?.jsonPrimitive?.boolean ?: false,
+                { _, _, _ ->
+                    c["odds"]?.let { odds ->
+                        Scored.Of(buildJsonObject {
+                            odds.jsonObject.forEach { (k, v) -> putJsonObject(k) { put("noul", v) } }
+                        })
+                    } ?: Scored.Missing
+                },
+            ) { q, _, _ ->
+                assertTrue(q in listOf(RtOwes.QUESTION, RtOwes.WAITS, RtOwes.CLAIMS, RtOwes.REASONING))
+                Word.entries.first { it.name.lowercase() == words.removeAt(0) }
+            }
+            assertEquals(c.s("name"), c["owes"]!!.jsonPrimitive.boolean, got)
+            assertEquals(c.s("name"), emptyList<String>(), words)
+        }
     }
 
     private fun turnless(set: String, n: Int) {

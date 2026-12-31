@@ -286,13 +286,18 @@ class RtOwnTurnsTest {
         fun chance(owes: Double, waits: Double?) = Scored.Of(buildJsonObject { putJsonObject(RtOwes.NAME) { put("noul", owes) }; waits?.let { putJsonObject(RtOwes.WAITS_NAME) { put("noul", it) } } })
         assertEquals(listOf(true, false, false), listOf(owes(chance(0.7, 0.1)), owes(chance(0.3, 0.1)), owes(Scored.Silent)))
         assertEquals("a question that waits for the person owes nothing", listOf(false, false), listOf(owes(chance(0.9, 0.8)), owes(chance(0.9, null))))
-        assertEquals(listOf(true, false, false), listOf(owes(Scored.Missing, Word.Yes, Word.No), owes(Scored.Missing, Word.Unsure, Word.No), owes(Scored.Unread, null, null)))
+        assertEquals(listOf(true, false, false), listOf(owes(Scored.Missing, Word.Yes, Word.No), owes(Scored.Missing, Word.Unsure, Word.No, Word.No), owes(Scored.Unread, null, null, null)))
         assertEquals(listOf(false, false, false), listOf(owes(Scored.Missing, Word.Yes, Word.Yes, Word.No), owes(Scored.Missing, Word.Yes, Word.Unsure, null), owes(Scored.Missing, Word.Yes, null, Word.Unsure)))
         // "Your haircut is scheduled" with no call: nothing of it is true, whether it also promises something or not.
-        fun claimed(owes: Double, waits: Double, claims: Double) = Scored.Of(buildJsonObject { for ((k, v) in listOf(RtOwes.NAME to owes, RtOwes.WAITS_NAME to waits, RtOwes.CLAIMS_NAME to claims)) putJsonObject(k) { put("noul", v) } })
+        fun claimed(owes: Double, waits: Double, claims: Double, reasoning: Double = 0.0) = Scored.Of(buildJsonObject {
+            for ((k, v) in listOf(RtOwes.NAME to owes, RtOwes.WAITS_NAME to waits, RtOwes.CLAIMS_NAME to claims, RtOwes.REASONING_NAME to reasoning)) {
+                putJsonObject(k) { put("noul", v) }
+            }
+        })
         assertEquals("an answer that says it was done", listOf(true, true, false), listOf(owes(claimed(0.1, 0.3, 0.9)), owes(claimed(0.1, 0.9, 0.6)), owes(claimed(0.1, 0.3, 0.3))))
-        assertEquals(listOf(true, false), listOf(owes(Scored.Missing, Word.No, Word.Yes), owes(Scored.Missing, Word.No, Word.No)))
-        assertEquals("a model that calls by itself is asked only for that", listOf(true, false, true, false), listOf(owes(claimed(0.9, 0.1, 0.9), claims = true), owes(Scored.Missing, Word.No, claims = true), owes(Scored.Missing, Word.Yes, claims = true), owes(Scored.Silent, claims = true)))
+        assertEquals("substantive reasoning answer owes ask unless waiting or below threshold", listOf(true, false, false), listOf(owes(claimed(0.1, 0.2, 0.1, 0.85)), owes(claimed(0.1, 0.7, 0.1, 0.85)), owes(claimed(0.1, 0.2, 0.1, 0.55))))
+        assertEquals(listOf(true, false, true, false), listOf(owes(Scored.Missing, Word.No, Word.Yes), owes(Scored.Missing, Word.No, Word.No, Word.No), owes(Scored.Missing, Word.No, Word.No, Word.Yes, Word.No), owes(Scored.Missing, Word.No, Word.No, Word.Yes, Word.Yes)))
+        assertEquals("a model that calls by itself is asked only for that", listOf(true, false, true, false, false), listOf(owes(claimed(0.9, 0.1, 0.9), claims = true), owes(Scored.Missing, Word.No, claims = true), owes(Scored.Missing, Word.Yes, claims = true), owes(Scored.Silent, claims = true), owes(claimed(0.1, 0.1, 0.1, 0.95), claims = true)))
         assertEquals("""{"assistant":"Let me check, Müller."}""", states.last())
         owes(Scored.Silent, person = "Ist das Café offen?")
         assertEquals("""{"person":"Ist das Café offen?","assistant":"Let me check, Müller."}""", states.last())
