@@ -243,7 +243,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
         if (rawResult.moreAmber || rawResult.more.none { it.id == "bank" } || rawResult.more.size < 2) rawResult
         else rawResult.copy(
             top = rawResult.top.map { e ->
-                if (e.id != "more") e else e.copy(value = "${rawResult.more[0].title}, ${rawResult.more[1].title} and ${rawResult.more.size - 1}\u00A0more")
+                if (e.id != "more") e else e.copy(value = "${rawResult.more[0].title}, ${rawResult.more[1].title} and ${rawResult.more.size}\u00A0more")
             }
         )
     }

@@ -51,6 +51,7 @@ class FormDesk(
     private val here: () -> BillDesk.Place,
 ) {
     val reading = MutableStateFlow<Reading?>(null)
+    val settings get() = prefs.flow
     private var job: Job? = null
     private val lock = Mutex()
 
@@ -105,7 +106,8 @@ class FormDesk(
                                         shown(chatId, insertedId)
                                     } else {
                                         val cur = p.db.dao().message(insertedId) ?: return@withContext
-                                        p.db.dao().update(partial.on(cur))
+                                        val curNote = FormNote.of(cur) ?: return@withContext
+                                        p.db.dao().update(mergeTranslationUpdate(curNote, partial, prefs.value.formPackAsked).on(cur))
                                     }
                                 }
                             }
@@ -124,7 +126,8 @@ class FormDesk(
                             shown(chatId, insertedId)
                         } else {
                             val cur = p.db.dao().message(insertedId) ?: return@withContext
-                            p.db.dao().update(made.note.on(cur))
+                            val curNote = FormNote.of(cur) ?: return@withContext
+                            p.db.dao().update(mergeTranslationUpdate(curNote, made.note, prefs.value.formPackAsked).on(cur))
                         }
                     }
                 }
@@ -175,7 +178,8 @@ class FormDesk(
                                         shown(chatId, insertedId)
                                     } else {
                                         val cur = p.db.dao().message(insertedId) ?: return@withContext
-                                        p.db.dao().update(partial.on(cur))
+                                        val curNote = FormNote.of(cur) ?: return@withContext
+                                        p.db.dao().update(mergeTranslationUpdate(curNote, partial, prefs.value.formPackAsked).on(cur))
                                     }
                                 }
                             }
@@ -194,7 +198,8 @@ class FormDesk(
                             shown(chatId, insertedId)
                         } else {
                             val cur = p.db.dao().message(insertedId) ?: return@withContext
-                            p.db.dao().update(made.note.on(cur))
+                            val curNote = FormNote.of(cur) ?: return@withContext
+                            p.db.dao().update(mergeTranslationUpdate(curNote, made.note, prefs.value.formPackAsked).on(cur))
                         }
                     }
                 }
@@ -293,7 +298,8 @@ class FormDesk(
                             lock.withLock {
                                 withContext(NonCancellable) {
                                     val cur = p.db.dao().message(m.id) ?: return@withContext
-                                    p.db.dao().update(partial.on(cur))
+                                    val curNote = FormNote.of(cur) ?: return@withContext
+                                    p.db.dao().update(mergeTranslationUpdate(curNote, partial, prefs.value.formPackAsked).on(cur))
                                 }
                             }
                         },
@@ -302,7 +308,51 @@ class FormDesk(
                 lock.withLock {
                     withContext(NonCancellable) {
                         val cur = p.db.dao().message(m.id) ?: return@withContext
-                        p.db.dao().update(next.on(cur))
+                        val curNote = FormNote.of(cur) ?: return@withContext
+                        p.db.dao().update(mergeTranslationUpdate(curNote, next, prefs.value.formPackAsked).on(cur))
+                    }
+                }
+            } finally {
+                reading.value = null
+            }
+        }
+    }
+
+    /** Switches a cached extracted form to [targetLanguage] without re-extracting or resending images. */
+    fun switchLanguage(m: Message, targetLanguage: String) {
+        val p = here()
+        val before = job
+        reading.value = Reading(NAME)
+        job = scope.launch {
+            before?.join()
+            try {
+                val now = p.db.dao().message(m.id) ?: return@launch
+                val old = FormNote.of(now) ?: return@launch
+                if (!old.extractionDone || FormRules.sameLanguage(old.setLanguage, targetLanguage)) return@launch
+                val next = safely {
+                    FormRun.switchLanguage(
+                        ctx = ctx,
+                        existing = old,
+                        targetLanguage = targetLanguage,
+                        s = prefs.value,
+                        db = p.db,
+                        temp = p.temp,
+                        onProgress = { partial ->
+                            lock.withLock {
+                                withContext(NonCancellable) {
+                                    val cur = p.db.dao().message(m.id) ?: return@withContext
+                                    val curNote = FormNote.of(cur) ?: return@withContext
+                                    p.db.dao().update(mergeTranslationUpdate(curNote, partial, prefs.value.formPackAsked).on(cur))
+                                }
+                            }
+                        },
+                    )
+                } ?: return@launch
+                lock.withLock {
+                    withContext(NonCancellable) {
+                        val cur = p.db.dao().message(m.id) ?: return@withContext
+                        val curNote = FormNote.of(cur) ?: return@withContext
+                        p.db.dao().update(mergeTranslationUpdate(curNote, next, prefs.value.formPackAsked).on(cur))
                     }
                 }
             } finally {
@@ -574,8 +624,80 @@ class FormDesk(
         }
     }.getOrNull()
 
-    private companion object {
-        const val NAME = "the form"
-        const val CHAT_TITLE = "Form"
+    companion object {
+        private const val NAME = "the form"
+        private const val CHAT_TITLE = "Form"
+
+        /**
+         * Merges progressive translation updates onto [current] so live user edits, toggles,
+         * child choices, saved PDF metadata, and dismissals are never clobbered.
+         */
+        internal fun mergeTranslationUpdate(
+            current: FormNote,
+            incoming: FormNote,
+            askedPacks: Set<String> = emptySet(),
+        ): FormNote {
+            val splitHappened = current.splitBatch == null && incoming.splitBatch != null
+            val newlyExtracted = !current.extractionDone && incoming.extractionDone
+            val incomingById = incoming.fields.associateBy { it.id }
+            val currentIds = current.fields.map { it.id }.toSet()
+            val mergedFields = current.fields.map { cur ->
+                val inc = incomingById[cur.id] ?: return@map cur
+                val userTouched = cur.typedNow || cur.confirmed || cur.copied || cur.markedDone || cur.remembered || cur.dismissedValues.isNotEmpty()
+                val replaceFromExtraction = (newlyExtracted || (cur.notInPhoto && !inc.notInPhoto)) && !userTouched
+                if (replaceFromExtraction) {
+                    FormRules.enforcePrivacy(inc)
+                } else {
+                    FormRules.enforcePrivacy(
+                        cur.copy(
+                            translatedLabel = inc.translatedLabel,
+                            translatedOptions = inc.translatedOptions,
+                            translationSource = inc.translationSource,
+                            translationFlag = inc.translationFlag,
+                            translationReason = inc.translationReason,
+                            matchedOptions = inc.matchedOptions,
+                            expectedOptions = inc.expectedOptions,
+                        ),
+                    )
+                }
+            }
+            val addedFields = if (splitHappened) emptyList() else incoming.fields
+                .filter { it.id !in currentIds }
+                .map(FormRules::enforcePrivacy)
+            val allFields = if (addedFields.isEmpty()) mergedFields else {
+                (mergedFields + addedFields)
+                    .sortedWith(compareBy({ it.page }, { it.number }))
+                    .mapIndexed { idx, f -> f.copy(number = idx + 1) }
+            }
+            val shouldMergePages = !splitHappened && (
+                incoming.pages.size > current.pages.size ||
+                    (current.pages.any { it.failed } && incoming.pages.any { !it.failed })
+                )
+            val mergedPages = if (shouldMergePages) {
+                (current.pages.associateBy { it.number } + incoming.pages.filter { !it.failed }.associateBy { it.number })
+                    .values.sortedBy { it.number }
+            } else {
+                current.pages
+            }
+            val nextPackPrompt = incoming.packPrompt?.takeUnless { "${it.sourceCode}->${it.targetCode}" in askedPacks }
+            return current.copy(
+                title = if (current.title == "Paper form" && incoming.title.isNotBlank()) incoming.title else current.title,
+                subtitle = current.subtitle.ifBlank { incoming.subtitle },
+                pages = mergedPages,
+                totalPages = maxOf(current.totalPages, incoming.totalPages, mergedPages.maxOfOrNull { it.number } ?: 1),
+                fields = allFields,
+                setLanguage = incoming.setLanguage,
+                serverState = incoming.serverState,
+                extractionDone = current.extractionDone || incoming.extractionDone,
+                sourceHash = incoming.sourceHash.ifBlank { current.sourceHash },
+                glossary = incoming.glossary,
+                translations = incoming.translations,
+                translationStatus = incoming.translationStatus,
+                translationSource = incoming.translationSource,
+                translationProgress = incoming.translationProgress,
+                packPrompt = nextPackPrompt,
+                onDeviceHint = incoming.onDeviceHint,
+            )
+        }
     }
 }

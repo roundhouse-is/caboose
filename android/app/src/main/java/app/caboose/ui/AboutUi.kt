@@ -57,7 +57,7 @@ fun AboutSection(caps: CapsReport) {
     TextAction(ScanWords.TERMS_LABEL) { browse(ctx, ScanWords.TERMS_URL) }
     Section(FormSay.ON_DEVICE_ABOUT_SECTION, modifier = Modifier.padding(top = 14.dp))
     Text(FormSay.ON_DEVICE_ABOUT_BODY, style = T.small, color = C.text2)
-    TextAction(ScanWords.TERMS_LABEL) { browse(ctx, ScanWords.TERMS_URL) }
+    TextAction(FormSay.ON_DEVICE_TERMS_LABEL) { browse(ctx, ScanWords.TERMS_URL) }
     Section("The last answer, in figures", modifier = Modifier.padding(top = 14.dp))
     last?.let { t ->
         diagnostics(t).forEach { (k, v) ->

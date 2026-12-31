@@ -15,6 +15,7 @@ import app.caboose.skills.SkillPrefs
 import app.caboose.agent.Router
 import app.caboose.scan.ScanWords
 import app.caboose.forms.FormModelRole
+import app.caboose.forms.FormModelRoles
 import app.caboose.forms.FormParallelism
 import app.caboose.forms.FormSay
 import app.caboose.automation.ScreenLane
@@ -208,7 +209,8 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                     if (advancedForms) {
                         val activeSv = s.of(ModelJob.Chat)
                         val activeList = lists[activeSv.id]
-                        val activeModel = s.chatModel
+                        val resolvedTranslate = FormModelRoles.resolve(FormModelRole.TranslateText, s, lists)
+                        val activeModel = resolvedTranslate?.modelId?.ifBlank { null } ?: s.chatModel
                         if (activeModel.isNotBlank()) {
                             val mKey = FormParallelism.modelKey(activeSv.id, activeModel)
                             val mVal = s.formModelParallelism[mKey]

@@ -52,7 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.Message
+import app.caboose.data.PersonLanguage
 import app.caboose.forms.*
 import app.caboose.scan.Spot
 import kotlinx.coroutines.Dispatchers
@@ -132,6 +134,21 @@ fun FormCardRow(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val settings by desk.settings.collectAsStateWithLifecycle()
+    val appLanguage = PersonLanguage.name(settings)
+    var requestedLang by rememberSaveable(m.id) { mutableStateOf("") }
+    val activelyTranslating = note.translationProgress != null && !note.translationProgress.stopped
+    LaunchedEffect(m.id, note.extractionDone, note.setLanguage, appLanguage, activelyTranslating) {
+        if (
+            note.extractionDone &&
+            !activelyTranslating &&
+            !FormRules.sameLanguage(note.setLanguage, appLanguage) &&
+            !FormRules.sameLanguage(requestedLang, appLanguage)
+        ) {
+            requestedLang = appLanguage
+            desk.switchLanguage(m, appLanguage)
+        }
+    }
 
     var detailFieldId by rememberSaveable(m.id) { mutableStateOf<String?>(null) }
     var editFieldId by rememberSaveable(m.id) { mutableStateOf<String?>(null) }
