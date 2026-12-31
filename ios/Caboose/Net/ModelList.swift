@@ -43,6 +43,8 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var searches: Bool?
     /// Its stated job is reading text from pictures: its id, name or a label names "ocr", and the list says it takes images. Nil when not.
     var ocr: Bool?
+    /// Optional internal role hint explicitly declared by the server model list (e.g. "extract", "translate", "fast_helper").
+    var role: String?
     /// The name for a screen.
     var shown: String { title ?? id }
 }
@@ -307,7 +309,8 @@ nonisolated private struct ModelRow {
             kind: said == Self.chat && !Wire.spoken(wires) ? Self.other : said,
             alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] != nil || own?["runs"]?.text == "cloud" ? true : nil,
             audio: audio ? true : nil, named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price,
-            searches: searchesFlag ? true : nil, ocr: ocr ? true : nil)
+            searches: searchesFlag ? true : nil, ocr: ocr ? true : nil,
+            role: (own?["role"]?.text ?? o["role"]?.text)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty)
     }
 
     /// The row names the job, and the model takes images. No other name counts.
@@ -336,4 +339,8 @@ nonisolated private extension JSON {
     func object(_ key: String) -> JSON? { self[key].flatMap { $0.fields == nil ? nil : $0 } }
     func texts(_ key: String) -> [String]? { self[key]?.items?.compactMap(\.text) }
     func number(_ key: String) -> Int? { self[key]?.count }
+}
+
+nonisolated private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

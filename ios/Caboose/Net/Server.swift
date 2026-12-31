@@ -27,9 +27,71 @@ nonisolated struct ChatRequest: Sendable {
     }
 }
 
+/// Structured result of an aside request so callers can distinguish truncation (`finish == "length"`
+/// or `ServerError.unspoken`) from unreachable/offline failures and record token usage.
+nonisolated struct AskReply: Sendable, Equatable {
+    enum Failure: Sendable, Equatable {
+        case truncated
+        case offline
+        case refused(String)
+        case timedOut
+    }
+
+    var text: String = ""
+    var finish: String? = nil
+    var usage: Usage? = nil
+    var servedModel: String? = nil
+    var failure: Failure? = nil
+
+    var isTruncated: Bool { failure == .truncated || finish == "length" }
+}
+
 /// The part of a server the turn loop needs, so a test can stand in for it.
 nonisolated protocol ChatBackend: Sendable {
     func chat(_ request: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error>
+}
+
+nonisolated extension ChatBackend {
+    /// Sends an aside request and reports raw text, finish reason, usage, and structured failure kind.
+    func askReply(
+        _ model: String,
+        messages: [JSON],
+        session: String,
+        seconds: Double,
+        maxOut: Int,
+        intent: String = "batch"
+    ) async -> AskReply {
+        let ask = ChatRequest(model: model, messages: messages, session: session, maxOut: maxOut, intent: intent, aside: true, timeout: seconds)
+        let backend = self
+        return await first(within: .seconds(seconds)) { () -> AskReply in
+            var reply = AskReply()
+            do {
+                for try await e in backend.chat(ask) {
+                    switch e {
+                    case .text(let t): reply.text += t
+                    case .unsaid: reply.text = ""
+                    case .usage(let u): reply.usage = u
+                    case .done(let finish, let served):
+                        reply.finish = finish
+                        reply.servedModel = served
+                    default: break
+                    }
+                }
+                if reply.finish == "length" { reply.failure = .truncated }
+            } catch let e as ServerError {
+                if e == ServerError.unspoken {
+                    reply.failure = .truncated
+                } else if e.kind == .unreachable || e.kind == .cutOff {
+                    reply.failure = .offline
+                } else {
+                    reply.failure = .refused(e.message)
+                }
+            } catch {
+                reply.failure = .offline
+            }
+            return reply
+        } ?? AskReply(failure: .timedOut)
+    }
 }
 
 /// Typed addresses. The app adds `/v1` to every path itself.
