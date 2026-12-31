@@ -15,7 +15,13 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** What was read from one page. [look] draws it for the card: upright, even, and small enough to keep. */
-class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val quality: ReadQuality = ReadQuality.NONE, /** Who read the words: [Reader.SERVER] or [Reader.PHONE], blank for a page that had its words already. */ val by: String = "", val look: () -> ByteArray?, /** Pre-join pieces so the forms path can split columns without affecting bills. */ val rawPieces: List<Piece> = lines) {
+class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val quality: ReadQuality = ReadQuality.NONE, /** Who read the words: [Reader.SERVER] or [Reader.PHONE], blank for a page that had its words already. */ val by: String = "", val look: () -> ByteArray?) {
+    /** Pre-join pieces so the forms path can split columns without affecting bills. */
+    var rawPieces: List<Piece> = lines
+        private set
+
+    internal fun withRawPieces(pieces: List<Piece>): PaperPage = apply { rawPieces = pieces }
+
     /** The phone could not read this picture well, so its words are not trusted. */
     val poor get() = quality.poor
     val text get() = lines.joinToString("\n") { it.text }
@@ -55,7 +61,7 @@ object PaperPages {
         }
         if (!phone) return PaperPage(emptyList(), codes, true, look = { null })
         val r = PageWords.read(ctx, g, forms = forms)
-        return PaperPage(r.pieces, codes, true, r.quality, Reader.PHONE, { jpeg(g.quarter(r.turn)) }, rawPieces = r.rawPieces)
+        return PaperPage(r.pieces, codes, true, r.quality, Reader.PHONE) { jpeg(g.quarter(r.turn)) }.withRawPieces(r.rawPieces)
     }
 
     /** [b] turned so that its words stand upright, or [b] itself when they do or when no turn reads better. */
@@ -96,7 +102,7 @@ object PaperPages {
                         !words -> PaperPage(emptyList(), codes, false, look = { null })
                         said.isNotBlank() -> {
                             val pieces = said.lines().filter { it.isNotBlank() }.map { l -> Piece(l.trim(), spot(p, l.trim())) }
-                            PaperPage(pieces, codes, false, look = { DocScan.opened(f) { again -> again.openPage(i).use { q -> jpeg(draw(q, LOOK_EDGE.toFloat())) } } }, rawPieces = pieces)
+                            PaperPage(pieces, codes, false) { DocScan.opened(f) { again -> again.openPage(i).use { q -> jpeg(draw(q, LOOK_EDGE.toFloat())) } } }.withRawPieces(pieces)
                         }
                         else -> seen(ctx, g, codes, eye, read < MAX_READ, forms).also { if (it.by == Reader.PHONE) read++ }
                     }
