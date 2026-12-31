@@ -189,7 +189,8 @@ internal fun RecipePage(
                 Titled("Have a look", if (totalLook == 1) "1 item" else "$totalLook items") { Panel {
                     Listed(nav, "look", p.cases, BillsPage.LOOKS) { c ->
                         val isPair = c.compare?.rule == BillJoin.TWICE && c.settledByPaper
-                        val title = if (isPair) "${c.name}: 2 receipts?" else c.name
+                        val displayName = if (c.compare != null) BillSections.shortDisplay(c.name).ifEmpty { c.name } else c.name
+                        val title = if (isPair) "$displayName: 2 receipts?" else displayName
                         val line = if (isPair) listOf(c.amount, c.paid?.let { BillCases.short(it, today) }.orEmpty(), "Compare").filter { it.isNotEmpty() }.joinToString(" · ") else BillsPage.look(c)
                         GoRow(title, line) { open(c) }
                     }
@@ -333,7 +334,9 @@ private fun AllBillItemRow(
             Column(Modifier.fillMaxWidth()) {
                 if (c.compare != null) {
                     val shut = billLocked(c, covered)
-                    MoneyRow(c.name, BillsPage.sum(c), "2 receipts? Check", Lamp.amber, "", BillsPage.spoken(c, today, shut)) { open(c) }
+                    val shortName = BillSections.shortDisplay(c.name).ifEmpty { c.name }
+                    val spoken = BillsPage.spoken(c, today, shut).let { if (shortName != c.name && it.startsWith("${c.name}.")) shortName + it.removePrefix(c.name) else it }
+                    MoneyRow(shortName, BillsPage.sum(c), "2 receipts? Check", Lamp.amber, "", spoken) { open(c) }
                 } else {
                     BillRow(c, today, covered, about = true) { open(c) }
                 }

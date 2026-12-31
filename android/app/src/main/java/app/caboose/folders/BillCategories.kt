@@ -126,6 +126,31 @@ object BillCategories {
         return Resolved(UNCATEGORISED, heading(UNCATEGORISED), SRC_NONE, delicate = false)
     }
 
+    /** Short bill-line evidence from extracted text (never for delicate, medical, or locked bills), or empty when none exists. */
+    fun lineEvidence(c: BillCase, hidden: Boolean = false): String {
+        if (hidden || c.medical || isDelicate(c)) return ""
+        val raw = c.info.sub.what.trim()
+            .ifEmpty { c.papers.asReversed().firstNotNullOfOrNull { it.info.sub.what.trim().ifEmpty { null } }.orEmpty() }
+            .ifEmpty { if (c.section == "taxes" || c.section == "fines") c.info.paperWord.trim() else "" }
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .trimEnd('.', ',', ';', ':')
+        if (raw.isEmpty() || raw.equals(c.name.trim(), true) || raw.equals(c.read.trim(), true)) return ""
+        return if (raw.length <= 40) raw else raw.take(40).substringBeforeLast(' ').ifEmpty { raw.take(40) }.trimEnd(',', ';', ':') + "\u2026"
+    }
+
+    /**
+     * Source provenance line for bill and series category panels. Shows short bill-line evidence
+     * when the category comes from bill text, falling back to [resolved.source] otherwise.
+     */
+    fun sourceLine(resolved: Resolved, c: BillCase, hidden: Boolean = false, fallbackEvidence: String = ""): String {
+        if (resolved.source != SRC_BILL || resolved.delicate || resolved.key == MEDICAL || resolved.key == UNCATEGORISED || hidden) {
+            return resolved.source
+        }
+        val evidence = lineEvidence(c, hidden).ifEmpty { fallbackEvidence.trim() }
+        return if (evidence.isNotEmpty()) "Category from bill lines (\"$evidence\")" else resolved.source
+    }
+
     /** One plain shelf for All bills. */
     data class Shelf(val key: String, val heading: String, val cases: List<BillCase>, val folded: Boolean, val locked: Boolean)
 

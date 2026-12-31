@@ -141,4 +141,47 @@ class BillCategoriesTest {
         assertEquals("Paid 30 Dec, you said", paidCases.getValue(1L).state)
         assertEquals(Lamp.green, paidCases.getValue(1L).lamp)
     }
+
+    @Test fun `sourceLine shows short bill-line evidence and falls back safely`() {
+        val phone = BillCases.case(
+            1,
+            FolderBill.Info("Nordtel GmbH", "49.90", "EUR", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "phone", what = "Mobilfunk, DSL")),
+            null,
+            today,
+        )
+        val resPhone = BillCategories.resolve(phone)
+        assertEquals("Category from bill lines (\"Mobilfunk, DSL\")", BillCategories.sourceLine(resPhone, phone))
+        assertEquals(BillCategories.SRC_BILL, BillCategories.sourceLine(resPhone, phone, hidden = true))
+
+        val noWhat = BillCases.case(
+            2,
+            FolderBill.Info("Nordtel GmbH", "49.90", "EUR", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "phone")),
+            null,
+            today,
+        )
+        assertEquals(BillCategories.SRC_BILL, BillCategories.sourceLine(BillCategories.resolve(noWhat), noWhat))
+        assertEquals("Category from bill lines (\"Mobilfunk, DSL\")", BillCategories.sourceLine(BillCategories.resolve(noWhat), noWhat, fallbackEvidence = "Mobilfunk, DSL"))
+
+        val override = BillCategories.resolve(phone, overrides = mapOf("nordtel" to BillCategories.MEDIA))
+        assertEquals(BillCategories.SRC_YOU, BillCategories.sourceLine(override, phone))
+
+        val medical = BillCases.case(
+            3,
+            FolderBill.Info("Praxis Dr. Muster", "80.00", "EUR", section = BillSections.MEDICAL, sub = BillSubs.Data(what = "Checkup")),
+            null,
+            today,
+        )
+        assertEquals(BillCategories.SRC_BILL, BillCategories.sourceLine(BillCategories.resolve(medical), medical))
+
+        val longWhat = BillCases.case(
+            4,
+            FolderBill.Info("Stadtwerk Auenfeld", "74.00", "EUR", section = BillSections.SUBSCRIPTIONS, sub = BillSubs.Data(kind = "power", what = "Electricity advance payment apartment north wing")),
+            null,
+            today,
+        )
+        val shownLong = BillCategories.sourceLine(BillCategories.resolve(longWhat), longWhat)
+        assertTrue(shownLong.startsWith("Category from bill lines (\""))
+        assertTrue(shownLong.endsWith("\u2026\")"))
+        assertTrue(BillCategories.lineEvidence(longWhat).length <= 41)
+    }
 }

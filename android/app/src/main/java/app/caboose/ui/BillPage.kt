@@ -160,11 +160,12 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         }
         if (!locked) Panel {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val catLine = BillCategories.sourceLine(category, c, hidden = BillCases.hidden(c, covered))
                 Text("Category", style = T.small, color = C.text2)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(category.heading, style = T.bold, color = C.text)
-                        if (category.source.isNotEmpty()) Text(category.source, style = T.small, color = C.text2)
+                        if (catLine.isNotEmpty()) Text(catLine, style = T.small, color = C.text2)
                     }
                     if (!closed && mk.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (category.key == BillCategories.UNCATEGORISED && !category.delicate) {

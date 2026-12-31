@@ -111,6 +111,39 @@ object BillSections {
     /** Normalized merchant key for grouping, series, dedupe, and lookup caching. Strips trailing legal suffixes while keeping at least one token; never used for bank transfer checks. */
     fun merchantKey(name: String): String = merchantTokens(name).joinToString("")
 
+    /**
+     * Merchant name with trailing legal suffixes stripped for compact display only (preserving original casing
+     * and keeping at least one word). Never used for compare details, receipts, or bank-transfer payee checks.
+     */
+    fun shortDisplay(name: String): String {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return ""
+        val words = trimmed.split(DISPLAY_SEP).filter { it.isNotEmpty() }.toMutableList()
+        if (words.isEmpty()) return trimmed
+        fun clean(w: String) = w.lowercase().trimEnd('.', ',', ';', ':').filter(Char::isLetterOrDigit)
+        while (words.size > 1) {
+            val n = words.size
+            if (n > 4 && words[n - 3] == "&" && clean(words[n - 2]) == "co" && clean(words[n - 1]) == "kg" && clean(words[n - 4]) in COMPOUND_PREFIX) {
+                repeat(4) { words.removeAt(words.lastIndex) }
+                continue
+            }
+            if (n > 3 && clean(words[n - 2]) == "co" && clean(words[n - 1]) == "kg" && clean(words[n - 3]) in COMPOUND_PREFIX) {
+                repeat(3) { words.removeAt(words.lastIndex) }
+                continue
+            }
+            if (n > 2 && clean(words[n - 2]) in TWO_WORD_PREFIX && clean(words[n - 1]) in TWO_WORD_END) {
+                repeat(2) { words.removeAt(words.lastIndex) }
+                continue
+            }
+            if (clean(words.last()) in LEGAL_SUFFIXES) {
+                words.removeAt(words.lastIndex)
+                continue
+            }
+            break
+        }
+        return words.joinToString(" ").trimEnd(',', ' ')
+    }
+
     /** The section of the newest earlier bill of the same merchant that the person moved, or null. [earlier] is oldest first. */
     fun follow(payee: String, earlier: List<FolderBill.Info>): Pick? {
         val key = merchantKey(payee).takeIf { it.isNotEmpty() } ?: return null
@@ -127,6 +160,7 @@ object BillSections {
         if (i.section == MEDICAL && (i.how == PERSON || case.how != PERSON)) i.copy(creditor = case.creditor) else i.copy(section = case.section, how = case.how, creditor = case.creditor)
 
     private const val MOST = 80
+    private val DISPLAY_SEP = Regex("""[\s,]+""")
     private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
     private val LEGAL_SUFFIXES = setOf(
         "limited", "ltd", "gmbh", "mbh", "ag", "ug", "kg", "ohg",

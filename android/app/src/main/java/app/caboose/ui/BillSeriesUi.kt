@@ -113,11 +113,16 @@ internal fun SeriesPage(
 
         Panel {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val hidden = BillCases.hidden(s.newest, covered)
+                val fallback = if (hidden) "" else s.older.firstNotNullOfOrNull { old ->
+                    if (BillCases.hidden(old, covered)) null else BillCategories.lineEvidence(old).ifEmpty { null }
+                }.orEmpty()
+                val catLine = BillCategories.sourceLine(category, s.newest, hidden = hidden, fallbackEvidence = fallback)
                 Text("Category", style = T.small, color = C.text2)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(category.heading, style = T.bold, color = C.text)
-                        if (category.source.isNotEmpty()) Text(category.source, style = T.small, color = C.text2)
+                        if (catLine.isNotEmpty()) Text(catLine, style = T.small, color = C.text2)
                     }
                     if (!closed) TextAction("Change", C.text) { pickingCat = true }
                 }

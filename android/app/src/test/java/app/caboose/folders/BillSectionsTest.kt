@@ -61,4 +61,17 @@ class BillSectionsTest {
         assertEquals(setOf("creditor", "top_of_paper", "names_a_contract_number", "names_a_period", "names_a_law_or_an_authority", "line_items"), s.keys)
         assertTrue(s.getValue("names_a_contract_number").jsonPrimitive.boolean)
     }
+
+    @Test fun `shortDisplay strips trailing legal suffixes for display while payeeKey stays strict`() {
+        assertEquals("Looma AI", BillSections.shortDisplay("Looma AI Limited"))
+        assertEquals("Looma AI", BillSections.shortDisplay("Looma AI Ltd."))
+        assertEquals("Nordtel", BillSections.shortDisplay("Nordtel GmbH"))
+        assertEquals("Müller & Söhne", BillSections.shortDisplay("Müller & Söhne GmbH & Co. KG"))
+        assertEquals("Cloud Nine", BillSections.shortDisplay("Cloud Nine Ireland Ltd."))
+        assertEquals("Kite Mobile", BillSections.shortDisplay("Kite Mobile Pte. Ltd."))
+        assertEquals("Harbour Print", BillSections.shortDisplay("Harbour Print, Ltd."))
+        assertEquals("Limited", BillSections.shortDisplay("Limited"))
+        assertEquals("", BillSections.shortDisplay("  "))
+        assertEquals("loomaailimited", BillSections.payeeKey("Looma AI Limited"))
+    }
 }
