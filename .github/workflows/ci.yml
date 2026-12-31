@@ -420,7 +420,7 @@ jobs:
             -maximum-test-execution-time-allowance ${{ env.TEST_TIME_LIMIT }}
             -enableCodeCoverage NO COMPILER_INDEX_STORE_ENABLE=NO
             -only-testing:CabooseUITests/FirstRunTests
-            -retry-tests-on-failure -test-iterations ${{ env.RENTED && 1 || 2 }}
+            ${{ env.RENTED != '1' && '-retry-tests-on-failure -test-iterations 2' || '' }}
         shell: bash
         run: make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID
       # The screenshot classes are a plan of their own (ios/Shots.xctestplan), for the screen review. A shot
