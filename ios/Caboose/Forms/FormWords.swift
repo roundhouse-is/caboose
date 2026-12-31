@@ -57,8 +57,14 @@ nonisolated enum FormWords {
     static let notTranslatedPill = "Not translated"
     static let checkTranslationPill = "Check translation"
     static let notSentToTranslate = "Not sent to translate"
+    /// A language as a person reads it: `de` and `German` both show as German.
+    static func languageName(_ raw: String) -> String {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "" : FormOnDeviceLanguage.displayName(for: t)
+    }
     static func waitingTag(language: String) -> String {
-        "\(language.isEmpty ? "Original" : language) · waiting"
+        let name = languageName(language)
+        return "\(name.isEmpty ? "Original" : name) · waiting"
     }
     static let sourceServer = "From your server"
     static let sourceOnDevice = "Translated on this iPhone"
@@ -90,10 +96,12 @@ nonisolated enum FormWords {
     static let missingLabelsBody = "Text only. Other fields stay ready."
     static let packPromptTitle = "Offline translation available"
     static func packPromptBody(language: String) -> String {
-        "Download the \(language) pack to translate labels on this iPhone. No text leaves your phone."
+        let name = languageName(language)
+        return "Download the \(name.isEmpty ? "language" : name) pack to translate labels on this iPhone. No text leaves your phone."
     }
     static func actionGetPack(language: String) -> String {
-        "Get \(language) pack"
+        let name = languageName(language)
+        return "Get \(name.isEmpty ? "language" : name) pack"
     }
     static let onDeviceSettingTitle = "Translate forms on this phone"
     static let onDeviceSettingNote = "Uses Apple Translation on this iPhone when a language pack is installed. Nothing leaves your phone."

@@ -43,7 +43,7 @@ struct FormDetailSheet: View {
                     HStack(spacing: 8) {
                         FormStateBadge(field: field, showSourceTag: form.hasMixedTranslationSources)
                         if !field.printedLanguage.isEmpty {
-                            Text(field.printedLanguage).voice(.small, Ink.soft)
+                            Text(FormWords.languageName(field.printedLanguage)).voice(.small, Ink.soft)
                         }
                         Spacer(minLength: 8)
                         if field.hasTranslation {

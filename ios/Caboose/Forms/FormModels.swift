@@ -482,8 +482,8 @@ nonisolated struct FormAnswerField: Codable, Equatable, Sendable, Identifiable {
         let primary = shownLabel(showOriginal: showOriginal)
         parts.append(primary)
         if !showOriginal, hasTranslation {
-            let lang = printedLanguage.isEmpty ? "another language" : printedLanguage
-            parts.append("printed in \(lang) as \(originalLabel)")
+            let lang = FormWords.languageName(printedLanguage)
+            parts.append("printed in \(lang.isEmpty ? "another language" : lang) as \(originalLabel)")
         }
         if let validationNote, !validationNote.isEmpty {
             parts.append(validationNote)

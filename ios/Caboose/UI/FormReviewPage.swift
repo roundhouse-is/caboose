@@ -727,9 +727,10 @@ struct FormAnswerFieldCardView: View {
                                 .voice(.small, Ink.soft)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if form.serverState == .offline || form.serverState == .noModel || form.serverState == .phoneOnly {
+                            let langName = FormWords.languageName(field.printedLanguage)
                             let tag = FormRules.normalized(field.printedLanguage) == FormRules.normalized(form.setLanguage)
-                                ? "\(field.printedLanguage) · \(FormWords.setLanguageTag)"
-                                : "\(field.printedLanguage.isEmpty ? "Original" : field.printedLanguage) · \(FormWords.notTranslatedTag)"
+                                ? "\(langName) · \(FormWords.setLanguageTag)"
+                                : "\(langName.isEmpty ? "Original" : langName) · \(FormWords.notTranslatedTag)"
                             Text(tag).voice(.small, Ink.soft)
                         }
                         if let note = field.validationNote, !note.isEmpty {

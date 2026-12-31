@@ -21,6 +21,14 @@ struct FormWordsTests {
         #expect(FormRules.forbiddenHit(in: "Sign document") == "sign")
     }
 
+    @Test func languageNamesReadAsWordsNotCodes() {
+        #expect(FormWords.languageName("de") == "German")
+        #expect(FormWords.languageName("German") == "German")
+        #expect(FormWords.waitingTag(language: "de") == "German · waiting")
+        #expect(FormWords.actionGetPack(language: "de") == "Get German pack")
+        #expect(FormWords.packPromptBody(language: "de").contains("the German pack"))
+    }
+
     @Test func requiredExactLabelsArePresent() {
         #expect(FormWords.menuTitle == "Fill a form")
         #expect(FormWords.stateReady == "Ready")
