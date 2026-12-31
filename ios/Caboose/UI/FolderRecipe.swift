@@ -610,8 +610,9 @@ struct BillsSubPage: View {
         switch row {
         case .series(let s):
             let cat = BillCategories.resolve(s.latest, overrides: f.told.merchantCategories)
+            let catSource = BillCategories.sourceLabel(for: s.latest, source: cat.source, hidden: view.hidden.contains(s.latest.id))
             let countPart = s.monthCount > 1 ? s.historyLine : BillsPage.bills(s.cases.count)
-            let line = s.cadence == .yearly ? "Yearly · \(s.latest.state)" : "\(cat.source) · \(countPart)"
+            let line = s.cadence == .yearly ? "Yearly · \(s.latest.state)" : "\(catSource) · \(countPart)"
             let lamp: BillCase.Lamp = s.largeJumpPercent != nil ? .amber : (s.latest.open && !s.autoPay ? s.latest.lamp : .off)
             let spoken = [s.name, line, s.bigAmount].filter { !$0.isEmpty }.joined(separator: ". ") + "."
             MoneyRow(name: s.name, amount: s.bigAmount, line: line, lamp: lamp, spoken: spoken) {
@@ -619,17 +620,21 @@ struct BillsSubPage: View {
             }
         case .bill(let c):
             let cat = BillCategories.resolve(c, overrides: f.told.merchantCategories)
-            let src = shelf.key == .uncategorised ? "Category not sure" : cat.source
+            let src = shelf.key == .uncategorised ? "Category not sure" : BillCategories.sourceLabel(for: c, source: cat.source, hidden: view.hidden.contains(c.id))
             let compared = c.compare != nil
             let line = compared ? "2 receipts? Check" : "\(src) · \(BillsPage.line(c))"
+            let displayName = compared && c.info.named.isEmpty ? BillSections.shortDisplayName(c.name) : c.name
+            let spoken = compared && c.info.named.isEmpty
+                ? [displayName, BillCases.spokenAmount(c.info), BillsPage.line(c), BillsPage.note(c, today, shut: view.hidden.contains(c.id))].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ") + "."
+                : BillsPage.spoken(c, today, shut: view.hidden.contains(c.id))
             let lamp: BillCase.Lamp = compared ? .amber : BillsPage.lamp(c)
             HStack(alignment: .center, spacing: 8) {
                 MoneyRow(
-                    name: c.name,
+                    name: displayName,
                     amount: BillsPage.sum(c),
                     line: line,
                     lamp: lamp,
-                    spoken: BillsPage.spoken(c, today, shut: view.hidden.contains(c.id))
+                    spoken: spoken
                 ) { go(c) }
                 if shelf.key == .uncategorised, f.state == .kept, !c.medical {
                     Button("Look up") {
@@ -888,7 +893,9 @@ struct BillCasePage: View {
             LampLine(text: debit && autoPayOverride != false ? c.paid.map { "\($0 < today ? "Taken" : "Will be taken") from your account on \(FolderBill.day($0, today))" } ?? "Taken from your account" : proof.text, lamp: proof.lamp)
             if !c.medical {
                 HStack(spacing: 8) {
-                    Text("\(cat.shelf.heading) · \(cat.source)").voice(.small, Ink.soft)
+                    Text("\(cat.shelf.heading) · \(BillCategories.sourceLabel(for: c, source: cat.source, hidden: locked))")
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                     if open {
                         Button("Change") { pickingCategory = true }.buttonStyle(.plain).voice(.small, Ink.text).underline()
                         if cat.shelf == .uncategorised {

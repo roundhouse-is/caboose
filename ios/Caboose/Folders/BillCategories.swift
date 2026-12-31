@@ -78,6 +78,44 @@ nonisolated enum BillCategories {
     static let sourceWeb = "From the web"
     static let sourceUnsure = "Category not sure"
 
+    /// Short bill-line evidence (up to 2 distinct labels or `sub.what`) for categories read from bill text.
+    /// Returns nil for hidden, medical, or delicate bills, or when no descriptive extracted line exists.
+    static func lineEvidence(for c: BillCase, hidden: Bool = false) -> String? {
+        guard !hidden, !c.medical, !isDelicate(c) else { return nil }
+        let maxLength = 36
+        func trimSnippet(_ raw: String) -> String {
+            let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard clean.count > maxLength else { return clean }
+            let prefix = String(clean.prefix(maxLength - 1))
+            if let space = prefix.lastIndex(of: " "), space > prefix.startIndex {
+                return String(prefix[..<space]).trimmingCharacters(in: CharacterSet(charactersIn: " ,.;:-")) + "…"
+            }
+            return prefix + "…"
+        }
+        var seen = Set<String>()
+        var parts: [String] = []
+        for line in c.info.lines {
+            let clean = line.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty, clean.contains(where: \.isLetter) else { continue }
+            guard seen.insert(clean.lowercased()).inserted else { continue }
+            parts.append(clean)
+            if parts.count == 2 { break }
+        }
+        if !parts.isEmpty {
+            let joined = parts.joined(separator: ", ")
+            return joined.count <= maxLength ? joined : trimSnippet(parts[0])
+        }
+        let what = c.info.sub.what.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !what.isEmpty, what.contains(where: \.isLetter) else { return nil }
+        return trimSnippet(what)
+    }
+
+    /// Source wording with optional bill-line evidence when the category came from bill text.
+    static func sourceLabel(for c: BillCase, source: String, hidden: Bool = false) -> String {
+        guard source == sourceBill, let evidence = lineEvidence(for: c, hidden: hidden) else { return source }
+        return "\(sourceBill) lines (\"\(evidence)\")"
+    }
+
     /// Maps `BillSubs.kind_of` into a plain display shelf, or nil when `other`/unknown.
     static func fromKindOf(_ raw: String?) -> ShelfKey? {
         guard let raw else { return nil }

@@ -141,5 +141,35 @@ import Testing
         let month = BillTotals.Month(name: "December", open: [], paid: [], check: [], waiting: [wait], due: [eur], settled: [eurPaid, inrPaid], unknown: [], coinless: [])
         let lines = BillSeries.monthLines(month)
         #expect(lines == ["84.00 EUR to pay", "312.85 EUR paid · 1 waiting", "3,805.51 INR paid", "0.00 INR to pay"])
+
+        let legalA = FolderBill.Info(payee: "Looma AI Ltd", amount: "170.00", currency: "EUR", paper: BillPaper.receipt, paid: "2026-12-28")
+        let legalB = FolderBill.Info(payee: "Looma AI Limited", amount: "170.00", currency: "EUR", paper: BillPaper.receipt, paid: "2026-12-28")
+        var dup = BillCases.case(10, legalB, paid: Day("2026-12-28"), today: today)
+        dup.compare = Compare(
+            rule: BillJoin.paidTwice,
+            why: "Names match",
+            here: CasePaper(step: 10, mail: 2, label: "Receipt", day: Day("2026-12-28"), info: legalB),
+            there: CasePaper(step: 9, mail: 1, label: "Receipt", day: Day("2026-12-28"), info: legalA),
+            other: 9
+        )
+        let rows = BillSeries.groupHaveALook([dup], today: today)
+        #expect(rows.map(\.title) == ["Looma AI: 2 receipts?"])
+        #expect(dup.compare?.here.info.payee == "Looma AI Limited")
+
+        var namedInfo = legalB
+        namedInfo.named = "My AI Ltd"
+        var namedDup = BillCases.case(11, namedInfo, paid: Day("2026-12-28"), today: today)
+        namedDup.compare = dup.compare
+        #expect(BillSeries.groupHaveALook([namedDup], today: today).map(\.title) == ["My AI Ltd: 2 receipts?"])
+
+        var otherCmp = dup
+        otherCmp.compare = Compare(
+            rule: BillJoin.copy,
+            why: "Names match",
+            here: dup.compare!.here,
+            there: dup.compare!.there,
+            other: 9
+        )
+        #expect(BillSeries.groupHaveALook([otherCmp], today: today).map(\.title) == ["Looma AI"])
     }
 }

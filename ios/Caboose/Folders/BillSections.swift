@@ -79,22 +79,6 @@ nonisolated enum BillSections {
             .map(String.init)
         guard !rawTokens.isEmpty else { return "" }
         var tokens = rawTokens
-        // Multi-word legal tails first (only if non-empty name remains).
-        let multiTails: [[String]] = [
-            ["gmbh", "co", "kg"],
-            ["co", "kg"],
-            ["sp", "z", "o", "o"],
-            ["ireland", "limited"],
-            ["ireland", "ltd"],
-            ["germany", "gmbh"],
-            ["deutschland", "gmbh"],
-            ["pvt", "ltd"],
-            ["pty", "ltd"],
-            ["s", "r", "l"],
-            ["s", "a"],
-            ["b", "v"],
-            ["n", "v"],
-        ]
         var stripped = true
         while stripped && tokens.count > 1 {
             stripped = false
@@ -110,6 +94,62 @@ nonisolated enum BillSections {
         }
         return tokens.joined()
     }
+
+    /// Display name with trailing legal-entity suffixes stripped while keeping original casing and internal punctuation.
+    /// Used only on calm duplicate-compare summary rows; printed legal names remain inside compare details and payee checks.
+    static func shortDisplayName(_ payee: String) -> String {
+        let trimmed = payee.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        var tokens: [(word: String, range: Range<String.Index>)] = []
+        var i = trimmed.startIndex
+        while i < trimmed.endIndex {
+            if trimmed[i].isLetter || trimmed[i].isNumber {
+                let start = i
+                while i < trimmed.endIndex && (trimmed[i].isLetter || trimmed[i].isNumber) {
+                    i = trimmed.index(after: i)
+                }
+                tokens.append((String(trimmed[start..<i]).lowercased(), start..<i))
+            } else {
+                i = trimmed.index(after: i)
+            }
+        }
+        guard tokens.count > 1 else { return trimmed }
+        var end = tokens.count
+        var stripped = true
+        while stripped && end > 1 {
+            stripped = false
+            let active = tokens[..<end]
+            for tail in multiTails where end > tail.count && active.suffix(tail.count).map(\.word) == tail {
+                end -= tail.count
+                stripped = true
+                break
+            }
+            if !stripped, end > 1, legalSuffixes.contains(tokens[end - 1].word) {
+                end -= 1
+                stripped = true
+            }
+        }
+        guard end < tokens.count else { return trimmed }
+        return String(trimmed[..<tokens[end - 1].range.upperBound])
+            .trimmingCharacters(in: CharacterSet(charactersIn: " \t\r\n,;&-"))
+    }
+
+    // Multi-word legal tails checked before single-word suffixes so non-empty name remains.
+    private static let multiTails: [[String]] = [
+        ["gmbh", "co", "kg"],
+        ["co", "kg"],
+        ["sp", "z", "o", "o"],
+        ["ireland", "limited"],
+        ["ireland", "ltd"],
+        ["germany", "gmbh"],
+        ["deutschland", "gmbh"],
+        ["pvt", "ltd"],
+        ["pty", "ltd"],
+        ["s", "r", "l"],
+        ["s", "a"],
+        ["b", "v"],
+        ["n", "v"],
+    ]
 
     private static let legalSuffixes: Set<String> = [
         "gmbh", "mbh", "ag", "ltd", "limited", "inc", "incorporated", "bv", "nv", "ug",

@@ -365,13 +365,14 @@ nonisolated enum BillSeries {
     static func groupHaveALook(_ l: [BillCase], today: Day) -> [LookRow] {
         l.map { c in
             if let cmp = c.compare, cmp.rule == BillJoin.paidTwice {
-                let shortName = c.name
+                let shortName = c.info.named.isEmpty ? BillSections.shortDisplayName(c.name) : c.name
                 let sum = BillsPage.sum(c)
                 let day = c.paid.map { BillCases.short($0, today) } ?? ""
                 let line = [sum, day, "Compare"].filter { !$0.isEmpty }.joined(separator: " · ")
                 return LookRow(id: c.id, bill: c, title: "\(shortName): 2 receipts?", line: line)
             }
-            return LookRow(id: c.id, bill: c, title: c.name, line: BillsPage.look(c))
+            let title = c.compare != nil && c.info.named.isEmpty ? BillSections.shortDisplayName(c.name) : c.name
+            return LookRow(id: c.id, bill: c, title: title, line: BillsPage.look(c))
         }
     }
 }

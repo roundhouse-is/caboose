@@ -143,4 +143,51 @@ import Testing
         told.merchantCategories["korsaksystems"] = BillCategories.CategoryEntry(category: "software_cloud", source: BillCategories.sourceYou, confidence: 1.0)
         #expect(FolderTold(told.text) == told)
     }
+
+    @Test func lineEvidenceFormatsShortBillLinesAndSkipsMedicalAndOverrides() {
+        var nordtelInfo = FolderBill.Info(
+            payee: "Nordtel GmbH", amount: "69.95", currency: "EUR", section: BillSections.subscriptions,
+            how: BillSections.model, lines: [
+                BillJoin.Line(label: "Mobilfunk", amount: "39.95 EUR"),
+                BillJoin.Line(label: "DSL", amount: "30.00 EUR"),
+                BillJoin.Line(label: "mobilfunk", amount: "0.00 EUR"),
+            ],
+            paper: BillPaper.debit, paid: "2026-12-27"
+        )
+        nordtelInfo.sub.kind = "internet"
+        let nordtel = BillCases.case(1, nordtelInfo, paid: Day("2026-12-27"), today: today)
+        #expect(BillCategories.lineEvidence(for: nordtel) == "Mobilfunk, DSL")
+        #expect(BillCategories.sourceLabel(for: nordtel, source: BillCategories.sourceBill) == "From bill lines (\"Mobilfunk, DSL\")")
+        #expect(BillCategories.sourceLabel(for: nordtel, source: BillCategories.sourceYou) == BillCategories.sourceYou)
+        #expect(BillCategories.sourceLabel(for: nordtel, source: BillCategories.sourceWeb) == BillCategories.sourceWeb)
+
+        var whatOnly = makeCase(2, payee: "Riverside Energy", kindOf: "power", paid: "2026-12-10").info
+        whatOnly.sub.what = "Electricity, November"
+        let riverside = BillCases.case(2, whatOnly, paid: Day("2026-12-10"), today: today)
+        #expect(BillCategories.lineEvidence(for: riverside) == "Electricity, November")
+
+        let plain = makeCase(3, payee: "Nameyard", kindOf: "domain", paid: "2026-12-12")
+        #expect(BillCategories.lineEvidence(for: plain) == nil)
+        #expect(BillCategories.sourceLabel(for: plain, source: BillCategories.sourceBill) == BillCategories.sourceBill)
+
+        var medInfo = nordtelInfo
+        medInfo.section = BillSections.medical
+        let med = BillCases.case(4, medInfo, paid: Day("2026-12-27"), today: today)
+        #expect(BillCategories.lineEvidence(for: med) == nil)
+        #expect(BillCategories.lineEvidence(for: nordtel, hidden: true) == nil)
+        #expect(BillCategories.sourceLabel(for: nordtel, source: BillCategories.sourceBill, hidden: true) == BillCategories.sourceBill)
+
+        var delicateInfo = nordtelInfo
+        delicateInfo.payee = "Kirche Auenfeld"
+        delicateInfo.section = BillSections.oneOff
+        let delicate = BillCases.case(6, delicateInfo, paid: Day("2026-12-27"), today: today)
+        #expect(BillCategories.lineEvidence(for: delicate) == nil)
+        #expect(BillCategories.sourceLabel(for: delicate, source: BillCategories.sourceBill) == BillCategories.sourceBill)
+
+        var longInfo = nordtelInfo
+        longInfo.lines = [BillJoin.Line(label: "Very long telecom service line description for monthly billing", amount: "69.95 EUR")]
+        let longCase = BillCases.case(5, longInfo, paid: Day("2026-12-27"), today: today)
+        let ev = BillCategories.lineEvidence(for: longCase) ?? ""
+        #expect(ev.hasSuffix("…") && ev.count <= 36)
+    }
 }

@@ -122,7 +122,9 @@ extension Debug {
             }
             bill("Stadtwerk Auenfeld", day("2026-12-20"), sub("84.00", "EUR", "2027-01-02", "", "power", paper: BillPaper.pay, num: "SA-102"))
             bill("Hofmann Hausverw.", day("2026-12-01"), sub("1240.00", "EUR", "", "2026-12-01", "rent", paper: BillPaper.debit, method: "SEPA debit"))
-            bill("Nordtel GmbH", day("2026-12-27"), sub("69.95", "EUR", "", "2026-12-27", "internet", paper: BillPaper.debit, num: "NT-904", ref: "K-481", method: "SEPA debit"))
+            bill("Nordtel GmbH", day("2026-12-27"), with(sub("69.95", "EUR", "", "2026-12-27", "internet", paper: BillPaper.debit, num: "NT-904", ref: "K-481", method: "SEPA debit")) {
+                $0.lines = [BillJoin.Line(label: "Mobilfunk", amount: "39.95 EUR"), BillJoin.Line(label: "DSL", amount: "30.00 EUR")]
+            })
             bill("Nordtel GmbH", day("2026-12-25"), sub("69.90", "EUR", "", "", "internet", paper: BillPaper.pay, num: "NT-872", ref: "K-119"), paid: day("2026-12-25"), how: BillMail.howYou)
             bill("Nordtel GmbH", day("2026-11-27"), sub("69.90", "EUR", "", "", "internet", paper: BillPaper.pay, num: "NT-741", ref: "K-481"), paid: day("2026-11-27"), how: BillMail.howMail)
             bill("Nordtel GmbH", day("2026-11-25"), sub("69.90", "EUR", "", "", "internet", paper: BillPaper.pay, num: "NT-718", ref: "K-119"), paid: day("2026-11-25"), how: BillMail.howStatement)

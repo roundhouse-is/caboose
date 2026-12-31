@@ -19,6 +19,19 @@ import Testing
         // Strict payeeKey stays untouched for bank-transfer and statement checks.
         #expect(BillSections.payeeKey("Vanta Telecom Limited") != BillSections.payeeKey("Vanta Telecom Ltd."))
         #expect(BillSections.payeeKey("Nordtel GmbH") == "nordtelgmbh")
+
+        // Display names strip trailing legal suffixes while preserving casing and internal punctuation.
+        #expect(BillSections.shortDisplayName("Looma AI Limited") == "Looma AI")
+        #expect(BillSections.shortDisplayName("Looma AI Ltd.") == "Looma AI")
+        #expect(BillSections.shortDisplayName("Looma AI Ireland Limited") == "Looma AI")
+        #expect(BillSections.shortDisplayName("Nordtel GmbH") == "Nordtel")
+        #expect(BillSections.shortDisplayName("Nameyard B.V.") == "Nameyard")
+        #expect(BillSections.shortDisplayName("Vanta Telecom Ltd.") == "Vanta Telecom")
+        #expect(BillSections.shortDisplayName("Beispiel GmbH & Co. KG") == "Beispiel")
+        #expect(BillSections.shortDisplayName("Toolforge, Inc.") == "Toolforge")
+        #expect(BillSections.shortDisplayName("Dr. Müller GmbH") == "Dr. Müller")
+        #expect(BillSections.shortDisplayName("Keller Keys") == "Keller Keys")
+        #expect(BillSections.shortDisplayName("GmbH") == "GmbH")
     }
 
     @Test func amountEndAcceptsInrRupeeAndPrefixSymbols() {

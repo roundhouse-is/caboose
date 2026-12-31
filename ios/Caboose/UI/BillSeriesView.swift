@@ -87,7 +87,7 @@ struct BillSeriesPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if let series {
-                        seriesHeader(f, series)
+                        seriesHeader(f, series, hidden: view.hidden.contains(series.latest.id))
                         autoPayPanel(f, series)
                         noticePanel(series)
                         monthSection(f, series)
@@ -141,9 +141,10 @@ struct BillSeriesPage: View {
         }
     }
 
-    private func seriesHeader(_ f: Folder, _ s: BillSeries.Series) -> some View {
+    private func seriesHeader(_ f: Folder, _ s: BillSeries.Series, hidden: Bool) -> some View {
         let cat = BillCategories.resolve(s.latest, overrides: f.told.merchantCategories)
-        let catLabel = cat.shelf == .uncategorised ? cat.source : "Category \(cat.source.lowercased())"
+        let catSource = BillCategories.sourceLabel(for: s.latest, source: cat.source, hidden: hidden)
+        let catLabel = cat.shelf == .uncategorised ? cat.source : "Category \(catSource.prefix(1).lowercased() + catSource.dropFirst())"
         return VStack(alignment: .leading, spacing: 8) {
             Text(s.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Rule(heavy: true)
@@ -152,10 +153,16 @@ struct BillSeriesPage: View {
             Text(BillWords.glue(s.rangeLine(today: today))).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
             if f.state == .kept {
                 HStack(spacing: 12) {
-                    Button("\(catLabel) · Change") { pickingCategory = true }
-                        .buttonStyle(.plain)
-                        .voice(.small, Ink.soft)
-                        .frame(minHeight: 32, alignment: .leading)
+                    Button {
+                        pickingCategory = true
+                    } label: {
+                        Text("\(catLabel) · Change")
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(.plain)
+                    .voice(.small, Ink.soft)
+                    .frame(minHeight: 32, alignment: .leading)
                     if cat.shelf == .uncategorised && !s.latest.medical {
                         Button("Look up") {
                             Task {
