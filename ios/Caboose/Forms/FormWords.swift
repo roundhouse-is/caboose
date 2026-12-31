@@ -54,6 +54,53 @@ nonisolated enum FormWords {
     static let handwrittenTag = "Handwritten"
     static let setLanguageTag = "set language"
     static let notTranslatedTag = "not translated yet"
+    static let notTranslatedPill = "Not translated"
+    static let checkTranslationPill = "Check translation"
+    static let notSentToTranslate = "Not sent to translate"
+    static func waitingTag(language: String) -> String {
+        "\(language.isEmpty ? "Original" : language) · waiting"
+    }
+    static let sourceServer = "From your server"
+    static let sourceOnDevice = "Translated on this iPhone"
+    static let sourceOnDeviceCard = "On this iPhone"
+    static let sourceMixed = "From your server and this iPhone"
+    static let onDeviceNote = "Translated on this iPhone. Check short abbreviations against the paper."
+    static func headerTranslatedProgress(_ done: Int, total: Int) -> String {
+        "\(done) of \(total) translated."
+    }
+    static func savedLabelsHeader(_ kept: Int, total: Int) -> String {
+        "\(kept) of \(total) labels saved on this phone."
+    }
+    static func translatingBatch(completed: Int, total: Int) -> String {
+        "Translating labels\u{2026} \(completed) of \(total)"
+    }
+    static func translatingReady(done: Int, total: Int) -> String {
+        "\(done) of \(total) labels ready. Use cards below now."
+    }
+    static let updatingTranslations = "Updating translations\u{2026}"
+    static func checkingMissingLabels(_ count: Int) -> String {
+        count == 1 ? "Checking 1 missing label. Zero images resent." : "Checking \(count) missing labels. Zero images resent."
+    }
+    static func translationStopped(kept: Int, total: Int) -> String {
+        "Translation stopped. \(kept) of \(total) labels kept."
+    }
+    static func missingLabelsTitle(_ count: Int) -> String {
+        count == 1 ? "1 label needs translation" : "\(count) labels need translation"
+    }
+    static let missingLabelsBody = "Text only. Other fields stay ready."
+    static let packPromptTitle = "Offline translation available"
+    static func packPromptBody(language: String) -> String {
+        "Download the \(language) pack to translate labels on this iPhone. No text leaves your phone."
+    }
+    static func actionGetPack(language: String) -> String {
+        "Get \(language) pack"
+    }
+    static let onDeviceSettingTitle = "Translate forms on this phone"
+    static let onDeviceSettingNote = "Uses Apple Translation on this iPhone when a language pack is installed. Nothing leaves your phone."
+    static let formTranslationTitle = "Form translation"
+    static let translateAtOnceTitle = "Translate at once"
+    static let modelOverrideTitle = "Override for this model"
+    static let modelRolesTitle = "Model roles"
     static let translationWaiting = "Translation is waiting."
     static let noSavedAnswer = "No saved answer. You write this one."
     static let checkBeforeWriting = "Check this before you write it."
@@ -89,10 +136,19 @@ nonisolated enum FormWords {
         let lang = language.isEmpty ? "the printed language" : language
         return "Your server is not answering. Your photo stays on this phone. Field words stay in \(lang) until it answers."
     }
-    static let noModelTitle = "No model is set up on this server."
+    static let truncatedTitle = "The server cut its reply short."
+    static func truncatedBody(kept: Int, total: Int) -> String {
+        let missing = max(0, total - kept)
+        if kept > 0 && missing > 0 {
+            let word = missing == 1 ? "label" : "labels"
+            return "\(kept) of \(total) labels are saved on this phone. Retrying checks only the \(missing) missing \(word)."
+        }
+        return "Retrying checks the missing labels in smaller steps."
+    }
+    static let noModelTitle = "No model is set up."
     static func noModelBody(language: String) -> String {
         let lang = language.isEmpty ? "the printed language" : language
-        return "Your photo stays on this phone. Field words stay in \(lang) until you choose a model."
+        return "Field words stay in \(lang) until you choose a model."
     }
     static func phoneReadHeader(_ count: Int) -> String {
         count == 1 ? "Read on the phone · 1 field found" : "Read on the phone · \(count) fields found"
@@ -159,6 +215,8 @@ nonisolated enum FormWords {
     static let actionReadAgain = "Read again"
     static let actionReadThatPageAgain = "Read that page again"
     static let actionTryAgain = "Try again"
+    static let actionTranslateAgain = "Translate again"
+    static let actionRetry = "Retry"
     static let actionUsePhoneRead = "Use the phone read"
     static let actionChooseModel = "Choose a model"
     static let actionSaveAndCopy = "Save and copy"
@@ -188,6 +246,9 @@ nonisolated enum FormWords {
         actionReadAgain,
         actionReadThatPageAgain,
         actionTryAgain,
+        actionTranslateAgain,
+        actionRetry,
+        actionGetPack(language: "German"),
         actionUsePhoneRead,
         actionChooseModel,
         actionSaveAndCopy,

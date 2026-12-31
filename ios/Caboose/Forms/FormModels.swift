@@ -23,6 +23,105 @@ nonisolated struct FormLineBox: Codable, Equatable, Sendable {
     var box: FormRect
     var confidence: Double = 1.0
     var blurry: Bool = false
+    /// 1-based column index assigned by column-aware clustering (0 for spanning header/footer bands).
+    var column: Int? = nil
+
+    init(text: String, box: FormRect, confidence: Double = 1.0, blurry: Bool = false, column: Int? = nil) {
+        self.text = text
+        self.box = box
+        self.confidence = confidence
+        self.blurry = blurry
+        self.column = column
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text)
+        box = try c.decode(FormRect.self, forKey: .box)
+        confidence = try c.decodeIfPresent(Double.self, forKey: .confidence) ?? 1.0
+        blurry = try c.decodeIfPresent(Bool.self, forKey: .blurry) ?? false
+        column = try c.decodeIfPresent(Int.self, forKey: .column)
+    }
+}
+
+/// Lifecycle state for form label translation (independent of structure extraction).
+nonisolated enum FormTranslationStatus: String, Codable, Sendable {
+    case idle
+    case extracting
+    case translating
+    case complete
+    case partial
+    case cancelled
+    case truncated
+    case offline
+    case noModel = "no_model"
+}
+
+/// Origin of translated labels for honest header/per-card source labeling.
+nonisolated enum FormTranslationSource: String, Codable, Sendable {
+    case none
+    case server
+    case onDevice = "on_device"
+    case mixed
+}
+
+/// On-device translation validation flag shown as a quiet pill on the card.
+nonisolated enum FormValidationFlag: String, Codable, Equatable, Sendable {
+    case none
+    case notTranslated = "not_translated"
+    case checkTranslation = "check_translation"
+
+    var word: String? {
+        switch self {
+        case .none: nil
+        case .notTranslated: FormWords.notTranslatedPill
+        case .checkTranslation: FormWords.checkTranslationPill
+        }
+    }
+}
+
+/// Cached per-language translation for one stable field ID.
+nonisolated struct FormFieldTranslation: Codable, Equatable, Sendable {
+    var label: String
+    var options: [String] = []
+    var writtenTranslation: String? = nil
+    var source: FormTranslationSource = .server
+    var validationFlag: FormValidationFlag = .none
+    var validationNote: String? = nil
+    var attempts: Int = 0
+    var updated: Date = .now
+
+    init(
+        label: String,
+        options: [String] = [],
+        writtenTranslation: String? = nil,
+        source: FormTranslationSource = .server,
+        validationFlag: FormValidationFlag = .none,
+        validationNote: String? = nil,
+        attempts: Int = 0,
+        updated: Date = .now
+    ) {
+        self.label = label
+        self.options = options
+        self.writtenTranslation = writtenTranslation
+        self.source = source
+        self.validationFlag = validationFlag
+        self.validationNote = validationNote
+        self.attempts = attempts
+        self.updated = updated
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        options = try c.decodeIfPresent([String].self, forKey: .options) ?? []
+        writtenTranslation = try c.decodeIfPresent(String.self, forKey: .writtenTranslation)
+        source = try c.decodeIfPresent(FormTranslationSource.self, forKey: .source) ?? .server
+        validationFlag = try c.decodeIfPresent(FormValidationFlag.self, forKey: .validationFlag) ?? .none
+        validationNote = try c.decodeIfPresent(String.self, forKey: .validationNote)
+        attempts = try c.decodeIfPresent(Int.self, forKey: .attempts) ?? 0
+        updated = try c.decodeIfPresent(Date.self, forKey: .updated) ?? .now
+    }
 }
 
 /// One option line printed on a form (for checkbox/choice fields).
@@ -197,6 +296,142 @@ nonisolated struct FormAnswerField: Codable, Equatable, Sendable, Identifiable {
     /// Non-empty when two or more people match and the user must pick one.
     var chooserQuestion: String? = nil
     var peopleChoices: [PersonChoice] = []
+    /// Stable bbox/occurrence identifier (`p1-c2-f14`), nil only on legacy stored forms.
+    var fieldKey: String? = nil
+    var column: Int? = nil
+    var section: String? = nil
+    var translationSource: FormTranslationSource = .none
+    var validationFlag: FormValidationFlag = .none
+    var validationNote: String? = nil
+    var translationWaiting: Bool = false
+
+    /// Stable merge/retry key; falls back to legacy `page|normalized(originalLabel)` for old stored forms.
+    var stableId: String {
+        if let fieldKey, !fieldKey.isEmpty { return fieldKey }
+        return "\(page)|\(FormRules.normalized(originalLabel))"
+    }
+
+    var isTranslatable: Bool {
+        state != .locked && lockedKind == nil && kind != .locked
+            && state != .signByHand && kind != .signature
+            && state != .notInPhoto
+    }
+
+    init(
+        id: UUID = UUID(),
+        page: Int,
+        number: Int,
+        label: String,
+        originalLabel: String,
+        printedLanguage: String = "",
+        options: [FormOption] = [],
+        handwrittenLabel: Bool = false,
+        handwrittenValue: Bool = false,
+        writtenValue: String? = nil,
+        writtenTranslation: String? = nil,
+        kind: FieldKind = .text,
+        lockedKind: LockedKind? = nil,
+        state: FieldState = .unknown,
+        crop: String? = nil,
+        cropBox: FormRect? = nil,
+        blurry: Bool = false,
+        missingFromPhoto: Bool = false,
+        missingPageNote: String? = nil,
+        answer: String? = nil,
+        source: AnswerSource? = nil,
+        confirmed: Bool = false,
+        dismissed: Bool = false,
+        done: Bool = false,
+        remembered: Bool = false,
+        copied: Bool = false,
+        pendingTeach: Bool = false,
+        chooserQuestion: String? = nil,
+        peopleChoices: [PersonChoice] = [],
+        fieldKey: String? = nil,
+        column: Int? = nil,
+        section: String? = nil,
+        translationSource: FormTranslationSource = .none,
+        validationFlag: FormValidationFlag = .none,
+        validationNote: String? = nil,
+        translationWaiting: Bool = false
+    ) {
+        self.id = id
+        self.page = page
+        self.number = number
+        self.label = label
+        self.originalLabel = originalLabel
+        self.printedLanguage = printedLanguage
+        self.options = options
+        self.handwrittenLabel = handwrittenLabel
+        self.handwrittenValue = handwrittenValue
+        self.writtenValue = writtenValue
+        self.writtenTranslation = writtenTranslation
+        self.kind = kind
+        self.lockedKind = lockedKind
+        self.state = state
+        self.crop = crop
+        self.cropBox = cropBox
+        self.blurry = blurry
+        self.missingFromPhoto = missingFromPhoto
+        self.missingPageNote = missingPageNote
+        self.answer = answer
+        self.source = source
+        self.confirmed = confirmed
+        self.dismissed = dismissed
+        self.done = done
+        self.remembered = remembered
+        self.copied = copied
+        self.pendingTeach = pendingTeach
+        self.chooserQuestion = chooserQuestion
+        self.peopleChoices = peopleChoices
+        self.fieldKey = fieldKey
+        self.column = column
+        self.section = section
+        self.translationSource = translationSource
+        self.validationFlag = validationFlag
+        self.validationNote = validationNote
+        self.translationWaiting = translationWaiting
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        page = try c.decode(Int.self, forKey: .page)
+        number = try c.decode(Int.self, forKey: .number)
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        originalLabel = try c.decodeIfPresent(String.self, forKey: .originalLabel) ?? ""
+        printedLanguage = try c.decodeIfPresent(String.self, forKey: .printedLanguage) ?? ""
+        options = try c.decodeIfPresent([FormOption].self, forKey: .options) ?? []
+        handwrittenLabel = try c.decodeIfPresent(Bool.self, forKey: .handwrittenLabel) ?? false
+        handwrittenValue = try c.decodeIfPresent(Bool.self, forKey: .handwrittenValue) ?? false
+        writtenValue = try c.decodeIfPresent(String.self, forKey: .writtenValue)
+        writtenTranslation = try c.decodeIfPresent(String.self, forKey: .writtenTranslation)
+        kind = try c.decodeIfPresent(FieldKind.self, forKey: .kind) ?? .text
+        lockedKind = try c.decodeIfPresent(LockedKind.self, forKey: .lockedKind)
+        state = try c.decodeIfPresent(FieldState.self, forKey: .state) ?? .unknown
+        crop = try c.decodeIfPresent(String.self, forKey: .crop)
+        cropBox = try c.decodeIfPresent(FormRect.self, forKey: .cropBox)
+        blurry = try c.decodeIfPresent(Bool.self, forKey: .blurry) ?? false
+        missingFromPhoto = try c.decodeIfPresent(Bool.self, forKey: .missingFromPhoto) ?? false
+        missingPageNote = try c.decodeIfPresent(String.self, forKey: .missingPageNote)
+        answer = try c.decodeIfPresent(String.self, forKey: .answer)
+        source = try c.decodeIfPresent(AnswerSource.self, forKey: .source)
+        confirmed = try c.decodeIfPresent(Bool.self, forKey: .confirmed) ?? false
+        dismissed = try c.decodeIfPresent(Bool.self, forKey: .dismissed) ?? false
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        remembered = try c.decodeIfPresent(Bool.self, forKey: .remembered) ?? false
+        copied = try c.decodeIfPresent(Bool.self, forKey: .copied) ?? false
+        pendingTeach = try c.decodeIfPresent(Bool.self, forKey: .pendingTeach) ?? false
+        chooserQuestion = try c.decodeIfPresent(String.self, forKey: .chooserQuestion)
+        peopleChoices = try c.decodeIfPresent([PersonChoice].self, forKey: .peopleChoices) ?? []
+        fieldKey = try c.decodeIfPresent(String.self, forKey: .fieldKey)
+        column = try c.decodeIfPresent(Int.self, forKey: .column)
+        section = try c.decodeIfPresent(String.self, forKey: .section)
+        translationSource = try c.decodeIfPresent(FormTranslationSource.self, forKey: .translationSource) ?? .none
+        validationFlag = try c.decodeIfPresent(FormValidationFlag.self, forKey: .validationFlag) ?? .none
+        validationNote = try c.decodeIfPresent(String.self, forKey: .validationNote)
+        translationWaiting = try c.decodeIfPresent(Bool.self, forKey: .translationWaiting) ?? false
+    }
 
     /// True when the printed original differs from the translated label.
     var hasTranslation: Bool {
@@ -231,13 +466,27 @@ nonisolated struct FormAnswerField: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// Spoken summary for VoiceOver when focused as one stop in form order.
-    func spokenSummary(index: Int, total: Int, showOriginal: Bool) -> String {
+    func spokenSummary(index: Int, total: Int, showOriginal: Bool, showSourceTag: Bool = false) -> String {
         var parts: [String] = ["field \(index) of \(total)", state.word]
+        if let flagWord = validationFlag.word {
+            parts.append(flagWord)
+        }
+        if translationWaiting {
+            parts.append(FormWords.waitingTag(language: printedLanguage))
+        }
+        if showSourceTag, translationSource == .onDevice {
+            parts.append(FormWords.sourceOnDeviceCard)
+        } else if showSourceTag, translationSource == .server {
+            parts.append(FormWords.sourceServer)
+        }
         let primary = shownLabel(showOriginal: showOriginal)
         parts.append(primary)
         if !showOriginal, hasTranslation {
             let lang = printedLanguage.isEmpty ? "another language" : printedLanguage
             parts.append("printed in \(lang) as \(originalLabel)")
+        }
+        if let validationNote, !validationNote.isEmpty {
+            parts.append(validationNote)
         }
         if handwrittenLabel { parts.append(FormWords.handwrittenTag) }
         if state == .locked {
@@ -277,6 +526,10 @@ nonisolated struct FormAnswerField: Codable, Equatable, Sendable, Identifiable {
             copied = false
             remembered = false
             pendingTeach = false
+            translationSource = .none
+            validationFlag = .none
+            validationNote = nil
+            translationWaiting = false
         } else if kind == .signature || FormRules.isSignature(label: label, original: originalLabel) {
             kind = .signature
             state = .signByHand
@@ -290,6 +543,10 @@ nonisolated struct FormAnswerField: Codable, Equatable, Sendable, Identifiable {
             copied = false
             remembered = false
             pendingTeach = false
+            translationSource = .none
+            validationFlag = .none
+            validationNote = nil
+            translationWaiting = false
         }
     }
 }
@@ -305,8 +562,48 @@ nonisolated struct FormPaperPage: Codable, Equatable, Sendable, Identifiable {
     var failureReason: String = ""
     var poor: Bool = false
     var formGroup: Int = 0
+    /// True for digital PDF pages whose embedded text was readable (skips page-image upload).
+    var hasEmbeddedText: Bool = false
 
     var id: Int { number }
+
+    init(
+        number: Int,
+        file: String? = nil,
+        lines: [String] = [],
+        lineBoxes: [FormLineBox] = [],
+        language: String = "",
+        failed: Bool = false,
+        failureReason: String = "",
+        poor: Bool = false,
+        formGroup: Int = 0,
+        hasEmbeddedText: Bool = false
+    ) {
+        self.number = number
+        self.file = file
+        self.lines = lines
+        self.lineBoxes = lineBoxes
+        self.language = language
+        self.failed = failed
+        self.failureReason = failureReason
+        self.poor = poor
+        self.formGroup = formGroup
+        self.hasEmbeddedText = hasEmbeddedText
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        number = try c.decode(Int.self, forKey: .number)
+        file = try c.decodeIfPresent(String.self, forKey: .file)
+        lines = try c.decodeIfPresent([String].self, forKey: .lines) ?? []
+        lineBoxes = try c.decodeIfPresent([FormLineBox].self, forKey: .lineBoxes) ?? []
+        language = try c.decodeIfPresent(String.self, forKey: .language) ?? ""
+        failed = try c.decodeIfPresent(Bool.self, forKey: .failed) ?? false
+        failureReason = try c.decodeIfPresent(String.self, forKey: .failureReason) ?? ""
+        poor = try c.decodeIfPresent(Bool.self, forKey: .poor) ?? false
+        formGroup = try c.decodeIfPresent(Int.self, forKey: .formGroup) ?? 0
+        hasEmbeddedText = try c.decodeIfPresent(Bool.self, forKey: .hasEmbeddedText) ?? false
+    }
 }
 
 /// Shown when two distinct forms are detected inside one batch.
@@ -333,7 +630,9 @@ nonisolated struct FormCounts: Equatable, Sendable {
 /// Complete persisted card for one paper or PDF form, stored as JSON in `Entry.text`.
 nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
     enum SourceKind: String, Codable, Sendable { case photo, pdf }
-    enum ServerState: String, Codable, Sendable { case ok, offline, noModel = "no_model", phoneOnly = "phone_only" }
+    enum ServerState: String, Codable, Sendable {
+        case ok, offline, noModel = "no_model", phoneOnly = "phone_only", truncated
+    }
 
     static let maxPages = 8
 
@@ -357,6 +656,17 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
     var temporary: Bool = false
     var created: Date = .now
     var updated: Date = .now
+    /// True after structure extraction has succeeded once for `sourceHash` (reused across retries and language changes).
+    var extractionDone: Bool = false
+    var sourceHash: String = ""
+    /// Cached per-language translations keyed by normalized language key, then stable field ID.
+    var translations: [String: [String: FormFieldTranslation]] = [:]
+    /// Cached per-language glossary maps keyed by normalized language key.
+    var glossaries: [String: [String: String]] = [:]
+    var translationStatus: FormTranslationStatus = .idle
+    var translationSource: FormTranslationSource = .none
+    /// Non-nil when a downloadable on-device language pack should be offered once.
+    var packPromptLanguage: String? = nil
 
     init(
         id: UUID = UUID(),
@@ -377,7 +687,14 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
         chosenChildId: Int? = nil,
         temporary: Bool = false,
         created: Date = .now,
-        updated: Date = .now
+        updated: Date = .now,
+        extractionDone: Bool = false,
+        sourceHash: String = "",
+        translations: [String: [String: FormFieldTranslation]] = [:],
+        glossaries: [String: [String: String]] = [:],
+        translationStatus: FormTranslationStatus = .idle,
+        translationSource: FormTranslationSource = .none,
+        packPromptLanguage: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -398,6 +715,122 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
         self.temporary = temporary
         self.created = created
         self.updated = updated
+        self.extractionDone = extractionDone
+        self.sourceHash = sourceHash
+        self.translations = translations
+        self.glossaries = glossaries
+        self.translationStatus = translationStatus
+        self.translationSource = translationSource
+        self.packPromptLanguage = packPromptLanguage
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+        sourceKind = try c.decodeIfPresent(SourceKind.self, forKey: .sourceKind) ?? .photo
+        pages = try c.decodeIfPresent([FormPaperPage].self, forKey: .pages) ?? []
+        expectedPages = max(try c.decodeIfPresent(Int.self, forKey: .expectedPages) ?? 1, pages.map(\.number).max() ?? 1)
+        fields = try c.decodeIfPresent([FormAnswerField].self, forKey: .fields) ?? []
+        language = try c.decodeIfPresent(String.self, forKey: .language) ?? ""
+        setLanguage = try c.decodeIfPresent(String.self, forKey: .setLanguage) ?? "English"
+        showOriginal = try c.decodeIfPresent(Bool.self, forKey: .showOriginal) ?? false
+        serverState = try c.decodeIfPresent(ServerState.self, forKey: .serverState) ?? .ok
+        splitPrompt = try c.decodeIfPresent(FormSplitPrompt.self, forKey: .splitPrompt)
+        copiedOrConfirmedAny = try c.decodeIfPresent(Bool.self, forKey: .copiedOrConfirmedAny) ?? false
+        savedCopyName = try c.decodeIfPresent(String.self, forKey: .savedCopyName)
+        savedCopyFile = try c.decodeIfPresent(String.self, forKey: .savedCopyFile)
+        chosenChildId = try c.decodeIfPresent(Int.self, forKey: .chosenChildId)
+        temporary = try c.decodeIfPresent(Bool.self, forKey: .temporary) ?? false
+        created = try c.decodeIfPresent(Date.self, forKey: .created) ?? .now
+        updated = try c.decodeIfPresent(Date.self, forKey: .updated) ?? .now
+        extractionDone = try c.decodeIfPresent(Bool.self, forKey: .extractionDone) ?? false
+        sourceHash = try c.decodeIfPresent(String.self, forKey: .sourceHash) ?? ""
+        translations = try c.decodeIfPresent([String: [String: FormFieldTranslation]].self, forKey: .translations) ?? [:]
+        glossaries = try c.decodeIfPresent([String: [String: String]].self, forKey: .glossaries) ?? [:]
+        translationStatus = try c.decodeIfPresent(FormTranslationStatus.self, forKey: .translationStatus) ?? .idle
+        translationSource = try c.decodeIfPresent(FormTranslationSource.self, forKey: .translationSource) ?? .none
+        packPromptLanguage = try c.decodeIfPresent(String.self, forKey: .packPromptLanguage)
+    }
+
+    var translatableFields: [FormAnswerField] { fields.filter(\.isTranslatable) }
+
+    var translatedCount: Int {
+        translatableFields.count { field in
+            guard field.validationFlag == .none, !field.translationWaiting else { return false }
+            return field.translationSource != .none || field.hasTranslation
+        }
+    }
+
+    var missingTranslationCount: Int {
+        translatableFields.count { field in
+            field.validationFlag != .none
+                || (extractionDone && field.translationSource == .none && !field.translationWaiting)
+        }
+    }
+
+    var hasMixedTranslationSources: Bool {
+        let sources = Set(translatableFields.map(\.translationSource).filter { $0 == .server || $0 == .onDevice })
+        return sources.count >= 2
+    }
+
+    var headerTranslationSource: FormTranslationSource {
+        let sources = Set(translatableFields.map(\.translationSource).filter { $0 == .server || $0 == .onDevice })
+        if sources.count >= 2 { return .mixed }
+        return sources.first ?? translationSource
+    }
+
+    mutating func refreshTranslationSource() {
+        translationSource = headerTranslationSource
+    }
+
+    /// Applies cached translations for `language` without calling the server or re-extracting.
+    /// Returns true when every translatable field has a valid cached translation.
+    @discardableResult
+    mutating func applyCachedTranslations(for targetLanguage: String) -> Bool {
+        let key = FormRules.languageKey(targetLanguage)
+        setLanguage = targetLanguage
+        guard let cache = translations[key], !cache.isEmpty else {
+            refreshTranslationSource()
+            return false
+        }
+        var allReady = true
+        for i in fields.indices {
+            guard fields[i].isTranslatable else { continue }
+            guard let cached = cache[fields[i].stableId] else {
+                fields[i].label = fields[i].originalLabel
+                for j in fields[i].options.indices { fields[i].options[j].translated = "" }
+                fields[i].translationSource = .none
+                fields[i].validationFlag = .none
+                fields[i].validationNote = nil
+                fields[i].translationWaiting = false
+                allReady = false
+                continue
+            }
+            fields[i].label = cached.label.isEmpty ? fields[i].originalLabel : cached.label
+            for j in fields[i].options.indices {
+                if j < cached.options.count {
+                    let optTr = cached.options[j]
+                    let same = FormRules.normalized(optTr) == FormRules.normalized(fields[i].options[j].original)
+                    fields[i].options[j].translated = same ? "" : optTr
+                } else {
+                    fields[i].options[j].translated = ""
+                }
+            }
+            if fields[i].state == .alreadyWritten, let wt = cached.writtenTranslation {
+                fields[i].writtenTranslation = wt
+            }
+            fields[i].translationSource = cached.source
+            fields[i].validationFlag = cached.validationFlag
+            fields[i].validationNote = cached.validationNote
+            fields[i].translationWaiting = false
+            if cached.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || cached.validationFlag != .none {
+                allReady = false
+            }
+        }
+        refreshTranslationSource()
+        return allReady
     }
 
     /// JSON encoding matching `Bill` conventions.

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Pure code-enforced rules for locked fields, signatures, language tags, and normalization.
@@ -7,6 +8,28 @@ nonisolated enum FormRules {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .replacingOccurrences(of: #"[^a-z0-9]+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Stable bbox/occurrence field identifier (`p1-c2-f14`), avoiding collisions on repeated labels.
+    static func makeFieldId(page: Int, column: Int, index: Int) -> String {
+        String(format: "p%d-c%d-f%02d", max(1, page), max(0, column), max(1, index))
+    }
+
+    /// Normalized cache key for a target or source language (ISO 639-1 when recognized, else normalized name).
+    static func languageKey(_ language: String) -> String {
+        if let code = FormOnDeviceLanguage.code(for: language) { return code }
+        return normalized(language)
+    }
+
+    /// Content hash over source kind and non-failed page lines (zero form text stored in logs or traces).
+    static func sourceHash(pages: [FormPaperPage], sourceKind: FormCard.SourceKind) -> String {
+        var parts = [sourceKind.rawValue]
+        for page in pages.sorted(by: { $0.number < $1.number }) where !page.failed {
+            parts.append("p\(page.number)")
+            parts.append(page.lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\n"))
+        }
+        let digest = SHA256.hash(data: Data(parts.joined(separator: "\u{1e}").utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
     }
 
     /// Fixed code list for locked field kinds. Checked against both translated label and printed original.
