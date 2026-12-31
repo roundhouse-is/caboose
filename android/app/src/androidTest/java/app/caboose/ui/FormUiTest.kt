@@ -468,9 +468,9 @@ class FormUiTest {
         val retryBtn = page.onAllNodesWithText(FormSay.RETRY)[0].fetchSemanticsNode().boundsInRoot
         assertTrue("Retry target >= 48dp", retryBtn.height >= 48f * pxPerDp - 1f)
         assertTrue("No sideways overflow on Retry", retryBtn.right <= rootBounds.right + 1f)
-        page.onNodeWithText(FormSay.PILL_NOT_TRANSLATED).assertExists()
-        page.onNodeWithText(FormSay.PILL_CHECK_TRANSLATION).performScrollTo().assertExists()
-        page.onNodeWithText("2 of 3 options matched", substring = true).performScrollTo().assertExists()
+        page.onNodeWithContentDescription(FormSay.PILL_NOT_TRANSLATED, substring = true).assertExists()
+        page.onNodeWithContentDescription(FormSay.PILL_CHECK_TRANSLATION, substring = true).performScrollTo().assertExists()
+        page.onNodeWithContentDescription("2 of 3 options matched", substring = true).performScrollTo().assertExists()
         assertTrue(page.onAllNodesWithText(FormSay.TRY_AGAIN).fetchSemanticsNodes().isEmpty())
 
         page.runOnIdle { screen.value = "truncated" }

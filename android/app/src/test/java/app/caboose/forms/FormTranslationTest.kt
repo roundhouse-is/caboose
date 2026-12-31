@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.caboose.agent.ListState
 import app.caboose.agent.SavedList
 import app.caboose.data.AppDb
+import app.caboose.data.JobPick
+import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.HomeProgram
@@ -14,7 +16,9 @@ import app.caboose.net.Price
 import app.caboose.net.RhModel
 import app.caboose.scan.PageLines
 import app.caboose.scan.Piece
+import app.caboose.scan.ScanWords
 import app.caboose.scan.Spot
+import app.caboose.ui.FormDesk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -591,5 +595,470 @@ class FormTranslationTest {
             assertFalse("em dash in '$line'", '\u2014' in line)
             assertFalse("en dash in '$line'", '\u2013' in line)
         }
+        assertFalse("gateways wording should use servers", "gateway" in FormSay.PARALLELISM_DETAIL.lowercase())
+        assertTrue("servers wording present", "servers" in FormSay.PARALLELISM_DETAIL.lowercase())
+        assertNotEquals(ScanWords.TERMS_LABEL, FormSay.ON_DEVICE_TERMS_LABEL)
+    }
+
+    @Test
+    fun truncatedExtractionSkipsTranslateAndOfflineOnDeviceClearsAwayBanner() = runTest {
+        val db = AppDb.get(ctx)
+        val dir = File(ctx.cacheDir, "form-trunc-away-test").apply { deleteRecursively(); mkdirs() }
+        val page = FormPage(
+            number = 1,
+            language = "German",
+            fromPicture = false,
+            lines = listOf(FormLine("Neue Wohnung", Spot(0.1f, 0.1f, 0.5f, 0.14f), column = 1, row = 1)),
+        )
+        val existing = FormNote(
+            title = "Paper form",
+            pages = listOf(page),
+            fields = listOf(FormField("p1-c1-f01", 1, 1, "Neue Wohnung", printedLanguage = "German")),
+            setLanguage = "English",
+            extractionDone = false,
+        )
+        val fakeUnavailable = object : OnDeviceTranslator {
+            override fun playServicesReady(ctx: Context) = false
+            override fun supportsLanguage(languageName: String): String? = null
+            override suspend fun availability(sourceCode: String, targetCode: String) = OnDeviceAvailability.Unavailable
+            override suspend fun download(sourceCode: String, targetCode: String) = false
+            override suspend fun translate(sourceCode: String, targetCode: String, fields: List<FormField>) = error("unused")
+        }
+        val settings = Settings(servers = listOf(ModelServer("s1", "http://127.0.0.1:9", "Test")), language = "en", formsOnDevice = true)
+
+        val truncTranslateCalls = AtomicInteger(0)
+        val truncated = FormRun.retry(
+            ctx = ctx,
+            existing = existing,
+            s = settings,
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeUnavailable,
+            askExtract = { _, _, _ -> "{\"title\":\"Partial" to "length" },
+            askTranslate = { _, _, _ -> truncTranslateCalls.incrementAndGet(); "{}" to "stop" },
+        )
+        assertEquals(FormServerState.Truncated, truncated.serverState)
+        assertEquals(0, truncTranslateCalls.get())
+
+        val awayTranslateCalls = AtomicInteger(0)
+        val awayNoPack = FormRun.retry(
+            ctx = ctx,
+            existing = existing,
+            s = settings,
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeUnavailable,
+            askExtract = { _, _, _ -> "" to "stop" },
+            askTranslate = { _, _, _ -> awayTranslateCalls.incrementAndGet(); "{}" to "stop" },
+        )
+        assertEquals(FormServerState.Away, awayNoPack.serverState)
+        assertEquals(0, awayTranslateCalls.get())
+
+        val fakeReady = object : OnDeviceTranslator {
+            override fun playServicesReady(ctx: Context) = true
+            override fun supportsLanguage(languageName: String) = if (languageName.equals("German", true)) "de" else if (languageName.equals("English", true)) "en" else null
+            override suspend fun availability(sourceCode: String, targetCode: String) = OnDeviceAvailability.Ready
+            override suspend fun download(sourceCode: String, targetCode: String) = true
+            override suspend fun translate(sourceCode: String, targetCode: String, fields: List<FormField>) =
+                OnDeviceResult(fields.associate { it.id to FormTranslate.RawTranslation("New address") }, emptySet())
+        }
+        val awayResolvedOffline = FormRun.retry(
+            ctx = ctx,
+            existing = existing,
+            s = settings,
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeReady,
+            languageDetector = { "en" },
+            askExtract = { _, _, _ -> "" to "stop" },
+            askTranslate = { _, _, _ -> error("must not call server translate when extract returned Away") },
+        )
+        assertEquals(FormServerState.Ok, awayResolvedOffline.serverState)
+        assertEquals(TranslationSource.OnDevice, awayResolvedOffline.translationSource)
+        assertEquals("New address", awayResolvedOffline.fields.first { it.id == "p1-c1-f01" }.translatedLabel)
+
+        val fakePartial = object : OnDeviceTranslator {
+            override fun playServicesReady(ctx: Context) = true
+            override fun supportsLanguage(languageName: String) = if (languageName.equals("German", true)) "de" else if (languageName.equals("English", true)) "en" else null
+            override suspend fun availability(sourceCode: String, targetCode: String) = OnDeviceAvailability.Ready
+            override suspend fun download(sourceCode: String, targetCode: String) = true
+            override suspend fun translate(sourceCode: String, targetCode: String, fields: List<FormField>) =
+                OnDeviceResult(emptyMap(), fields.map { it.id }.toSet())
+        }
+        val partialTranslateCalls = AtomicInteger(0)
+        val awayPartialOffline = FormRun.retry(
+            ctx = ctx,
+            existing = existing,
+            s = settings,
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakePartial,
+            askExtract = { _, _, _ -> "" to "stop" },
+            askTranslate = { _, _, _ -> partialTranslateCalls.incrementAndGet(); "{}" to "stop" },
+        )
+        assertEquals(FormServerState.Away, awayPartialOffline.serverState)
+        assertEquals(0, partialTranslateCalls.get())
+    }
+
+    @Test
+    fun extractRouteUsesSeparateVisionRoleWhenChatModelIsTextOnly() {
+        val server = ModelServer("s1", "http://127.0.0.1:9", "Test")
+        val baseSettings = Settings(servers = listOf(server), jobs = mapOf(ModelJob.Chat to JobPick("s1", "chat-text")))
+        val scanned = listOf(FormPage(1, fromPicture = true, poor = false))
+        val cleanPdf = listOf(
+            FormPage(1, fromPicture = false, poor = false, lines = listOf(FormLine("Neue Wohnung", Spot(0.1f, 0.1f, 0.4f, 0.14f), 1, 1))),
+        )
+
+        val capList = SavedList(
+            models = listOf(
+                RhModel("chat-text", "text", "Chat Text", alias = false, ctx = 64_000, vision = false),
+                RhModel("vision-alt", "text", "Vision Alt", alias = false, ctx = 64_000, vision = true),
+            ),
+            state = ListState.Full,
+            roundhouse = false,
+        )
+        val cleanRoute = FormRun.resolveExtractRoute(cleanPdf, baseSettings, mapOf("s1" to capList), askExtractPresent = false)!!
+        assertEquals("chat-text", cleanRoute.resolved.modelId)
+        assertFalse(cleanRoute.hasVision)
+        assertTrue(cleanRoute.imagePages.isEmpty())
+
+        val capRoute = FormRun.resolveExtractRoute(scanned, baseSettings, mapOf("s1" to capList), askExtractPresent = false)!!
+        assertEquals("vision-alt", capRoute.resolved.modelId)
+        assertTrue(capRoute.hasVision)
+        assertEquals(1, capRoute.imagePages.size)
+
+        val poolList = SavedList(
+            models = listOf(
+                RhModel("chat-text", "text", "Chat Text", alias = false, ctx = 64_000, vision = false),
+                RhModel("vision", "text", "Vision Pool", alias = true, ctx = 64_000, vision = null, pool = true),
+            ),
+            state = ListState.Full,
+            roundhouse = true,
+        )
+        val poolRoute = FormRun.resolveExtractRoute(scanned, baseSettings, mapOf("s1" to poolList), askExtractPresent = false)!!
+        assertEquals("vision", poolRoute.resolved.modelId)
+        assertTrue(poolRoute.hasVision)
+        assertEquals(1, poolRoute.imagePages.size)
+
+        val overrideList = SavedList(
+            models = listOf(
+                RhModel("chat-text", "text", "Chat Text", alias = false, ctx = 64_000, vision = false),
+                RhModel("user-vl", "text", "User VL", alias = true, ctx = 64_000, vision = null),
+            ),
+            state = ListState.Full,
+            roundhouse = false,
+        )
+        val overrideSettings = baseSettings.copy(formRoleOverrides = mapOf("s1" to mapOf(FormModelRole.ExtractVision.key to "user-vl")))
+        val overrideRoute = FormRun.resolveExtractRoute(scanned, overrideSettings, mapOf("s1" to overrideList), askExtractPresent = false)!!
+        assertEquals("user-vl", overrideRoute.resolved.modelId)
+        assertTrue(overrideRoute.hasVision)
+        assertEquals(1, overrideRoute.imagePages.size)
+
+        val textOnlyList = SavedList(
+            models = listOf(RhModel("chat-text", "text", "Chat Text", alias = false, ctx = 64_000, vision = false)),
+            state = ListState.Full,
+            roundhouse = false,
+        )
+        val textOnlyRoute = FormRun.resolveExtractRoute(scanned, baseSettings, mapOf("s1" to textOnlyList), askExtractPresent = false)!!
+        assertEquals("chat-text", textOnlyRoute.resolved.modelId)
+        assertFalse(textOnlyRoute.hasVision)
+        assertTrue(textOnlyRoute.imagePages.isEmpty())
+    }
+
+    @Test
+    fun buildGlossaryExcludesSectionHeadingsAndUntranslatedLabels() {
+        val fields = listOf(
+            FormField("p1-c1-f01", 1, 1, "Neue Wohnung", translatedLabel = "", printedLanguage = "German", section = "Neue Wohnung"),
+            FormField("p1-c2-f02", 1, 2, "Wohnungsgeber", translatedLabel = "Wohnungsgeber", printedLanguage = "German", section = "Wohnungsgeber", translationFlag = TranslationFlag.NotTranslated),
+            FormField("p1-c1-f03", 1, 3, "Amtl. Vermerke", translatedLabel = "Official notes", printedLanguage = "German", section = "Office use"),
+            FormField("p1-c1-f04", 1, 4, "E-Mail (optional)", translatedLabel = "", printedLanguage = "German", section = "Kontakt"),
+        )
+        val glossary = FormTranslate.buildGlossary(fields)
+        assertTrue(glossary.none { it.source == "Neue Wohnung" })
+        assertTrue(glossary.none { it.source == "Wohnungsgeber" })
+        assertTrue(glossary.none { it.source == "Office use" })
+        assertTrue(glossary.none { it.source == "Kontakt" })
+        assertEquals("Official notes", glossary.first { it.source == "Amtl. Vermerke" }.target)
+        assertEquals("E-Mail (optional)", glossary.first { it.source == "E-Mail (optional)" }.target)
+    }
+
+    @Test
+    fun applyLanguageClearsStaleLabelsWhilePreservingLegacyNotes() {
+        val extracted = FormNote(
+            title = "Wohnungsanmeldung",
+            setLanguage = "French",
+            extractionDone = true,
+            fields = listOf(
+                FormField(
+                    id = "p1-c1-f01",
+                    page = 1,
+                    number = 1,
+                    printedLabel = "Neue Wohnung",
+                    translatedLabel = "Nouveau logement",
+                    printedLanguage = "German",
+                    options = listOf("ja", "nein"),
+                    translatedOptions = listOf("oui", "non"),
+                    translationSource = TranslationSource.Server,
+                ),
+            ),
+            translations = mapOf(
+                "french" to mapOf(
+                    "p1-c1-f01" to CachedTranslation("Nouveau logement", listOf("oui", "non"), TranslationSource.Server, TranslationStatus.Ready),
+                ),
+            ),
+        )
+        val switchedEmpty = FormTranslate.applyLanguage(extracted, "English")
+        assertEquals("", switchedEmpty.fields[0].translatedLabel)
+        assertTrue(switchedEmpty.fields[0].translatedOptions.isEmpty())
+        assertEquals(TranslationFlag.NotTranslated, switchedEmpty.fields[0].translationFlag)
+
+        val legacy = FormNote(
+            title = "Legacy",
+            setLanguage = "English",
+            extractionDone = false,
+            fields = listOf(FormField("p1-f1", 1, 1, "Name des Kindes", translatedLabel = "Child's name", printedLanguage = "German")),
+        )
+        val legacySame = FormTranslate.applyLanguage(legacy, "English")
+        assertEquals("Child's name", legacySame.fields[0].translatedLabel)
+        val legacyOther = FormTranslate.applyLanguage(legacy, "French")
+        assertEquals("", legacyOther.fields[0].translatedLabel)
+    }
+
+    @Test
+    fun retryFollowsCurrentAppLanguageAndReturnsNoOpWhenTargetsEmpty() = runTest {
+        val db = AppDb.get(ctx)
+        val dir = File(ctx.cacheDir, "form-retry-lang-test").apply { deleteRecursively(); mkdirs() }
+        val fields = listOf(FormField("p1-c1-f01", 1, 1, "Neue Wohnung", translatedLabel = "New address", printedLanguage = "German", translationSource = TranslationSource.Server))
+        val cachedNote = FormNote(
+            title = "Wohnungsanmeldung",
+            pages = listOf(FormPage(1, language = "German", fromPicture = false)),
+            fields = fields,
+            setLanguage = "English",
+            extractionDone = true,
+            translations = mapOf(
+                "english" to mapOf("p1-c1-f01" to CachedTranslation("New address", source = TranslationSource.Server, status = TranslationStatus.Ready)),
+            ),
+            translationSource = TranslationSource.Server,
+        )
+        val fakeOffline = object : OnDeviceTranslator {
+            override fun playServicesReady(ctx: Context) = false
+            override fun supportsLanguage(languageName: String): String? = null
+            override suspend fun availability(sourceCode: String, targetCode: String) = OnDeviceAvailability.Unavailable
+            override suspend fun download(sourceCode: String, targetCode: String) = false
+            override suspend fun translate(sourceCode: String, targetCode: String, fields: List<FormField>) = error("unused")
+        }
+
+        // Empty missing/flagged target set must be a no-op (never re-translate finished fields).
+        val noop = FormRun.retry(
+            ctx = ctx,
+            existing = cachedNote,
+            s = Settings(servers = listOf(ModelServer("s1", "http://127.0.0.1:9", "Test")), language = "en", formsOnDevice = false),
+            db = db,
+            dir = dir,
+            temp = true,
+            onlyFieldIds = emptySet(),
+            onDevice = fakeOffline,
+            askTranslate = { _, _, _ -> error("must not re-translate when target set is empty") },
+        )
+        assertEquals("New address", noop.fields[0].translatedLabel)
+
+        val autoNoop = FormRun.retry(
+            ctx = ctx,
+            existing = cachedNote,
+            s = Settings(servers = listOf(ModelServer("s1", "http://127.0.0.1:9", "Test")), language = "en", formsOnDevice = false),
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeOffline,
+            askTranslate = { _, _, _ -> error("must not re-translate when all labels are already ready") },
+        )
+        assertEquals("New address", autoNoop.fields[0].translatedLabel)
+
+        // Switching Settings language to French makes retry translate into French instead of locking to English.
+        var targetSeen = ""
+        val french = FormRun.retry(
+            ctx = ctx,
+            existing = cachedNote,
+            s = Settings(servers = listOf(ModelServer("s1", "http://127.0.0.1:9", "Test")), language = "fr", formsOnDevice = false),
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeOffline,
+            languageDetector = { "fr" },
+            askTranslate = { _, msgs, _ ->
+                val userJson = Json.parseToJsonElement(msgs[1].jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+                targetSeen = userJson.getValue("target").jsonPrimitive.content
+                buildJsonObject {
+                    put("glossary", buildJsonArray {})
+                    put("translations", buildJsonArray {
+                        add(buildJsonObject { put("id", "p1-c1-f01"); put("label", "Nouveau logement"); put("options", buildJsonArray {}) })
+                    })
+                }.toString() to "stop"
+            },
+        )
+        assertEquals("French", targetSeen)
+        assertEquals("French", french.setLanguage)
+        assertEquals("Nouveau logement", french.fields[0].translatedLabel)
+    }
+
+    @Test
+    fun mergeTranslationUpdatePreservesLiveEditsTogglesPdfAndSplit() {
+        val current = FormNote(
+            title = "Wohnungsanmeldung",
+            pages = listOf(FormPage(1, language = "German")),
+            setLanguage = "English",
+            extractionDone = true,
+            showOriginal = true,
+            savedPdfFile = "copy.pdf",
+            savedPdfId = 9L,
+            savedPdfName = "copy.pdf",
+            selectedChildId = 42L,
+            splitBatch = null,
+            packPrompt = null,
+            fields = listOf(
+                FormField("p1-c1-f01", 1, 1, "Neue Wohnung", "", "German", value = "Birkenweg 22", typedNow = true, confirmed = true, copied = true, state = FormState.Ready),
+                FormField("p1-c2-f02", 1, 2, "Wohnungsgeber", "", "German", markedDone = true, state = FormState.AlreadyWritten, handwrittenValue = "Clara"),
+            ),
+        )
+        val incoming = current.copy(
+            pages = listOf(FormPage(1, language = "German"), FormPage(2, language = "German")),
+            showOriginal = false,
+            savedPdfFile = "",
+            savedPdfId = 0L,
+            savedPdfName = "",
+            selectedChildId = 0L,
+            splitBatch = FormBatchQuestion("Two forms?", "Form A", "Form B", listOf(1), listOf(2)),
+            packPrompt = FormLanguagePackPrompt("German", "de", "en"),
+            translationSource = TranslationSource.Server,
+            fields = listOf(
+                FormField("p1-c1-f01", 1, 1, "Neue Wohnung", "New address", "German", value = "", typedNow = false, confirmed = false, copied = false, state = FormState.Unknown, translationSource = TranslationSource.Server),
+                FormField("p1-c2-f02", 1, 2, "Wohnungsgeber", "Landlord", "German", markedDone = false, state = FormState.Unknown, handwrittenValue = "", translationSource = TranslationSource.Server),
+                FormField("p2-c1-f03", 2, 3, "Other form field", "Other", "German"),
+            ),
+        )
+        val merged = FormDesk.mergeTranslationUpdate(current, incoming, askedPacks = setOf("de->en"))
+        assertTrue(merged.showOriginal)
+        assertEquals("copy.pdf", merged.savedPdfFile)
+        assertEquals(9L, merged.savedPdfId)
+        assertEquals(42L, merged.selectedChildId)
+        assertNull(merged.splitBatch)
+        assertNull(merged.packPrompt)
+        assertEquals(1, merged.pages.size)
+        assertEquals(2, merged.fields.size)
+        assertEquals("Birkenweg 22", merged.fields[0].value)
+        assertTrue(merged.fields[0].typedNow)
+        assertTrue(merged.fields[0].confirmed)
+        assertTrue(merged.fields[0].copied)
+        assertEquals("New address", merged.fields[0].translatedLabel)
+        assertTrue(merged.fields[1].markedDone)
+        assertEquals("Clara", merged.fields[1].handwrittenValue)
+        assertEquals("Landlord", merged.fields[1].translatedLabel)
+    }
+
+    @Test
+    fun parallelBatchesMergeGlossaryWithoutOverwritingEarlierTerms() = runTest {
+        val fields = vectorFields()
+        val done1 = CompletableDeferred<Unit>()
+        val done2 = CompletableDeferred<Unit>()
+        val batchIdx = AtomicInteger(0)
+        val db = AppDb.get(ctx)
+        val dir = File(ctx.cacheDir, "form-glossary-race-test").apply { deleteRecursively(); mkdirs() }
+        val base = FormNote(
+            title = "Wohnungsanmeldung",
+            pages = listOf(FormPage(1, language = "German", fromPicture = false)),
+            fields = fields,
+            setLanguage = "English",
+            extractionDone = true,
+        )
+        val fakeOffline = object : OnDeviceTranslator {
+            override fun playServicesReady(ctx: Context) = false
+            override fun supportsLanguage(languageName: String): String? = null
+            override suspend fun availability(sourceCode: String, targetCode: String) = OnDeviceAvailability.Unavailable
+            override suspend fun download(sourceCode: String, targetCode: String) = false
+            override suspend fun translate(sourceCode: String, targetCode: String, fields: List<FormField>) = error("unused")
+        }
+
+        val result = FormRun.retry(
+            ctx = ctx,
+            existing = base,
+            s = Settings(
+                servers = listOf(ModelServer("s1", "http://127.0.0.1:9", "Test")),
+                language = "en",
+                formsOnDevice = false,
+                formParallelism = mapOf("s1" to 3),
+            ),
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeOffline,
+            languageDetector = { "en" },
+            onProgress = { snap ->
+                when (snap.translationProgress?.doneBatches) {
+                    1 -> done1.complete(Unit)
+                    2 -> done2.complete(Unit)
+                }
+            },
+            askTranslate = { _, msgs, _ ->
+                val callNum = batchIdx.incrementAndGet()
+                val userJson = Json.parseToJsonElement(msgs[1].jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+                val ids = userJson.getValue("items").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+                val term = when (callNum) {
+                    1 -> "Amtl. Vermerke" to "Official notes"
+                    2 -> {
+                        done1.await()
+                        "Wohnungsgeber" to "Landlord"
+                    }
+                    else -> {
+                        done2.await()
+                        "Geburtsort" to "Place of birth"
+                    }
+                }
+                buildJsonObject {
+                    put("glossary", buildJsonArray {
+                        add(buildJsonObject { put("source", term.first); put("target", term.second) })
+                    })
+                    put("translations", buildJsonArray {
+                        ids.forEach { id ->
+                            val f = fields.first { it.id == id }
+                            add(
+                                buildJsonObject {
+                                    put("id", id)
+                                    put("label", "EN ${f.printedLabel}")
+                                    put("options", buildJsonArray { f.options.forEach { add(JsonPrimitive("EN $it")) } })
+                                },
+                            )
+                        }
+                    })
+                }.toString() to "stop"
+            },
+        )
+        val glossaryMap = result.glossary.associate { it.source to it.target }
+        assertEquals("Official notes", glossaryMap["Amtl. Vermerke"])
+        assertEquals("Landlord", glossaryMap["Wohnungsgeber"])
+        assertEquals("Place of birth", glossaryMap["Geburtsort"])
+    }
+
+    @Test
+    fun sameLanguageResolvesNonTopSixIsoCodesViaPersonLanguage() {
+        assertTrue(FormRules.sameLanguage("pl", "Polish"))
+        assertTrue(FormRules.sameLanguage("pt-BR", "Portuguese"))
+        assertTrue(FormRules.sameLanguage("sv", "Swedish"))
+        assertTrue(FormRules.sameLanguage("cs", "Czech"))
+        assertFalse(FormRules.sameLanguage("pl", "Portuguese"))
+        val polish = FormTranslate.validate(
+            field = FormField("p1-c1-f01", 1, 1, "Neue Wohnung", printedLanguage = "German"),
+            rawLabel = "Nowe mieszkanie",
+            rawOptions = emptyList(),
+            targetLanguage = "Polish",
+            source = TranslationSource.Server,
+            detectedLanguage = "pl",
+        )
+        assertEquals(TranslationStatus.Ready, polish.status)
+        assertEquals(TranslationFlag.None, polish.flag)
+        assertEquals(TranslationReason.None, polish.reason)
     }
 }
