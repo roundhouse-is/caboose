@@ -30,7 +30,7 @@
 - [WhatsApp and SMS help](whatsapp.md) - Keep what WhatsApp and SMS notifications showed for 7 days, summarise a chat for a range, and draft a reply on demand.
 - [Pay a bill](pay-a-bill.md) - Scan or share a bill, check one card, and open your bank app with the transfer filled in.
 - [What a letter wants](what-a-letter-wants.md) - Take a photo of a letter and see what it wants, by when, and what to do next.
-- [Fill a form](form-filling.md) - Take a photo or PDF of a paper form, check each field beside its crop, copy or edit saved answers matched on your phone, or save a filled copy PDF in Files (draft).
+- [Fill a form](form-filling.md) - Take a photo or PDF of a paper form, check each field beside its crop, translate labels in batches or on your phone, copy or edit saved answers, or save a filled copy PDF in Files (draft).
 - [Timetable](timetable.md) - How scheduled runs are drafted, edited, fired and approved, and plain reminders.
 - [Missed calls](missed-calls.md) - Pick people, what the follow-up card does, reminders, and how to tell whether it works on your phone.
 - [System surfaces](system-surfaces.md) - Share target, tiles and links that open Caboose from outside the app.

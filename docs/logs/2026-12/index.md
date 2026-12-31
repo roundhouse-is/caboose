@@ -251,3 +251,4 @@ Entries from December 2026.
 - [Ask your computer, and it is done there](29-ask-my-computer.md)
 - [Fill a form design and usage docs](30-form-filling.md)
 - [Bills and shopping approved design docs](30-bills-and-shopping.md)
+- [Form translation approved v3 design docs](31-form-translation.md)

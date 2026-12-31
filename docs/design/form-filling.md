@@ -10,15 +10,16 @@ tags: [design, forms, scanner, privacy, languages, accessibility, android, ios]
 
 Take a photo or PDF of a paper form. Caboose reads each field in printed order, shows the crop from the form beside what the field asks (translated into the app's set language, with the printed original beneath) and shows what to write there when it already knows it, with its source. The person copies the value or writes it by hand. **Caboose never submits, uploads, auto-fills or signs.**
 
-The owner approved this design for issue #461 on 30 December 2026 (all four decisions below). For how a person uses it, see [Fill a form](../usage/form-filling.md). All names, forms, addresses, phone numbers, emails and dates on this page are invented.
+The owner approved the base design for issue #461 on 30 December 2026 (all four decisions below), and the form translation v3 design for issues #468 to #472 on 30 December 2026 (all five translation decisions below). For how a person uses it, see [Fill a form](../usage/form-filling.md). All names, forms, addresses, phone numbers, emails and dates on this page are invented.
 
 ```mermaid
 flowchart LR
-  A["Photo or PDF (up to 8 pages)"] --> B["Phone reads words first"]
-  B --> C["Field list and crops in printed order"]
-  C --> D["On-phone match (About me, People, earlier forms)"]
-  D --> E["Field cards in chat (locked and signature blocked)"]
-  E --> F["Copy, Edit, Keep, or Save filled copy PDF"]
+  A["Photo or PDF (up to 8 pages)"] --> B["Column-aware OCR + stable IDs"]
+  B --> C["Extract once (structure cached)"]
+  C --> D["Mask locked/signatures in code"]
+  D --> E["Text-only batches + glossary (or on-device)"]
+  E --> F["Validate + cache per language"]
+  F --> G["Review cards (Show original local)"]
 ```
 
 ## What it is not
@@ -67,7 +68,7 @@ Each field card holds six parts in order:
 
 A field that is not in the photo (for example, on an unadded page) says **Not in the photo** and never gets a made-up label.
 
-Exact action and control words across both phones: **Copy**, **Confirm and copy**, **Edit**, **Not sure**, **Type it**, **Retake**, **Add page**, **Remember this answer**, **Keep**, **Not now**, **Mark done**, **Save filled copy**, **Copy all ready** (shown with the count on the bar, for example **Copy 5 ready**), **Show original**, **Read again**, **Read that page again**, **Try again**, **Choose a model**, and **Save and copy** on the Edit sheet. **Not sure** is small and quiet.
+Exact action and control words across both phones: **Copy**, **Confirm and copy**, **Edit**, **Not sure**, **Type it**, **Retake**, **Add page**, **Remember this answer**, **Keep**, **Not now**, **Mark done**, **Save filled copy**, **Copy all ready** (shown with the count on the bar, for example **Copy 5 ready**), **Show original**, **Read again**, **Read that page again**, **Try again**, **Translate again**, **Retry**, **Cancel**, **Choose a model**, **Get pack** (iPhone), **Get language** (Android), and **Save and copy** on the Edit sheet. **Not sure** is small and quiet. Keep at most three buttons per card row so largest text never adds a fourth action row.
 
 ## Sources and on-phone matching
 
@@ -96,7 +97,80 @@ Rules for answers:
 - Every other label and option line gets a translation into the set language, with the printed original directly beneath it.
 - **Show original** flips the whole form back to the printed words locally, without a server call.
 - Answers, names, addresses, numbers and codes are never translated. A handwritten value in another language shows its translation in brackets after the original, such as `Gitarre (Guitar)`.
-- Without the server, labels stay in their printed language with a language tag (for example, `German`) and a quiet line saying translation is waiting. The phone read and typing still work.
+- Without the server (and without an installed on-device language pack or model), labels stay in their printed language with a language tag (for example, `German`) and a quiet line saying translation is waiting. The phone read and typing still work.
+
+## Form translation pipeline (v3, issues #468 to #472)
+
+The v3 design replaces single-shot extract-plus-translate calls with a two-stage cached pipeline, column-aware segmentation, bounded parallel text-only batches, per-field validation and retry, honest error classification, internal model roles, and optional on-device translation fallback on both phones.
+
+### Segmentation, stable IDs and image cap
+
+| Area | Rule |
+|---|---|
+| Android column split | On the forms path only, do not blindly join non-overlapping pieces on the same horizontal band; gap-split wide gaps (>5 to 8% of page width). Bills keep their existing horizontal join untouched |
+| iPhone column clustering | `FormEye` clusters Vision text boxes into vertical column bands before Y-sorting, instead of one flat Y-sorted list |
+| Stable field IDs | Bbox and occurrence IDs (for example `p1-c1-f01`, `p1-c2-f02`, `p1-c2-f19`) replace `page:normalize(label)` merge keys so duplicate printed labels (such as two `Name` boxes) survive retry. Existing stored form notes remain readable |
+| Clean PDFs vs scans | Clean digital PDFs with embedded text skip page images on both phones and use the text path. Photos and scanned PDFs still use vision/OCR; Android fixes the `encodeResized` `sample=1` quirk to cap at about 1,600 px |
+
+### Split extraction, cache and text-only batches
+
+| Stage | What is stored or sent |
+|---|---|
+| Extract once and cache | Language-independent structure is extracted once and persisted on the existing form note/card JSON (`extractionDone`, `sourceHash`, `translations[lang]`, `translationStatus`), keeping older stored forms readable with no schema migration unless unavoidable |
+| Local filter and glossary | Locked fields and signatures are filtered out in code before translation. Build a short shared glossary (10 to 20 terms, keeping abbreviations such as `Amtl. Vermerke` and `Amtliche Vermerke` mapped to the same term across batches) |
+| Text-only translation pass | Dedicated prompt with form title, page/section context, neighbour labels, shared glossary, and the anti-overthinking line from [Quick answers](quick-answers.md). Payload carries only `{id, label, options, section}` plus context: never PDF bytes, page images, saved answers, locked fields or signatures |
+| Batching and parallelism | Chunk into 15 to 20 fields per batch (or per section/page) with an identical prompt prefix for KV cache reuse. **Translate at once** defaults to **Auto**: **3** concurrent batches on gateway servers, **1** on local `HomeProgram`. Advanced per-server setting **1 to 5**, plus an optional per-model override for tight models |
+| Language change and retry | Changing the app language skips extraction and only translates (or reads `translations[lang]`). Retry sends only missing or failed field IDs as text, with zero images, zero finished fields and zero re-extraction |
+
+### Validation, progressive updates and retry actions
+
+| Check or state | Behaviour and wording |
+|---|---|
+| Progressive updates | Cards arrive as each batch finishes with no blocking spinner. Header shows `Translating labels... 2 of 3` with quiet **Cancel**; finished cards stay usable while later batches run (`German · waiting`). **Cancel** keeps finished batches (`Translation stopped. X of Y labels kept.`) and offers **Translate again** |
+| Empty or same-as-source | Non-blank text required; identical text flags when source and target languages differ, except universal allowlisted tokens (`E-Mail`, `IBAN`, `Name`, `E-Mail (optional)`). Shows quiet **Not translated** pill |
+| Script or language check | Matches target using `NLLanguageRecognizer` on iPhone or a Latin-enabled `TextClassifier` on Android. Mismatch shows quiet **Check translation** pill and keeps the printed original below |
+| Option count parity | Translated options array length must match printed options length (for example `2 of 3 options matched`). Mismatch shows quiet **Check translation** pill |
+| Retry action split | **Try again** is strictly for server away/offline banners. Quiet header **Translate again** runs when the server is reachable with missing, flagged or cut-off labels (showing `Updating translations...`, text only, zero images resent). Per-field **Retry** sits inside the existing card action row beside **Type it**, **Copy** or **Edit** (max 3 buttons, no extra row at largest text) |
+| Source label | Show **From your server**, **Translated on this iPhone** or **Translated on this phone** once in the header. Show a per-card source tag only when a single form mixes sources |
+
+### Internal model roles and output floor
+
+Do not hard-code literal provider alias names such as `helper`, `fast` or `background`. Define three internal roles resolved per provider:
+
+| Internal role | Used for |
+|---|---|
+| **Extract/vision** | Form structure extraction and scanned pages |
+| **Translate text** | Batched text-only label and option translation |
+| **Fast helper** | Light chores |
+
+Resolution order: known provider defaults, capabilities and cost hints from the server model list, explicit user mapping for user-created aliases (such as Roundhouse), falling back to the chat model when no role matches. On iPhone, raise the max output floor above 1,024 so 55-field extraction completes without clipping.
+
+### On-device translation fallback
+
+Default **on** with an opt-out setting (**Translate forms on this phone**) near form and language settings:
+
+| Phone | Engine | Prompt and label | Privacy and fallback |
+|---|---|---|---|
+| iPhone (iOS 26.1+) | Apple Translation | Prompt once per needed language: **Get pack** (for example **Get German pack**) / **Not now**. Label: **Translated on this iPhone** | Zero form text leaves the phone, no extra telemetry. Falls back to server or untranslated text when unavailable |
+| Android | Google ML Kit Translation (Play services) | Prompt once per needed language: **Get language** / **Not now**. Label: **Translated on this phone** | Downloads a per-language model (~30 MB). No form text leaves the phone after download; non-image diagnostics may go to Google (see [Play policy](../reference/play-policy.md) and [store privacy answers](../reference/store-privacy-answers.md)). Falls back to server or untranslated text when unavailable |
+
+On-device cards carry a quiet note to check short bureaucratic abbreviations against the paper. Tests inject a fake on-device translator so unit tests need no live Apple or Play network.
+
+### Measured Roundhouse fleet baseline
+
+Invented 55-field two-column German `Wohnungsanmeldung` (`Bürgeramt Auenfeld`, 1273x1800 JPEG = 158,444 B, 211,260 base64 chars), 3 runs each, `intent=batch`, strict model pin (`qwen3.6-35b-a3b-128k-x2` with 2 slots for text/translation; `inkling-2-mini-loom` with 1 slot for vision):
+
+| Run | Mean (min-max) | Payload sent | Output / finish |
+|---|---|---|---|
+| Current text single (8,096) | 53.4s (38.4-62.9) | 3,134 B | 4,212-6,177 tok, all stop |
+| Current text, iOS 5,120 cap | 46.8s (46.6-46.9) | 3,134 B | 2/3 `finish=length` at 5,120 |
+| Current vision single (8,096) | 75.2s (61.0-92.5) | 214,534 B (211,260 b64) | 2/3 `finish=length` at 8,096 |
+| Proposed text extract (4,096) | 27.0s (25.4-28.3) | 1,894 B | 2,774-2,918 tok, all stop |
+| Proposed vision extract (8,192) | 74.8s (72.3-77.3) | 213,277 B (211,260 b64) | 7,176-7,732 tok, all stop |
+| Proposed translate, 3 parallel batches | 15.6s (13.6-18.0) | 8,872 B total (3 req) | 1,879-2,054 tok, all stop (2 slots shared) |
+| Proposed retry, 1 text-only batch (~18 fields) | 6.3s (5.7-7.3) | 2,975 B | 622-796 tok, all stop |
+
+On clean digital PDFs, skipping the page image uses the text path (~42.6s total vs ~90s with vision) and cuts retry payload from 214,534 B to 2,975 B. Limits: model wall times on the local fleet only; phone OCR, PDF render, JSON parse, quote verification, network hops and UI are excluded; proposed prompts were illustrative and output quality was not graded; cloud providers and on-device translation latency were not measured.
 
 ## Handwriting, blur, missing pages and server states
 
@@ -108,13 +182,14 @@ Rules for answers:
 | Box already written by hand | Shows what is written, translated in brackets when needed, with **Mark done** and **Edit**. Never replaced by a saved answer. **Edit** changes only this form unless **Remember** is chosen |
 | Missing page | Banner: `Page 2 of 2 is not added yet. Some fields may be missing.` with **Add page**. Fields on present pages stay usable |
 | One failed page | Other pages stay ready. A line names the failed page with **Read that page again**. An error is never shown as an empty form |
-| Offline or server away | Card: `Your server is not answering. Your photo stays on this phone. Field words stay in German until it answers.` Phone read and typing stay usable. **Try again** adds only what is missing, never duplicates a field, and never drops a typed answer |
-| No model set up | **Choose a model** replaces **Try again**. Nothing pretends a translation or suggestion can be made |
+| Reply cut off mid-JSON | Classify `finish == "length"` or broken JSON separately from offline: `The server cut its reply short.` with saved label count kept and **Translate again** for only the missing IDs |
+| Offline or server away | Card: `Your server is not answering. Your photo stays on this phone. Field words stay in German until it answers.` Phone read and typing stay usable. **Try again** retries without duplicating fields or dropping typed answers |
+| No model set up | Card: `No model is set up. Field words stay in German until you choose one.` with **Choose a model** replacing **Try again** |
 | Temporary chat | Keeps nothing after the chat ends and says so before the first photo is read. See [Temporary chat](../usage/temporary-chat.md) |
 
 ## Privacy, locked fields and signatures
 
-- **Server disclosure**: saved answers stay on the phone and matching runs there. Form photos and their words go to the person's own AI server the way a bill is read ([Pay a bill](pay-a-bill.md)): the phone reads words first, and the upright image may go to the server's text-reading or image-capable model when one is set up; otherwise the phone reads it.
+- **Server disclosure**: saved answers stay on the phone and matching runs there. On first extraction, clean digital PDFs with embedded text send only their words (no page image on either phone); for a picture or scanned form, the resized upright image (capped at about 1,600 px on Android) may go to the server's text-reading or image-capable model when one is set up, else the phone reads it. Text-only translation and retry requests send only `{id, label, options, section}` plus context: never PDF bytes, page images, saved answers, locked fields or signatures. On-device translation sends no form text after model download (Android ML Kit Translation uses Google Play services and may send non-image diagnostics).
 - **Fixed locked list in code**: locked fields never rely on model judgement alone. The fixed list covers ID and passport numbers, tax numbers, social security numbers, bank accounts, health details and passwords. The crop is masked, no value is read, kept or suggested, there is no **Copy**, and the field is left out of saved copies. The card names the type, for example: `Caboose does not read, keep or suggest ID numbers. Fill it from your document.`
 - **Signatures**: never read, copied, generated or placed. The card shows **Sign by hand** and `Caboose never signs a form or fills a signature box.`, with no **Copy** and no place in saved copies.
 - **Words test**: no form string offers submit, send, upload, file, auto-fill or sign as an action. A words test fails the build if one is added.
@@ -158,6 +233,11 @@ Rules for answers:
 | Saved answers | Read from **About me** and **People** in place; write back only on **Keep** or **Remember** with **Undo** | Silent updates or never saving back |
 | Translation | Translate labels and option lines with printed original directly beneath, plus local **Show original** toggle; never translate answers, names, addresses, numbers or codes | Original only (breaks comparison when the form is in another language) |
 | Saving a filled form | One PDF in **Files** on a tap after at least one field is copied or confirmed, leaving out locked fields and signature boxes; share on a second tap | Writing onto the photo or filling a PDF form (misplaced text, makes suggestions look official) |
+| Retry actions (v3) | **Try again** strictly for server away/offline banners; quiet header **Translate again** when reachable with missing/flagged labels; per-field **Retry** inside existing row | Mixing offline errors with missing labels, or re-running extraction for small fixes |
+| Model choice (v3) | Internal roles (**Extract/vision**, **Translate text**, **Fast helper**) resolved per provider with chat model fallback | Hard-coded literal alias strings like `helper`, `fast` or `background` |
+| On-device fallback (v3) | Both phones default **on** with opt-out (**Translate forms on this phone**): Apple Translation (iOS 26.1+) and Android ML Kit Translation, one-time pack/model prompt, source label | Blocking prompt, server-only, or leaving Android without an offline path |
+| Parallelism (v3) | **Translate at once** Auto = 3 on gateways, 1 on local `HomeProgram`; advanced 1 to 5 per server plus optional per-model override; shared glossary | Token-streaming one giant JSON, or unbounded parallel requests |
+| UI placement (v3) | **Retry** inside the existing card action row (max 3 buttons); source label once in the header (per-card tag only when mixed) | A 4th button row or repeating the source tag on every card |
 
 ## Build slices
 
@@ -167,6 +247,11 @@ Rules for answers:
 | 2. Known answers with sources | Match **About me**, **People** and earlier forms on the phone; **Ready**, **Check**, **Unknown**, value, source and date; **Copy**, **Edit**, **Not sure**, **Confirm and copy**; translation line and **Show original**; **Which child?** chooser; locked and signature cards blocked in code | Shared cases for exact match, two children, no match, earlier form, locked field and mixed language pass on both phones |
 | 3. Edit, teach, save copy | Edit sheet with **Remember**, **Keep** offer for a typed answer, saving to **About me** with proof and **Undo**, **Save filled copy** PDF in **Files** with share on second tap, privacy wording | Edit without **Remember** leaves **About me** unchanged; **Remember** updates it with date and **Undo**; saved PDF omits locked fields and signature box |
 | 4. Every screen and state | Largest text, landscape and windows from 600 px, screen reader labels and order, light and dark on both phones; server away, no model, blurry, missing page, already written, multi-page; pictures and checks | Full picture set taken and audited with no clipped text, no sideways scroll and no target under 48 dp or 44 pt |
+| 5. Stop truncation and classify errors (#468) | Raise iPhone max output floor above 1,024; classify `finish == "length"` and broken JSON separately from `Away`; fix Android `encodeResized` `sample=1` cap; skip image on clean digital PDFs on Android; add anti-overthinking line; internal model roles | 55-field synthetic PDF parses without clipping; forced cut-off reply shows `The server cut its reply short.` |
+| 6. Column-aware OCR and stable keys (#469) | Gap-split forms rows (>5 to 8% width) on Android (bills untouched); cluster iOS Vision boxes into columns before Y-sort; bbox/occurrence field IDs (`p1-c2-f14`) | Two-column fixture keeps left/right headers separate and duplicate `Name` fields survive retry |
+| 7. Split extract and text-only translate (#470) | Persist `extractionDone`, `translations[lang]`, `translationStatus`, `sourceHash`; dedicated text-only prompt with context and shared glossary; filter locked/signature fields before translation; retry missing/failed IDs only | Retry sends zero images and zero finished fields; language change skips extraction; **Show original** stays local |
+| 8. Parallel batches, validation, retry (#471) | 15 to 20 field batches (**Translate at once** Auto 3 gateway / 1 local; 1 to 5 + optional model override); per-batch emit and **Cancel** partial keep; validation pills (**Not translated**, **Check translation**); **Translate again** and per-field **Retry** | Batch 1 renders before batch 3 finishes; allowlisted `E-Mail (optional)`, `IBAN`, `Name` pass; 2-of-3 options flags |
+| 9. On-device fallback on both phones (#472) | Apple Translation (iOS 26.1+) and Android ML Kit Translation default on with opt-out, one-time pack/model prompt, source labels, privacy and Play disclosures | Offline fixture translates with zero network calls and labels the source on both phones |
 
 ## Shared tests
 
@@ -187,13 +272,16 @@ Rules for answers:
 | 13 | **Copy** puts plain value on clipboard, shows **Copied** for 2 seconds and announces it; **Copy all ready** joins ready answers in form order with labels |
 | 14 | **Save filled copy** PDF holds answered fields' crop, label, answer and source, no locked fields or signature box, plain filename with date, share only on second tap |
 | 15 | Words test: no form string offers submit, send, upload, file, auto-fill or sign as an action |
+| 16 | Shared invented 55-field two-column German `Anmeldung` vector: duplicate `Name`, `Amtl. Vermerke` / `Amtliche Vermerke` glossary parity, `E-Mail (optional)`, `IBAN`, option arrays, merged-column regression, truncation/broken JSON classification, missing-ID-only retry payload with zero images, validation/allowlist cases |
+
+Debug/local-only trace metrics carry counts and hashes only, never form text: `ocr_ms`, `extract_ms`, `extract_req_bytes`, `extract_out_tokens`, `translate_ms`, `translate_batches`, `translate_failed_ids`, `retry_req_bytes`, `truncated`.
 
 ## Review pictures and checks
 
 | Set | Screens (both phones, light and dark) |
 |---|---|
-| Normal text | `+` menu with new row; camera with 2 pages; review fields 1 to 4; review fields 5 to 9; field detail; edit answer; teach answer; locked and signature; blurry field and missing page; server away; already written; landscape and small window |
-| Largest text | Review fields, field detail, locked and signature, server away |
+| Normal text | `+` menu with new row; camera with 2 pages; review fields 1 to 4; review fields 5 to 9; field detail; edit answer; teach answer; locked and signature; blurry field and missing page; server away; already written; landscape and small window; translating batch 2 of 3 with **Cancel**; server OK with **Translate again**, **Not translated** and **Check translation**; updating translations with glossary parity; cut-off reply vs server away; offline pack/model prompt and on-device source label |
+| Largest text | Review fields, field detail, locked and signature, server away, translating strip, flagged card with stacked **Retry**, cut-off banner |
 | Audits | Side-by-side contact sheets (Android and iPhone, normal and largest, light and dark); screen reader pass (field order, crop labels, **Copy** announcement, sheet focus and return, counts as words); contrast check (text at least 4.5:1, meaningful marks at least 3:1) |
 
 ## Open details
@@ -201,5 +289,7 @@ Rules for answers:
 - **Remember tick default**: the Edit sheet mockup shows **Remember this for next time** ticked, while the written rule states that **About me** changes only when **Remember** is ticked. The default and exact label remain open in this draft.
 - **Copy-all button text**: shown as **Copy all ready** in the rule text and counted (for example **Copy 5 ready**) on the bottom bar.
 - **Saved copy page count**: Decision 4 uses "one-page PDF" in one line and "one PDF" in the rule text; longer forms may span more than one page.
-- **Client-side masking before page read**: when the server has a text-reading or image-capable model, the whole page's words (or its upright image) may reach that server before locked fields are masked on the card; pre-send masking is not specified.
+- **Client-side masking before page read**: on first extraction, clean digital PDFs send only their extracted words (no page image), and scanned PDFs or photos may still send the upright image to the server before locked fields are masked on the phone. Translation and retry calls never send images, locked fields or signatures.
+- **Cancel banner wording**: when **Cancel** stops translation mid-run (for example, 36 of 55 labels kept), confirm whether the header reads `Translation stopped. 36 of 55 labels kept.` with **Translate again** or collapses into the missing-count strip.
+- **Single-field retry role step-up**: confirm whether tapping **Retry** on one card translated by a fast/translate-text role steps up to the chat model immediately or retries the same role once first.
 - **Backup scope**: form photos and crops follow general chat-attachment backup rules unless changed to locked-only backup.
