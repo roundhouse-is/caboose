@@ -246,6 +246,8 @@ dependencies {
     tessdata("org.tesseract-ocr:deu:4.1.0@traineddata")
     // Document scanning UI hosted by Google Play services; falls back to TakePicture when off or unavailable.
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+    // On-device form label translation (~30 MB per language model); never called when opted out or unavailable.
+    implementation("com.google.mlkit:translate:17.0.3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")

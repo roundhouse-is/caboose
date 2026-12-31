@@ -11,7 +11,7 @@ import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
 import app.caboose.agent.SavedList
 import app.caboose.agent.Tally
-import app.caboose.agent.converse
+import app.caboose.agent.converseDetailed
 import app.caboose.data.AppDb
 import app.caboose.data.ModelJob
 import app.caboose.data.PersonLanguage
@@ -20,6 +20,8 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.People
 import app.caboose.net.Rh
+import app.caboose.scan.ColumnLine
+import app.caboose.scan.PageLines
 import app.caboose.scan.PaperPage
 import app.caboose.scan.PaperPages
 import app.caboose.scan.Spot
@@ -27,7 +29,15 @@ import app.caboose.ui.GatewayLink
 import app.caboose.vision.Photo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -39,17 +49,26 @@ import java.time.LocalDate
 import java.util.Base64
 
 /**
- * Orchestrates reading a paper or PDF form on the phone first, optionally asking the person's
- * own server once for fields/options/translations, saving upright page images and cropped field
- * images (with locked fields masked BEFORE saving), and matching saved answers on the phone.
+ * Orchestrates reading a paper or PDF form on the phone first (column-aware OCR), extracting
+ * structure once (cached on the FormNote), masking locked/signature fields in code, translating
+ * text-only in bounded parallel batches (or on device via ML Kit when enabled and available),
+ * and matching saved answers strictly on the phone.
  */
 object FormRun {
-    private const val SESSION = "form-read"
+    private const val EXTRACT_SESSION = "form-extract"
+    private const val TRANSLATE_SESSION = "form-translate"
     private const val WAIT_MS = 90_000L
     private const val PAGE_EDGE = 1800
     private const val CROP_EDGE = 1200
 
     class Made(val note: FormNote, val firstPageFile: File?)
+
+    /**
+     * Clean embedded-text PDF pages skip image upload completely; only photos, scanned PDF pages,
+     * and poor/empty OCR pages attach a resized JPEG.
+     */
+    fun shouldAttachPageImage(page: FormPage, hasVision: Boolean): Boolean =
+        hasVision && !page.failed && (page.fromPicture || page.poor || page.lines.isEmpty())
 
     /** Reads up to [FormNote.MAX_PAGES] input files (photos or PDFs) into one [FormNote]. */
     suspend fun read(
@@ -61,32 +80,77 @@ object FormRun {
         temp: Boolean,
         today: LocalDate = LocalDate.now(),
         step: (Int, Int) -> Unit = { _, _ -> },
+        onProgress: suspend (FormNote) -> Unit = {},
+        onDevice: OnDeviceTranslator = FormOnDeviceHub.current,
+        lists: Map<String, SavedList> = Catalog.lists.value,
+        languageDetector: suspend (String) -> String? = { FormLanguageDetect.detect(ctx, it) },
+        askExtract: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
+        askTranslate: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
     ): Made = withContext(Dispatchers.IO) {
         val stamp = System.nanoTime()
         dir.mkdirs()
         val setLanguage = PersonLanguage.name(s)
         val hasPdf = files.any { runCatching { PaperPages.isPdf(it) }.getOrDefault(false) }
 
+        val ocrStart = System.currentTimeMillis()
         val pages = readInputPages(ctx, files, dir, stamp, startNumber = 1, maxPages = FormNote.MAX_PAGES, step = step)
-        val (serverState, parsed) = askServerOnce(pages, dir, s, setLanguage)
+        val ocrMs = System.currentTimeMillis() - ocrStart
+        val srcHash = FormTranslate.sourceHash(pages)
 
-        val baseNote = assembleNote(
+        val extractStart = System.currentTimeMillis()
+        val extract = extractOnce(pages, dir, s, setLanguage, lists, askExtract)
+        val extractMs = System.currentTimeMillis() - extractStart
+        FormTrace.emit(
+            stage = "extract",
+            sourceHash = srcHash,
+            ocrMs = ocrMs,
+            extractMs = extractMs,
+            extractReqBytes = extract.reqBytes,
+            extractOutTokens = extract.outTokens,
+            truncated = extract.error == FormCallError.Truncated || extract.error == FormCallError.BrokenJson,
+        )
+
+        val assembled = assembleNote(
             pages = pages,
-            parsed = parsed,
-            serverState = serverState,
+            parsed = extract.parsed,
+            serverState = extract.serverState,
             setLanguage = setLanguage,
             sourceKind = if (hasPdf) FormSay.SOURCE_PDF else FormSay.SOURCE_PHOTO,
             dir = dir,
             stamp = stamp,
             temporary = temp,
             createdAt = System.currentTimeMillis(),
+            extractionDone = extract.parsed != null,
+            sourceHash = srcHash,
         )
-        val matched = matchOnPhone(ctx, baseNote, db, temp, today)
-        val firstFile = matched.pages.firstOrNull { it.file.isNotEmpty() }?.let { File(dir, it.file) }
-        Made(matched, firstFile)
+        val initialGlossary = FormTranslate.buildGlossary(assembled.fields)
+        val matchedBase = matchOnPhone(ctx, assembled.copy(glossary = initialGlossary), db, temp, today)
+        val firstFile = matchedBase.pages.firstOrNull { it.file.isNotEmpty() }?.let { File(dir, it.file) }
+
+        val translated = translatePipeline(
+            ctx = ctx,
+            note = matchedBase,
+            setLanguage = setLanguage,
+            s = s,
+            lists = lists,
+            onlyIds = null,
+            updating = false,
+            preferChatModel = false,
+            onDevice = onDevice,
+            languageDetector = languageDetector,
+            onProgress = { partial ->
+                onProgress(matchOnPhone(ctx, partial, db, temp, today))
+            },
+            askTranslate = askTranslate,
+        )
+        val finalNote = matchOnPhone(ctx, translated, db, temp, today)
+        Made(finalNote, firstFile)
     }
 
-    /** Retries the server read on missing translations/fields (or one failed page) without duplicating fields or dropping typed answers. */
+    /**
+     * Retries missing or flagged translations without re-extracting or re-sending images when
+     * [existing.extractionDone] is true and [onlyPage] is null.
+     */
     suspend fun retry(
         ctx: Context,
         existing: FormNote,
@@ -95,34 +159,124 @@ object FormRun {
         dir: File,
         temp: Boolean,
         onlyPage: Int? = null,
+        onlyFieldIds: Set<String>? = null,
+        preferChatModel: Boolean = false,
         today: LocalDate = LocalDate.now(),
+        onProgress: suspend (FormNote) -> Unit = {},
+        onDevice: OnDeviceTranslator = FormOnDeviceHub.current,
+        lists: Map<String, SavedList> = Catalog.lists.value,
+        languageDetector: suspend (String) -> String? = { FormLanguageDetect.detect(ctx, it) },
+        askExtract: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
+        askTranslate: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
     ): FormNote = withContext(Dispatchers.IO) {
         val setLanguage = existing.setLanguage.ifBlank { PersonLanguage.name(s) }
-        val targets = if (onlyPage != null) existing.pages.filter { it.number == onlyPage } else existing.pages
-        if (targets.isEmpty()) return@withContext existing
 
-        val refreshedPages = targets.map { p ->
+        // Fast path: extraction is cached and no failed page needs OCR; send only missing/flagged IDs as text.
+        if (existing.extractionDone && onlyPage == null && existing.pages.none { it.failed }) {
+            val targets = onlyFieldIds ?: FormTranslate.missingOrFlaggedIds(existing, setLanguage)
+            val updated = translatePipeline(
+                ctx = ctx,
+                note = existing.copy(serverState = serverStateNow(s, lists)),
+                setLanguage = setLanguage,
+                s = s,
+                lists = lists,
+                onlyIds = targets.ifEmpty { null },
+                updating = true,
+                preferChatModel = preferChatModel,
+                onDevice = onDevice,
+                languageDetector = languageDetector,
+                onProgress = { partial ->
+                    onProgress(matchOnPhone(ctx, partial, db, temp, today))
+                },
+                askTranslate = askTranslate,
+            )
+            return@withContext matchOnPhone(ctx, updated, db, temp, today)
+        }
+
+        val targetPages = if (onlyPage != null) existing.pages.filter { it.number == onlyPage } else existing.pages
+        if (targetPages.isEmpty()) return@withContext existing
+
+        val refreshedPages = targetPages.map { p ->
             if (!p.failed || p.file.isEmpty()) p
             else {
                 val f = File(dir, p.file)
                 if (!f.isFile) p else reReadSinglePage(ctx, f, p.number, dir, System.nanoTime())
             }
         }
-        val (serverState, parsed) = askServerOnce(refreshedPages, dir, s, setLanguage)
+        val extract = extractOnce(refreshedPages, dir, s, setLanguage, lists, askExtract)
         val stamp = System.nanoTime()
         val fresh = assembleNote(
             pages = refreshedPages,
-            parsed = parsed,
-            serverState = serverState,
+            parsed = extract.parsed,
+            serverState = extract.serverState,
             setLanguage = setLanguage,
             sourceKind = existing.sourceKind,
             dir = dir,
             stamp = stamp,
             temporary = temp,
             createdAt = existing.createdAt,
+            extractionDone = extract.parsed != null,
+            sourceHash = FormTranslate.sourceHash(refreshedPages),
         )
         val merged = FormRules.mergeRetry(existing, fresh, onlyPage = onlyPage)
-        matchOnPhone(ctx, merged, db, temp, today)
+        val withGlossary = merged.copy(glossary = FormTranslate.buildGlossary(merged.fields, merged.glossary))
+        val targetIds = onlyFieldIds ?: FormTranslate.missingOrFlaggedIds(withGlossary, setLanguage)
+        val translated = if (targetIds.isNotEmpty() && extract.serverState != FormServerState.NoModel) {
+            translatePipeline(
+                ctx = ctx,
+                note = withGlossary,
+                setLanguage = setLanguage,
+                s = s,
+                lists = lists,
+                onlyIds = targetIds,
+                updating = true,
+                preferChatModel = preferChatModel,
+                onDevice = onDevice,
+                languageDetector = languageDetector,
+                onProgress = { partial -> onProgress(matchOnPhone(ctx, partial, db, temp, today)) },
+                askTranslate = askTranslate,
+            )
+        } else {
+            withGlossary
+        }
+        matchOnPhone(ctx, translated, db, temp, today)
+    }
+
+    /** Changes the form's target language without re-extracting or resending images. */
+    suspend fun switchLanguage(
+        ctx: Context,
+        existing: FormNote,
+        targetLanguage: String,
+        s: Settings,
+        db: AppDb,
+        temp: Boolean,
+        today: LocalDate = LocalDate.now(),
+        onProgress: suspend (FormNote) -> Unit = {},
+        onDevice: OnDeviceTranslator = FormOnDeviceHub.current,
+        lists: Map<String, SavedList> = Catalog.lists.value,
+        languageDetector: suspend (String) -> String? = { FormLanguageDetect.detect(ctx, it) },
+        askTranslate: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
+    ): FormNote = withContext(Dispatchers.IO) {
+        val projected = FormTranslate.applyLanguage(existing, targetLanguage)
+        val missing = FormTranslate.missingOrFlaggedIds(projected, targetLanguage)
+        if (missing.isEmpty()) {
+            return@withContext matchOnPhone(ctx, projected, db, temp, today)
+        }
+        val translated = translatePipeline(
+            ctx = ctx,
+            note = projected,
+            setLanguage = targetLanguage,
+            s = s,
+            lists = lists,
+            onlyIds = missing,
+            updating = true,
+            preferChatModel = false,
+            onDevice = onDevice,
+            languageDetector = languageDetector,
+            onProgress = { partial -> onProgress(matchOnPhone(ctx, partial, db, temp, today)) },
+            askTranslate = askTranslate,
+        )
+        matchOnPhone(ctx, translated, db, temp, today)
     }
 
     /** Adds new page(s) to an existing form card (up to [FormNote.MAX_PAGES]) in order. */
@@ -136,6 +290,7 @@ object FormRun {
         temp: Boolean,
         today: LocalDate = LocalDate.now(),
         step: (Int, Int) -> Unit = { _, _ -> },
+        onProgress: suspend (FormNote) -> Unit = {},
     ): FormNote = withContext(Dispatchers.IO) {
         val remaining = (FormNote.MAX_PAGES - existing.pages.size).coerceAtLeast(0)
         if (remaining == 0 || files.isEmpty()) return@withContext existing
@@ -144,23 +299,42 @@ object FormRun {
         val startNum = (existing.pages.maxOfOrNull { it.number } ?: 0) + 1
         val addedPages = readInputPages(ctx, files, dir, stamp, startNumber = startNum, maxPages = remaining, step = step)
         val setLanguage = existing.setLanguage.ifBlank { PersonLanguage.name(s) }
-        val (serverState, parsed) = askServerOnce(addedPages, dir, s, setLanguage)
+        val extract = extractOnce(addedPages, dir, s, setLanguage)
         val fresh = assembleNote(
             pages = addedPages,
-            parsed = parsed,
-            serverState = serverState,
+            parsed = extract.parsed,
+            serverState = extract.serverState,
             setLanguage = setLanguage,
             sourceKind = existing.sourceKind,
             dir = dir,
             stamp = stamp,
             temporary = temp,
             createdAt = existing.createdAt,
+            extractionDone = extract.parsed != null,
+            sourceHash = FormTranslate.sourceHash(existing.pages + addedPages),
         )
-        var merged = existing.copy(serverState = serverState)
+        var merged = existing.copy(
+            serverState = extract.serverState,
+            extractionDone = existing.extractionDone || extract.parsed != null,
+        )
         for (p in fresh.pages) {
             merged = FormRules.mergeAddedPage(merged, p, fresh.fields.filter { it.page == p.number })
         }
-        matchOnPhone(ctx, merged, db, temp, today)
+        val newFieldIds = fresh.fields.map { it.id }.toSet()
+        val translated = translatePipeline(
+            ctx = ctx,
+            note = merged.copy(glossary = FormTranslate.buildGlossary(merged.fields, merged.glossary)),
+            setLanguage = setLanguage,
+            s = s,
+            lists = Catalog.lists.value,
+            onlyIds = newFieldIds,
+            updating = true,
+            preferChatModel = false,
+            onDevice = FormOnDeviceHub.current,
+            languageDetector = { FormLanguageDetect.detect(ctx, it) },
+            onProgress = { partial -> onProgress(matchOnPhone(ctx, partial, db, temp, today)) },
+        )
+        matchOnPhone(ctx, translated, db, temp, today)
     }
 
     /** Replaces the crop and OCR reading for a single blurry field after Retake. */
@@ -190,7 +364,7 @@ object FormRun {
             } else {
                 cropFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
                 bmp.recycle()
-                PaperPages.read(ctx, file, false, words = true, eye = null).firstOrNull()
+                PaperPages.read(ctx, file, false, words = true, eye = null, forms = true).firstOrNull()
             }
         }.getOrNull()
 
@@ -257,6 +431,332 @@ object FormRun {
         }.getOrNull()
     }
 
+    private suspend fun translatePipeline(
+        ctx: Context,
+        note: FormNote,
+        setLanguage: String,
+        s: Settings,
+        lists: Map<String, SavedList>,
+        onlyIds: Set<String>?,
+        updating: Boolean,
+        preferChatModel: Boolean,
+        onDevice: OnDeviceTranslator,
+        languageDetector: suspend (String) -> String?,
+        onProgress: suspend (FormNote) -> Unit,
+        askTranslate: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
+    ): FormNote {
+        val langKey = FormTranslate.languageKey(setLanguage)
+        val srcLang = note.pages.firstOrNull { it.language.isNotBlank() }?.language.orEmpty()
+        val eligible = FormTranslate.translatableFields(note.fields, setLanguage, onlyIds)
+        if (eligible.isEmpty()) {
+            return FormTranslate.applyLanguage(note.copy(translationProgress = null), setLanguage)
+        }
+
+        var working = note
+        var cache = working.translations[langKey].orEmpty().toMutableMap()
+        var pendingFields = eligible
+
+        // Slice 5: On-device translation default on with opt-out.
+        if (s.formsOnDevice && !FormRules.sameLanguage(srcLang, setLanguage)) {
+            val readyPlay = onDevice.playServicesReady(ctx)
+            val srcCode = if (readyPlay) onDevice.supportsLanguage(srcLang) else null
+            val dstCode = if (readyPlay) onDevice.supportsLanguage(setLanguage) else null
+            if (srcCode != null && dstCode != null && srcCode != dstCode) {
+                when (onDevice.availability(srcCode, dstCode)) {
+                    OnDeviceAvailability.Ready -> {
+                        val res = onDevice.translate(srcCode, dstCode, pendingFields)
+                        val byId = pendingFields.associateBy { it.id }
+                        val stillNeeded = mutableListOf<FormField>()
+                        for (f in pendingFields) {
+                            val raw = res.translated[f.id]
+                            if (raw == null || f.id in res.failedIds) {
+                                stillNeeded += f
+                                continue
+                            }
+                            val detected = if (raw.label.length >= 6) languageDetector(raw.label) else null
+                            val validated = FormTranslate.validate(
+                                field = f,
+                                rawLabel = raw.label,
+                                rawOptions = raw.options,
+                                targetLanguage = setLanguage,
+                                source = TranslationSource.OnDevice,
+                                detectedLanguage = detected,
+                            )
+                            cache[f.id] = validated
+                            if (validated.status != TranslationStatus.Ready) {
+                                stillNeeded += byId.getValue(f.id)
+                            }
+                        }
+                        working = FormTranslate.applyLanguage(
+                            working.copy(
+                                translations = working.translations + (langKey to cache.toMap()),
+                                packPrompt = null,
+                            ),
+                            setLanguage,
+                        )
+                        onProgress(working)
+                        if (stillNeeded.isEmpty()) {
+                            return working.copy(translationProgress = null)
+                        }
+                        pendingFields = stillNeeded
+                    }
+                    OnDeviceAvailability.NeedsDownload -> {
+                        val pairKey = "$srcCode->$dstCode"
+                        if (pairKey !in s.formPackAsked) {
+                            working = working.copy(packPrompt = FormLanguagePackPrompt(srcLang, srcCode, dstCode))
+                            onProgress(working)
+                        }
+                    }
+                    OnDeviceAvailability.Unavailable -> Unit
+                }
+            }
+        }
+
+        // Fall back to server translation for remaining fields when reachable.
+        val chatUse = Jobs.use(s, ModelJob.Chat, lists)
+        val serverAvailable = askTranslate != null || (s.servers.isNotEmpty() && chatUse != null && chatUse.model.isNotBlank() && chatUse.server.ready && !GatewayLink.down(s, ModelJob.Chat))
+        if (!serverAvailable) {
+            val nextState = when {
+                s.servers.isEmpty() || (chatUse == null && askTranslate == null) -> FormServerState.NoModel
+                else -> FormServerState.Away
+            }
+            return FormTranslate.applyLanguage(
+                working.copy(
+                    serverState = if (working.translationSource == TranslationSource.OnDevice) FormServerState.Ok else nextState,
+                    translations = working.translations + (langKey to cache.toMap()),
+                    translationProgress = null,
+                ),
+                setLanguage,
+            )
+        }
+
+        val roleModel = if (askTranslate != null) {
+            ResolvedFormModel(FormModelRole.TranslateText, chatUse?.model.orEmpty().ifBlank { "test-model" }, usedFallback = false, source = "test")
+        } else {
+            FormModelRoles.resolve(
+                role = FormModelRole.TranslateText,
+                settings = s,
+                lists = lists,
+                needVision = false,
+                preferChatModel = preferChatModel,
+            ) ?: return FormTranslate.applyLanguage(working.copy(serverState = FormServerState.NoModel, translationProgress = null), setLanguage)
+        }
+
+        val serverId = chatUse?.server?.id.orEmpty()
+        val list = lists[serverId]
+        val parallelism = FormParallelism.resolve(serverId, roleModel.modelId, list?.program, s)
+        val batches = FormTranslate.buildBatches(pendingFields)
+        val totalTranslatable = FormTranslate.translatableFields(working.fields, setLanguage).size
+        val initialDoneFields = cache.values.count { it.status == TranslationStatus.Ready }
+        val sharedGlossary = FormTranslate.buildGlossary(working.fields, working.glossary)
+        working = working.copy(
+            glossary = sharedGlossary,
+            translationProgress = FormTranslationProgress(
+                doneBatches = 0,
+                totalBatches = batches.size,
+                doneFields = initialDoneFields,
+                totalFields = totalTranslatable,
+                updating = updating,
+                keptFields = initialDoneFields,
+                totalTranslatable = totalTranslatable,
+            ),
+        )
+        onProgress(working)
+
+        val mutex = Mutex()
+        val gate = Semaphore(parallelism)
+        val translateStart = System.currentTimeMillis()
+        var doneBatches = 0
+        var totalReqBytes = 0
+        var anyTruncated = false
+        var anyOffline = false
+        var failedIds = 0
+        val byId = working.fields.associateBy { it.id }
+
+        try {
+            coroutineScope {
+                batches.map { batch ->
+                    async {
+                        gate.withPermit {
+                            val expectedIds = batch.map { it.id }.toSet()
+                            val userJson = FormTranslate.buildBatchPayload(
+                                formTitle = working.title,
+                                sourceLanguage = srcLang,
+                                targetLanguage = setLanguage,
+                                glossary = sharedGlossary,
+                                allFields = working.fields,
+                                batch = batch,
+                            )
+                            val reqBytes = userJson.toByteArray(Charsets.UTF_8).size
+                            val msgs = JsonArray(
+                                listOf(
+                                    buildJsonObject { put("role", "system"); put("content", FormTranslate.SYSTEM) },
+                                    buildJsonObject { put("role", "user"); put("content", userJson) },
+                                ),
+                            )
+                            val reply = try {
+                                if (askTranslate != null) {
+                                    askTranslate(roleModel.modelId, msgs, FormTranslate.TRANSLATE_BATCH_MAX_TOKENS)
+                                } else {
+                                    val detail = withTimeoutOrNull(WAIT_MS) {
+                                        Rh(s).converseDetailed(
+                                            roleModel.modelId,
+                                            msgs,
+                                            null,
+                                            TRANSLATE_SESSION,
+                                            "interactive",
+                                            FormTranslate.TRANSLATE_BATCH_MAX_TOKENS,
+                                            Tally(16_000),
+                                        )
+                                    }
+                                    if (detail == null) null else detail.text to detail.finish
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+
+                            val batchResult = if (reply == null) {
+                                FormTranslate.BatchParseResult(emptyMap(), emptyList(), FormCallError.Away)
+                            } else {
+                                FormTranslate.parseBatchReply(reply.first, reply.second, expectedIds)
+                            }
+
+                            val mergedGlossary = FormTranslate.buildGlossary(working.fields, sharedGlossary + batchResult.glossary)
+                            val aligned = FormTranslate.enforceGlossaryConsistency(mergedGlossary, batchResult.items, byId)
+
+                            val validatedEntries = mutableMapOf<String, CachedTranslation>()
+                            for (f in batch) {
+                                val raw = aligned[f.id]
+                                if (raw == null) {
+                                    val reason = when (batchResult.error) {
+                                        FormCallError.Truncated, FormCallError.BrokenJson -> TranslationReason.Truncated
+                                        FormCallError.Away -> TranslationReason.Offline
+                                        else -> TranslationReason.Empty
+                                    }
+                                    validatedEntries[f.id] = CachedTranslation(
+                                        label = "",
+                                        options = emptyList(),
+                                        source = TranslationSource.Server,
+                                        status = TranslationStatus.Failed,
+                                        flag = TranslationFlag.NotTranslated,
+                                        reason = reason,
+                                        expectedOptions = f.options.size,
+                                        at = System.currentTimeMillis(),
+                                    )
+                                } else {
+                                    val detected = if (raw.label.length >= 6) languageDetector(raw.label) else null
+                                    validatedEntries[f.id] = FormTranslate.validate(
+                                        field = f,
+                                        rawLabel = raw.label,
+                                        rawOptions = raw.options,
+                                        targetLanguage = setLanguage,
+                                        source = TranslationSource.Server,
+                                        detectedLanguage = detected,
+                                    )
+                                }
+                            }
+
+                            val snapshot = mutex.withLock {
+                                totalReqBytes += reqBytes
+                                doneBatches++
+                                if (batchResult.error == FormCallError.Truncated || batchResult.error == FormCallError.BrokenJson) {
+                                    anyTruncated = true
+                                } else if (batchResult.error == FormCallError.Away) {
+                                    anyOffline = true
+                                }
+                                validatedEntries.forEach { (id, entry) ->
+                                    if (entry.status != TranslationStatus.Ready) failedIds++
+                                    // Keep an existing Ready on-device translation if the server failed on fallback.
+                                    val prev = cache[id]
+                                    if (prev == null || entry.status == TranslationStatus.Ready || prev.status != TranslationStatus.Ready) {
+                                        cache[id] = entry
+                                    }
+                                }
+                                val doneNow = cache.values.count { it.status == TranslationStatus.Ready }
+                                working = FormTranslate.applyLanguage(
+                                    working.copy(
+                                        glossary = mergedGlossary,
+                                        translations = working.translations + (langKey to cache.toMap()),
+                                        translationProgress = FormTranslationProgress(
+                                            doneBatches = doneBatches,
+                                            totalBatches = batches.size,
+                                            doneFields = doneNow,
+                                            totalFields = totalTranslatable,
+                                            updating = updating,
+                                            keptFields = doneNow,
+                                            totalTranslatable = totalTranslatable,
+                                        ),
+                                    ),
+                                    setLanguage,
+                                )
+                                working
+                            }
+                            onProgress(snapshot)
+                        }
+                    }
+                }.awaitAll()
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                val keptCount = cache.values.count { it.status == TranslationStatus.Ready }
+                val stopped = FormTranslate.applyLanguage(
+                    working.copy(
+                        translations = working.translations + (langKey to cache.toMap()),
+                        translationProgress = FormTranslationProgress(
+                            doneBatches = doneBatches,
+                            totalBatches = batches.size,
+                            doneFields = keptCount,
+                            totalFields = totalTranslatable,
+                            updating = updating,
+                            stopped = true,
+                            keptFields = keptCount,
+                            totalTranslatable = totalTranslatable,
+                        ),
+                    ),
+                    setLanguage,
+                )
+                onProgress(stopped)
+            }
+            throw e
+        }
+
+        val translateMs = System.currentTimeMillis() - translateStart
+        FormTrace.emit(
+            stage = if (updating) "retry" else "translate",
+            sourceHash = working.sourceHash,
+            translateMs = translateMs,
+            translateBatches = batches.size,
+            translateFailedIds = failedIds,
+            retryReqBytes = if (updating) totalReqBytes else -1,
+            truncated = anyTruncated,
+        )
+
+        val finalServerState = when {
+            anyTruncated -> FormServerState.Truncated
+            anyOffline && cache.values.none { it.status == TranslationStatus.Ready } -> FormServerState.Away
+            else -> FormServerState.Ok
+        }
+        return FormTranslate.applyLanguage(
+            working.copy(
+                serverState = finalServerState,
+                translations = working.translations + (langKey to cache.toMap()),
+                translationProgress = null,
+            ),
+            setLanguage,
+        )
+    }
+
+    private fun serverStateNow(s: Settings, lists: Map<String, SavedList>): FormServerState {
+        val chatUse = Jobs.use(s, ModelJob.Chat, lists)
+        return when {
+            s.servers.isEmpty() || chatUse == null || chatUse.model.isBlank() -> FormServerState.NoModel
+            !chatUse.server.ready || GatewayLink.down(s, ModelJob.Chat) -> FormServerState.Away
+            else -> FormServerState.Ok
+        }
+    }
+
     private suspend fun readInputPages(
         ctx: Context,
         files: List<File>,
@@ -274,7 +774,7 @@ object FormRun {
             kotlin.coroutines.coroutineContext.ensureActive()
             val isPdf = runCatching { PaperPages.isPdf(f) }.getOrDefault(false)
             val readPages: List<PaperPage>? = runCatching {
-                PaperPages.read(ctx, f, isPdf, words = true, eye = null) { p, n ->
+                PaperPages.read(ctx, f, isPdf, words = true, eye = null, forms = true) { p, n ->
                     step(out.size + p, maxOf(estimate, out.size + n).coerceAtMost(FormNote.MAX_PAGES))
                 }
             }.getOrNull()
@@ -289,6 +789,7 @@ object FormRun {
                     height = saved?.second ?: 0,
                     failed = true,
                     poor = true,
+                    fromPicture = true,
                 )
                 nextNum++
                 continue
@@ -300,7 +801,7 @@ object FormRun {
                 val fileName = "form_${stamp}_p$pNum.jpg"
                 val dest = File(dir, fileName)
                 val dims = savePageJpeg(ctx, if (isPdf) null else f, pp, dest)
-                val lines = pp.lines.map { FormLine(it.text, it.spot) }
+                val lines = toFormLines(pp)
                 out += FormPage(
                     number = pNum,
                     file = if (dims != null) fileName else "",
@@ -310,15 +811,37 @@ object FormRun {
                     poor = pp.poor,
                     by = pp.by,
                     lines = lines,
+                    fromPicture = pp.fromPicture,
                 )
             }
         }
         return out
     }
 
+    private fun toFormLines(pp: PaperPage): List<FormLine> {
+        if (pp.rawPieces.isNotEmpty() && pp.rawPieces.any { it.spot != PaperPages.NOWHERE }) {
+            return PageLines.ofColumns(pp.rawPieces).map { cl: ColumnLine ->
+                FormLine(cl.text, cl.spot, cl.column, cl.row)
+            }
+        }
+        // Embedded text PDFs without bounding boxes (API < 35): split wide multi-space column gaps on forms path.
+        val out = mutableListOf<FormLine>()
+        pp.lines.forEachIndexed { rowIdx, piece ->
+            val parts = FormRead.splitTextColumns(piece.text)
+            if (parts.size <= 1) {
+                out += FormLine(piece.text, piece.spot, column = 1, row = rowIdx + 1)
+            } else {
+                parts.forEachIndexed { colIdx, text ->
+                    out += FormLine(text, piece.spot, column = colIdx + 1, row = rowIdx + 1)
+                }
+            }
+        }
+        return out
+    }
+
     private fun reReadSinglePage(ctx: Context, f: File, pageNumber: Int, dir: File, stamp: Long): FormPage {
-        val pp = runCatching { PaperPages.read(ctx, f, false, words = true, eye = null).firstOrNull() }.getOrNull()
-            ?: return FormPage(number = pageNumber, file = f.name, failed = true, poor = true)
+        val pp = runCatching { PaperPages.read(ctx, f, false, words = true, eye = null, forms = true).firstOrNull() }.getOrNull()
+            ?: return FormPage(number = pageNumber, file = f.name, failed = true, poor = true, fromPicture = true)
         val fileName = "form_${stamp}_p$pageNumber.jpg"
         val dest = File(dir, fileName)
         val dims = savePageJpeg(ctx, f, pp, dest)
@@ -330,7 +853,8 @@ object FormRun {
             failed = false,
             poor = pp.poor,
             by = pp.by,
-            lines = pp.lines.map { FormLine(it.text, it.spot) },
+            lines = toFormLines(pp),
+            fromPicture = pp.fromPicture,
         )
     }
 
@@ -357,29 +881,46 @@ object FormRun {
         return dims
     }
 
-    private suspend fun askServerOnce(
+    private class ExtractOutcome(
+        val serverState: FormServerState,
+        val parsed: FormRead.ParsedForm?,
+        val error: FormCallError,
+        val reqBytes: Int = 0,
+        val outTokens: Int = 0,
+    )
+
+    private suspend fun extractOnce(
         pages: List<FormPage>,
         dir: File,
         s: Settings,
         setLanguage: String,
         lists: Map<String, SavedList> = Catalog.lists.value,
-    ): Pair<FormServerState, FormRead.ParsedForm?> {
+        askExtract: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
+    ): ExtractOutcome {
         val usable = pages.filter { !it.failed }
-        if (usable.isEmpty()) return FormServerState.PhoneOnly to null
+        if (usable.isEmpty()) return ExtractOutcome(FormServerState.PhoneOnly, null, FormCallError.None)
 
         val chatUse = Jobs.use(s, ModelJob.Chat, lists)
-        if (s.servers.isEmpty() || chatUse == null || chatUse.model.isBlank()) {
-            return FormServerState.NoModel to null
+        if (askExtract == null && (s.servers.isEmpty() || chatUse == null || chatUse.model.isBlank())) {
+            return ExtractOutcome(FormServerState.NoModel, null, FormCallError.NoModel)
         }
-        if (!chatUse.server.ready || GatewayLink.down(s, ModelJob.Chat)) {
-            return FormServerState.Away to null
+        if (askExtract == null && (!chatUse!!.server.ready || GatewayLink.down(s, ModelJob.Chat))) {
+            return ExtractOutcome(FormServerState.Away, null, FormCallError.Away)
         }
 
-        val eyes = app.caboose.scan.PaperServer.eyes(s, lists)
+        val eyes = if (askExtract == null) app.caboose.scan.PaperServer.eyes(s, lists) else app.caboose.scan.PaperServer.Eyes.None
         val visionModel = (eyes as? app.caboose.scan.PaperServer.Eyes.Model)?.takeUnless { it.reader }
         val hasVision = visionModel != null
-        val model = visionModel?.id ?: chatUse.model
         val ocrReader = eyes is app.caboose.scan.PaperServer.Eyes.Model && eyes.reader
+
+        val imagePages = usable.filter { shouldAttachPageImage(it, hasVision) }
+        val needsImages = imagePages.isNotEmpty()
+        val resolved = if (askExtract != null) {
+            ResolvedFormModel(FormModelRole.ExtractVision, chatUse?.model.orEmpty().ifBlank { "test-model" }, usedFallback = false, source = "test")
+        } else {
+            FormModelRoles.resolve(FormModelRole.ExtractVision, s, lists, needVision = needsImages)
+                ?: return ExtractOutcome(FormServerState.NoModel, null, FormCallError.NoModel)
+        }
 
         val pageTexts = usable.map { p ->
             val phoneText = p.lines.joinToString("\n") { it.text }
@@ -392,21 +933,22 @@ object FormRun {
             }
             p.number to text
         }
-        val promptText = FormRead.userPrompt(setLanguage, pageTexts, hasImages = hasVision)
+        val pageLinesMap = usable.associate { it.number to it.lines }
+        val promptText = FormRead.extractUserPrompt(pageTexts, pageLinesMap, hasImages = needsImages)
 
         val userMsg = buildJsonObject {
             put("role", "user")
-            if (hasVision) {
+            if (needsImages) {
                 put(
                     "content",
                     JsonArray(
                         buildList {
                             add(buildJsonObject { put("type", "text"); put("text", promptText) })
-                            for (p in usable) {
+                            for (p in imagePages) {
                                 if (p.file.isEmpty()) continue
                                 val f = File(dir, p.file)
                                 if (!f.isFile) continue
-                                val b64 = encodeResized(f, 1600) ?: continue
+                                val b64 = encodeResized(f, FormImageMath.MAX_IMAGE_EDGE) ?: continue
                                 add(
                                     buildJsonObject {
                                         put("type", "image_url")
@@ -424,31 +966,58 @@ object FormRun {
 
         val msgs = JsonArray(
             listOf(
-                buildJsonObject { put("role", "system"); put("content", FormRead.ASK) },
+                buildJsonObject { put("role", "system"); put("content", FormRead.EXTRACT_ASK) },
                 userMsg,
             ),
         )
+        val reqBytes = msgs.toString().toByteArray(Charsets.UTF_8).size
+        val maxTokens = if (needsImages) FormTranslate.EXTRACT_VISION_MAX_TOKENS else FormTranslate.EXTRACT_TEXT_MAX_TOKENS
 
-        val raw = try {
-            withTimeoutOrNull(WAIT_MS) {
-                Rh(s).converse(model, msgs, null, SESSION, "interactive", 4_000, Tally(24_000)).first
+        val rawPair = try {
+            if (askExtract != null) {
+                askExtract(resolved.modelId, msgs, maxTokens)
+            } else {
+                val detail = withTimeoutOrNull(WAIT_MS) {
+                    Rh(s).converseDetailed(resolved.modelId, msgs, null, EXTRACT_SESSION, "interactive", maxTokens, Tally(24_000))
+                }
+                if (detail == null) return ExtractOutcome(FormServerState.Away, null, FormCallError.Away, reqBytes = reqBytes)
+                val out = FormRead.parseExtraction(
+                    raw = detail.text,
+                    finish = detail.finish,
+                    pageTexts = pageTexts.toMap(),
+                    pageLines = pageLinesMap,
+                    verifyQuotes = true,
+                    poorPages = if (needsImages) imagePages.filter { it.poor }.map { it.number }.toSet() else emptySet(),
+                )
+                val serverState = when (out.error) {
+                    FormCallError.None -> FormServerState.Ok
+                    FormCallError.Truncated, FormCallError.BrokenJson -> FormServerState.Truncated
+                    FormCallError.NoModel -> FormServerState.NoModel
+                    FormCallError.Away -> FormServerState.Away
+                }
+                return ExtractOutcome(serverState, out.parsed, out.error, reqBytes = reqBytes, outTokens = detail.completionTokens)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return FormServerState.Away to null
-        } ?: return FormServerState.Away to null
+            return ExtractOutcome(FormServerState.Away, null, FormCallError.Away, reqBytes = reqBytes)
+        }
 
-        val parsed = FormRead.parse(
-            raw = raw,
+        val out = FormRead.parseExtraction(
+            raw = rawPair.first,
+            finish = rawPair.second,
             pageTexts = pageTexts.toMap(),
-            pageLines = usable.associate { it.number to it.lines },
-            setLanguage = setLanguage,
-            // Verify printed quotes verbatim on clean pages; only skip poor pages when vision read the image directly.
+            pageLines = pageLinesMap,
             verifyQuotes = true,
-            poorPages = if (hasVision) usable.filter { it.poor }.map { it.number }.toSet() else emptySet(),
+            poorPages = if (needsImages) imagePages.filter { it.poor }.map { it.number }.toSet() else emptySet(),
         )
-        return if (parsed != null) FormServerState.Ok to parsed else FormServerState.Away to null
+        val serverState = when (out.error) {
+            FormCallError.None -> FormServerState.Ok
+            FormCallError.Truncated, FormCallError.BrokenJson -> FormServerState.Truncated
+            FormCallError.NoModel -> FormServerState.NoModel
+            FormCallError.Away -> FormServerState.Away
+        }
+        return ExtractOutcome(serverState, out.parsed, out.error, reqBytes = reqBytes)
     }
 
     private fun assembleNote(
@@ -461,6 +1030,8 @@ object FormRun {
         stamp: Long,
         temporary: Boolean,
         createdAt: Long,
+        extractionDone: Boolean,
+        sourceHash: String,
     ): FormNote {
         val enrichedPages = pages.map { p ->
             val pTitle = parsed?.pageTitles?.get(p.number).orEmpty()
@@ -497,6 +1068,8 @@ object FormRun {
             splitBatch = batchQuestion,
             temporary = temporary,
             createdAt = createdAt,
+            extractionDone = extractionDone,
+            sourceHash = sourceHash,
         )
     }
 
@@ -547,16 +1120,22 @@ object FormRun {
         true
     }.getOrDefault(false)
 
+    /** Decodes with power-of-two subsampling, then scales strictly to [maxEdge] on the long side. */
     private fun encodeResized(file: File, maxEdge: Int): String? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxEdge) sample *= 2
-        val bmp = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+        val sample = FormImageMath.sampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
+        val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+        val (targetW, targetH) = FormImageMath.scaledSize(decoded.width, decoded.height, maxEdge)
+        val finalBmp = if (targetW < decoded.width || targetH < decoded.height) {
+            Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also { decoded.recycle() }
+        } else {
+            decoded
+        }
         val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
-        bmp.recycle()
+        finalBmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        finalBmp.recycle()
         Base64.getEncoder().encodeToString(out.toByteArray())
     }.getOrNull()
 }
