@@ -309,15 +309,25 @@ object FormRun {
         today: LocalDate = LocalDate.now(),
         step: (Int, Int) -> Unit = { _, _ -> },
         onProgress: suspend (FormNote) -> Unit = {},
+        onDevice: OnDeviceTranslator = FormOnDeviceHub.current,
+        lists: Map<String, SavedList> = Catalog.lists.value,
+        languageDetector: suspend (String) -> String? = { FormLanguageDetect.detect(ctx, it) },
+        askExtract: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
+        askTranslate: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
+        readPages: (suspend (startNumber: Int, maxPages: Int) -> List<FormPage>)? = null,
     ): FormNote = withContext(Dispatchers.IO) {
         val remaining = (FormNote.MAX_PAGES - existing.pages.size).coerceAtLeast(0)
         if (remaining == 0 || files.isEmpty()) return@withContext existing
         val stamp = System.nanoTime()
         dir.mkdirs()
         val startNum = (existing.pages.maxOfOrNull { it.number } ?: 0) + 1
-        val addedPages = readInputPages(ctx, files, dir, stamp, startNumber = startNum, maxPages = remaining, step = step)
+        val addedPages = if (readPages != null) {
+            readPages(startNum, remaining)
+        } else {
+            readInputPages(ctx, files, dir, stamp, startNumber = startNum, maxPages = remaining, step = step)
+        }
         val setLanguage = existing.setLanguage.ifBlank { PersonLanguage.name(s) }
-        val extract = extractOnce(addedPages, dir, s, setLanguage)
+        val extract = extractOnce(addedPages, dir, s, setLanguage, lists, askExtract)
         val fresh = assembleNote(
             pages = addedPages,
             parsed = extract.parsed,
@@ -338,19 +348,26 @@ object FormRun {
         for (p in fresh.pages) {
             merged = FormRules.mergeAddedPage(merged, p, fresh.fields.filter { it.page == p.number })
         }
+        val withGlossary = merged.copy(glossary = FormTranslate.buildGlossary(merged.fields, merged.glossary))
         val newFieldIds = fresh.fields.map { it.id }.toSet()
+        if (extract.serverState == FormServerState.Truncated || newFieldIds.isEmpty()) {
+            return@withContext matchOnPhone(ctx, withGlossary, db, temp, today)
+        }
+        val serverBlocked = extract.serverState == FormServerState.Away || extract.serverState == FormServerState.NoModel
         val translated = translatePipeline(
             ctx = ctx,
-            note = merged.copy(glossary = FormTranslate.buildGlossary(merged.fields, merged.glossary)),
+            note = withGlossary,
             setLanguage = setLanguage,
             s = s,
-            lists = Catalog.lists.value,
+            lists = lists,
             onlyIds = newFieldIds,
             updating = true,
             preferChatModel = false,
-            onDevice = FormOnDeviceHub.current,
-            languageDetector = { FormLanguageDetect.detect(ctx, it) },
+            onDeviceOnly = serverBlocked,
+            onDevice = onDevice,
+            languageDetector = languageDetector,
             onProgress = { partial -> onProgress(matchOnPhone(ctx, partial, db, temp, today)) },
+            askTranslate = askTranslate,
         )
         matchOnPhone(ctx, translated, db, temp, today)
     }
