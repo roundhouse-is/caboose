@@ -9,7 +9,7 @@ nonisolated enum LiveText {
     static let askMost = 6_000
     static let tooLong = "The model did not come to an answer. Nothing was done after its last step."
     /// The line in the instructions of a realtime session, which hears the person's audio directly.
-    static let instructions = "The person is talking to you by voice in Live on their phone. Their words are heard through the microphone, and your answer is spoken aloud. Answer as in a spoken conversation, briefly. Never say you cannot hear them; a word that looks wrong may be misheard."
+    static let instructions = "The person is talking to you by voice in Live on their phone. Their words are heard through the microphone, and your answer is spoken aloud. Answer as in a spoken conversation, briefly. Never say you cannot hear them; a word that looks wrong may be misheard. For any request that needs reasoning, calculation, planning, general knowledge, current facts, tools or actions, call ask once with the whole request, even if you think you know the answer. Answer only greetings, thanks, short social replies and simple clarifications yourself."
     /// A realtime turn whose transcript was not written down.
     static let noTranscript = "[Spoken]"
     /// How that turn reads to the model, so it knows the person spoke in Live.

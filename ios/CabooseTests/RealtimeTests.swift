@@ -78,11 +78,33 @@ struct RealtimeTests {
         try turnless("own", 28)
     }
     /// Red while an answer that only promised to look was the end of the turn.
-    @Test func aPromiseWithoutACallGetsTheCall() throws {
+    @Test func aPromiseWithoutACallGetsTheCall() async throws {
         try turnless("owes", 16)
         #expect(cases["owes"]?["question"]?.text == RealtimeOwes.question.words)
         #expect(cases["owes"]?["waits"]?.text == RealtimeOwes.waits.words)
         #expect(cases["owes"]?["claims"]?.text == RealtimeOwes.claims.words)
+        if let reasoning = cases["owes"]?["reasoning"]?.text {
+            #expect(reasoning == RealtimeOwes.reasoning.words)
+        }
+        if let reasoningAt = cases["owes"]?["reasoning_at"]?.double {
+            #expect(reasoningAt == RealtimeOwes.reasoningAt)
+        }
+        for c in cases["owes"]?["cases"]?.items ?? [] {
+            let onlyClaims = c["only_claims"]?.flag ?? false
+            let person = c["person"]?.text ?? ""
+            let assistant = c["assistant"]?.text ?? ""
+            let want = c["owes"]?.flag ?? false
+            let label = c["name"]?.text ?? ""
+            let got: Bool
+            if let odds = c["odds"]?.fields {
+                let scored: JSON = .object(odds.map { JSON.Field($0.key, .obj(("noul", $0.value))) })
+                got = await RealtimeOwes.ask(person, assistant, claims: onlyClaims, decide: { _, _, _ in .of(scored) }, word: { _, _, _ in nil })
+            } else {
+                var words = (c["words"]?.items ?? []).compactMap { $0.text.flatMap(DecideWord.init(rawValue:)) }
+                got = await RealtimeOwes.ask(person, assistant, claims: onlyClaims, decide: { _, _, _ in .missing }, word: { _, _, _ in words.isEmpty ? nil : words.removeFirst() })
+            }
+            #expect(got == want, "\(label)")
+        }
     }
     /// What an answer is judged by, and what a call of the app carries, where the server writes the person's words down after the answer.
     @Test func aPromiseIsJudgedWithWhatThePersonSaidAndAYesToAQuestionRunsItsCall() throws {
