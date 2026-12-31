@@ -1253,36 +1253,63 @@ private struct FormPackPromptBanner: View {
     }
 }
 
+#if canImport(Translation)
+@MainActor
+private final class FormPackCallbacks: Sendable {
+    var onFinish: ((Bool) -> Void)?
+    func finish(_ prepared: Bool) { onFinish?(prepared) }
+}
+#endif
+
 private struct FormPackDownloadModifier: ViewModifier {
-    struct Pair: Equatable {
+    struct Pair: Equatable, Sendable {
         let sourceCode: String
         let targetCode: String
     }
 
     @Binding var pair: Pair?
-    let onPrepared: () -> Void
+    let onPrepared: @MainActor () -> Void
+    #if canImport(Translation)
+    @State private var config: TranslationSession.Configuration?
+    @State private var configPair: Pair?
+    @State private var callbacks = FormPackCallbacks()
+    #endif
 
     func body(content: Content) -> some View {
         #if canImport(Translation)
-        let config = pair.map {
-            TranslationSession.Configuration(
-                source: Locale.Language(identifier: $0.sourceCode),
-                target: Locale.Language(identifier: $0.targetCode)
-            )
-        }
-        content.translationTask(config) { session in
-            do {
-                try await session.prepareTranslation()
-                await MainActor.run {
+        let box = callbacks
+        content
+            .onChange(of: pair, initial: true) { _, next in
+                box.onFinish = { prepared in
                     pair = nil
-                    onPrepared()
+                    if prepared { onPrepared() }
                 }
-            } catch {
-                await MainActor.run {
-                    pair = nil
+                guard let next else {
+                    configPair = nil
+                    config = nil
+                    return
+                }
+                if configPair != next {
+                    configPair = next
+                    config = TranslationSession.Configuration(
+                        source: Locale.Language(identifier: next.sourceCode),
+                        target: Locale.Language(identifier: next.targetCode)
+                    )
+                } else {
+                    config?.invalidate()
                 }
             }
-        }
+            .onDisappear {
+                box.onFinish = nil
+            }
+            .translationTask(config) { session in
+                do {
+                    try await session.prepareTranslation()
+                    await box.finish(true)
+                } catch {
+                    await box.finish(false)
+                }
+            }
         #else
         content
         #endif
