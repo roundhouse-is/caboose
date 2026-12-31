@@ -60,6 +60,14 @@
       { "id": "p1-c2-f28", "printed": "Amtliche Vermerke", "rawLabel": "Official remarks", "expectLabel": "Official notes" }
     ]
   },
+  "abbreviationPairs": [
+    { "first": "Amtl. Vermerke", "second": "Amtliche Vermerke", "expect": true },
+    { "first": "Kind 1 Name", "second": "Kind 2 Name", "expect": false },
+    { "first": "E-Mail (optional)", "second": "E-* (optional)", "expect": false },
+    { "first": "E-Mail (optional)", "second": "E-Post (optional)", "expect": false },
+    { "first": "Dr. Name", "second": "Doktor Name", "expect": false },
+    { "first": "Amtl. Vermerke", "second": "Amtl. Vermerke", "expect": false }
+  ],
   "duplicateKeys": {
     "existing": [
       { "id": "p1-c1-f07", "page": 1, "column": 1, "label": "Name", "value": "Jonas Lindner", "translated": "Name (applicant)", "typedNow": true },

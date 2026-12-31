@@ -237,29 +237,25 @@ object FormTranslate {
         }
         val normLabels = safeFields.map { it.printedLabel.trim() }.filter { it.isNotEmpty() }.distinct()
 
-        // Pair abbreviated labels (e.g. "Amtl. Vermerke") with fuller forms ("Amtliche Vermerke").
-        val canonicalByStem = mutableMapOf<String, String>()
+        // Pair abbreviated labels (e.g. "Amtl. Vermerke") with fuller forms ("Amtliche Vermerke") without colliding numbered or E-* labels.
         val targetBySource = mutableMapOf<String, String>()
-        for (label in normLabels) {
-            val words = label.split(Regex("\\s+"))
-            if (words.size >= 2) {
-                val stem = FormRules.normalize(words.first().trimEnd('.')).take(4) + "|" + FormRules.normalize(words.last())
-                val seen = canonicalByStem[stem]
-                if (seen == null) {
-                    canonicalByStem[stem] = label
-                } else {
-                    val existingTarget = out[FormRules.normalize(seen)]?.target
-                        ?: safeFields.firstOrNull {
-                            it.printedLabel.equals(seen, true) &&
-                                it.translationFlag == TranslationFlag.None &&
-                                it.translatedLabel.isNotBlank() &&
-                                (!it.translatedLabel.trim().equals(seen, true) || isAllowlisted(seen))
-                        }?.translatedLabel?.trim()
-                        ?: ""
-                    if (existingTarget.isNotBlank()) {
-                        targetBySource[label] = existingTarget
-                        targetBySource[seen] = existingTarget
-                    }
+        for (i in normLabels.indices) {
+            for (j in i + 1 until normLabels.size) {
+                val a = normLabels[i]
+                val b = normLabels[j]
+                if (!areAbbreviationPair(a, b)) continue
+                val existingTarget = out[FormRules.normalize(a)]?.target
+                    ?: out[FormRules.normalize(b)]?.target
+                    ?: safeFields.firstOrNull {
+                        (it.printedLabel.equals(a, true) || it.printedLabel.equals(b, true)) &&
+                            it.translationFlag == TranslationFlag.None &&
+                            it.translatedLabel.isNotBlank() &&
+                            (!it.translatedLabel.trim().equals(it.printedLabel.trim(), true) || isAllowlisted(it.printedLabel))
+                    }?.translatedLabel?.trim()
+                    ?: ""
+                if (existingTarget.isNotBlank()) {
+                    targetBySource.putIfAbsent(a, existingTarget)
+                    targetBySource.putIfAbsent(b, existingTarget)
                 }
             }
         }
@@ -291,7 +287,28 @@ object FormTranslate {
         return out.values.take(MAX_GLOSSARY)
     }
 
-    /** Applies glossary consistency across fields sharing the same normalized abbreviation/full stem. */
+    /** True when [first] and [second] are an abbreviation/full-form pair sharing trailing word and prefix (matches iOS `areAbbreviationPair`). */
+    fun areAbbreviationPair(first: String, second: String): Boolean {
+        val ta = FormRules.normalize(first).split(' ').filter { it.isNotEmpty() }
+        val tb = FormRules.normalize(second).split(' ').filter { it.isNotEmpty() }
+        if (ta.size < 2 || ta.size != tb.size) return false
+        if (ta.last() != tb.last()) return false
+        val pa = ta.dropLast(1).joinToString(" ")
+        val pb = tb.dropLast(1).joinToString(" ")
+        if (pa == pb || minOf(pa.length, pb.length) < 3) return false
+        return pa.startsWith(pb) || pb.startsWith(pa)
+    }
+
+    /**
+     * Picks the prompt source language from the first eligible field whose printed language differs
+     * from [targetLanguage], else the first non-blank page language differing from [targetLanguage].
+     */
+    fun sourceLanguage(pages: List<FormPage>, eligible: List<FormField>, targetLanguage: String): String =
+        eligible.firstOrNull { it.printedLanguage.isNotBlank() && !FormRules.sameLanguage(it.printedLanguage, targetLanguage) }?.printedLanguage
+            ?: pages.firstOrNull { it.language.isNotBlank() && !FormRules.sameLanguage(it.language, targetLanguage) }?.language
+            ?: ""
+
+    /** Applies glossary consistency across fields matching exactly or via [areAbbreviationPair]. */
     fun enforceGlossaryConsistency(
         glossary: List<GlossaryEntry>,
         translations: Map<String, RawTranslation>,
@@ -299,25 +316,16 @@ object FormTranslate {
     ): Map<String, RawTranslation> {
         if (glossary.isEmpty()) return translations
         val glossaryTarget = glossary.associate { FormRules.normalize(it.source) to it.target.trim() }
-        // Group glossary entries by abbreviation stem (e.g. "amtl|vermerke" == "amtliche|vermerke").
-        val stemTarget = mutableMapOf<String, String>()
-        glossary.forEach { e ->
-            val words = e.source.trim().split(Regex("\\s+"))
-            if (words.size >= 2 && e.target.isNotBlank()) {
-                val stem = FormRules.normalize(words.first().trimEnd('.')).take(4) + "|" + FormRules.normalize(words.last())
-                stemTarget.putIfAbsent(stem, e.target.trim())
-            }
-        }
+        val validEntries = glossary.filter { it.target.isNotBlank() }
         return translations.mapValues { (id, raw) ->
             val field = fieldsById[id] ?: return@mapValues raw
             val normSrc = FormRules.normalize(field.printedLabel)
             val direct = glossaryTarget[normSrc]
-            val words = field.printedLabel.trim().split(Regex("\\s+"))
-            val stemHit = if (words.size >= 2) {
-                stemTarget[FormRules.normalize(words.first().trimEnd('.')).take(4) + "|" + FormRules.normalize(words.last())]
-            } else null
+            val pairHit = validEntries.firstOrNull { e ->
+                areAbbreviationPair(field.printedLabel, e.source) && !e.target.trim().equals(field.printedLabel, true)
+            }?.target?.trim()
             val anchor = direct?.takeIf { it.isNotBlank() && !it.equals(field.printedLabel, true) }
-                ?: stemHit?.takeIf { it.isNotBlank() && !it.equals(field.printedLabel, true) }
+                ?: pairHit?.takeIf { it.isNotBlank() }
             if (anchor != null && raw.label.isNotBlank() && !raw.label.equals(anchor, ignoreCase = true)) {
                 raw.copy(label = anchor)
             } else {

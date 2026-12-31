@@ -482,11 +482,11 @@ object FormRun {
         askTranslate: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
     ): FormNote {
         val langKey = FormTranslate.languageKey(setLanguage)
-        val srcLang = note.pages.firstOrNull { it.language.isNotBlank() }?.language.orEmpty()
         val eligible = FormTranslate.translatableFields(note.fields, setLanguage, onlyIds)
         if (eligible.isEmpty()) {
             return FormTranslate.applyLanguage(note.copy(translationProgress = null), setLanguage)
         }
+        val srcLang = FormTranslate.sourceLanguage(note.pages, eligible, setLanguage)
 
         var working = note
         var cache = working.translations[langKey].orEmpty().toMutableMap()

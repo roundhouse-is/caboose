@@ -162,6 +162,8 @@ class FormTranslationTest {
             val parsed = FormRead.parseExtraction(raw, finish, mapOf(1 to "Neue Wohnung"))
             assertNull(id, parsed.parsed)
             assertEquals(id, c.getValue("expect").jsonPrimitive.content, parsed.error.name)
+            val batch = FormTranslate.parseBatchReply(raw, finish, setOf("p1-c1-f01"))
+            assertEquals("$id batch", c.getValue("expect").jsonPrimitive.content, batch.error.name)
             if (parsed.error == FormCallError.Truncated || parsed.error == FormCallError.BrokenJson) {
                 assertEquals(FormSay.TRUNCATED_TITLE, c.getValue("expectTitle").jsonPrimitive.content)
                 assertEquals(FormSay.TRANSLATE_AGAIN, c.getValue("expectAction").jsonPrimitive.content)
@@ -170,6 +172,7 @@ class FormTranslationTest {
                 assertEquals(FormSay.TRY_AGAIN, c.getValue("expectAction").jsonPrimitive.content)
             }
         }
+        assertEquals(FormCallError.Away, FormTranslate.parseBatchReply("   \n", "stop", setOf("p1-c1-f01")).error)
     }
 
     @Test
@@ -1292,5 +1295,85 @@ class FormTranslationTest {
         assertEquals(FormServerState.Ok, ok.serverState)
         assertEquals(1, okCalls.get())
         assertEquals("Phone", ok.fields.first { it.page == 2 }.translatedLabel)
+    }
+
+    @Test
+    fun mixedLanguageFormUsesFirstDifferingEligibleFieldAsSource() = runTest {
+        val pages = listOf(FormPage(1, language = "English", fromPicture = false))
+        val enField = FormField("p1-c1-f01", 1, 1, "Reference", printedLanguage = "English")
+        val deField = FormField("p1-c1-f02", 1, 2, "Neue Wohnung", printedLanguage = "German")
+        assertEquals("German", FormTranslate.sourceLanguage(pages, listOf(deField), "English"))
+        assertEquals("", FormTranslate.sourceLanguage(pages, listOf(enField.copy(printedLanguage = "")), "English"))
+
+        val db = AppDb.get(ctx)
+        val dir = File(ctx.cacheDir, "form-mixed-lang-test").apply { deleteRecursively(); mkdirs() }
+        val note = FormNote(
+            title = "Mixed form",
+            pages = pages,
+            fields = listOf(enField, deField),
+            setLanguage = "English",
+            extractionDone = true,
+        )
+        val fakeOffline = object : OnDeviceTranslator {
+            override fun playServicesReady(ctx: Context) = false
+            override fun supportsLanguage(languageName: String): String? = null
+            override suspend fun availability(sourceCode: String, targetCode: String) = OnDeviceAvailability.Unavailable
+            override suspend fun download(sourceCode: String, targetCode: String) = false
+            override suspend fun translate(sourceCode: String, targetCode: String, fields: List<FormField>) = error("unused")
+        }
+        var sourceSeen = ""
+        val translated = FormRun.retry(
+            ctx = ctx,
+            existing = note,
+            s = Settings(servers = listOf(ModelServer("s1", "http://127.0.0.1:9", "Test")), language = "en", formsOnDevice = false),
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeOffline,
+            languageDetector = { "en" },
+            askTranslate = { _, msgs, _ ->
+                val userJson = Json.parseToJsonElement(msgs[1].jsonObject.getValue("content").jsonPrimitive.content).jsonObject
+                sourceSeen = userJson.getValue("source").jsonPrimitive.content
+                buildJsonObject {
+                    put("glossary", buildJsonArray {})
+                    put("translations", buildJsonArray {
+                        add(buildJsonObject { put("id", "p1-c1-f02"); put("label", "New address"); put("options", buildJsonArray {}) })
+                    })
+                }.toString() to "stop"
+            },
+        )
+        assertEquals("German", sourceSeen)
+        assertEquals("New address", translated.fields.first { it.id == "p1-c1-f02" }.translatedLabel)
+    }
+
+    @Test
+    fun abbreviationPairsDoNotCollideNumberedOrHyphenatedLabels() {
+        vectors.getValue("abbreviationPairs").jsonArray.forEach { el ->
+            val c = el.jsonObject
+            val a = c.getValue("first").jsonPrimitive.content
+            val b = c.getValue("second").jsonPrimitive.content
+            assertEquals("$a vs $b", c.getValue("expect").jsonPrimitive.boolean, FormTranslate.areAbbreviationPair(a, b))
+        }
+        val fields = listOf(
+            FormField("f1", 1, 1, "Amtl. Vermerke", translatedLabel = "Official notes", printedLanguage = "German"),
+            FormField("f2", 1, 2, "Amtliche Vermerke", translatedLabel = "", printedLanguage = "German"),
+            FormField("f3", 1, 3, "Kind 1 Name", translatedLabel = "Child 1 name", printedLanguage = "German"),
+            FormField("f4", 1, 4, "Kind 2 Name", translatedLabel = "Child 2 name", printedLanguage = "German"),
+            FormField("f5", 1, 5, "E-Mail (optional)", translatedLabel = "Email", printedLanguage = "German"),
+            FormField("f6", 1, 6, "E-* (optional)", translatedLabel = "E-star", printedLanguage = "German"),
+        )
+        val glossary = FormTranslate.buildGlossary(fields)
+        val aligned = FormTranslate.enforceGlossaryConsistency(
+            glossary,
+            mapOf(
+                "f2" to FormTranslate.RawTranslation("Official remarks"),
+                "f4" to FormTranslate.RawTranslation("Child 2 name"),
+                "f6" to FormTranslate.RawTranslation("E-star"),
+            ),
+            fields.associateBy { it.id },
+        )
+        assertEquals("Official notes", aligned.getValue("f2").label)
+        assertEquals("Child 2 name", aligned.getValue("f4").label)
+        assertEquals("E-star", aligned.getValue("f6").label)
     }
 }
