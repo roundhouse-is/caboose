@@ -170,8 +170,8 @@ extension ChatModel {
             return
         }
         let targetIds = onlyIds ?? Set(FormTranslate.missingFieldIds(in: card, targetLanguage: card.setLanguage))
-        let idsToRun = targetIds.isEmpty ? nil : targetIds
-        startFormTranslation(e, onlyIds: idsToRun, isRetry: true)
+        if targetIds.isEmpty { return }
+        startFormTranslation(e, onlyIds: targetIds, isRetry: true)
     }
 
     /// Retries one flagged or untranslated field by stable ID (text-only, zero images).
@@ -697,36 +697,49 @@ extension ChatModel {
 
     private func runFormTranslation(_ e: Entry, initial: FormCard, onlyIds: Set<String>?, isRetry: Bool) async {
         var card = initial
-        let sourceLang = card.language.isEmpty ? FormRules.guessLanguage(card.fields.map(\.originalLabel).joined(separator: " ")) : card.language
         let targetLang = card.setLanguage
-        let srcKey = FormRules.languageKey(sourceLang)
         let dstKey = FormRules.languageKey(targetLang)
         let langKey = dstKey
+        let eligible = FormTranslate.eligibleFields(in: card, onlyIds: onlyIds)
 
-        guard !srcKey.isEmpty, srcKey != dstKey else {
-            card.translationStatus = .complete
+        guard !eligible.isEmpty else {
+            card.translationStatus = card.missingTranslationCount == 0 ? .complete : .partial
+            card.refreshTranslationSource()
             changeForm(e) { $0 = card }
             return
         }
 
+        let sourceLang: String = {
+            if let fieldLang = eligible.map({ $0.printedLanguage.trimmingCharacters(in: .whitespacesAndNewlines) }).first(where: { !$0.isEmpty && FormRules.languageKey($0) != dstKey }) {
+                return fieldLang
+            }
+            if !card.language.isEmpty, FormRules.languageKey(card.language) != dstKey {
+                return card.language
+            }
+            return card.language.isEmpty ? FormRules.guessLanguage(eligible.map(\.originalLabel).joined(separator: " ")) : card.language
+        }()
+        let srcKey = FormRules.languageKey(sourceLang)
+
         // Check whether an on-device language pack is installed or downloadable.
-        if app.settings.onDeviceFormTranslation {
+        if app.settings.onDeviceFormTranslation, !srcKey.isEmpty, srcKey != dstKey {
             let status = await formTranslator.availability(from: sourceLang, to: targetLang)
             if Task.isCancelled { return }
             switch status {
             case .installed:
                 card.packPromptLanguage = nil
-                let isServerStepUp = isRetry
-                    && onlyIds != nil
-                    && app.ready
-                    && app.link != .down
-                    && card.fields.contains { field in
-                        onlyIds!.contains(field.stableId) && field.translationSource == .onDevice && field.validationFlag != .none
-                    }
+                let isServerStepUp = FormTranslate.shouldStepUpToServer(
+                    card: card,
+                    onlyIds: onlyIds,
+                    isRetry: isRetry,
+                    online: app.ready && app.link != .down
+                )
                 if !isServerStepUp {
-                    let eligible = FormTranslate.eligibleFields(in: card, onlyIds: onlyIds)
-                    let eligibleIds = Set(eligible.map(\.id))
-                    let items = eligible.map { f in
+                    let onDeviceEligible = eligible.filter { field in
+                        let fKey = FormRules.languageKey(FormTranslate.effectiveSourceLanguage(for: field, cardLanguage: sourceLang))
+                        return fKey.isEmpty || fKey == srcKey
+                    }
+                    let eligibleIds = Set(onDeviceEligible.map(\.id))
+                    let items = onDeviceEligible.map { f in
                         FormOnDeviceItem(
                             id: f.stableId,
                             label: f.originalLabel,
@@ -734,9 +747,10 @@ extension ChatModel {
                             writtenValue: f.state == .alreadyWritten ? f.writtenValue : nil
                         )
                     }
-                    if let results = try? await formTranslator.translate(items, from: sourceLang, to: targetLang) {
+                    if !items.isEmpty, let results = try? await formTranslator.translate(items, from: sourceLang, to: targetLang) {
                         var cache = card.translations[langKey] ?? [:]
                         let byId = Dictionary(results.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+                        var translatedAny = false
                         for i in card.fields.indices where eligibleIds.contains(card.fields[i].id) {
                             let sid = card.fields[i].stableId
                             if let res = byId[sid] {
@@ -747,22 +761,30 @@ extension ChatModel {
                                     writtenTranslation: res.writtenTranslation ?? ""
                                 )
                                 let prevAttempts = cache[sid]?.attempts ?? 0
+                                let fieldSrc = FormTranslate.effectiveSourceLanguage(for: card.fields[i], cardLanguage: sourceLang)
                                 var saved = FormTranslate.applyItem(
                                     parsed,
                                     to: &card.fields[i],
-                                    sourceLanguage: sourceLang,
+                                    sourceLanguage: fieldSrc,
                                     targetLanguage: targetLang,
                                     translationSource: .onDevice
                                 )
                                 saved.attempts = prevAttempts + 1
                                 cache[sid] = saved
+                                if saved.validationFlag == .none || !res.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    translatedAny = true
+                                }
                             } else {
                                 card.fields[i].validationFlag = .notTranslated
                                 card.fields[i].validationNote = nil
+                                card.fields[i].translationWaiting = false
                             }
                         }
                         card.translations[langKey] = cache
                         card.refreshTranslationSource()
+                        if translatedAny && (card.serverState == .offline || card.serverState == .noModel) {
+                            card.serverState = .ok
+                        }
                         let remaining = FormTranslate.missingFieldIds(in: card, targetLanguage: targetLang)
                         card.translationStatus = remaining.isEmpty ? .complete : .partial
                         applyTranslationUpdate(from: card, onto: e)

@@ -47,6 +47,10 @@ nonisolated enum FormTranslate {
     ]
     private static let optionalQualifiers: Set<String> = ["optional", "freiwillig", "fakultativ"]
 
+    private static let latinTargetLanguageKeys: Set<String> = [
+        "en", "de", "fr", "es", "it", "nl", "pt", "pl", "sv", "da", "no", "nb", "nn",
+    ]
+
     struct ParsedItem: Equatable, Sendable {
         var id: String
         var label: String
@@ -60,19 +64,35 @@ nonisolated enum FormTranslate {
     }
 
     static func resolvedConcurrency(setting: Int?, isLocalProgram: Bool) -> Int {
-        guard let setting, setting > 0 else {
+        guard let setting, setting != 0 else {
             return isLocalProgram ? localDefaultConcurrency : gatewayDefaultConcurrency
         }
         return min(5, max(1, setting))
     }
 
+    static func effectiveSourceLanguage(for field: FormAnswerField, cardLanguage: String) -> String {
+        let printed = field.printedLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
+        return printed.isEmpty ? cardLanguage : printed
+    }
+
+    /// True when a retry should step up to the server even if an on-device pack is installed.
+    static func shouldStepUpToServer(
+        card: FormCard,
+        onlyIds: Set<String>?,
+        isRetry: Bool,
+        online: Bool
+    ) -> Bool {
+        guard isRetry, online, let onlyIds, !onlyIds.isEmpty else { return false }
+        return card.fields.contains { field in
+            onlyIds.contains(field.stableId) && field.validationFlag != .none
+        }
+    }
+
     /// Fields eligible to leave the phone for text-only translation.
-    /// Locked, signature, and missing-page fields are always excluded in code.
+    /// Locked, signature, missing-page, and same-language fields are always excluded in code.
     static func eligibleFields(in card: FormCard, onlyIds: Set<String>? = nil) -> [FormAnswerField] {
         card.fields.filter { field in
-            guard field.state != .locked, field.lockedKind == nil, field.kind != .locked else { return false }
-            guard field.state != .signByHand, field.kind != .signature else { return false }
-            guard field.state != .notInPhoto else { return false }
+            guard card.needsTranslation(field) else { return false }
             if let onlyIds, !onlyIds.contains(field.stableId) { return false }
             return true
         }
@@ -82,7 +102,8 @@ nonisolated enum FormTranslate {
     static func missingFieldIds(in card: FormCard, targetLanguage: String) -> [String] {
         let langKey = FormRules.languageKey(targetLanguage)
         let cache = card.translations[langKey] ?? [:]
-        return eligibleFields(in: card).compactMap { field in
+        return card.fields.compactMap { field in
+            guard card.needsTranslation(field, targetLanguage: targetLanguage) else { return nil }
             let sid = field.stableId
             if let cached = cache[sid] {
                 return (cached.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || cached.validationFlag != .none) ? sid : nil
@@ -133,7 +154,7 @@ nonisolated enum FormTranslate {
         }
         for (_, entry) in counts.sorted(by: { ($0.value.count, $0.key) > ($1.value.count, $1.key) }) where entry.count >= 2 && out.count < maxGlossaryTerms {
             if out[entry.raw] == nil {
-                out[entry.raw] = entry.raw
+                out[entry.raw] = ""
             }
         }
 
@@ -275,12 +296,28 @@ nonisolated enum FormTranslate {
     /// True when a label is a universal pass-through token (optionally with `(optional)` / `(freiwillig)`).
     static func isAllowedSameAsSource(_ label: String) -> Bool {
         let norm = FormRules.normalized(label)
-        guard !norm.isEmpty else { return true }
-        if !label.contains(where: \.isLetter) { return true }
+        if norm.isEmpty {
+            return !label.contains(where: \.isLetter)
+        }
         if allowlistCores.contains(norm) { return true }
         let tokens = norm.split(separator: " ").map(String.init)
         let stripped = tokens.filter { !optionalQualifiers.contains($0) }.joined(separator: " ")
         return !stripped.isEmpty && allowlistCores.contains(stripped)
+    }
+
+    private static func hasUnexpectedNonLatinScript(_ text: String, targetLanguageKey: String) -> Bool {
+        guard latinTargetLanguageKeys.contains(targetLanguageKey) else { return false }
+        return text.unicodeScalars.contains { scalar in
+            let v = scalar.value
+            return (0x0370...0x03FF).contains(v)
+                || (0x0400...0x052F).contains(v)
+                || (0x0590...0x05FF).contains(v)
+                || (0x0600...0x06FF).contains(v)
+                || (0x0900...0x097F).contains(v)
+                || (0x3040...0x30FF).contains(v)
+                || (0x4E00...0x9FFF).contains(v)
+                || (0xAC00...0xD7AF).contains(v)
+        }
     }
 
     /// Default on-device language detector using `NaturalLanguage`.
@@ -308,19 +345,34 @@ nonisolated enum FormTranslate {
         if cleanTr.isEmpty {
             return (.notTranslated, nil)
         }
-        if !originalOptions.isEmpty && translatedOptions.count != originalOptions.count {
-            return (.checkTranslation, "\(translatedOptions.count) of \(originalOptions.count) options matched")
-        }
-        let normSrc = FormRules.normalized(sourceLanguage.isEmpty ? FormRules.guessLanguage(original) : sourceLanguage)
-        let normDst = FormRules.normalized(targetLanguage)
-        let languagesDiffer = !normSrc.isEmpty && !normDst.isEmpty && normSrc != normDst
+        let srcKey = FormRules.languageKey(sourceLanguage.isEmpty ? FormRules.guessLanguage(original) : sourceLanguage)
+        let dstKey = FormRules.languageKey(targetLanguage)
+        let languagesDiffer = !srcKey.isEmpty && !dstKey.isEmpty && srcKey != dstKey
         if languagesDiffer {
-            if FormRules.normalized(cleanTr) == FormRules.normalized(original) && !isAllowedSameAsSource(original) {
+            let normTr = FormRules.normalized(cleanTr)
+            let normOrig = FormRules.normalized(original)
+            let sameText = (normTr.isEmpty && normOrig.isEmpty)
+                ? cleanTr.lowercased() == original.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                : normTr == normOrig
+            if sameText && !isAllowedSameAsSource(original) {
                 return (.notTranslated, nil)
             }
-            if !isAllowedSameAsSource(original), cleanTr.count >= 10, let detected = languageDetector?(cleanTr) {
-                let normDet = FormRules.normalized(detected)
-                if normDet == normSrc && normDet != normDst {
+        }
+        if !originalOptions.isEmpty {
+            let nonBlankCount = translatedOptions.prefix(originalOptions.count).filter {
+                !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }.count
+            if translatedOptions.count != originalOptions.count || nonBlankCount != originalOptions.count {
+                return (.checkTranslation, "\(nonBlankCount) of \(originalOptions.count) options matched")
+            }
+        }
+        if languagesDiffer && !isAllowedSameAsSource(original) {
+            if hasUnexpectedNonLatinScript(cleanTr, targetLanguageKey: dstKey) {
+                return (.checkTranslation, "Check script for \(targetLanguage)")
+            }
+            if cleanTr.count >= 6, let detected = languageDetector?(cleanTr) {
+                let detKey = FormRules.languageKey(detected)
+                if !detKey.isEmpty && detKey != dstKey {
                     return (.checkTranslation, "Still looks like \(detected)")
                 }
             }
@@ -394,6 +446,99 @@ nonisolated enum FormTranslate {
             }
         }
         return out
+    }
+
+    private static func abbreviationStem(_ label: String) -> String? {
+        let words = FormRules.normalized(label).split(separator: " ").map(String.init)
+        guard words.count >= 2, let first = words.first, let last = words.last, !first.isEmpty, !last.isEmpty else {
+            return nil
+        }
+        return "\(first.prefix(4))|\(last)"
+    }
+
+    /// Aligns parsed labels with canonical glossary terms and abbreviation/full-form stems.
+    static func enforceGlossaryConsistency(
+        glossary: [String: String],
+        items: [ParsedItem],
+        fieldsById: [String: FormAnswerField]
+    ) -> [ParsedItem] {
+        guard !glossary.isEmpty else { return items }
+        var directTargets: [String: String] = [:]
+        var stemTargets: [String: String] = [:]
+        for (source, rawTarget) in glossary.sorted(by: { $0.key < $1.key }) {
+            let target = rawTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !target.isEmpty else { continue }
+            let normSource = FormRules.normalized(source)
+            if !normSource.isEmpty {
+                directTargets[normSource] = target
+            }
+            if let stem = abbreviationStem(source), stemTargets[stem] == nil {
+                stemTargets[stem] = target
+            }
+        }
+        return items.map { item in
+            guard let field = fieldsById[item.id] else { return item }
+            let cleanLabel = item.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanLabel.isEmpty else { return item }
+            let normSrc = FormRules.normalized(field.originalLabel)
+            let direct = directTargets[normSrc].flatMap { $0.caseInsensitiveCompare(field.originalLabel) == .orderedSame ? nil : $0 }
+            let stemHit = abbreviationStem(field.originalLabel)
+                .flatMap { stemTargets[$0] }
+                .flatMap { $0.caseInsensitiveCompare(field.originalLabel) == .orderedSame ? nil : $0 }
+            guard let anchor = direct ?? stemHit,
+                  cleanLabel.caseInsensitiveCompare(anchor) != .orderedSame else {
+                return item
+            }
+            var copy = item
+            copy.label = anchor
+            return copy
+        }
+    }
+
+    /// Re-applies canonical glossary terms across already server-translated fields after parallel batches merge.
+    static func realignCardWithGlossary(
+        _ card: inout FormCard,
+        cache: inout [String: FormFieldTranslation],
+        glossary: [String: String],
+        defaultSourceLanguage: String,
+        targetLanguage: String,
+        languageDetector: ((String) -> String?)? = FormTranslate.detectLanguage
+    ) {
+        guard !glossary.isEmpty else { return }
+        let fieldsById = Dictionary(card.fields.map { ($0.stableId, $0) }, uniquingKeysWith: { _, latest in latest })
+        let candidates = card.fields.compactMap { field -> ParsedItem? in
+            let sid = field.stableId
+            guard field.translationSource == .server,
+                  let saved = cache[sid],
+                  !saved.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return ParsedItem(id: sid, label: saved.label, options: saved.options, writtenTranslation: saved.writtenTranslation ?? "")
+        }
+        let aligned = enforceGlossaryConsistency(glossary: glossary, items: candidates, fieldsById: fieldsById)
+        let alignedById = Dictionary(aligned.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        for i in card.fields.indices {
+            let sid = card.fields[i].stableId
+            guard let updated = alignedById[sid],
+                  let existing = cache[sid],
+                  updated.label != existing.label else { continue }
+            let fieldSrc = effectiveSourceLanguage(for: card.fields[i], cardLanguage: defaultSourceLanguage)
+            let check = validate(
+                original: card.fields[i].originalLabel,
+                translated: updated.label,
+                originalOptions: card.fields[i].options.map(\.original),
+                translatedOptions: existing.options,
+                sourceLanguage: fieldSrc,
+                targetLanguage: targetLanguage,
+                languageDetector: languageDetector
+            )
+            card.fields[i].label = updated.label
+            card.fields[i].validationFlag = check.flag
+            card.fields[i].validationNote = check.note
+            var saved = existing
+            saved.label = updated.label
+            saved.validationFlag = check.flag
+            saved.validationNote = check.note
+            cache[sid] = saved
+        }
     }
 }
 
@@ -530,17 +675,25 @@ nonisolated enum FormTranslateRunner {
                     }
                 } else if let parsed {
                     succeededBatches += 1
-                    card.glossaries[langKey] = FormTranslate.mergeGlossary(parsed.glossary, into: card.glossaries[langKey] ?? [:])
-                    let byId = Dictionary(parsed.items.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+                    let mergedGlossary = FormTranslate.mergeGlossary(parsed.glossary, into: card.glossaries[langKey] ?? [:])
+                    card.glossaries[langKey] = mergedGlossary
+                    let fieldsById = Dictionary(card.fields.map { ($0.stableId, $0) }, uniquingKeysWith: { _, latest in latest })
+                    let alignedItems = FormTranslate.enforceGlossaryConsistency(
+                        glossary: mergedGlossary,
+                        items: parsed.items,
+                        fieldsById: fieldsById
+                    )
+                    let byId = Dictionary(alignedItems.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
                     for i in card.fields.indices where batchIds.contains(card.fields[i].stableId) {
                         let sid = card.fields[i].stableId
                         card.fields[i].translationWaiting = false
                         if let item = byId[sid] {
                             let prevAttempts = cache[sid]?.attempts ?? 0
+                            let fieldSrc = FormTranslate.effectiveSourceLanguage(for: card.fields[i], cardLanguage: sourceLang)
                             var saved = FormTranslate.applyItem(
                                 item,
                                 to: &card.fields[i],
-                                sourceLanguage: sourceLang,
+                                sourceLanguage: fieldSrc,
                                 targetLanguage: targetLang,
                                 translationSource: .server,
                                 languageDetector: languageDetector
@@ -548,7 +701,6 @@ nonisolated enum FormTranslateRunner {
                             saved.attempts = prevAttempts + 1
                             cache[sid] = saved
                             if saved.validationFlag == .none {
-                                doneLabels += 1
                                 failedIds.remove(sid)
                             } else {
                                 failedIds.insert(sid)
@@ -563,6 +715,20 @@ nonisolated enum FormTranslateRunner {
                             cache[sid] = entry
                             failedIds.insert(sid)
                         }
+                    }
+                    if !mergedGlossary.isEmpty {
+                        FormTranslate.realignCardWithGlossary(
+                            &card,
+                            cache: &cache,
+                            glossary: mergedGlossary,
+                            defaultSourceLanguage: sourceLang,
+                            targetLanguage: targetLang,
+                            languageDetector: languageDetector
+                        )
+                    }
+                    doneLabels = waitingIds.count { sid in
+                        guard let entry = cache[sid] else { return false }
+                        return entry.validationFlag == .none && !entry.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     }
                 }
 

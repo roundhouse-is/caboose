@@ -754,7 +754,21 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
         packPromptLanguage = try c.decodeIfPresent(String.self, forKey: .packPromptLanguage)
     }
 
-    var translatableFields: [FormAnswerField] { fields.filter(\.isTranslatable) }
+    /// True when `field` needs translation into `targetLanguage` (or `setLanguage`).
+    /// Excludes locked, signature, missing-page, and fields already printed in that language.
+    func needsTranslation(_ field: FormAnswerField, targetLanguage: String? = nil) -> Bool {
+        guard field.isTranslatable else { return false }
+        let printed = field.printedLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveSource = printed.isEmpty ? language : printed
+        let srcKey = FormRules.languageKey(effectiveSource)
+        let dstKey = FormRules.languageKey(targetLanguage ?? setLanguage)
+        if !srcKey.isEmpty, !dstKey.isEmpty, srcKey == dstKey {
+            return false
+        }
+        return true
+    }
+
+    var translatableFields: [FormAnswerField] { fields.filter { needsTranslation($0) } }
 
     var translatedCount: Int {
         translatableFields.count { field in
@@ -782,25 +796,39 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
     }
 
     mutating func refreshTranslationSource() {
-        translationSource = headerTranslationSource
+        let sources = Set(translatableFields.map(\.translationSource).filter { $0 == .server || $0 == .onDevice })
+        if sources.count >= 2 {
+            translationSource = .mixed
+        } else {
+            translationSource = sources.first ?? .none
+        }
     }
 
     /// Applies cached translations for `language` without calling the server or re-extracting.
+    /// Resets fields to `originalLabel` when already in `targetLanguage` or when no cache exists.
     /// Returns true when every translatable field has a valid cached translation.
     @discardableResult
     mutating func applyCachedTranslations(for targetLanguage: String) -> Bool {
         let key = FormRules.languageKey(targetLanguage)
         setLanguage = targetLanguage
-        guard let cache = translations[key], !cache.isEmpty else {
-            refreshTranslationSource()
-            return false
-        }
+        let cache = translations[key] ?? [:]
         var allReady = true
         for i in fields.indices {
             guard fields[i].isTranslatable else { continue }
+            if !needsTranslation(fields[i], targetLanguage: targetLanguage) {
+                fields[i].label = fields[i].originalLabel
+                for j in fields[i].options.indices { fields[i].options[j].translated = "" }
+                fields[i].writtenTranslation = nil
+                fields[i].translationSource = .none
+                fields[i].validationFlag = .none
+                fields[i].validationNote = nil
+                fields[i].translationWaiting = false
+                continue
+            }
             guard let cached = cache[fields[i].stableId] else {
                 fields[i].label = fields[i].originalLabel
                 for j in fields[i].options.indices { fields[i].options[j].translated = "" }
+                fields[i].writtenTranslation = nil
                 fields[i].translationSource = .none
                 fields[i].validationFlag = .none
                 fields[i].validationNote = nil
@@ -818,8 +846,8 @@ nonisolated struct FormCard: Codable, Equatable, Sendable, Identifiable {
                     fields[i].options[j].translated = ""
                 }
             }
-            if fields[i].state == .alreadyWritten, let wt = cached.writtenTranslation {
-                fields[i].writtenTranslation = wt
+            if fields[i].state == .alreadyWritten {
+                fields[i].writtenTranslation = cached.writtenTranslation
             }
             fields[i].translationSource = cached.source
             fields[i].validationFlag = cached.validationFlag
