@@ -505,6 +505,7 @@ object Research {
                         val stopKey = "$session-$i"
                         val res = ResearchLines.stoppable(stopKey) {
                             gate.withPermit {
+                                ensureActive()
                                 val avenues = line.avenues.ifEmpty { ResearchPrep.defaultAvenues(line.question) }.take(b.avenuesPerLine)
                                 var lineKept = claimsList.count { it.lineId == lineId && it.state != ClaimState.NotConfirmed && it.state != ClaimState.Unfounded }
                                 var lineViews = claimsList.count { it.lineId == lineId && it.state == ClaimState.View }
