@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftData
 import SwiftUI
 import UIKit
@@ -11,11 +12,11 @@ extension Entry {
 }
 
 /// Persists, reads, matches, edits, exports and splits paper/PDF form cards inside a chat.
-/// All model calls go through the person's own configured server (reusing `app.pageEye()`,
-/// `app.server.ask`, `app.model(.chat)` and `app.list?.helper`). Answers are matched strictly
-/// on the phone from About me, People and earlier forms.
+/// All model calls go through the person's own configured server via `ModelRoles`.
+/// Answers are matched strictly on the phone from About me, People and earlier forms.
 extension ChatModel {
     private static let formReadSeconds = 90.0
+    private static let formLog = Logger(subsystem: "is.roundhouse.caboose", category: "forms")
 
     /// Adds a form card to this chat and scrolls to its top.
     @discardableResult
@@ -140,15 +141,96 @@ extension ChatModel {
         }
     }
 
-    /// Retries server extraction on the whole form without duplicating fields or dropping typed answers.
+    /// Retries missing/failed translation labels without re-extracting or resending images.
+    /// If structure extraction has not finished yet, extracts first then translates in batches.
     func retryForm(_ e: Entry) {
         guard let card = e.form else { return }
+        let currentHash = FormRules.sourceHash(pages: card.pages, sourceKind: card.sourceKind)
+        if card.extractionDone && card.sourceHash == currentHash {
+            translateAgain(e)
+            return
+        }
         reads("Asking your server about the form") { [self] in
-            let updated = await enrichWithServer(card, pageImages: storedPageImages(for: card), onlyPages: nil)
-            let withCrops = await generateMissingCrops(updated)
+            let (extracted, _) = await extractStructureOnce(card, pageImages: storedPageImages(for: card), onlyPages: nil)
+            let withCrops = await generateMissingCrops(extracted)
             let matched = FormMatch.apply(to: withCrops, context: matchContext(excluding: withCrops.id))
             changeForm(e) { $0 = matched }
+            if matched.serverState == .ok || shouldAttemptOnDevice(matched) {
+                startFormTranslation(e, onlyIds: nil, isRetry: false)
+            }
         }
+    }
+
+    /// Retries only missing/flagged field IDs (text-only, zero images, zero re-extraction when cached).
+    func translateAgain(_ e: Entry, onlyIds: Set<String>? = nil) {
+        guard let card = e.form else { return }
+        let currentHash = FormRules.sourceHash(pages: card.pages, sourceKind: card.sourceKind)
+        if !card.extractionDone || card.sourceHash != currentHash {
+            retryForm(e)
+            return
+        }
+        let targetIds = onlyIds ?? Set(FormTranslate.missingFieldIds(in: card, targetLanguage: card.setLanguage))
+        let idsToRun = targetIds.isEmpty ? nil : targetIds
+        startFormTranslation(e, onlyIds: idsToRun, isRetry: true)
+    }
+
+    /// Retries one flagged or untranslated field by stable ID (text-only, zero images).
+    func retryFormField(_ e: Entry, fieldId: UUID) {
+        guard let card = e.form, let field = card.fields.first(where: { $0.id == fieldId }), field.isTranslatable else { return }
+        translateAgain(e, onlyIds: [field.stableId])
+    }
+
+    /// Stops an in-flight batch translation while keeping every already-finished batch intact.
+    func cancelFormTranslation(_ e: Entry) {
+        formTranslateTask?.cancel()
+        formTranslateTask = nil
+        formTranslatingEntryId = nil
+        formProgress = nil
+        changeForm(e) { f in
+            for i in f.fields.indices { f.fields[i].translationWaiting = false }
+            if f.translationStatus == .translating || f.translationStatus == .extracting {
+                f.translationStatus = .cancelled
+            }
+        }
+        if let card = e.form {
+            AccessibilityNotification.Announcement(FormWords.translationStopped(kept: card.translatedCount, total: card.translatableFields.count)).post()
+        }
+    }
+
+    /// Switches to the current app language without re-extracting the form layout.
+    func syncFormLanguage(_ e: Entry) {
+        guard let card = e.form else { return }
+        let desired = PersonLanguage.name(app.settings.language)
+        guard FormRules.languageKey(desired) != FormRules.languageKey(card.setLanguage) else { return }
+        var updated = card
+        let cacheComplete = updated.applyCachedTranslations(for: desired)
+        if cacheComplete {
+            updated.translationStatus = .complete
+            changeForm(e) { $0 = updated }
+            return
+        }
+        changeForm(e) { $0 = updated }
+        if updated.extractionDone {
+            let missing = FormTranslate.missingFieldIds(in: updated, targetLanguage: desired)
+            if !missing.isEmpty {
+                startFormTranslation(e, onlyIds: Set(missing), isRetry: false)
+            }
+        }
+    }
+
+    /// Remembers a `Not now` choice for a language pack so the prompt is shown only once per language.
+    func declineFormPack(_ e: Entry, language: String) {
+        let key = FormRules.languageKey(language)
+        if !key.isEmpty {
+            app.settings.declinedFormPacks.insert(key)
+        }
+        changeForm(e) { $0.packPromptLanguage = nil }
+    }
+
+    /// Called after Apple Translation finishes downloading a language pack requested by the user.
+    func onFormPackPrepared(_ e: Entry) {
+        changeForm(e) { $0.packPromptLanguage = nil }
+        translateAgain(e)
     }
 
     /// Retries a single failed page, leaving all other pages ready and untouched.
@@ -184,16 +266,21 @@ extension ChatModel {
             next.expectedPages = max(next.expectedPages, FormRead.parseExpectedPages(from: next.pages))
             if let retried = next.pages.first(where: { $0.number == number }) {
                 let phoneAdded = FormRead.readPhoneFields(pages: [retried], setLanguage: next.setLanguage)
-                for pf in phoneAdded where !next.fields.contains(where: { $0.page == pf.page && FormRules.normalized($0.originalLabel) == FormRules.normalized(pf.originalLabel) }) {
+                for pf in phoneAdded where !next.fields.contains(where: { $0.stableId == pf.stableId }) {
                     next.fields.append(pf)
                 }
                 next.fields.removeAll { $0.state == .notInPhoto && $0.page == number }
             }
-            next = await enrichWithServer(next, pageImages: pageImages, onlyPages: [number])
-            next = await generateMissingCrops(next, using: pageImages)
+            next.sourceHash = FormRules.sourceHash(pages: next.pages, sourceKind: next.sourceKind)
+            let (extracted, _) = await extractStructureOnce(next, pageImages: pageImages, onlyPages: [number])
+            next = await generateMissingCrops(extracted, using: pageImages)
             next = FormMatch.apply(to: next, context: matchContext(excluding: next.id))
             changeForm(e) { $0 = next }
             if newFile != file { store.removeMedia([file]) }
+            let newIds = Set(next.fields.filter { $0.page == number && $0.isTranslatable }.map(\.stableId))
+            if !newIds.isEmpty, next.serverState == .ok || shouldAttemptOnDevice(next) {
+                startFormTranslation(e, onlyIds: newIds, isRetry: false)
+            }
         }
     }
 
@@ -420,8 +507,11 @@ extension ChatModel {
             pages.append(p)
         }
 
-        let model = app.list?.helper ?? app.model(.chat)
-        let serverState = Self.resolveServerState(ready: app.ready, linkDown: app.link == .down, model: model)
+        let server = app.settings.of(.chat)
+        let roleMappings = app.settings.roleMappings(for: server)
+        let needsVision = pages.contains { !$0.failed && !$0.hasEmbeddedText && ($0.lines.isEmpty || $0.poor) }
+        let extractRes = ModelRoles.resolve(.extract, in: app.list, chatModel: app.model(.chat), server: server, userMappings: roleMappings, needsVision: needsVision)
+        let serverState = Self.resolveServerState(ready: app.ready, linkDown: app.link == .down, model: extractRes.model)
 
         var card = FormRead.buildPhoneCard(
             pages: pages,
@@ -430,9 +520,11 @@ extension ChatModel {
             serverState: serverState,
             temporary: temporary
         )
+        card.sourceHash = FormRules.sourceHash(pages: card.pages, sourceKind: card.sourceKind)
 
         if serverState == .ok {
-            card = await enrichWithServer(card, pageImages: imagesByPage, onlyPages: nil)
+            let (extracted, _) = await extractStructureOnce(card, pageImages: imagesByPage, onlyPages: nil)
+            card = extracted
         }
 
         card = await generateMissingCrops(card, using: imagesByPage)
@@ -440,6 +532,9 @@ extension ChatModel {
         let entry = put(card)
         place = entry.id
         openForm = entry.id
+        if card.serverState == .ok || shouldAttemptOnDevice(card) {
+            startFormTranslation(entry, onlyIds: nil, isRetry: false)
+        }
     }
 
     private func mergeAddedPages(_ reads: [FormEye.PageRead], into e: Entry, onlyPages: Set<Int>) async {
@@ -463,58 +558,315 @@ extension ChatModel {
         }
         card.pages.sort { $0.number < $1.number }
         card.expectedPages = max(card.expectedPages, FormRead.parseExpectedPages(from: card.pages))
+        card.sourceHash = FormRules.sourceHash(pages: card.pages, sourceKind: card.sourceKind)
         let phoneAdded = FormRead.readPhoneFields(pages: card.pages.filter { onlyPages.contains($0.number) }, setLanguage: card.setLanguage)
-        for pf in phoneAdded where !card.fields.contains(where: { $0.page == pf.page && FormRules.normalized($0.originalLabel) == FormRules.normalized(pf.originalLabel) }) {
+        for pf in phoneAdded where !card.fields.contains(where: { $0.stableId == pf.stableId }) {
             card.fields.append(pf)
         }
         card.fields.removeAll { $0.state == .notInPhoto && onlyPages.contains($0.page) }
-        card = await enrichWithServer(card, pageImages: pageImages, onlyPages: onlyPages)
-        card = await generateMissingCrops(card, using: pageImages)
+        let (extracted, _) = await extractStructureOnce(card, pageImages: pageImages, onlyPages: onlyPages)
+        card = await generateMissingCrops(extracted, using: pageImages)
         card = FormMatch.apply(to: card, context: matchContext(excluding: card.id))
         changeForm(e) { $0 = card }
         let keptFiles = Set(card.pages.compactMap(\.file))
         let dropped = oldFiles.filter { !keptFiles.contains($0) }
         if !dropped.isEmpty { store.removeMedia(dropped) }
+        let newIds = Set(card.fields.filter { onlyPages.contains($0.page) && $0.isTranslatable }.map(\.stableId))
+        if !newIds.isEmpty, card.serverState == .ok || shouldAttemptOnDevice(card) {
+            startFormTranslation(e, onlyIds: newIds, isRetry: false)
+        }
     }
 
-    private func enrichWithServer(_ card: FormCard, pageImages: [Int: CGImage], onlyPages: Set<Int>?) async -> FormCard {
-        let model = app.list?.helper ?? app.model(.chat)
-        let resolved = Self.resolveServerState(ready: app.ready, linkDown: app.link == .down, model: model)
+    private func shouldAttemptOnDevice(_ card: FormCard) -> Bool {
+        guard app.settings.onDeviceFormTranslation else { return false }
+        let src = FormOnDeviceLanguage.code(for: card.language)
+        let dst = FormOnDeviceLanguage.code(for: card.setLanguage)
+        return src != nil && dst != nil && src != dst
+    }
+
+    private func extractStructureOnce(_ card: FormCard, pageImages: [Int: CGImage], onlyPages: Set<Int>?) async -> (card: FormCard, trace: FormTrace) {
+        var trace = FormTrace(sourceHash: FormRules.sourceHash(pages: card.pages, sourceKind: card.sourceKind))
+        if onlyPages == nil && card.extractionDone && card.sourceHash == trace.sourceHash {
+            return (card, trace)
+        }
+
+        let server = app.settings.of(.chat)
+        let roleMappings = app.settings.roleMappings(for: server)
+        let targetPages = card.pages.filter { p in !p.failed && (onlyPages?.contains(p.number) ?? true) }
+        guard !targetPages.isEmpty else { return (card, trace) }
+
+        // Skip images completely on clean embedded-text digital PDFs; only scanned/poor pages need vision.
+        let visionPages = targetPages.filter { !$0.hasEmbeddedText && ($0.lines.isEmpty || $0.poor) }
+        let extractRes = ModelRoles.resolve(
+            .extract,
+            in: app.list,
+            chatModel: app.model(.chat),
+            server: server,
+            userMappings: roleMappings,
+            needsVision: !visionPages.isEmpty
+        )
+        let resolved = Self.resolveServerState(ready: app.ready, linkDown: app.link == .down, model: extractRes.model)
         guard resolved == .ok else {
             var copy = card
             copy.serverState = resolved
-            return copy
+            return (copy, trace)
         }
 
-        // If a seeing model exists and a page had poor OCR, let it read that page once as a bill is read.
         var enriched = card
-        if let eye = app.pageEye() {
-            for i in enriched.pages.indices where !enriched.pages[i].failed {
-                let pNum = enriched.pages[i].number
-                if let onlyPages, !onlyPages.contains(pNum) { continue }
-                guard enriched.pages[i].lines.isEmpty || enriched.pages[i].poor,
-                      let img = pageImages[pNum], let jpeg = FormEye.jpegData(img) else { continue }
+        if !visionPages.isEmpty, let eye = app.pageEye() {
+            for p in visionPages {
+                guard let idx = enriched.pages.firstIndex(where: { $0.number == p.number }),
+                      let img = pageImages[p.number],
+                      let jpeg = FormEye.cappedJpeg(img, maxEdge: FormEye.maxSendEdge) else { continue }
                 if let seen = await eye(jpeg), !seen.isEmpty {
                     let lines = seen.components(separatedBy: .newlines).map(BillRead.tidy).filter { !$0.isEmpty }
                     if !lines.isEmpty {
-                        enriched.pages[i].lines = lines
-                        enriched.pages[i].poor = false
+                        enriched.pages[idx].lines = lines
+                        enriched.pages[idx].poor = false
                     }
                 }
             }
         }
 
-        let targetPages = enriched.pages.filter { p in !p.failed && (onlyPages?.contains(p.number) ?? true) }
-        guard !targetPages.isEmpty else { return enriched }
+        let refreshedTargets = enriched.pages.filter { p in !p.failed && (onlyPages?.contains(p.number) ?? true) }
+        let imageBase64s: [String] = extractRes.acceptsImages ? refreshedTargets.compactMap { page in
+            guard !page.hasEmbeddedText, page.lines.isEmpty || page.poor,
+                  let img = pageImages[page.number],
+                  let jpeg = FormEye.cappedJpeg(img, maxEdge: FormEye.maxSendEdge) else { return nil }
+            return jpeg.base64EncodedString()
+        } : []
 
-        let system = FormRead.systemPrompt(setLanguage: enriched.setLanguage)
-        let payload = FormRead.wordsPayload(pages: targetPages)
-        guard let raw = await app.server.ask(model, system, payload, session: "form", seconds: Self.formReadSeconds),
-              let parsed = FormRead.parseServerResponse(raw) else {
-            enriched.serverState = .offline
-            return enriched
+        let system = FormRead.extractSystemPrompt()
+        let payload = FormRead.extractWordsPayload(pages: refreshedTargets)
+        let userMsg: JSON = imageBase64s.isEmpty ? Prompt.message(.user, payload) : Prompt.userPhotos(payload, imageBase64s)
+        let messages = [Prompt.message(.system, system), userMsg]
+        let maxOut = FormRead.extractMaxOut(hasImages: !imageBase64s.isEmpty, window: app.window(of: extractRes.model))
+        trace.extractReqBytes = system.utf8.count + payload.utf8.count + imageBase64s.reduce(0) { $0 + $1.utf8.count }
+
+        let start = ContinuousClock.now
+        let reply = await app.server.askReply(
+            extractRes.model,
+            messages: messages,
+            session: "form-extract",
+            seconds: Self.formReadSeconds,
+            maxOut: maxOut,
+            intent: "batch"
+        )
+        let elapsed = ContinuousClock.now - start
+        trace.extractMs = Int(elapsed.components.seconds * 1_000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+        trace.extractOutTokens = reply.usage?.completion ?? 0
+
+        let parsed = reply.failure == nil ? FormRead.parseServerResponse(reply.text) : nil
+        let state = FormRead.classifyExtractionFailure(reply: reply, parsed: parsed)
+        if state != .ok {
+            trace.truncated = (state == .truncated)
+            logFormTrace(trace)
+            enriched.serverState = state
+            if state == .truncated { enriched.translationStatus = .truncated }
+            else if state == .offline { enriched.translationStatus = .offline }
+            return (enriched, trace)
         }
-        return FormRead.mergeServerResult(parsed, into: enriched, onlyPages: onlyPages)
+        guard let parsed else {
+            trace.truncated = true
+            logFormTrace(trace)
+            enriched.serverState = .truncated
+            enriched.translationStatus = .truncated
+            return (enriched, trace)
+        }
+        logFormTrace(trace)
+        return (FormRead.mergeServerResult(parsed, into: enriched, onlyPages: onlyPages), trace)
+    }
+
+    /// Launches non-blocking translation (on-device when pack is installed and enabled, else bounded text-only batches).
+    private func startFormTranslation(_ e: Entry, onlyIds: Set<String>?, isRetry: Bool) {
+        guard let initial = e.form else { return }
+        formTranslateTask?.cancel()
+        formTranslatingEntryId = e.id
+        formTranslateTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.formTranslatingEntryId == e.id {
+                    self.formTranslatingEntryId = nil
+                    self.formProgress = nil
+                    self.formTranslateTask = nil
+                }
+            }
+            await self.runFormTranslation(e, initial: initial, onlyIds: onlyIds, isRetry: isRetry)
+        }
+    }
+
+    private func runFormTranslation(_ e: Entry, initial: FormCard, onlyIds: Set<String>?, isRetry: Bool) async {
+        var card = initial
+        let sourceLang = card.language.isEmpty ? FormRules.guessLanguage(card.fields.map(\.originalLabel).joined(separator: " ")) : card.language
+        let targetLang = card.setLanguage
+        let srcKey = FormRules.languageKey(sourceLang)
+        let dstKey = FormRules.languageKey(targetLang)
+        let langKey = dstKey
+
+        guard !srcKey.isEmpty, srcKey != dstKey else {
+            card.translationStatus = .complete
+            changeForm(e) { $0 = card }
+            return
+        }
+
+        // Check whether an on-device language pack is installed or downloadable.
+        if app.settings.onDeviceFormTranslation {
+            let status = await formTranslator.availability(from: sourceLang, to: targetLang)
+            if Task.isCancelled { return }
+            switch status {
+            case .installed:
+                card.packPromptLanguage = nil
+                let isServerStepUp = isRetry
+                    && onlyIds != nil
+                    && app.ready
+                    && app.link != .down
+                    && card.fields.contains { field in
+                        onlyIds!.contains(field.stableId) && field.translationSource == .onDevice && field.validationFlag != .none
+                    }
+                if !isServerStepUp {
+                    let eligible = FormTranslate.eligibleFields(in: card, onlyIds: onlyIds)
+                    let eligibleIds = Set(eligible.map(\.id))
+                    let items = eligible.map { f in
+                        FormOnDeviceItem(
+                            id: f.stableId,
+                            label: f.originalLabel,
+                            options: f.options.map(\.original),
+                            writtenValue: f.state == .alreadyWritten ? f.writtenValue : nil
+                        )
+                    }
+                    if let results = try? await formTranslator.translate(items, from: sourceLang, to: targetLang) {
+                        var cache = card.translations[langKey] ?? [:]
+                        let byId = Dictionary(results.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+                        for i in card.fields.indices where eligibleIds.contains(card.fields[i].id) {
+                            let sid = card.fields[i].stableId
+                            if let res = byId[sid] {
+                                let parsed = FormTranslate.ParsedItem(
+                                    id: res.id,
+                                    label: res.label,
+                                    options: res.options,
+                                    writtenTranslation: res.writtenTranslation ?? ""
+                                )
+                                let prevAttempts = cache[sid]?.attempts ?? 0
+                                var saved = FormTranslate.applyItem(
+                                    parsed,
+                                    to: &card.fields[i],
+                                    sourceLanguage: sourceLang,
+                                    targetLanguage: targetLang,
+                                    translationSource: .onDevice
+                                )
+                                saved.attempts = prevAttempts + 1
+                                cache[sid] = saved
+                            } else {
+                                card.fields[i].validationFlag = .notTranslated
+                                card.fields[i].validationNote = nil
+                            }
+                        }
+                        card.translations[langKey] = cache
+                        card.refreshTranslationSource()
+                        let remaining = FormTranslate.missingFieldIds(in: card, targetLanguage: targetLang)
+                        card.translationStatus = remaining.isEmpty ? .complete : .partial
+                        applyTranslationUpdate(from: card, onto: e)
+                        return
+                    }
+                }
+            case .downloadable:
+                if !app.settings.declinedFormPacks.contains(srcKey) {
+                    card.packPromptLanguage = FormOnDeviceLanguage.displayName(for: sourceLang)
+                }
+            case .unsupported:
+                card.packPromptLanguage = nil
+            }
+        }
+
+        // Server text-only batched translation path (never sends PDF bytes, images, answers, locked, or signature fields).
+        let chatServer = app.settings.of(.chat)
+        let roleMappings = app.settings.roleMappings(for: chatServer)
+        let translateRes = ModelRoles.resolve(.translate, in: app.list, chatModel: app.model(.chat), server: chatServer, userMappings: roleMappings)
+        let resolvedState = Self.resolveServerState(ready: app.ready, linkDown: app.link == .down, model: translateRes.model)
+        guard resolvedState == .ok else {
+            card.serverState = resolvedState
+            card.translationStatus = resolvedState == .noModel ? .noModel : .offline
+            applyTranslationUpdate(from: card, onto: e)
+            return
+        }
+
+        let parallelism = app.settings.formParallelism(server: chatServer, model: translateRes.model, program: app.list?.program)
+        let client = app.server
+        let model = translateRes.model
+        let timeout = Self.formReadSeconds
+
+        let (finalCard, trace) = await FormTranslateRunner.run(
+            card: card,
+            onlyIds: onlyIds,
+            isRetry: isRetry,
+            maxConcurrency: parallelism,
+            translateCall: { system, payload, maxOut in
+                await client.askReply(
+                    model,
+                    messages: [Prompt.message(.system, system), Prompt.message(.user, payload)],
+                    session: "form-translate",
+                    seconds: timeout,
+                    maxOut: maxOut,
+                    intent: "batch"
+                )
+            },
+            onBatch: { [weak self] updated, progress in
+                await MainActor.run {
+                    guard let self else { return }
+                    self.formProgress = progress
+                    self.applyTranslationUpdate(from: updated, onto: e)
+                    if progress.completedBatches > 0 {
+                        AccessibilityNotification.Announcement(
+                            FormWords.translatingBatch(completed: progress.completedBatches, total: progress.totalBatches)
+                        ).post()
+                    }
+                }
+            }
+        )
+
+        var recorded = trace
+        if isRetry {
+            let retried = FormTranslate.eligibleFields(in: card, onlyIds: onlyIds)
+            recorded.retryReqBytes = FormTranslate.batchPayload(fields: retried, allFields: card.fields).utf8.count
+        }
+        logFormTrace(recorded)
+
+        applyTranslationUpdate(from: finalCard, onto: e)
+    }
+
+    /// Merges translation results onto the live stored form card so user edits, copies,
+    /// confirmations, or dismissals on already-finished cards are never overwritten.
+    private func applyTranslationUpdate(from incoming: FormCard, onto e: Entry) {
+        let context = matchContext(excluding: incoming.id)
+        changeForm(e) { live in
+            let byStableId = Dictionary(incoming.fields.map { ($0.stableId, $0) }, uniquingKeysWith: { _, latest in latest })
+            for i in live.fields.indices {
+                guard live.fields[i].isTranslatable, let src = byStableId[live.fields[i].stableId] else { continue }
+                live.fields[i].label = src.label
+                live.fields[i].options = src.options
+                live.fields[i].translationSource = src.translationSource
+                live.fields[i].validationFlag = src.validationFlag
+                live.fields[i].validationNote = src.validationNote
+                live.fields[i].translationWaiting = src.translationWaiting
+                if live.fields[i].state == .alreadyWritten, let wt = src.writtenTranslation {
+                    live.fields[i].writtenTranslation = wt
+                }
+            }
+            live.translations = incoming.translations
+            live.glossaries = incoming.glossaries
+            live.translationStatus = incoming.translationStatus
+            live.serverState = incoming.serverState
+            live.packPromptLanguage = incoming.packPromptLanguage
+            live.setLanguage = incoming.setLanguage
+            live.refreshTranslationSource()
+            live = FormMatch.apply(to: live, context: context)
+        }
+    }
+
+    private func logFormTrace(_ trace: FormTrace) {
+        #if DEBUG
+        Self.formLog.debug("\(trace.summaryLine, privacy: .public)")
+        #endif
     }
 
     private func generateMissingCrops(_ card: FormCard, using images: [Int: CGImage] = [:]) async -> FormCard {

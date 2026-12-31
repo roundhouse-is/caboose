@@ -50,6 +50,11 @@ struct ServerView: View {
                 Section {
                     if jobs.isEmpty { Text("Nothing. It is not contacted.").voice(.body, Ink.soft) }
                     ForEach(jobs) { job in NavigationLink { ModelPicker(job: job) } label: { valueRow(job.label, app.model(job).isEmpty ? "Not chosen" : app.title(app.model(job), on: s)) } }
+                    NavigationLink { FormTranslationSettingsPage(server: s) } label: {
+                        let configured = app.settings.formConcurrency[s.id] ?? 0
+                        let autoCount = app.states[s.url].list?.program != nil ? FormTranslate.localDefaultConcurrency : FormTranslate.gatewayDefaultConcurrency
+                        valueRow(FormWords.formTranslationTitle, (1...5).contains(configured) ? "\(configured)" : "Auto (\(autoCount))")
+                    }
                 } header: { head("Used for") }
                 Section {
                     if stays { Text(ServerWords.last).voice(.small, Ink.soft) } else { Button("Remove this server") { removes = true }.voice(.body, Ink.redText) }

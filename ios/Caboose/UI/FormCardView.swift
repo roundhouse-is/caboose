@@ -10,7 +10,13 @@ struct FormCardView: View {
 
     var body: some View {
         let counts = form.counts
-        let needsAttention = counts.check > 0 || form.serverState == .offline || form.serverState == .noModel || !form.missingPages.isEmpty || form.splitPrompt != nil
+        let needsAttention = counts.check > 0
+            || form.serverState == .offline
+            || form.serverState == .noModel
+            || form.serverState == .truncated
+            || form.missingTranslationCount > 0
+            || !form.missingPages.isEmpty
+            || form.splitPrompt != nil
         let edge = needsAttention ? Ink.amber : Ink.edge
 
         VStack(alignment: .leading, spacing: 0) {
@@ -45,6 +51,14 @@ struct FormCardView: View {
                     Text(FormWords.serverAway(language: form.language)).voice(.small, Ink.soft)
                 } else if form.serverState == .noModel {
                     Text(FormWords.noModelTitle).voice(.small, Ink.soft)
+                } else if form.serverState == .truncated {
+                    Text(FormWords.truncatedTitle).voice(.small, Ink.soft)
+                } else if form.translationStatus == .cancelled {
+                    Text(FormWords.translationStopped(kept: form.translatedCount, total: form.translatableFields.count)).voice(.small, Ink.soft)
+                } else if form.headerTranslationSource == .onDevice {
+                    Text(FormWords.sourceOnDevice).voice(.small, Ink.soft)
+                } else if form.headerTranslationSource == .mixed {
+                    Text(FormWords.sourceMixed).voice(.small, Ink.soft)
                 } else if let missing = form.missingPages.first {
                     Text(FormWords.missingPageBanner(missing: missing, total: form.pageCount)).voice(.small, Ink.soft)
                 }
@@ -67,7 +81,12 @@ struct FormCardView: View {
     private func statusWord(_ counts: FormCounts) -> String {
         if form.serverState == .offline { return "Server away" }
         if form.serverState == .noModel { return "No model" }
+        if form.serverState == .truncated { return "Cut short" }
+        if form.translationStatus == .translating { return "Translating" }
+        if form.translationStatus == .cancelled { return "Stopped" }
         if form.splitPrompt != nil { return "Two forms" }
+        let missing = form.missingTranslationCount
+        if missing > 0 { return "\(missing) to translate" }
         if counts.check > 0 { return "\(counts.check) to check" }
         return counts.ready > 0 ? "\(counts.ready) ready" : FormWords.stateUnknown
     }

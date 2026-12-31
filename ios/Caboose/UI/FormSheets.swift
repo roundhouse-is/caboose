@@ -17,6 +17,7 @@ struct FormDetailSheet: View {
     let onMarkDone: () -> Void
     let onChoosePerson: () -> Void
     let onOpenProof: () -> Void
+    var onRetry: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
@@ -40,7 +41,7 @@ struct FormDetailSheet: View {
                     FormCropView(store: store, field: field, height: type.isAccessibilitySize ? 140 : 120)
 
                     HStack(spacing: 8) {
-                        FormStateBadge(field: field)
+                        FormStateBadge(field: field, showSourceTag: form.hasMixedTranslationSources)
                         if !field.printedLanguage.isEmpty {
                             Text(field.printedLanguage).voice(.small, Ink.soft)
                         }
@@ -62,6 +63,10 @@ struct FormDetailSheet: View {
                                 .voice(.body, Ink.soft)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                    }
+
+                    if let note = field.validationNote, !note.isEmpty {
+                        Text(note).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true)
                     }
 
                     if !field.options.isEmpty {
@@ -196,6 +201,9 @@ struct FormDetailSheet: View {
                 Button(FormWords.actionEdit) { onEdit(); dismiss() }.buttonStyle(OutlineButton())
             case .notInPhoto:
                 EmptyView()
+            }
+            if field.validationFlag != .none, field.isTranslatable, let onRetry {
+                Button(FormWords.actionRetry) { onRetry(); dismiss() }.buttonStyle(OutlineButton())
             }
         }
     }
@@ -455,9 +463,11 @@ struct FormPeopleChooserSheet: View {
     }
 }
 
-/// Lamp + state word + optional Handwritten tag. Colour never carries state alone.
+/// Lamp + state word + optional Handwritten, validation, waiting, or mixed-source pills.
+/// Colour never carries state alone.
 struct FormStateBadge: View {
     let field: FormAnswerField
+    var showSourceTag: Bool = false
 
     private var lampColor: Color {
         switch field.state {
@@ -472,6 +482,34 @@ struct FormStateBadge: View {
             HStack(spacing: 6) {
                 Lamp(color: lampColor, size: 9)
                 Text(field.state.word).voice(.smallStrong)
+            }
+            if let flagWord = field.validationFlag.word {
+                Text(flagWord)
+                    .voice(.label, Ink.amberText)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Ink.amberFill, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.amber, lineWidth: 1) }
+            }
+            if field.translationWaiting {
+                Text(FormWords.waitingTag(language: field.printedLanguage))
+                    .voice(.label, Ink.soft)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.line, lineWidth: 1) }
+            }
+            if showSourceTag, field.translationSource == .onDevice {
+                Text(FormWords.sourceOnDeviceCard)
+                    .voice(.label, Ink.soft)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.line, lineWidth: 1) }
+            } else if showSourceTag, field.translationSource == .server {
+                Text(FormWords.sourceServer)
+                    .voice(.label, Ink.soft)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.line, lineWidth: 1) }
             }
             if field.handwrittenLabel {
                 Text(FormWords.handwrittenTag)

@@ -85,6 +85,14 @@ extension Debug {
             card.fields = card.fields.filter { $0.state == .locked || $0.state == .signByHand }
         case "temporary":
             card.temporary = true
+        case "translating":
+            card = inventedResidenceRegistrationForm(pageFile: page1Name, mode: .translating)
+        case "missing-labels":
+            card = inventedResidenceRegistrationForm(pageFile: page1Name, mode: .missingLabels)
+        case "truncated":
+            card = inventedResidenceRegistrationForm(pageFile: page1Name, mode: .truncated)
+        case "offline-pack":
+            card = inventedResidenceRegistrationForm(pageFile: page1Name, mode: .offlinePack)
         default:
             break
         }
@@ -96,6 +104,104 @@ extension Debug {
 
         let model = router.model(chat)
         router.path = [.chat(model), .form(FormPlace(chat: model, entryId: entry.id))]
+    }
+
+    private enum TranslationSeedMode {
+        case translating, missingLabels, truncated, offlinePack
+    }
+
+    private static func inventedResidenceRegistrationForm(pageFile: String?, mode: TranslationSeedMode) -> FormCard {
+        let baseFields: [FormAnswerField] = [
+            FormAnswerField(
+                page: 1, number: 1, label: "New address", originalLabel: "Neue Wohnung",
+                printedLanguage: "German", kind: .address, state: .ready,
+                answer: "Birkenweg 22, 21073 Auenfeld",
+                source: AnswerSource(kind: .aboutMe, label: "Home address"),
+                fieldKey: "p1-c1-f03", column: 1, section: "Address",
+                translationSource: mode == .offlinePack ? .onDevice : .server
+            ),
+            FormAnswerField(
+                page: 1, number: 2, label: mode == .translating ? "Einzugsdatum" : "Move-in date",
+                originalLabel: "Einzugsdatum",
+                printedLanguage: "German", kind: .text, state: .unknown,
+                fieldKey: "p1-c1-f04", column: 1, section: "Address",
+                translationSource: mode == .translating ? .none : (mode == .offlinePack ? .onDevice : .server),
+                translationWaiting: mode == .translating
+            ),
+            FormAnswerField(
+                page: 1, number: 3,
+                label: mode == .missingLabels ? "Amtl. Vermerke" : "Official notes",
+                originalLabel: "Amtl. Vermerke",
+                printedLanguage: "German", kind: .notes, state: .unknown,
+                fieldKey: "p1-c2-f02", column: 2, section: "Office use",
+                translationSource: mode == .missingLabels ? .none : (mode == .offlinePack ? .onDevice : .server),
+                validationFlag: mode == .missingLabels ? .notTranslated : .none
+            ),
+            FormAnswerField(
+                page: 1, number: 4, label: "E-Mail (optional)", originalLabel: "E-Mail (optional)",
+                printedLanguage: "English", kind: .email, state: .ready,
+                answer: "jonas@example.test",
+                source: AnswerSource(kind: .aboutMe, label: "Email"),
+                fieldKey: "p1-c2-f05", column: 2, section: "Contact",
+                translationSource: mode == .offlinePack ? .onDevice : .server
+            ),
+            FormAnswerField(
+                page: 1, number: 5, label: "Marital status", originalLabel: "Familienstand",
+                printedLanguage: "German",
+                options: [
+                    FormOption(original: "ledig", translated: "Single"),
+                    FormOption(original: "verheiratet", translated: "Married"),
+                    FormOption(original: "geschieden", translated: mode == .missingLabels ? "" : "Divorced"),
+                ],
+                kind: .choice, state: .unknown,
+                fieldKey: "p1-c1-f09", column: 1, section: "Personal",
+                translationSource: mode == .offlinePack ? .onDevice : .server,
+                validationFlag: mode == .missingLabels ? .checkTranslation : .none,
+                validationNote: mode == .missingLabels ? "2 of 3 options matched" : nil
+            ),
+            FormAnswerField(
+                page: 1, number: 6, label: "ID number", originalLabel: "Ausweisnummer",
+                printedLanguage: "German", kind: .locked, lockedKind: .idNumber, state: .locked,
+                fieldKey: "p1-c1-f12", column: 1
+            ),
+            FormAnswerField(
+                page: 1, number: 7, label: "Signature", originalLabel: "Unterschrift",
+                printedLanguage: "German", kind: .signature, state: .signByHand,
+                fieldKey: "p1-c2-f15", column: 2
+            ),
+        ]
+
+        let status: FormTranslationStatus
+        let serverState: FormCard.ServerState
+        let source: FormTranslationSource
+        var packPrompt: String? = nil
+        switch mode {
+        case .translating:
+            status = .translating; serverState = .ok; source = .server
+        case .missingLabels:
+            status = .partial; serverState = .ok; source = .server
+        case .truncated:
+            status = .truncated; serverState = .truncated; source = .server
+        case .offlinePack:
+            status = .complete; serverState = .ok; source = .onDevice; packPrompt = "German"
+        }
+
+        return FormCard(
+            title: "Residence registration",
+            subtitle: "B\u{00fc}rgeramt Auenfeld",
+            sourceKind: .pdf,
+            expectedPages: 1,
+            pages: [FormPaperPage(number: 1, file: pageFile, lines: baseFields.map(\.originalLabel), language: "German", hasEmbeddedText: true)],
+            fields: baseFields,
+            language: "German",
+            setLanguage: "English",
+            serverState: serverState,
+            extractionDone: true,
+            sourceHash: "seed-hash-55",
+            translationStatus: status,
+            translationSource: source,
+            packPromptLanguage: packPrompt
+        )
     }
 
     private static func inventedMusicSchoolForm(page1: String?, page2: String?) -> FormCard {

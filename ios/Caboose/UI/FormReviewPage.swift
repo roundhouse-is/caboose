@@ -1,5 +1,8 @@
 import PhotosUI
 import SwiftUI
+#if canImport(Translation)
+import Translation
+#endif
 import UniformTypeIdentifiers
 
 /// Route payload for pushing the field-by-field form review page inside a chat's navigation stack.
@@ -44,6 +47,7 @@ struct FormReviewPage: View {
     @State private var shareUrl: ShareItem?
     @State private var copiedFieldId: UUID?
     @State private var copyTick = 0
+    @State private var packDownloadPair: FormPackDownloadModifier.Pair?
 
     private enum ActiveSheet: Identifiable {
         case detail(UUID), edit(UUID), teach(UUID), chooser(UUID)
@@ -98,6 +102,12 @@ struct FormReviewPage: View {
                 guard copyTick > 0 else { return }
                 if (try? await Task.sleep(for: .seconds(2))) != nil, !Task.isCancelled { copiedFieldId = nil }
             }
+            .task(id: app.settings.language) {
+                chat.syncFormLanguage(entry)
+            }
+            .modifier(FormPackDownloadModifier(pair: $packDownloadPair) {
+                chat.onFormPackPrepared(entry)
+            })
             .navigationTitle(form.title)
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -199,8 +209,15 @@ struct FormReviewPage: View {
         sheetAttached(entry: entry, form: form)
             .background {
                 Color.clear.sheetUnderLock(isPresented: $showModelPicker, onDismiss: {
-                    let model = app.list?.helper ?? app.model(.chat)
-                    if form.serverState == .noModel, app.ready, !model.isEmpty {
+                    let chatServer = app.settings.of(.chat)
+                    let resolved = ModelRoles.resolve(
+                        .extract,
+                        in: app.list,
+                        chatModel: app.model(.chat),
+                        server: chatServer,
+                        userMappings: app.settings.roleMappings(for: chatServer)
+                    )
+                    if form.serverState == .noModel, app.ready, !resolved.model.isEmpty {
                         chat.retryForm(entry)
                     }
                 }) {
@@ -293,23 +310,7 @@ struct FormReviewPage: View {
                         })
                     }
 
-                    if form.serverState == .offline {
-                        FormServerBanner(
-                            form: form,
-                            isNoModel: false,
-                            onTryAgain: { chat.retryForm(entry) },
-                            onUsePhoneRead: { chat.useFormPhoneRead(entry) },
-                            onChooseModel: { showModelPicker = true }
-                        )
-                    } else if form.serverState == .noModel {
-                        FormServerBanner(
-                            form: form,
-                            isNoModel: true,
-                            onTryAgain: { chat.retryForm(entry) },
-                            onUsePhoneRead: { chat.useFormPhoneRead(entry) },
-                            onChooseModel: { showModelPicker = true }
-                        )
-                    }
+                    statusBanners(entry: entry, form: form)
 
                     ForEach(form.missingPages, id: \.self) { missing in
                         FormMissingPageBanner(missingPage: missing, totalPages: form.pageCount) {
@@ -409,6 +410,10 @@ struct FormReviewPage: View {
                             onAddPage: {
                                 replacingPageNumber = nil
                                 showAddChoices = true
+                            },
+                            onRetry: {
+                                selectedFieldId = field.id
+                                chat.retryFormField(entry, fieldId: field.id)
                             }
                         )
                         .id(field.id)
@@ -421,8 +426,76 @@ struct FormReviewPage: View {
         }
     }
 
+    @ViewBuilder private func statusBanners(entry: Entry, form: FormCard) -> some View {
+        let isTranslating = form.translationStatus == .translating || chat.formTranslatingEntryId == entry.id
+        if isTranslating {
+            let fallbackTotal = max(1, form.translatableFields.count)
+            let progress = (chat.formTranslatingEntryId == entry.id ? chat.formProgress : nil)
+                ?? FormTranslateProgress(
+                    completedBatches: 0,
+                    totalBatches: max(1, (fallbackTotal + FormTranslate.maxBatchSize - 1) / FormTranslate.maxBatchSize),
+                    doneLabels: form.translatedCount,
+                    totalLabels: fallbackTotal,
+                    isRetry: false
+                )
+            FormTranslationProgressBanner(progress: progress) {
+                chat.cancelFormTranslation(entry)
+            }
+        } else if form.translationStatus == .cancelled {
+            FormTranslationStoppedBanner(
+                kept: form.translatedCount,
+                total: form.translatableFields.count,
+                onTranslateAgain: { chat.translateAgain(entry) }
+            )
+        } else if form.serverState == .truncated {
+            FormTruncatedBanner(
+                kept: form.translatedCount,
+                total: form.translatableFields.count,
+                onTranslateAgain: { chat.translateAgain(entry) }
+            )
+        } else if form.serverState == .offline {
+            FormServerBanner(
+                form: form,
+                isNoModel: false,
+                onTryAgain: { chat.retryForm(entry) },
+                onUsePhoneRead: { chat.useFormPhoneRead(entry) },
+                onChooseModel: { showModelPicker = true }
+            )
+        } else if form.serverState == .noModel {
+            FormServerBanner(
+                form: form,
+                isNoModel: true,
+                onTryAgain: { chat.retryForm(entry) },
+                onUsePhoneRead: { chat.useFormPhoneRead(entry) },
+                onChooseModel: { showModelPicker = true }
+            )
+        } else if form.serverState == .ok, form.missingTranslationCount > 0 {
+            FormMissingLabelsBanner(count: form.missingTranslationCount) {
+                chat.translateAgain(entry)
+            }
+        }
+
+        if app.settings.onDeviceFormTranslation, let packLang = form.packPromptLanguage, !packLang.isEmpty {
+            FormPackPromptBanner(
+                language: packLang,
+                onGetPack: {
+                    if let src = FormOnDeviceLanguage.code(for: packLang),
+                       let dst = FormOnDeviceLanguage.code(for: form.setLanguage),
+                       src != dst {
+                        packDownloadPair = FormPackDownloadModifier.Pair(sourceCode: src, targetCode: dst)
+                    }
+                },
+                onNotNow: {
+                    chat.declineFormPack(entry, language: packLang)
+                }
+            )
+        }
+    }
+
     private func headerSection(_ form: FormCard) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let totalTranslatable = form.translatableFields.count
+        let doneTranslatable = form.translatedCount
+        return VStack(alignment: .leading, spacing: 8) {
             // Headings stop growing before body does at largest text sizes.
             VStack(alignment: .leading, spacing: 4) {
                 Text(form.title.uppercased())
@@ -433,8 +506,9 @@ struct FormReviewPage: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(FormWords.sourceLine(kind: form.sourceKind, pages: form.pageCount))
                     .voice(.small, Ink.soft)
-                Text(FormWords.printedOrderSummary(subtitle: form.subtitle, total: form.fields.count))
+                Text(headerSubtitle(form, done: doneTranslatable, total: totalTranslatable))
                     .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if form.temporary {
                 Text(FormWords.tempChatBeforeRead).voice(.small, Ink.amberText)
@@ -444,6 +518,25 @@ struct FormReviewPage: View {
             }
             FormCountsBar(counts: form.counts)
             Rule(heavy: true)
+        }
+    }
+
+    private func headerSubtitle(_ form: FormCard, done: Int, total: Int) -> String {
+        if form.serverState == .truncated, total > 0 {
+            return FormWords.savedLabelsHeader(done, total: total)
+        }
+        switch form.headerTranslationSource {
+        case .onDevice:
+            return FormWords.onDeviceNote
+        case .mixed:
+            return "\(FormWords.sourceMixed)."
+        case .server:
+            if form.missingTranslationCount > 0, total > 0 {
+                return "\(FormWords.sourceServer) · \(FormWords.headerTranslatedProgress(done, total: total))"
+            }
+            return form.subtitle.isEmpty ? "\(FormWords.sourceServer)." : "\(form.subtitle). \(FormWords.sourceServer)."
+        case .none:
+            return FormWords.printedOrderSummary(subtitle: form.subtitle, total: form.fields.count)
         }
     }
 
@@ -530,7 +623,8 @@ struct FormReviewPage: View {
                     onRetake: { pendingRetake = fid },
                     onMarkDone: { chat.markFormAnswerFieldDone(entry, fieldId: fid) },
                     onChoosePerson: { pendingSheet = .chooser(fid) },
-                    onOpenProof: { proofTarget?() }
+                    onOpenProof: { proofTarget?() },
+                    onRetry: { chat.retryFormField(entry, fieldId: fid) }
                 )
             }
         case .edit(let fid):
@@ -593,15 +687,21 @@ struct FormAnswerFieldCardView: View {
     let onMarkDone: () -> Void
     let onChoosePerson: () -> Void
     let onAddPage: () -> Void
+    var onRetry: () -> Void = {}
 
     @Environment(\.dynamicTypeSize) private var type
 
     private var borderColor: Color {
         if isFocused { return Ink.amber }
-        if field.state == .check || field.state == .needsLook { return Ink.amber }
+        if field.state == .check || field.state == .needsLook || field.validationFlag != .none { return Ink.amber }
         return Ink.line
     }
     private var borderWidth: CGFloat { isFocused ? 3 : 2 }
+    private var showRetryAction: Bool {
+        field.validationFlag != .none
+            && field.isTranslatable
+            && (form.serverState == .ok || form.serverState == .truncated || form.headerTranslationSource == .onDevice)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -612,7 +712,7 @@ struct FormAnswerFieldCardView: View {
                         FormCropView(store: store, field: field, height: type.isAccessibilitySize ? 92 : 68)
                     }
 
-                    FormStateBadge(field: field)
+                    FormStateBadge(field: field, showSourceTag: form.hasMixedTranslationSources)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(field.shownLabel(showOriginal: form.showOriginal))
@@ -622,11 +722,20 @@ struct FormAnswerFieldCardView: View {
                             Text(field.originalLabel)
                                 .voice(.small, Ink.soft)
                                 .fixedSize(horizontal: false, vertical: true)
+                        } else if field.translationWaiting {
+                            Text(FormWords.waitingTag(language: field.printedLanguage))
+                                .voice(.small, Ink.soft)
+                                .fixedSize(horizontal: false, vertical: true)
                         } else if form.serverState == .offline || form.serverState == .noModel || form.serverState == .phoneOnly {
                             let tag = FormRules.normalized(field.printedLanguage) == FormRules.normalized(form.setLanguage)
                                 ? "\(field.printedLanguage) · \(FormWords.setLanguageTag)"
                                 : "\(field.printedLanguage.isEmpty ? "Original" : field.printedLanguage) · \(FormWords.notTranslatedTag)"
                             Text(tag).voice(.small, Ink.soft)
+                        }
+                        if let note = field.validationNote, !note.isEmpty {
+                            Text(note)
+                                .voice(.small, Ink.amberText)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
 
@@ -637,7 +746,7 @@ struct FormAnswerFieldCardView: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(field.spokenSummary(index: index, total: total, showOriginal: form.showOriginal))
+            .accessibilityLabel(field.spokenSummary(index: index, total: total, showOriginal: form.showOriginal, showSourceTag: form.hasMixedTranslationSources))
             .accessibilityHint("Opens field details")
 
             actionsRow
@@ -652,13 +761,23 @@ struct FormAnswerFieldCardView: View {
     @ViewBuilder private var answerBody: some View {
         switch field.state {
         case .locked:
-            Text(FormWords.lockedExplanation(kind: field.lockedKind ?? .idNumber))
-                .voice(.small, Ink.soft)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                if form.translationStatus == .translating {
+                    Text(FormWords.notSentToTranslate).voice(.small, Ink.soft)
+                }
+                Text(FormWords.lockedExplanation(kind: field.lockedKind ?? .idNumber))
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         case .signByHand:
-            Text(FormWords.signatureExplanation)
-                .voice(.small, Ink.soft)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                if form.translationStatus == .translating {
+                    Text(FormWords.notSentToTranslate).voice(.small, Ink.soft)
+                }
+                Text(FormWords.signatureExplanation)
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         case .alreadyWritten:
             VStack(alignment: .leading, spacing: 2) {
                 Text(field.writtenDisplay ?? "").voice(.body).fixedSize(horizontal: false, vertical: true)
@@ -690,6 +809,7 @@ struct FormAnswerFieldCardView: View {
     }
 
     /// At most 3 actions per card; stacked full width with main first at largest text.
+    /// When a field is flagged, `Retry` sits inside this same row without adding extra rows.
     @ViewBuilder private var actionsRow: some View {
         switch field.state {
         case .locked, .signByHand:
@@ -700,8 +820,8 @@ struct FormAnswerFieldCardView: View {
                 mainAction: { onCopy(false) },
                 secondTitle: FormWords.actionEdit,
                 secondAction: onEdit,
-                quietTitle: FormWords.actionNotSure,
-                quietAction: onNotSure
+                quietTitle: showRetryAction ? FormWords.actionRetry : FormWords.actionNotSure,
+                quietAction: showRetryAction ? onRetry : onNotSure
             )
         case .check:
             cardActions(
@@ -709,8 +829,8 @@ struct FormAnswerFieldCardView: View {
                 mainAction: { onCopy(true) },
                 secondTitle: FormWords.actionEdit,
                 secondAction: onEdit,
-                quietTitle: FormWords.actionNotSure,
-                quietAction: onNotSure
+                quietTitle: showRetryAction ? FormWords.actionRetry : FormWords.actionNotSure,
+                quietAction: showRetryAction ? onRetry : onNotSure
             )
         case .unknown where field.chooserQuestion != nil && !field.peopleChoices.isEmpty:
             cardActions(
@@ -718,36 +838,81 @@ struct FormAnswerFieldCardView: View {
                 mainAction: onChoosePerson,
                 secondTitle: FormWords.actionTypeIt,
                 secondAction: onTypeIt,
-                quietTitle: nil,
-                quietAction: nil
+                quietTitle: showRetryAction ? FormWords.actionRetry : nil,
+                quietAction: showRetryAction ? onRetry : nil
             )
         case .unknown:
-            Button(FormWords.actionTypeIt, action: onTypeIt).buttonStyle(OutlineButton())
+            if showRetryAction {
+                calmTwoActions(
+                    firstTitle: FormWords.actionTypeIt,
+                    firstAction: onTypeIt,
+                    secondTitle: FormWords.actionRetry,
+                    secondAction: onRetry
+                )
+            } else {
+                Button(FormWords.actionTypeIt, action: onTypeIt).buttonStyle(OutlineButton())
+            }
         case .needsLook:
             cardActions(
                 mainTitle: FormWords.actionRetake,
                 mainAction: onRetake,
                 secondTitle: FormWords.actionTypeIt,
                 secondAction: onTypeIt,
-                quietTitle: nil,
-                quietAction: nil
+                quietTitle: showRetryAction ? FormWords.actionRetry : nil,
+                quietAction: showRetryAction ? onRetry : nil
             )
         case .alreadyWritten:
             if field.done {
-                Button(FormWords.actionEdit, action: onEdit).buttonStyle(OutlineButton())
+                if showRetryAction {
+                    calmTwoActions(
+                        firstTitle: FormWords.actionEdit,
+                        firstAction: onEdit,
+                        secondTitle: FormWords.actionRetry,
+                        secondAction: onRetry
+                    )
+                } else {
+                    Button(FormWords.actionEdit, action: onEdit).buttonStyle(OutlineButton())
+                }
             } else {
                 cardActions(
                     mainTitle: FormWords.actionMarkDone,
                     mainAction: onMarkDone,
                     secondTitle: FormWords.actionEdit,
                     secondAction: onEdit,
-                    quietTitle: nil,
-                    quietAction: nil
+                    quietTitle: showRetryAction ? FormWords.actionRetry : nil,
+                    quietAction: showRetryAction ? onRetry : nil
                 )
             }
         case .notInPhoto:
             if !form.missingPages.isEmpty {
                 Button(FormWords.actionAddPage, action: onAddPage).buttonStyle(OutlineButton())
+            }
+        }
+    }
+
+    @ViewBuilder private func calmTwoActions(
+        firstTitle: String,
+        firstAction: @escaping () -> Void,
+        secondTitle: String,
+        secondAction: @escaping () -> Void
+    ) -> some View {
+        if type.isAccessibilitySize {
+            VStack(spacing: 8) {
+                Button(firstTitle, action: firstAction).buttonStyle(OutlineButton())
+                Button(secondTitle, action: secondAction)
+                    .buttonStyle(OutlineButton())
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Button(firstTitle, action: firstAction).buttonStyle(OutlineButton())
+                    Button(secondTitle, action: secondAction).buttonStyle(WordButton(color: Ink.text))
+                        .frame(minHeight: 44)
+                }
+                VStack(spacing: 8) {
+                    Button(firstTitle, action: firstAction).buttonStyle(OutlineButton())
+                    Button(secondTitle, action: secondAction).buttonStyle(OutlineButton())
+                }
             }
         }
     }
@@ -955,5 +1120,171 @@ private struct FormSplitBanner: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Ink.amber, fill: Ink.amberFill)
+    }
+}
+
+private struct FormTranslationProgressBanner: View {
+    let progress: FormTranslateProgress
+    let onCancel: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let heading = progress.isRetry
+            ? FormWords.updatingTranslations
+            : FormWords.translatingBatch(completed: progress.completedBatches, total: progress.totalBatches)
+        let detail = progress.isRetry
+            ? FormWords.checkingMissingLabels(progress.totalLabels)
+            : FormWords.translatingReady(done: progress.doneLabels, total: progress.totalLabels)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Lamp(color: Ink.amber, pulse: true).firstLine(of: .strong)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(heading).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button(FormWords.actionCancel, action: onCancel)
+                .buttonStyle(OutlineButton())
+                .frame(maxWidth: type.isAccessibilitySize ? .infinity : nil, alignment: .leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.line)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+private struct FormTranslationStoppedBanner: View {
+    let kept: Int
+    let total: Int
+    let onTranslateAgain: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Lamp(color: Ink.amber).firstLine(of: .strong)
+                Text(FormWords.translationStopped(kept: kept, total: total))
+                    .voice(.strong)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(FormWords.actionTranslateAgain, action: onTranslateAgain).buttonStyle(OutlineButton())
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.amber, fill: Ink.amberFill)
+    }
+}
+
+private struct FormTruncatedBanner: View {
+    let kept: Int
+    let total: Int
+    let onTranslateAgain: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Lamp(color: Ink.amber).firstLine(of: .strong)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(FormWords.truncatedTitle)
+                        .voice(.strong)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(FormWords.truncatedBody(kept: kept, total: total))
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button(FormWords.actionTranslateAgain, action: onTranslateAgain).buttonStyle(MainButton())
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.amber, fill: Ink.amberFill)
+    }
+}
+
+private struct FormMissingLabelsBanner: View {
+    let count: Int
+    let onTranslateAgain: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Lamp(color: Ink.amber).firstLine(of: .strong)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(FormWords.missingLabelsTitle(count))
+                        .voice(.strong)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(FormWords.missingLabelsBody)
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button(FormWords.actionTranslateAgain, action: onTranslateAgain).buttonStyle(OutlineButton())
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.line)
+    }
+}
+
+private struct FormPackPromptBanner: View {
+    let language: String
+    let onGetPack: () -> Void
+    let onNotNow: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(FormWords.packPromptTitle)
+                    .voice(.strong)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(FormWords.packPromptBody(language: language))
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ActionPair {
+                Button(FormWords.actionNotNow, action: onNotNow).buttonStyle(OutlineButton())
+            } main: {
+                Button(FormWords.actionGetPack(language: language), action: onGetPack).buttonStyle(MainButton())
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.line)
+    }
+}
+
+private struct FormPackDownloadModifier: ViewModifier {
+    struct Pair: Equatable {
+        let sourceCode: String
+        let targetCode: String
+    }
+
+    @Binding var pair: Pair?
+    let onPrepared: () -> Void
+
+    func body(content: Content) -> some View {
+        #if canImport(Translation)
+        let config = pair.map {
+            TranslationSession.Configuration(
+                source: Locale.Language(identifier: $0.sourceCode),
+                target: Locale.Language(identifier: $0.targetCode)
+            )
+        }
+        content.translationTask(config) { session in
+            do {
+                try await session.prepareTranslation()
+                await MainActor.run {
+                    pair = nil
+                    onPrepared()
+                }
+            } catch {
+                await MainActor.run {
+                    pair = nil
+                }
+            }
+        }
+        #else
+        content
+        #endif
     }
 }

@@ -141,6 +141,12 @@ import SwiftData
     @ObservationIgnored var place: UUID?
     /// Form card to push straight onto `router.path` once reading finishes.
     var openForm: UUID?
+    /// Active non-blocking form translation task and progress.
+    @ObservationIgnored var formTranslateTask: Task<Void, Never>?
+    var formTranslatingEntryId: UUID?
+    var formProgress: FormTranslateProgress?
+    /// Injectable on-device translator for forms (Apple Translation in production, fake in unit tests).
+    @ObservationIgnored var formTranslator: any FormOnDeviceTranslating = AppleFormTranslator()
     /// The messages that were read for Your people or still are, see `peopleTail`.
     @ObservationIgnored var peopleReads: [UUID: Task<PeopleRead, Never>] = [:]
     /// How many of them still are.

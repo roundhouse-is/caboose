@@ -86,6 +86,27 @@ nonisolated struct Settings: Codable, Equatable {
     var resolveMerchantsAutomatically = true
     /// Optional one-time notice acknowledgment for merchant web lookup.
     var merchantLookupNoticeSeen = false
+    /// Per-server form translation batch concurrency (0/missing = Auto: 3 gateway, 1 local program; 1-5 explicit).
+    var formConcurrency: [String: Int] = [:]
+    /// Optional per-model override keyed by `"\(serverId)|\(modelId)"` (0/missing = inherit server setting).
+    var formModelConcurrency: [String: Int] = [:]
+    /// Explicit per-server mapping for internal `ModelRole` values (outer key = server id, inner key = role rawValue).
+    var formRoleModels: [String: [String: String]] = [:]
+    /// Default on: use Apple Translation on this iPhone when the language pack is installed.
+    var onDeviceFormTranslation = true
+    /// Language keys where the user tapped Not now on the one-time language pack prompt.
+    var declinedFormPacks: Set<String> = []
+
+    func formParallelism(server: ModelServer, model: String, program: HomeProgram?) -> Int {
+        if let modelLimit = formModelConcurrency["\(server.id)|\(model)"], (1...5).contains(modelLimit) {
+            return modelLimit
+        }
+        return FormTranslate.resolvedConcurrency(setting: formConcurrency[server.id], isLocalProgram: program != nil)
+    }
+
+    func roleMappings(for server: ModelServer) -> [String: String] {
+        formRoleModels[server.id] ?? [:]
+    }
 
     mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
         let k = ResearchDepth.historyKey(depth, server: sv, model: model)
@@ -124,6 +145,11 @@ nonisolated struct Settings: Codable, Equatable {
         newsSeen = read(.newsSeen, usual.newsSeen)
         resolveMerchantsAutomatically = read(.resolveMerchantsAutomatically, usual.resolveMerchantsAutomatically)
         merchantLookupNoticeSeen = read(.merchantLookupNoticeSeen, usual.merchantLookupNoticeSeen)
+        formConcurrency = read(.formConcurrency, usual.formConcurrency)
+        formModelConcurrency = read(.formModelConcurrency, usual.formModelConcurrency)
+        formRoleModels = read(.formRoleModels, usual.formRoleModels)
+        onDeviceFormTranslation = read(.onDeviceFormTranslation, usual.onDeviceFormTranslation)
+        declinedFormPacks = read(.declinedFormPacks, usual.declinedFormPacks)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }

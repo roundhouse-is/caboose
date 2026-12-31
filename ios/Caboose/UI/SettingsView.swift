@@ -238,6 +238,9 @@ struct ServerSettingsPage: View {
                         }
                     }
                     if let lacking = app.lacking { missingRow(lacking) }
+                    NavigationLink { FormTranslationSettingsPage(server: app.settings.of(.chat)) } label: {
+                        valueRow(FormWords.formTranslationTitle, formConcurrencyLabel(app.settings.of(.chat)))
+                    }
                 } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }.id("models")
             }
             .listRowBackground(Ink.surface)
@@ -276,6 +279,12 @@ struct ServerSettingsPage: View {
         return SettingsQuiet.state(job == .research ? "Same as chat" : "Not chosen")
     }
     private func row(_ job: Job) -> some View { JobRow(job: job, name: job.label) }
+    private func formConcurrencyLabel(_ server: ModelServer) -> String {
+        let configured = app.settings.formConcurrency[server.id] ?? 0
+        if (1...5).contains(configured) { return "\(configured)" }
+        let autoCount = app.states[server.url].list?.program != nil ? FormTranslate.localDefaultConcurrency : FormTranslate.gatewayDefaultConcurrency
+        return "Auto (\(autoCount))"
+    }
     private var spares: some View {
         ForEach(app.sparesAsked, id: \.server.id) { s in
             Toggle(isOn: Binding(get: { s.yes }, set: { app.setSpare(s.server, $0) })) {
@@ -328,6 +337,7 @@ struct ServerSettingsPage: View {
 
 struct InstructionsPage: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         @Bindable var app = app
         Form {
@@ -336,8 +346,126 @@ struct InstructionsPage: View {
                 TextField("How should Caboose answer?", text: $app.settings.instructions, prompt: Text("How should Caboose answer?").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(3...8)
             } header: { head("Your instructions") } footer: { foot("Used in chats you start from now on.") }
             .listRowBackground(Ink.surface)
+
+            Section {
+                if type.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(FormWords.onDeviceSettingTitle).voice(.body)
+                        Toggle(FormWords.onDeviceSettingTitle, isOn: $app.settings.onDeviceFormTranslation).labelsHidden().tint(Ink.green)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                } else {
+                    Toggle(isOn: $app.settings.onDeviceFormTranslation) {
+                        Text(FormWords.onDeviceSettingTitle).voice(.body)
+                    }
+                    .tint(Ink.green)
+                }
+            } header: { head("Forms") } footer: { foot(FormWords.onDeviceSettingNote) }
+            .listRowBackground(Ink.surface)
         }
         .settingsPage("Your instructions")
+    }
+}
+
+/// Advanced per-server form translation settings: concurrency (Auto/1-5), optional per-model override, and model roles.
+struct FormTranslationSettingsPage: View {
+    let server: ModelServer
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let list = app.states[server.url].list
+        let autoCount = list?.program != nil ? FormTranslate.localDefaultConcurrency : FormTranslate.gatewayDefaultConcurrency
+        let activeModel = app.settings.of(.chat).id == server.id ? app.model(.chat) : (list?.models(for: .chat).first?.id ?? "")
+        let serverChoice = app.settings.formConcurrency[server.id] ?? 0
+        let modelKey = "\(server.id)|\(activeModel)"
+        let modelChoice = app.settings.formModelConcurrency[modelKey] ?? 0
+        let concurrencyOptions = [(0, "Auto (\(autoCount))"), (1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5")]
+        let modelOptions = [(0, "Use server setting"), (1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5")]
+
+        Form {
+            Section {
+                ChoiceRow(FormWords.translateAtOnceTitle, concurrencyOptions, serverChoice) { picked in
+                    if picked == 0 {
+                        app.settings.formConcurrency[server.id] = nil
+                    } else {
+                        app.settings.formConcurrency[server.id] = picked
+                    }
+                }
+            } header: { head(FormWords.translateAtOnceTitle) } footer: {
+                foot("Auto runs 3 batches at once on gateways and 1 on local programs.")
+            }
+            .listRowBackground(Ink.surface)
+
+            if !activeModel.isEmpty {
+                Section {
+                    ChoiceRow(FormWords.modelOverrideTitle, modelOptions, modelChoice) { picked in
+                        if picked == 0 {
+                            app.settings.formModelConcurrency[modelKey] = nil
+                        } else {
+                            app.settings.formModelConcurrency[modelKey] = picked
+                        }
+                    }
+                } header: { head(activeModel) } footer: {
+                    foot("Optional override for this model when it shares limited slots.")
+                }
+                .listRowBackground(Ink.surface)
+            }
+
+            Section {
+                ForEach(ModelRole.allCases) { role in
+                    let mapped = app.settings.roleMappings(for: server)[role.rawValue] ?? ""
+                    NavigationLink {
+                        FormRoleModelPicker(server: server, role: role)
+                    } label: {
+                        valueRow(role.label, mapped.isEmpty ? "Automatic" : mapped)
+                    }
+                }
+            } header: { head(FormWords.modelRolesTitle) } footer: {
+                foot("Map custom aliases on this server to a role, or leave Automatic to resolve from server capabilities and fall back to your chat model.")
+            }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage(FormWords.formTranslationTitle)
+    }
+}
+
+private struct FormRoleModelPicker: View {
+    let server: ModelServer
+    let role: ModelRole
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let current = app.settings.roleMappings(for: server)[role.rawValue] ?? ""
+        let models = app.states[server.url].list?.models(for: .chat) ?? []
+        List {
+            Section {
+                Text(role.detail).voice(.small, Ink.soft)
+            }
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+
+            Section {
+                ModelChoice(name: "Automatic", plain: true, on: current.isEmpty) {
+                    setMapping("")
+                }
+                ForEach(models) { m in
+                    ModelChoice(name: m.shown, detail: m.can, on: current == m.id) {
+                        setMapping(m.id)
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden).groundedFlush()
+        .navigationTitle(role.label)
+        .toolbarTitleDisplayMode(.inline)
+    }
+
+    private func setMapping(_ id: String) {
+        var map = app.settings.formRoleModels[server.id] ?? [:]
+        map[role.rawValue] = id.isEmpty ? nil : id
+        app.settings.formRoleModels[server.id] = map.isEmpty ? nil : map
+        dismiss()
     }
 }
 
