@@ -21,6 +21,7 @@ nonisolated enum FormRead {
     static func classifyExtractionFailure(reply: AskReply, parsed: Extracted?) -> FormCard.ServerState {
         if reply.isTruncated { return .truncated }
         if reply.failure != nil { return .offline }
+        if reply.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .offline }
         if parsed == nil { return .truncated }
         return .ok
     }
@@ -48,19 +49,14 @@ nonisolated enum FormRead {
     /// Column-annotated OCR payload for structure extraction so column boundaries survive into the prompt.
     static func extractWordsPayload(pages: [FormPaperPage]) -> String {
         pages.map { page in
-            let body: String
-            if !page.lineBoxes.isEmpty && page.lineBoxes.count == page.lines.count {
-                body = zip(page.lineBoxes, page.lines).compactMap { box, line in
-                    let clean = BillRead.tidy(line)
-                    guard !clean.isEmpty else { return nil }
-                    if let col = box.column {
-                        return "[c\(col)] \(clean)"
-                    }
-                    return clean
-                }.joined(separator: "\n")
-            } else {
-                body = page.lines.map(BillRead.tidy).filter { !$0.isEmpty }.joined(separator: "\n")
-            }
+            let body = page.lines.enumerated().compactMap { idx, line in
+                let clean = BillRead.tidy(line)
+                guard !clean.isEmpty else { return nil }
+                if idx < page.lineBoxes.count, let col = page.lineBoxes[idx].column {
+                    return "[c\(col)] \(clean)"
+                }
+                return clean
+            }.joined(separator: "\n")
             return "--- Page \(page.number) ---\n\(body)"
         }.joined(separator: "\n\n").prefix(16_000).description
     }

@@ -101,12 +101,28 @@ nonisolated enum ModelRoles {
             )
         }
 
-        // 2. Server-declared role metadata (or OCR model when vision extraction is needed).
-        if role == .extract, needsVision,
-           let visionModel = PaperServer.model(list, chat: chatModel, server: server),
-           !visionModel.isEmpty {
-            let source: Source = visionModel == chatModel ? .chatFallback : .serverRole
-            return Resolution(model: visionModel, source: source, acceptsImages: true)
+        // 2. Server-declared role metadata (for vision extraction, prefer chat model, else non-OCR vision model, else declared extract role).
+        if role == .extract, needsVision {
+            if !chatModel.isEmpty,
+               !(list?.closed(chatModel) ?? false),
+               canSeeImages(model: chatModel, in: list) {
+                return Resolution(model: chatModel, source: .chatFallback, acceptsImages: true)
+            }
+            if let vision = openText.first(where: { $0.ocr != true && canSeeImages(model: $0.id, in: list) }) {
+                return Resolution(model: vision.id, source: .serverRole, acceptsImages: true)
+            }
+            if let declared = openText.first(where: { $0.role?.lowercased() == role.rawValue }) {
+                return Resolution(
+                    model: declared.id,
+                    source: .serverRole,
+                    acceptsImages: canSeeImages(model: declared.id, in: list)
+                )
+            }
+            return Resolution(
+                model: chatModel,
+                source: .chatFallback,
+                acceptsImages: canSeeImages(model: chatModel, in: list)
+            )
         }
 
         if let declared = openText.first(where: { $0.role?.lowercased() == role.rawValue }) {

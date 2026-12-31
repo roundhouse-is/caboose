@@ -393,7 +393,7 @@ struct FormTranslationSettingsPage: View {
                     }
                 }
             } header: { head(FormWords.translateAtOnceTitle) } footer: {
-                foot("Auto runs 3 batches at once on gateways and 1 on local programs.")
+                foot("Auto runs 3 batches at once on servers and 1 on local programs.")
             }
             .listRowBackground(Ink.surface)
 
