@@ -1,5 +1,11 @@
 # What's new
 
+## 0.28.1 (31 December 2026)
+
+### Fixed
+
+- Fill a form shows language names in words, not codes.
+
 ## 0.28.0 (30 December 2026)
 
 ### New
