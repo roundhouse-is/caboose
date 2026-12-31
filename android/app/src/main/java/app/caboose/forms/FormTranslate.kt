@@ -226,8 +226,10 @@ object FormTranslate {
     ): List<GlossaryEntry> {
         val out = linkedMapOf<String, GlossaryEntry>()
         existing.forEach { e ->
-            if (e.source.isNotBlank() && e.target.isNotBlank()) {
-                out.putIfAbsent(FormRules.normalize(e.source), e)
+            val src = e.source.trim()
+            val tgt = e.target.trim()
+            if (src.isNotEmpty() && tgt.isNotEmpty() && (!src.equals(tgt, true) || isAllowlisted(src))) {
+                out.putIfAbsent(FormRules.normalize(src), GlossaryEntry(src, tgt))
             }
         }
         val safeFields = fields.map(FormRules::enforcePrivacy).filter {
@@ -247,7 +249,12 @@ object FormTranslate {
                     canonicalByStem[stem] = label
                 } else {
                     val existingTarget = out[FormRules.normalize(seen)]?.target
-                        ?: safeFields.firstOrNull { it.printedLabel.equals(seen, true) && it.translatedLabel.isNotBlank() }?.translatedLabel
+                        ?: safeFields.firstOrNull {
+                            it.printedLabel.equals(seen, true) &&
+                                it.translationFlag == TranslationFlag.None &&
+                                it.translatedLabel.isNotBlank() &&
+                                (!it.translatedLabel.trim().equals(seen, true) || isAllowlisted(seen))
+                        }?.translatedLabel?.trim()
                         ?: ""
                     if (existingTarget.isNotBlank()) {
                         targetBySource[label] = existingTarget
@@ -270,16 +277,16 @@ object FormTranslate {
                 src.contains('.') ||
                 f.translatedLabel.isNotBlank() ||
                 isAllowlisted(src)
-            if (isTerm && f.translatedLabel.isNotBlank()) {
-                out.putIfAbsent(FormRules.normalize(src), GlossaryEntry(src, f.translatedLabel.trim()))
+            val validTarget = f.translatedLabel.trim().takeIf {
+                it.isNotEmpty() &&
+                    f.translationFlag == TranslationFlag.None &&
+                    (!it.equals(src, true) || isAllowlisted(src))
+            }
+            if (isTerm && validTarget != null) {
+                out.putIfAbsent(FormRules.normalize(src), GlossaryEntry(src, validTarget))
             } else if (isAllowlisted(src)) {
                 out.putIfAbsent(FormRules.normalize(src), GlossaryEntry(src, src))
             }
-        }
-        // Include repeated section headings so sibling batches align section terminology.
-        safeFields.map { it.section.trim() }.filter { it.isNotEmpty() }.distinct().forEach { sec ->
-            if (out.size >= MAX_GLOSSARY) return@forEach
-            out.putIfAbsent(FormRules.normalize(sec), GlossaryEntry(sec, sec))
         }
         return out.values.take(MAX_GLOSSARY)
     }
@@ -596,6 +603,7 @@ object FormTranslate {
     fun applyLanguage(note: FormNote, targetLanguage: String): FormNote {
         val key = languageKey(targetLanguage)
         val cache = note.translations[key].orEmpty()
+        val legacySameLang = !note.extractionDone && key !in note.translations && key == languageKey(note.setLanguage)
         val updatedFields = note.fields.map { raw ->
             val f = FormRules.enforcePrivacy(raw)
             if (f.state == FormState.Locked || f.state == FormState.SignByHand) {
@@ -618,13 +626,23 @@ object FormTranslate {
                     expectedOptions = f.options.size,
                 )
             }
-            val entry = cache[f.id] ?: return@map f.copy(
-                translationSource = TranslationSource.None,
-                translationFlag = if (note.translationProgress == null || note.translationProgress.stopped) TranslationFlag.NotTranslated else TranslationFlag.None,
-                translationReason = if (note.translationProgress?.stopped == true) TranslationReason.Cancelled else TranslationReason.None,
-                matchedOptions = 0,
-                expectedOptions = f.options.size,
-            )
+            val entry = cache[f.id] ?: return@map if (
+                legacySameLang &&
+                f.translationFlag == TranslationFlag.None &&
+                (f.translatedLabel.isNotBlank() || isAllowlisted(f.printedLabel))
+            ) {
+                f
+            } else {
+                f.copy(
+                    translatedLabel = "",
+                    translatedOptions = emptyList(),
+                    translationSource = TranslationSource.None,
+                    translationFlag = if (note.translationProgress == null || note.translationProgress.stopped) TranslationFlag.NotTranslated else TranslationFlag.None,
+                    translationReason = if (note.translationProgress?.stopped == true) TranslationReason.Cancelled else TranslationReason.None,
+                    matchedOptions = 0,
+                    expectedOptions = f.options.size,
+                )
+            }
             f.copy(
                 translatedLabel = if (entry.label.equals(f.printedLabel, true) && isAllowlisted(f.printedLabel)) "" else entry.label,
                 translatedOptions = entry.options,

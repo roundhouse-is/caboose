@@ -1,6 +1,7 @@
 package app.caboose.forms
 
 import app.caboose.data.Message
+import app.caboose.data.PersonLanguage
 import app.caboose.net.Json
 import app.caboose.scan.Spot
 import kotlinx.serialization.Serializable
@@ -400,9 +401,10 @@ object FormSay {
     const val ON_DEVICE_DETAIL = "Translates form labels offline after a ~30 MB language download. Form text stays on this phone. Google Play services receives your device model, app version, an installation ID, timings and errors. Off uses your server only."
     const val ON_DEVICE_ABOUT_SECTION = "Translating forms on this phone"
     const val ON_DEVICE_ABOUT_BODY = "Google ML Kit Translation is proprietary software from Google. When it is on, Google gets your device model, app version, an installation ID, timings and errors. Form labels and answers stay on this phone."
+    const val ON_DEVICE_TERMS_LABEL = "ML Kit translation terms"
     const val PARALLELISM_TITLE = "Translate at once"
     const val PARALLELISM_AUTO = "Auto"
-    const val PARALLELISM_DETAIL = "Auto uses 3 batches on gateways and 1 on local programs. Change only if a server is tight."
+    const val PARALLELISM_DETAIL = "Auto uses 3 batches on servers and 1 on local programs. Change only if a server is tight."
     const val MODEL_PARALLELISM_TITLE = "Model override"
     const val MODEL_ROLES_TITLE = "Model roles"
 
@@ -513,6 +515,7 @@ object FormSay {
         ON_DEVICE_DETAIL,
         ON_DEVICE_ABOUT_SECTION,
         ON_DEVICE_ABOUT_BODY,
+        ON_DEVICE_TERMS_LABEL,
         PARALLELISM_TITLE,
         PARALLELISM_AUTO,
         PARALLELISM_DETAIL,
@@ -758,13 +761,20 @@ object FormRules {
         return "$cleanTitle, ${formatDate(date)}"
     }
 
+    private fun canonicalLanguage(raw: String): String {
+        val lower = raw.trim().lowercase(Locale.ROOT)
+        if (lower.isEmpty()) return ""
+        LANG_ALIASES[lower]?.let { return it }
+        val base = lower.substringBefore('-').substringBefore('_')
+        LANG_ALIASES[base]?.let { return it }
+        val display = PersonLanguage.of(base).trim().lowercase(Locale.ROOT)
+        return if (display.isNotEmpty()) display else base
+    }
+
     fun sameLanguage(a: String, b: String): Boolean {
-        val x = a.trim().lowercase(Locale.ROOT)
-        val y = b.trim().lowercase(Locale.ROOT)
-        if (x.isEmpty() || y.isEmpty()) return false
-        val nx = LANG_ALIASES[x] ?: LANG_ALIASES[x.substringBefore('-').substringBefore('_')] ?: x
-        val ny = LANG_ALIASES[y] ?: LANG_ALIASES[y.substringBefore('-').substringBefore('_')] ?: y
-        return nx == ny
+        val nx = canonicalLanguage(a)
+        val ny = canonicalLanguage(b)
+        return nx.isNotEmpty() && ny.isNotEmpty() && nx == ny
     }
 
     /** Fixed list of locked field types in code. Checked against both printed and translated labels. */

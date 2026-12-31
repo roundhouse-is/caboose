@@ -9,8 +9,10 @@ import android.graphics.Paint
 import android.net.Uri
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
+import app.caboose.agent.Router
 import app.caboose.agent.SavedList
 import app.caboose.agent.Tally
+import app.caboose.agent.Tri
 import app.caboose.agent.converseDetailed
 import app.caboose.data.AppDb
 import app.caboose.data.ModelJob
@@ -127,6 +129,11 @@ object FormRun {
         val matchedBase = matchOnPhone(ctx, assembled.copy(glossary = initialGlossary), db, temp, today)
         val firstFile = matchedBase.pages.firstOrNull { it.file.isNotEmpty() }?.let { File(dir, it.file) }
 
+        if (extract.serverState == FormServerState.Truncated) {
+            return@withContext Made(matchedBase, firstFile)
+        }
+
+        val serverBlocked = extract.serverState == FormServerState.Away || extract.serverState == FormServerState.NoModel
         val translated = translatePipeline(
             ctx = ctx,
             note = matchedBase,
@@ -136,6 +143,7 @@ object FormRun {
             onlyIds = null,
             updating = false,
             preferChatModel = false,
+            onDeviceOnly = serverBlocked,
             onDevice = onDevice,
             languageDetector = languageDetector,
             onProgress = { partial ->
@@ -169,18 +177,26 @@ object FormRun {
         askExtract: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
         askTranslate: (suspend (model: String, msgs: JsonArray, maxTokens: Int) -> Pair<String, String?>)? = null,
     ): FormNote = withContext(Dispatchers.IO) {
-        val setLanguage = existing.setLanguage.ifBlank { PersonLanguage.name(s) }
+        val setLanguage = PersonLanguage.name(s)
+        val prepared = if (!FormRules.sameLanguage(existing.setLanguage, setLanguage)) {
+            FormTranslate.applyLanguage(existing, setLanguage)
+        } else {
+            existing
+        }
 
         // Fast path: extraction is cached and no failed page needs OCR; send only missing/flagged IDs as text.
         if (existing.extractionDone && onlyPage == null && existing.pages.none { it.failed }) {
-            val targets = onlyFieldIds ?: FormTranslate.missingOrFlaggedIds(existing, setLanguage)
+            val targets = onlyFieldIds ?: FormTranslate.missingOrFlaggedIds(prepared, setLanguage)
+            if (targets.isEmpty()) {
+                return@withContext matchOnPhone(ctx, prepared.copy(translationProgress = null), db, temp, today)
+            }
             val updated = translatePipeline(
                 ctx = ctx,
-                note = existing.copy(serverState = serverStateNow(s, lists)),
+                note = prepared.copy(serverState = serverStateNow(s, lists)),
                 setLanguage = setLanguage,
                 s = s,
                 lists = lists,
-                onlyIds = targets.ifEmpty { null },
+                onlyIds = targets,
                 updating = true,
                 preferChatModel = preferChatModel,
                 onDevice = onDevice,
@@ -221,7 +237,8 @@ object FormRun {
         val merged = FormRules.mergeRetry(existing, fresh, onlyPage = onlyPage)
         val withGlossary = merged.copy(glossary = FormTranslate.buildGlossary(merged.fields, merged.glossary))
         val targetIds = onlyFieldIds ?: FormTranslate.missingOrFlaggedIds(withGlossary, setLanguage)
-        val translated = if (targetIds.isNotEmpty() && extract.serverState != FormServerState.NoModel) {
+        val translated = if (targetIds.isNotEmpty() && extract.serverState != FormServerState.Truncated) {
+            val serverBlocked = extract.serverState == FormServerState.Away || extract.serverState == FormServerState.NoModel
             translatePipeline(
                 ctx = ctx,
                 note = withGlossary,
@@ -231,6 +248,7 @@ object FormRun {
                 onlyIds = targetIds,
                 updating = true,
                 preferChatModel = preferChatModel,
+                onDeviceOnly = serverBlocked,
                 onDevice = onDevice,
                 languageDetector = languageDetector,
                 onProgress = { partial -> onProgress(matchOnPhone(ctx, partial, db, temp, today)) },
@@ -440,6 +458,7 @@ object FormRun {
         onlyIds: Set<String>?,
         updating: Boolean,
         preferChatModel: Boolean,
+        onDeviceOnly: Boolean = false,
         onDevice: OnDeviceTranslator,
         languageDetector: suspend (String) -> String?,
         onProgress: suspend (FormNote) -> Unit,
@@ -496,7 +515,12 @@ object FormRun {
                         )
                         onProgress(working)
                         if (stillNeeded.isEmpty()) {
-                            return working.copy(translationProgress = null)
+                            val resolvedState = if (working.serverState == FormServerState.Away || working.serverState == FormServerState.NoModel) {
+                                FormServerState.Ok
+                            } else {
+                                working.serverState
+                            }
+                            return working.copy(serverState = resolvedState, translationProgress = null)
                         }
                         pendingFields = stillNeeded
                     }
@@ -514,15 +538,16 @@ object FormRun {
 
         // Fall back to server translation for remaining fields when reachable.
         val chatUse = Jobs.use(s, ModelJob.Chat, lists)
-        val serverAvailable = askTranslate != null || (s.servers.isNotEmpty() && chatUse != null && chatUse.model.isNotBlank() && chatUse.server.ready && !GatewayLink.down(s, ModelJob.Chat))
+        val serverAvailable = !onDeviceOnly && (askTranslate != null || (s.servers.isNotEmpty() && chatUse != null && chatUse.model.isNotBlank() && chatUse.server.ready && !GatewayLink.down(s, ModelJob.Chat)))
         if (!serverAvailable) {
             val nextState = when {
+                onDeviceOnly -> working.serverState
                 s.servers.isEmpty() || (chatUse == null && askTranslate == null) -> FormServerState.NoModel
                 else -> FormServerState.Away
             }
             return FormTranslate.applyLanguage(
                 working.copy(
-                    serverState = if (working.translationSource == TranslationSource.OnDevice) FormServerState.Ok else nextState,
+                    serverState = if (working.translationSource == TranslationSource.OnDevice && pendingFields.isEmpty()) FormServerState.Ok else nextState,
                     translations = working.translations + (langKey to cache.toMap()),
                     translationProgress = null,
                 ),
@@ -571,7 +596,9 @@ object FormRun {
         var anyTruncated = false
         var anyOffline = false
         var failedIds = 0
-        val byId = working.fields.associateBy { it.id }
+        val formTitle = working.title
+        val baseFields = working.fields
+        val byId = baseFields.associateBy { it.id }
 
         try {
             coroutineScope {
@@ -580,11 +607,11 @@ object FormRun {
                         gate.withPermit {
                             val expectedIds = batch.map { it.id }.toSet()
                             val userJson = FormTranslate.buildBatchPayload(
-                                formTitle = working.title,
+                                formTitle = formTitle,
                                 sourceLanguage = srcLang,
                                 targetLanguage = setLanguage,
                                 glossary = sharedGlossary,
-                                allFields = working.fields,
+                                allFields = baseFields,
                                 batch = batch,
                             )
                             val reqBytes = userJson.toByteArray(Charsets.UTF_8).size
@@ -623,8 +650,10 @@ object FormRun {
                                 FormTranslate.parseBatchReply(reply.first, reply.second, expectedIds)
                             }
 
-                            val mergedGlossary = FormTranslate.buildGlossary(working.fields, sharedGlossary + batchResult.glossary)
-                            val aligned = FormTranslate.enforceGlossaryConsistency(mergedGlossary, batchResult.items, byId)
+                            val preGlossary = mutex.withLock {
+                                FormTranslate.buildGlossary(baseFields, working.glossary + batchResult.glossary)
+                            }
+                            val aligned = FormTranslate.enforceGlossaryConsistency(preGlossary, batchResult.items, byId)
 
                             val validatedEntries = mutableMapOf<String, CachedTranslation>()
                             for (f in batch) {
@@ -674,6 +703,7 @@ object FormRun {
                                         cache[id] = entry
                                     }
                                 }
+                                val mergedGlossary = FormTranslate.buildGlossary(baseFields, working.glossary + batchResult.glossary)
                                 val doneNow = cache.values.count { it.status == TranslationStatus.Ready }
                                 working = FormTranslate.applyLanguage(
                                     working.copy(
@@ -889,6 +919,44 @@ object FormRun {
         val outTokens: Int = 0,
     )
 
+    internal data class ExtractRoute(
+        val resolved: ResolvedFormModel,
+        val hasVision: Boolean,
+        val imagePages: List<FormPage>,
+    )
+
+    internal fun resolveExtractRoute(
+        usable: List<FormPage>,
+        s: Settings,
+        lists: Map<String, SavedList>,
+        askExtractPresent: Boolean,
+    ): ExtractRoute? {
+        val wantsImages = usable.any { shouldAttachPageImage(it, hasVision = true) }
+        val chatUse = Jobs.use(s, ModelJob.Chat, lists)
+        val resolved = if (askExtractPresent) {
+            ResolvedFormModel(
+                FormModelRole.ExtractVision,
+                chatUse?.model.orEmpty().ifBlank { "test-model" },
+                usedFallback = false,
+                source = "test",
+            )
+        } else {
+            FormModelRoles.resolve(FormModelRole.ExtractVision, s, lists, needVision = wantsImages)
+                ?: return null
+        }
+        val list = if (chatUse != null) lists[chatUse.server.id] else null
+        val hasVision = if (askExtractPresent) wantsImages else resolvedModelCanSee(resolved, list)
+        val imagePages = usable.filter { shouldAttachPageImage(it, hasVision) }
+        return ExtractRoute(resolved, hasVision, imagePages)
+    }
+
+    private fun resolvedModelCanSee(resolved: ResolvedFormModel, list: SavedList?): Boolean {
+        if (list == null) return resolved.source == "override"
+        if (list.models.any { it.id == resolved.modelId && it.ocr }) return false
+        val vision = Router.vision(resolved.modelId, list)
+        return vision == Tri.Yes || (resolved.source == "override" && vision != Tri.No)
+    }
+
     private suspend fun extractOnce(
         pages: List<FormPage>,
         dir: File,
@@ -908,19 +976,14 @@ object FormRun {
             return ExtractOutcome(FormServerState.Away, null, FormCallError.Away)
         }
 
-        val eyes = if (askExtract == null) app.caboose.scan.PaperServer.eyes(s, lists) else app.caboose.scan.PaperServer.Eyes.None
-        val visionModel = (eyes as? app.caboose.scan.PaperServer.Eyes.Model)?.takeUnless { it.reader }
-        val hasVision = visionModel != null
-        val ocrReader = eyes is app.caboose.scan.PaperServer.Eyes.Model && eyes.reader
-
-        val imagePages = usable.filter { shouldAttachPageImage(it, hasVision) }
+        val route = resolveExtractRoute(usable, s, lists, askExtractPresent = askExtract != null)
+            ?: return ExtractOutcome(FormServerState.NoModel, null, FormCallError.NoModel)
+        val resolved = route.resolved
+        val hasVision = route.hasVision
+        val imagePages = route.imagePages
         val needsImages = imagePages.isNotEmpty()
-        val resolved = if (askExtract != null) {
-            ResolvedFormModel(FormModelRole.ExtractVision, chatUse?.model.orEmpty().ifBlank { "test-model" }, usedFallback = false, source = "test")
-        } else {
-            FormModelRoles.resolve(FormModelRole.ExtractVision, s, lists, needVision = needsImages)
-                ?: return ExtractOutcome(FormServerState.NoModel, null, FormCallError.NoModel)
-        }
+        val eyes = if (askExtract == null && !hasVision) app.caboose.scan.PaperServer.eyes(s, lists) else app.caboose.scan.PaperServer.Eyes.None
+        val ocrReader = eyes is app.caboose.scan.PaperServer.Eyes.Model && eyes.reader
 
         val pageTexts = usable.map { p ->
             val phoneText = p.lines.joinToString("\n") { it.text }
