@@ -1061,4 +1061,231 @@ class FormTranslationTest {
         assertEquals(TranslationFlag.None, polish.flag)
         assertEquals(TranslationReason.None, polish.reason)
     }
+
+    @Test
+    fun legacyStoredIdsMergeWithIncomingStableIdsWithoutDuplication() {
+        val existing = FormNote(
+            title = "Paper form",
+            pages = listOf(FormPage(1, language = "German")),
+            fields = listOf(
+                FormField("p1-f1", 1, 1, "Name des Kindes", printedLanguage = "German", value = "Mila Hartwig", typedNow = true, state = FormState.Ready),
+                FormField("p1-f2", 1, 2, "Wunschinstrument", printedLanguage = "German"),
+                FormField("p1-f3", 1, 3, "Name", printedLanguage = "German", value = "Jonas Lindner", typedNow = true, state = FormState.Ready),
+                FormField("p1-f4", 1, 4, "Name", printedLanguage = "German"),
+            ),
+            extractionDone = false,
+            serverState = FormServerState.Away,
+        )
+        val fresh = FormNote(
+            title = "Music school enrolment",
+            pages = listOf(FormPage(1, language = "German"), FormPage(2, language = "German")),
+            fields = listOf(
+                FormField("p1-c1-f01", 1, 1, "Name des Kindes", translatedLabel = "Child's name", printedLanguage = "German"),
+                FormField("p1-c1-f02", 1, 2, "Wunschinstrument", translatedLabel = "Preferred instrument", printedLanguage = "German"),
+                FormField("p1-c1-f03", 1, 3, "Name", translatedLabel = "Name (applicant)", printedLanguage = "German"),
+                FormField("p1-c2-f04", 1, 4, "Name", translatedLabel = "Name (guardian)", printedLanguage = "German"),
+                FormField("p2-c1-f01", 2, 5, "Telefon", translatedLabel = "Phone", printedLanguage = "German"),
+            ),
+            extractionDone = true,
+            serverState = FormServerState.Ok,
+        )
+        val merged = FormRules.mergeRetry(existing, fresh)
+        assertEquals(5, merged.fields.size)
+        assertEquals("p1-f1", merged.fields[0].id)
+        assertEquals("Mila Hartwig", merged.fields[0].value)
+        assertTrue(merged.fields[0].typedNow)
+        assertEquals("Child's name", merged.fields[0].translatedLabel)
+        assertEquals("p1-f2", merged.fields[1].id)
+        assertEquals("Preferred instrument", merged.fields[1].translatedLabel)
+        assertEquals("p1-f3", merged.fields[2].id)
+        assertEquals("Jonas Lindner", merged.fields[2].value)
+        assertEquals("Name (applicant)", merged.fields[2].translatedLabel)
+        assertEquals("p1-f4", merged.fields[3].id)
+        assertEquals("", merged.fields[3].value)
+        assertEquals("Name (guardian)", merged.fields[3].translatedLabel)
+        assertEquals("p2-c1-f01", merged.fields[4].id)
+        assertEquals("Phone", merged.fields[4].translatedLabel)
+
+        // Normal stable-ID merge does not remap distinct stable IDs across columns.
+        val stableExisting = FormNote(
+            title = "Wohnungsanmeldung",
+            pages = listOf(FormPage(1, language = "German")),
+            fields = listOf(
+                FormField("p1-c1-f07", 1, 1, "Name", printedLanguage = "German", value = "Jonas Lindner", typedNow = true, state = FormState.Ready),
+            ),
+            extractionDone = true,
+        )
+        val stableIncoming = FormNote(
+            title = "Wohnungsanmeldung",
+            pages = listOf(FormPage(1, language = "German")),
+            fields = listOf(
+                FormField("p1-c2-f19", 1, 1, "Name", translatedLabel = "Name (landlord)", printedLanguage = "German"),
+            ),
+            extractionDone = true,
+            serverState = FormServerState.Ok,
+        )
+        val stableMerged = FormRules.mergeRetry(stableExisting, stableIncoming)
+        assertEquals(2, stableMerged.fields.size)
+        assertEquals("Jonas Lindner", stableMerged.fields.first { it.id == "p1-c1-f07" }.value)
+        assertEquals("", stableMerged.fields.first { it.id == "p1-c2-f19" }.value)
+    }
+
+    @Test
+    fun addPagesSkipsTranslateWhenTruncatedOrEmptyAndGuardsAwayAndNoModel() = runTest {
+        val db = AppDb.get(ctx)
+        val dir = File(ctx.cacheDir, "form-add-pages-guard-test").apply { deleteRecursively(); mkdirs() }
+        val dummy = File(dir, "page2.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val existing = FormNote(
+            title = "Paper form",
+            pages = listOf(FormPage(1, language = "German", fromPicture = false)),
+            fields = listOf(FormField("p1-c1-f01", 1, 1, "Neue Wohnung", translatedLabel = "New address", printedLanguage = "German")),
+            setLanguage = "English",
+            extractionDone = true,
+            serverState = FormServerState.Ok,
+        )
+        val addedPage = FormPage(
+            number = 2,
+            language = "German",
+            fromPicture = false,
+            lines = listOf(FormLine("Telefon", Spot(0.1f, 0.1f, 0.5f, 0.14f), column = 1, row = 1)),
+        )
+        val blankPage = FormPage(number = 2, language = "German", fromPicture = false, lines = emptyList())
+        val fakeUnavailable = object : OnDeviceTranslator {
+            override fun playServicesReady(ctx: Context) = false
+            override fun supportsLanguage(languageName: String): String? = null
+            override suspend fun availability(sourceCode: String, targetCode: String) = OnDeviceAvailability.Unavailable
+            override suspend fun download(sourceCode: String, targetCode: String) = false
+            override suspend fun translate(sourceCode: String, targetCode: String, fields: List<FormField>) = error("unused")
+        }
+        val fakeReady = object : OnDeviceTranslator {
+            override fun playServicesReady(ctx: Context) = true
+            override fun supportsLanguage(languageName: String) = when (languageName.lowercase()) {
+                "german" -> "de"
+                "english" -> "en"
+                else -> null
+            }
+            override suspend fun availability(sourceCode: String, targetCode: String) = OnDeviceAvailability.Ready
+            override suspend fun download(sourceCode: String, targetCode: String) = true
+            override suspend fun translate(sourceCode: String, targetCode: String, fields: List<FormField>) =
+                OnDeviceResult(fields.associate { it.id to FormTranslate.RawTranslation("Phone") }, emptySet())
+        }
+        val settings = Settings(servers = listOf(ModelServer("s1", "http://127.0.0.1:9", "Test")), language = "en", formsOnDevice = true)
+
+        val truncCalls = AtomicInteger(0)
+        val truncated = FormRun.addPages(
+            ctx = ctx,
+            existing = existing,
+            files = listOf(dummy),
+            s = settings,
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeReady,
+            askExtract = { _, _, _ -> "{\"title\":\"Partial" to "length" },
+            askTranslate = { _, _, _ -> truncCalls.incrementAndGet(); "{}" to "stop" },
+            readPages = { _, _ -> listOf(addedPage) },
+        )
+        assertEquals(FormServerState.Truncated, truncated.serverState)
+        assertEquals(0, truncCalls.get())
+        assertEquals("", truncated.fields.first { it.page == 2 }.translatedLabel)
+
+        val emptyCalls = AtomicInteger(0)
+        val emptyPage = FormRun.addPages(
+            ctx = ctx,
+            existing = existing,
+            files = listOf(dummy),
+            s = settings,
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeReady,
+            askExtract = { _, _, _ -> """{"title":"Blank continuation","language":"German","pages":[{"page":2,"language":"German","fields":[]}]}""" to "stop" },
+            askTranslate = { _, _, _ -> emptyCalls.incrementAndGet(); "{}" to "stop" },
+            readPages = { _, _ -> listOf(blankPage) },
+        )
+        assertEquals(FormServerState.Ok, emptyPage.serverState)
+        assertEquals(1, emptyPage.fields.size)
+        assertEquals(0, emptyCalls.get())
+
+        val awayCalls = AtomicInteger(0)
+        val awayBlocked = FormRun.addPages(
+            ctx = ctx,
+            existing = existing,
+            files = listOf(dummy),
+            s = settings,
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeUnavailable,
+            askExtract = { _, _, _ -> "" to "stop" },
+            askTranslate = { _, _, _ -> awayCalls.incrementAndGet(); "{}" to "stop" },
+            readPages = { _, _ -> listOf(addedPage) },
+        )
+        assertEquals(FormServerState.Away, awayBlocked.serverState)
+        assertEquals(0, awayCalls.get())
+
+        val awayOfflineResolved = FormRun.addPages(
+            ctx = ctx,
+            existing = existing,
+            files = listOf(dummy),
+            s = settings,
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeReady,
+            languageDetector = { "en" },
+            askExtract = { _, _, _ -> "" to "stop" },
+            askTranslate = { _, _, _ -> error("must not call server translate when extract returned Away") },
+            readPages = { _, _ -> listOf(addedPage) },
+        )
+        assertEquals(FormServerState.Ok, awayOfflineResolved.serverState)
+        assertEquals(TranslationSource.OnDevice, awayOfflineResolved.translationSource)
+        assertEquals("Phone", awayOfflineResolved.fields.first { it.page == 2 }.translatedLabel)
+
+        val noModelCalls = AtomicInteger(0)
+        val noModel = FormRun.addPages(
+            ctx = ctx,
+            existing = existing,
+            files = listOf(dummy),
+            s = Settings(servers = emptyList(), language = "en", formsOnDevice = true),
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeUnavailable,
+            askExtract = null,
+            askTranslate = { _, _, _ -> noModelCalls.incrementAndGet(); "{}" to "stop" },
+            readPages = { _, _ -> listOf(addedPage) },
+        )
+        assertEquals(FormServerState.NoModel, noModel.serverState)
+        assertEquals(0, noModelCalls.get())
+
+        val okCalls = AtomicInteger(0)
+        val ok = FormRun.addPages(
+            ctx = ctx,
+            existing = existing,
+            files = listOf(dummy),
+            s = settings,
+            db = db,
+            dir = dir,
+            temp = true,
+            onDevice = fakeUnavailable,
+            languageDetector = { "en" },
+            askExtract = { _, _, _ ->
+                """{"title":"Paper form","language":"German","pages":[{"page":2,"language":"German","fields":[{"label":"Telefon","translation":"","language":"German","kind":"phone"}]}]}""" to "stop"
+            },
+            askTranslate = { _, _, _ ->
+                okCalls.incrementAndGet()
+                buildJsonObject {
+                    put("glossary", buildJsonArray {})
+                    put("translations", buildJsonArray {
+                        add(buildJsonObject { put("id", "p2-c1-f01"); put("label", "Phone"); put("options", buildJsonArray {}) })
+                    })
+                }.toString() to "stop"
+            },
+            readPages = { _, _ -> listOf(addedPage) },
+        )
+        assertEquals(FormServerState.Ok, ok.serverState)
+        assertEquals(1, okCalls.get())
+        assertEquals("Phone", ok.fields.first { it.page == 2 }.translatedLabel)
+    }
 }
