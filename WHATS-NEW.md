@@ -1,5 +1,15 @@
 # What's new
 
+## 0.28.2 (31 December 2026)
+
+### Fixed
+
+- Talk anytime asks your chat model for reasoning, math and knowledge questions; small talk stays local.
+- Fill a form detail header wraps whole words at the largest text size in light and dark.
+- Fill a form fixes mixed-language labels, numbered label matching and empty replies.
+- Bill compare rows show short merchant names; legal names stay in details and receipts.
+- Bills show matching bill lines beside Change when a category comes from the bill.
+
 ## 0.28.1 (31 December 2026)
 
 ### Fixed
