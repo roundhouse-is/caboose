@@ -253,3 +253,4 @@ Entries from December 2026.
 - [Bills and shopping approved design docs](30-bills-and-shopping.md)
 - [Form translation approved v3 design docs](31-form-translation.md)
 - [Realtime reasoning, form fixes and bills polish](31-fx-fixes.md)
+- [Tendril 0.8.0 phone line upgrade](31-tendril-0-8-upgrade.md)
