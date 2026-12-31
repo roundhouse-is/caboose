@@ -34,8 +34,8 @@ object FormImageMath {
         val longest = maxOf(width, height)
         if (longest <= maxEdge) return width to height
         val scale = maxEdge.toDouble() / longest.toDouble()
-        val w = (width * scale).roundToInt().coerceIn(1, maxEdge)
-        val h = (height * scale).roundToInt().coerceIn(1, maxEdge)
+        val w = (width * scale).toInt().coerceIn(1, maxEdge)
+        val h = (height * scale).toInt().coerceIn(1, maxEdge)
         return w to h
     }
 }
