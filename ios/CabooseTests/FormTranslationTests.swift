@@ -242,7 +242,8 @@ struct FormTranslationTests {
             UIColor.white.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: 2_400, height: 1_800))
         }
-        let bigData = try #require(FormEye.cappedJpeg(try #require(big.cgImage), maxEdge: FormEye.maxSendEdge))
+        let bigImage = try #require(big.cgImage)
+        let bigData = try #require(FormEye.cappedJpeg(bigImage, maxEdge: FormEye.maxSendEdge))
         let decodedBig = try #require(UIImage(data: bigData)?.cgImage)
         #expect(max(decodedBig.width, decodedBig.height) <= 1_600)
 
@@ -250,7 +251,8 @@ struct FormTranslationTests {
             UIColor.white.setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
         }
-        let smallData = try #require(FormEye.cappedJpeg(try #require(small.cgImage), maxEdge: FormEye.maxSendEdge))
+        let smallImage = try #require(small.cgImage)
+        let smallData = try #require(FormEye.cappedJpeg(smallImage, maxEdge: FormEye.maxSendEdge))
         let decodedSmall = try #require(UIImage(data: smallData)?.cgImage)
         #expect(decodedSmall.width == 800 && decodedSmall.height == 600)
     }
