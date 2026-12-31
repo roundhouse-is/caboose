@@ -1167,7 +1167,7 @@ object FormRules {
                 kept += incoming
             } else {
                 seenExistingIds += old.id
-                val preserveUser = old.typedNow || old.confirmed || old.markedDone || old.dismissedValues.isNotEmpty() || old.copied || old.remembered
+                val preserveUser = old.typedNow || old.confirmed || old.markedDone || old.dismissedValues.isNotEmpty() || old.copied || old.remembered || old.value.isNotBlank() || old.handwrittenValue.isNotBlank()
                 kept += if (preserveUser) {
                     enforcePrivacy(
                         old.copy(
