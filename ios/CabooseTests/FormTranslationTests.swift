@@ -428,12 +428,12 @@ struct FormTranslationTests {
     @Test func mixedLanguagePromptSourceUsesFirstDifferentFieldLanguage() async {
         var card = FormCard(
             title: "Mixed form",
-            language: "English",
-            setLanguage: "English",
             fields: [
                 FormAnswerField(page: 1, number: 1, label: "Name", originalLabel: "Name", printedLanguage: "English", fieldKey: "p1-c1-f01", column: 1),
                 FormAnswerField(page: 1, number: 2, label: "Vorname", originalLabel: "Vorname", printedLanguage: "German", fieldKey: "p1-c1-f02", column: 1),
-            ]
+            ],
+            language: "English",
+            setLanguage: "English"
         )
         card.extractionDone = true
         let eligible = FormTranslate.eligibleFields(in: card)
@@ -459,21 +459,21 @@ struct FormTranslationTests {
     @Test func mixedLanguagePromptSourceWithoutFieldLanguageAvoidsSameLanguagePrompt() {
         let germanCard = FormCard(
             title: "Mixed form",
-            language: "English",
-            setLanguage: "English",
             fields: [
                 FormAnswerField(page: 1, number: 1, label: "Geburtsdatum", originalLabel: "Geburtsdatum", printedLanguage: "", fieldKey: "p1-c1-f01", column: 1),
-            ]
+            ],
+            language: "English",
+            setLanguage: "English"
         )
         #expect(FormTranslate.promptSourceLanguage(for: germanCard, eligible: germanCard.fields) == "German")
 
         let unknownCard = FormCard(
             title: "Mixed form",
-            language: "English",
-            setLanguage: "English",
             fields: [
                 FormAnswerField(page: 1, number: 1, label: "Name", originalLabel: "Name", printedLanguage: "", fieldKey: "p1-c1-f01", column: 1),
-            ]
+            ],
+            language: "English",
+            setLanguage: "English"
         )
         let src = FormTranslate.promptSourceLanguage(for: unknownCard, eligible: unknownCard.fields)
         #expect(src == "")
