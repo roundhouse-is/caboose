@@ -113,10 +113,12 @@ import XCTest
 
         open("review", size: "large", waitFor: "Child's name")
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Child's name")).firstMatch.tap()
-        let showOriginal = app.buttons["Show original"]
+        let detail = app.scrollViews.containing(.button, identifier: "Show original").firstMatch
+        XCTAssert(detail.waitForExistence(timeout: patience))
+        let showOriginal = detail.buttons["Show original"].firstMatch
+        let stateLabel = detail.staticTexts["Ready"].firstMatch
+        let languageLabel = detail.staticTexts["German"].firstMatch
         XCTAssert(showOriginal.waitForExistence(timeout: patience))
-        let stateLabel = app.staticTexts["Ready"].firstMatch
-        let languageLabel = app.staticTexts["German"].firstMatch
         XCTAssert(stateLabel.waitForExistence(timeout: patience))
         XCTAssert(languageLabel.waitForExistence(timeout: patience))
         shoot("04-detail", size: "large") { look in
