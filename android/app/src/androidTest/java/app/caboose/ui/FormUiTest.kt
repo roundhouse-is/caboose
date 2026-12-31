@@ -18,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.forms.*
@@ -477,6 +480,62 @@ class FormUiTest {
         waits(FormSay.TRUNCATED_TITLE)
         page.onNodeWithText(FormSay.TRANSLATE_AGAIN).assertExists()
         assertTrue(page.onAllNodesWithText(FormSay.TRY_AGAIN).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun detailSheetWrapsWholeWordsAtLargestTextInLightAndDark() {
+        val base = inventedNineFieldForm()
+        val field = base.fields[0].copy(
+            state = FormState.AlreadyWritten,
+            handwrittenValue = "Mila Hartwig",
+            printedLanguage = "Portuguese",
+        )
+        val form = base.copy(fields = listOf(field) + base.fields.drop(1))
+        val theme = mutableStateOf("light")
+        val scale = 2f
+        val pxPerDp = ctx.resources.displayMetrics.density
+        page.setContent {
+            val d = LocalDensity.current
+            val cfg = Configuration(LocalConfiguration.current).apply {
+                fontScale = scale
+                screenWidthDp = 360
+                screenHeightDp = 640
+            }
+            CompositionLocalProvider(LocalConfiguration provides cfg, LocalDensity provides Density(d.density, scale)) {
+                CabooseTheme(theme.value) {
+                    key(theme.value) {
+                        FormFieldDetailSheet(form, field, tempDir.path, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                    }
+                }
+            }
+        }
+        fun assertWholeWords(label: String, t: String) {
+            val node = page.onNodeWithText(label).performScrollTo().fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            val got = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts) == true
+            assertTrue("$t: $label exposes text layout", got && layouts.isNotEmpty())
+            val layout = layouts.first()
+            assertFalse("$t: $label must not overflow", layout.didOverflowWidth)
+            assertFalse("$t: $label must not ellipsize", (0 until layout.lineCount).any { layout.isLineEllipsized(it) })
+            for (line in 0 until layout.lineCount - 1) {
+                val end = layout.getLineEnd(line, visibleEnd = true)
+                if (end > 0 && end < label.length) {
+                    assertTrue("$t: $label broke mid-word at $end", label[end - 1].isWhitespace() || label[end].isWhitespace())
+                }
+            }
+        }
+        listOf("light", "dark").forEach { t ->
+            page.runOnIdle { theme.value = t }
+            waits(FormState.AlreadyWritten.label)
+            assertWholeWords(FormState.AlreadyWritten.label, t)
+            assertWholeWords("Portuguese", t)
+            assertWholeWords(FormSay.SHOW_ORIGINAL, t)
+            val stateBounds = page.onNodeWithText(FormState.AlreadyWritten.label).fetchSemanticsNode().boundsInRoot
+            val langBounds = page.onNodeWithText("Portuguese").fetchSemanticsNode().boundsInRoot
+            val chipBounds = page.onNodeWithText(FormSay.SHOW_ORIGINAL).fetchSemanticsNode().boundsInRoot
+            assertTrue("$t: state and language do not overlap", langBounds.top >= stateBounds.bottom - 1f || langBounds.left >= stateBounds.right - 1f)
+            assertTrue("$t: Show original target >= 48dp", chipBounds.height >= 48f * pxPerDp - 1f)
+        }
     }
 
     @Test fun shotsLightNormal() = tour("light", 1f, "light-normal")

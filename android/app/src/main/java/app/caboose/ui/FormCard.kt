@@ -1295,7 +1295,7 @@ private fun FormCropImage(field: FormField, dir: String?, large: Boolean) {
 }
 
 /** Detail sheet with larger crop, proof, Show original toggle, and field actions. Moves focus to title on open. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FormFieldDetailSheet(
     note: FormNote,
@@ -1379,18 +1379,24 @@ fun FormFieldDetailSheet(
                 }
             }
 
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 val color = when (safe.state) {
                     FormState.Ready, FormState.AlreadyWritten -> C.green
                     FormState.Check, FormState.NeedsLook -> C.amber
                     else -> C.edge
                 }
-                Lamp(color, 10.dp)
-                Text(stateLabel, style = T.bold, color = C.text)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Lamp(color, 10.dp)
+                    Text(stateLabel, style = T.bold, color = C.text)
+                }
                 if (safe.printedLanguage.isNotBlank()) {
                     Text(FormSay.languageName(safe.printedLanguage), style = T.small, color = C.text2)
                 }
@@ -1400,6 +1406,7 @@ fun FormFieldDetailSheet(
                 Chip(
                     text = if (note.showOriginal) FormSay.SHOW_TRANSLATION else FormSay.SHOW_ORIGINAL,
                     on = note.showOriginal,
+                    lines = 2,
                     onClick = onToggleOriginal,
                 )
             }
