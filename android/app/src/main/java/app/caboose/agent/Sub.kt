@@ -38,10 +38,19 @@ suspend fun Rh.ask(
     return converse(model, msgs, null, session, intent, maxTokens, tally).first
 }
 
-/** Runs one request and returns its text and tool calls. [maxTokens] is for the words alone, see [roomy]. Usage from the gateway wins over the estimate. */
-suspend fun Rh.converse(
+/** Full reply metadata from one request so callers can distinguish finish=length from transport failures. */
+data class ChatReply(
+    val text: String,
+    val calls: List<ToolCall>,
+    val finish: String?,
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+)
+
+/** Runs one request and returns its text, tool calls, finish reason, and usage counts. */
+suspend fun Rh.converseDetailed(
     model: String, msgs: JsonArray, tools: JsonArray?, session: String, intent: String, maxTokens: Int, tally: Tally,
-): Pair<String, List<ToolCall>> {
+): ChatReply {
     val sb = StringBuilder()
     var calls: List<ToolCall> = emptyList()
     var used: ChatEvent.Usage? = null; var finish: String? = null
@@ -54,9 +63,19 @@ suspend fun Rh.converse(
             else -> {}
         }
     }
-    tally.add(used?.let { it.prompt + it.completion } ?: (estTokens(msgs.toString()) + estTokens(sb.toString())))
-    if (finish == "length" && calls.isEmpty() && sb.isBlank()) throw Unspoken()
-    return sb.toString().trim() to calls
+    val prompt = used?.prompt ?: estTokens(msgs.toString())
+    val completion = used?.completion ?: estTokens(sb.toString())
+    tally.add(prompt + completion)
+    return ChatReply(sb.toString().trim(), calls, finish, prompt, completion)
+}
+
+/** Runs one request and returns its text and tool calls. [maxTokens] is for the words alone, see [roomy]. Usage from the gateway wins over the estimate. */
+suspend fun Rh.converse(
+    model: String, msgs: JsonArray, tools: JsonArray?, session: String, intent: String, maxTokens: Int, tally: Tally,
+): Pair<String, List<ToolCall>> {
+    val r = converseDetailed(model, msgs, tools, session, intent, maxTokens, tally)
+    if (r.finish == "length" && r.calls.isEmpty() && r.text.isBlank()) throw Unspoken()
+    return r.text to r.calls
 }
 
 /** How one part ended. [text] is for the chat, [line] for the person. [page] is the last page it read, and [unsure] says that its page died after something was done there. */

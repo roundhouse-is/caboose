@@ -207,6 +207,16 @@ data class Settings(
     val privateBrowser: Boolean = false,
     /** Scan papers with Google ML Kit Document Scanner when available. Phone-local, not in backups. */
     val googleScanner: Boolean = true,
+    /** Translate form labels on this phone with ML Kit Translation when available. Phone-local, default on with opt-out. */
+    val formsOnDevice: Boolean = true,
+    /** Per-server override (1-5) for concurrent form translation batches; absent means Auto (3 gateway / 1 local). Phone-local. */
+    val formParallelism: Map<String, Int> = emptyMap(),
+    /** Optional per-model override (1-5) keyed by "serverId|modelId". Phone-local. */
+    val formModelParallelism: Map<String, Int> = emptyMap(),
+    /** Optional explicit user model role alias map: serverId -> (roleKey -> modelId). Phone-local. */
+    val formRoleOverrides: Map<String, Map<String, String>> = emptyMap(),
+    /** Language pairs ("src->dst") where the one-time Get language / Not now prompt was answered. Phone-local. */
+    val formPackAsked: Set<String> = emptySet(),
     /** The newest assistant message seen in each saved chat. Not in a backup. */
     val chatSeen: Map<String, Long> = emptyMap(),
     /** Every message at or below this id counts as seen, so a new install or restore starts without dots. Not in a backup. */
@@ -436,6 +446,11 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         askedPerms = sp.getStringSet("askedPerms", emptySet()).orEmpty().toSet(),
         privateBrowser = sp.getBoolean("privateBrowser", false),
         googleScanner = sp.getBoolean("googleScanner", true),
+        formsOnDevice = sp.getBoolean("formsOnDevice", true),
+        formParallelism = runCatching { Json.decodeFromString<Map<String, Int>>(sp.getString("formParallelism", "").orEmpty()) }.getOrDefault(emptyMap()),
+        formModelParallelism = runCatching { Json.decodeFromString<Map<String, Int>>(sp.getString("formModelParallelism", "").orEmpty()) }.getOrDefault(emptyMap()),
+        formRoleOverrides = runCatching { Json.decodeFromString<Map<String, Map<String, String>>>(sp.getString("formRoleOverrides", "").orEmpty()) }.getOrDefault(emptyMap()),
+        formPackAsked = sp.getStringSet("formPackAsked", emptySet()).orEmpty().toSet(),
         chatSeen = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("chatSeen", "").orEmpty()) }.getOrDefault(emptyMap()),
         seenFloor = sp.getLong("seenFloor", 0),
         chatUsed = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("chatUsed", "").orEmpty()) }.getOrDefault(emptyMap()),
@@ -466,6 +481,11 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putStringSet("askedPerms", n.askedPerms)
             .putBoolean("privateBrowser", n.privateBrowser)
             .putBoolean("googleScanner", n.googleScanner)
+            .putBoolean("formsOnDevice", n.formsOnDevice)
+            .putString("formParallelism", Json.encodeToString(n.formParallelism))
+            .putString("formModelParallelism", Json.encodeToString(n.formModelParallelism))
+            .putString("formRoleOverrides", Json.encodeToString(n.formRoleOverrides))
+            .putStringSet("formPackAsked", n.formPackAsked)
             .putBoolean("suggestionsOn", n.suggestionsOn).putString("suggestionLedger", Json.encodeToString(n.suggestionLedger))
             .putString("chatSeen", Json.encodeToString(n.chatSeen)).putLong("seenFloor", n.seenFloor).putString("chatUsed", Json.encodeToString(n.chatUsed)).putString("shopNoticeDay", n.shopNoticeDay).putString("shopSearchDay", n.shopSearchDay)
             .putBoolean("shop.gifts", n.shopGifts).putString("shop.giftCalendars", n.giftCalendars.joinToString(","))

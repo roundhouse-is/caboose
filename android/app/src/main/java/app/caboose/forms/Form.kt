@@ -65,11 +65,112 @@ enum class FormServerState {
     Away,
     NoModel,
     PhoneOnly,
+    Truncated,
+}
+
+/** Where a form's translated labels came from. */
+@Serializable
+enum class TranslationSource {
+    None,
+    Server,
+    OnDevice,
+    Mixed,
+}
+
+/** Translation lifecycle state for a language cache or single field. */
+@Serializable
+enum class TranslationStatus {
+    Pending,
+    Ready,
+    Missing,
+    Check,
+    Failed,
+    Skipped,
+}
+
+/** Quiet validation pill shown on a card when a label needs attention. */
+@Serializable
+enum class TranslationFlag {
+    None,
+    NotTranslated,
+    CheckTranslation,
+}
+
+/** Machine-readable reason behind a [TranslationFlag] or failure. */
+@Serializable
+enum class TranslationReason {
+    None,
+    Empty,
+    SameAsSource,
+    ScriptMismatch,
+    OptionCountMismatch,
+    ServerError,
+    Truncated,
+    Cancelled,
+    Offline,
+}
+
+/** One cached translation entry keyed by field id inside [FormNote.translations]. */
+@Serializable
+data class CachedTranslation(
+    val label: String = "",
+    val options: List<String> = emptyList(),
+    val source: TranslationSource = TranslationSource.None,
+    val status: TranslationStatus = TranslationStatus.Pending,
+    val flag: TranslationFlag = TranslationFlag.None,
+    val reason: TranslationReason = TranslationReason.None,
+    val matchedOptions: Int = 0,
+    val expectedOptions: Int = 0,
+    val at: Long = 0,
+)
+
+/** One shared glossary term anchored across parallel translation batches and retries. */
+@Serializable
+data class GlossaryEntry(val source: String, val target: String)
+
+/** Progress or stopped banner state for bounded parallel batch translation. */
+@Serializable
+data class FormTranslationProgress(
+    val doneBatches: Int = 0,
+    val totalBatches: Int = 0,
+    val doneFields: Int = 0,
+    val totalFields: Int = 0,
+    val updating: Boolean = false,
+    val stopped: Boolean = false,
+    val keptFields: Int = 0,
+    val totalTranslatable: Int = 0,
+)
+
+/** One-time non-blocking prompt offering to download an on-device language model. */
+@Serializable
+data class FormLanguagePackPrompt(
+    val language: String,
+    val sourceCode: String,
+    val targetCode: String,
+)
+
+/** Stable bbox/column/occurrence field IDs (e.g. `p1-c2-f14`) so duplicate printed labels never collide. */
+object FormIds {
+    private val STABLE = Regex("^p\\d+-c\\d+-f\\d+$")
+
+    fun make(page: Int, column: Int, indexOnPage: Int): String {
+        val safePage = page.coerceAtLeast(1)
+        val safeCol = if (column > 0) column else 1
+        val safeIdx = indexOnPage.coerceAtLeast(1).toString().padStart(2, '0')
+        return "p${safePage}-c${safeCol}-f$safeIdx"
+    }
+
+    fun isStable(id: String): Boolean = STABLE.matches(id)
 }
 
 /** One line of OCR text and its normalized bounding box on a page. */
 @Serializable
-data class FormLine(val text: String, val spot: Spot)
+data class FormLine(
+    val text: String,
+    val spot: Spot,
+    val column: Int = 0,
+    val row: Int = 0,
+)
 
 /** One page of a form kept in printed order (1-indexed). */
 @Serializable
@@ -84,6 +185,8 @@ data class FormPage(
     val by: String = "",
     val title: String = "",
     val lines: List<FormLine> = emptyList(),
+    /** True for camera photos and scanned PDF pages; false for clean embedded-text PDFs. */
+    val fromPicture: Boolean = true,
 )
 
 /** One matching person option for the plain "Which child?" chooser. */
@@ -135,6 +238,14 @@ data class FormField(
     val remembered: Boolean = false,
     val rememberedMemoryId: Long = 0,
     val canonicalKey: String = "",
+    val column: Int = 0,
+    val row: Int = 0,
+    val section: String = "",
+    val translationSource: TranslationSource = TranslationSource.None,
+    val translationFlag: TranslationFlag = TranslationFlag.None,
+    val translationReason: TranslationReason = TranslationReason.None,
+    val matchedOptions: Int = 0,
+    val expectedOptions: Int = 0,
 )
 
 /** One plain question when a batch of pages looks like two separate forms. */
@@ -179,6 +290,15 @@ data class FormNote(
     val temporary: Boolean = false,
     val selectedChildId: Long = 0,
     val createdAt: Long = 0,
+    val extractionDone: Boolean = false,
+    val sourceHash: String = "",
+    val glossary: List<GlossaryEntry> = emptyList(),
+    val translations: Map<String, Map<String, CachedTranslation>> = emptyMap(),
+    val translationStatus: Map<String, TranslationStatus> = emptyMap(),
+    val translationSource: TranslationSource = TranslationSource.None,
+    val translationProgress: FormTranslationProgress? = null,
+    val packPrompt: FormLanguagePackPrompt? = null,
+    val onDeviceHint: Boolean = false,
 ) {
     fun row(chat: String, at: Long, file: String?): Message =
         Message(
@@ -226,7 +346,7 @@ object FormSay {
     const val CAPTURE_CAMERA = "Take photos"
     const val CAPTURE_PHOTOS = "Pick photos"
     const val CAPTURE_PDF = "Pick a PDF"
-    const val CAPTURE_PRIVACY = "Caboose reads words on this phone first. Phone-read words (and the photo once when your server has a seeing model) go to your server to find labels and translations. Saved answers are matched on this phone."
+    const val CAPTURE_PRIVACY = "Caboose reads words on this phone first. Clean digital PDFs use text only. Photos and scanned pages go once when your server has a seeing model. Retrying checks only missing labels as text, with no images. Saved answers are matched on this phone."
     const val TEMPORARY_NOTICE = "Temporary chat. Nothing from this form is kept after this chat ends."
 
     const val COPY = "Copy"
@@ -253,9 +373,38 @@ object FormSay {
     const val READ_AGAIN = "Read again"
     const val READ_THAT_PAGE_AGAIN = "Read that page again"
     const val TRY_AGAIN = "Try again"
+    const val TRANSLATE_AGAIN = "Translate again"
+    const val RETRY = "Retry"
+    const val GET_LANGUAGE = "Get language"
     const val CHOOSE_A_MODEL = "Choose a model"
     const val USE_PHONE_READ = "Use the phone read"
     const val CLOSE = "Close"
+
+    const val SOURCE_SERVER = "From your server"
+    const val SOURCE_ON_DEVICE = "Translated on this phone"
+    const val SOURCE_MIXED = "From your server and this phone"
+    const val CARD_TAG_ON_DEVICE = "On this phone"
+    const val CARD_TAG_SERVER = "From your server"
+    const val ON_DEVICE_CAVEAT = "Check short abbreviations against the paper."
+    const val LOCKED_NOT_SENT = "Not sent to translate"
+
+    const val PILL_NOT_TRANSLATED = "Not translated"
+    const val PILL_CHECK_TRANSLATION = "Check translation"
+    const val TRUNCATED_TITLE = "The server cut its reply short."
+    const val MISSING_LABELS_DETAIL = "Text only. Other fields stay ready."
+    const val UPDATING_TRANSLATIONS = "Updating translations\u2026"
+    const val PACK_PROMPT_TITLE = "Translate on this phone?"
+
+    const val SETTINGS_SECTION = "Forms"
+    const val ON_DEVICE_TITLE = "Translate forms on this phone"
+    const val ON_DEVICE_DETAIL = "Translates form labels offline after a ~30 MB language download. Form text stays on this phone. Google Play services receives your device model, app version, an installation ID, timings and errors. Off uses your server only."
+    const val ON_DEVICE_ABOUT_SECTION = "Translating forms on this phone"
+    const val ON_DEVICE_ABOUT_BODY = "Google ML Kit Translation is proprietary software from Google. When it is on, Google gets your device model, app version, an installation ID, timings and errors. Form labels and answers stay on this phone."
+    const val PARALLELISM_TITLE = "Translate at once"
+    const val PARALLELISM_AUTO = "Auto"
+    const val PARALLELISM_DETAIL = "Auto uses 3 batches on gateways and 1 on local programs. Change only if a server is tight."
+    const val MODEL_PARALLELISM_TITLE = "Model override"
+    const val MODEL_ROLES_TITLE = "Model roles"
 
     const val HANDWRITTEN = "Handwritten"
     const val NO_SAVED_ANSWER = "No saved answer. You write this one."
@@ -306,6 +455,9 @@ object FormSay {
         READ_AGAIN,
         READ_THAT_PAGE_AGAIN,
         TRY_AGAIN,
+        TRANSLATE_AGAIN,
+        RETRY,
+        GET_LANGUAGE,
         CHOOSE_A_MODEL,
         USE_PHONE_READ,
         CLOSE,
@@ -344,6 +496,28 @@ object FormSay {
         SPLIT_BATCH_QUESTION,
         MASKED_CROP,
         BLURRY_CROP,
+        SOURCE_SERVER,
+        SOURCE_ON_DEVICE,
+        SOURCE_MIXED,
+        CARD_TAG_ON_DEVICE,
+        CARD_TAG_SERVER,
+        ON_DEVICE_CAVEAT,
+        LOCKED_NOT_SENT,
+        PILL_NOT_TRANSLATED,
+        PILL_CHECK_TRANSLATION,
+        TRUNCATED_TITLE,
+        MISSING_LABELS_DETAIL,
+        UPDATING_TRANSLATIONS,
+        PACK_PROMPT_TITLE,
+        ON_DEVICE_TITLE,
+        ON_DEVICE_DETAIL,
+        ON_DEVICE_ABOUT_SECTION,
+        ON_DEVICE_ABOUT_BODY,
+        PARALLELISM_TITLE,
+        PARALLELISM_AUTO,
+        PARALLELISM_DETAIL,
+        MODEL_PARALLELISM_TITLE,
+        MODEL_ROLES_TITLE,
     ) + FormState.entries.map { it.label } + LockedType.entries.map { lockedBody(it) }
 
     fun lockedBody(type: LockedType): String =
@@ -366,6 +540,55 @@ object FormSay {
     fun noModel(language: String): String {
         val lang = language.ifBlank { "the original language" }
         return "No model is set up. Your photo stays on this phone. Field words stay in $lang until you choose one."
+    }
+
+    fun serverTruncated(savedCount: Int, totalCount: Int, language: String): String {
+        val missing = (totalCount - savedCount).coerceAtLeast(0)
+        return if (savedCount > 0 && missing > 0) {
+            val missingWord = if (missing == 1) "1 missing label" else "$missing missing labels"
+            "$savedCount of $totalCount labels are saved on this phone. Retrying checks only the $missingWord."
+        } else {
+            val lang = language.ifBlank { "the original language" }
+            "Field words stay in $lang until you translate again."
+        }
+    }
+
+    fun translatingProgress(doneBatches: Int, totalBatches: Int): String =
+        if (totalBatches > 0) "Translating labels\u2026 ${doneBatches.coerceAtMost(totalBatches)} of $totalBatches"
+        else "Translating labels\u2026"
+
+    fun translatingReadyDetail(doneFields: Int, totalFields: Int): String =
+        "$doneFields of $totalFields labels ready. Use cards below now."
+
+    fun updatingDetail(count: Int): String =
+        if (count == 1) "Checking 1 missing label. Zero images resent."
+        else "Checking $count missing labels. Zero images resent."
+
+    fun stoppedBanner(kept: Int, total: Int): String =
+        "Translation stopped. $kept of $total labels kept."
+
+    fun missingLabelsTitle(count: Int): String =
+        if (count == 1) "1 label needs translation" else "$count labels need translation"
+
+    fun optionsMatched(matched: Int, expected: Int): String =
+        "$matched of $expected options matched"
+
+    fun packPromptBody(language: String): String {
+        val lang = language.ifBlank { "this" }
+        return "Download the $lang language model (~30 MB) to translate labels on this phone. Google gets basic diagnostics, not your form text."
+    }
+
+    fun getLanguageButton(language: String): String =
+        if (language.isBlank()) GET_LANGUAGE else "Get $language"
+
+    fun waitingTag(language: String): String =
+        "${language.ifBlank { "Original" }} \u00B7 waiting"
+
+    fun headerSource(source: TranslationSource): String = when (source) {
+        TranslationSource.Server -> SOURCE_SERVER
+        TranslationSource.OnDevice -> SOURCE_ON_DEVICE
+        TranslationSource.Mixed -> SOURCE_MIXED
+        TranslationSource.None -> ""
     }
 
     fun phoneReadHeader(count: Int): String =
@@ -426,6 +649,13 @@ object FormSay {
         return buildList {
             add("field ${f.number} of $total")
             add(stateWord)
+            if (f.translationFlag == TranslationFlag.NotTranslated) add(PILL_NOT_TRANSLATED)
+            if (f.translationFlag == TranslationFlag.CheckTranslation) {
+                add(PILL_CHECK_TRANSLATION)
+                if (f.translationReason == TranslationReason.OptionCountMismatch && f.expectedOptions > 0) {
+                    add(optionsMatched(f.matchedOptions, f.expectedOptions))
+                }
+            }
             add(primary)
             if (!original.isNullOrBlank()) {
                 val lang = f.printedLanguage.ifBlank { "original" }
@@ -896,18 +1126,24 @@ object FormRules {
                 .let { list -> if (replacement != null && list.none { it.number == onlyPage }) (list + replacement).sortedBy { it.number } else list }
         }
 
-        val oldByKey = existing.fields.associateBy { fieldKey(it) }
+        val existingKeys = keyFields(existing.fields)
+        val oldByKey = existingKeys.toMap()
+        val oldById = existing.fields.associateBy { it.id }
         val kept = mutableListOf<FormField>()
-        val seenKeys = mutableSetOf<String>()
+        val seenExistingIds = mutableSetOf<String>()
+        val seenFreshKeys = mutableSetOf<String>()
 
-        fresh.fields.filter { onlyPage == null || it.page == onlyPage }.forEach { incomingRaw ->
+        val incomingPairs = keyFields(fresh.fields.filter { onlyPage == null || it.page == onlyPage })
+        incomingPairs.forEach { (key, incomingRaw) ->
             val incoming = enforcePrivacy(incomingRaw)
-            val key = fieldKey(incoming)
-            if (!seenKeys.add(key)) return@forEach
-            val old = oldByKey[key]
+            if (!seenFreshKeys.add(key)) return@forEach
+            val old = (if (FormIds.isStable(incoming.id)) oldById[incoming.id] else null)
+                ?: oldByKey[key]
+                ?: oldById[incoming.id]?.takeIf { FormRules.normalize(it.printedLabel) == FormRules.normalize(incoming.printedLabel) && it.page == incoming.page }
             if (old == null) {
                 kept += incoming
             } else {
+                seenExistingIds += old.id
                 val preserveUser = old.typedNow || old.confirmed || old.markedDone || old.dismissedValues.isNotEmpty() || old.copied || old.remembered
                 kept += if (preserveUser) {
                     enforcePrivacy(
@@ -918,6 +1154,9 @@ object FormRules {
                             translatedOptions = incoming.translatedOptions.ifEmpty { old.translatedOptions },
                             cropFile = incoming.cropFile.ifBlank { old.cropFile },
                             spot = incoming.spot ?: old.spot,
+                            column = if (incoming.column > 0) incoming.column else old.column,
+                            row = if (incoming.row > 0) incoming.row else old.row,
+                            section = incoming.section.ifBlank { old.section },
                             notInPhoto = false,
                         ),
                     )
@@ -927,6 +1166,9 @@ object FormRules {
                             id = old.id,
                             cropFile = incoming.cropFile.ifBlank { old.cropFile },
                             spot = incoming.spot ?: old.spot,
+                            column = if (incoming.column > 0) incoming.column else old.column,
+                            row = if (incoming.row > 0) incoming.row else old.row,
+                            section = incoming.section.ifBlank { old.section },
                             dismissedValues = old.dismissedValues,
                         ),
                     )
@@ -935,8 +1177,7 @@ object FormRules {
         }
 
         existing.fields.forEach { old ->
-            val key = fieldKey(old)
-            if (seenKeys.add(key)) kept += enforcePrivacy(old)
+            if (old.id !in seenExistingIds) kept += enforcePrivacy(old)
         }
 
         val ordered = kept.sortedWith(compareBy({ it.page }, { it.number }))
@@ -948,6 +1189,9 @@ object FormRules {
             pages = mergedPages,
             totalPages = maxOf(existing.totalPages, fresh.totalPages, mergedPages.maxOfOrNull { it.number } ?: 1),
             fields = ordered,
+            extractionDone = existing.extractionDone || fresh.extractionDone,
+            sourceHash = fresh.sourceHash.ifBlank { existing.sourceHash },
+            glossary = existing.glossary.ifEmpty { fresh.glossary },
             serverState = if (onlyPage != null && fresh.pages.any { it.number == onlyPage && !it.failed }) existing.serverState else fresh.serverState,
         ).clearSavedPdf()
     }
@@ -957,8 +1201,11 @@ object FormRules {
         if (existing.pages.size >= FormNote.MAX_PAGES && existing.pages.none { it.number == page.number }) return existing
         val pages = (existing.pages.filterNot { it.number == page.number } + page).sortedBy { it.number }
         val dropPlaceholders = existing.fields.filterNot { it.notInPhoto && it.page == page.number }
-        val oldKeys = dropPlaceholders.map(::fieldKey).toSet()
-        val added = newFields.map(::enforcePrivacy).filter { fieldKey(it) !in oldKeys }
+        val oldKeys = keyFields(dropPlaceholders).map { it.first }.toSet()
+        val oldIds = dropPlaceholders.map { it.id }.toSet()
+        val added = keyFields(newFields).map { (k, f) -> k to enforcePrivacy(f) }
+            .filter { (k, f) -> if (FormIds.isStable(f.id)) f.id !in oldIds else k !in oldKeys }
+            .map { it.second }
         val ordered = (dropPlaceholders + added)
             .sortedWith(compareBy({ it.page }, { it.number }))
             .mapIndexed { idx, f -> f.copy(number = idx + 1) }
@@ -1034,5 +1281,18 @@ object FormRules {
     fun offersForbiddenAction(text: String): Boolean =
         FORBIDDEN_ACTION_PATTERNS.any { it.containsMatchIn(text) }
 
-    private fun fieldKey(f: FormField): String = "${f.page}:${normalize(f.printedLabel).ifEmpty { f.id }}"
+    /** Keys stable bbox/column IDs directly; legacy IDs include occurrence index so duplicate labels survive. */
+    private fun keyFields(fields: List<FormField>): List<Pair<String, FormField>> {
+        val counts = mutableMapOf<String, Int>()
+        return fields.map { f ->
+            if (FormIds.isStable(f.id)) {
+                "id:${f.id}" to f
+            } else {
+                val base = "${f.page}:${normalize(f.printedLabel).ifEmpty { f.id }}"
+                val occ = counts.getOrDefault(base, 0)
+                counts[base] = occ + 1
+                "legacy:$base#$occ" to f
+            }
+        }
+    }
 }

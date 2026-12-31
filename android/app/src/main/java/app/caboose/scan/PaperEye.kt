@@ -151,8 +151,15 @@ data class Spot(val left: Float, val top: Float, val right: Float, val bottom: F
 /** Words that were read in one piece. A line of a bill comes in two when its amount stands far to the right. */
 class Piece(val text: String, val spot: Spot)
 
+/** One line segment on a multi-column form page, with 1-indexed [column] and horizontal [row] band. */
+data class ColumnLine(val text: String, val spot: Spot, val column: Int, val row: Int)
+
 internal object PageLines {
-    /** Pieces at the same height are one line, from left to right. */
+    /** Default horizontal gap (as a fraction of page width) that separates columns on forms. */
+    const val DEFAULT_COLUMN_GAP = 0.06f
+    private const val BOUNDARY_CLUSTER_GAP = 0.08f
+
+    /** Pieces at the same height are one line, from left to right. Used by bills where right-edge amounts join their row. */
     fun of(pieces: List<Piece>): List<Piece> {
         val rows = mutableListOf<MutableList<Piece>>()
         pieces.filter { it.text.isNotBlank() }.sortedBy { it.spot.top + it.spot.bottom }.forEach { p ->
@@ -160,5 +167,79 @@ internal object PageLines {
             if (row != null && row.all { o -> mid in o.spot.top..o.spot.bottom && (o.spot.right <= p.spot.left || p.spot.right <= o.spot.left) }) row += p else rows += mutableListOf(p)
         }
         return rows.map { r -> r.sortedBy { it.spot.left }.let { s -> Piece(s.joinToString(" ") { it.text.trim() }, s.map { it.spot }.reduce(Spot::with)) } }
+    }
+
+    /**
+     * Form-only column-aware segmentation. Splits horizontal bands wherever the gap between adjacent
+     * non-overlapping pieces exceeds [gapThreshold] of the page width, preserving separate columns.
+     */
+    fun ofColumns(pieces: List<Piece>, gapThreshold: Float = DEFAULT_COLUMN_GAP): List<ColumnLine> {
+        val clean = pieces.filter { it.text.isNotBlank() }.sortedBy { (it.spot.top + it.spot.bottom) / 2f }
+        if (clean.isEmpty()) return emptyList()
+
+        val bands = mutableListOf<MutableList<Piece>>()
+        clean.forEach { p ->
+            val mid = (p.spot.top + p.spot.bottom) / 2f
+            val band = bands.lastOrNull()
+            if (band != null && band.all { o -> mid in o.spot.top..o.spot.bottom && (o.spot.right <= p.spot.left || p.spot.right <= o.spot.left) }) {
+                band += p
+            } else {
+                bands += mutableListOf(p)
+            }
+        }
+
+        val bandSegments: List<List<Piece>> = bands.map { band ->
+            val sorted = band.sortedBy { it.spot.left }
+            val segments = mutableListOf<MutableList<Piece>>()
+            for (p in sorted) {
+                val cur = segments.lastOrNull()
+                val prev = cur?.lastOrNull()
+                if (prev != null && p.spot.left - prev.spot.right <= gapThreshold) {
+                    cur += p
+                } else {
+                    segments += mutableListOf(p)
+                }
+            }
+            segments.map { seg ->
+                Piece(seg.joinToString(" ") { it.text.trim() }, seg.map { it.spot }.reduce(Spot::with))
+            }
+        }
+
+        // Derive vertical column gutters from bands that actually split into multiple segments.
+        val gapCenters = bandSegments.asSequence()
+            .filter { it.size >= 2 }
+            .flatMap { segs ->
+                segs.zipWithNext().asSequence().map { (a, b) -> (a.spot.right + b.spot.left) / 2f }
+            }
+            .sorted()
+            .toList()
+
+        val boundaries = mutableListOf<Float>()
+        for (gc in gapCenters) {
+            val last = boundaries.lastOrNull()
+            if (last == null || gc - last > BOUNDARY_CLUSTER_GAP) {
+                boundaries += gc
+            } else {
+                boundaries[boundaries.lastIndex] = (last + gc) / 2f
+            }
+        }
+
+        val out = mutableListOf<ColumnLine>()
+        bandSegments.forEachIndexed { rowIdx, segs ->
+            val rowNum = rowIdx + 1
+            segs.forEachIndexed { segIdx, seg ->
+                val col = when {
+                    boundaries.isEmpty() -> 1
+                    segs.size == 1 && boundaries.any { b -> seg.spot.left < b - 0.02f && seg.spot.right > b + 0.02f } -> 1
+                    else -> {
+                        val center = (seg.spot.left + seg.spot.right) / 2f
+                        val byBoundary = 1 + boundaries.count { center > it }
+                        maxOf(byBoundary, if (segs.size > 1) segIdx + 1 else 1)
+                    }
+                }
+                out += ColumnLine(seg.text, seg.spot, col, rowNum)
+            }
+        }
+        return out
     }
 }

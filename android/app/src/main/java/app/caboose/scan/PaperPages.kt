@@ -15,7 +15,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** What was read from one page. [look] draws it for the card: upright, even, and small enough to keep. */
-class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val quality: ReadQuality = ReadQuality.NONE, /** Who read the words: [Reader.SERVER] or [Reader.PHONE], blank for a page that had its words already. */ val by: String = "", val look: () -> ByteArray?) {
+class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val quality: ReadQuality = ReadQuality.NONE, /** Who read the words: [Reader.SERVER] or [Reader.PHONE], blank for a page that had its words already. */ val by: String = "", val look: () -> ByteArray?, /** Pre-join pieces so the forms path can split columns without affecting bills. */ val rawPieces: List<Piece> = lines) {
     /** The phone could not read this picture well, so its words are not trusted. */
     val poor get() = quality.poor
     val text get() = lines.joinToString("\n") { it.text }
@@ -44,18 +44,18 @@ object PaperPages {
      * [step] hears the page and how many there are. [eye] reads the words of an upright picture with the server's models, and gives null when
      * it cannot. The phone then reads it. It runs on this thread.
      */
-    fun read(ctx: Context, f: File, pdf: Boolean, words: Boolean = true, eye: ((ByteArray) -> String?)? = null, step: (Int, Int) -> Unit = { _, _ -> }): List<PaperPage> =
-        if (pdf) pdf(ctx, f, words, eye, step) else listOf(photo(ctx, f, words, eye).also { step(1, 1) })
+    fun read(ctx: Context, f: File, pdf: Boolean, words: Boolean = true, eye: ((ByteArray) -> String?)? = null, forms: Boolean = false, step: (Int, Int) -> Unit = { _, _ -> }): List<PaperPage> =
+        if (pdf) pdf(ctx, f, words, eye, forms, step) else listOf(photo(ctx, f, words, eye, forms).also { step(1, 1) })
 
     /** The page as the server read it, or as the phone reads it, and only that far while [phone] is true. */
-    private fun seen(ctx: Context, g: Grey, codes: List<String>, eye: ((ByteArray) -> String?)?, phone: Boolean): PaperPage {
+    private fun seen(ctx: Context, g: Grey, codes: List<String>, eye: ((ByteArray) -> String?)?, phone: Boolean, forms: Boolean): PaperPage {
         if (eye != null) {
             val up = g.quarter(PageWords.turnOf(ctx, g))
-            eye(jpeg(up))?.let { said -> return PaperPage(said.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { Piece(it, NOWHERE) }, codes, true, ReadQuality.NONE, Reader.SERVER) { jpeg(up) } }
+            eye(jpeg(up))?.let { said -> return PaperPage(said.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { Piece(it, NOWHERE) }, codes, true, ReadQuality.NONE, Reader.SERVER, { jpeg(up) }) }
         }
-        if (!phone) return PaperPage(emptyList(), codes, true) { null }
-        val r = PageWords.read(ctx, g)
-        return PaperPage(r.pieces, codes, true, r.quality, Reader.PHONE) { jpeg(g.quarter(r.turn)) }
+        if (!phone) return PaperPage(emptyList(), codes, true, look = { null })
+        val r = PageWords.read(ctx, g, forms = forms)
+        return PaperPage(r.pieces, codes, true, r.quality, Reader.PHONE, { jpeg(g.quarter(r.turn)) }, rawPieces = r.rawPieces)
     }
 
     /** [b] turned so that its words stand upright, or [b] itself when they do or when no turn reads better. */
@@ -66,13 +66,13 @@ object PaperPages {
 
     fun isPdf(f: File): Boolean = f.inputStream().use { i -> ByteArray(5).also { i.read(it) }.decodeToString() == "%PDF-" }
 
-    private fun photo(ctx: Context, f: File, words: Boolean, eye: ((ByteArray) -> String?)?): PaperPage {
+    private fun photo(ctx: Context, f: File, words: Boolean, eye: ((ByteArray) -> String?)?, forms: Boolean): PaperPage {
         val b = Photo.decode(ctx, Uri.fromFile(f), LONG_EDGE)
         val g = grey(b); b.recycle()
         val codes = CodeEye.find(g)
-        if (!words) return PaperPage(emptyList(), codes, true) { null }
+        if (!words) return PaperPage(emptyList(), codes, true, look = { null })
         val clean = PageLight.clean(sized(g))
-        return seen(ctx, clean, codes, eye, true)
+        return seen(ctx, clean, codes, eye, true, forms)
     }
 
     /** Words are read best when they are as large as on a scan. */
@@ -82,7 +82,7 @@ object PaperPages {
         return grey(big).also { b.recycle(); big.recycle() }
     }
 
-    private fun pdf(ctx: Context, f: File, words: Boolean, eye: ((ByteArray) -> String?)?, step: (Int, Int) -> Unit): List<PaperPage> {
+    private fun pdf(ctx: Context, f: File, words: Boolean, eye: ((ByteArray) -> String?)?, forms: Boolean, step: (Int, Int) -> Unit): List<PaperPage> {
         val texts = if (words && PdfWords.able) runCatching { android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { PdfWords.read(it) { _, _ -> } }.pages }.getOrDefault(emptyList()) else emptyList()
         var read = 0
         return DocScan.opened(f) { r ->
@@ -93,9 +93,12 @@ object PaperPages {
                     val g = grey(b); b.recycle()
                     val codes = CodeEye.find(g); val said = texts.getOrNull(i).orEmpty()
                     when {
-                        !words -> PaperPage(emptyList(), codes, false) { null }
-                        said.isNotBlank() -> PaperPage(said.lines().filter { it.isNotBlank() }.map { l -> Piece(l.trim(), spot(p, l.trim())) }, codes, false) { DocScan.opened(f) { again -> again.openPage(i).use { q -> jpeg(draw(q, LOOK_EDGE.toFloat())) } } }
-                        else -> seen(ctx, g, codes, eye, read < MAX_READ).also { if (it.by == Reader.PHONE) read++ }
+                        !words -> PaperPage(emptyList(), codes, false, look = { null })
+                        said.isNotBlank() -> {
+                            val pieces = said.lines().filter { it.isNotBlank() }.map { l -> Piece(l.trim(), spot(p, l.trim())) }
+                            PaperPage(pieces, codes, false, look = { DocScan.opened(f) { again -> again.openPage(i).use { q -> jpeg(draw(q, LOOK_EDGE.toFloat())) } } }, rawPieces = pieces)
+                        }
+                        else -> seen(ctx, g, codes, eye, read < MAX_READ, forms).also { if (it.by == Reader.PHONE) read++ }
                     }
                 }
             }
@@ -158,7 +161,7 @@ class ReadQuality(val mean: Int, val sure: Float) {
 }
 
 /** What Tesseract made of a page, after [turn] quarter turns to the right that put its words upright. */
-class PageRead(val pieces: List<Piece>, val quality: ReadQuality, val turn: Int = 0)
+class PageRead(val pieces: List<Piece>, val quality: ReadQuality, val turn: Int = 0, val rawPieces: List<Piece> = pieces)
 
 /** Reads printed words from a picture, on the phone. Tesseract has no network access and needs nothing from Google. It reads German and English with the same file. */
 object PageWords {
@@ -179,11 +182,11 @@ object PageWords {
      * A poor read is tried again on the other three turns of a small copy, and the best of the four is read in full.
      */
     @Synchronized
-    fun read(ctx: Context, g: Grey): PageRead = reading(ctx, PageRead(emptyList(), ReadQuality(0, 0f))) { t ->
-        val first = page(t, g)
+    fun read(ctx: Context, g: Grey, forms: Boolean = false): PageRead = reading(ctx, PageRead(emptyList(), ReadQuality(0, 0f))) { t ->
+        val first = page(t, g, forms)
         if (!first.quality.poor) first else {
-            val best = choose(t, g)
-            if (best == 0) first else page(t, g.quarter(best)).let { PageRead(it.pieces, it.quality, best) }.takeUnless { it.quality.score <= first.quality.score } ?: first
+            val best = choose(t, g, forms)
+            if (best == 0) first else page(t, g.quarter(best), forms).let { PageRead(it.pieces, it.quality, best, it.rawPieces) }.takeUnless { it.quality.score <= first.quality.score } ?: first
         }
     }
 
@@ -191,7 +194,7 @@ object PageWords {
     @Synchronized
     fun turnOf(ctx: Context, g: Grey): Int = reading(ctx, 0) { t ->
         val n = shrink(g)
-        if (!page(t, g.smaller(n)).quality.poor) 0 else choose(t, g)
+        if (!page(t, g.smaller(n), false).quality.poor) 0 else choose(t, g, false)
     }
 
     private fun shrink(g: Grey) = maxOf(1, maxOf(g.width, g.height) / CHOOSE_EDGE)
@@ -202,23 +205,27 @@ object PageWords {
     } catch (_: UnsatisfiedLinkError) { none } catch (_: NoClassDefFoundError) { none }
 
     /** The turn with the best read of a small copy, 0 when the page as it is reads as well. */
-    private fun choose(t: TessBaseAPI, g: Grey): Int {
+    private fun choose(t: TessBaseAPI, g: Grey, forms: Boolean): Int {
         val small = g.smaller(shrink(g))
-        val scores = (0..3).map { page(t, small.quarter(it)).quality.score }
+        val scores = (0..3).map { page(t, small.quarter(it), forms).quality.score }
         val best = scores.indices.maxByOrNull { scores[it] }!!
         return if (scores[best] > scores[0]) best else 0
     }
 
-    private fun page(t: TessBaseAPI, g: Grey): PageRead {
+    private fun page(t: TessBaseAPI, g: Grey, forms: Boolean): PageRead {
         // The size of the words tells the reader how big they are. A page of 4800 points on its long edge is one of 300 dots per inch.
         t.setVariable("user_defined_dpi", (300 * maxOf(g.width, g.height) / 4800).coerceAtLeast(70).toString())
-        val page = lines(t, g, TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN)
+        // Forms use sparse segmentation so adjacent columns remain separate raw pieces.
+        if (forms) {
+            return lines(t, g, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT, forms = true)
+        }
+        val page = lines(t, g, TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN, forms = false)
         // A wide gap can hide the column of amounts. A page of a bill without any is looked at again, piece by piece.
         if (page.pieces.isEmpty() || page.pieces.any { Amounts.of(it.text).isNotEmpty() }) return page
-        return lines(t, g, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT).takeIf { l -> l.pieces.any { Amounts.of(it.text).isNotEmpty() } } ?: page
+        return lines(t, g, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT, forms = false).takeIf { l -> l.pieces.any { Amounts.of(it.text).isNotEmpty() } } ?: page
     }
 
-    private fun lines(t: TessBaseAPI, g: Grey, mode: Int): PageRead {
+    private fun lines(t: TessBaseAPI, g: Grey, mode: Int, forms: Boolean): PageRead {
         // Set anew, or the reader gives the words of the last time.
         t.setImage(g.at, g.width, g.height, 1, g.width)
         t.pageSegMode = mode; t.getUTF8Text()
@@ -237,6 +244,7 @@ object PageWords {
         }
         // The reader keeps the last page and its layout otherwise, and a page of another size then ends the program.
         t.clear()
-        return PageRead(PageLines.of(out), ReadQuality(mean, if (words == 0) 0f else sure.toFloat() / words))
+        val joined = if (forms) PageLines.ofColumns(out).map { Piece(it.text, it.spot) } else PageLines.of(out)
+        return PageRead(joined, ReadQuality(mean, if (words == 0) 0f else sure.toFloat() / words), rawPieces = out)
     }
 }
