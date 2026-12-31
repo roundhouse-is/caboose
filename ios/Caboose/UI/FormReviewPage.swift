@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 #if canImport(Translation)
-import Translation
+@preconcurrency import Translation
 #endif
 import UniformTypeIdentifiers
 
