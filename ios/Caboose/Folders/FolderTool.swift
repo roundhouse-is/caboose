@@ -562,6 +562,37 @@ enum FolderTool {
     private static let planSure = 0.5, planElse = 0.75
     private static let firstPlanPattern = Finder(#"(?i)^\s*(?:plan|make a plan for)\s+(?:(?:my|the|this)\s+)?(?:today|tomorrow|day|\d{4}-\d{2}-\d{2}|monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|heute|morgen)\b"#)
     static func firstPlanWords(_ text: String) -> Bool { firstPlanPattern.hit(text) }
+    private static let planWord = Finder(#"\p{L}+"#)
+    /// Resolves a day named in `text` against `days`; `named` is true when `text` names a date, relative day or weekday even if not in `days`.
+    static func planDay(_ text: String, _ days: [Day], _ today: Day) -> (day: Day?, named: Bool) {
+        let found = FolderDates.find(text).first
+        var word: (at: Int, day: Day?)?
+        for m in planWord.all(in: text) {
+            guard let raw = m.groups[0], raw.count >= 4 else { continue }
+            let w = raw.lowercased()
+            let picked: Day?
+            switch w {
+            case "today", "heute": picked = today
+            case "tomorrow", "morgen": picked = today.plus(days: 1)
+            default:
+                guard let n = OpenHours.weekday(w) else { continue }
+                picked = days.first { $0 >= today && $0.weekday == n }
+            }
+            word = (m.at.location, picked)
+            break
+        }
+        if let found, word.map({ found.weekday != nil || found.at.location < $0.at }) ?? true {
+            let match: Day?
+            if let y = found.year {
+                match = Day(String(format: "%04d-%02d-%02d", y, found.month, found.day)).flatMap { days.contains($0) ? $0 : nil }
+            } else {
+                match = days.first { found.names($0) }
+            }
+            return (match, true)
+        }
+        if let word { return (word.day.flatMap { days.contains($0) ? $0 : nil }, true) }
+        return (nil, false)
+    }
     /// What the message `text` wants of the plan that the chat shows: its call, and whether it wants something besides it. A model that saw "is on
     /// the card" once can say it again without making the change, so the app makes the call where the decision model is sure. Nil where no plan is
     /// shown, or nobody can say.
@@ -584,7 +615,9 @@ enum FolderTool {
         guard f.state == .kept, !f.isPeople, !f.isHealth, f.kindName == Folder.tripKind || hit.state.dayTrip != nil else { return nil }
         let future = days(f).filter { $0 >= today }
         guard !future.isEmpty else { return nil }
-        let day = DayDesk.day(text, future, today) ?? (future.count == 1 ? future[0] : (future.contains(today) ? today : nil))
+        let picked = planDay(text, future, today)
+        if picked.named && picked.day == nil { return nil }
+        let day = picked.named ? picked.day : (future.count == 1 ? future[0] : (future.contains(today) ? today : nil))
         let got = await decide([planFirstQuestion, planMore], .obj(("trip", .string(MailText.header(f.shown))), ("days", .string(future.map { "\(FolderTrip.on($0)) (\($0.iso))" }.joined(separator: ", "))), ("message", .string(String(text.prefix(1_000))))), FolderDesk.wait)
         let callDay: String
         let more: Bool

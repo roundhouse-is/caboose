@@ -137,6 +137,39 @@ import Testing
         #expect(already == nil)
     }
 
+    /// planFirst parses embedded ISO, FolderDates, and German heute/morgen, and does not fall back to today when another day is named.
+    @Test func aTypedFirstPlanParsesDatesAndActiveTripDays() async throws {
+        let t = try Talk()
+        let activeDays = ["2027-04-12", "2027-04-13", "2027-04-14", "2027-04-15"].compactMap(Day.init)
+        let yes: Scored = .of(.obj((FolderTool.planFirstQuestion.name, .obj(("noul", .of(0.9)))), (FolderTool.planMore.name, .obj(("noul", .of(0.1))))))
+        func dayOf(_ text: String, today: String, scored: Scored = .missing) async -> String? {
+            let ask = await FolderTool.planFirst([], t.app.folders.work.all, about: t.folder, days: { _ in activeDays }, today: Day(today)!, text) { _, _, _ in scored }
+            return ask?.call.flatMap { Arguments($0.arguments)?.text("day") }
+        }
+        // Ahead of trip (Mon 12 Apr .. Thu 15 Apr).
+        #expect(await dayOf("plan 2027-04-13, a walk by the harbour", today: "2027-04-10") == "2027-04-13")
+        #expect(await dayOf("plan 2027-04-13, a walk by the harbour", today: "2027-04-10", scored: yes) == "2027-04-13")
+        #expect(await dayOf("Plan 13 April with a walk", today: "2027-04-10", scored: yes) == "2027-04-13")
+        #expect(await dayOf("plan morgen, ein Spaziergang", today: "2027-04-10") == nil)
+        #expect(await dayOf("plan morgen, ein Spaziergang", today: "2027-04-10", scored: yes) == nil)
+        // Day before trip starts.
+        #expect(await dayOf("plan morgen, ein Spaziergang", today: "2027-04-11") == "2027-04-12")
+        // Active trip: today is in days, so explicit dates and out-of-trip days must not fall back to 2027-04-12.
+        #expect(await dayOf("plan 2027-04-13, a walk by the harbour", today: "2027-04-12") == "2027-04-13")
+        #expect(await dayOf("plan 2027-04-13, a walk by the harbour", today: "2027-04-12", scored: yes) == "2027-04-13")
+        #expect(await dayOf("plan morgen, ein Spaziergang", today: "2027-04-12") == "2027-04-13")
+        #expect(await dayOf("Plan 13 April with a walk", today: "2027-04-12", scored: yes) == "2027-04-13")
+        #expect(await dayOf("plan heute, ein Spaziergang", today: "2027-04-12") == "2027-04-12")
+        #expect(await dayOf("plan heute Morgen, ein Spaziergang", today: "2027-04-12") == "2027-04-12")
+        #expect(await dayOf("plan the day, a walk", today: "2027-04-12") == "2027-04-12")
+        #expect(await dayOf("plan Tuesday, flight home is 2027-04-15", today: "2027-04-12") == "2027-04-13")
+        #expect(await dayOf("plan Thursday, 15 April", today: "2027-04-12", scored: yes) == "2027-04-15")
+        #expect(await dayOf("plan Tuesday, 20 April", today: "2027-04-12", scored: yes) == nil)
+        #expect(await dayOf("plan Friday, a walk", today: "2027-04-12") == nil)
+        #expect(await dayOf("plan Friday, a walk", today: "2027-04-12", scored: yes) == nil)
+        #expect(await dayOf("plan 2027-04-20, a walk", today: "2027-04-12", scored: yes) == nil)
+    }
+
     private nonisolated final class UndoLiar: ChatBackend, @unchecked Sendable {
         private let lock = NSLock()
         private var sent: [ChatRequest] = []

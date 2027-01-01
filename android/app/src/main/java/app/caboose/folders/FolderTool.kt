@@ -316,6 +316,27 @@ object FolderTool {
     private const val PLAN_SURE = 0.5; private const val PLAN_ELSE = 0.75
     private val firstPlanPattern = Regex("""^\s*(?:plan|make a plan for)\s+(?:(?:my|the|this)\s+)?(?:today|tomorrow|day|\d{4}-\d{2}-\d{2}|monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|heute|morgen)\b""", RegexOption.IGNORE_CASE)
     internal fun firstPlanWords(text: String) = firstPlanPattern.containsMatchIn(text)
+    private val planWord = Regex("""\p{L}+""")
+    /** Resolves a day named in [text] against [days]; the second value is true when [text] names a date, relative day or weekday even if not in [days]. */
+    internal fun planDay(text: String, days: List<java.time.LocalDate>, today: java.time.LocalDate): Pair<java.time.LocalDate?, Boolean> {
+        val found = FolderDates.find(text).firstOrNull()
+        val word = planWord.findAll(text).firstNotNullOfOrNull { m ->
+            val w = m.value.lowercase()
+            if (w.length < 4) null
+            else when (w) {
+                "today", "heute" -> m.range.first to today
+                "tomorrow", "morgen" -> m.range.first to today.plusDays(1)
+                else -> OpenHours.weekday(w)?.let { n -> m.range.first to days.firstOrNull { it >= today && it.dayOfWeek.value == n } }
+            }
+        }
+        if (found != null && (word == null || found.weekday != null || found.at.first < word.first)) {
+            val match = if (found.year != null) runCatching { java.time.LocalDate.of(found.year, found.month, found.day) }.getOrNull()?.takeIf { it in days }
+            else days.firstOrNull { found.names(it) }
+            return match to true
+        }
+        if (word != null) return word.second?.takeIf { it in days } to true
+        return null to false
+    }
     /** The call that the last message of [chat] means, and whether the message wants something besides it. */
     class PlanAsk(val call: app.caboose.net.ToolCall?, val more: Boolean)
     /** Whether the message [text], which made a plan, wants something besides it. When nobody can say, the model goes on with what the tool gave it. */
@@ -359,7 +380,9 @@ object FolderTool {
         val today = app.caboose.agent.TripBuild.now().atZone(ZoneId.systemDefault()).toLocalDate()
         val days = DayDesk.days(work, f.id).filter { it >= today }
         if (days.isEmpty()) return null
-        val day = DayDesk.day(text, days, today) ?: days.singleOrNull() ?: today.takeIf { it in days }
+        val (namedDay, named) = planDay(text, days, today)
+        if (named && namedDay == null) return null
+        val day = if (named) namedDay else days.singleOrNull() ?: today.takeIf { it in days }
         val got = decide(
             buildJsonObject {
                 put("plan", app.caboose.net.Decide.noul(PLAN_FIRST))

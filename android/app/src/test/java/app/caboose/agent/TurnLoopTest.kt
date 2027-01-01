@@ -1373,6 +1373,49 @@ class TurnLoopTest {
         }
     }
 
+    /** planFirst parses embedded ISO, FolderDates, and German heute/morgen, and does not fall back to today when another day is named. */
+    @Test fun aTypedFirstPlanParsesDatesAndActiveTripDays() = runBlocking {
+        val dao = FolderDesk.dao(ctx); val now = System.currentTimeMillis()
+        val id = dao.insert(Folder(name = "Coast trip", kind = Folder.TRIP, trip = TripData(listOf(TripStated("Kornmark", source = TripStated.LINE)), from = "2027-04-12", to = "2027-04-15", seen = listOf("Kornmark")).text, state = Folder.KEPT, createdAt = now, checkedAt = now, said = Folder.NONE))
+        val chatId = "typed-plan-dates"
+        FolderChats.mark(ctx, chatId, FolderTool.card(dao.one(id)!!))
+        val yes = app.caboose.net.Scored.Of(buildJsonObject { put("plan", buildJsonObject { put("noul", 0.9) }); put("more", buildJsonObject { put("noul", 0.1) }) })
+        val none: app.caboose.net.Scored = app.caboose.net.Scored.Missing
+        suspend fun dayOf(text: String, scored: app.caboose.net.Scored = none): String? =
+            FolderTool.planFirst(ctx, db.dao(), chatId, emptyList(), text) { _, _ -> scored }?.call?.let { Json.parseToJsonElement(it.args).jsonObject["day"]?.jsonPrimitive?.content }
+        try {
+            // Ahead of trip (Mon 12 Apr .. Thu 15 Apr).
+            TripBuild.todayOverride = java.time.LocalDate.parse("2027-04-10")
+            assertEquals("2027-04-13", dayOf("plan 2027-04-13, a walk by the harbour", none))
+            assertEquals("2027-04-13", dayOf("plan 2027-04-13, a walk by the harbour", yes))
+            assertEquals("2027-04-13", dayOf("Plan 13 April with a walk", yes))
+            assertNull(dayOf("plan morgen, ein Spaziergang", none))
+            assertNull(dayOf("plan morgen, ein Spaziergang", yes))
+            // Day before trip starts.
+            TripBuild.todayOverride = java.time.LocalDate.parse("2027-04-11")
+            assertEquals("2027-04-12", dayOf("plan morgen, ein Spaziergang", none))
+            // Active trip: today is in days, so explicit dates and out-of-trip days must not fall back to 2027-04-12.
+            TripBuild.todayOverride = java.time.LocalDate.parse("2027-04-12")
+            assertEquals("2027-04-13", dayOf("plan 2027-04-13, a walk by the harbour", none))
+            assertEquals("2027-04-13", dayOf("plan 2027-04-13, a walk by the harbour", yes))
+            assertEquals("2027-04-13", dayOf("plan morgen, ein Spaziergang", none))
+            assertEquals("2027-04-13", dayOf("Plan 13 April with a walk", yes))
+            assertEquals("2027-04-12", dayOf("plan heute, ein Spaziergang", none))
+            assertEquals("2027-04-12", dayOf("plan heute Morgen, ein Spaziergang", none))
+            assertEquals("2027-04-12", dayOf("plan the day, a walk", none))
+            assertEquals("2027-04-13", dayOf("plan Tuesday, flight home is 2027-04-15", none))
+            assertEquals("2027-04-15", dayOf("plan Thursday, 15 April", yes))
+            assertNull(dayOf("plan Tuesday, 20 April", yes))
+            assertNull(dayOf("plan Friday, a walk", none))
+            assertNull(dayOf("plan Friday, a walk", yes))
+            assertNull(dayOf("plan 2027-04-20, a walk", yes))
+        } finally {
+            FolderChats.forget(ctx, chatId)
+            TripBuild.todayOverride = null
+            dao.drop(id)
+        }
+    }
+
     /** A false "Taken back." answer for a day plan without a tool call is sent back once. */
     @Test fun aClaimedPlanUndoWithoutACallIsAskedAgain() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION)
