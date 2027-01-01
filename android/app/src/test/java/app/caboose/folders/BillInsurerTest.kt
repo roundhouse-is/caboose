@@ -114,6 +114,12 @@ class BillInsurerTest {
         assertFalse(BillPaper.verifyMoneyInQuote("368.00 EUR", "ClearGuard Legal covers 80% of this 1,840.00 EUR bill."))
         assertFalse(BillPaper.verifyMoneyInQuote("150.00 USD", "Your deductible is 150.00 EUR."))
         assertFalse(BillPaper.verifyMoneyInQuote("150.00 EUR", "Your deductible is 150.00 EUR.", currencyHint = "USD"))
+        assertFalse(BillPaper.verifyMoneyInQuote("150.00", "Your deductible is 150.00 EUR.", currencyHint = "BTC"))
+        assertFalse(BillPaper.verifyMoneyInQuote("150.00", "Your deductible is 150.00 EUR.", currencyHint = "for"))
+        assertFalse(BillPaper.verifyMoneyInQuote("20 pourcent", "Vous payez 20 pourcent."))
+        assertFalse(BillPaper.verifyMoneyInQuote("20.00 EUR", "Vous payez 20 pourcent."))
+        assertFalse(BillPaper.verifyMoneyInQuote("20 vom Hundert", "Sie zahlen 20 vom Hundert."))
+        assertFalse(BillPaper.verifyMoneyInQuote("20.00 EUR", "Sie zahlen 20 vom Hundert."))
         assertTrue(BillPaper.verifyMoneyInQuote("150.00 USD", "Your deductible is 150.00 USD on this 1,840.00 EUR bill."))
         assertFalse(BillPaper.verifyMoneyInQuote("150.00 EUR", "On this 1,840.00 EUR bill, your deductible in CHF is 150.00."))
         assertTrue(BillPaper.verifyMoneyInQuote("150.00 EUR", "All sums in EUR. Your deductible is 150.00."))
@@ -357,5 +363,56 @@ class BillInsurerTest {
         }
         assertFalse(BillPaper.INSURER_READING.contains('\u2014'))
         assertFalse(BillPaper.INSURER_READING.contains('\u2013'))
+    }
+
+    @Test fun `merge normalizes dot-terminated currency amounts without 100x inflation`() {
+        assertEquals("150.00", BillPaper.normalizeMoney("150.00 Fr."))
+        assertEquals("150.00", BillPaper.normalizeMoney("150.00 EUR."))
+        assertEquals("150.00", BillPaper.normalizeMoney("150.00 Rs."))
+        assertEquals("150.00", BillPaper.normalizeMoney("150.00 SFr."))
+        assertEquals("150.00", BillPaper.normalizeMoney("150.00."))
+        assertEquals("1840.00", BillPaper.normalizeMoney("1'840.00 Fr."))
+        assertEquals("", BillPaper.normalizeMoney("-150.00 Fr."))
+        assertEquals("", BillPaper.normalizeMoney("150.00 or 200.00 EUR."))
+
+        fun mergeShare(cur: String, suffix: String): FolderBill.Info {
+            val text = "Lantern Law\nInvoice LL-9\nTotal due: 1840.00 $cur\nDue date: 2027-01-15\nPlease pay 150.00 $suffix"
+            val p = paper(1L, text)
+            val raw = """{"entries":[{"mail":"1","kind":"bill","label":"invoice","value":"Invoice","quote":"Total due: 1840.00 $cur","payee":"Lantern Law","amount":"1840.00 $cur","currency":"$cur","due":"2027-01-15","total_amount":"1840.00 $suffix","insurer_involved":"true","owner_share":"150.00 $suffix","share_quote":"Please pay 150.00 $suffix"}]}"""
+            val read = FolderRead.parsed(raw, listOf(FolderRead.Piece(p, text)), zone).orEmpty()
+            val said = BillPaper.read(read, p.id, text)
+            val bill = FolderBill.read(text, today, said)!!
+            return FolderBill.merge(p, read, bill, said).mapNotNull(FolderBill::of).single()
+        }
+
+        val chf = mergeShare("CHF", "Fr.")
+        assertEquals("1840.00", chf.totalAmount)
+        assertEquals("150.00", chf.ownerShare)
+        assertEquals("CHF", chf.ownerShareCurrency)
+        assertEquals("1690.00", chf.insurerRest)
+
+        val eur = mergeShare("EUR", "EUR.")
+        assertEquals("1840.00", eur.totalAmount)
+        assertEquals("150.00", eur.ownerShare)
+        assertEquals("EUR", eur.ownerShareCurrency)
+        assertEquals("1690.00", eur.insurerRest)
+
+        val inr = mergeShare("INR", "Rs.")
+        assertEquals("1840.00", inr.totalAmount)
+        assertEquals("150.00", inr.ownerShare)
+        assertEquals("INR", inr.ownerShareCurrency)
+        assertEquals("1690.00", inr.insurerRest)
+
+        val refundText = "Cedar Physio\nPaid invoice CP-9\nTotal paid: 420.00 CHF\nPaid on 2026-12-28\nYou paid 420.00 Fr. Expected refund: 336.00 Fr."
+        val refundPaper = paper(2L, refundText)
+        val refundRaw = """{"entries":[{"mail":"1","kind":"bill","label":"paid_invoice","value":"Paid invoice","quote":"Total paid: 420.00 CHF","payee":"Cedar Physio","amount":"420.00 CHF","currency":"CHF","paid_day":"2026-12-28","paid_full":"true","cash_paid":"420.00 Fr.","refund_expected":"336.00 Fr.","refund_quote":"You paid 420.00 Fr. Expected refund: 336.00 Fr.","refund_state":"expected"}]}"""
+        val refundRead = FolderRead.parsed(refundRaw, listOf(FolderRead.Piece(refundPaper, refundText)), zone).orEmpty()
+        val refundSaid = BillPaper.read(refundRead, refundPaper.id, refundText)
+        val refundBill = FolderBill.read(refundText, today, refundSaid)!!
+        val refundInfo = FolderBill.merge(refundPaper, refundRead, refundBill, refundSaid).mapNotNull(FolderBill::of).single()
+        assertEquals("420.00", refundInfo.cashPaid)
+        assertEquals("CHF", refundInfo.cashPaidCurrency)
+        assertEquals("336.00", refundInfo.refundExpected)
+        assertEquals("CHF", refundInfo.refundCurrency)
     }
 }

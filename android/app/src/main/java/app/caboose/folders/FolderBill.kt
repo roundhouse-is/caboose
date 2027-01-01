@@ -510,15 +510,15 @@ object FolderBill {
         val why = if (saidPaper?.kind in BillPaper.settled) "" else if (saidPaper?.doubted == true) PAID else reason(paper.text, codes(paper), bill.amount.orEmpty(), bill.currency.orEmpty(), server = saidPaper != null && BillMail.splitMoney(saidPaper.amount.value).first.isNotEmpty())
         val refundFlow = saidPaper != null && !saidPaper.doubted && (saidPaper.paidFull || (saidPaper.kind in BillPaper.settled && saidPaper.refundState.isNotEmpty()))
         val isInsurerCase = saidPaper?.let { it.insurerInvolved || it.shareStated || refundFlow } == true
-        val totalSplit = saidPaper?.totalAmount?.value.orEmpty().let { BillMail.normalizeAmount(it).orEmpty() }
+        val totalSplit = BillPaper.normalizeMoney(saidPaper?.totalAmount?.value.orEmpty())
         val totalAmt = totalSplit.ifEmpty { if (isInsurerCase) bill.amount.orEmpty() else "" }
         val shareOk = saidPaper != null && saidPaper.shareStated && !refundFlow
-        val shareAmount = if (shareOk) BillMail.normalizeAmount(saidPaper!!.ownerShare.value).orEmpty() else ""
+        val shareAmount = if (shareOk) BillPaper.normalizeMoney(saidPaper!!.ownerShare.value) else ""
         val shareStated = shareOk && shareAmount.isNotEmpty()
         val shareCur = if (shareStated) saidPaper!!.shareCurrency.value.trim().uppercase() else ""
         val shareQuoteStr = if (shareStated || (saidPaper?.insurerInvolved == true && !refundFlow)) saidPaper!!.shareQuote else ""
         val shareSrc = sourceMailId(paper, shareQuoteStr, mails)
-        val cashAmount = if (refundFlow) BillMail.normalizeAmount(saidPaper!!.cashPaid.value).orEmpty().ifEmpty {
+        val cashAmount = if (refundFlow) BillPaper.normalizeMoney(saidPaper!!.cashPaid.value).ifEmpty {
             if (saidPaper.kind in setOf(BillPaper.RECEIPT, BillPaper.PAID)) bill.amount.orEmpty() else ""
         } else ""
         val cashCur = if (refundFlow) {
@@ -526,7 +526,7 @@ object FolderBill {
             else if (cashAmount.isNotEmpty()) bill.currency.orEmpty().trim().uppercase()
             else ""
         } else ""
-        val refundAmt = if (refundFlow) BillMail.normalizeAmount(saidPaper!!.refundExpected.value).orEmpty() else ""
+        val refundAmt = if (refundFlow) BillPaper.normalizeMoney(saidPaper!!.refundExpected.value) else ""
         val refundCur = if (refundFlow && refundAmt.isNotEmpty()) saidPaper!!.refundCurrency.value.trim().uppercase() else ""
         val refundQuoteStr = if (refundFlow) saidPaper!!.refundQuote else ""
         val refundSrc = sourceMailId(paper, refundQuoteStr, mails)

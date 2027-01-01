@@ -95,7 +95,7 @@ object BillPaper {
     /**
      * Shared static wording for insurer involvement, explicit owner share (deductible, excess, Selbstbeteiligung, co-pay, retainer),
      * and separate full-payment-then-refund extraction. Appended after [BillSubs.READING] in [FolderRead.entries] so the earlier
-     * prompt prefix stays byte-stable. Keep byte-for-byte identical with iOS `BillInsurer.reading`.
+     * prompt prefix stays byte-stable. Keep byte-for-byte identical with iOS `BillPaper.insurerReading`.
      */
     const val INSURER_READING = "When an insurer or third-party payer is involved, or the paper or mail mentions a deductible, excess, Selbstbeteiligung, co-pay or retainer, also give these keys on the bill entry when printed: " +
         "total_amount (the whole bill sum with tax, like 1840.00 EUR), " +
@@ -260,8 +260,8 @@ object BillPaper {
     private val TRUES = setOf("true", "yes")
     private val BOOLS = setOf("true", "yes", "false", "no")
     private val QUOTE_MONEY = Regex("\\d[\\d.,'\u00a0]*")
-    private val PERCENT_VALUE = Regex("(?i)%|\\b(?:percent|per\\s+cent|prozent|pct)\\b|v\\.\\s*h\\.(?![\\p{L}\\p{N}])")
-    private val PERCENT_AFTER = Regex("(?i)^\\s*(?:%|percent\\b|per\\s+cent\\b|prozent\\b|pct\\b|v\\.\\s*h\\.(?![\\p{L}\\p{N}])|vom\\s+hundert\\b)")
+    private val PERCENT_VALUE = Regex("(?i)%|\\b(?:percent|per\\s+cent|prozent|pourcent|pct|vom\\s+hundert)\\b|v\\.\\s*h\\.(?![\\p{L}\\p{N}])")
+    private val PERCENT_AFTER = Regex("(?i)^\\s*(?:%|percent\\b|per\\s+cent\\b|prozent\\b|pourcent\\b|pct\\b|v\\.\\s*h\\.(?![\\p{L}\\p{N}])|vom\\s+hundert\\b)")
     private val ISO_CURRENCIES = setOf(
         "EUR", "USD", "GBP", "CHF", "INR", "JPY", "CAD", "AUD", "NZD",
         "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "RON", "BGN", "HRK",
@@ -324,9 +324,17 @@ object BillPaper {
             .orEmpty()
     }
 
+    /** Normalizes a single non-negative money token extracted from [raw], stripping trailing punctuation so `"150.00 EUR."` yields `"150.00"`. */
+    internal fun normalizeMoney(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || LEADING_NEGATIVE.containsMatchIn(trimmed) || FolderCheck.amounts(trimmed).size != 1) return ""
+        val token = QUOTE_MONEY.find(trimmed)?.value?.trimEnd('.', ',', '\'', '\u00a0') ?: return ""
+        return BillMail.normalizeAmount(token).orEmpty()
+    }
+
     /**
      * Verifies that [rawValue] is a single non-percentage decimal amount appearing verbatim in [quote]
-     * (never followed by `%`/`percent`/`Prozent`), with no currency contradicting the quote.
+     * (never followed by `%`/`percent`/`per cent`/`Prozent`/`pourcent`/`v. H.`/`vom Hundert`), with no currency contradicting the quote or hint.
      */
     internal fun verifyMoneyInQuote(rawValue: String, quote: String, allowZero: Boolean = true, currencyHint: String = ""): Boolean {
         val trimmed = rawValue.trim()
@@ -343,7 +351,9 @@ object BillPaper {
         }.toList()
         if (matches.isEmpty()) return false
         val valCur = currencyFrom(trimmed)
-        val hintCur = currencyCode(currencyHint)
+        val rawHint = currencyHint.trim()
+        val hintCur = currencyCode(rawHint)
+        if (rawHint.isNotEmpty() && hintCur.isEmpty()) return false
         if (valCur.isNotEmpty() && hintCur.isNotEmpty() && valCur != hintCur) return false
         val rawCur = valCur.ifEmpty { hintCur }
         if (rawCur.isNotEmpty()) {
