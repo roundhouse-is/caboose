@@ -169,6 +169,30 @@
      "subject": "",
      "day": ""
     }
+   },
+   {
+    "name": "a covering note marker before a real forward block",
+    "subject": "Fwd: Invoice INV-612",
+    "text": "Forwarded message:\nSee attached invoice.\n\n---------- Forwarded message ---------\nFrom: Billing Beispiel <billing@vendor-beispiel.example>\nDate: Mon, 14 Dec 2026 08:05:00 +0100\nSubject: Invoice INV-612\n\nAmount due: 49.00 EUR\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "billing@vendor-beispiel.example",
+     "name": "Billing Beispiel",
+     "subject": "Invoice INV-612",
+     "day": "2026-12-14"
+    }
+   },
+   {
+    "name": "a forward with mailto prefix on a bare address",
+    "subject": "Fwd: Invoice INV-613",
+    "text": "---------- Forwarded message ---------\nFrom: [Billing Beispiel](mailto:billing@vendor-beispiel.example)\nDate: Mon, 14 Dec 2026 08:05:00 +0100\nSubject: Invoice INV-613\n\nAmount due: 19.00 EUR\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "billing@vendor-beispiel.example",
+     "name": "",
+     "subject": "Invoice INV-613",
+     "day": "2026-12-14"
+    }
    }
   ]
  },
@@ -281,6 +305,20 @@
      "subject": "Re: Fwd: Invoice copy",
      "day": "2026-12-15",
      "textHas": "Forgot to include the original.",
+     "bookings": []
+    }
+   },
+   {
+    "name": "a covering note marker before an attached message rfc822",
+    "raw": "From: Pat Partner <pat@family.example>\nTo: alex@example.test\nSubject: Fwd: Ihre Rechnung RE-7103\nDate: Tue, 15 Dec 2026 18:00:00 +0100\nContent-Type: multipart/mixed; boundary=\"COV\"\n\n--COV\nContent-Type: text/plain; charset=utf-8\n\nForwarded message:\nSee attached invoice.\n\n--COV\nContent-Type: message/rfc822\nContent-Disposition: attachment\n\nFrom: Energie Beispiel <billing@energie-beispiel.example>\nTo: pat@family.example\nSubject: Ihre Rechnung RE-7103\nDate: Mon, 14 Dec 2026 09:00:00 +0100\nContent-Type: text/plain; charset=utf-8\n\nRechnungsbetrag: 49.00 EUR\nZahlbar bis: 2026-12-28\n\n--COV--\n",
+    "expect": {
+     "sender": "pat@family.example",
+     "senderName": "Pat Partner",
+     "original": "billing@energie-beispiel.example",
+     "originalName": "Energie Beispiel",
+     "subject": "Ihre Rechnung RE-7103",
+     "day": "2026-12-14",
+     "textHas": "Rechnungsbetrag: 49.00 EUR",
      "bookings": []
     }
    }
