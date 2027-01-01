@@ -116,9 +116,14 @@ struct ContactsTests {
         #expect(def.label == "Read contacts")
         #expect(def.usual == .auto)
         #expect(def.description.contains("calendar_read"))
+        #expect(def.description.contains("web_search"))
         #expect(Kept.whole.contains(ContactsRead.name))
         #expect(PartTools.open.contains(ContactsRead.name))
-        #expect(ToolShort.of(ContactsRead.name) == "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too.")
+        #expect(ToolShort.of(ContactsRead.name) == "Look up contacts before web_search for address, phone, email; try calendar_read.")
+        for c in try #require(vectors("tool-short")["contacts"]?.items) {
+            let text = try #require(c["text"]?.text), want = try #require(c["want"]?.flag)
+            #expect(ToolShort.wantsContacts(text) == want, "\(text)")
+        }
         // Invariant 1: spec is byte-stable.
         #expect(def.spec(.full).encoded == def.spec(.full).encoded)
         // Refused contacts hides tool from Tools.offered.

@@ -149,16 +149,24 @@ class ContactsReadTest {
         assertEquals("auto", def.defaultPerm)
         assertEquals("Phone", def.group)
         assertTrue("description should point to calendar_read for missing birthdays", "calendar_read" in def.description)
+        assertTrue("description should steer ahead of web_search", "web_search" in def.description)
         assertTrue(KeepRules.sorted(ContactsRead.NAME))
         assertTrue(ContactsRead.NAME in PartTools.open)
         assertTrue(ToolNames.known(ContactsRead.LABEL))
         assertNotNull(ToolShort.of(ContactsRead.NAME))
         assertEquals(
-            "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too.",
+            "Look up contacts before web_search for address, phone, email; try calendar_read.",
             ToolShort.of(ContactsRead.NAME),
         )
         assertTrue(ContactsRead.NAME in ruleHits(Builtins.all, "Can you check my contacts for mom's birthday?"))
         assertTrue(ContactsRead.NAME in ruleHits(Builtins.all, "What is my sister's phone number?"))
+        val cases = Json.parseToJsonElement(javaClass.getResource("/tool-short.json")!!.readText()).jsonObject["contacts"]!!.jsonArray
+        for (c in cases) {
+            val o = c.jsonObject
+            val text = o["text"]!!.jsonPrimitive.content
+            val want = o["want"]!!.jsonPrimitive.boolean
+            assertEquals(text, want, ContactsRead.NAME in ruleHits(Builtins.all, text))
+        }
         // Invariant 1: rendering the tool spec twice produces byte-identical JSON.
         val spec1 = ToolRegistry.render(listOf(def), Tier.Full).toString()
         val spec2 = ToolRegistry.render(listOf(def), Tier.Full).toString()

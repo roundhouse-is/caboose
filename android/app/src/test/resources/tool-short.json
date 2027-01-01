@@ -5,7 +5,7 @@
     "calendar_change": "Change, move or remove events of the user's calendar, all in one call, by the id from calendar_read. Never ask the user for an id."
   },
   "short": {
-    "web_search": "Search the web. A place in the message comes before the phone's country.",
+    "web_search": "Search web; place before country. Use contacts_read for contact details.",
     "web_fetch": "Open and read a web page or website by its address, as text. A long page comes in parts.",
     "code_run": "Run code for sums and data. No network, no charts.",
     "memory_save": "Remember a lasting fact about the user, in one sentence.",
@@ -53,7 +53,7 @@
     "folder": "The user's folders, one per matter such as a repair or a trip. Not the calendar.",
     "nowledge_mem__search": "Search the user's Nowledge Mem for memories, decisions and notes.",
     "nowledge_mem__save": "Save one lasting fact or decision to the user's Nowledge Mem.",
-    "contacts_read": "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too.",
+    "contacts_read": "Look up contacts before web_search for address, phone, email; try calendar_read.",
     "weather": "The weather forecast from MET Norway for a place, or where the user is.",
     "set_up_from_link": "Offers to set up the skill and the service a page provides.",
     "not_for_me": "Notes that a place, business or person to go to is not for the user, or may be again."
@@ -104,5 +104,41 @@
       "most": 10,
       "want": ""
     }
+  ],
+  "contacts": [
+    {"text": "What is Priya's address?", "want": true},
+    {"text": "What is Priya\u2019s home address?", "want": true},
+    {"text": "What is Dr. M\u00fcller's address?", "want": true},
+    {"text": "Can you find Dr. M\u00fcller's phone number?", "want": true},
+    {"text": "What is Jonas' email?", "want": true},
+    {"text": "What is Caf\u00e9's e-mail?", "want": true},
+    {"text": "Give me Ben's mobile number", "want": true},
+    {"text": "When is Clara's birthday?", "want": true},
+    {"text": "Look up Sam's contact details", "want": true},
+    {"text": "Find Nadia's contact info", "want": true},
+    {"text": "What is the address of Priya?", "want": true},
+    {"text": "What is the postal address for Alex?", "want": true},
+    {"text": "What is the phone number of my dentist?", "want": true},
+    {"text": "What is the email address for Nadia?", "want": true},
+    {"text": "What is the email of Priya?", "want": true},
+    {"text": "What is the phone of Ben?", "want": true},
+    {"text": "Where does Priya live?", "want": true},
+    {"text": "Where does my mom live?", "want": true},
+    {"text": "Where do my parents live?", "want": true},
+    {"text": "What is Anna-Lena's phone?", "want": true},
+    {"text": "Can you check my contacts for mom's birthday?", "want": true},
+    {"text": "What is my sister's phone number?", "want": true},
+    {"text": "What is the weather here", "want": false},
+    {"text": "What is the capital of France", "want": false},
+    {"text": "What is the IP address of this router?", "want": false},
+    {"text": "What is the web address of Wikipedia?", "want": false},
+    {"text": "What is the address of the train station?", "want": false},
+    {"text": "Send an email to Priya", "want": false},
+    {"text": "Write an email for Ben", "want": false},
+    {"text": "Tell me the number of days in March", "want": false},
+    {"text": "Where do kangaroos live?", "want": false},
+    {"text": "Where does the train stop?", "want": false},
+    {"text": "What is the return address on this letter?", "want": false},
+    {"text": "remind me to call the dentist at three", "want": false}
   ]
 }

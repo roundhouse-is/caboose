@@ -1635,9 +1635,21 @@ import SwiftData
 
     /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`. Returns the tools newly carried for this message.
     @discardableResult private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget, gated: Bool = false, native: Bool = true) async -> [String] {
-        guard app.list?.decider != nil, Sensor.worth(asked.text, gated: gated), !sensed.contains(asked.id) else { return [] }
+        guard Sensor.worth(asked.text, gated: gated), !sensed.contains(asked.id) else { return [] }
         // A spoken turn does not wait for a look at every missing tool: it took 2.8 seconds of silence for each question and added nothing. The model has `more_tools`.
         let kit = ToolKit.of(tools, budget, extra: carried, gives: native), missing = spokenTurn && !gated ? [] : kit.missing
+        func contactsFallback() -> [String] {
+            guard missing.contains(where: { $0.name == ContactsRead.name }), ToolShort.wantsContacts(asked.text) else { return [] }
+            return [ContactsRead.name]
+        }
+        guard app.list?.decider != nil else {
+            let fallback = contactsFallback()
+            guard !fallback.isEmpty else { return [] }
+            sensed.insert(asked.id)
+            let had = carried, names = kit.added + kit.add(fallback)
+            carry(names)
+            return names.filter { !had.contains($0) }
+        }
         let askPlaces = !NotSuggestedStore(context: app.store.context).all.isEmpty
         let mayFolders = !temporary && run == nil && app.settings.level(FolderTool.tool) != .off
         let askHealth = mayFolders && HealthFacts.own(app.folders.work.all) != nil
@@ -1661,7 +1673,8 @@ import SwiftData
             if askNoted { ownNotes[asked.id] = Sensor.wantsNotes(said) }
             if !folders.isEmpty { saidFolders[asked.id] = FolderMeant.said(said, folders) }
             if askHealth, !none { ownHealth[asked.id] = Sensor.wantsHealth(said) }
-            let order = none && gated ? Sensor.undecided.filter { n in missing.contains { $0.name == n } } : Sensor.ordered(said, missing, all: tools)
+            let fallback = none ? contactsFallback() : []
+            let order = none && gated ? fallback + Sensor.undecided.filter { n in missing.contains { $0.name == n } } : none ? fallback : Sensor.ordered(said, missing, all: tools)
             // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
             let had = carried, names = kit.added + kit.add(order)
             carry(names)

@@ -176,7 +176,8 @@ object Builtins {
     /** Fixed, with no country in it: the phone's is in the tail of each message, see docs/architecture/search.md. The iPhone sends the same. */
     internal const val SEARCH_TEXT = "Search the web. Returns titles, links and snippets. Results lean to the country of the user's phone, named in the background of their message. " +
         "A place or postcode in the message comes first: put it in place as written, and give country when the message names one. " +
-        "When the user asks for a local service and names no place, search in the phone's country or ask where; never search the national services of another country."
+        "When the user asks for a local service and names no place, search in the phone's country or ask where; never search the national services of another country. " +
+        "For a person's address, phone, email or birthday, check contacts_read before searching the web."
     internal const val SEARCH_PLACE = "Town, address or postcode the search is about, as written in the message"
     internal const val SEARCH_COUNTRY = "Two-letter country code, only when the message names a country"
 

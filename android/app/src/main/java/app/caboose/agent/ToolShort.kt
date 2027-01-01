@@ -6,7 +6,7 @@ package app.caboose.agent
  */
 object ToolShort {
     private val written = mapOf(
-        "web_search" to "Search the web. A place in the message comes before the phone's country.",
+        "web_search" to "Search web; place before country. Use contacts_read for contact details.",
         "web_fetch" to "Open and read a web page or website by its address, as text. A long page comes in parts.",
         "code_run" to "Run code for sums and data. No network, no charts.",
         "memory_save" to "Remember a lasting fact about the user, in one sentence.",
@@ -62,7 +62,7 @@ object ToolShort {
         "weather" to "The weather forecast from MET Norway for a place, or where the user is.",
         "set_up_from_link" to "Offers to set up the skill and the service a page provides.",
         "not_for_me" to "Notes that a place, business or person to go to is not for the user, or may be again.",
-        "contacts_read" to "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too.",
+        "contacts_read" to "Look up contacts before web_search for address, phone, email; try calendar_read.",
     )
 
     /** The written short text of a tool of the app, null for a server's tool. */

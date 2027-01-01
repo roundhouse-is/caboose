@@ -4,7 +4,7 @@ import Foundation
 /// a server's own text is cut at the end of a sentence. Fixed text, so the tool block keeps its bytes.
 nonisolated enum ToolShort {
     private static let written: [String: String] = [
-        "web_search": "Search the web. A place in the message comes before the phone's country.",
+        "web_search": "Search web; place before country. Use contacts_read for contact details.",
         "web_fetch": "Open and read a web page or website by its address, as text. A long page comes in parts.",
         "code_run": "Run code for sums and data. No network, no charts.",
         "memory_save": "Remember a lasting fact about the user, in one sentence.",
@@ -57,7 +57,7 @@ nonisolated enum ToolShort {
         "folder": "The user's folders, one per matter such as a repair or a trip. Not the calendar.",
         "nowledge_mem__search": "Search the user's Nowledge Mem for memories, decisions and notes.",
         "nowledge_mem__save": "Save one lasting fact or decision to the user's Nowledge Mem.",
-        "contacts_read": "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too.",
+        "contacts_read": "Look up contacts before web_search for address, phone, email; try calendar_read.",
         "weather": "The weather forecast from MET Norway for a place, or where the user is.",
         "set_up_from_link": "Offers to set up the skill and the service a page provides.",
         "not_for_me": "Notes that a place, business or person to go to is not for the user, or may be again.",
@@ -65,6 +65,16 @@ nonisolated enum ToolShort {
 
     /// The written short text of a tool of the app, nil for a server's tool.
     static func of(_ name: String) -> String? { written[name] }
+
+    private static let contactsPattern: NSRegularExpression = {
+        let p = #"(?<![\p{L}\p{N}])(?:(?:contacts?|address book|phone ?number|birthday of|my (?:mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin|boss|manager|assistant)|(?:mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin).s (?:birthday|number|phone|email|address)|[\p{L}]+(?:'s|\u2019s|s['\u2019])\s+(?:(?:home|work|office|postal|street|mailing|mobile|cell|telephone|phone|e-?mail)\s+)*(?:birthday|number|phone|mobile|cell|e-?mail|address|contact\s+(?:details|info))|where\s+(?:does\s+(?!the\b|a\b|an\b|i\b|we\b|you\b|they\b|it\b|he\b|she\b|this\b|that\b)(?:my\s+)?[\p{L}]+|do\s+my\s+[\p{L}]+)\s+live)(?![\p{L}\p{N}])|(?:birthday|phone\s+number|mobile\s+number|cell\s+number|telephone\s+number|e-?mail\s+address|postal\s+address|home\s+address|work\s+address|street\s+address|mailing\s+address|contact\s+(?:details|info)|(?<!web\s)(?<!ip\s)(?<!mac\s)(?<!return\s)(?<!url\s)address)\s+(?:of|for)\s+(?!the\b|a\b|an\b|this\b|that\b|your\b|our\b|it\b|its\b|me\b|you\b)|(?:e-?mail|phone|mobile|cell)\s+of\s+(?!the\b|a\b|an\b|this\b|that\b|your\b|our\b|it\b|its\b|me\b|you\b))"#
+        return try! NSRegularExpression(pattern: p, options: [.caseInsensitive])
+    }()
+
+    /// Word-rule fallback for contact lookups when no decision model answered, matching Android `Plan.kt`.
+    static func wantsContacts(_ text: String) -> Bool {
+        contactsPattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
 
     /// Whole sentences of `text` up to `most` characters; when even the first is longer, its words up to there.
     static func cut(_ text: String, _ most: Int) -> String {
