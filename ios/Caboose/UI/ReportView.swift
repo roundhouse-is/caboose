@@ -115,7 +115,7 @@ struct ReportPage: View {
                         if compactFoot { sendButton(r).dynamicTypeSize(...DynamicTypeSize.accessibility2) }
                         else { buttons(r) }
                     }
-                    .padding(.horizontal, 16).padding(.top, compactFoot ? 6 : 8).padding(.bottom, compactFoot ? 8 : 12)
+                    .padding(.horizontal, 16).padding(.top, compactFoot ? 4 : 8).padding(.bottom, compactFoot ? 4 : 12)
                 }
                 .background(Ink.ground)
             }
