@@ -596,7 +596,7 @@ import Testing
         let paid = BillCases.case(1, i, paid: Day("2026-12-29")!, today: day)
         #expect(!paid.open)
         #expect(paid.lamp == .green)
-        #expect(paid.state == "Paid 29 Dec · nothing left open.")
+        #expect(paid.state == "Paid 29 Dec 2026 · nothing left open.")
         #expect(BillsPage.note(paid, day, shut: false) == "Insurer rest: 1,690.00 EUR (not your debt)")
 
         let month = BillTotals.month([open], today: day)

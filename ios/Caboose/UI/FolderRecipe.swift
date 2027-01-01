@@ -848,7 +848,7 @@ struct BillCasePage: View {
                     }
                 }
             }
-            .sheet(isPresented: $whoPays) {
+            .sheetUnderLock(isPresented: $whoPays) {
                 if let c {
                     let locked = app.hides(view.hidden.contains(c.id))
                     let sourceId = c.info.isRefundFlow ? c.info.refundSourceMail : c.info.shareSourceMail
@@ -865,7 +865,7 @@ struct BillCasePage: View {
                     )
                 }
             }
-            .sheet(isPresented: $writingInsurer) {
+            .sheetUnderLock(isPresented: $writingInsurer) {
                 if let c {
                     let srcId = c.info.isRefundFlow ? c.info.refundSourceMail : c.info.shareSourceMail
                     let insurerMail = state.mails.first { $0.id == srcId && !$0.isPaper && !$0.own }

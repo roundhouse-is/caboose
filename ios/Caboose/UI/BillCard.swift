@@ -46,7 +46,7 @@ struct BillCard: View {
         .choices($explains, "Pick your bank app in the next list.", note: "If it is missing, tap Save Image and open the picture in your bank app.", explained)
         .choices($otherWays, "Try another way", ways)
         .choices($more, "More for this bill", mores)
-        .sheet(isPresented: $whoPays) {
+        .sheetUnderLock(isPresented: $whoPays) {
             if let ins = activeInsurer {
                 let liveCase = live.bill ?? live.there.bill
                 let liveMedical = app.medical(bill, in: chat.store)
