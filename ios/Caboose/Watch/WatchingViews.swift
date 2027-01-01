@@ -68,7 +68,7 @@ struct TimetableWatchingSection: View {
             .padding(.trailing, 8)
             .plainRow()
             .listRowSeparator(.hidden)
-            .sheet(isPresented: $adding) {
+            .sheetUnderLock(isPresented: $adding) {
                 AddWatchSheet { id, title, undo in
                     onUndo("Watching \(title)", undo)
                     router.path.append(.standingWatch(id))
@@ -238,7 +238,7 @@ struct AllWatchesView: View {
             }
             return items
         }
-        .sheet(isPresented: $adding) {
+        .sheetUnderLock(isPresented: $adding) {
             AddWatchSheet { id, title, undo in
                 undoItem = YourTurnUndo(message: "Watching \(title)", undo: undo)
                 router.path.append(.standingWatch(id))
@@ -357,7 +357,8 @@ struct WatchDetailView: View {
         let _ = app.watching.revision
         let _ = app.lock.revision
         let watch = app.watching.watch(watchId)
-        let locked = watch.map { app.watching.healthLocked($0) && app.lock.isShut } == true
+        let healthCovered = watch.map { app.watching.healthLocked($0) } == true
+        let locked = healthCovered && app.lock.isShut
 
         Group {
             if let watch {
@@ -401,10 +402,10 @@ struct WatchDetailView: View {
                 undoItem = nil
             }
         }
-        .sheet(isPresented: $customizing) {
+        .sheetUnderLock(isPresented: $customizing, covered: healthCovered) {
             WatchCustomizeSheet(watchId: watchId)
         }
-        .sheet(isPresented: $replacingUrl) {
+        .sheetUnderLock(isPresented: $replacingUrl, covered: healthCovered) {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {

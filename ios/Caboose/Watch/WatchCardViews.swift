@@ -171,6 +171,7 @@ struct WatchDraftCardRow: View {
 
     var body: some View {
         let _ = app.watching.revision
+        let _ = app.lock.revision
         VStack(alignment: .leading, spacing: 10) {
             header
             if isCancelled {
@@ -188,7 +189,7 @@ struct WatchDraftCardRow: View {
         .card(Ink.edge)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("card-watch-draft")
-        .sheet(isPresented: $customizing, onDismiss: syncFromStore) {
+        .sheetUnderLock(isPresented: $customizing, onDismiss: syncFromStore, covered: watch.map { app.watching.healthLocked($0) } == true) {
             if let wid = current.uuid {
                 WatchCustomizeSheet(watchId: wid)
             }
