@@ -133,7 +133,9 @@ class SmallWindowsTest {
         for (t in Tier.entries) for (temporary in listOf(false, true)) {
             val s = ContextEngine.template(t, temporary)
             assertTrue("$t $temporary tasks", fixed.getValue("tasks") in s)
+            assertTrue("$t $temporary claims", fixed.getValue("claims") in s)
             assertTrue("$t $temporary local", fixed.getValue("local") in s)
+            assertTrue("$t $temporary withoutTools keeps claims", fixed.getValue("claims") in ContextEngine.withoutTools(s))
         }
         assertEquals(fixed["calendar_change"], own.single { it.name == "calendar_change" }.description)
     }
