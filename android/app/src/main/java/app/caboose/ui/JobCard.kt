@@ -70,6 +70,8 @@ internal data class JobCardUi(
     val busy: JobTap? = null,
     val said: ComputerDesk.Said? = null,
     val list: CardList? = null,
+    /** Approval token active when [said] or [list] was recorded; null for non-NeedsOk actions. */
+    val ok: ComputerId? = null,
 )
 
 internal object JobCardState {
@@ -78,22 +80,40 @@ internal object JobCardState {
     fun flow(): StateFlow<Map<ComputerId, JobCardUi>> = states
 
     /** Returns false when a tap for [work] is already in flight. */
-    fun begin(work: ComputerId, tap: JobTap): Boolean {
-        var started = false
-        states.update { map ->
+    fun begin(work: ComputerId, tap: JobTap, ok: ComputerId? = null): Boolean {
+        while (true) {
+            val map = states.value
             val cur = map[work] ?: JobCardUi()
-            if (cur.busy != null) return@update map
-            started = true
-            map + (work to cur.copy(busy = tap, said = null))
+            if (cur.busy != null) return false
+            val next = cur.copy(busy = tap, said = null, list = cur.list?.takeIf { it.ok == ok }, ok = ok)
+            if (states.compareAndSet(map, map + (work to next))) return true
         }
-        return started
     }
 
-    fun finish(work: ComputerId, said: ComputerDesk.Said?, list: CardList? = null, updateList: Boolean = false) {
+    fun finish(
+        work: ComputerId,
+        said: ComputerDesk.Said?,
+        list: CardList? = null,
+        updateList: Boolean = false,
+        ok: ComputerId? = null,
+    ) {
         states.update { map ->
             val cur = map[work] ?: JobCardUi()
-            val next = cur.copy(busy = null, said = said, list = if (updateList) list else cur.list)
+            val nextList = if (updateList) list else cur.list
+            val nextOk = if (said == null && nextList == null) null else ok ?: cur.ok
+            val next = cur.copy(busy = null, said = said, list = nextList, ok = nextOk)
             if (next == JobCardUi()) map - work else map + (work to next)
+        }
+    }
+
+    fun clear(work: ComputerId) {
+        states.update { map -> if (work in map) map - work else map }
+    }
+
+    fun clearStale(work: ComputerId, currentOk: ComputerId?) {
+        states.update { map ->
+            val cur = map[work] ?: return@update map
+            if (cur.busy != null || cur.ok == null || cur.ok == currentOk) map else map - work
         }
     }
 }
@@ -120,15 +140,19 @@ fun JobCardRow(m: Message) {
     val uiMap by JobCardState.flow().collectAsState()
     val ui = uiMap[note.work] ?: JobCardUi()
     val busy = ui.busy
-    val said = ui.said
     val card = (work?.state as? ComputerWorkState.NeedsOk)?.content
-    val list = ui.list?.takeIf { it.ok == card?.ok }
+    val stale = ui.busy == null && ui.ok != null && ui.ok != card?.ok
+    val said = ui.said.takeUnless { stale }
+    val list = ui.list?.takeIf { !stale && it.ok == card?.ok }
+    LaunchedEffect(note.work, stale, card?.ok) {
+        if (stale) JobCardState.clearStale(note.work, card?.ok)
+    }
     val gates by Gates.openFlow.collectAsState()
     // It goes on when the chat is left: a yes must reach the computer.
     fun tap(t: JobTap) {
-        if (!JobCardState.begin(note.work, t)) return
         val currentCard = card
         val currentList = list
+        if (!JobCardState.begin(note.work, t, currentCard?.ok)) return
         ContextEngine.scope.launch {
             var nextSaid: ComputerDesk.Said? = null
             var nextList = currentList
@@ -145,12 +169,15 @@ fun JobCardRow(m: Message) {
                     if (nextSaid == null) { nextList = null; updateList = true }
                 }
             } finally {
-                JobCardState.finish(note.work, nextSaid, nextList, updateList)
+                JobCardState.finish(note.work, nextSaid, nextList, updateList, currentCard?.ok)
             }
         }
     }
     JobCard(face, yes = card?.let(ComputerTools::yes), always = gates.firstOrNull { it.gate.work == note.work && it.gate.tool.isNotEmpty() }?.let { "Always for this tool" }, other = gates.firstOrNull { it.gate.work == note.work }?.gate?.other?.label, busy = busy, list = list,
-        fault = said?.let { ComputerPageWords.said(it, ComputerWords.name(note.name), now) }?.let { "${it.title} ${it.rest}".trim() }, onAlways = { JobNotes.always(ctx, note.work) }, onOther = { JobNotes.other(note.work) }, onTap = ::tap)
+        fault = said?.let { ComputerPageWords.said(it, ComputerWords.name(note.name), now) }?.let { "${it.title} ${it.rest}".trim() },
+        onAlways = { if (JobNotes.always(ctx, note.work)) JobCardState.clear(note.work) },
+        onOther = { if (JobNotes.other(note.work)) JobCardState.clear(note.work) },
+        onTap = ::tap)
 }
 
 @Composable
