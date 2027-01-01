@@ -219,6 +219,7 @@ extension EventPlan {
     private func set(_ n: inout PlannedEvent, _ from: String, _ to: String) {
         guard let s = When.Span(from, to, calendar: calendar) else { return }
         n.from = from; n.to = to; n.span = s; n.assumed = Self.guess(s, to, calendar.timeZone)
+        n.zoneId = ""; n.zone = nil
     }
 
     // MARK: Its words

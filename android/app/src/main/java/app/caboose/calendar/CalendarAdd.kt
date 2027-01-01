@@ -415,8 +415,17 @@ object CalendarAdd {
         fun span(z: ZoneId): String { val b = Instant.ofEpochMilli(e.begin).atZone(z); val n = Instant.ofEpochMilli(e.end).atZone(z)
             return "${day.format(b)}, ${clock.format(b)} to ${if (b.toLocalDate() == n.toLocalDate()) "" else day.format(n) + ", "}${clock.format(n)}" }
         val same = here.rules.getOffset(Instant.ofEpochMilli(e.begin)) == e.zone.rules.getOffset(Instant.ofEpochMilli(e.begin))
-        return if (same) span(here) else "${span(e.zone)}, ${e.zone.id.substringAfterLast('/').replace('_', ' ')} time. Here that is ${span(here)}"
+        val label = if (e.zone.normalized() is ZoneOffset) {
+            val off = e.zone.rules.getOffset(Instant.ofEpochMilli(e.begin))
+            if (off == ZoneOffset.UTC) "UTC" else "UTC${off.id}"
+        } else {
+            e.zone.id.substringAfterLast('/').replace('_', ' ')
+        }
+        return if (same) span(here) else "${span(e.zone)}, $label time. Here that is ${span(here)}"
     }
+
+    /** Storage zone for CalendarProvider and CalDAV: fixed offsets (EST, UTC+9) are converted to [here] so TZID and EVENT_TIMEZONE stay valid. */
+    internal fun storageZone(zone: ZoneId, here: ZoneId = ZoneId.systemDefault()): ZoneId = if (zone.normalized() is ZoneOffset) here else zone
 
     // ---- writing ----
 
@@ -528,7 +537,7 @@ object CalendarAdd {
         try {
             for (e in new) {
                 val uid = java.util.UUID.randomUUID().toString() + "@caboose"
-                val ics = IcalWrite.event(uid, e.title, e.begin, e.end, e.allDay, e.place, e.notes, if (e.allDay) ZoneId.systemDefault() else e.zone, alarm(e, entry.calendar.usual ?: UsualReminder()))
+                val ics = IcalWrite.event(uid, e.title, e.begin, e.end, e.allDay, e.place, e.notes, if (e.allDay) ZoneId.systemDefault() else storageZone(e.zone), alarm(e, entry.calendar.usual ?: UsualReminder()))
                 val done = CalendarHub.asked(core, cred, at, alone = alone) { client.put(entry.calendar, uid, ics, cred.user, cred.password, hosts = cred.hosts) }
                 // A server that does not say the tag is asked, or Undo could not tell whether somebody changed the event since.
                 val tag = done.etag.ifBlank { runCatching { CalendarHub.asked(core, cred, at, alone = alone) { client.find(entry.calendar, uid, cred.user, cred.password, cred.hosts) } }.getOrNull()?.takeIf { Ical.uidOf(it.ics) == uid }?.etag.orEmpty() }
@@ -563,7 +572,7 @@ object CalendarAdd {
             at[i] = ops.size
             ops += ContentProviderOperation.newInsert(Events.CONTENT_URI).withValue(Events.CALENDAR_ID, calendar).withValue(Events.TITLE, e.title)
                 .withValue(Events.DTSTART, e.begin).withValue(Events.DTEND, e.end).withValue(Events.ALL_DAY, if (e.allDay) 1 else 0)
-                .withValue(Events.EVENT_TIMEZONE, if (e.allDay) "UTC" else e.zone.id)
+                .withValue(Events.EVENT_TIMEZONE, if (e.allDay) "UTC" else storageZone(e.zone).id)
                 .withValue(Events.EVENT_LOCATION, e.place.ifEmpty { null }).withValue(Events.DESCRIPTION, e.notes.ifEmpty { null }).build()
             alarm(e, UsualReminder())?.let { m -> ops += ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI).withValueBackReference(CalendarContract.Reminders.EVENT_ID, at[i])
                 .withValue(CalendarContract.Reminders.MINUTES, m).withValue(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT).build() }

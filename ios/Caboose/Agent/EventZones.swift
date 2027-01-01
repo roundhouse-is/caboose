@@ -64,8 +64,6 @@ nonisolated enum EventZones {
                         let id = "\(there.identifier)|\(plainStart)|\(e["title"]?.text ?? "")"
                         if !(await bear(there, day, theirs, id, allowWorked: false)) { strip.insert("zone") }
                     }
-                } else {
-                    strip.insert("zone")
                 }
             }
             // A flight ends in the zone where it lands.
@@ -108,7 +106,7 @@ nonisolated enum EventZones {
     }
     private static func city(_ z: TimeZone) -> String { (z.identifier.split(separator: "/").last.map(String.init) ?? "").replacing("_", with: " ") }
     /// An offset has no name, so it stands for well-known zones that have it on that day.
-    private static func zones(_ z: TimeZone, _ day: Date) -> [TimeZone] { known.filter { $0.secondsFromGMT(for: day) == z.secondsFromGMT(for: day) } }
+    private static func zones(_ z: TimeZone, _ day: Date) -> [TimeZone] { z.identifier.contains("/") ? [z] : known.filter { $0.secondsFromGMT(for: day) == z.secondsFromGMT(for: day) } }
     private static let known = ["Pacific/Honolulu", "America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "America/Sao_Paulo", "Atlantic/Azores", "Europe/London", "Europe/Lisbon", "Europe/Paris", "Europe/Athens", "Europe/Istanbul",
                                 "Asia/Dubai", "Asia/Karachi", "Asia/Kolkata", "Asia/Bangkok", "Asia/Singapore", "Asia/Shanghai", "Asia/Tokyo", "Australia/Sydney", "Pacific/Auckland"].compactMap(TimeZone.init(identifier:))
     /// The newest texts, and of a long one the part around the first of `words` in it.
@@ -157,6 +155,7 @@ nonisolated enum EventZones {
         return texts.contains { t in
             if let clock, t.contains(clock) { return true }
             if let place, t.contains(place) { return true }
+            if zone.identifier.contains("/"), t.contains(zone.identifier) { return true }
             return t.matches(of: /\b(?:UTC|GMT)\s?([+\-−])(\d{1,2})(?::?(\d{2}))?\b/).contains { m in
                 let minutes = (Int(m.2) ?? 0) * 60 + (m.3.flatMap { Int($0) } ?? 0)
                 return (m.1 == "+" ? minutes : -minutes) == by

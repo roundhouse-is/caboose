@@ -34,6 +34,8 @@
   {"say": "America/New_York summer (EDT)", "event": {"title": "Talk", "start": "2027-07-12T19:00", "zone": "America/New_York"}, "begin": "2027-07-12T23:00:00Z", "end": "2027-07-13T00:00:00Z"},
   {"say": "Asia/Tokyo Kyoto check-in", "event": {"title": "Check-in", "start": "2027-04-10T15:00", "zone": "Asia/Tokyo"}, "begin": "2027-04-10T06:00:00Z", "end": "2027-04-10T07:00:00Z"},
   {"say": "JST abbreviation", "event": {"title": "Check-in", "start": "2027-04-10T15:00", "zone": "JST"}, "begin": "2027-04-10T06:00:00Z", "end": "2027-04-10T07:00:00Z"},
+  {"say": "UTC+9 offset alias", "event": {"title": "Sync", "start": "2027-04-10T15:00", "zone": "UTC+9"}, "begin": "2027-04-10T06:00:00Z", "end": "2027-04-10T07:00:00Z"},
+  {"say": "GMT-5 offset alias", "event": {"title": "Call", "start": "2027-01-12T19:00", "zone": "GMT-5"}, "begin": "2027-01-13T00:00:00Z", "end": "2027-01-13T01:00:00Z"},
   {"say": "America/New_York day before DST", "event": {"title": "Call", "start": "2027-03-13T19:00", "zone": "America/New_York"}, "begin": "2027-03-14T00:00:00Z", "end": "2027-03-14T01:00:00Z"},
   {"say": "America/New_York day after DST spring forward", "event": {"title": "Call", "start": "2027-03-14T19:00", "zone": "America/New_York"}, "begin": "2027-03-14T23:00:00Z", "end": "2027-03-15T00:00:00Z"},
   {"say": "America/New_York DST spring-forward gap", "event": {"title": "Train", "start": "2027-03-14T02:30", "zone": "America/New_York"}, "begin": "2027-03-14T07:30:00Z", "end": "2027-03-14T08:30:00Z"},

@@ -518,6 +518,24 @@ enum Tools {
 /// Times as a model writes them and as a person reads them.
 nonisolated enum When {
     static func date(_ iso: String, zone: TimeZone = .current) -> Date? {
+        if let m = iso.wholeMatch(of: /(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/),
+           let y = Int(m.1), let mo = Int(m.2), let d = Int(m.3),
+           let h = Int(m.4), let mi = Int(m.5) {
+            let s = m.6.flatMap { Int($0) } ?? 0
+            var gmt = Calendar(identifier: .gregorian); gmt.timeZone = .gmt
+            guard (1...12).contains(mo), (0...23).contains(h), (0...59).contains(mi), (0...59).contains(s),
+                  let monthStart = gmt.date(from: DateComponents(year: y, month: mo, day: 1)),
+                  let days = gmt.range(of: .day, in: .month, for: monthStart), days.contains(d),
+                  let wall = gmt.date(from: DateComponents(year: y, month: mo, day: d, hour: h, minute: mi, second: s)) else { return nil }
+            let offBefore = zone.secondsFromGMT(for: wall.addingTimeInterval(-86_400))
+            let offAfter = zone.secondsFromGMT(for: wall.addingTimeInterval(86_400))
+            for off in Set([offBefore, offAfter]).sorted(by: >) {
+                let candidate = wall.addingTimeInterval(TimeInterval(-off))
+                if zone.secondsFromGMT(for: candidate) == off { return candidate }
+            }
+            // Nonexistent spring-forward wall time advances by the gap, matching java.time.LocalDateTime.atZone.
+            return wall.addingTimeInterval(TimeInterval(-min(offBefore, offAfter)))
+        }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone
         for format in ["yyyy-MM-dd'T'HH:mm:ssXXXXX", "yyyy-MM-dd'T'HH:mmXXXXX", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"] {

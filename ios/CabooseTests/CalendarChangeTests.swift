@@ -425,6 +425,45 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
             #expect(e.span.start == wantBegin, "\(say) begin")
             #expect(e.span.end == wantEnd, "\(say) end")
         }
+        // Invalid zone is rejected by EventPlan.
+        let bad = try #require(Arguments(json: .obj(("events", .array([.obj(("title", .string("Call")), ("start", .string("2027-01-12T10:00")), ("zone", .string("Narnia")))])))))
+        #expect(throws: ToolFault.self) { _ = try EventPlan(bad, calendar: berlin) }
+        // Explicit zone notes show the remote wall clock.
+        let zoned = try #require(Arguments(json: .obj(("events", .array([.obj(("title", .string("Talk")), ("start", .string("2027-01-12T19:00")), ("zone", .string("America/New_York")))])))))
+        let p = try EventPlan(zoned, calendar: berlin), e = try #require(p.events.first)
+        #expect(p.notes(e).first?.contains("Where it is: Tue") == true && p.notes(e).first?.hasSuffix("19:00") == true)
+    }
+
+    @Test func editingAZonedEventClearsTheZoneAndPreservesTheInstant() throws {
+        let iso = ISO8601DateFormatter()
+        let zoned = try #require(Arguments(json: .obj(("events", .array([.obj(("title", .string("Talk")), ("start", .string("2027-01-12T19:00")), ("zone", .string("America/New_York")))])))))
+        let p = try EventPlan(zoned, calendar: berlin)
+        p.change(EventChange(by: 15))
+        let moved = try #require(p.events.first)
+        #expect(moved.zoneId.isEmpty && moved.zone == nil)
+        let settled = try #require(p.add())
+        #expect(settled.json["zone"] == nil)
+        let reparsed = try #require(try EventPlan(settled, calendar: berlin).events.first)
+        #expect(reparsed.span.start == iso.date(from: "2027-01-13T00:15:00Z"))
+
+        let q = try EventPlan(zoned, calendar: berlin)
+        q.change(EventChange(allDay: true))
+        let whole = try #require(q.events.first)
+        #expect(whole.zoneId.isEmpty && whole.zone == nil)
+        #expect(!q.notes(whole).contains { $0.hasPrefix("Where it is:") })
+    }
+
+    @Test func eventZonesKeepInvalidAndExactIanaZones() async throws {
+        let bad = try #require(Arguments(json: .obj(("events", .array([.obj(("title", .string("Call")), ("start", .string("2027-01-12T10:00")), ("zone", .string("Narnia")))])))))
+        let settled = await EventZones.settle("calendar_add", bad, { [] }, { _ in false }, here: berlin.timeZone)
+        #expect(settled.json["events"]?.items?.first?["zone"]?.text == "Narnia")
+        let day = try #require(When.date("2027-01-12T10:00", zone: .gmt))
+        let kathmandu = try #require(TimeZone(identifier: "Asia/Kathmandu"))
+        let moscow = try #require(TimeZone(identifier: "Europe/Moscow"))
+        let london = try #require(TimeZone(identifier: "Europe/London"))
+        #expect(EventZones.named(["Call at 10:00 Kathmandu time"], kathmandu, day))
+        #expect(EventZones.named(["Meeting in Europe/Moscow at 10:00"], moscow, day))
+        #expect(!EventZones.named(["Call in Lisbon at 10:00"], london, day))
     }
 
     // MARK: On the iPhone

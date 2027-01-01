@@ -43,6 +43,16 @@ class CalendarAddTest {
         assertEquals(ms("2027-01-12T09:00", ny), e.begin); assertEquals(ny, e.zone)
         assertEquals("Tue 12 Jan 2027, 09:00 to 10:00, New York time. Here that is Tue 12 Jan 2027, 15:00 to 16:00", CalendarAdd.time(e, berlin))
         assertEquals("the same clock needs no second time", "Tue 12 Jan 2027, 09:00 to 10:00", CalendarAdd.time(one("""{"title":"Call","start":"2027-01-12T09:00","zone":"Europe/Paris"}"""), berlin))
+        val est = one("""{"title":"Talk","start":"2027-01-12T19:00","zone":"EST"}""")
+        assertEquals("Tue 12 Jan 2027, 19:00 to 20:00, UTC-05:00 time. Here that is Wed 13 Jan 2027, 01:00 to 02:00", CalendarAdd.time(est, berlin))
+        val utcEv = one("""{"title":"Ping","start":"2027-01-12T19:00","zone":"UTC"}""")
+        assertEquals("Tue 12 Jan 2027, 19:00 to 20:00, UTC time. Here that is Tue 12 Jan 2027, 20:00 to 21:00", CalendarAdd.time(utcEv, berlin))
+        assertEquals(berlin, CalendarAdd.storageZone(est.zone, berlin))
+        assertEquals(berlin, CalendarAdd.storageZone(utcEv.zone, berlin))
+        assertEquals(ny, CalendarAdd.storageZone(ny, berlin))
+        val ics = IcalWrite.event("u@caboose", est.title, est.begin, est.end, false, "", "", CalendarAdd.storageZone(est.zone, berlin))
+        assertTrue(ics, "DTSTART;TZID=Europe/Berlin:20270113T010000" in ics)
+        assertFalse(ics, "TZID=-05:00" in ics)
     }
 
     @Test fun foreignTimeZonesConvertDeterministically() {
@@ -53,6 +63,7 @@ class CalendarAddTest {
             assertEquals("$say begin", Instant.parse(c["begin"]!!.jsonPrimitive.content).toEpochMilli(), e.begin)
             assertEquals("$say end", Instant.parse(c["end"]!!.jsonPrimitive.content).toEpochMilli(), e.end)
         }
+        assertTrue(assertThrows(RhException::class.java) { CalendarAdd.zoneId("Narnia", berlin) }.message!!.contains("Narnia"))
     }
 
     @Test fun theClocksGoingForwardAndBack() {
