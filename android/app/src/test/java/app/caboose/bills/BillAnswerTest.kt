@@ -13,6 +13,7 @@ import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.agent.TempChat
+import app.caboose.agent.TempResidue
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.share.forgetProviderPaths
@@ -30,6 +31,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,8 +59,8 @@ class BillAnswerTest {
     private val all = Way.entries.toSet(); private val noLink = setOf(Way.picture, Way.pdf, Way.saved)
 
     // The test itself holds the main thread, so what hops there runs in place.
-    @Before fun up() { before = prefs.value.bank; Dispatchers.setMain(Dispatchers.Unconfined); forgetProviderPaths() }
-    @After fun down() { Dispatchers.resetMain(); scope.cancel(); prefs.update { it.copy(bank = before) }; db.close(); dir.deleteRecursively() }
+    @Before fun up() { before = prefs.value.bank; Dispatchers.setMain(Dispatchers.Unconfined); forgetProviderPaths(); TempResidue.onTerminate(ctx.cacheDir) }
+    @After fun down() { TempResidue.onTerminate(ctx.cacheDir); Dispatchers.resetMain(); scope.cancel(); prefs.update { it.copy(bank = before) }; db.close(); dir.deleteRecursively() }
 
     /** A bank app on this phone that takes [ways]. */
     private fun bank(id: String, ways: Set<Way>): BankPick {
@@ -167,6 +169,24 @@ class BillAnswerTest {
         for (way in listOf(Way.link, Way.picture, Way.saved)) {
             nothingWent(refuses, way, BillNote(bill), "Nordbank did not open.")
             nothingWent(refuses, way, BillNote(bill, way = Way.pdf, app = "Nordbank", took = false, other = true), "Nordbank did not open.")
+        }
+    }
+
+    @Test fun tempHandOverRecordsShareHandoffAndSaveExport(): Unit = runBlocking {
+        prefs.update { it.copy(bank = bank("com.example.tempbank", all)) }
+        val tempOut = File(ctx.cacheDir, "temp/c_bill_${System.nanoTime()}/out").apply { mkdirs() }
+        val tempDesk = desk(out = tempOut)
+        try {
+            val m = put(BillNote(bill))
+            tempDesk.hand(m, Way.picture); done()
+            assertTrue(TempResidue.state.value.shareHandoffActive)
+            assertEquals(TempResidue.ExportKind.SHARE, TempResidue.state.value.copyShareWarning?.kind)
+
+            TempResidue.onResume()
+            tempDesk.hand(m, Way.saved); done()
+            assertEquals(TempResidue.ExportKind.SAVE, TempResidue.state.value.copyShareWarning?.kind)
+        } finally {
+            tempOut.parentFile?.deleteRecursively()
         }
     }
 

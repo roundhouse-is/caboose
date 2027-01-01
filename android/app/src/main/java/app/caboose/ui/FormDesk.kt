@@ -21,9 +21,7 @@ import app.caboose.forms.FormRules
 import app.caboose.forms.FormRun
 import app.caboose.forms.FormSay
 import app.caboose.forms.FormTranslate
-import app.caboose.share.Kept
 import app.caboose.share.ShareFiles
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

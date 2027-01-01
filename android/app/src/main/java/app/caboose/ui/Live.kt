@@ -523,7 +523,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         if (!types) controls()
     }
     if (look) lookUi.Sheet()
-    viewing?.let { v -> CompositionLocalProvider(LocalC provides DarkC) { ImageViewer(v, canSave = !temporary) { viewing = null } } }
+    viewing?.let { v -> CompositionLocalProvider(LocalC provides DarkC) { ImageViewer(v, canSave = !temporary, tempShareDir = vm.shareDir()) { viewing = null } } }
     openResult?.let { item -> LiveResultViewer(item, vm.dbNow(), vm.filesDir(), vm.shareDir(), health != false) { openResult = null } }
     if (choosing) LiveWaySheet(way, names, { choosing = false }, onPickModel = { pickingModel = true }) { vm.drive.pick(it); choosing = false }
     if (pickingModel) CompositionLocalProvider(LocalC provides DarkC) {

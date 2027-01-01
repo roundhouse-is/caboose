@@ -174,7 +174,10 @@ private fun CodeBody(c: UiShow.Code) {
         }
     }
     Row {
-        TextAction("Copy") { clip.setText(AnnotatedString(c.text)) }
+        TextAction("Copy") {
+            app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.COPY, app.caboose.agent.TempResidue.state.value.temporaryActive)
+            clip.setText(AnnotatedString(c.text))
+        }
         if (lines.size > CODE_LINES && !all) TextAction("Show all ${lines.size} lines") { all = true }
     }
 }

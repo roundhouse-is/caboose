@@ -130,7 +130,10 @@ internal fun TableBody(cols: List<String>, rows: List<List<UiShow.Cell>>, captio
     val numbers = remember(texts) { numeric(texts) }; val roles = remember(cols, texts) { TableShape.Roles(cols, texts) }
     Fitted(cols.map(::AnnotatedString), texts, numbers + cols.indices.filter { i -> rows.any { it[i].num } }, roles, framed = false, ground = C.surface, most = if (whole) Int.MAX_VALUE else TableShape.FEW,
         row = { i, list -> Line(texts[i].map(::AnnotatedString), spokenRow(cols, texts[i], roles.title, roles.above[i].takeIf { list }), emptyList(), links = false, marked = false, open = null) },
-        hold = { clip.setText(AnnotatedString(it)) }, foot = { turn -> if (pick && turn != null) turn() })
+        hold = {
+            app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.COPY, app.caboose.agent.TempResidue.state.value.temporaryActive)
+            clip.setText(AnnotatedString(it))
+        }, foot = { turn -> if (pick && turn != null) turn() })
     if (caption.isNotBlank()) Text(caption, style = T.small, color = C.text2)
 }
 

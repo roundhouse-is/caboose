@@ -53,7 +53,7 @@ object RecentsGuard {
 
     @Synchronized
     private fun apply(activity: Activity, hidden: Boolean, api: Int) {
-        if (api >= 33) activity.setRecentsScreenshotEnabled(!hidden)
+        if (api >= 33 && Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(!hidden)
     }
 
     private var seq = 0
@@ -87,6 +87,9 @@ object TempResidue {
         const val FORM_OCR =
             "Locked form fields are masked before sending when phone OCR finds their label. " +
                 "Handwriting or missed OCR labels may still appear in extracted text or page images."
+        const val HEIF_METADATA =
+            "HEIC and HEIF files keep their EXIF and GPS metadata when saved as originals or shared as files. " +
+                "Chat sends re-encode photos as JPEG and strip metadata."
     }
 
     enum class ExportKind { COPY, SHARE, SAVE }

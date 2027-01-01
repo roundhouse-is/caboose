@@ -247,8 +247,17 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         val bank = prefs.value.bank; var saved = n.saved; var why = ""
         val ok = withContext(Dispatchers.Default) { when (way) {
             Way.link -> BankApps.openLink(ctx, bank.id, n.bill)
-            Way.picture, Way.pdf -> BankApps.handPicture(ctx, bank.id, n.bill, way == Way.pdf, p.out).let { said -> if (said == null) true else { why = said; false } }
-            Way.saved -> { if (saved.isEmpty()) saved = BankApps.save(ctx, n.bill)?.toString().orEmpty(); saved.isNotEmpty() && BankApps.open(ctx, bank.id) }
+            Way.picture, Way.pdf -> {
+                if (p.temp) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
+                BankApps.handPicture(ctx, bank.id, n.bill, way == Way.pdf, p.out).let { said -> if (said == null) true else { why = said; false } }
+            }
+            Way.saved -> {
+                if (saved.isEmpty()) {
+                    saved = BankApps.save(ctx, n.bill)?.toString().orEmpty()
+                    if (saved.isNotEmpty() && p.temp) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SAVE, true)
+                }
+                saved.isNotEmpty() && BankApps.open(ctx, bank.id)
+            }
         } }
         if (!ok) { say(why.ifEmpty { if (way == Way.saved && saved.isEmpty()) "The picture could not be saved." else "${bank.name} did not open." }); return n.copy(saved = saved) }
         remember(p, n, null, m); return n.copy(way = way, app = bank.name, took = null, other = other, saved = saved, notYet = false)
@@ -288,7 +297,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     }
 
     /** Puts the payment picture into the photos. */
-    fun save(m: Message) = change(m) { n, _ -> if (n.saved.isNotEmpty()) { say(SAVED); n } else { val u = withContext(Dispatchers.Default) { BankApps.save(ctx, n.bill) }; say(if (u == null) "The picture could not be saved." else SAVED); n.copy(saved = u?.toString().orEmpty()) } }
+    fun save(m: Message) = change(m) { n, p -> if (n.saved.isNotEmpty()) { say(SAVED); n } else { val u = withContext(Dispatchers.Default) { BankApps.save(ctx, n.bill) }; if (u != null && p.temp) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SAVE, true); say(if (u == null) "The picture could not be saved." else SAVED); n.copy(saved = u?.toString().orEmpty()) } }
 
     /** Paid after the bank app also says that its way works, except when the person said that it did not. */
     fun paid(m: Message) = change(m) { n, p ->

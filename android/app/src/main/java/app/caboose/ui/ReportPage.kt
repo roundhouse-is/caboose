@@ -124,7 +124,7 @@ fun ReportPage(answer: Message? = null, to: String = BuildConfig.REPORT_TO, temp
                     }.getOrNull()
                 } else emptyList()
             }.orEmpty()
-            if (temporary && sent.isNotEmpty()) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
+            if (temporary) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
             went = Report.open(ctx, if (to.isEmpty()) null else Report.intent(draft, sent, to, mail = true), Report.intent(draft, sent, to, mail = false))
             if (went == Report.Went.MAIL || went == Report.Went.SHARE) store?.clear(target)
         }

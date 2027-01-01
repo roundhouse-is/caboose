@@ -94,6 +94,7 @@ internal class ChipState(private val ctx: Context, private val view: View, priva
     private var stamp by mutableIntStateOf(0)
 
     fun copy(text: String, key: Any?) {
+        app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.COPY, app.caboose.agent.TempResidue.state.value.temporaryActive)
         ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", text))
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         // Android 13 and later show their own note of what was copied.

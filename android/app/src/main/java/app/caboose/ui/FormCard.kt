@@ -171,6 +171,7 @@ fun FormCardRow(
     }
 
     fun copyPlain(value: String, fieldId: String?) {
+        app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.COPY, temporary || note.temporary)
         val cm = ctx.getSystemService(ClipboardManager::class.java)
         cm.setPrimaryClip(ClipData.newPlainText("form field", value))
         view.announceForAccessibility(FormSay.copiedAnnouncement(value))
@@ -246,6 +247,7 @@ fun FormCardRow(
         onCopyAllReady = {
             val joined = FormRules.copyAllReadyText(note.fields, note.setLanguage, note.showOriginal)
             if (joined.isNotBlank()) {
+                app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.COPY, temporary || note.temporary)
                 val cm = ctx.getSystemService(ClipboardManager::class.java)
                 cm.setPrimaryClip(ClipData.newPlainText("form fields", joined))
                 view.announceForAccessibility(FormSay.copiedAnnouncement("${counts.ready} ready fields"))

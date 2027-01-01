@@ -497,7 +497,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** Where this chat keeps files it makes: its own cache folder when temporary. */
     fun filesDir(): File = TempChat.mediaDir(ctx.filesDir, temp?.files?.dir)
     /** Where a file goes that is handed to another app: null for the usual place, a folder that goes with the chat for a temporary one. */
-    fun sharing(): File? = temp?.files?.takeUnless { it.closed }?.let { f -> f.dir.mkdirs(); f.dir.resolve(TempResidue.OUT_DIR) }
+    fun sharing(): File? = temp?.files?.let { f -> if (!f.closed) f.dir.mkdirs(); f.dir.resolve(TempResidue.OUT_DIR) }
     /** Where the page images of a PDF go, and the PDF when it is needed later. Fixed when the reading starts, so pages read for a temporary chat never land outside it. */
     fun pageFiles(): (String) -> File { val files = temp?.files; return { ext -> files?.file("page", ext) ?: File(ctx.cacheDir, TempChat.PAGES).apply { mkdirs() }.resolve("p_${System.nanoTime()}.$ext") } }
     fun cameraFile(): File = temp?.files?.file("cam", "jpg") ?: File(ctx.cacheDir, TempChat.CAMERA).apply { mkdirs() }.resolve("cam_${System.nanoTime()}.jpg")
@@ -663,7 +663,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         _tempPrivacy.value = null
         _tempSwitches.value = TempChatPrivacy.forChat(prefs.value)
         t.redaction.clear()
-        stopReading(); bills.stop(); forms.stop(); attached.value.copies.forEach(::dropCopy)
+        stopReading(); stopAloud(); bills.stop(); forms.stop(); attached.value.copies.forEach(::dropCopy)
         Listen.endUnder(ctx, t.files.dir)
         val jobs = turn.value.let { listOfNotNull(it.job, it.talk) }
         if (turn.value.talk?.isActive == true) LiveBus.commands.tryEmit(LiveCmd.End)
@@ -2014,11 +2014,16 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     @Volatile private var reading: Job? = null
 
+    private fun stopAloud() {
+        reading?.cancel(); reading = null; speaker.stop(); speakingId.value = null
+    }
+
     fun speak(m: Message) {
         // The job and not only the player: the speech may still be on its way, and would play later.
         val again = speakingId.value == m.id
-        reading?.cancel(); reading = null; speaker.stop(); speakingId.value = null
+        stopAloud()
         if (again) return
+        val tempFiles = temp?.files
         speakingId.value = m.id
         reading = viewModelScope.launch {
             var aloud: File? = null
@@ -2028,10 +2033,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 val maker = WhoSpeaks.maker(prefs, { language }) { e -> if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(WhoSpeaks.STEPPED_IN) }
                 val numbers = if (m.content.any { it.isDigit() }) language?.let { IcuNumbers.of(it) } else null
                 // It plays like a kept sound, so it goes on with the screen off and has controls on the lock screen. Its WAV is not kept.
-                val f = AudioStore.making(AudioStore.file(ctx, "aloud").path).also { aloud = it }
+                val f = AudioStore.making((tempFiles?.file("aloud", AudioStore.KEPT) ?: AudioStore.file(ctx, "aloud")).path).also { aloud = it }
                 val cards = CardsAside.aloud(m, CardsAside.look(ctx))
                 Listen.start(f, listOf(Speakable.of(m.content, numbers), cards).filter { it.isNotBlank() }.joinToString("\n\n"), maker, { ReadAloud.why(it, prefs.value.ttsVoice) })
-                Listen.play(ctx, f.path, ReadOut.title(m.content), m.conversationId.takeIf { temp == null }, speed = prefs.value.ttsSpeed)
+                Listen.play(ctx, f.path, ReadOut.title(m.content), m.conversationId.takeIf { tempFiles == null }, speed = prefs.value.ttsSpeed)
                 Listen.firstSound(f.path, FIRST_SOUND_MS)?.let { notice.tryEmit(it) }
                 Listen.now.first { it?.path != f.path }
             } catch (e: CancellationException) { throw e
@@ -2045,7 +2050,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     }
 
     override fun onCleared() {
-        stash(); speaker.stop()
+        stash(); stopAloud()
         // The app is closing or its task is gone: the temporary chat goes with it, now and not on a timer. Answers of other chats go on.
         temp?.let { t ->
             tempPrivacyJob?.cancel(); tempPrivacyJob = null
@@ -2253,7 +2258,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     internal fun unregisterTurnCancel(turnId: Long) { turnCancels.remove(turnId) }
     internal fun dbNow(): AppDb = into.value?.db ?: saved
     internal fun filesDir(): java.io.File = (into.value?.agent ?: own).filesDir()
-    internal fun shareDir(): java.io.File? = if (into.value?.turn?.temporary == true) filesDir() else null
+    internal fun shareDir(): java.io.File? = if (into.value?.turn?.temporary == true) filesDir().resolve(TempResidue.OUT_DIR) else null
     /** Cancels the active turn's work without ending Live. Late results stay in the chat only. */
     internal fun stopWork() {
         val turnId = rich.requestStop() ?: return

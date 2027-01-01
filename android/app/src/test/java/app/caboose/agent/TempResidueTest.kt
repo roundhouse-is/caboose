@@ -216,6 +216,7 @@ class TempResidueTest {
             TempResidue.Limits.HARD_KILL,
             TempResidue.Limits.PDF_METADATA,
             TempResidue.Limits.FORM_OCR,
+            TempResidue.Limits.HEIF_METADATA,
         )
         for (line in limits) {
             assertTrue(line.isNotBlank())

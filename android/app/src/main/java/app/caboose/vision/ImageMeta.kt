@@ -84,7 +84,7 @@ object ImageMeta {
             data[tiff] == 'M'.code.toByte() && data[tiff + 1] == 'M'.code.toByte() -> ByteOrder.BIG_ENDIAN
             else -> return null
         }
-        val buf = ByteBuffer.wrap(data, tiff, tiffLen).order(order)
+        val buf = ByteBuffer.wrap(data, tiff, tiffLen).slice().order(order)
         if ((buf.getShort(2).toInt() and 0xFFFF) != 42) return null
         val ifdOffset = buf.getInt(4)
         if (ifdOffset < 8 || ifdOffset + 2 > tiffLen) return null
@@ -359,7 +359,7 @@ object ImageMeta {
         val upright = applyExifOrientation(bytes, raw)
         val compressFormat = when (format) {
             Format.PNG -> Bitmap.CompressFormat.PNG
-            Format.WEBP -> if (upright.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            Format.WEBP -> webpCompressFormat()
             Format.JPEG -> Bitmap.CompressFormat.JPEG
         }
         val quality = if (compressFormat == Bitmap.CompressFormat.PNG) 100 else 92
@@ -368,6 +368,14 @@ object ImageMeta {
         upright.recycle()
         out.toByteArray()
     }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    private fun webpCompressFormat(): Bitmap.CompressFormat =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            Bitmap.CompressFormat.WEBP_LOSSY
+        } else {
+            Bitmap.CompressFormat.WEBP
+        }
 
     private fun u8(b: ByteArray, i: Int): Int = b[i].toInt() and 0xFF
     private fun startsWith(b: ByteArray, prefix: ByteArray): Boolean = matchesAt(b, 0, prefix)

@@ -104,7 +104,8 @@ private fun Large(c: UiShow.Chart, st: ChartState, files: () -> File?, onClose: 
 @Composable private fun FlowBar(content: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { content() }
 
 /** True when the share sheet came. */
-private suspend fun sharePicture(ctx: Context, hard: Bitmap, c: UiShow.Chart, dir: File?): Boolean {
+internal suspend fun sharePicture(ctx: Context, hard: Bitmap, c: UiShow.Chart, dir: File?): Boolean {
+    if (dir != null) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
     val sent = ShareFiles.hand(ctx, make = {
         val b = hard.copy(Bitmap.Config.ARGB_8888, false)
         ShareFiles.pass(ctx, ShareFiles.folder(ctx, dir), ChatText.fileName(c.title.ifBlank { "Chart" }), ShareFiles.PNG) { b.compress(Bitmap.CompressFormat.PNG, 100, it) }

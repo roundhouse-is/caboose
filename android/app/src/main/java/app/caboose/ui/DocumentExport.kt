@@ -66,6 +66,7 @@ internal fun DocumentExport(vm: ChatVm, p: DocPage, onClose: () -> Unit) {
     val save = key(form) { rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(form.mime)) { to: Uri? ->
         if (to != null) work("Could not save it. Is there room left there?") { f, alive ->
             (ctx.contentResolver.openOutputStream(to, "wt") ?: throw java.io.IOException("no stream")).use { f.write(form, it, alive) }
+            if (vm.temporary.value) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SAVE, true)
             StepSaid("Saved", false)
         }
     } }

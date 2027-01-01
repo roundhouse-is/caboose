@@ -9,8 +9,14 @@ import android.graphics.Paint
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.agent.PageReading
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderFile
+import app.caboose.folders.FolderFiles
 import app.caboose.scan.Originals
 import app.caboose.scan.PaperRead
+import app.caboose.shop.FoodRides
+import app.caboose.shop.ShopSpend
+import app.caboose.shop.ShopSpendShare
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -215,6 +221,8 @@ class ImageMetaTest {
         val b6 = stored(80, 40, 6)
         val clean6 = ImageMeta.strip(webpWithMetadata(b6, 6))
         b6.recycle()
+        assertEquals("RIFF", String(clean6, 0, 4, Charsets.ISO_8859_1))
+        assertEquals("WEBP", String(clean6, 8, 4, Charsets.ISO_8859_1))
         assertClean(clean6, "SecretCam", "SecretWebpXmp", "EXIF", "XMP ")
         val d6 = BitmapFactory.decodeByteArray(clean6, 0, clean6.size)
         assertEquals(80 to 40, d6.width to d6.height)
@@ -267,5 +275,25 @@ class ImageMetaTest {
         val selfSrc = tempFile("self.txt", "hello".toByteArray())
         ImageMeta.stripFileTo(selfSrc, selfSrc)
         assertEquals("hello", selfSrc.readText())
+
+        val folder = Folder(id = 7L, name = "Receipts", createdAt = 1L)
+        val paper = FolderFile(id = 91L, folderId = 7L, mailId = 0L, name = "receipt.pdf", mime = "application/pdf", size = pdfBytes.size.toLong())
+        val paperFile = FolderFiles.file(ctx, paper).apply { parentFile!!.mkdirs(); writeBytes(pdfBytes) }
+        files += paperFile
+        val shown = ShopSpend.Shown(
+            item = FoodRides.Item(kind = "food", day = "2026-12-30", cents = 1250L, currency = "EUR"),
+            title = "Cafe Lunch",
+            shop = "Muster Cafe",
+            app = "",
+            at = 1_000L,
+            endAt = 1_000L,
+        )
+        val sharedPdf = ShopSpendShare.file(ctx, folder, shown, emptyList(), emptyList(), paper, listOf(paper))
+        files += sharedPdf
+        assertArrayEquals(pdfBytes, paperFile.readBytes())
+        val sharedText = String(sharedPdf.readBytes(), Charsets.ISO_8859_1)
+        assertFalse("Nora Lind" in sharedText)
+        assertFalse("PhoneCam" in sharedText)
+        assertFalse("GPSLatitude" in sharedText)
     }
 }

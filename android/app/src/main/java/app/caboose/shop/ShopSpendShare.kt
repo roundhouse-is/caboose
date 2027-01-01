@@ -33,7 +33,8 @@ object ShopSpendShare {
             .distinctBy { it.file }
             .mapIndexed { idx, m -> (idx + 1) to m }
         if (chosen.size <= 1 && taxInvoices.isEmpty() && paper != null) {
-            return FolderFiles.file(ctx, paper).copyTo(out, overwrite = true)
+            app.caboose.vision.ImageMeta.stripFileTo(FolderFiles.file(ctx, paper), out)
+            return out
         }
         val number = live.firstOrNull { it.kind == "number" && it.label == "order" }?.value.orEmpty()
         val tourId = live.firstOrNull { it.kind == "number" && it.label == "tour" }?.value.orEmpty()
