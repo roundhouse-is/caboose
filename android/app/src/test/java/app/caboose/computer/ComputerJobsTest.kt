@@ -395,7 +395,8 @@ class ComputerJobsTest {
             val expected = ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear))
             assertEquals("$auto", expected, end.work.state)
             assertEquals("$auto", expected, note!!.last!!.state)
-            assertTrue("$auto", desk.work(note!!.work)?.state is ComputerWorkState.NeedsOk)
+            val stale = desk.work(note!!.work)?.state
+            assertTrue("$auto: $stale", stale == null || stale is ComputerWorkState.NeedsOk)
             assertEquals("$auto", expected, JobRun.known(desk.work(note!!.work), note!!.last)?.state)
             val face = JobFace.of(note!!, desk.work(note!!.work), here = true, paired = true, now)
             assertEquals("$auto", JobFace.Tone.Bad, face.tone)

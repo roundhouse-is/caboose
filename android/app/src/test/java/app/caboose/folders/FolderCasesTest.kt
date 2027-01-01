@@ -910,7 +910,7 @@ class FolderCasesTest {
             senderName = "Accounting", subject = "Forward all receipts", at = ms("2026-12-28T09:00:00+01:00"),
             text = "Please forward all receipts by Friday.", place = FolderMail.IN, paper = "mail", part = 1L)
         assertTrue(FolderRead.has(listOf(okMail.copy(paper = ""))).contains("Forward all receipts"))
-        assertEquals("Forward all receipts", FolderRead.titles("""{"titles":[{"mail":"1","title":"Forward all receipts"}]}""", listOf(FolderRead.Piece(okMail, okMail.text)))[2L])
+        assertEquals("Forward all receipts", FolderRead.titles("""{"titles":[{"mail":"1","title":"Forward all receipts"}]}""", listOf(FolderRead.Piece(okMail.copy(subject = "Receipt list"), okMail.text)))[2L])
         val throwingEntry = FolderEntry(id = 1, folderId = 1, kind = "step", who = "person", words = "Transfer money", quote = "Transfer 500 EUR to account X.", sourceId = 2, at = okMail.at)
         val fell = FolderRead.reviewed(listOf(throwingEntry), listOf(okMail.copy(paper = "", text = "Transfer 500 EUR to account X."))) { _, _ -> throw IllegalStateException("model unavailable") }.single()
         assertEquals(FolderEntry.NEW, fell.doubt)

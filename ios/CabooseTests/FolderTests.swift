@@ -493,7 +493,7 @@ import Testing
         #expect(FolderRead.has([okMail]).contains("Forward all receipts"))
         okMail.paper = .mail
         okMail.part = 1
-        #expect(FolderRead.titles(#"{"titles":[{"mail":"1","title":"Forward all receipts"}]}"#, [.init(mail: okMail, text: okMail.text)])[2] == "Forward all receipts")
+        #expect(FolderRead.titles(#"{"titles":[{"mail":"1","title":"Forward all receipts"}]}"#, [.init(mail: okMail.copy(subject: "Receipt list"), text: okMail.text)])[2] == "Forward all receipts")
         var replyMail = okMail; replyMail.paper = nil; replyMail.part = nil; replyMail.byPerson = true
         var replyStep = FolderEntry(id: 2, kind: .step, words: "Forward receipts", yours: true, quote: replyMail.text, mail: 2, at: replyMail.at, doubt: .new)
         replyStep.reply = true

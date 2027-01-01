@@ -176,7 +176,7 @@ extension FolderTests {
     @Test func theCardHasWhatHoldsNowAndSaysThatItIsAPart() throws {
         let w = try whole(), f = w.folder
         for (i, m) in [("The visit", "89.00 EUR"), ("Spare part", "41.50 EUR")].enumerated() {
-            var e = FolderEntry(kind: .money, words: m.0, value: m.1, quote: "\(m.0) costs \(m.1)", mail: 0, at: Date(timeIntervalSince1970: Double(5 + i)))
+            var e = FolderEntry(kind: .money, words: m.0, value: m.1, quote: "\(m.0) costs \(m.1)", mail: 0, at: Date(timeIntervalSince1970: 1_800_000_000 + Double(i)))
             e.id = 200 + i; e.fix = .mine; f.entries.append(e)
         }
         let now = FolderWhole(f, zone: zone), card = FolderAsk.card(now, room: 1_200)

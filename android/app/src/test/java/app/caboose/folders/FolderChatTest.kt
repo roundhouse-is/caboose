@@ -124,7 +124,7 @@ class FolderChatTest {
     /** Once the price was not in the card, and the card said to answer from it alone, so the answer was that there is none. */
     @Test fun theCardHasWhatHoldsNowAndSaysThatItIsAPart() {
         val w = whole(); val more = listOf("The visit" to "89.00 EUR", "Spare part" to "41.50 EUR").mapIndexed { i, (words, value) ->
-            FolderEntry(id = 200L + i, folderId = 3, kind = "money", words = words, value = value, quote = "$words costs $value", source = FolderEntry.ADDED, at = 5L + i, fix = FolderEntry.MINE) }
+            FolderEntry(id = 200L + i, folderId = 3, kind = "money", words = words, value = value, quote = "$words costs $value", source = FolderEntry.ADDED, at = 1_800_000_000_000L + i, fix = FolderEntry.MINE) }
         val f = FolderWhole(w.folder, w.mails, w.entries + more, c.zone); val card = FolderAsk.card(f, 1_200)
         assertTrue(card, "89.00 EUR" in card && "41.50 EUR" in card && card.length <= 1_200)
         assertEquals("the same bytes each time", card, FolderAsk.card(f, 1_200))

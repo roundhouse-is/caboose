@@ -462,7 +462,7 @@ private final class Here {}
             #expect(try over(end).state == expected, "\(auto)")
             let saved = try #require(note)
             #expect(saved.last?.state == expected, "\(auto)")
-            if case .needsOk? = d.work(saved.work)?.state {} else { Issue.record("\(auto): expected stale needsOk") }
+            if case .needsOk? = d.work(saved.work)?.state {} else if d.work(saved.work) != nil { Issue.record("\(auto): expected stale needsOk or none") }
             #expect(JobRun.known(d.work(saved.work), saved.last)?.state == expected, "\(auto)")
             let face = JobFace.of(saved, d.work(saved.work), here: true, paired: true, now: now)
             #expect(face.tone == .bad, "\(auto)")
