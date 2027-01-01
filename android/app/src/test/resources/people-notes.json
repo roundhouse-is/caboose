@@ -4201,6 +4201,35 @@
    "expect": [
     "Noted about Sam Okafor | Allergies: Cannot eat shellfish"
    ]
+  },
+  {
+   "why": "Uppercase German intolerance note returned as like still goes under Allergies",
+   "text": "Sam VERTRÄGT KEINE NÜSSE",
+   "other": 0.08,
+   "worth": 0.93,
+   "private": 0.2,
+   "plain": 0.9,
+   "doubt": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "VERTRÄGT KEINE NÜSSE",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Allergies: VERTRÄGT KEINE NÜSSE"
+   ]
   }
  ],
  "undo": [

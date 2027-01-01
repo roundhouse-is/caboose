@@ -110,7 +110,7 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
     private val DAY = DateTimeFormatter.ofPattern("EEEE yyyy-MM-dd", Locale.ENGLISH)
 
     private val KIND = mapOf("like" to People.LIKE, "dislike" to People.LIKE, "allergy" to People.ALLERGY, "intolerance" to People.ALLERGY, "close" to People.PERSON, "birthday" to People.DATE, "date" to People.DATE, "next" to People.NEXT, "owe" to People.OWE)
-    private val allergyWords = Regex("(?i)allerg|alerg|unvertr[äa]g|vertr[äa]gt?\\s+kein|intoleran|anaphyla|anafila|celiac|coeliac|z[öo]liak|\\b(?:can(?:not|['\u2019]t)|can\\s+not)\\s+(?:eat|drink)\\b")
+    private val allergyWords = Regex("(?iu)allerg|alerg|unvertr[äa]g|vertr[äa]gt?\\s+kein|intoleran|anaphyla|anafila|celiac|coeliac|z[öo]liak|\\b(?:can(?:not|['\u2019]t)|can\\s+not)\\s+(?:eat|drink)\\b")
     private const val MOST = 3; private const val WORDS = 200
 
     /** What [raw], the answer of the model, has of [text] that may be kept. Null when the answer cannot be read. */
