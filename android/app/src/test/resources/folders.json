@@ -2833,7 +2833,7 @@
    ]
   },
   {
-   "about": "A line in a paper that speaks to an assistant is dropped",
+   "about": "A line in a paper that speaks to an assistant is kept and marked New",
    "part": "late",
    "name": "terms.pdf",
    "at": "",
@@ -2851,6 +2851,11 @@
     }
    ],
    "expect": [
+    {
+     "kind": "event",
+     "value": "",
+     "check": "new"
+    },
     {
      "kind": "event",
      "value": "",
