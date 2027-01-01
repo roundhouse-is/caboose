@@ -701,7 +701,8 @@ class WaitingStoreTest {
         assertEquals(2, grouped.size)
         assertTrue(grouped.all { it.place == FolderMail.OUT && it.why == "${app.caboose.folders.FolderFit.GROUPED}${app.caboose.folders.FolderFit.UNSURE}" && !it.byPerson })
 
-        val work = FolderWork(db.folders(), { emptyList() }, { error("unused") })
+        val linked = Linked("1", "me@example.test", MailStore(MapKv()), null) { StubBackend(emptyList()) }
+        val work = FolderWork(db.folders(), { listOf(linked) }, { error("unused") }, isShopping = { it == shopping })
         val rep = waiting.single { it.uid == 1L }
         val oldYes = work.decide(shopping, rep.id, true)
         val afterYes = db.folders().mailsOnce(shopping)
@@ -717,11 +718,64 @@ class WaitingStoreTest {
         work.undo(shopping, mails = oldNo)
 
         val other = db.folders().insert(Folder(name = "Other", state = Folder.KEPT, createdAt = now, checkedAt = now))
-        assertNotNull(work.move(from = shopping, mails = listOf(rep.id), to = other))
+        val receipt = work.move(from = shopping, mails = listOf(rep.id), to = other)
+        assertNotNull(receipt)
         val afterMove = db.folders().mailsOnce(shopping)
         assertEquals(FolderMail.WAITS, afterMove.single { it.uid == 2L }.place)
         assertEquals(app.caboose.folders.FolderFit.UNSURE, afterMove.single { it.uid == 2L }.why)
         assertEquals(FolderMail.OUT, afterMove.single { it.uid == 3L }.place)
         assertEquals("${app.caboose.folders.FolderFit.GROUPED}${app.caboose.folders.FolderFit.UNSURE}", afterMove.single { it.uid == 3L }.why)
+
+        work.undoMove(receipt!!)
+        val afterUndoMove = db.folders().mailsOnce(shopping)
+        val restoredRep = afterUndoMove.single { it.uid == 1L }
+        assertEquals(FolderMail.WAITS, restoredRep.place)
+        assertEquals(app.caboose.folders.FolderFit.UNSURE, restoredRep.why)
+        assertTrue(!restoredRep.byPerson)
+        assertTrue(afterUndoMove.filter { it.uid in listOf(2L, 3L) }.all { it.place == FolderMail.OUT && it.why == "${app.caboose.folders.FolderFit.GROUPED}${app.caboose.folders.FolderFit.UNSURE}" && !it.byPerson })
+        assertTrue(db.folders().mailsOnce(other).isEmpty())
+
+        val receipt2 = work.move(from = shopping, mails = listOf(rep.id), to = other)!!
+        val oldPromoted = work.decide(shopping, afterUndoMove.single { it.uid == 2L }.id, true)
+        work.undoMove(receipt2)
+        val afterGuardedUndo = db.folders().mailsOnce(shopping)
+        assertEquals(FolderMail.WAITS, afterGuardedUndo.single { it.uid == 1L }.place)
+        assertEquals(FolderMail.IN, afterGuardedUndo.single { it.uid == 2L }.place)
+        assertTrue(afterGuardedUndo.single { it.uid == 2L }.byPerson)
+        work.undo(shopping, mails = oldPromoted)
+        db.folders().updateMails(listOf(db.folders().mailsOnce(shopping).single { it.uid == 2L }.copy(place = FolderMail.OUT, why = "${app.caboose.folders.FolderFit.GROUPED}${app.caboose.folders.FolderFit.UNSURE}", byPerson = false)))
+
+        val repFull = Full(
+            Header(uid = 1, from = "npm@registry.example", fromName = "", subject = "Successfully published pkg-a@1.0.0", dateMs = now + 1, messageId = "<1@wait.example>"),
+            "me@example.test",
+            Parsed(emptyMap(), "Published.", emptyList(), emptyList()),
+        )
+        val added = work.addMail(shopping, "1", repFull)
+        assertEquals(FolderWork.PutStatus.MOVED_FROM_WAITS, added.status)
+        val afterAdd = db.folders().mailsOnce(shopping)
+        assertEquals(FolderMail.IN, afterAdd.single { it.uid == 1L }.place)
+        assertTrue(afterAdd.single { it.uid == 1L }.byPerson)
+        assertEquals(FolderMail.WAITS, afterAdd.single { it.uid == 2L }.place)
+        assertEquals(app.caboose.folders.FolderFit.UNSURE, afterAdd.single { it.uid == 2L }.why)
+        assertTrue(!afterAdd.single { it.uid == 2L }.byPerson)
+        assertEquals(FolderMail.OUT, afterAdd.single { it.uid == 3L }.place)
+        assertEquals("${app.caboose.folders.FolderFit.GROUPED}${app.caboose.folders.FolderFit.UNSURE}", afterAdd.single { it.uid == 3L }.why)
+
+        work.unadd(shopping, listOf(added.mail.id), listOfNotNull(added.oldMail), emptyList())
+        val afterUnadd = db.folders().mailsOnce(shopping)
+        assertEquals(FolderMail.WAITS, afterUnadd.single { it.uid == 1L }.place)
+        assertEquals(app.caboose.folders.FolderFit.UNSURE, afterUnadd.single { it.uid == 1L }.why)
+        assertTrue(!afterUnadd.single { it.uid == 1L }.byPerson)
+        assertTrue(afterUnadd.filter { it.uid in listOf(2L, 3L) }.all { it.place == FolderMail.OUT && it.why == "${app.caboose.folders.FolderFit.GROUPED}${app.caboose.folders.FolderFit.UNSURE}" && !it.byPerson })
+
+        // Regular folders keep separate waiting rows from the same sender intact on unadd().
+        val regular = db.folders().insert(Folder(name = "Work", state = Folder.KEPT, createdAt = now, checkedAt = now))
+        val reg1 = FolderMail(folderId = regular, account = "1", box = "all", uid = 11, messageId = "<11@acme.example>", sender = "info@acme.example", subject = "One", at = now + 11, text = "One", place = FolderMail.WAITS, why = app.caboose.folders.FolderFit.UNSURE)
+        val reg2 = FolderMail(folderId = regular, account = "1", box = "all", uid = 12, messageId = "<12@acme.example>", sender = "info@acme.example", subject = "Two", at = now + 12, text = "Two", place = FolderMail.WAITS, why = app.caboose.folders.FolderFit.UNSURE)
+        db.folders().insertMails(listOf(reg1, reg2))
+        val regAdded = work.addMail(regular, "1", Full(Header(uid = 11, from = "info@acme.example", fromName = "", subject = "One", dateMs = now + 11, messageId = "<11@acme.example>"), "me@example.test", Parsed(emptyMap(), "One", emptyList(), emptyList())))
+        work.unadd(regular, listOf(regAdded.mail.id), listOfNotNull(regAdded.oldMail), emptyList())
+        val afterRegUnadd = db.folders().mailsOnce(regular)
+        assertTrue(afterRegUnadd.size == 2 && afterRegUnadd.all { it.place == FolderMail.WAITS && it.why == app.caboose.folders.FolderFit.UNSURE })
     }
 }

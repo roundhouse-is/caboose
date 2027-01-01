@@ -514,7 +514,14 @@ class FolderWork(
             val now = clock()
             val added = if (had != null) {
                 val moved = had.copy(place = FolderMail.IN, why = "", byPerson = true, foundAt = now)
-                dao.updateMails(listOf(moved))
+                // If a waiting representative leaves via manual add, promote one grouped sibling so it is never orphaned.
+                val promoted = if (!had.isPaper && had.place == FolderMail.WAITS && had.why.isNotEmpty()) {
+                    val sender = FolderFit.sender(had.sender)
+                    if (sender.isEmpty() || all.any { it.id != had.id && !it.isPaper && it.place == FolderMail.WAITS && it.why == had.why && FolderFit.sender(it.sender) == sender }) null
+                    else all.firstOrNull { it.id != had.id && !it.isPaper && !it.byPerson && it.place == FolderMail.OUT && it.why == "${FolderFit.GROUPED}${had.why}" && FolderFit.sender(it.sender) == sender }
+                        ?.copy(place = FolderMail.WAITS, why = had.why)
+                } else null
+                dao.updateMails(listOfNotNull(moved, promoted))
                 AddMailResult(PutStatus.MOVED_FROM_WAITS, moved, oldMail = had)
             } else {
                 val existing = all.mapTo(HashSet()) { FolderFit.same(it) }
@@ -532,7 +539,15 @@ class FolderWork(
     /** Undoes an [addMail] or paper add: restores moved mails, drops newly inserted mails/papers and their entries so they count as never added. */
     suspend fun unadd(id: Long, mailIds: List<Long>, oldMails: List<FolderMail>, entryIds: List<Long>) = writing.withLock {
         val restoredIds = oldMails.map { it.id }.toSet()
-        if (oldMails.isNotEmpty()) dao.updateMails(oldMails)
+        val restoredGroups = oldMails.filter { !it.isPaper && it.place == FolderMail.WAITS && it.why.isNotEmpty() }
+            .mapNotNull { m -> FolderFit.sender(m.sender).takeIf { it.isNotEmpty() }?.let { it to m.why } }.toSet()
+        // Only shopping folders collapse waiting mails into grouped:, so regular folders keep separate waiting rows intact.
+        val demoted = if (restoredGroups.isEmpty() || !isShopping(id)) emptyList() else dao.mailsOnce(id).filter { m ->
+            m.id !in restoredIds && !m.isPaper && !m.byPerson && m.place == FolderMail.WAITS && m.why.isNotEmpty() &&
+                (FolderFit.sender(m.sender) to m.why) in restoredGroups
+        }.map { it.copy(place = FolderMail.OUT, why = "${FolderFit.GROUPED}${it.why}") }
+        val toRestore = oldMails + demoted
+        if (toRestore.isNotEmpty()) dao.updateMails(toRestore)
         val all = dao.mailsOnce(id)
         val dropMailIds = (mailIds.filter { it !in restoredIds } + all.filter { it.part != 0L && it.part in mailIds && it.part !in restoredIds }.map { it.id }).distinct()
         val dropEntryIds = (entryIds + dao.entriesOnce(id).filter { it.source == FolderEntry.MAIL && it.sourceId in dropMailIds }.map { it.id }).distinct()
@@ -3352,7 +3367,17 @@ class FolderWork(
         val mails = dao.mailsOnce(r.from) + dao.mailsOnce(r.to); val entries = dao.entriesOnce(r.from) + dao.entriesOnce(r.to)
         // The copies that the move made go, and the rows that it took out or along are as before. What was read from them since stays read.
         val copies = mails.filter { m -> m.id !in hadMails && m.folderId == r.to && r.oldFromMails.any { sameMail(it, m) } }.associate { m -> m.id to r.oldFromMails.first { sameMail(it, m) }.id }
-        val moved = mails.mapNotNull { m -> hadMails[m.id]?.takeIf { it.folderId != m.folderId || m.place == FolderMail.OUT && it.place != FolderMail.OUT && r.out?.contains(m.id) != false } }; val files = moved.filter { it.file != 0L && FolderPapers.told(it) }.map { it.file }.toSet()
+        val baseMoved = mails.mapNotNull { m -> hadMails[m.id]?.takeIf { it.folderId != m.folderId || m.place == FolderMail.OUT && it.place != FolderMail.OUT && r.out?.contains(m.id) != false } }
+        val restoredGroups = baseMoved.filter { !it.isPaper && it.folderId == r.from && it.place == FolderMail.WAITS && it.why.isNotEmpty() }
+            .mapNotNull { m -> FolderFit.sender(m.sender).takeIf { it.isNotEmpty() }?.let { it to m.why } }.toSet()
+        val demoted = if (restoredGroups.isEmpty()) emptyList() else mails.mapNotNull { m ->
+            hadMails[m.id]?.takeIf {
+                !m.isPaper && !m.byPerson && m.folderId == r.from && m.place == FolderMail.WAITS && m.why.isNotEmpty() &&
+                    !it.byPerson && it.folderId == r.from && it.place == FolderMail.OUT && it.why == "${FolderFit.GROUPED}${m.why}" &&
+                    (FolderFit.sender(m.sender) to m.why) in restoredGroups
+            }
+        }
+        val moved = baseMoved + demoted; val files = moved.filter { it.file != 0L && FolderPapers.told(it) }.map { it.file }.toSet()
         // The copy that got the words of a paper that went gives them back.
         val lent = mails.mapNotNull { m -> hadMails[m.id]?.takeIf { o -> m.isPaper && o.file in files && moved.none { it.id == o.id } && FolderPapers.told(m) && !FolderPapers.told(o) }?.let { FolderPapers.emptied(it) } }
         val hand = FolderPapers.putBack(mails, moved)
