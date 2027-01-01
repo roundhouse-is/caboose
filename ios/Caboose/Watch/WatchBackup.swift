@@ -280,6 +280,21 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
     private struct EntityStatusPayload: Codable {
         var facts: [WatchStatusFact] = []
         var checkedAt: Int = 0
+
+        private enum CodingKeys: String, CodingKey {
+            case facts, checkedAt
+        }
+
+        init(facts: [WatchStatusFact] = [], checkedAt: Int = 0) {
+            self.facts = facts
+            self.checkedAt = checkedAt
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.facts = try c.decodeIfPresent([WatchStatusFact].self, forKey: .facts) ?? []
+            self.checkedAt = try c.decodeIfPresent(Int.self, forKey: .checkedAt) ?? 0
+        }
     }
 
     private static func encodeEntityStatus(_ facts: [WatchStatusFact], checkedAt: Date?) -> String {
@@ -439,12 +454,15 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
         var sourceById: [Int: WatchSource] = [:]
 
         for w in watches {
+            let watchKind = StandingWatchType(rawValue: w.kind) ?? .page
             let snoozeIso = w.snoozeUntil > 0 ? Day(Date(milliseconds: w.snoozeUntil), zone).iso : ""
-            let entityStatus = Self.decodeEntityStatus(w.entityStatusJson)
+            let entityStatus: (facts: [WatchStatusFact], checkedAt: Date?) = watchKind == .entity
+                ? Self.decodeEntityStatus(w.entityStatusJson)
+                : ([], nil)
             let model = StandingWatch(
                 title: w.title,
                 goal: w.goal,
-                kind: StandingWatchType(rawValue: w.kind) ?? .page,
+                kind: watchKind,
                 state: StandingWatchState(rawValue: w.state) ?? .on,
                 notifyMode: WatchNotifyMode(rawValue: w.notifyPolicy) ?? .essential,
                 followUpMode: WatchFollowUpMode(rawValue: w.followUpMode) ?? .report,
@@ -553,7 +571,7 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
                 notifiedAt: e.notifiedAt > 0 ? Date(milliseconds: e.notifiedAt) : nil,
                 readAt: e.readAt > 0 ? Date(milliseconds: e.readAt) : nil,
                 doneAt: e.doneAt > 0 ? Date(milliseconds: e.doneAt) : nil,
-                statusFacts: Self.decodeFacts(e.entityFactsJson)
+                statusFacts: watch.kind == .entity ? Self.decodeFacts(e.entityFactsJson) : []
             )
             if !e.followUpJson.isEmpty,
                let d = e.followUpJson.data(using: .utf8),

@@ -1103,6 +1103,7 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
                 ) {
                     notices.append(endNotice)
                 }
+                break
             }
         }
         return notices

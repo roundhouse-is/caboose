@@ -697,9 +697,13 @@ import UserNotifications
         #expect(WatchUiRules.entitySourceLine(sourceKind: "official", host: "kestrel.example") == "Official · kestrel.example")
         #expect(WatchUiRules.entitySourceLine(sourceKind: "mail", host: "") == "Mail")
 
-        // latestEntityStatus refuses stale pre-end facts on ended entity watches and returns nil for non-entity watches.
+        // latestEntityStatus refuses stale facts across ended, auto-ended, archived, and post-watchAgain states.
         let t0 = Date(milliseconds: 1_798_786_800_000)
+        let t1 = t0.addingTimeInterval(3_600)
+        let t2 = t0.addingTimeInterval(7_200)
         let staleFacts = [WatchStatusFact(label: "Status", value: "Scheduled")]
+        let landedFacts = [WatchStatusFact(label: "Status", value: "Landed")]
+        let delayedFacts = [WatchStatusFact(label: "Status", value: "Delayed")]
         #expect(WatchUiRules.latestEntityStatus(
             kind: .entity,
             state: .ended,
@@ -708,6 +712,70 @@ import UserNotifications
             watchStatusCheckedAt: nil,
             events: [(.fyi, staleFacts, t0)]
         ) == nil)
+        // Timeout auto-end (terminalReason == nil) never resurrects pre-end FYI facts.
+        #expect(WatchUiRules.latestEntityStatus(
+            kind: .entity,
+            state: .ended,
+            terminalReason: nil,
+            watchFacts: [],
+            watchStatusCheckedAt: nil,
+            events: [(.ended, [], t1), (.fyi, staleFacts, t0)]
+        ) == nil)
+        // Archived watch falls back only to newest .ended event facts.
+        #expect(WatchUiRules.latestEntityStatus(
+            kind: .entity,
+            state: .archived,
+            terminalReason: .landed,
+            watchFacts: [],
+            watchStatusCheckedAt: nil,
+            events: [(.ended, [], t1), (.fyi, staleFacts, t0)]
+        ) == nil)
+        let archivedEnded = try #require(WatchUiRules.latestEntityStatus(
+            kind: .entity,
+            state: .archived,
+            terminalReason: .landed,
+            watchFacts: [],
+            watchStatusCheckedAt: nil,
+            events: [(.ended, landedFacts, t1), (.fyi, staleFacts, t0)]
+        ))
+        #expect(archivedEnded.facts == landedFacts)
+        #expect(archivedEnded.checkedAt == t1)
+        // Earlier lifecycle .ended facts do not leak into a later fact-free auto-end.
+        #expect(WatchUiRules.latestEntityStatus(
+            kind: .entity,
+            state: .ended,
+            terminalReason: nil,
+            watchFacts: [],
+            watchStatusCheckedAt: nil,
+            events: [(.ended, [], t2), (.fyi, staleFacts, t1), (.ended, landedFacts, t0)]
+        ) == nil)
+        // After watchAgain clears watchFacts, active watch ignores prior .ended and pre-end facts.
+        #expect(WatchUiRules.latestEntityStatus(
+            kind: .entity,
+            state: .on,
+            terminalReason: nil,
+            watchFacts: [],
+            watchStatusCheckedAt: nil,
+            events: [(.ended, landedFacts, t1), (.fyi, staleFacts, t0)]
+        ) == nil)
+        #expect(WatchUiRules.latestEntityStatus(
+            kind: .entity,
+            state: .on,
+            terminalReason: nil,
+            watchFacts: [],
+            watchStatusCheckedAt: nil,
+            events: [(.fyi, landedFacts, t1), (.ended, landedFacts, t1)]
+        ) == nil)
+        let resumed = try #require(WatchUiRules.latestEntityStatus(
+            kind: .entity,
+            state: .on,
+            terminalReason: nil,
+            watchFacts: [],
+            watchStatusCheckedAt: nil,
+            events: [(.fyi, delayedFacts, t2), (.ended, landedFacts, t1)]
+        ))
+        #expect(resumed.facts == delayedFacts)
+        #expect(resumed.checkedAt == t2)
         #expect(WatchUiRules.latestEntityStatus(
             kind: .page,
             state: .on,

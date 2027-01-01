@@ -384,16 +384,16 @@ struct EntityStatusCard<Footer: View>: View {
                 if stackFacts {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(Array(cleanFacts.enumerated()), id: \.offset) { _, fact in
-                            factTile(fact)
+                            factTile(fact, equalHeight: false)
                         }
                     }
                 } else {
                     HStack(alignment: .top, spacing: 8) {
                         ForEach(Array(cleanFacts.enumerated()), id: \.offset) { _, fact in
-                            factTile(fact)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            factTile(fact, equalHeight: true)
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 if !fallbackSummary.isEmpty {
                     Text(fallbackSummary)
@@ -477,7 +477,7 @@ struct EntityStatusCard<Footer: View>: View {
         }
     }
 
-    private func factTile(_ fact: WatchStatusFact) -> some View {
+    private func factTile(_ fact: WatchStatusFact, equalHeight: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Stencil(fact.label, Ink.soft)
                 .fixedSize(horizontal: false, vertical: true)
@@ -487,7 +487,7 @@ struct EntityStatusCard<Footer: View>: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: equalHeight ? .infinity : nil, alignment: .topLeading)
         .background(Ink.ground, in: .rect(cornerRadius: 9))
         .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Ink.line, lineWidth: 1) }
         .accessibilityElement(children: .combine)

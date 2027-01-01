@@ -687,13 +687,23 @@ nonisolated enum WatchUiRules {
         if !stored.isEmpty, let checked = watchStatusCheckedAt {
             return (stored, checked)
         }
-        if state == .ended, let reason = terminalReason, reason.isEntityEnded {
-            guard let endEv = events.first(where: { $0.level == .ended && !StandingWatchRules.sanitizeStatusFacts($0.facts).isEmpty }) else {
+        let newestEndedAt = events.filter { $0.level == .ended }.map(\.checkedAt).max()
+        if state == .ended || state == .archived {
+            guard let newestEndedAt,
+                  let endEv = events.first(where: {
+                      $0.level == .ended
+                          && $0.checkedAt == newestEndedAt
+                          && !StandingWatchRules.sanitizeStatusFacts($0.facts).isEmpty
+                  }) else {
                 return nil
             }
             return (StandingWatchRules.sanitizeStatusFacts(endEv.facts), endEv.checkedAt)
         }
-        guard let ev = events.first(where: { !StandingWatchRules.sanitizeStatusFacts($0.facts).isEmpty }) else {
+        guard let ev = events.first(where: { ev in
+            ev.level != .ended
+                && (newestEndedAt.map { ev.checkedAt > $0 } ?? true)
+                && !StandingWatchRules.sanitizeStatusFacts(ev.facts).isEmpty
+        }) else {
             return nil
         }
         return (StandingWatchRules.sanitizeStatusFacts(ev.facts), ev.checkedAt)

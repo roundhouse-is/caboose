@@ -574,7 +574,13 @@ nonisolated enum StandingWatchRules {
             }
             if leftOk && rightOk {
                 let prefix = haystack[..<range.lowerBound]
-                let negated = prefix.hasSuffix("not ") || prefix.hasSuffix("never ") || prefix.hasSuffix("no ")
+                let negated = ["not ", "never ", "no "].contains { word in
+                    guard prefix.hasSuffix(word) else { return false }
+                    let wordStart = prefix.index(prefix.endIndex, offsetBy: -word.count)
+                    if wordStart == prefix.startIndex { return true }
+                    let before = prefix[prefix.index(before: wordStart)]
+                    return !before.isLetter && !before.isNumber
+                }
                 if !negated { return true }
             }
             searchStart = range.upperBound

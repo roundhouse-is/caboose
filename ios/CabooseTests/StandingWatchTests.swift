@@ -1332,7 +1332,7 @@ import Testing
         )
         #expect(overlong == [WatchStatusFact(label: "Venue", value: "Hall B")])
 
-        // Negation prevents inverted facts.
+        // Negation prevents inverted facts without false-negating words ending in "no".
         let negated = StandingWatchRules.verifyStatusFacts(
             [
                 WatchStatusFact(label: "Status", value: "Landed"),
@@ -1342,6 +1342,33 @@ import Testing
             watchType: .entity
         )
         #expect(negated.isEmpty)
+
+        let fiumicino = StandingWatchRules.verifyStatusFacts(
+            [
+                WatchStatusFact(label: "Status", value: "Landed"),
+                WatchStatusFact(label: "Arrival", value: "17:42"),
+            ],
+            sourceText: "Flight NV 412 to Fiumicino landed at 17:42.",
+            watchType: .entity
+        )
+        #expect(fiumicino == [
+            WatchStatusFact(label: "Status", value: "Landed"),
+            WatchStatusFact(label: "Arrival", value: "17:42"),
+        ])
+
+        let torino = StandingWatchRules.verifyStatusFacts(
+            [WatchStatusFact(label: "Score", value: "2-1")],
+            sourceText: "Torino 2-1 Cedar City.",
+            watchType: .entity
+        )
+        #expect(torino == [WatchStatusFact(label: "Score", value: "2-1")])
+
+        let milano = StandingWatchRules.verifyStatusFacts(
+            [WatchStatusFact(label: "Score", value: "2-1")],
+            sourceText: "Milano 2-1 Cedar City.",
+            watchType: .entity
+        )
+        #expect(milano == [WatchStatusFact(label: "Score", value: "2-1")])
 
         // Dynamically verify shared watch-rules.json entityFacts vectors once merged.
         if let block = try vectors("watch-rules")["entityFacts"] {
@@ -1506,6 +1533,30 @@ import Testing
         #expect(legacyWatch.statusFacts.isEmpty)
         #expect(legacyWatch.statusCheckedAt == nil)
         #expect(legacyStore.allWatchEvents.first?.statusFacts.isEmpty == true)
+
+        // Android Json omits checkedAt when 0L; restore keeps entity facts and ignores non-entity facts.
+        let androidJson = #"""
+        {
+          "watches": [
+            {"id":1,"title":"Android Flight","goal":"Arrival","kind":"entity","state":"ended","terminalState":"landed","createdAt":1798786800000,"updatedAt":1798786800000,"entityStatusJson":"{\"facts\":[{\"label\":\"Status\",\"value\":\"Landed\"}]}"},
+            {"id":2,"title":"Page Watch","goal":"Updates","kind":"page","state":"on","createdAt":1798786800000,"updatedAt":1798786800000,"entityStatusJson":"{\"facts\":[{\"label\":\"Status\",\"value\":\"Landed\"}],\"checkedAt\":1798786900000}"}
+          ],
+          "sources": [],
+          "events": [
+            {"id":1,"watchId":2,"kind":"fyi","sourceKind":"official","title":"Page update","checkedAt":1798786900000,"entityFactsJson":"[{\"label\":\"Status\",\"value\":\"Landed\"}]"}
+          ]
+        }
+        """#
+        let androidCopy = try JSONDecoder().decode(WatchCopy.self, from: Data(androidJson.utf8))
+        let androidStore = try Store.temporary()
+        androidCopy.restore(into: androidStore, folders: [], chats: [:], zone: utc)
+        let androidWatch = try #require(androidStore.allStandingWatches.first { $0.title == "Android Flight" })
+        #expect(androidWatch.statusFacts == [WatchStatusFact(label: "Status", value: "Landed")])
+        #expect(androidWatch.statusCheckedAt == nil)
+        let restoredPageWatch = try #require(androidStore.allStandingWatches.first { $0.title == "Page Watch" })
+        #expect(restoredPageWatch.statusFacts.isEmpty)
+        #expect(restoredPageWatch.statusCheckedAt == nil)
+        #expect(androidStore.allWatchEvents.first?.statusFacts.isEmpty == true)
 
         // watchAgain clears prior entity status snapshot.
         #expect(desk.watchAgain(id, now: t1.addingTimeInterval(60), zone: utc))

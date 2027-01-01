@@ -801,7 +801,7 @@ struct WatchDetailView: View {
                         .voice(.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                let cleanFacts = StandingWatchRules.sanitizeStatusFacts(ev.statusFacts)
+                let cleanFacts = watch.kind == .entity ? StandingWatchRules.sanitizeStatusFacts(ev.statusFacts) : []
                 if ev.level != .baseline && !cleanFacts.isEmpty {
                     Text(cleanFacts.map { "\($0.label): \($0.value)" }.joined(separator: " · "))
                         .voice(.small, Ink.soft)
