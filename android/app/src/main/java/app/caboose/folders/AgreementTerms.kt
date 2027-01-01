@@ -582,7 +582,7 @@ object AgreementTerms {
                     // It names a train or a day that no ticket of the order has, or it speaks of one journey and does not say which.
                     silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base)); continue
                 }
-                val codeOnly = f.agreement_kind in tickets && !named && s.direction.isEmpty() && s.validity.start.isEmpty() && s.validity.end.isEmpty() && s.journey.isEmpty() && own.isEmpty() && f.detail["journey"].isNullOrBlank() && f.detail["direction"].isNullOrBlank()
+                val codeOnly = f.agreement_kind in tickets && !named && s.direction.isEmpty() && s.validity.start.isEmpty() && s.validity.end.isEmpty() && s.journey.isEmpty && own.isEmpty() && f.detail["journey"].isNullOrBlank() && f.detail["direction"].isNullOrBlank()
                 if (codeOnly && fits.isEmpty()) {
                     val ticketsAt = ticketsOf(base).filter { k -> groups[k].orEmpty().any { it.entry.sourceId != line.entry.sourceId && ofTicket(it) && it.entry.at <= line.entry.at } }
                     val ownPlans = bookingsByKey.filterKeys { (groupBase[it] ?: it) == base }.values.flatten()

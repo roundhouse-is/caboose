@@ -1038,7 +1038,7 @@ import SwiftData
             let canPlan = redo == nil && again.isEmpty && has(MailTools.folder) && asked?.kept == nil
             let tapped = canPlan ? asked?.plans.flatMap { Day($0) }.map { FolderTool.planCall($0, asked?.text ?? "") } : nil
             // A change of the plan that the chat shows, or a first typed plan request for a trip folder, is a call of the app too.
-            let canAskPlan = canPlan && asked?.kind == .text && !temporary && run == nil
+            let canAskPlan = canPlan && asked?.kind == .text && !temporary && self.run == nil
             var wants: (call: ToolCall?, more: Bool)? = tapped.map { ($0, false) }
             if wants == nil, canAskPlan {
                 wants = await FolderTool.planAsk(folderSlips, app.folders.folder, asked?.text ?? "") { [app] in await app.decide($0, $1, seconds: $2) }

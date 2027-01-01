@@ -112,7 +112,7 @@ object MedicineExpiry {
             "|valid from|g[uü]ltig ab|valid through|valid thru|since|from|ab|von|effective|updated" +
             "|eur|usd|gbp|chf"
 
-    private val ci = setOf(RegexOption.IGNORE_CASE, RegexOption.UNICODE_CASE)
+    private val ci = setOf(RegexOption.IGNORE_CASE)
 
     private val expirySuffix = Regex(
         "(?<!\\p{L})($EXPIRY_NAMES)(?:\\.?\\s*(?:date|datum)?\\s*[:=/-]?\\s*|\\s+)$",
