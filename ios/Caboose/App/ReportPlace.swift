@@ -45,6 +45,7 @@ extension Router {
         case .timetable: .turn
         case .run: .run
         case .watch: .watch
+        case .allWatches, .standingWatch: .watch
         case .mail: .mail
         case .newFolder: .newFolder
         case .bill: .bill

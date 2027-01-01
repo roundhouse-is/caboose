@@ -53,6 +53,7 @@ struct TimetableView: View {
             }
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             YourTurnSection(list: held.of(router.dayList(board, now: now), now, read: app.folders.days.known != nil), board: board, now: now, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
+            TimetableWatchingSection(onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) })
             Stencil("Runs").padding(.top, 20).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
             VStack(alignment: .leading, spacing: 10) {
                 if all.isEmpty {

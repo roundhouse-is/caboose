@@ -77,7 +77,7 @@ enum PlannedNotices {
         guard let all = Router.notices(FolderBell.Leave(settings), moments, now: now), let there = await center.pending() else { return }
         let unreadGifts = !(Router.shop?.giftEventsRead ?? false)
         let mine = there.filter { r in
-            let prefixes = [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front, AheadBell.front, MorningBell.front, ParcelBell.front, "shopreturn:", "shoprow:"]
+            let prefixes = [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front, AheadBell.front, MorningBell.front, ParcelBell.front, WatchBell.front, WatchBell.digestFront, WatchBell.dueFront, "shopreturn:", "shoprow:"]
             guard prefixes.contains(where: { r.identifier.hasPrefix($0) }) else { return false }
             // Until the gift calendar is read, its planned notices are left as they are.
             return !(unreadGifts && r.identifier.hasPrefix("shoprow:shop:gift:"))

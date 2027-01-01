@@ -21,6 +21,7 @@ enum LinkFields {
         "read_out": ["source": .tried],
         "delegate": ["tasks": .tried],
         "shop": ["link": .given, "name": .given, "ideas.link": .given],
+        "watch": ["url": .given],
         "set_up_from_link": ["url": .given, "services": .given],
         "ui_show": ["link": .given],
         "computer_website": ["address": .tried],

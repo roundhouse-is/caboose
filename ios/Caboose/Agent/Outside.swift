@@ -23,7 +23,7 @@ nonisolated struct Outside: Equatable, Sendable {
     /// What these say is from the app itself or already of the person. A tool that is in neither list may say anything.
     private static let own: Set = ["memory_save", "memory_search", MemTools.search, MemTools.save, "not_for_me", "image_generate", "calendar_add", "calendar_change", "reminder_add",
         "alarm_set", "timer_set", "message_draft", "messages_draft", "email_draft", "email_send", "email_watch", "open_url", "read_out", "clip_make", "ui_show", "more_tools", "skill", "device_info", "location_read",
-        "near_alert", "trip_follow", "maps_open", "weather", "contacts_read", "document_write", "app_status", "app_change"]
+        "near_alert", "trip_follow", "maps_open", "weather", "contacts_read", "document_write", "app_status", "app_change", "watch"]
 
     /// What `tool` reads, or nil when it brings no words of others.
     static func reads(_ tool: String) -> String? { named[tool] ?? (own.contains(tool) ? nil : many) }

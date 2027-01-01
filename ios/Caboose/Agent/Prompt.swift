@@ -64,13 +64,13 @@ nonisolated enum Prompt {
         var s: String
         if tier == .minimal {
             s = "You are Caboose, a phone assistant. Be brief and plain. " + marks + " " + whenSmall + enough + " " + act + " " + reads + tasks + claims + links + " " + local
-                + (temporary ? " This chat is temporary: nothing from it is kept." : saveSmall)
+                + (temporary ? " This chat is temporary: nothing from it is kept. " + StandingWatchRules.tempChatProseRule : saveSmall)
         } else {
             s = "You are Caboose, a personal assistant on the user's iPhone, connected to their \(roundhouse ? "Roundhouse" : "model server"). "
                 + "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji. " + marks + "\n"
                 + "Think only as much as the message needs. A greeting, a known fact, a translation or a short text needs none.\n"
                 + when + enough + " " + act + " " + asks + reads + tasks + claims + links + " " + local
-                + (temporary ? " This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything." : save)
+                + (temporary ? " This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything. " + StandingWatchRules.tempChatProseRule : save)
         }
         s += "\n" + PersonLanguage.chat(language)
         let own = instructions.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -148,6 +148,7 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
     @ObservationIgnored private var activeTask: Task<Void, Never>?
     @ObservationIgnored private(set) var modelCallCount = 0
     @ObservationIgnored private(set) var lastPartialSourceFailure: [UUID: Bool] = [:]
+    var begun: UUID?
     private(set) var revision = 0
 
     init(_ app: AppModel, checker: WatchCheck? = nil) {
@@ -1293,7 +1294,7 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
         bump()
     }
 
-    private func bump() {
+    func bump() {
         revision += 1
     }
 }

@@ -1,0 +1,524 @@
+import SwiftUI
+
+/// One lamp color per uppercase state word. Hollow/dim ring for non-urgent states.
+struct WatchLamp: View {
+    let tone: WatchUiRules.LampTone
+    var size: CGFloat = 9
+    var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        Group {
+            switch tone {
+            case .green:
+                Lamp(color: Ink.green, pulse: pulse, size: size)
+            case .amber:
+                Lamp(color: Ink.amber, pulse: pulse, size: size)
+            case .red:
+                Lamp(color: Ink.red, pulse: pulse, size: size)
+            case .hollow:
+                Circle()
+                    .strokeBorder(Ink.faint, lineWidth: 2)
+                    .frame(width: size, height: size)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// Adaptive row above the composer for a single shared or pasted web link.
+/// `Watch this page` shows universally. `Watch its price` and `Check this listing` show only on shop/listing URLs.
+/// Never shown inside Temporary chats.
+struct SharedLinkRow: View {
+    let link: String
+    let canCheck: Bool
+    let onWatchPage: () -> Void
+    let onWatchPrice: () -> Void
+    let onCheckListing: () -> Void
+
+    private var isShop: Bool { WatchLinks.isShopOrListing(link) }
+    private var host: String {
+        let label = WatchLinks.hostLabel(link)
+        return label.isEmpty ? link : label
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil("Shared", Ink.soft)
+            Text("A link from \(host)")
+                .voice(.small, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
+            if isShop {
+                Button("Watch its price", action: onWatchPrice).buttonStyle(MainButton())
+                if canCheck {
+                    Button("Check this listing", action: onCheckListing).buttonStyle(OutlineButton())
+                }
+                Button("Watch this page", action: onWatchPage).buttonStyle(OutlineButton())
+            } else {
+                Button("Watch this page", action: onWatchPage).buttonStyle(MainButton())
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.edge)
+        .padding(.horizontal, 12)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("shared-link-row")
+    }
+}
+
+/// Dedicated client-drawn `WATCH · DRAFT` card (or Auto mode / Always `Undo` receipt card).
+/// Never uses `ui_show`. Zero background checks run until Start watching (except Auto mode / Always).
+struct WatchDraftCardRow: View {
+    let entry: Entry
+    let note: WatchDraftNote
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var current: WatchDraftNote
+    @State private var starting = false
+    @State private var customizing = false
+
+    init(entry: Entry, note: WatchDraftNote) {
+        self.entry = entry
+        self.note = note
+        _current = State(initialValue: note)
+    }
+
+    private var watch: StandingWatch? {
+        current.uuid.flatMap { app.watching.watch($0) }
+    }
+
+    private var isWatching: Bool {
+        if let w = watch {
+            return w.state != .draft && w.state != .ended && w.state != .archived && current.state != "undone" && current.state != "cancelled"
+        }
+        return current.state == "watching"
+    }
+
+    private var isCancelled: Bool {
+        current.state == "cancelled" || current.state == "undone"
+    }
+
+    private var officialHost: String {
+        WatchLinks.hostLabel(current.url)
+    }
+
+    private var hasSearch: Bool {
+        current.externalEnabled || !current.query.isEmpty
+    }
+
+    private func save(_ next: WatchDraftNote) {
+        current = next
+        entry.text = next.encode()
+        try? entry.modelContext?.save()
+    }
+
+    private func startWatching() {
+        guard let wid = current.uuid, !starting else { return }
+        starting = true
+        Task { @MainActor in
+            let ok = await app.watching.startWatching(wid)
+            starting = false
+            if ok {
+                var updated = current.with(state: "watching")
+                updated.at = Date.now.ms
+                save(updated)
+            }
+        }
+    }
+
+    private func decline() {
+        if let wid = current.uuid {
+            app.watching.removeDraft(wid)
+        }
+        var updated = current.with(state: "cancelled")
+        updated.at = Date.now.ms
+        save(updated)
+    }
+
+    private func undoStart() {
+        if let wid = current.uuid {
+            _ = app.watching.stop(wid, reason: .stopped)
+        }
+        var updated = current.with(state: "undone")
+        updated.at = Date.now.ms
+        save(updated)
+    }
+
+    private func syncFromStore() {
+        guard let w = watch else { return }
+        let srcs = app.watching.sources(of: w.id)
+        let official = srcs.first { $0.slot == .official }
+        let feed = srcs.first { $0.slot == .feed }
+        let external = srcs.first { $0.slot == .external }
+        var next = current
+        next.title = w.title
+        next.goal = w.goal
+        next.kind = w.kindName
+        next.url = official?.url ?? ""
+        next.query = external?.query ?? ""
+        next.discoveredFeedUrl = official?.discoveredFeedUrl ?? (feed?.kind == .feed ? feed?.url ?? "" : "")
+        next.discoveredIndexUrl = official?.discoveredIndexUrl ?? (feed?.kind == .index ? feed?.url ?? "" : "")
+        next.externalEnabled = w.externalEnabled || (external != nil && official == nil)
+        next.notifyMode = w.notifyModeName
+        next.followUpMode = w.followUpModeName
+        if w.state != .draft && w.state != .ended && w.state != .archived && current.state == "draft" {
+            next.state = "watching"
+        }
+        save(next)
+    }
+
+    var body: some View {
+        let _ = app.watching.revision
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            if isCancelled {
+                Text(current.state == "undone" ? "Stopped watching \(current.title)." : "Not watching \(current.title).")
+                    .voice(.body, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if isWatching {
+                activeBody
+            } else {
+                draftBody
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.edge)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("card-watch-draft")
+        .sheet(isPresented: $customizing, onDismiss: syncFromStore) {
+            if let wid = current.uuid {
+                WatchCustomizeSheet(watchId: wid)
+            }
+        }
+    }
+
+    @ViewBuilder private var header: some View {
+        let lampTone: WatchUiRules.LampTone = isWatching ? (starting ? .amber : .green) : .hollow
+        let label = isCancelled ? "NOT WATCHING" : isWatching ? "WATCHING" : "WATCH · DRAFT"
+        let head = HStack(alignment: .firstTextBaseline, spacing: 8) {
+            WatchLamp(tone: lampTone, pulse: starting).firstLine(of: .label)
+            Stencil(label, Ink.soft)
+            if current.autoMode && isWatching && !isCancelled {
+                Stencil("AUTO MODE", Ink.amberText)
+            }
+        }
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    WatchLamp(tone: lampTone, pulse: starting)
+                    Stencil(label, Ink.soft)
+                }
+                if current.autoMode && isWatching && !isCancelled {
+                    Stencil("AUTO MODE", Ink.amberText)
+                }
+            }
+        } else {
+            head
+        }
+    }
+
+    @ViewBuilder private var draftBody: some View {
+        Text(current.title)
+            .voice(.title)
+            .fixedSize(horizontal: false, vertical: true)
+        if !current.goal.isEmpty {
+            Text("Goal: \(current.goal)")
+                .voice(.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        sourcesBlock
+        Text(WatchUiRules.cadenceLine(
+            kind: current.watchType,
+            externalEnabled: current.externalEnabled,
+            notify: current.notify,
+            followUp: current.followUp
+        ))
+        .voice(.small, Ink.soft)
+        .fixedSize(horizontal: false, vertical: true)
+        Text(StandingWatchRules.cadenceDisclaimer)
+            .voice(.small, Ink.soft)
+            .fixedSize(horizontal: false, vertical: true)
+        Text("Nothing is checked until you tap Start watching.")
+            .voice(.small, Ink.soft)
+            .fixedSize(horizontal: false, vertical: true)
+        if current.uuid != nil {
+            Button("Change settings") { customizing = true }
+                .buttonStyle(OutlineButton())
+                .frame(minHeight: 44)
+        }
+        ActionPair {
+            Button("Not now", action: decline).buttonStyle(OutlineButton())
+        } main: {
+            Button(starting ? "Starting..." : "Start watching", action: startWatching)
+                .buttonStyle(MainButton())
+                .disabled(starting || current.uuid == nil)
+        }
+        Text(WatchUiRules.searchDisclosure(officialHost: officialHost, hasSearch: hasSearch))
+            .voice(.small, Ink.faint)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var activeBody: some View {
+        Text(current.title)
+            .voice(.strong)
+            .fixedSize(horizontal: false, vertical: true)
+        if !current.goal.isEmpty {
+            Text("Goal: \(current.goal)")
+                .voice(.small, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        Text(current.autoMode
+             ? "Started automatically because auto mode or always allowed is on. Baseline check runs quietly."
+             : "Watching quietly. You will hear only when something matters.")
+            .voice(.small, Ink.soft)
+            .fixedSize(horizontal: false, vertical: true)
+        ActionPair {
+            Button("Undo", action: undoStart).buttonStyle(OutlineButton())
+        } main: {
+            Button("Open watch") {
+                if let wid = current.uuid { router.path.append(.standingWatch(wid)) }
+            }
+            .buttonStyle(OutlineButton())
+            .disabled(current.uuid == nil)
+        }
+    }
+
+    @ViewBuilder private var sourcesBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !current.url.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Stencil("Official", Ink.soft)
+                    Text(WrapWords.hostBreaks(current.url))
+                        .voice(.monoSmall, Ink.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !current.discoveredFeedUrl.isEmpty && !current.discoveredIndexUrl.isEmpty {
+                        Text("Feed and blog index discovered").voice(.small, Ink.soft)
+                    } else if !current.discoveredFeedUrl.isEmpty {
+                        Text("Feed discovered").voice(.small, Ink.soft)
+                    } else if !current.discoveredIndexUrl.isEmpty {
+                        Text("Blog index discovered").voice(.small, Ink.soft)
+                    }
+                }
+            }
+            if !current.query.isEmpty && (current.externalEnabled || current.url.isEmpty) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Stencil(current.url.isEmpty ? "Search" : "External", Ink.soft)
+                    Text("\"\(current.query)\"")
+                        .voice(.small, Ink.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+/// Dedicated client-drawn `WATCH UPDATE` card.
+/// Shows verified quote/URL, source attribution, checked time, header tap -> watch detail,
+/// and max 2 side-by-side buttons (`Done` + `Open page`). Falls back to calm prose when ungrounded.
+struct WatchUpdateCardRow: View {
+    let entry: Entry
+    let note: WatchUpdateNote
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @Environment(\.openURL) private var openURL
+    @State private var current: WatchUpdateNote
+    @State private var undoAction: (() -> Void)?
+
+    init(entry: Entry, note: WatchUpdateNote) {
+        self.entry = entry
+        self.note = note
+        _current = State(initialValue: note)
+    }
+
+    private var watch: StandingWatch? {
+        current.watchUUID.flatMap { app.watching.watch($0) }
+    }
+
+    private var isDone: Bool {
+        if let eid = current.eventUUID, let ev = app.store.watchEvent(eid), ev.doneAt != nil {
+            return true
+        }
+        return current.state == "done"
+    }
+
+    private func save(_ next: WatchUpdateNote) {
+        current = next
+        entry.text = next.encode()
+        try? entry.modelContext?.save()
+    }
+
+    private var lampTone: WatchUiRules.LampTone {
+        switch current.eventLevel {
+        case .action: .amber
+        case .fyi: .green
+        case .blocked, .failed: .red
+        case .baseline, .ended: .hollow
+        }
+    }
+
+    private var headerWord: String {
+        switch current.eventLevel {
+        case .action: isDone ? "DONE" : "UPDATED · ACTION NEEDED"
+        case .fyi: "NEW · FYI"
+        case .blocked: "BLOCKED"
+        case .failed: "FAILED"
+        case .ended: "ENDED"
+        case .baseline: "BASELINE"
+        }
+    }
+
+    private func markDone() {
+        let prev = current
+        let model = app
+        if let eid = current.eventUUID {
+            let prevDone = model.store.watchEvent(eid)?.doneAt
+            model.watching.markDone(eid)
+            undoAction = { [weak model] in
+                guard let model, let ev = model.store.watchEvent(eid) else { return }
+                ev.doneAt = prevDone
+                if let w = model.store.standingWatch(ev.watchId) {
+                    w.unreadCount = model.store.watchEvents(for: w.id).count { !$0.dismissed && $0.readAt == nil && $0.level != .baseline }
+                }
+                try? model.store.context.save()
+                save(prev)
+            }
+        }
+        save(current.with(state: "done"))
+    }
+
+    private func pauseWatch() {
+        guard let wid = current.watchUUID else { return }
+        let model = app
+        let prevState = watch?.state ?? .on
+        model.watching.pause(wid)
+        let prev = current
+        undoAction = { [weak model] in
+            if prevState != .paused { _ = model?.watching.resume(wid) }
+            save(prev)
+        }
+        save(current.with(state: "paused"))
+    }
+
+    private func openDetail() {
+        guard let wid = current.watchUUID else { return }
+        router.path.append(.standingWatch(wid))
+    }
+
+    private func openSourcePage() {
+        guard let url = WatchLinks.safeWebURL(current.url) else {
+            openDetail()
+            return
+        }
+        openURL(url)
+    }
+
+    var body: some View {
+        let _ = app.watching.revision
+        if current.shouldUseProseFallback {
+            Text(current.plainProse())
+                .voice(.body)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            let border = current.eventLevel == .action && !isDone ? Ink.amber : (current.eventLevel == .blocked || current.eventLevel == .failed ? Ink.red : Ink.edge)
+            VStack(alignment: .leading, spacing: 10) {
+                Button(action: openDetail) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        WatchLamp(tone: lampTone).firstLine(of: .label)
+                        Stencil(headerWord, current.eventLevel == .action && !isDone ? Ink.amberText : Ink.soft)
+                        Spacer(minLength: 8)
+                        Text("Details")
+                            .voice(.small, Ink.soft)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(Ink.faint)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens watch details")
+
+                Text(current.watchTitle.isEmpty ? current.title : "\(current.watchTitle) · \(current.title)")
+                    .voice(.strong)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                let shownQuote = !current.actionQuote.isEmpty ? current.actionQuote : current.quote
+                if !shownQuote.isEmpty {
+                    Text("\"\(shownQuote)\"")
+                        .voice(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                let host = !current.host.isEmpty ? current.host : WatchLinks.hostLabel(current.url)
+                let checked = current.checkedAt > 0 ? WatchUiRules.checkedLine(at: Date(ms: current.checkedAt)) : ""
+                let meta = [WatchUiRules.sourceLabel(current.sourceKind), host, checked].filter { !$0.isEmpty }.joined(separator: " · ")
+                if !meta.isEmpty {
+                    Text(WrapWords.hostBreaks(meta))
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !current.externalNote.isEmpty {
+                    Text(current.externalNote)
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let undoAction {
+                    HStack(spacing: 12) {
+                        Text(current.state == "paused" ? "Paused." : "Marked done.")
+                            .voice(.small, Ink.soft)
+                        Spacer(minLength: 8)
+                        Button("Undo") {
+                            undoAction()
+                            self.undoAction = nil
+                        }
+                        .buttonStyle(WordButton(color: Ink.text))
+                    }
+                } else {
+                    cardButtons
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(border)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("card-watch-update")
+        }
+    }
+
+    @ViewBuilder private var cardButtons: some View {
+        let hasUrl = WatchLinks.safeWebURL(current.url) != nil
+        switch current.eventLevel {
+        case .action:
+            if !isDone {
+                ActionPair {
+                    Button("Done", action: markDone).buttonStyle(OutlineButton())
+                } main: {
+                    Button(hasUrl ? "Open page" : "Open watch", action: openSourcePage).buttonStyle(MainButton())
+                }
+            } else if hasUrl {
+                Button("Open page", action: openSourcePage).buttonStyle(OutlineButton())
+            }
+        case .fyi:
+            ActionPair {
+                Button("Pause", action: pauseWatch).buttonStyle(OutlineButton())
+            } main: {
+                Button(hasUrl ? "Open page" : "Open watch", action: openSourcePage).buttonStyle(OutlineButton())
+            }
+        case .blocked, .failed:
+            ActionPair {
+                Button("Pause", action: pauseWatch).buttonStyle(OutlineButton())
+            } main: {
+                Button(hasUrl ? "Open page" : "Open watch", action: openSourcePage).buttonStyle(MainButton())
+            }
+        case .ended, .baseline:
+            Button("Open watch", action: openDetail).buttonStyle(OutlineButton())
+        }
+    }
+}

@@ -515,6 +515,18 @@ struct EntryView: View {
         case .computerJob: if let n = JobNote.of(entry.text) { JobCardRow(entry: entry, note: n) }
         case .computerSignIn: if let n = SignInNote.of(entry.text) { SignInCardRow(note: n) { chat.lookAgain(entry) }.disabled(chat.busy) }
         case .shopIdeas: if let n = ShopIdeasNote.decode(entry.text) { ShopIdeasCardRow(entry: entry, note: n) }
+        case .watchDraft:
+            if let n = WatchDraftNote.decode(entry.text) {
+                WatchDraftCardRow(entry: entry, note: n)
+            } else {
+                Text(WatchDraftNote.fallbackText(from: entry.text)).voice(.body).fixedSize(horizontal: false, vertical: true)
+            }
+        case .watchUpdate:
+            if let n = WatchUpdateNote.decode(entry.text) {
+                WatchUpdateCardRow(entry: entry, note: n)
+            } else {
+                Text(entry.text).voice(.body).fixedSize(horizontal: false, vertical: true)
+            }
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }

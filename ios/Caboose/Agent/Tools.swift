@@ -154,6 +154,8 @@ struct ToolContext {
     var lookupCalendar: (@MainActor @Sendable (CalendarRead.Window, String) async -> CalendarRead.Reading)?
     /// The shop tool: starts a watch or checks a listing and leaves its card in the chat.
     var shop: @MainActor (Arguments, ToolContext) async throws -> String = { _, _ in "error: shopping is not available here." }
+    /// The standing watch tool: drafts a watch card or starts with Undo in Auto mode.
+    var watch: @MainActor (Arguments, ToolContext) async throws -> String = { _, _ in "error: watching is not available here." }
     /// The doctors tool: plans a search the person starts, then shows one card per doctor in the chat.
     var doctors: @MainActor (Arguments) async throws -> String = { _ in "error: doctors are not available here." }
     /// The id of the call that runs.
@@ -493,11 +495,12 @@ enum Tools {
         SetUpLinkTool.tool,
         Tool(name: CalendarChange.name, label: "Change the calendar", icon: "calendar.badge.clock", description: CalendarChange.description, usual: .ask, parameters: [],
              ask: { _ in "Change events in your calendar?" }, settle: { try await CalendarChange.settle($0, $1) }, receipt: "Calendar changed", schema: CalendarChange.schema, lean: CalendarChange.lean) { a, c in try await CalendarChange.run(a, c) },
+        WatchTool.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? ComputerTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }
     /// What a temporary chat does not get.
-    static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", NotForMeTool.name, PastChats.name, SkillTool.name, Research.name])
+    static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", NotForMeTool.name, PastChats.name, SkillTool.name, Research.name, WatchTool.name])
 
     /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn. `mail` is
     /// what the mailboxes allow.

@@ -68,6 +68,7 @@ nonisolated enum StepWords {
         "shop:check": ["Checked|Check a listing on {link}", "Checked|Check a listing"],
         "shop:ideas": ["Gathered|Gather gift ideas for {for}", "Gathered|Gather gift ideas"],
         "shop:track": ["Changed|Change the parcel number of \"{order}\"", "Changed|Change a parcel number"],
+        "watch": ["Drafted|Draft a watch for \"{title}\"", "Drafted|Draft a watch"],
         "computer_files": ["Looked|Look for \"{find}\" in {folder} on your computer", "Looked|Look into {folder} on your computer", "Looked|Look at the folders of your computer"],
         "computer_job:smaller": ["Made|Make photos smaller on your computer"],
         "computer_job:turn": ["Turned|Turn photos on your computer"],
@@ -99,7 +100,7 @@ nonisolated enum StepWords {
     ]
     /// Calls that change or make something, and that can end well without doing it: the tool then says in words why not.
     private static let changes: Set = ["folder:note", "folder:add", "folder:change", "folder:remove", "folder:move", "folder:move new", "folder:move none", "folder:undo", "folder:doctor",
-        "shop:watch", "shop:ideas", "shop:track", "trip_follow", "trip_follow:stop",
+        "shop:watch", "shop:ideas", "shop:track", "watch", "trip_follow", "trip_follow:stop",
         "computer_job:smaller", "computer_job:turn", "computer_job:jpeg", "computer_job:png", "computer_job:join", "computer_job:split", "computer_job:zip", "computer_job:unzip", "computer_job:put", "computer_sort", "computer_act:press"]
     /// Tools whose name says it all, or whose values are only for the model: a place on a page, the name of a tool, a setting.
     private static let silent: Set = ["device_info", "delegate", "ui_show", "more_tools", "app_status", "app_change", "browser_read", "browser_click", "browser_type", "screen"]

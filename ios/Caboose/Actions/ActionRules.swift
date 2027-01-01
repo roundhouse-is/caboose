@@ -23,6 +23,10 @@ nonisolated enum ActionKind: String, CaseIterable, Sendable {
     case gift
     /// A parcel that waits at a shop or a locker, see `Parcel`.
     case pickup
+    case watchAction = "watch_action"
+    case watchBlocked = "watch_blocked"
+    case watchFailed = "watch_failed"
+    case watchCheckIn = "watch_check_in"
 }
 
 nonisolated enum ActionGroup: String, CaseIterable, Sendable {
@@ -71,6 +75,7 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case shopGift(GiftTarget)
     /// `last`: it is the last day.
     case pickup(id: String, last: Bool = false, unsure: Bool = false)
+    case standingWatch(watchId: UUID, eventId: UUID?, url: String)
     case plain(id: String)
     case none
 }
@@ -264,6 +269,9 @@ nonisolated enum ActionRules {
             if item.kind == .orderMissing { menu.removeAll { $0 == "Done" } }
             if case .birthday = item.target { menu = ["Open the folder"] }
             if case .shopGift(let t) = item.target { menu = [GiftStop.of(occasion: t.occasion, title: t.title).menu] }
+            if item.kind == .watchAction || item.kind == .watchBlocked, case .standingWatch(_, _, let url) = item.target, url.isEmpty {
+                button = "Open watch"
+            }
             let title: String
             switch item.kind {
             case .folderSilence: title = FolderRemind.askTitle(item.fromName)
@@ -306,7 +314,9 @@ nonisolated enum ActionRules {
 
     private static func groupOf(_ item: ActionInput, today: Day) -> ActionGroup {
         if item.kind == .approval || item.kind == .run { return .ok }
-        if item.kind == .watchStill { return .look }
+        if item.kind == .watchStill || item.kind == .watchCheckIn { return .look }
+        if item.kind == .watchAction { return item.dueDay.map { $0 < today ? .overdue : .today } ?? .today }
+        if item.kind == .watchBlocked || item.kind == .watchFailed { return .today }
         if item.kind == .orderMissing { return .today }
         if item.kind == .replyDraft || item.kind == .parcelToday || item.kind == .deal { return .today }
         // A parcel lies under Today for as long as it waits, and never as overdue.
@@ -378,6 +388,9 @@ nonisolated enum ActionRules {
         case .subscriptionCancel: "Write to cancel"
         case .gift: "Gift ideas"
         case .pickup: "Picked up"
+        case .watchAction, .watchBlocked: "Open page"
+        case .watchFailed: "Check now"
+        case .watchCheckIn: "Keep watching"
         }
     }
 
@@ -385,7 +398,8 @@ nonisolated enum ActionRules {
     static func secondButton(_ kind: ActionKind) -> String? {
         switch kind {
         case .orderLate, .orderMissing: "I have it"
-        case .watchStill: "Stop watching"
+        case .watchStill, .watchCheckIn: "Stop watching"
+        case .watchAction: "Done"
         case .subscriptionCancel: "Keep it"
         case .gift: "No gift this year"
         default: nil
@@ -414,6 +428,9 @@ nonisolated enum ActionRules {
         case .subscriptionCancel: ["Open the folder"]
         case .gift: []
         case .pickup: ["Picked up", "Not my parcel", "Open mail"]
+        case .watchAction: ["Done", "Open watch"]
+        case .watchBlocked, .watchFailed: ["Open watch", "Stop watching"]
+        case .watchCheckIn: ["Open watch", "Stop watching"]
         }
     }
 
@@ -428,6 +445,7 @@ nonisolated enum ActionRules {
         case .subscriptionCancel: "A subscription to cancel"
         case .gift: "A gift to think about"
         case .pickup: "A parcel to pick up"
+        case .watchAction, .watchBlocked, .watchFailed, .watchCheckIn: "An update from your watches"
         default: nil
         }
     }

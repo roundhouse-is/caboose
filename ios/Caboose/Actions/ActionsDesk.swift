@@ -628,6 +628,89 @@ final class ActionsDesk {
             }
         }
         out += ParcelDesk.rows(parcels, moment ?? Moment(Date.now, zone), region, zone)
+        // Standing watch items: ONLY ACTION, BLOCKED, FAILED, and CHECK IN enter Your turn. Routine FYI stays in Watching.
+        let standing = store.allStandingWatches.filter { ![.draft, .paused, .ended, .archived].contains($0.state) }
+        for w in standing {
+            if StandingWatchRules.isSnoozed(w.snoozedUntilDay, today: today) { continue }
+            let healthName = w.folderId.flatMap(store.folder).flatMap { $0.isHealth ? $0.shown : nil } ?? ""
+            let srcs = store.watchSources(for: w.id)
+            let officialUrl = srcs.first { $0.slot == .official }?.url ?? ""
+            let watchEvents = store.watchEvents(for: w.id).filter { !$0.dismissed }
+            if w.state == .needsYou {
+                for ev in watchEvents where ev.level == .action && ev.doneAt == nil {
+                    let due = ev.dueDay.isEmpty ? nil : Day(String(ev.dueDay.prefix(10)))
+                    out.append(ActionInput(
+                        id: "standingwatch:action:\(ev.id.uuidString)",
+                        kind: .watchAction,
+                        title: ev.title.isEmpty ? w.title : ev.title,
+                        fromKind: "Watch",
+                        fromName: w.title,
+                        at: Int64(ev.checkedAt.timeIntervalSince1970 * 1000),
+                        dueDay: due ?? today,
+                        folderId: w.folderId?.uuidString ?? "",
+                        detail: ev.dueDay.isEmpty ? w.title : "\(w.title) · By \(ev.dueDay)",
+                        target: .standingWatch(watchId: w.id, eventId: ev.id, url: ev.url.isEmpty ? officialUrl : ev.url),
+                        health: healthName
+                    ))
+                }
+            }
+            if w.state == .blocked || srcs.contains(where: { $0.state == .blocked }) {
+                let blockedUrl = srcs.first { $0.state == .blocked && !$0.url.isEmpty }?.url ?? officialUrl
+                out.append(ActionInput(
+                    id: "standingwatch:blocked:\(w.id.uuidString)",
+                    kind: .watchBlocked,
+                    title: "Site asks you to sign in",
+                    fromKind: "Watch",
+                    fromName: w.title,
+                    at: Int64((w.lastCheckedAt ?? w.changedAt).timeIntervalSince1970 * 1000),
+                    dueDay: today,
+                    folderId: w.folderId?.uuidString ?? "",
+                    detail: w.title,
+                    target: .standingWatch(watchId: w.id, eventId: nil, url: blockedUrl),
+                    health: healthName
+                ))
+            } else if w.state == .failed {
+                out.append(ActionInput(
+                    id: "standingwatch:failed:\(w.id.uuidString)",
+                    kind: .watchFailed,
+                    title: "Could not reach \(w.title)",
+                    fromKind: "Watch",
+                    fromName: w.title,
+                    at: Int64((w.lastCheckedAt ?? w.changedAt).timeIntervalSince1970 * 1000),
+                    dueDay: today,
+                    folderId: w.folderId?.uuidString ?? "",
+                    target: .standingWatch(watchId: w.id, eventId: nil, url: officialUrl),
+                    health: healthName
+                ))
+            }
+        }
+        let openEndedStanding = standing.filter { $0.kind != .entity && $0.state == .on }
+        if !openEndedStanding.isEmpty {
+            let standingDeals = store.allWatchEvents.filter { $0.level == .action || $0.level == .fyi }.map {
+                WatchStill.Deal(watchId: $0.watchId.uuidString, at: Day($0.checkedAt, zone).iso)
+            }
+            let checkIn = WatchStill.of(
+                watches: openEndedStanding.map { w in
+                    WatchStill.Watch(id: w.id.uuidString, groupId: "", title: w.title, createdAt: Day(w.createdAt, zone).iso, stillAt: w.stillAt.map { Day($0, zone).iso } ?? "", state: "on")
+                },
+                deals: standingDeals,
+                today: today.iso
+            )
+            if checkIn.row, let w = openEndedStanding.first(where: { $0.id.uuidString == checkIn.watchId }) {
+                let healthName = w.folderId.flatMap(store.folder).flatMap { $0.isHealth ? $0.shown : nil } ?? ""
+                out.append(ActionInput(
+                    id: "standingwatch:still:\(w.id.uuidString)",
+                    kind: .watchCheckIn,
+                    title: checkIn.title,
+                    fromKind: "Watch",
+                    fromName: w.title,
+                    at: Int64(w.createdAt.timeIntervalSince1970 * 1000),
+                    folderId: w.folderId?.uuidString ?? "",
+                    target: .standingWatch(watchId: w.id, eventId: nil, url: ""),
+                    health: healthName
+                ))
+            }
+        }
         let names = Dictionary(uniqueKeysWithValues: keptFolders.filter(\.isHealth).map { ($0.id.uuidString, $0.shown) })
         return ActionRules.paged(out, pages).map { i in
             guard i.health.isEmpty, let name = names[i.folderId] else { return i }
@@ -777,6 +860,30 @@ final class ActionsDesk {
                 }
                 self?.bump()
             }
+        case .standingWatch(let watchId, let eventId, _):
+            if let eventId, let ev = store.watchEvent(eventId) {
+                let prevDone = ev.doneAt
+                let prevRead = ev.readAt
+                ev.doneAt = .now
+                ev.readAt = ev.readAt ?? .now
+                if let w = store.standingWatch(watchId) {
+                    w.unreadCount = store.watchEvents(for: w.id).count { !$0.dismissed && $0.readAt == nil && $0.level != .baseline }
+                }
+                try? store.context.save()
+                undo = { [weak self] in
+                    if let cur = store.watchEvent(eventId) {
+                        cur.doneAt = prevDone
+                        cur.readAt = prevRead
+                        if let w = store.standingWatch(watchId) {
+                            w.unreadCount = store.watchEvents(for: w.id).count { !$0.dismissed && $0.readAt == nil && $0.level != .baseline }
+                        }
+                        try? store.context.save()
+                    }
+                    self?.bump()
+                }
+            } else {
+                return nil
+            }
         default:
             return nil
         }
@@ -831,6 +938,13 @@ final class ActionsDesk {
                 self?.bump()
             }
         case .shopOrderMail, .letterStep, .billPay:
+            let prev = laterStore.raw(row.id)
+            laterStore.set(row.id, until: back)
+            undo = { [weak self] in
+                self?.laterStore.put(row.id, prev)
+                self?.bump()
+            }
+        case .standingWatch:
             let prev = laterStore.raw(row.id)
             laterStore.set(row.id, until: back)
             undo = { [weak self] in

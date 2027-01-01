@@ -738,11 +738,51 @@ private struct Composer: View {
                 .padding(.horizontal, 14).padding(.top, 6)
             }
             if app.onPlan, !lit, atEnd { PlanLine().padding(.vertical, type.isAccessibilitySize ? 10 : 0).card().padding(.horizontal, 12) }
-            if let link = chat.sharedLink {
-                SharedShopRow(link: link, canCheck: caps.tools, onWatch: { taken(link); app.shop.beginWatch(link, in: router) }, onCheck: {
-                    taken(link)
-                    chat.submit("Check this listing: \(link)")
-                })
+            if !chat.temporary, let link = chat.sharedLink {
+                SharedLinkRow(
+                    link: link,
+                    canCheck: caps.tools,
+                    onWatchPage: {
+                        taken(link)
+                        let parsed = WatchUiRules.parseAddInput(link)
+                        let title = parsed?.title ?? WatchLinks.hostLabel(link)
+                        let res = app.watching.createWatch(
+                            title: title,
+                            goal: "",
+                            url: StandingWatchRules.cleanUrl(Web.whole(link)),
+                            query: "",
+                            includeExternalNews: false,
+                            isEntity: false,
+                            origin: .shareChip,
+                            autoMode: false,
+                            toolAlways: false,
+                            temporaryChat: chat.temporary,
+                            capsAllowsWeb: caps.tools,
+                            modelsLoaded: app.list != nil,
+                            existingFolderTracker: app.watching.existingTracker(for: title, url: link),
+                            chatId: chat.chat?.id,
+                            folderId: chat.about
+                        )
+                        if case .created(let id, _) = res {
+                            app.watching.begun = id
+                            Task { await app.watching.establishBaseline(id) }
+                            router.path.append(.standingWatch(id))
+                        } else if case .blocked(let plan) = res {
+                            switch plan {
+                            case .linkExistingTracker(_, let msg): chat.hint = msg
+                            case .blockedByCapability(let msg): chat.hint = msg
+                            case .capReached(let limit): chat.hint = "You already have \(limit) active watches. Pause or stop one first."
+                            case .tempChatProse(let msg): chat.hint = msg
+                            case .ready: break
+                            }
+                        }
+                    },
+                    onWatchPrice: { taken(link); app.shop.beginWatch(link, in: router) },
+                    onCheckListing: {
+                        taken(link)
+                        chat.submit("Check this listing: \(link)")
+                    }
+                )
             }
             VStack(alignment: .leading, spacing: 0) {
                 Group {

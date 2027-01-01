@@ -1,0 +1,357 @@
+import Foundation
+import SwiftData
+import Testing
+import UserNotifications
+@testable import Caboose
+
+/// Wave 2 tests for standing watch agent tool, dedicated client cards, adaptive share chip,
+/// notifications/MorningNotice dedup, Your turn filtering, and Watching UI rules (#547 + #548).
+/// Uses invented data only and never touches the network.
+@MainActor @Suite struct StandingWatchUiTests {
+    private func makeApp() throws -> (AppModel, UserDefaults) {
+        let store = try Store.temporary()
+        let defaults = UserDefaults(suiteName: "standing-watch-ui-\(UUID().uuidString)")!
+        let app = AppModel(store: store, defaults: defaults, secrets: Secrets(saved: false))
+        return (app, defaults)
+    }
+
+    private func makeRouter(_ app: AppModel) -> Router {
+        Router(app)
+    }
+
+    // MARK: Tool registration, Temporary chat, LinkFields, Outside, ToolShort, StepWords
+
+    @Test func watchToolIsRegisteredAndHiddenInTemporaryChats() {
+        #expect(Tools.all.contains { $0.name == WatchTool.name })
+        #expect(Tools.saved.contains(WatchTool.name))
+        #expect(LinkFields.all[WatchTool.name]?["url"] == .given)
+        #expect(Outside.reads(WatchTool.name) == nil)
+        #expect(ToolShort.of(WatchTool.name) != nil)
+        #expect(StepWords.known(WatchTool.name))
+        #expect(StepWords.change(WatchTool.name, #"{"title":"Kestrel"}"#))
+        #expect(StepWords.say(WatchTool.name, #"{"title":"Kestrel"}"#, done: true, acted: true) == "Drafted a watch for \"Kestrel\"")
+
+        let caps = Caps(tools: true)
+        let savedOffered = Tools.offered(caps, { $0.usual }, temporary: false)
+        let tempOffered = Tools.offered(caps, { $0.usual }, temporary: true)
+        #expect(savedOffered.contains { $0.name == WatchTool.name })
+        #expect(!tempOffered.contains { $0.name == WatchTool.name })
+
+        for tier in [Budget.Tier.minimal, .compact, .full] {
+            let tempPrompt = Prompt.system(tier: tier, temporary: true, roundhouse: true, language: "English", instructions: "", memories: [])
+            #expect(tempPrompt.contains(StandingWatchRules.tempChatProseRule))
+            let normalPrompt = Prompt.system(tier: tier, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [])
+            #expect(!normalPrompt.contains(StandingWatchRules.tempChatProseRule))
+        }
+    }
+
+    // MARK: ChatModel.watchAction consent, URL-only privacy, compound, overlap, health lock
+
+    @Test func chatWatchDraftsByDefaultWithoutPolling() async throws {
+        let (app, _) = try makeApp()
+        let chat = ChatModel(app)
+        chat.begin("Keep an eye on kestrel.example")
+        let url = "https://kestrel.example/log/winter-build-log"
+        let args = try #require(Arguments(#"{"title":"Kestrel Winter Build Log","goal":"Shipping delays","url":"\#(url)"}"#))
+        let out = await chat.watchAction(args, found: { FoundLinks.Known([.init(url: url, from: .person)]) })
+        #expect(out.contains("Zero background checks run until the user taps Start watching"))
+        #expect(chat.readShopCards.count == 1)
+        #expect(chat.readShopCards[0].0 == .watchDraft)
+        let note = try #require(WatchDraftNote.decode(chat.readShopCards[0].1))
+        #expect(note.state == "draft")
+        #expect(!note.autoMode)
+        #expect(!note.externalEnabled)
+        #expect(note.query.isEmpty)
+        let watch = try #require(app.watching.watch(try #require(note.uuid)))
+        #expect(watch.state == .draft)
+        #expect(app.watching.sources(of: watch.id).map(\.slot) == [.official])
+    }
+
+    @Test func chatWatchAutoModeStartsWithUndoReceipt() async throws {
+        let (app, _) = try makeApp()
+        app.settings.autoMode = true
+        app.watching.searchHook = { _ in WatchSearchOutcome(hits: []) }
+        let chat = ChatModel(app)
+        chat.begin("Watch EU battery rules")
+        var acted = false
+        let args = try #require(Arguments(#"{"title":"EU battery rules","goal":"Vote date","query":"EU right-to-repair battery rules"}"#))
+        let out = await chat.watchAction(args, found: { FoundLinks.Known([]) }) { acted = true }
+        #expect(acted)
+        #expect(out.contains("auto mode"))
+        let note = try #require(WatchDraftNote.decode(chat.readShopCards[0].1))
+        #expect(note.state == "watching")
+        #expect(note.autoMode)
+        let watch = try #require(app.watching.watch(try #require(note.uuid)))
+        #expect(watch.state != .draft)
+        #expect(watch.autoStarted)
+    }
+
+    @Test func chatWatchCompoundCreatesOneWatchTwoSlotsAndRefusesTempOrUnverifiedUrl() async throws {
+        let (app, _) = try makeApp()
+        let chat = ChatModel(app)
+        chat.begin("Watch Kestrel and external news")
+        let url = "https://kestrel.example/log/winter-build-log"
+        let compoundArgs = try #require(Arguments(#"{"title":"Kestrel","goal":"Delays","url":"\#(url)","query":"Kestrel shipping delay","include_external_news":true}"#))
+        _ = await chat.watchAction(compoundArgs, found: { FoundLinks.Known([.init(url: url, from: .person)]) })
+        #expect(app.watching.watches.count == 1)
+        let srcs = app.watching.sources(of: app.watching.watches[0].id).map(\.slot)
+        #expect(srcs.contains(.official))
+        #expect(srcs.contains(.external))
+
+        // Unverified URL must not be drafted.
+        let badUrlArgs = try #require(Arguments(#"{"title":"Unknown","url":"https://invented.example/post"}"#))
+        let refused = await chat.watchAction(badUrlArgs, found: { FoundLinks.Known([]) })
+        #expect(refused.contains("Nothing was drafted"))
+        #expect(app.watching.watches.count == 1)
+
+        // Temporary chat returns plain prose refusal and zero phantom card.
+        let tempChat = ChatModel(app, store: try Store.temporary())
+        let tempOut = await tempChat.watchAction(compoundArgs, found: { FoundLinks.Known([.init(url: url, from: .person)]) })
+        #expect(tempOut == StandingWatchRules.tempChatRefusal)
+        #expect(tempChat.readShopCards.isEmpty)
+    }
+
+    @Test func healthWatchInheritsLockAndDisablesExternalSearch() async throws {
+        let (app, _) = try makeApp()
+        let health = Folder(name: "Your health", at: .now)
+        health.kindName = Folder.healthKind
+        health.stateName = "kept"
+        app.store.context.insert(health)
+        try app.store.context.save()
+        let url = "https://clinic.example/notices"
+        let chat = ChatModel(app)
+        chat.about = health.id
+        chat.begin("Watch clinic notices")
+        let args = try #require(Arguments(#"{"title":"Clinic notices","goal":"Hours","url":"\#(url)","query":"clinic hours","include_external_news":true}"#))
+        _ = await chat.watchAction(args, found: { FoundLinks.Known([.init(url: url, from: .person)]) })
+        let w = try #require(app.watching.watches.first)
+        #expect(w.folderId == health.id)
+        #expect(!w.externalEnabled)
+        #expect(app.watching.sources(of: w.id).allSatisfy { $0.slot != .external })
+    }
+
+    // MARK: Adaptive share chip
+
+    @Test func adaptiveShareChipShowsShopChipsOnlyForShopUrls() {
+        #expect(WatchLinks.isShopOrListing("https://bytehaus.example/p/tern-nv2-2tb"))
+        #expect(WatchLinks.isShopOrListing("https://marktplatz.example/a/2231907"))
+        #expect(WatchLinks.isShopOrListing("https://shop.northline.example/item/42"))
+        #expect(!WatchLinks.isShopOrListing("https://kestrel.example/log/winter-build-log"))
+        #expect(!WatchLinks.isShopOrListing("https://mecha.so/blog/nocturnal-november-log"))
+        #expect(!WatchLinks.isShopOrListing("https://bramwell.example/notes/policy"))
+        #expect(!WatchLinks.isShopOrListing("https://news.example/article/eu-battery-rules"))
+    }
+
+    // MARK: Cards, prose fallback, assistant-visible tail, and non-chat thread seeding
+
+    @Test func ungroundedWatchUpdateFallsBackToProseAndGroundedTailIsVisible() {
+        let ungrounded = WatchUpdateNote(watchId: UUID().uuidString, eventId: UUID().uuidString, watchTitle: "Kestrel", title: "Maybe delayed")
+        #expect(!ungrounded.isGrounded)
+        #expect(ungrounded.shouldUseProseFallback)
+
+        let grounded = WatchUpdateNote(
+            watchId: UUID().uuidString,
+            eventId: UUID().uuidString,
+            watchTitle: "Kestrel Winter Log",
+            goal: "Shipping delays",
+            level: WatchEventLevel.action.rawValue,
+            title: "Batch 2 delayed 3 weeks",
+            quote: "Confirm your shipping address by 18 Jan to keep your Batch 2 slot.",
+            actionQuote: "Confirm your shipping address by 18 Jan to keep your Batch 2 slot.",
+            sourceKind: WatchEventSourceKind.official.rawValue,
+            url: "https://kestrel.example/log/winter-build-log",
+            host: "kestrel.example",
+            dueDay: "2027-01-18",
+            checkedAt: Date(timeIntervalSince1970: 1_799_000_000).ms
+        )
+        #expect(grounded.isGrounded)
+        #expect(!grounded.shouldUseProseFallback)
+
+        let entry = Entry(order: 0, role: .system, kind: .watchUpdate, text: grounded.encode())
+        let tail = WatchUiRules.watchUpdateTail(entries: [entry])
+        #expect(tail.contains("Confirm your shipping address by 18 Jan"))
+        #expect(tail.contains("https://kestrel.example/log/winter-build-log"))
+        #expect(tail.contains("Due 2027-01-18"))
+        #expect(WatchDraftNote.fallbackText(from: "{broken").contains("unavailable"))
+    }
+
+    @Test func nonChatWatchCreatesAndLinksSeededThread() throws {
+        let (app, _) = try makeApp()
+        let router = makeRouter(app)
+        let res = app.watching.createWatch(title: "Kestrel", goal: "Delays", url: "https://kestrel.example/log", origin: .shareChip)
+        guard case .created(let wid, _) = res else { Issue.record("expected created"); return }
+        let ev = WatchEvent(
+            watchId: wid,
+            level: .action,
+            title: "Confirm address",
+            quote: "Confirm by 18 Jan",
+            actionQuote: "Confirm by 18 Jan",
+            url: "https://kestrel.example/log",
+            dueDay: "2027-01-18"
+        )
+        app.store.context.insert(ev)
+        try app.store.context.save()
+
+        let model1 = app.watching.openChatThread(for: wid, event: ev, router: router)
+        let linkedId = try #require(app.watching.watch(wid)?.chatId)
+        #expect(model1?.chat?.id == linkedId)
+        #expect(model1?.entries.contains { $0.kind == .watchUpdate } == true)
+
+        let model2 = app.watching.openChatThread(for: wid, event: ev, router: router)
+        #expect(model2?.chat?.id == linkedId)
+        #expect(model2?.entries.filter { $0.kind == .watchUpdate }.count == 1)
+    }
+
+    // MARK: Notifications, quiet hours, dedup, redaction, 64-notice ceiling
+
+    @Test func watchBellDedupesActionAndDigestAndRedactsWhenLocked() async throws {
+        let (app, defaults) = try makeApp()
+        let kept = KeptNotices()
+        Notices.center = kept
+        defer { Notices.center = PhoneNotices() }
+
+        let watch = StandingWatch(title: "Kestrel Winter Log", goal: "Delays", kind: .page, state: .needsYou)
+        app.store.context.insert(watch)
+        let actEv = WatchEvent(watchId: watch.id, level: .action, title: "Confirm address", morningKey: "watch:k1")
+        let fyiEv = WatchEvent(watchId: watch.id, level: .fyi, title: "EU battery vote moved", morningKey: "watch:f1")
+        let fyiEv2 = WatchEvent(watchId: watch.id, level: .fyi, title: "Second FYI", morningKey: "watch:f2")
+        app.store.context.insert(actEv)
+        app.store.context.insert(fyiEv)
+        app.store.context.insert(fyiEv2)
+        try app.store.context.save()
+
+        var morningCal = Calendar(identifier: .gregorian)
+        morningCal.timeZone = .gmt
+        let morning = try #require(morningCal.date(from: DateComponents(year: 2027, month: 1, day: 10, hour: 8, minute: 12)))
+        let quietTime = try #require(morningCal.date(from: DateComponents(year: 2027, month: 1, day: 10, hour: 23, minute: 15)))
+
+        let actionNotice = WatchNoticeEvent(watchId: watch.id, eventId: actEv.id, level: .action, title: actEv.title, morningKey: "watch:k1", policy: .essential, dueDay: "2027-01-18", lockedTitle: StandingWatchRules.lockedNoticeTitle, lockedBody: StandingWatchRules.lockedNoticeBody)
+        let fyiNotice = WatchNoticeEvent(watchId: watch.id, eventId: fyiEv.id, level: .fyi, title: fyiEv.title, morningKey: "watch:f1", policy: .essential, dueDay: "", lockedTitle: StandingWatchRules.lockedNoticeTitle, lockedBody: StandingWatchRules.lockedNoticeBody)
+        let fyiNotice2 = WatchNoticeEvent(watchId: watch.id, eventId: fyiEv2.id, level: .fyi, title: fyiEv2.title, morningKey: "watch:f2", policy: .essential, dueDay: "", lockedTitle: StandingWatchRules.lockedNoticeTitle, lockedBody: StandingWatchRules.lockedNoticeBody)
+
+        // Quiet hours hold everything.
+        let held = await WatchBell.deliver([actionNotice, fyiNotice], desk: app.watching, defaults: defaults, now: quietTime, zone: .gmt)
+        #expect(held.sentImmediate == 0)
+        #expect(held.sentDigest == 0)
+
+        // Daytime sends ACTION immediately and folds unsaid FYI into 1 digest without repeating ACTION.
+        kept.allowed = NoticeSettings(status: .authorized, previews: .never)
+        let sent = await WatchBell.deliver([actionNotice, fyiNotice], desk: app.watching, defaults: defaults, now: morning, zone: .gmt)
+        #expect(sent.sentImmediate == 1)
+        #expect(sent.sentDigest == 1)
+        #expect(sent.markedKeys.contains("watch:k1"))
+        #expect(sent.markedKeys.contains("watch:f1"))
+        #expect(kept.posted.allSatisfy { $0.content.title == StandingWatchRules.lockedNoticeTitle && $0.content.body == StandingWatchRules.lockedNoticeBody })
+
+        // Second FYI same day produces zero second digest.
+        let second = await WatchBell.deliver([fyiNotice2], desk: app.watching, defaults: defaults, now: morning.addingTimeInterval(600), zone: .gmt)
+        #expect(second.sentDigest == 0)
+
+        // Due reminder uses WatchBell prefix and counts toward PlannedNotices 64 ceiling.
+        WatchBell.setDueReminder(.init(eventId: actEv.id.uuidString, watchId: watch.id.uuidString, day: "2027-01-17", title: "Confirm address"), defaults: defaults)
+        let planned = WatchBell.plannedDueReminders(defaults: defaults, now: morning, zone: .gmt)
+        #expect(planned.count == 1)
+        #expect(WatchBell.isWatchNotice(planned[0].id))
+        #expect(StandingWatchRules.availableNoticeSlots(alreadyScheduled: 63, requested: 3) == 1)
+    }
+
+    // MARK: Your turn filtering and Timetable Watching strip / All watches rules
+
+    @Test func onlyActionBlockedFailedCheckInEnterYourTurnAndNotFyi() throws {
+        let (app, _) = try makeApp()
+        let today = Day("2027-01-10")!
+        let wAction = StandingWatch(title: "Kestrel", kind: .page, state: .needsYou)
+        let wFyi = StandingWatch(title: "EU battery rules", kind: .topic, state: .new, unreadCount: 1)
+        let wBlocked = StandingWatch(title: "Cedar Club", kind: .page, state: .blocked)
+        let wFailed = StandingWatch(title: "Old forum", kind: .page, state: .failed)
+        let wSnoozed = StandingWatch(title: "Snoozed site", kind: .page, state: .snoozed, snoozedUntilDay: "2027-01-17")
+        for w in [wAction, wFyi, wBlocked, wFailed, wSnoozed] { app.store.context.insert(w) }
+        app.store.context.insert(WatchEvent(watchId: wAction.id, level: .action, title: "Confirm address", url: "https://kestrel.example/log", dueDay: "2027-01-18"))
+        app.store.context.insert(WatchEvent(watchId: wFyi.id, level: .fyi, title: "Vote moved", url: "https://news.example/vote"))
+        try app.store.context.save()
+
+        let inputs = ActionsDesk.collect(
+            store: app.store,
+            remind: { _ in FolderRemind(FolderState([], []), FolderTold(), seen: nil, now: Moment(today, 9 * 60)) },
+            looked: { _, _ in false },
+            busy: { _ in false },
+            timetable: nil,
+            chats: [],
+            laterStore: LaterStore(defaults: app.defaults),
+            today: today,
+            zone: .gmt
+        )
+        let kinds = inputs.map(\.kind)
+        #expect(kinds.contains(.watchAction))
+        #expect(kinds.contains(.watchBlocked))
+        #expect(kinds.contains(.watchFailed))
+        #expect(!inputs.contains { $0.fromName == "EU battery rules" })
+        #expect(!inputs.contains { $0.fromName == "Snoozed site" })
+
+        #expect(ActionRules.defaultButton(.watchAction) == "Open page")
+        #expect(ActionRules.secondButton(.watchAction) == "Done")
+        #expect(ActionRules.lockedText(.watchAction) == "An update from your watches")
+
+        // Timetable strip excludes ACTION/BLOCKED/FAILED from newRows so nothing repeats from Your turn.
+        let strip = WatchUiRules.stripSummary(app.watching.rowSummaries())
+        #expect(strip.unreadNewCount == 1)
+        #expect(strip.newRows.map(\.title) == ["EU battery rules"])
+        #expect(strip.yourTurnCount == 3)
+        #expect(strip.pausedOrPastCount == 1)
+    }
+
+    @Test func filterChipsGroupingCopyAndControlsFollowSpec() throws {
+        #expect(!WatchUiRules.showsFilterChips(totalWatches: 5, types: [.page]))
+        #expect(WatchUiRules.showsFilterChips(totalWatches: 6, types: [.page]))
+        #expect(WatchUiRules.showsFilterChips(totalWatches: 2, types: [.page, .topic]))
+
+        let parsedUrl = try #require(WatchUiRules.parseAddInput("https://kestrel.example/log/winter-build-log"))
+        #expect(!parsedUrl.url.isEmpty && !parsedUrl.isEntity)
+        let parsedFlight = try #require(WatchUiRules.parseAddInput("NV 412"))
+        #expect(parsedFlight.isEntity && parsedFlight.url.isEmpty)
+        let parsedGame = try #require(WatchUiRules.parseAddInput("Harbour Wolves vs Cedar City"))
+        #expect(parsedGame.isEntity)
+        let parsedUnicode = try #require(WatchUiRules.parseAddInput("Müller Café Straße 東京 🚂"))
+        #expect(parsedUnicode.query == "Müller Café Straße 東京 🚂")
+
+        let disclosure = WatchUiRules.searchDisclosure(officialHost: "kestrel.example", hasSearch: true)
+        #expect(!disclosure.lowercased().contains("parallel"))
+        for mode in WatchFollowUpMode.allCases {
+            #expect(!WatchUiRules.followUpLabel(mode).contains("Slice"))
+            #expect(!WatchUiRules.followUpDescription(mode).contains("Slice"))
+        }
+        for state in StandingWatchState.allCases {
+            let desc = WatchUiRules.statusDescription(state: state)
+            for code in ["304", "401", "403", "404", "410"] {
+                #expect(!desc.contains(code))
+            }
+        }
+        #expect(WatchUiRules.reminderButtonLabel(dueDay: "2027-01-18", today: Day("2027-01-10")!) == "Remind me 17 Jan")
+
+        // continueSearchOnly undo + watchAgain clearing terminalReason
+        let (app, _) = try makeApp()
+        let res = app.watching.createWatch(title: "Kestrel", goal: "Delays", url: "https://kestrel.example/log", query: "Kestrel delay", includeExternalNews: true, origin: .shareChip)
+        guard case .created(let wid, _) = res else { Issue.record("expected created"); return }
+        let undo = app.watching.continueSearchOnly(wid)
+        #expect(app.watching.sources(of: wid).allSatisfy { $0.slot == .external })
+        undo()
+        #expect(app.watching.sources(of: wid).contains { $0.slot == .official })
+
+        let watch = try #require(app.watching.watch(wid))
+        watch.kind = .entity
+        watch.state = .ended
+        watch.terminalReason = .landed
+        watch.endedAt = .now
+        try app.store.context.save()
+        #expect(app.watching.watchAgain(wid))
+        #expect(app.watching.watch(wid)?.terminalReason == nil)
+        #expect(app.watching.watch(wid)?.state == .on)
+    }
+
+    @Test func backupCodecsHandleWatchCardKinds() throws {
+        let draft = WatchDraftNote(watchId: UUID().uuidString, title: "Müller Café Straße 東京", url: "https://kestrel.example/log", state: "draft")
+        let update = WatchUpdateNote(watchId: UUID().uuidString, eventId: UUID().uuidString, watchTitle: "Kestrel", title: "Delay", quote: "Delayed 2 weeks", url: "https://kestrel.example/log")
+        #expect(WatchDraftNote.decode(draft.encode()) == draft)
+        #expect(WatchUpdateNote.decode(update.encode()) == update)
+    }
+}

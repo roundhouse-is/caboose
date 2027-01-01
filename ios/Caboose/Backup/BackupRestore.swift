@@ -326,6 +326,8 @@ struct BackupRestore {
         case "computer_sign_in": return [Entry(order: 0, role: .system, kind: .computerSignIn, text: m.content)]
         case "doctors": return [Entry(order: 0, role: .system, kind: .doctors, text: m.content)]
         case "research": return ResearchRun(m.content).map { [Entry(order: 0, role: .system, kind: .research, text: $0.halted.text)] } ?? []
+        case "watchDraft", "watch_draft": return [Entry(order: 0, role: .system, kind: .watchDraft, text: m.content)]
+        case "watchUpdate", "watch_update": return [Entry(order: 0, role: .system, kind: .watchUpdate, text: m.content)]
         case "document":
             guard let k = card(m.content), let d = documents[k.doc] else { return [] }
             return [Entry(order: 0, role: .system, kind: .document, text: DocCard(doc: d.id, name: k.name, about: k.about ?? "", version: k.version ?? 1, whole: k.whole ?? true).kept)]

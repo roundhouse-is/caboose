@@ -258,6 +258,18 @@ struct YourTurnSection: View {
             if row.button == "Track" { runTrack(row) } else { runDone(row) }
         case .watchStill:
             keepStill(row)
+        case .watchCheckIn:
+            keepStandingStill(row)
+        case .watchAction, .watchBlocked:
+            if case .standingWatch(_, _, let urlString) = row.input.target, let url = WatchLinks.safeWebURL(urlString) {
+                openURL(url)
+            } else {
+                open(row)
+            }
+        case .watchFailed:
+            if case .standingWatch(let wid, _, _) = row.input.target {
+                Task { await app.watching.checkNow(wid) }
+            }
         case .subscriptionCancel:
             if case .subscriptionCancel(let fid, let eid, _) = row.input.target, let f = app.store.folder(fid) {
                 let state = FolderState(f.mails, f.entries), today = Day(.now, state.zone)
@@ -318,6 +330,21 @@ struct YourTurnSection: View {
         router.actions.sync(board: router.actionsBoard())
     }
 
+    private func keepStandingStill(_ row: ActionRow) {
+        guard case .standingWatch(let id, _, _) = row.input.target, let w = app.store.standingWatch(id) else { return }
+        let before = w.stillAt
+        func set(_ at: Date?) { app.store.standingWatch(id)?.stillAt = at; try? app.store.context.save() }
+        set(.now)
+        onUndo("Keeping the watch") { set(before) }
+        router.actions.sync(board: router.actionsBoard())
+    }
+
+    private func stopStandingWatch(_ row: ActionRow) {
+        guard case .standingWatch(let id, _, _) = row.input.target else { return }
+        onUndo("Stopped watching", app.watching.stop(id))
+        router.actions.sync(board: router.actionsBoard())
+    }
+
     private func startGiftIdeas(_ row: ActionRow) {
         guard case .shopGift(let target) = row.input.target else { return }
         let c = ChatModel(app)
@@ -340,6 +367,8 @@ struct YourTurnSection: View {
     private func haveIt(_ row: ActionRow) {
         if row.kind == .gift { markGiftSkipped(row, said: "No gift this year"); return }
         if row.kind == .watchStill { stopStill(row); return }
+        if row.kind == .watchCheckIn { stopStandingWatch(row); return }
+        if row.kind == .watchAction { runDone(row); return }
         if row.kind == .subscriptionCancel {
             if let undo = router.actions.keepCancel(row, store: app.store) { onUndo(BillSubs.kept(row.title), undo) }
             router.actions.sync(board: router.actionsBoard())
@@ -414,6 +443,8 @@ struct YourTurnSection: View {
             _ = router.open(folder: fid, at: nil)
         case .shopStill(let id):
             if app.store.priceWatch(id) != nil { router.path.append(.watch(id)) }
+        case .standingWatch(let id, _, _):
+            router.path.append(.standingWatch(id))
         case .shopDeal(_, let deal):
             _ = router.open(deal: deal)
         case .subscriptionCancel(let fid, let eid, _):
@@ -562,6 +593,9 @@ private struct YourTurnRowCard: View {
             }
             if row.menu.contains("Stop watching") {
                 Button("Stop watching", systemImage: "stop.circle", action: onHaveIt)
+            }
+            if row.menu.contains("Open watch") {
+                Button("Open watch", systemImage: "eye", action: onOpen)
             }
             if row.menu.contains("No gift this year") {
                 Button("No gift this year", systemImage: "gift", action: onNoGift)

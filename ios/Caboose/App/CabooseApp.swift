@@ -20,7 +20,7 @@ extension ChatModel: Hashable {
     var signingIn: Mailbox?
     var live: LiveModel?
     let app: AppModel
-    enum Page: Hashable { case files, timetable, run(Int), watch(UUID), chat(ChatModel), form(FormPlace), folder(UUID), health(HealthPlace), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), billSeries(BillSeriesPlace), people(PeoplePlace), pack(UUID), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
+    enum Page: Hashable { case files, timetable, run(Int), watch(UUID), allWatches, standingWatch(UUID), chat(ChatModel), form(FormPlace), folder(UUID), health(HealthPlace), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), billSeries(BillSeriesPlace), people(PeoplePlace), pack(UUID), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
     var path: [Page] = [] {
         didSet {
             let openChats = path.compactMap { if case .chat(let c) = $0 { c } else { nil } }
@@ -188,13 +188,22 @@ extension ChatModel: Hashable {
         }
     }
     @ViewBuilder static func pageView(_ page: Page, router: Router) -> some View {
-        switch page { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .form(let p): FormReviewPage(chat: p.chat, entryId: p.entryId); case .folder(let id): FolderPage(id: id); case .health(let p): FolderPage(id: p.folder, healthDest: p.dest).id(p); case .watch(let id): WatchPlaceView(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .billSeries(let p): BillSeriesPage(place: p); case .people(let p): PeoplePage(place: p); case .pack(let id): PackPage(id: id).id(id); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) }
+        switch page { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .form(let p): FormReviewPage(chat: p.chat, entryId: p.entryId); case .folder(let id): FolderPage(id: id); case .health(let p): FolderPage(id: p.folder, healthDest: p.dest).id(p); case .watch(let id): WatchPlaceView(id: id); case .allWatches: AllWatchesView(); case .standingWatch(let id): WatchDetailView(watchId: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .billSeries(let p): BillSeriesPage(place: p); case .people(let p): PeoplePage(place: p); case .pack(let id): PackPage(id: id).id(id); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) }
     }
     /// From a notice.
     static func show(_ chat: String, about: [String] = []) {
         guard let r = current else { return }
         if chat == BackupPhone.notice { r.tellsBackups = true; r.granted += 1; return }
         if chat.hasPrefix(MorningBell.front) { r.path = [.timetable]; r.granted += 1; return }
+        if WatchBell.isWatchNotice(chat) {
+            if let id = WatchBell.watchId(from: chat) {
+                r.path = [.timetable, .allWatches, .standingWatch(id)]
+            } else {
+                r.path = [.timetable, .allWatches]
+            }
+            r.granted += 1
+            return
+        }
         if chat.hasPrefix(ShopBell.front), let deal = ShopBell.dealId(from: chat), r.open(deal: deal) {
             r.granted += 1
             return
@@ -294,8 +303,14 @@ extension ChatModel: Hashable {
             }
         }
         func waits(_ day: Day) -> [MorningCandidate] { waiting(a, things, Moment(day, MorningNotice.morning)).filter { !timed.contains("\($0.id) \(day.iso)") } }
+        let watchDue = WatchBell.plannedDueReminders(defaults: a.defaults, now: now)
+        let watchSaid = WatchBell.saidKeys(today: today, defaults: a.defaults)
+        let morningCandidates = bills + letters + folders + rows
+        let dedupedMorning = morningCandidates.filter { item in
+            !item.lines.contains { line in watchSaid.contains(line.id) }
+        }
         // The notices about bookings are of their own hour, so they are not gathered with those of the morning.
-        return runs + MorningBell.gather(bills + letters + folders + rows, waits: waits) + (leave.may ? ParcelBell.planned(a.parcels, named: leave.named, now: now) + AheadBell.planned(moments, a, now: now) : [])
+        return runs + MorningBell.gather(dedupedMorning, waits: waits) + watchDue + (leave.may ? ParcelBell.planned(a.parcels, named: leave.named, now: now) + AheadBell.planned(moments, a, now: now) : [])
     }
     /// A thing of Your turn that no folder has a notice for: when it rings, and what it says on a day.
     private nonisolated struct Thing {
@@ -716,6 +731,7 @@ struct CabooseApp: App {
         Keychain.reopen()
         UNUserNotificationCenter.current().delegate = Bell.shared; Bell.prepare()
         let app = AppModel(store: store)
+        app.watching.installNoticeHandler()
         app.hearing()
         LiveSign.clear()
         ComputerCatchUp.start()
@@ -899,6 +915,7 @@ struct RootView: View {
         switch router.path.last {
         case .folder(let id): return app.store.folder(id)?.isHealth == true
         case .health(let p): return app.store.folder(p.folder)?.isHealth == true
+        case .standingWatch(let id): return app.watching.watch(id).map { app.watching.healthLocked($0) } == true
         case .mail(let p): return app.store.folder(p.folder)?.isHealth == true
         case .chat(let c): return app.lock.healthFolder(for: c.chat?.id, about: c.about, person: c.secret, store: app.store, links: app.links) != nil
         case .form(let p): return app.lock.healthFolder(for: p.chat.chat?.id, about: p.chat.about, person: p.chat.secret, store: app.store, links: app.links) != nil
@@ -1007,6 +1024,7 @@ struct RootView: View {
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue(); await app.shop.waiting.resume() } }
             if now == .active { app.reopen(); app.shop.waiting.kick(); app.shop.resumeWatches() }
+            if now == .active, !seededPages { Task { _ = await app.watching.checkDue(background: false) } }
             if now == .background { app.shop.waiting.schedule() }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake(); await router.askNoticesIfDue() } }
             if now == .active, app.link == .ok { router.readPeople() }
