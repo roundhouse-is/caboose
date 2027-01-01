@@ -641,6 +641,43 @@
     {"number": "551200987799", "code": "", "link": false}
    ],
    "asked": ["https://img.parcelway.example/q/1"]
+  },
+  {
+   "name": "linked picture holding another parcel's number is not attached to numberless parcel",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcels\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <multi5@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihre Pakete liegen bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td><td>7 Kalendertage</td><td>Kiosk Lindenblatt</td></tr><tr><td>Packstation 107</td><td>von Nordbuch</td><td>Abholcode</td><td>333 444</td><td>10 Kalendertage</td></tr></table><img alt=\"QR-Code\" src=\"https://img.parcelway.example/q/2\">\n",
+   "answer": {
+    "parcels": [
+     {
+      "waits": "yes",
+      "words": "Ihre Pakete liegen bereit",
+      "kind": "shop",
+      "carrier": "Parcelway",
+      "number": "551200987705",
+      "shop": "Voltwerk",
+      "place": {"name": "Kiosk Lindenblatt"},
+      "until": {"count": 7, "words": "7 Kalendertage"},
+      "picture": 1
+     },
+     {
+      "waits": "yes",
+      "words": "Ihre Pakete liegen bereit",
+      "kind": "locker",
+      "carrier": "Parcelway",
+      "shop": "Nordbuch",
+      "place": {"name": "Packstation 107"},
+      "code": "333 444",
+      "until": {"count": 10, "words": "10 Kalendertage"},
+      "picture": 1
+     }
+    ]
+   },
+   "orders": [],
+   "fetch": "iVBORw0KGgoAAAANSUhEUgAAAZAAAAGQCAAAAACl1GkQAAAD60lEQVR42u3dQW4bMRBFwd9B7n/lzg2EAdOkqXG9rRPJUoFcEHRPdXRTf3wFQAQEiIAAERAgAgJEQAQEiIAAERAgAgJEQAQEiIAAERAgAvJb+/vph7X5zfvDu334WT/+lfvpp+kf/NxWiC1LQIAICBABASIgAgJEQPK+w8U8PRF7XC3+y157yZr4AGc/uBViyxIQIAICRECACAgQAREQIMre094sHtt2Bi6WZunO6YZq9yGxFWLLEhAgAgJEQIAICBABERAgysnT3uw+SF08+83aleC2QgQEiIAAERAgAgJEQAQEiIDEaW+2D42duFFbVoiAABEQIAICREAEBIiAABGQOO1Nzl6GfXz227vn9p793FaILUtAgAgIEAEBIiBABERA8rrDxe03MR//KX9PTACotRNKK8SWJSACAkRAgAgIEAEBIiACcmfVl46JzebLncbECggQAQEiIEAERECACAgQAcmvOe2ttSmui/NeRyYA1MSxcE08WWzxN7FCbFkCAkRAgAgIEAEBIiACAkQZn+TQa1dva/7BX50vv+nbVogtS0CACAgQAREQIAICRECAKHfM7R25GrthBm4dfYRXWSG2LAERECACAkRAgAgIEAFR/mtwwIYDvvkJA6t/8z8yPiEGB9iyBASIgAAREAEBIiBABASIcuNV0tW/8q/x/1abT5NX37usEFuWgAAREAEBIiBABASIgABR3jQm9uy13O3zZD98CxuGFlghtiwBASIgQAQEiIAAERABAaKMT3I4O61hZJpCH50F2/PfkBViyxIQIAICRECACAgQARGQvOEq6eMjvbMTXrN2StgjcxDmZ81aIbYsAQEiIEAEBIiACAgQAQGinBwckIlj25ET3Q3HwiMXS10ltWUJCBABERAgAgJEQIAICBDlCx4KlonLsD3/kjUx53bDk8WsEFuWgAARECACIiBABASIgABRrpzkkKPHwjODW7M2yaHmbzib5GDLEhAgAgJEQAQEiIAAERAgyiV3e88+bmvmUVy19gH67FG2FWLLEhAgAgJEQIAIiIAAEZD8psEBNX/I1muzZkdGyNb8wNoyJtaWJSBABASIgAgIEAEBIiBAlO8eE5vNz/rqn7ydOjH5wOAAW5aAABEQIAICREAEBIiAAFFefNqbzSNqFy/bfrpX/Pwl3e21ZQkIEAEBIiACAkRAgAgIEOXK097O0UeE1eb3nv8ljYm1ZQkIEAEBIiACAkRAgAgIEOXO097Knbd5a/eUh/mPY5KDLUtAgAgIEAEBIiACAkRA3lC178AKERAgAgJEQIAICBABERAgAgJEQIAICBABERAgAgJEQIAICBDd0D8xUYM97ZW4fAAAAABJRU5ErkJggg==",
+   "want": [
+    {"number": "551200987705", "shop": "Voltwerk", "day": "2027-01-13", "code": "PW1|551200987705|K7F3", "link": false},
+    {"number": "", "shop": "Nordbuch", "day": "2027-01-16", "code": "", "link": false}
+   ],
+   "asked": ["https://img.parcelway.example/q/2"]
   }
  ]
 }

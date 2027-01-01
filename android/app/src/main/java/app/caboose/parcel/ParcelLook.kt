@@ -108,7 +108,7 @@ object ParcelLook {
                 val read = bytes?.let { b -> withContext(Dispatchers.Default) { ParcelCode.pick(listOf(b), p.number) } }
                 val others = if (many) accepted.mapNotNull { it.parcel.number.takeIf { n -> n.isNotEmpty() && n != p.number } } else emptyList()
                 val flat = read?.value?.filter(Char::isLetterOrDigit).orEmpty()
-                if (read != null && many && p.number.isNotEmpty() && !flat.contains(p.number, true) && others.any { flat.contains(it, true) }) { shownLink = ""; null } else read
+                if (read != null && many && (p.number.isEmpty() || !flat.contains(p.number, true)) && others.any { flat.contains(it, true) }) { shownLink = ""; null } else read
             } else inside
             ParcelDesk.keep(ctx, kept.copy(link = if (got == null) shownLink else ""), got)
         }

@@ -366,7 +366,7 @@ extension ParcelDesk {
                 if let cached = fetched[link] { d = cached } else { d = await fetch(link, false); fetched.updateValue(d, forKey: link) }
                 if let d, let read = await ParcelCode.pick([d], number: p.number) {
                     let flat = ParcelRead.flat(read.value), others = many ? accepted.map(\.parcel.number).filter { !$0.isEmpty && $0 != p.number } : []
-                    if many, !p.number.isEmpty, !flat.localizedCaseInsensitiveContains(p.number), others.contains(where: { flat.localizedCaseInsensitiveContains($0) }) { shownLink = ""; got = nil }
+                    if many, p.number.isEmpty || !flat.localizedCaseInsensitiveContains(p.number), others.contains(where: { flat.localizedCaseInsensitiveContains($0) }) { shownLink = ""; got = nil }
                     else { got = read }
                 }
             }

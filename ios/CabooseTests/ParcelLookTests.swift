@@ -270,7 +270,7 @@ import UserNotifications
 
     @Test func oneMailWithSeveralParcelsCreatesEachRowOnce() async throws {
         let cases = try #require(doc["multi"]?.items)
-        #expect(cases.count == 4)
+        #expect(cases.count == 5)
         for c in cases {
             let n = text(c, "name"), m = mail(text(c, "raw")), row = FolderWork.row(box(), m), answer = try #require(c["answer"])
             let asked = Asked(Data(base64Encoded: text(c, "fetch")))
