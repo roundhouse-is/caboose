@@ -46,7 +46,7 @@ class HealthFactsTest {
         assertTrue(said(0.9).health); assertTrue(said(0.65).health); assertFalse(said(0.4).health)
         for (c in doc["card"]!!.jsonArray.map { it.jsonArray }) {
             val other = c[2].jsonPrimitive.doubleOrNull?.let { ""","other_health":{"noul":$it}""" }.orEmpty()
-            val v = app.caboose.agent.Sensor.verdict(Json.parseToJsonElement("""{"own_health":{"noul":${c[1]}}$other}""").jsonObject, emptyList())
+            val v = app.caboose.agent.Sensor.verdict(Json.parseToJsonElement("""{"own_health":{"noul":${c[1]}}$other}""").jsonObject, emptyList(), text = c[0].jsonPrimitive.content)
             assertEquals(c[0].jsonPrimitive.content, c[3].jsonPrimitive.boolean, v.health)
         }
         assertEquals(doc["other"]!!.jsonPrimitive.content, app.caboose.agent.Sensor.questions(emptyList(), health = true)["other_health"]!!.jsonObject["instructions"]!!.jsonPrimitive.content)

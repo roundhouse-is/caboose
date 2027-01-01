@@ -68,12 +68,18 @@ nonisolated enum Sensor {
     /// Lower than for a tool: a card too many costs little, one that is missing may leave out an allergy. No near miss of the tried ones came above 0.4.
     static let healthAt = 0.6
     static let healthQuestion = Question(name: "own_health", words: "Is the writer asking whether they themselves can have, eat, drink or take a certain food, drink or medicine, or asking about their own medicines, allergies, diagnoses, symptoms or doctor's appointments? Asking whether a place allows eating or drinking does not count.")
-    /// Small decision models say yes to `healthQuestion` for anybody's health. The card then gave the allergies of the user to a friend, so it comes only when that is likelier than this.
+    /// Small decision models say yes to `healthQuestion` for anybody's health. The card then gave the allergies of the user to a friend, so it comes only when that is likelier than this, or in a close mixed first-person message.
     static let healthOther = Question(name: "other_health", words: "Is it another person, and not the writer, who would eat, drink or take what this message is about, or whose health it is about?")
+    /// On a mixed first-person message (such as "Ada and I are both allergic"), `other_health` may tie or slightly exceed `own_health`.
+    static let healthMixedSlack = 0.15
+    private static let allCapsUs = Finder(#"(?<![\p{L}])US(?![\p{L}])"#)
+    private static let firstPerson = Finder(#"(?<![\p{L}])(?i:i|me|myself|we|us|ourselves|ich|mir|mich|wir|uns|je|moi|nous|yo|mí|nosotros|nosotras|io|noi|ik|mij|wij|eu|mim|nós)(?![\p{L}])"#)
+    static func hasFirstPerson(_ text: String) -> Bool { firstPerson.hit(allCapsUs.replacing(text) { _ in "" }) }
     /// Whether the decision model says the message is about the user's own health.
-    static func wantsHealth(_ said: Scored) -> Bool {
+    static func wantsHealth(_ said: Scored, text: String = "") -> Bool {
         let own = said.chance(healthQuestion.name) ?? 0
-        return own >= healthAt && own > (said.chance(healthOther.name) ?? 0)
+        let other = said.chance(healthOther.name) ?? 0
+        return own >= healthAt && (own > other || other <= own + healthMixedSlack + 1e-9 && hasFirstPerson(text))
     }
     /// Of the tried ones no question for a fact came above 0.42 and no question for notes below 0.83.
     static let notedAt = 0.6

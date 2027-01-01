@@ -61,10 +61,18 @@ object Sensor {
     const val MISSING_MAIL = "missing:mail"
     const val PLACES = "places"
     const val HEALTH = "own_health"
-    /** Small decision models say yes to [HEALTH] for anybody's health. The card then gave the allergies of the user to a friend, so it comes only when [HEALTH] is likelier than this. */
+    /** Small decision models say yes to [HEALTH] for anybody's health. The card then gave the allergies of the user to a friend, so it comes only when [HEALTH] is likelier than this, or in a close mixed first-person message. */
     const val HEALTH_OTHER = "other_health"
     /** Lower than for a tool: a card too many costs little, one that is missing may leave out an allergy. No near miss of the tried ones came above 0.4. */
     const val HEALTH_AT = 0.6
+    /** On a mixed first-person message (such as "Ada and I are both allergic"), other_health may tie or slightly exceed own_health. */
+    const val HEALTH_MIXED_SLACK = 0.15
+    private val allCapsUs = Regex("""(?<![\p{L}])US(?![\p{L}])""")
+    private val firstPerson = Regex("""(?<![\p{L}])(?:i|me|myself|we|us|ourselves|ich|mir|mich|wir|uns|je|moi|nous|yo|mí|nosotros|nosotras|io|noi|ik|mij|wij|eu|mim|nós)(?![\p{L}])""", RegexOption.IGNORE_CASE)
+    internal fun hasFirstPerson(text: String) = firstPerson.containsMatchIn(allCapsUs.replace(text, ""))
+    /** Whether the decision model scores mean the user's own health card should ride in the tail for [text]. */
+    fun wantsHealth(own: Double, other: Double, text: String = ""): Boolean =
+        own >= HEALTH_AT && (own > other || other <= own + HEALTH_MIXED_SLACK + 1e-9 && hasFirstPerson(text))
     const val NOTED = "own_notes"
     /** Of the tried ones no question for a fact came above 0.42 and no question for notes below 0.83. */
     const val NOTED_AT = 0.6
@@ -106,10 +114,10 @@ object Sensor {
     }
 
     /** Reads System One answers. A missing, malformed or low answer is "no": it only ever adds. */
-    fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size, all: List<ToolDef> = candidates, folders: List<FolderMeant.Ask> = emptyList()): Verdict {
+    fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size, all: List<ToolDef> = candidates, folders: List<FolderMeant.Ask> = emptyList(), text: String = ""): Verdict {
         fun p(k: String) = ((answers[k] as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
         val needs = p("needs_tools")
-        val places = (p(PLACES) ?: 0.0) >= ADD_AT; val health = (p(HEALTH) ?: 0.0).let { it >= HEALTH_AT && it > (p(HEALTH_OTHER) ?: 0.0) }
+        val places = (p(PLACES) ?: 0.0) >= ADD_AT; val health = wantsHealth(p(HEALTH) ?: 0.0, p(HEALTH_OTHER) ?: 0.0, text)
         val noted = p(NOTED)?.let { it >= NOTED_AT }; val meant = FolderMeant.said(answers, folders)
         if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false, places = places, health = health, noted = noted, folders = meant)
         val mail = (p(MISSING_MAIL) ?: 0.0) >= ADD_AT
@@ -128,7 +136,7 @@ object Sensor {
     suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false, all: List<ToolDef> = candidates, health: Boolean = false, noted: Boolean = false, folders: List<FolderMeant.Ask> = emptyList()): Verdict? {
         val state = buildJsonObject { put("message", userText.take(FolderMeant.READS)) }
         val r = s.of(ModelJob.Decisions).let { Decide(it, model) }.scores(questions(candidates, missingMail, places, health, noted, folders), state, WAIT_MS, "interactive")
-        return (r as? Scored.Of)?.let { verdict(it.answers, candidates, all = all, folders = folders) }
+        return (r as? Scored.Of)?.let { verdict(it.answers, candidates, all = all, folders = folders, text = userText) }
     }
 
     /** Per chat: which messages were already asked about, every tool it was given beyond its base set oldest first, its marks and pending tools. */

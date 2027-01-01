@@ -1683,7 +1683,7 @@ import SwiftData
             let none = [.silent, .missing, .unread].contains(said)
             if askNoted { ownNotes[asked.id] = Sensor.wantsNotes(said) }
             if !folders.isEmpty { saidFolders[asked.id] = FolderMeant.said(said, folders) }
-            if askHealth, !none { ownHealth[asked.id] = Sensor.wantsHealth(said) }
+            if askHealth, !none { ownHealth[asked.id] = Sensor.wantsHealth(said, text: asked.text) }
             let fallback = none ? contactsFallback() : []
             let order = none && gated ? fallback + Sensor.undecided.filter { n in missing.contains { $0.name == n } } : none ? fallback : Sensor.ordered(said, missing, all: tools)
             // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
