@@ -31,6 +31,7 @@ object ToolShort {
         "research" to "Research a question on the web into a cited report. Only when asked.",
         "ui_show" to "Show a chart, table or card; the only way to plot. Call it, do not write its JSON.",
         "shop" to "Shopping: watch a price, or check a listing for warning signs.",
+        "watch" to "Keep an eye on a page, blog, topic or event for changes. Drafts a card.",
         "doctors" to "Find doctors of a kind the user named near a place, one card per doctor.",
         app.caboose.computer.ComputerTools.FILES to "List files on the user's computer: names, sizes, days, not what is in them. Files are folder/path.",
         app.caboose.computer.ComputerTools.JOB to "Small jobs on the user's computer: photos, PDFs, zip. Makes new files; put moves them into a folder.",

@@ -132,7 +132,7 @@ object ActionsStore {
         val dbPing = callbackFlow {
             trySend(Unit)
             val obs = object : InvalidationTracker.Observer(
-                arrayOf("folders", "folder_mails", "folder_entries", "reminders", "messages", "conversations", "automations", "automation_runs"),
+                arrayOf("folders", "folder_mails", "folder_entries", "reminders", "messages", "conversations", "automations", "automation_runs", "watches", "watch_sources", "watch_events"),
             ) {
                 override fun onInvalidated(tables: Set<String>) { trySend(Unit) }
             }
@@ -658,6 +658,64 @@ object ActionsStore {
             )
         }
 
+        // Standing watches: ACTION, BLOCKED, and FAILED appear once in Your turn (never FYI).
+        val watchDao = db.watches()
+        val allWatches = watchDao.allWatches()
+        val watchSourcesById = watchDao.allSources().groupBy { it.watchId }
+        val openWatchActions = watchDao.openActionEvents()
+        val watchesById = allWatches.associateBy { it.id }
+        for (ev in openWatchActions) {
+            val w = watchesById[ev.watchId] ?: continue
+            if (w.state in app.caboose.watch.WatchState.terminalStates || w.state == app.caboose.watch.WatchState.PAUSED) continue
+            val due = ev.dueDay.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val officialUrl = ev.url.ifBlank { watchSourcesById[w.id].orEmpty().firstOrNull { it.slot == app.caboose.watch.WatchSourceSlot.OFFICIAL }?.url.orEmpty() }
+            val healthFolder = keptFolders[w.folderId]?.takeIf { it.kind == Folder.HEALTH }?.shown.orEmpty()
+            out += ActionInput(
+                id = "watch:action:${ev.id}",
+                kind = ActionKind.WATCH_ACTION,
+                title = ev.title.ifBlank { w.title },
+                fromKind = "Watch",
+                fromName = w.title,
+                at = ev.checkedAt,
+                dueDay = due ?: today,
+                primaryButton = if (officialUrl.isNotBlank()) "Open page" else "Open",
+                target = ActionTarget.WatchAction(w.id, ev.id, officialUrl),
+                health = healthFolder,
+            )
+        }
+        for (w in allWatches) {
+            val healthFolder = keptFolders[w.folderId]?.takeIf { it.kind == Folder.HEALTH }?.shown.orEmpty()
+            val officialUrl = watchSourcesById[w.id].orEmpty().firstOrNull { it.slot == app.caboose.watch.WatchSourceSlot.OFFICIAL }?.url.orEmpty()
+            val hasBlockedSource = watchSourcesById[w.id].orEmpty().any { it.state == app.caboose.watch.WatchSourceState.BLOCKED }
+            if (w.state == app.caboose.watch.WatchState.BLOCKED || (w.state == app.caboose.watch.WatchState.NEEDS_YOU && hasBlockedSource)) {
+                out += ActionInput(
+                    id = "watch:blocked:${w.id}",
+                    kind = ActionKind.WATCH_BLOCKED,
+                    title = "${w.title}: sign in to check",
+                    fromKind = "Watch",
+                    fromName = app.caboose.watch.WatchType.label(w.kind),
+                    at = w.updatedAt,
+                    dueDay = today,
+                    primaryButton = if (officialUrl.isNotBlank()) "Open page" else "Open",
+                    target = ActionTarget.WatchIssue(w.id, officialUrl),
+                    health = healthFolder,
+                )
+            } else if (w.state == app.caboose.watch.WatchState.FAILED) {
+                out += ActionInput(
+                    id = "watch:failed:${w.id}",
+                    kind = ActionKind.WATCH_FAILED,
+                    title = "${w.title}: could not check",
+                    fromKind = "Watch",
+                    fromName = app.caboose.watch.WatchType.label(w.kind),
+                    at = w.updatedAt,
+                    dueDay = today,
+                    primaryButton = "Check now",
+                    target = ActionTarget.WatchIssue(w.id, officialUrl),
+                    health = healthFolder,
+                )
+            }
+        }
+
         return ActionRules.paged(out, pages).map { i -> if (i.health.isNotEmpty()) i else keptFolders[i.folderId.toLongOrNull()]?.takeIf { it.kind == Folder.HEALTH }?.let { i.copy(health = it.shown) } ?: i }
     }
 
@@ -841,6 +899,28 @@ object ActionsStore {
         for (core in mailAccounts) for (r in core.store.value.reminders) if (!Instant.ofEpochMilli(r.due).atZone(zone).toLocalDate().isAfter(today))
             out += MorningCandidate("mail:${core.id}:${r.id}", r.label, rings = false)
 
+        // Standing watches: urgent unnotified events share morningKey with WatchNotifier so the same event never rings twice.
+        val watchDaoMorning = db.watches()
+        val watchesMorning = watchDaoMorning.allWatches().associateBy { it.id }
+        for (ev in watchDaoMorning.unnotifiedEvents()) {
+            val w = watchesMorning[ev.watchId] ?: continue
+            if (w.notifyPolicy == app.caboose.watch.WatchNotifyPolicy.QUIET) continue
+            if (w.state in app.caboose.watch.WatchState.terminalStates || w.state == app.caboose.watch.WatchState.PAUSED) continue
+            if (ev.kind != app.caboose.watch.WatchEventKind.ACTION && ev.kind != app.caboose.watch.WatchEventKind.BLOCKED && ev.kind != app.caboose.watch.WatchEventKind.FAILED) continue
+            val hides = if (locks && keptFolders[w.folderId]?.kind == Folder.HEALTH) keptFolders[w.folderId]?.shown.orEmpty() else ""
+            val key = ev.morningKey.ifBlank { app.caboose.watch.WatchNoticePolicy.morningKey(w.id, ev.dedupKey.ifBlank { "${ev.id}" }) }
+            val due = ev.dueDay.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            out += MorningCandidate(
+                id = key,
+                label = "${w.title}: ${ev.title}",
+                place = app.caboose.watch.WatchType.label(w.kind),
+                day = due ?: today,
+                rings = !early,
+                health = hides,
+                link = Links.of(Place.Watch(w.id)),
+            )
+        }
+
         return out
     }
 
@@ -953,6 +1033,7 @@ object ActionsStore {
                 work.settled(t.orderId)
                 suspend { work.dao.dropEntries(listOf(id)); work.settled(t.orderId); bump() }
             }
+            is ActionTarget.WatchAction -> app.caboose.watch.WatchDesk.markEventDoneAndRecalc(ctx, t.eventId) ?: return@withContext null
             else -> null
         }
         val twin = if (own == null) null else row.input.twin?.let { letterDone(ctx, db, it, today) }

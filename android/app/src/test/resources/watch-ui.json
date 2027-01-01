@@ -1,0 +1,67 @@
+{
+  "about": "Shared standing watch UI and status vectors for Android and iPhone (Slice 1, #547 and #548). Invented data only.",
+  "shareChip": [
+    { "name": "blog build log permalink shows watch page only", "url": "https://kestrel.example/log/winter-build-log", "expectShop": false },
+    { "name": "news article shows watch page only", "url": "https://northline.example/articles/eu-battery-rules", "expectShop": false },
+    { "name": "docs page shows watch page only", "url": "https://bramwell.example/docs/firmware-notes", "expectShop": false },
+    { "name": "shop product path shows shop chips too", "url": "https://northmarket.example/product/orrin-t3", "expectShop": true },
+    { "name": "shop subdomain shows shop chips too", "url": "https://shop.northmarket.example/orrin-t3", "expectShop": true },
+    { "name": "marketplace listing shows shop chips too", "url": "https://marktplatz.example/listing/synth-notes-2", "expectShop": true },
+    { "name": "kleinanzeigen listing shows shop chips too", "url": "https://www.kleinanzeigen.de/s-anzeige/chair/12345", "expectShop": true },
+    { "name": "amazon product link shows shop chips too", "url": "https://www.amazon.de/dp/B012345678", "expectShop": true },
+    { "name": "ebay item link shows shop chips too", "url": "https://www.ebay.de/itm/987654321", "expectShop": true }
+  ],
+  "filterChips": [
+    { "name": "single watch hides filter chips", "types": ["page"], "expectShow": false },
+    { "name": "five page watches hide filter chips", "types": ["page", "page", "page", "page", "page"], "expectShow": false },
+    { "name": "six page watches show filter chips", "types": ["page", "page", "page", "page", "page", "page"], "expectShow": true },
+    { "name": "two watches of different types show filter chips", "types": ["page", "topic"], "expectShow": true },
+    { "name": "page and entity show filter chips", "types": ["page", "entity"], "expectShow": true }
+  ],
+  "singleField": [
+    { "name": "https url parses as page", "input": "https://kestrel.example/log/winter-build-log?utm_source=chat", "expectUrl": "https://kestrel.example/log/winter-build-log", "expectQuery": "", "expectEntity": false },
+    { "name": "bare domain parses as page", "input": "northline.example/releases", "expectUrl": "https://northline.example/releases", "expectQuery": "", "expectEntity": false },
+    { "name": "topic phrase parses as topic", "input": "EU right-to-repair battery rules", "expectUrl": "", "expectQuery": "EU right-to-repair battery rules", "expectEntity": false },
+    { "name": "flight number parses as entity", "input": "Flight NV 412", "expectUrl": "", "expectQuery": "Flight NV 412", "expectEntity": true },
+    { "name": "match versus parses as entity", "input": "Harbour Wolves vs Cedar City", "expectUrl": "", "expectQuery": "Harbour Wolves vs Cedar City", "expectEntity": true }
+  ],
+  "grouping": [
+    { "state": "needs_you", "expectGroup": "Needs you" },
+    { "state": "blocked", "expectGroup": "Needs you" },
+    { "state": "failed", "expectGroup": "Needs you" },
+    { "state": "new", "expectGroup": "New updates" },
+    { "state": "reading", "expectGroup": "Quietly watching" },
+    { "state": "on", "expectGroup": "Quietly watching" },
+    { "state": "on_open", "expectGroup": "Quietly watching" },
+    { "state": "paused", "expectGroup": "Paused & past" },
+    { "state": "snoozed", "expectGroup": "Paused & past" },
+    { "state": "ended", "expectGroup": "Paused & past" },
+    { "state": "archived", "expectGroup": "Paused & past" }
+  ],
+  "stripSummary": {
+    "states": ["needs_you", "blocked", "new", "on", "on", "on_open", "paused", "ended"],
+    "expect": "3 quiet · 2 in Your turn · 2 paused or past"
+  },
+  "disclosure": [
+    {
+      "name": "compound watch names host and generic search service",
+      "officialUrl": "https://kestrel.example/log/winter-build-log",
+      "externalEnabled": true,
+      "isTopic": false,
+      "expect": "Checks kestrel.example directly. Web search sends the query to your chosen search service. Summaries go to your server.",
+      "forbid": ["Parallel", "gateway", "endpoint", "Slice 2"]
+    },
+    {
+      "name": "url-only watch omits search service mention",
+      "officialUrl": "https://kestrel.example/log/winter-build-log",
+      "externalEnabled": false,
+      "isTopic": false,
+      "expect": "Checks kestrel.example directly. Summaries go to your server.",
+      "forbid": ["Parallel", "search service"]
+    }
+  ],
+  "statusWords": {
+    "states": ["draft", "reading", "on", "on_open", "new", "needs_you", "blocked", "failed", "paused", "snoozed", "ended", "archived"],
+    "forbid": ["304", "401", "402", "403", "404", "410", "500", "503", "Slice 2", "Parallel", "gateway"]
+  }
+}

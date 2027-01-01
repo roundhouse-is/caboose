@@ -55,7 +55,7 @@ data class Caps(
         /** Tools that exist only when [research] is true. */
         val researchTools = setOf("web_fetch", "delegate", "research") + app.caboose.browser.BrowserTools.names
         /** Tools that exist only when [tools] is true. */
-        val cardTools = setOf(UiShow.NAME, app.caboose.bills.BillTool.NAME, app.caboose.letters.LetterTool.NAME, app.caboose.shop.ShopTool.NAME)
+        val cardTools = setOf(UiShow.NAME, app.caboose.bills.BillTool.NAME, app.caboose.letters.LetterTool.NAME, app.caboose.shop.ShopTool.NAME, app.caboose.watch.WatchTool.NAME)
 
         /** For one list, that of the server chats run on. What has no chat of its own (mail, skills, drafts) asks only this. */
         fun of(models: List<RhModel>, s: Settings): Caps {

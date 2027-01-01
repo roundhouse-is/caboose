@@ -189,11 +189,23 @@ fun TimetableScreen(
 
     val quiet by produceState(emptySet<Long>(), reminders, known) { value = withContext(kotlinx.coroutines.Dispatchers.IO) { BillPaid.quiet(AppDb.get(ctx)) } }
     val futureReminders = reminders.filter { it.id !in quiet && Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() > LocalDate.now() }
+    var moreMenu by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
     ListDetail(win, win.split && shown != null, "Timetable", "Run", detail = { shown?.let { a -> key(a.id) { RunPane(a, runs, onOpenChat, { Scheduler.runNow(ctx, a) }, { editingId = a.id }, { pause(a) }, { delete(a) }) } } }) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { sheet = true } }
+        ScreenBar("Timetable") {
+            IconBtn(Ic.Plus, "New run") { sheet = true }
+            Box {
+                IconBtn(Ic.More, "More options") { moreMenu = true }
+                DropdownMenu(moreMenu, { moreMenu = false }, containerColor = C.surface) {
+                    DropdownMenuItem(
+                        { Text("Watches", style = T.body, color = C.text) },
+                        { moreMenu = false; app.caboose.watch.WatchDesk.openHub.value = true },
+                    )
+                }
+            }
+        }
         steps.note?.let { note -> TurnBanner(note) { steps.note = null } }
         if (steps.replying?.third == true) ReplyWaits()
         UnderMessage(Modifier.weight(1f), message = { PassingMessage(snack, Modifier.fillMaxWidth()) }) { room ->
@@ -205,6 +217,11 @@ fun TimetableScreen(
                 win = win,
                 booking = bookings,
                 steps = steps,
+            )
+            app.caboose.watch.WatchingTimetableSection(
+                onAdd = { app.caboose.watch.WatchDesk.openAdd.value = true },
+                onAll = { app.caboose.watch.WatchDesk.openHub.value = true },
+                onOpenWatch = { app.caboose.watch.WatchDesk.openWatch.value = it },
             )
             Section("Runs")
             if (list.isEmpty() && futureReminders.isEmpty()) {

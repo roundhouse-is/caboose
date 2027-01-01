@@ -30,7 +30,10 @@ enum class ActionKind(val key: String) {
     /** A parcel that waits at a shop or a locker, see [app.caboose.parcel.Parcel]. */
     PICKUP("pickup"),
     SUBSCRIPTION_CANCEL("subscription_cancel"),
-    GIFT("gift");
+    GIFT("gift"),
+    WATCH_ACTION("watch_action"),
+    WATCH_BLOCKED("watch_blocked"),
+    WATCH_FAILED("watch_failed");
 
     companion object {
         fun of(key: String): ActionKind? = entries.firstOrNull { it.key == key }
@@ -74,6 +77,8 @@ sealed interface ActionTarget {
     data class Pickup(val parcelId: String, val last: Boolean = false, val ask: Boolean = false, val unsure: Boolean = false) : ActionTarget
     data class SubscriptionCancel(val folderId: Long, val entryId: Long, val cancelBy: String) : ActionTarget
     data class Gift(val occasion: String, val title: String, val day: String, val eventKey: String, val person: String) : ActionTarget
+    data class WatchAction(val watchId: Long, val eventId: Long, val url: String = "") : ActionTarget
+    data class WatchIssue(val watchId: Long, val url: String = "") : ActionTarget
     data object None : ActionTarget
 }
 
@@ -289,6 +294,8 @@ object ActionRules {
     private fun groupOf(item: ActionInput, today: LocalDate): ActionGroup = when {
         item.kind == ActionKind.APPROVAL || item.kind == ActionKind.RUN -> ActionGroup.OK
         item.kind == ActionKind.REPLY_DRAFT || item.kind == ActionKind.PARCEL_TODAY || item.kind == ActionKind.DEAL -> ActionGroup.TODAY
+        item.kind == ActionKind.WATCH_BLOCKED || item.kind == ActionKind.WATCH_FAILED -> ActionGroup.TODAY
+        item.kind == ActionKind.WATCH_ACTION && item.dueDay == null -> ActionGroup.TODAY
         item.kind == ActionKind.WATCH_STILL -> ActionGroup.LOOK
         // A parcel lies under Today for as long as it waits, and never as overdue.
         item.target is ActionTarget.Pickup -> if (item.target.unsure) ActionGroup.LOOK else ActionGroup.TODAY
@@ -364,6 +371,9 @@ object ActionRules {
         ActionKind.PICKUP -> "Picked up"
         ActionKind.SUBSCRIPTION_CANCEL -> "Write to cancel"
         ActionKind.GIFT -> "Gift ideas"
+        ActionKind.WATCH_ACTION -> "Open page"
+        ActionKind.WATCH_BLOCKED -> "Open page"
+        ActionKind.WATCH_FAILED -> "Check now"
     }
 
     fun menuFor(kind: ActionKind): List<String> = when (kind) {
@@ -387,6 +397,9 @@ object ActionRules {
         ActionKind.PICKUP -> listOf("Picked up", "Not my parcel", "Open mail")
         ActionKind.SUBSCRIPTION_CANCEL -> listOf("Open the folder")
         ActionKind.GIFT -> emptyList()
+        ActionKind.WATCH_ACTION -> listOf("Open watch")
+        ActionKind.WATCH_BLOCKED -> listOf("Open watch", "Pause", "Stop watching")
+        ActionKind.WATCH_FAILED -> listOf("Open watch", "Pause", "Stop watching")
     }
 
     /** The second button beside the main one, for a parcel that came without a mail. */
@@ -394,6 +407,7 @@ object ActionRules {
         ActionKind.ORDER_LATE, ActionKind.ORDER_MISSING -> "I have it"
         ActionKind.SUBSCRIPTION_CANCEL -> "Keep it"
         ActionKind.GIFT -> "No gift this year"
+        ActionKind.WATCH_ACTION -> "Done"
         else -> null
     }
 
@@ -409,6 +423,7 @@ object ActionRules {
         ActionKind.PICKUP -> "A parcel to pick up"
         ActionKind.SUBSCRIPTION_CANCEL -> "A subscription to cancel"
         ActionKind.GIFT -> "A gift to think about"
+        ActionKind.WATCH_ACTION, ActionKind.WATCH_BLOCKED, ActionKind.WATCH_FAILED -> app.caboose.watch.WatchNoticePolicy.LOCKED_TEXT
         else -> MorningNotice.LOCKED_TITLE
     }
 

@@ -7,6 +7,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.shop.DbShopStore
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -233,5 +234,195 @@ object WatchDesk {
         if (copy.watches.any { it.state !in WatchState.nonPollingStates }) {
             runCatching { WatchScheduler.schedule(ctx) }
         }
+    }
+
+    /** Navigation state for the pushed All watches and Watch detail screens. */
+    val openHub = MutableStateFlow(false)
+    val openWatch = MutableStateFlow<Long?>(null)
+    val openAdd = MutableStateFlow(false)
+    val begun = MutableStateFlow<Long?>(null)
+
+    suspend fun pauseAll(ctx: Context, paused: Boolean) {
+        app.caboose.data.Prefs.get(ctx).update { it.copy(watchAllPaused = paused) }
+        if (!paused) runCatching { WatchScheduler.schedule(ctx) }
+    }
+
+    suspend fun setEventDayChecks(ctx: Context, id: Long, enabled: Boolean, now: Long = System.currentTimeMillis()) {
+        val dao = dao(ctx)
+        val w = dao.watch(id) ?: return
+        dao.updateWatch(w.copy(eventDayChecks = enabled, updatedAt = now))
+        if (enabled) app.caboose.data.Prefs.get(ctx).update { it.copy(watchEventDayChecks = true) }
+        runCatching { WatchScheduler.schedule(ctx) }
+    }
+
+    suspend fun updateSettings(
+        ctx: Context,
+        id: Long,
+        title: String,
+        goal: String,
+        officialUrl: String,
+        externalEnabled: Boolean,
+        query: String,
+        notifyPolicy: String,
+        followUpMode: String,
+        eventDayChecks: Boolean,
+        now: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val db = AppDb.get(ctx)
+        val dao = db.watches()
+        val w = dao.watch(id) ?: return false
+        val cleanUrl = officialUrl.trim().takeIf { it.isNotEmpty() }?.let(WatchDedup::cleanUrl).orEmpty()
+        val cleanQuery = query.trim().take(WatchLimits.MAX_QUERY_CHARS)
+        val wantExternal = if (w.kind == WatchType.ENTITY || cleanUrl.isEmpty()) true else externalEnabled
+        val nextKind = when {
+            w.kind == WatchType.ENTITY -> WatchType.ENTITY
+            cleanUrl.isNotEmpty() && wantExternal -> WatchType.COMPOUND
+            cleanUrl.isNotEmpty() -> WatchType.PAGE
+            else -> WatchType.TOPIC
+        }
+        db.withTransaction {
+            val sources = dao.sourcesOf(id)
+            val official = sources.firstOrNull { it.slot == WatchSourceSlot.OFFICIAL }
+            val external = sources.firstOrNull { it.slot == WatchSourceSlot.EXTERNAL }
+            if (cleanUrl.isNotEmpty()) {
+                if (official != null) {
+                    val urlChanged = official.url != cleanUrl
+                    dao.updateSource(
+                        official.copy(
+                            url = cleanUrl,
+                            state = if (urlChanged) WatchSourceState.ON else official.state,
+                            lastFault = if (urlChanged) "" else official.lastFault,
+                            etag = if (urlChanged) "" else official.etag,
+                            lastModified = if (urlChanged) "" else official.lastModified,
+                            contentHash = if (urlChanged) "" else official.contentHash,
+                            discoveredFeedUrl = if (urlChanged) "" else official.discoveredFeedUrl,
+                            discoveredIndexUrl = if (urlChanged) "" else official.discoveredIndexUrl,
+                            goneSinceDay = if (urlChanged) "" else official.goneSinceDay,
+                        )
+                    )
+                } else {
+                    dao.insertSource(WatchSourceRow(watchId = id, slot = WatchSourceSlot.OFFICIAL, url = cleanUrl, state = WatchSourceState.ON))
+                }
+            }
+            if (wantExternal) {
+                val q = cleanQuery.ifBlank { WatchEntity.buildSearchQuery(title, goal) }
+                if (external != null) {
+                    dao.updateSource(external.copy(query = q, state = WatchSourceState.ON))
+                } else if (q.isNotBlank()) {
+                    dao.insertSource(WatchSourceRow(watchId = id, slot = WatchSourceSlot.EXTERNAL, query = q, state = WatchSourceState.ON))
+                }
+            } else if (external != null) {
+                dao.updateSource(external.copy(state = WatchSourceState.ENDED))
+            }
+            dao.updateWatch(
+                w.copy(
+                    title = title.trim().ifBlank { w.title }.take(160),
+                    goal = goal.trim().take(400),
+                    kind = nextKind,
+                    externalEnabled = wantExternal && cleanUrl.isNotEmpty(),
+                    notifyPolicy = notifyPolicy,
+                    followUpMode = followUpMode,
+                    eventDayChecks = eventDayChecks,
+                    updatedAt = now,
+                )
+            )
+        }
+        if (eventDayChecks) app.caboose.data.Prefs.get(ctx).update { it.copy(watchEventDayChecks = true) }
+        app.caboose.actions.ActionsStore.bump()
+        return true
+    }
+
+    suspend fun keepSearchOnly(ctx: Context, id: Long, now: Long = System.currentTimeMillis()): Boolean {
+        val db = AppDb.get(ctx)
+        val dao = db.watches()
+        val w = dao.watch(id) ?: return false
+        val sources = dao.sourcesOf(id)
+        val external = sources.firstOrNull { it.slot == WatchSourceSlot.EXTERNAL && it.state == WatchSourceState.ON } ?: return false
+        db.withTransaction {
+            sources.filter { it.slot == WatchSourceSlot.OFFICIAL || it.slot == WatchSourceSlot.FEED }.forEach {
+                dao.updateSource(it.copy(state = WatchSourceState.ENDED))
+            }
+            dao.updateWatch(w.copy(kind = WatchType.TOPIC, state = WatchState.ON, externalEnabled = false, updatedAt = now))
+            if (external.query.isBlank()) {
+                dao.updateSource(external.copy(query = WatchEntity.buildSearchQuery(w.title, w.goal)))
+            }
+        }
+        app.caboose.actions.ActionsStore.bump()
+        return true
+    }
+
+    suspend fun replaceOfficialUrl(ctx: Context, id: Long, url: String, now: Long = System.currentTimeMillis()): Boolean {
+        val clean = WatchDedup.cleanUrl(url.trim())
+        if (clean.isEmpty()) return false
+        val db = AppDb.get(ctx)
+        val dao = db.watches()
+        val w = dao.watch(id) ?: return false
+        val sources = dao.sourcesOf(id)
+        db.withTransaction {
+            val official = sources.firstOrNull { it.slot == WatchSourceSlot.OFFICIAL }
+            if (official != null) {
+                dao.updateSource(
+                    official.copy(
+                        url = clean, state = WatchSourceState.ON, lastFault = "", etag = "", lastModified = "",
+                        contentHash = "", sectionHashesJson = "{}", baselineSnapshot = "",
+                        discoveredFeedUrl = "", discoveredIndexUrl = "", goneSinceDay = "",
+                        consecutiveFailures = 0, firstFailureAt = 0L,
+                    )
+                )
+            } else {
+                dao.insertSource(WatchSourceRow(watchId = id, slot = WatchSourceSlot.OFFICIAL, url = clean, state = WatchSourceState.ON))
+            }
+            dao.updateWatch(w.copy(state = WatchState.READING, terminalState = "", endedAt = 0L, consecutiveFailures = 0, firstFailureAt = 0L, updatedAt = now))
+        }
+        app.caboose.actions.ActionsStore.bump()
+        return true
+    }
+
+    suspend fun markReadAndRecalc(ctx: Context, watchId: Long, now: Long = System.currentTimeMillis()) {
+        val dao = dao(ctx)
+        dao.markAllRead(watchId, now)
+        recalcState(dao, watchId, now)
+        app.caboose.actions.ActionsStore.bump()
+    }
+
+    suspend fun markEventDoneAndRecalc(ctx: Context, eventId: Long, now: Long = System.currentTimeMillis()): (suspend () -> Unit)? {
+        val dao = dao(ctx)
+        val ev = dao.allEvents().firstOrNull { it.id == eventId } ?: return null
+        val prevWatch = dao.watch(ev.watchId) ?: return null
+        dao.markDone(eventId, now)
+        recalcState(dao, ev.watchId, now)
+        app.caboose.actions.ActionsStore.bump()
+        return suspend {
+            dao.insertEvent(ev)
+            dao.updateWatch(prevWatch.copy(updatedAt = System.currentTimeMillis()))
+            app.caboose.actions.ActionsStore.bump()
+        }
+    }
+
+    suspend fun recalcState(dao: WatchDao, watchId: Long, now: Long = System.currentTimeMillis()) {
+        val w = dao.watch(watchId) ?: return
+        val sources = dao.sourcesOf(watchId)
+        val events = dao.eventsOf(watchId)
+        val hasUnreadAction = events.any { it.kind == WatchEventKind.ACTION && it.doneAt == 0L }
+        val hasUnreadFyi = events.any { it.kind == WatchEventKind.FYI && it.readAt == 0L }
+        val agg = WatchLifecycle.aggregate(
+            watchType = w.kind,
+            currentState = w.state,
+            snoozeUntil = w.snoozeUntil,
+            sources = sources.map { it.toSummary() },
+            hasUnreadAction = hasUnreadAction,
+            hasUnreadFyi = hasUnreadFyi,
+            terminalState = w.terminalState,
+            eventEndAt = w.eventEndAt,
+            now = now,
+        )
+        if (agg.state != w.state) dao.setState(watchId, agg.state, now)
+    }
+
+    suspend fun checkNow(ctx: Context, id: Long, now: Long = System.currentTimeMillis()): WatchCheckOutcome {
+        val out = engine(ctx).checkWatch(id, now = now, isUserVisit = true, plannedMs = now, way = WatchRunTimes.WAY_APP)
+        runCatching { WatchNotifier.deliver(ctx, out.newEvents, now) }
+        app.caboose.actions.ActionsStore.bump()
+        return out
     }
 }

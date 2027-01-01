@@ -25,6 +25,9 @@ object TempChat {
     /** Every tool that reads or writes long-term memory, local or Nowledge Mem, or reads the saved chats. */
     val memoryTools: Set<String> = setOf("memory_save", "memory_search", PastChats.NAME, app.caboose.notforme.NotForMeTool.NAME) + MemTools.names
 
+    /** Tools that require persistent storage and cannot run in a temporary chat. */
+    val watchTools: Set<String> = setOf(app.caboose.watch.WatchTool.NAME)
+
     /** Strictly local tools allowed even when research and external tools are off or local-only mode is on. */
     val localTools: Set<String> = setOf("code_run", DocTool.NAME, DocWrite.NAME, UiShow.NAME, "device_info")
 
@@ -42,7 +45,7 @@ object TempChat {
 
     /** The tools a chat may carry. Order is kept. */
     fun offer(defs: List<ToolDef>, temporary: Boolean): List<ToolDef> =
-        if (temporary) defs.filterNot { it.name in memoryTools } else defs
+        if (temporary) defs.filterNot { it.name in memoryTools || it.name in watchTools } else defs
 
     /** The tools a temporary chat may carry under per-chat [switches]. Memory tools are always excluded; order is kept. */
     fun offer(defs: List<ToolDef>, temporary: Boolean, switches: TempChatSwitches?): List<ToolDef> {
@@ -53,7 +56,7 @@ object TempChat {
 
     /** Whether [name] may be offered in a temporary chat with [switches]. */
     fun allowsTool(name: String, switches: TempChatSwitches): Boolean {
-        if (name in memoryTools) return false
+        if (name in memoryTools || name in watchTools) return false
         if (name in localTools) return true
         if (switches.localOnly) return false
         if (name in webSearchTools) return switches.webSearch

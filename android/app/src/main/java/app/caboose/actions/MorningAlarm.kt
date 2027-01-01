@@ -39,6 +39,9 @@ object MorningAlarm {
         fun base() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose)
         fun act(action: String) = PendingIntent.getBroadcast(ctx, ID, Intent(ctx, ActionReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val one = g.items.singleOrNull()
+        val hasWatch = g.items.any { it.id.startsWith("watch:") }
+        val lockedTitle = if (hasWatch) app.caboose.watch.WatchNoticePolicy.LOCKED_TITLE else g.lockedTitle
+        val lockedBody = if (hasWatch) app.caboose.watch.WatchNoticePolicy.LOCKED_TEXT else g.lockedBody
         val b = base().setContentTitle(g.title)
             .setContentText(NoticeText.line(g.closed))
             .setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(g.body)))
@@ -49,7 +52,7 @@ object MorningAlarm {
             .setAutoCancel(true)
             .setDeleteIntent(act(ACTION_GONE))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(base().setContentTitle(g.lockedTitle).setContentText(g.lockedBody).build())
+            .setPublicVersion(base().setContentTitle(lockedTitle).setContentText(lockedBody).build())
             .setContentIntent(one?.link?.ifEmpty { null }?.let { Links.pending(ctx, ID, it) } ?: Links.timetable(ctx, ID))
         one?.let(::button)?.let { b.addAction(0, it, act(ACTION_DONE)) }
         return b.addAction(0, "Later", act(ACTION_LATER))
@@ -72,7 +75,9 @@ object MorningAlarm {
         val today = now.toLocalDate()
         if (!Reminders.canShow(ctx) || FolderRemind.asleep(now)) return Said()
         val said = said(ctx)
-        val plan = MorningNotice.plan(ActionsStore.morningCandidates(ctx, AppDb.get(ctx), now), today, evening = said.day == "$today")
+        val alreadyWatchSaid = if (said.day == "$today") said.items.keys.filter { it.startsWith("watch:") }.toSet() else emptySet()
+        val candidates = ActionsStore.morningCandidates(ctx, AppDb.get(ctx), now).filterNot { it.id in alreadyWatchSaid }
+        val plan = MorningNotice.plan(candidates, today, evening = said.day == "$today")
         val g = plan.gathered?.takeIf { MorningNotice.speaks(it, said, today) } ?: return Said(waits = plan.waits)
         val care = FolderCare(FolderDesk.work(ctx))
         val gatheredFolders = HashSet<Long>()
@@ -139,6 +144,21 @@ object MorningAlarm {
         val evening = at(today, MorningNotice.EVENING).takeIf { it > now && LaterStore.evening(ctx, today) }
         val morning = if (ActionsStore.mayRing(ctx, today)) at(today, MorningNotice.MORNING).let { if (it > now) it else at(today.plusDays(1), MorningNotice.MORNING) } else null
         return evening ?: morning
+    }
+
+    /** Keys already notified today (shared with standing watches so an immediate ACTION never rings again). */
+    fun saidKeys(ctx: Context, today: LocalDate): Set<String> {
+        val s = said(ctx)
+        return if (s.day == "$today") s.items.keys else emptySet()
+    }
+
+    /** Records notified watch keys for [today] without clearing other morning entries. */
+    fun markSaid(ctx: Context, keys: Set<String>, today: LocalDate) {
+        if (keys.isEmpty()) return
+        val cur = said(ctx)
+        val base = if (cur.day == "$today") cur.items else emptyMap()
+        val shown = if (cur.day == "$today") cur.shown else emptyMap()
+        keep(ctx, MorningSaid("$today", base + keys.associateWith { "$today" }, shown))
     }
 
     private fun kv(ctx: Context) = ctx.applicationContext.getSharedPreferences("morning_said", Context.MODE_PRIVATE)

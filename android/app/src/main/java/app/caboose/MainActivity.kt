@@ -150,6 +150,7 @@ class CabooseApp : Application() {
             })
         }
         app.caboose.shop.ShopCheckRunner.schedule(this)
+        app.caboose.watch.WatchScheduler.schedule(this)
         app.caboose.folders.HealthPageRunner.schedule(this)
         app.caboose.share.ShareFiles.clearOnStart(this)
         app.caboose.folders.FolderPdf.clearPages(this)
@@ -201,6 +202,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); app.caboose.computer.ComputerBuild.real?.front(); app.caboose.folders.PeopleDesk.open(applicationContext)
         app.caboose.folders.FolderWatch.wake(applicationContext)
+        app.caboose.watch.WatchScheduler.dueOnOpen(applicationContext)
     }
     override fun onUserLeaveHint() {
         if (!isChangingConfigurations) { app.caboose.agent.TempResidue.onPause(); tempOverlay.sync() }
@@ -532,6 +534,8 @@ class MainActivity : ComponentActivity() {
                                 is Place.Parcel -> { Links.wanted.value = null; ParcelDesk.open.value = ParcelDesk.Open(p.id, p.code) }
                                 is Place.Settings -> { Links.wanted.value = null; goSettings(p.at) }
                                 Place.Folders -> { Links.wanted.value = null; nav.navigate("folders") { launchSingleTop = true } }
+                                Place.Watches -> { Links.wanted.value = null; app.caboose.watch.WatchDesk.openHub.value = true }
+                                is Place.Watch -> { Links.wanted.value = null; app.caboose.watch.WatchDesk.openWatch.value = p.id }
                                 // Beside the list of chats the palette finds them; on a phone the search box on Chats does.
                                 Place.Search -> if (listed) { Links.wanted.value = null; if (route != ChatNav.CHAT) goChat(); palette.value = true } else { Links.wanted.value = null; goChatsList(true) } }
                         }
@@ -787,6 +791,10 @@ class MainActivity : ComponentActivity() {
                     OrderParcelHost()
                     ParcelHost()
                     WatchPageHost()
+                    app.caboose.watch.WatchHost(
+                        onOpenChat = { id -> chat.open(id); goChat() },
+                        onOpenShop = { Links.wanted.value = Place.Shop() },
+                    )
                     GiftCalendarHost()
                     GiftPageHost()
                     ReportHost()

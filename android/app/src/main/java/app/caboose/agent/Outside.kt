@@ -28,7 +28,7 @@ data class Outside(val from: String, val earlier: String = "", val before: Strin
 
         private val named = mapOf(
             "email_search" to MAIL, "email_read" to MAIL, "email_verification_code" to MAIL,
-            "web_search" to PAGE, "web_fetch" to PAGE, "browser_open" to PAGE, "browser_read" to PAGE, "browser_click" to PAGE, "browser_type" to PAGE, "research" to PAGE, "doctors" to PAGE, "shop" to PAGE, "set_up_from_link" to PAGE,
+            "web_search" to PAGE, "web_fetch" to PAGE, "browser_open" to PAGE, "browser_read" to PAGE, "browser_click" to PAGE, "browser_type" to PAGE, "research" to PAGE, "doctors" to PAGE, "shop" to PAGE, "watch" to PAGE, "set_up_from_link" to PAGE,
             "document_read" to FILE, "bill_read" to FILE, "letter_read" to FILE,
             "folder" to FOLDER, "calendar_read" to CALENDAR, "messages_read" to "a message", "chats_search" to CHAT,
         )

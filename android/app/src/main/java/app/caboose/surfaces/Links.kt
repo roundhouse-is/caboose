@@ -31,6 +31,10 @@ sealed interface Place {
     data class Settings(val at: String = "") : Place
     /** All folders on the Folders page. */
     data object Folders : Place
+    /** All standing watches screen. */
+    data object Watches : Place
+    /** Detail screen for a single standing watch. */
+    data class Watch(val id: Long) : Place
 }
 
 /** Links from notifications to the place they are about. The app takes the place from [wanted] once its screens are up. */
@@ -48,11 +52,13 @@ object Links {
     private const val PARCEL = ROOT + "parcel/"
     private const val SETTINGS = ROOT + "settings"
     private const val FOLDERS = ROOT + "folders"
+    private const val WATCHES = ROOT + "watches"
+    private const val WATCH = ROOT + "watch/"
     private val id = Regex("[A-Za-z0-9-]{1,80}")
 
     val wanted = MutableStateFlow<Place?>(null)
 
-    fun of(p: Place) = when (p) { is Place.Parcel -> PARCEL + p.id + if (p.code) "/code" else ""; is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH; is Place.Connections -> if (p.target.isBlank()) CONNECTIONS else "$CONNECTIONS/${p.target}"; is Place.Shop -> if (p.deal > 0) "$SHOP/deal/${p.deal}" else SHOP; is Place.Settings -> if (p.at.isBlank()) SETTINGS else "$SETTINGS/${p.at}"; Place.Folders -> FOLDERS }
+    fun of(p: Place) = when (p) { is Place.Parcel -> PARCEL + p.id + if (p.code) "/code" else ""; is Place.Chat -> CHAT + p.id; is Place.Mail -> if (p.account.isBlank()) MAIL else "$MAIL/${p.account}"; is Place.Skill -> SKILL + p.id + if (p.name.isBlank()) "" else "/${p.name}"; is Place.Folder -> FOLDER + p.id + if (p.at.isBlank()) "" else "/${p.at}"; is Place.Page -> PAGE + p.task + if (p.chat.isBlank()) "" else "/${p.chat}"; Place.Temporary -> TEMPORARY; Place.Search -> SEARCH; is Place.Connections -> if (p.target.isBlank()) CONNECTIONS else "$CONNECTIONS/${p.target}"; is Place.Shop -> if (p.deal > 0) "$SHOP/deal/${p.deal}" else SHOP; is Place.Settings -> if (p.at.isBlank()) SETTINGS else "$SETTINGS/${p.at}"; Place.Folders -> FOLDERS; Place.Watches -> WATCHES; is Place.Watch -> WATCH + p.id }
 
     fun place(uri: String?): Place? = when {
         uri == MAIL -> Place.Mail()
@@ -61,6 +67,8 @@ object Links {
         uri == CONNECTIONS -> Place.Connections()
         uri == SHOP -> Place.Shop()
         uri == FOLDERS -> Place.Folders
+        uri == WATCHES -> Place.Watches
+        uri?.startsWith(WATCH) == true -> uri.removePrefix(WATCH).toLongOrNull()?.let { Place.Watch(it) }
         uri?.startsWith("$SHOP/deal/") == true -> uri.removePrefix("$SHOP/deal/").toLongOrNull()?.let { Place.Shop(it) }
         uri?.startsWith("$CONNECTIONS/") == true -> uri.removePrefix("$CONNECTIONS/").takeIf { id.matches(it) }?.let { Place.Connections(it) }
         uri?.startsWith("$MAIL/") == true -> uri.removePrefix("$MAIL/").takeIf { id.matches(it) }?.let { Place.Mail(it) }

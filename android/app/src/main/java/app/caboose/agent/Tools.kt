@@ -382,7 +382,7 @@ object Builtins {
         // After research on purpose, for the same reason. The turn loop answers this call itself (see UiShow.Turn).
         UiShow.def,
         app.caboose.shop.ShopTool.def,
-    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft + app.caboose.contacts.ContactsRead.def + app.caboose.weather.WeatherTool.def + app.caboose.skills.SetUpTool.def + app.caboose.calendar.CalendarChange.def
+    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft + app.caboose.contacts.ContactsRead.def + app.caboose.weather.WeatherTool.def + app.caboose.skills.SetUpTool.def + app.caboose.calendar.CalendarChange.def + app.caboose.watch.WatchTool.def
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */
@@ -473,7 +473,7 @@ class ToolRegistry(
 
     fun perm(t: ToolDef): String = ToolLevels.of(prefs.value, t)
     /** The browser asks for each site, research with its plan, and a job at the computer with the card of the computer. */
-    fun asksItself(t: ToolDef, action: Action, passing: Boolean) = t.name in app.caboose.computer.ComputerTools.askThemselves || t.name == app.caboose.browser.BrowserTools.OPEN || (t.name == Wish.Report.tool && Research.plans(action, passing))
+    fun asksItself(t: ToolDef, action: Action, passing: Boolean) = t.name in app.caboose.computer.ComputerTools.askThemselves || t.name == app.caboose.browser.BrowserTools.OPEN || (t.name == Wish.Report.tool && Research.plans(action, passing)) || (t.name == app.caboose.watch.WatchTool.NAME && !passing)
     fun enabled(t: ToolDef): Boolean = prefs.value.toolOn[t.name] ?: true
 
     /** The tool block, rendered the same way every time for a given tier. Smaller tiers trim words, never reorder. */

@@ -971,7 +971,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Card -> cards.put(ev)
                 is AgentEvent.Writing -> { s.live.update { (it ?: LiveTurn()).wrote(ev.doc) }; papers.wrote(id, ev.doc) }
                 is AgentEvent.Doc -> docs += ev.card
-                is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> sheets += ev
+                is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas, is AgentEvent.WatchDraft, is AgentEvent.WatchUpdate -> sheets += ev
                 is AgentEvent.SignIn -> if (ev.note != null || signIn?.note?.let { ComputerWebsites.isAt(ev.address, it.website) } == true) signIn = ev
                 is AgentEvent.SelfHelp -> SelfHelp.readState(ev.card)?.let { c -> selfCards[c.title] = ev.card }
                 is AgentEvent.Finished -> done = ev
@@ -2565,7 +2565,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
                         is AgentEvent.Steps -> if (rich.acceptsTurn(turnId)) { steps.value = ev.steps; this@LiveVm.cards.stepped(ev.steps); rich.onSteps(turnId, ev.steps) }
                         // The question comes after what is said already, not in the middle of it.
                         is AgentEvent.Gate -> { voice.drain(); this@LiveVm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
-                        is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas, is AgentEvent.SignIn -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r ->
+                        is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas, is AgentEvent.WatchDraft, is AgentEvent.WatchUpdate, is AgentEvent.SignIn -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r ->
                             val row = r.copy(id = dao.insert(r))
                             if (ev is AgentEvent.Events) this@LiveVm.cards.wrote(row, steps.value)
                             when (ev) {

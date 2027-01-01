@@ -57,6 +57,7 @@ object StepWords {
         "trip_follow:stop" to listOf("Stopped|Stop following the trip"),
         "weather" to listOf("Checked|Check the weather in {place}"),
         "set_up_from_link" to listOf("Read|Read the page on {url}"),
+        "watch" to listOf("Drafted|Draft a watch for \"{title}\"", "Drafted|Draft a watch for {url}", "Drafted|Draft a watch for \"{query}\""),
         "skill" to listOf("Used|Use the skill \"{name}\""),
         "email_search" to listOf("Searched|Search mail[ for \"{text}\"][ with \"{subject}\" in the subject][ from {from}][ to {to}][ after {after}][ before {before}][, only unread{unread}][, only with an attachment{has_attachment}]"),
         "email_read" to listOf("Opened|Open \"{attachment}\" from {id}", "Opened|Open \"{attachment}\" from a mail", "Read|Read {id}"),
@@ -123,7 +124,7 @@ object StepWords {
     private val silent = setOf("device_info", "delegate", "ui_show", "more_tools", "app_status", "app_change", "browser_read", "browser_click", "browser_type", "screen")
 
     /** Labels that are not the tool's name with dots. */
-    private val labels = mapOf("phone.open" to "open_url", ShopTool.LABEL to ShopTool.NAME, "Find a doctor" to "doctors", MoreTools.LABEL to MoreTools.NAME,
+    private val labels = mapOf("phone.open" to "open_url", ShopTool.LABEL to ShopTool.NAME, app.caboose.watch.WatchTool.LABEL to app.caboose.watch.WatchTool.NAME, "Find a doctor" to "doctors", MoreTools.LABEL to MoreTools.NAME,
         "Nowledge Mem/search" to "nowledge_mem__search", "Nowledge Mem/save" to "nowledge_mem__save", "App change" to "app_change")
 
     /** The name of a tool by its label, as a saved step has it. */

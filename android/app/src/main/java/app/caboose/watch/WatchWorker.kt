@@ -87,7 +87,7 @@ object WatchScheduler {
         if (due.isEmpty()) return emptyList()
         val engine = WatchDesk.engine(ctx)
         val way = if (open) WatchRunTimes.WAY_APP else WatchRunTimes.WAY_BACKGROUND
-        due.map { w ->
+        val outcomes = due.map { w ->
             try {
                 engine.checkWatch(w.id, now = now, isUserVisit = open, plannedMs = now, way = way)
             } catch (e: CancellationException) {
@@ -96,6 +96,8 @@ object WatchScheduler {
                 WatchCheckOutcome(w.id, WatchState.FAILED)
             }
         }
+        runCatching { WatchNotifier.deliver(ctx, outcomes.flatMap { it.newEvents }, now) }
+        return outcomes
     }
 
     /** Transitions expired entity watches to ENDED and archives ended watches older than 7 days. */

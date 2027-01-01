@@ -70,6 +70,18 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         ActionKind.CARRIER_ASKS -> openAsks(row)
         ActionKind.PARCEL_TODAY -> haveIt(row)
         ActionKind.WATCH_STILL -> keepStill(row)
+        ActionKind.WATCH_ACTION, ActionKind.WATCH_BLOCKED -> {
+            val url = when (val t = row.input.target) {
+                is ActionTarget.WatchAction -> t.url
+                is ActionTarget.WatchIssue -> t.url
+                else -> ""
+            }
+            if (url.isNotBlank()) openUrl(url) else open(row)
+        }
+        ActionKind.WATCH_FAILED -> {
+            val t = row.input.target as? ActionTarget.WatchIssue ?: return
+            scope.launch { app.caboose.watch.WatchDesk.checkNow(ctx, t.watchId) }
+        }
         ActionKind.PICKUP -> pickup(row)
         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> done(row)
         ActionKind.GIFT -> openGift(row)
@@ -89,7 +101,9 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             "Picked up" -> sayParcel(row, Parcel.PICKED, "Picked up")
             "Not my parcel" -> sayParcel(row, Parcel.NOT_MINE, "Not your parcel")
             "Open mail" -> (row.input.target as? ActionTarget.Pickup)?.let { t -> ParcelDesk.open.value = ParcelDesk.Open(t.parcelId, mail = true) }
-            "Stop watching" -> stopStill(row)
+            "Stop watching" -> if (row.input.target is ActionTarget.WatchIssue) stopWatchIssue(row) else stopStill(row)
+            "Pause" -> pauseWatchIssue(row)
+            "Open watch" -> open(row)
             "No gift this year" -> markGift(row, "No gift this year")
             else -> if (row.kind == ActionKind.GIFT) stopGift(row) else open(row)
         }
@@ -155,6 +169,24 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         }
     }
 
+    private fun pauseWatchIssue(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.WatchIssue ?: return
+        scope.launch {
+            app.caboose.watch.WatchDesk.pause(ctx, t.watchId)
+            ActionsStore.bump()
+            if (snack.offerUndo(ctx, "Watch paused")) app.caboose.watch.WatchDesk.resume(ctx, t.watchId)
+        }
+    }
+
+    private fun stopWatchIssue(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.WatchIssue ?: return
+        scope.launch {
+            app.caboose.watch.WatchDesk.stop(ctx, t.watchId)
+            ActionsStore.bump()
+            if (snack.offerUndo(ctx, "Watch stopped")) app.caboose.watch.WatchDesk.undoStop(ctx, t.watchId)
+        }
+    }
+
     private fun markGift(row: ActionRow, said: String) {
         scope.launch {
             val undo = ActionsStore.skipGift(ctx, row) ?: return@launch
@@ -180,6 +212,7 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
 
     override fun haveIt(row: ActionRow) {
         if (row.kind == ActionKind.GIFT) { markGift(row, "No gift this year"); return }
+        if (row.kind == ActionKind.WATCH_ACTION) { done(row); return }
         if (row.kind == ActionKind.SUBSCRIPTION_CANCEL) {
             scope.launch {
                 val undo = ActionsStore.keepCancel(ctx, row) ?: return@launch
@@ -294,6 +327,8 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             is ActionTarget.WatchStill -> ShopDesk.watchOpen.value = t.watchId
             is ActionTarget.SubscriptionCancel -> go.folder(t.folderId, "cancel:${t.entryId}")
             is ActionTarget.Gift -> openGift(row)
+            is ActionTarget.WatchAction -> app.caboose.watch.WatchDesk.openWatch.value = t.watchId
+            is ActionTarget.WatchIssue -> app.caboose.watch.WatchDesk.openWatch.value = t.watchId
             ActionTarget.None -> {}
         }
     }

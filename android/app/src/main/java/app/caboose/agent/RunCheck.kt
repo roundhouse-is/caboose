@@ -37,7 +37,7 @@ object RunCheck {
 
     /** What the person can look at besides the words, so a question under it is an offer. A document and the weather are told by their steps. */
     fun shows(ev: AgentEvent): Boolean = ev is AgentEvent.Card || ev is AgentEvent.Image || ev is AgentEvent.Clip || ev is AgentEvent.Events || ev is AgentEvent.Bill || ev is AgentEvent.Letter ||
-        ev is AgentEvent.ShopDraft || ev is AgentEvent.ShopListing || ev is AgentEvent.ShopIdeas
+        ev is AgentEvent.ShopDraft || ev is AgentEvent.ShopListing || ev is AgentEvent.ShopIdeas || ev is AgentEvent.WatchDraft || ev is AgentEvent.WatchUpdate
 
     /** Tools that change, send, pay and show nothing. What is not named here may do one of it, so after such a call nothing is tried again. */
     private val reading = setOf("web_search", "web_fetch", "weather", "calendar_read", "contacts_read", "location_read", "messages_read", "email_search", "email_read",

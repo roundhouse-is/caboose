@@ -158,12 +158,12 @@ class ContextEngine(
         /** A temporary chat's prompt names no memory tool: it has none, and the prompt is fixed for the life of the chat. [server] is the kind of server, never its name. */
         fun template(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse"): String = when (tier) {
             Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. " + TONGUE + WHEN_SMALL + ENOUGH + " " + ACT + " " + READS + " " + TASKS + " " + CLAIMS + " " + LINKS + " " + MARKS + " " + LOCAL +
-                if (temporary) " This chat is temporary: nothing from it is kept." else SAVE_SMALL
+                if (temporary) " This chat is temporary: nothing from it is kept. Watches need a saved chat: reply in plain text without starting or showing a watch card." else SAVE_SMALL
             else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their $server. " +
                 "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji. " + TONGUE.trim() + "\n" + QUICK +
                 WHEN + ENOUGH + " " + ACT + " " + ASKS + READS + " " + TASKS + " " + CLAIMS + " " + PHONE +
                 LINKS + " " + MARKS + " " + LOCAL +
-                if (temporary) " This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything." else SAVE
+                if (temporary) " This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything. Watches need a saved chat: reply in plain text without starting or showing a watch card." else SAVE
         }
 
         /** What [template] says of the tools, each with what of it holds for a model that has none of them. */

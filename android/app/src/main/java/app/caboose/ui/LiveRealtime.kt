@@ -257,7 +257,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
                     is AgentEvent.Gate -> { vm.cards.ask(ev); Away.ask(ev, Away.front.map { !it }, id, temporary, live = true) }
                     is AgentEvent.Card -> { dao.insert(Message(conversationId = id, role = "system", content = ev.stored ?: UiShow.textCard(ev.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")); vm.rich.onCard(turnId, ev) }
                     is AgentEvent.Doc -> { dao.insert(ev.card.row(id, System.currentTimeMillis())); vm.rich.onDoc(turnId, ev.card) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r ->
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.MayRemember, is AgentEvent.Events, is AgentEvent.AtComputer, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp, is AgentEvent.WatchDraft, is AgentEvent.WatchUpdate -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { r ->
                         val row = r.copy(id = dao.insert(r))
                         if (ev is AgentEvent.Events) vm.cards.wrote(row, vm.steps.value)
                         when (ev) {

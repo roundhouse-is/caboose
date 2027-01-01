@@ -29,6 +29,7 @@ object LinkFields {
         ReadOut.NAME to mapOf("source" to Rule.TRIED),
         "delegate" to mapOf("tasks" to Rule.TRIED),
         "shop" to mapOf("link" to Rule.GIVEN, "name" to Rule.GIVEN, "ideas.link" to Rule.GIVEN),
+        app.caboose.watch.WatchTool.NAME to mapOf("url" to Rule.GIVEN, "query" to Rule.PLAIN, "goal" to Rule.PLAIN, "title" to Rule.PLAIN),
         app.caboose.skills.SetUpLink.NAME to mapOf("url" to Rule.GIVEN, "services" to Rule.GIVEN),
         UiShow.NAME to mapOf("link" to Rule.GIVEN),
         app.caboose.computer.ComputerTools.SITE to mapOf("address" to Rule.TRIED),
