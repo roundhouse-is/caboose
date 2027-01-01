@@ -120,13 +120,51 @@ object FolderBill {
         /** Source [FolderMail.id] that states the refund expectation (0 when unknown or not stated). */
         val refundSourceMail: Long = 0,
         /** Refund lifecycle state: blank (none), [REFUND_EXPECTED], [REFUND_UNSTATED], or [REFUND_RECEIVED]. */
-        val refundState: String = "") {
+        val refundState: String = "",
+        /** Where an answered/corrected owner share came from: blank (paper/mail extraction) or [SHARE_PERSON]. */
+        val shareSource: String = "",
+        /** ISO day when the person marked the insurer refund received, else blank. */
+        val refundReceivedDay: String = "") {
         /** Whole bill sum: [totalAmount] when set, else [amount] (keeps legacy bills unchanged). */
         val wholeBill: String get() = totalAmount.ifEmpty { amount }
         /** True when an insurer/clause is involved and no verified owner share sum is stated (and not a paid-full refund case). */
         val unstatedShare: Boolean get() = insurerInvolved && !shareStated && !paidFull && refundState.isEmpty()
         /** True when both whole bill and stated owner share have explicit, differing currencies. */
         val shareCurrencyMismatch: Boolean get() = shareStated && currency.isNotEmpty() && ownerShareCurrency.isNotEmpty() && !currency.equals(ownerShareCurrency, ignoreCase = true)
+        /** True for a full-payment-then-refund case, kept separate from partial share. */
+        val isRefundCase: Boolean get() = paidFull || refundState.isNotEmpty()
+        /** True when a partial-share state is recorded with a non-empty owner share. */
+        val isPartialShare: Boolean get() = shareStated && !isRefundCase && ownerShare.isNotEmpty()
+        /** True when the insurer pays 100% of the bill (owner share is explicitly 0.00 in matching currency). */
+        val isInsurerPaysAll: Boolean get() = isPartialShare && !shareCurrencyMismatch && BillTotals.cents(ownerShare) == 0L
+        /** True when the owner pays a positive sum strictly less than the whole bill in matching currency. */
+        val isSplitShare: Boolean get() {
+            if (!isPartialShare || shareCurrencyMismatch) return false
+            val shareCents = BillTotals.cents(ownerShare) ?: return false
+            val totalCents = BillTotals.cents(wholeBill) ?: return false
+            return shareCents > 0L && shareCents < totalCents
+        }
+        /** True when the owner explicitly pays the full whole bill amount. */
+        val isAllByOwner: Boolean get() {
+            if (!isPartialShare || shareCurrencyMismatch) return false
+            val shareCents = BillTotals.cents(ownerShare) ?: return false
+            val totalCents = BillTotals.cents(wholeBill) ?: return false
+            return shareCents == totalCents
+        }
+        /** Amount that belongs to the owner (owner share for partial share, full cash paid for refund case, else [amount]). */
+        val payableAmount: String get() = when {
+            isRefundCase -> cashPaid.ifEmpty { amount }
+            isPartialShare && !shareCurrencyMismatch -> ownerShare
+            else -> amount
+        }
+        /** Currency of [payableAmount]. */
+        val payableCurrency: String get() = when {
+            isRefundCase -> cashPaidCurrency.ifEmpty { currency }
+            isPartialShare && !shareCurrencyMismatch -> ownerShareCurrency.ifEmpty { currency }
+            else -> currency
+        }
+        /** True when [refundExpected] and [cashPaid] have explicit, differing currencies. */
+        val refundCurrencyMismatch: Boolean get() = isRefundCase && refundExpected.isNotEmpty() && cashPaidCurrency.isNotEmpty() && refundCurrency.isNotEmpty() && !cashPaidCurrency.equals(refundCurrency, ignoreCase = true)
         /**
          * Computed insurer rest when [shareStated] is true, both [wholeBill] and [ownerShare] parse as cents,
          * both currencies are non-empty and match, and owner share does not exceed whole bill.
@@ -176,6 +214,9 @@ object FolderBill {
     /** Refund lifecycle states stored in [Info.refundState], kept separate from partial share fields. */
     const val REFUND_EXPECTED = "expected"; const val REFUND_UNSTATED = "unstated"; const val REFUND_RECEIVED = "received"
     val refundStates = setOf(REFUND_EXPECTED, REFUND_UNSTATED, REFUND_RECEIVED)
+    /** Values for [Info.shareSource] and the unstated-share prompt answers. */
+    const val SHARE_PERSON = "person"
+    const val SHARE_ALL = "all"; const val SHARE_PART = "part"; const val SHARE_NONE = "none"
     const val NO_ACCOUNT = "No account on the paper"
     private val list = kotlinx.serialization.builtins.ListSerializer(kotlinx.serialization.serializer<String>())
     /** The codes of a paper as [FolderMail.codes] keeps them. An empty list says that there are none, a blank text that nobody looked. */
@@ -350,6 +391,7 @@ object FolderBill {
             shareQuote = if (copyShare || copyShareQuote) b.shareQuote else i.shareQuote,
             shareSourceMail = if (copyShare || copyShareQuote) b.shareSourceMail else i.shareSourceMail,
             shareStated = i.shareStated || copyShare,
+            shareSource = if (copyShare) b.shareSource else i.shareSource,
             paidFull = i.paidFull || (copyRefund && b.paidFull),
             cashPaid = if (copyCash) b.cashPaid else i.cashPaid,
             cashPaidCurrency = if (copyCash) b.cashPaidCurrency else i.cashPaidCurrency,
@@ -359,6 +401,7 @@ object FolderBill {
             refundQuote = if (copyRefund) b.refundQuote else i.refundQuote,
             refundSourceMail = if (copyRefund) b.refundSourceMail else i.refundSourceMail,
             refundState = if (copyRefund) b.refundState else i.refundState,
+            refundReceivedDay = if (copyRefund) b.refundReceivedDay else i.refundReceivedDay,
         )
     }
 
@@ -570,14 +613,17 @@ object FolderBill {
     }
 
     /** The words of the step: who and how much. The day stands beside them wherever a step is shown. A direct debit or a receipt says what happened, not what to do. */
-    fun pay(i: Info): String = when (i.paper) {
-        BillPaper.DEBIT -> listOfNotNull("Collected", i.from.ifEmpty { null }?.let { "$it," }, sum(i)).joinToString(" ")
-        BillPaper.RECEIPT, BillPaper.PAID -> listOfNotNull("Paid", i.from.ifEmpty { null }?.let { "$it," }, sum(i)).joinToString(" ")
+    fun pay(i: Info): String = when {
+        i.isRefundCase -> listOfNotNull("Paid", i.from.ifEmpty { null }?.let { "$it," }, sum(i)).joinToString(" ")
+        i.isInsurerPaysAll -> listOfNotNull(i.from.ifEmpty { null }?.let { "$it," }, "insurer pays ${BillTotals.shown(i.wholeBill, i.currency)}").joinToString(" ")
+        i.unstatedShare -> listOfNotNull("Check who pays", i.from.ifEmpty { null }).joinToString(" ")
+        i.paper == BillPaper.DEBIT -> listOfNotNull("Collected", i.from.ifEmpty { null }?.let { "$it," }, sum(i)).joinToString(" ")
+        i.paper in setOf(BillPaper.RECEIPT, BillPaper.PAID) -> listOfNotNull("Paid", i.from.ifEmpty { null }?.let { "$it," }, sum(i)).joinToString(" ")
         else -> listOfNotNull("Pay", i.from.ifEmpty { null }?.let { "$it," }, sum(i) ?: "the bill").joinToString(" ")
     }
 
-    /** "84.20 EUR", or null when the paper gives no sum. */
-    fun sum(i: Info) = i.amount.ifEmpty { null }?.let { listOf(it, i.currency).filter(String::isNotEmpty).joinToString(" ") }
+    /** "84.20 EUR", or null when the paper gives no sum. Uses owner share when a partial share is stated. */
+    fun sum(i: Info) = i.payableAmount.ifEmpty { null }?.let { listOf(it, i.payableCurrency).filter(String::isNotEmpty).joinToString(" ") }
 
     /** The line that names the pay-by day, else the one that says how many days, else the one with the amount. */
     private fun quote(lines: List<String>, due: LocalDate?, amount: String?): String =

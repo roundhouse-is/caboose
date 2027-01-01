@@ -416,6 +416,31 @@ object BillMail {
         return PaidDraft(replyTo.trim(), subject, body)
     }
 
+    /** Plain factual draft for "Write to insurer" (full-sum reminder or refund follow-up). Sent only via email_send approval (ADR 0003). Never includes medical diagnosis or treatment quotes when [locked]. */
+    fun insurerDraft(c: BillCase, to: String, today: LocalDate, locked: Boolean = false): PaidDraft {
+        val ref = c.info.reference.ifBlank { c.info.number }
+        val refLine = if (ref.isNotEmpty()) "\nReference: $ref" else ""
+        val rem = c.insurerReminder
+        if (rem != null) {
+            val subject = if (ref.isNotEmpty()) "Claim $ref (${c.name})" else "Reminder from ${c.name}"
+            val paidDay = c.paid?.let { " on ${shortDay(it, today)}" }.orEmpty()
+            val ownerPaid = BillTotals.shown(rem.shareInfo.ownerShare, rem.shareInfo.ownerShareCurrency)
+            val feeNote = if (rem.feeCents > 0L) "\nThe reminder also adds a fee of ${rem.feeText} that has not been assigned yet." else ""
+            val body = "Hello,\n\nI paid my share ($ownerPaid) of the ${c.name} bill$paidDay. A later reminder asks for ${rem.fullAsked}, which includes the remaining ${rem.restAsked}.$feeNote$refLine\n\nCould you please confirm settlement of your part?\n\nThank you."
+            return PaidDraft(to.trim(), subject, body)
+        }
+        val subject = if (ref.isNotEmpty()) "Refund for $ref (${c.name})" else "Refund for ${c.name}"
+        val paidDay = c.paid?.let { " on ${shortDay(it, today)}" }.orEmpty()
+        val cash = BillTotals.shown(c.info.cashPaid.ifEmpty { c.info.amount }, c.info.cashPaidCurrency.ifEmpty { c.info.currency })
+        val refundLine = if (c.info.refundState == FolderBill.REFUND_EXPECTED && c.info.refundExpected.isNotEmpty()) {
+            "Expected refund: ${BillTotals.shown(c.info.refundExpected, c.info.refundCurrency.ifEmpty { c.info.currency })}."
+        } else {
+            "The refund amount is not stated yet."
+        }
+        val body = "Hello,\n\nI paid $cash in full to ${c.name}$paidDay.\n$refundLine$refLine\n\nCould you please share an update on the refund?\n\nThank you."
+        return PaidDraft(to.trim(), subject, body)
+    }
+
     /** Source label for a mail row in Steps. Never shows an email address. */
     fun stepMailSource(m: FolderMail): String {
         val who = cleanWho(m.senderName)
@@ -440,7 +465,7 @@ object BillMail {
                 bill.kind == BillJoin.COLLECTOR -> "Collector's letter"
                 else -> "Invoice"
             }
-            val money = BillTotals.shown(bill.amount, bill.currency)
+            val money = if (bill.unstatedShare) "" else BillTotals.shown(bill.payableAmount, bill.payableCurrency)
             val due = if (bill.paper in BillPaper.settled) "" else bill.due.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { "pay by ${shortDay(it, today)}" }.orEmpty()
             return listOf(kind, money, due).filter(String::isNotEmpty).joinToString(", ")
         }

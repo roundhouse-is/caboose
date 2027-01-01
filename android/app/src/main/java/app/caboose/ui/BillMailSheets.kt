@@ -158,9 +158,9 @@ internal fun BillPaidMailSheet(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var to by rememberSaveable(caseName) { mutableStateOf(app.caboose.mail.MailBuilder.shown(initial.to)) }
-    var subject by rememberSaveable(caseName) { mutableStateOf(initial.subject) }
-    var body by rememberSaveable(caseName) { mutableStateOf(initial.body) }
+    var to by rememberSaveable(caseName, initial.subject) { mutableStateOf(app.caboose.mail.MailBuilder.shown(initial.to)) }
+    var subject by rememberSaveable(caseName, initial.subject) { mutableStateOf(initial.subject) }
+    var body by rememberSaveable(caseName, initial.subject) { mutableStateOf(initial.body) }
     var line by remember { mutableStateOf("") }
     var fault by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<Pair<String, JsonObject>?>(null) }

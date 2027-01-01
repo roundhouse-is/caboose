@@ -20,26 +20,51 @@ object BillTotals {
      * person marked paid in the month. [check] are the cases of both whose amount is not checked. [due] and [settled] add up the others.
      */
     data class Month(val name: String, val open: List<BillCase>, val paid: List<BillCase>, val check: List<BillCase>, /** Cases whose paper is still to be compared with an earlier bill, see [BillJoin], or that may be paid already, see [BillCase.asked]: not counted until the person answers. */ val waiting: List<BillCase>, val due: List<Money>, val settled: List<Money>, /** Old bills of which nobody knows whether they are paid: not counted as due. */ val unknown: List<BillCase> = emptyList(),
-        /** Those of [open] and [paid] that are sure but for the money of their sum, see [coin]. They stand by themselves, and are in neither [due] nor [settled]. */ val coinless: List<BillCase> = emptyList())
+        /** Those of [open] and [paid] that are sure but for the money of their sum, see [coin]. They stand by themselves, and are in neither [due] nor [settled]. */ val coinless: List<BillCase> = emptyList(),
+        /** Non-zero insurer rest excluded from owner spend totals, grouped by currency. */ val insurerRest: List<Money> = emptyList(),
+        /** Expected insurer refunds waiting on their own separate line (never netted against cash paid), grouped by refund currency. */ val refundWaiting: List<Money> = emptyList(),
+        /** Count of paid-full bills waiting for a refund whose sum is not stated yet. */ val refundUnstated: Int = 0)
 
     fun month(cases: List<BillCase>, today: LocalDate): Month {
         val here = YearMonth.from(today)
-        val (unknown, open) = cases.filter { it.open && it.due != null && YearMonth.from(it.due) <= here }.partition { it.unknown }
+        val (unknown, open) = cases.filter { it.open && it.due != null && YearMonth.from(it.due) <= here && !it.info.unstatedShare && !it.info.shareCurrencyMismatch }.partition { it.unknown }
+        val unstatedOpen = cases.filter { it.open && (it.info.unstatedShare || it.info.shareCurrencyMismatch) && (it.due == null || YearMonth.from(it.due) <= here) }
         val paid = cases.filter { c ->
-            !c.open && c.paid != null && YearMonth.from(c.paid) == here &&
+            !c.open && !c.info.isInsurerPaysAll && c.paid != null && YearMonth.from(c.paid) == here &&
                 (c.info.paper != BillPaper.DEBIT || c.paid <= today)
         }
         // A bill to pay that nothing names stands under Have a look, and what stands there is in no sum.
-        fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null && c.compare == null && !(c.open && BillsPage.nameless(c))
+        fun sure(c: BillCase) = !c.info.check && !c.info.unstatedShare && !c.info.shareCurrencyMismatch && cents(c.info.payableAmount) != null && c.compare == null && !(c.open && BillsPage.nameless(c))
         // Whether there is anything to pay is asked about an old bill too.
         val (doubt, old) = unknown.filter { it.asked == null && it.compare == null }.partition { BillsPage.doubted(it.info) }
-        fun sum(l: List<BillCase>) = l.filter { sure(it) && it.info.currency.isNotEmpty() }.groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
+        fun sum(l: List<BillCase>) = l.filter { sure(it) && !it.info.isInsurerPaysAll && it.info.payableCurrency.isNotEmpty() }
+            .groupBy { it.info.payableCurrency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.payableAmount)!! }) }
         // A part counts in the month in which it was paid, also of a bill that is still open, and the last of a bill in that of its word.
         fun parts(c: BillCase): List<Pair<LocalDate?, Long>> = c.rest?.let { r -> r.paid.filter { !it.credit }.map { FolderCheck.date(it.day) to it.cents } + if (c.open || r.left == 0L) emptyList() else listOf(c.paid to r.left) }.orEmpty()
-        val part = cases.filter { it.rest != null && sure(it) && it.info.currency.isNotEmpty() }.flatMap { c -> parts(c).filter { (d, _) -> d != null && YearMonth.from(d) == here }.map { Money(c.info.currency, it.second) } }
+        val part = cases.filter { it.rest != null && sure(it) && it.info.payableCurrency.isNotEmpty() }.flatMap { c -> parts(c).filter { (d, _) -> d != null && YearMonth.from(d) == here }.map { Money(c.info.payableCurrency, it.second) } }
         val settled = (sum(paid.filter { it.rest == null }) + part).groupBy { it.currency }.toSortedMap().map { (cur, l) -> Money(cur, l.sumOf { it.cents }) }
-        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null } + doubt), BillCases.order((open + paid).filter { it.compare != null } + unknown.filter { it.asked != null || it.compare != null }),
-            sum(open), settled, BillCases.order(old), BillCases.order((open + paid).filter { sure(it) && it.info.currency.isEmpty() }))
+        // Non-zero insurer rest across the month's split bills and insurer-pays-all bills, never mixing currencies.
+        val insurerAllInMonth = cases.filter { c ->
+            c.info.isInsurerPaysAll && !c.info.check && c.compare == null &&
+                (c.due?.let { YearMonth.from(it) <= here } == true || c.paid?.let { YearMonth.from(it) == here } == true)
+        }
+        val insurerRest = (open + paid + insurerAllInMonth).distinctBy { it.id }
+            .filter { !it.info.check && it.compare == null && it.info.currency.isNotEmpty() }
+            .mapNotNull { c ->
+                val restCents = c.info.insurerRest.takeIf { it.isNotEmpty() }?.let(::cents)?.takeIf { it > 0L } ?: return@mapNotNull null
+                Money(c.info.currency, restCents)
+            }
+            .groupBy { it.currency }.toSortedMap().map { (cur, l) -> Money(cur, l.sumOf { it.cents }) }
+        // Expected refunds wait on their own separate line in their own currency until matched or marked received.
+        val refundWaiting = cases.filter { it.info.isRefundCase && it.info.refundState == FolderBill.REFUND_EXPECTED && it.info.refundCurrency.isNotEmpty() }
+            .mapNotNull { c -> cents(c.info.refundExpected)?.takeIf { it > 0L }?.let { Money(c.info.refundCurrency, it) } }
+            .groupBy { it.currency }.toSortedMap().map { (cur, l) -> Money(cur, l.sumOf { it.cents }) }
+        val refundUnstated = cases.count { it.info.isRefundCase && it.info.refundState == FolderBill.REFUND_UNSTATED }
+        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid),
+            BillCases.order((open + paid).filter { !sure(it) && it.compare == null } + doubt + unstatedOpen),
+            BillCases.order((open + paid).filter { it.compare != null } + unknown.filter { it.asked != null || it.compare != null }),
+            sum(open), settled, BillCases.order(old), BillCases.order((open + paid).filter { sure(it) && it.info.payableCurrency.isEmpty() }),
+            insurerRest = insurerRest, refundWaiting = refundWaiting, refundUnstated = refundUnstated)
     }
 
     /** "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Null when there is nothing to say. */

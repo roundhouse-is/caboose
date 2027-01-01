@@ -69,6 +69,51 @@ object BillJoin {
         val off: Long get() = paid.filter { it.credit }.sumOf { it.cents }
         val left: Long get() = maxOf(0, total - sum - off)
     }
+
+    /**
+     * A later reminder that repeats the whole bill (with optional unexpected fee) after a split share
+     * or insurer-pays-all bill. Keeps owner debt closed and never assigns the fee to the owner silently.
+     */
+    data class InsurerReminder(
+        val paper: Item,
+        val restAsked: String,
+        val fullAsked: String,
+        val feeCents: Long,
+        val feeText: String,
+        val currency: String,
+        val insurerName: String,
+        val shareInfo: FolderBill.Info,
+    )
+
+    /** Returns an [InsurerReminder] when [g]'s newest paper asks for the whole bill again after the owner's share was paid or covered 100%. */
+    fun insurerReminder(g: Group, shareInfo: FolderBill.Info, ownerPaid: Boolean): InsurerReminder? {
+        if (!ownerPaid && !shareInfo.isInsurerPaysAll) return null
+        if (!shareInfo.isSplitShare && !shareInfo.isInsurerPaysAll) return null
+        val newest = g.newest
+        if (settled(newest.info) || !asks(newest.info)) return null
+        if (newest.info.shareSource == FolderBill.SHARE_PERSON && newest.info.isAllByOwner) return null
+        if (shareInfo.currency.isEmpty()) return null
+        if (newest.info.currency.isNotEmpty() && !newest.info.currency.equals(shareInfo.currency, ignoreCase = true)) return null
+        val wholeCents = BillTotals.cents(shareInfo.wholeBill) ?: return null
+        val shareCents = BillTotals.cents(shareInfo.ownerShare) ?: return null
+        val newestCents = BillTotals.cents(newest.info.amount) ?: return null
+        if (newestCents < wholeCents) return null
+        val restCents = maxOf(0L, wholeCents - shareCents)
+        if (restCents == 0L) return null
+        val feeCents = maxOf(fees(newest.info), newestCents - wholeCents).coerceAtLeast(0L)
+        val cur = shareInfo.currency
+        return InsurerReminder(
+            paper = newest,
+            restAsked = BillTotals.text(BillTotals.Money(cur, restCents)),
+            fullAsked = BillTotals.text(BillTotals.Money(cur, newestCents)),
+            feeCents = feeCents,
+            feeText = if (feeCents > 0L) BillTotals.text(BillTotals.Money(cur, feeCents)) else "",
+            currency = cur,
+            insurerName = shareInfo.insurerName,
+            shareInfo = shareInfo,
+        )
+    }
+
     /** 3400 as "34.00", as a bill keeps its sum. */
     fun money(cents: Long): String = "${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
 

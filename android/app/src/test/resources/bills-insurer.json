@@ -665,5 +665,367 @@
         "refundState": ""
       }
     }
+  ],
+  "uiCases": [
+    {
+      "id": "partial-share-unpaid-lantern-law",
+      "paid": "",
+      "info": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "due": "2027-01-12",
+        "account": "DE89370400440532013000",
+        "number": "LL-204",
+        "totalAmount": "1840.00",
+        "ownerShare": "150.00",
+        "ownerShareCurrency": "EUR",
+        "shareQuote": "Your deductible for this matter is 150.00 EUR. We pay the remaining sum directly to Lantern Law.",
+        "shareSourceMail": 1,
+        "insurerInvolved": true,
+        "shareStated": true,
+        "insurerName": "ClearGuard Legal"
+      },
+      "expect": {
+        "open": true,
+        "amount": "150.00 EUR",
+        "sum": "150.00 EUR",
+        "inNext": true,
+        "inNeeds": false,
+        "inOld": false,
+        "need": "",
+        "splitLine": "Your part 150.00 EUR of 1,840.00 EUR, the insurer pays the rest.",
+        "insurerRest": "1690.00",
+        "lamp": "",
+        "payBy": "Pay by Tue 12 Jan 2027",
+        "hasWays": true,
+        "remind": "Lantern Law, 150.00 EUR, due today"
+      }
+    },
+    {
+      "id": "partial-share-paid-lantern-law",
+      "paid": "2026-12-29",
+      "info": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "due": "2027-01-12",
+        "account": "DE89370400440532013000",
+        "number": "LL-204",
+        "totalAmount": "1840.00",
+        "ownerShare": "150.00",
+        "ownerShareCurrency": "EUR",
+        "shareQuote": "Your deductible for this matter is 150.00 EUR.",
+        "shareSourceMail": 1,
+        "insurerInvolved": true,
+        "shareStated": true,
+        "insurerName": "ClearGuard Legal"
+      },
+      "expect": {
+        "open": false,
+        "amount": "150.00 EUR",
+        "state": "Paid 29 Dec · nothing left open.",
+        "note": "Rest: insurer",
+        "inNext": false,
+        "inNeeds": false,
+        "lamp": "green",
+        "hasWays": false,
+        "remind": ""
+      }
+    },
+    {
+      "id": "insurer-pays-all-northgate-glass",
+      "paid": "",
+      "info": {
+        "payee": "Northgate Glass",
+        "amount": "980.00",
+        "currency": "EUR",
+        "due": "2027-01-18",
+        "account": "DE89370400440532013000",
+        "number": "NG-710",
+        "totalAmount": "980.00",
+        "ownerShare": "0.00",
+        "ownerShareCurrency": "EUR",
+        "shareQuote": "Your excess is 0.00 EUR. Roadway Cover pays 980.00 EUR directly to Northgate Glass.",
+        "shareSourceMail": 2,
+        "insurerInvolved": true,
+        "shareStated": true,
+        "insurerName": "Roadway Cover"
+      },
+      "expect": {
+        "open": false,
+        "amount": "0.00 EUR",
+        "sum": "0.00 EUR yours",
+        "state": "0.00 EUR yours · Insurer pays 980.00 EUR.",
+        "line": "Insurer pays 980.00 EUR · no reminder",
+        "inNext": false,
+        "inNeeds": false,
+        "inOld": false,
+        "lamp": "",
+        "hasWays": false,
+        "remind": ""
+      }
+    },
+    {
+      "id": "unstated-share-clearguard",
+      "paid": "",
+      "info": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "due": "2026-12-30",
+        "account": "DE89370400440532013000",
+        "number": "LL-409-C",
+        "totalAmount": "1840.00",
+        "shareQuote": "ClearGuard Legal is reviewing claim 409-C; your share is not stated yet.",
+        "shareSourceMail": 3,
+        "insurerInvolved": true,
+        "shareStated": false,
+        "insurerName": "ClearGuard Legal"
+      },
+      "expect": {
+        "open": true,
+        "sum": "",
+        "state": "Check who pays",
+        "need": "Check who pays",
+        "inNext": false,
+        "inNeeds": true,
+        "inOld": false,
+        "lamp": "amber",
+        "hasWays": false,
+        "asks": false,
+        "remind": ""
+      }
+    },
+    {
+      "id": "refund-expected-cedar-physio-locked",
+      "paid": "2026-12-28",
+      "info": {
+        "payee": "Cedar Physio",
+        "amount": "420.00",
+        "currency": "EUR",
+        "paper": "paid_invoice",
+        "paid": "2026-12-28",
+        "section": "medical",
+        "totalAmount": "420.00",
+        "insurerInvolved": true,
+        "paidFull": true,
+        "cashPaid": "420.00",
+        "cashPaidCurrency": "EUR",
+        "refundExpected": "336.00",
+        "refundCurrency": "EUR",
+        "refundInsurer": "MediSafe Health",
+        "refundQuote": "Diagnosis J06.9: paid 420.00 EUR in full. Expected refund: 336.00 EUR.",
+        "refundSourceMail": 4,
+        "refundState": "expected"
+      },
+      "expect": {
+        "open": false,
+        "amount": "420.00 EUR",
+        "sum": "336.00 EUR back",
+        "state": "Paid full - Refund expected",
+        "note": "Paid 420.00 EUR cash",
+        "inNext": false,
+        "inNeeds": false,
+        "lamp": "",
+        "hasWays": false,
+        "locked": true,
+        "remind": ""
+      }
+    },
+    {
+      "id": "refund-unstated-cedar-physio",
+      "paid": "2026-12-28",
+      "info": {
+        "payee": "Cedar Physio",
+        "amount": "420.00",
+        "currency": "EUR",
+        "paper": "paid_invoice",
+        "paid": "2026-12-28",
+        "section": "medical",
+        "totalAmount": "420.00",
+        "insurerInvolved": true,
+        "paidFull": true,
+        "cashPaid": "420.00",
+        "cashPaidCurrency": "EUR",
+        "refundInsurer": "MediSafe Health",
+        "refundQuote": "You paid 420.00 EUR in full. MediSafe Health typically refunds 80%.",
+        "refundSourceMail": 5,
+        "refundState": "unstated"
+      },
+      "expect": {
+        "open": false,
+        "amount": "420.00 EUR",
+        "sum": "Refund expected",
+        "state": "Paid full - Refund expected",
+        "note": "Paid 420.00 EUR cash",
+        "inNext": false,
+        "inNeeds": false,
+        "lamp": "",
+        "hasWays": false,
+        "locked": true,
+        "remind": ""
+      }
+    },
+    {
+      "id": "refund-received-cedar-physio",
+      "paid": "2026-12-28",
+      "info": {
+        "payee": "Cedar Physio",
+        "amount": "420.00",
+        "currency": "EUR",
+        "paper": "paid_invoice",
+        "paid": "2026-12-28",
+        "section": "medical",
+        "totalAmount": "420.00",
+        "insurerInvolved": true,
+        "paidFull": true,
+        "cashPaid": "420.00",
+        "cashPaidCurrency": "EUR",
+        "refundExpected": "336.00",
+        "refundCurrency": "EUR",
+        "refundInsurer": "MediSafe Health",
+        "refundState": "received",
+        "refundReceivedDay": "2026-12-30"
+      },
+      "expect": {
+        "open": false,
+        "amount": "420.00 EUR",
+        "sum": "420.00 EUR",
+        "state": "Paid full - Refund received",
+        "note": "",
+        "inNext": false,
+        "inNeeds": false,
+        "lamp": "green",
+        "hasWays": false,
+        "locked": true,
+        "remind": ""
+      }
+    },
+    {
+      "id": "medical-copay-harbour-clinic-locked",
+      "paid": "",
+      "info": {
+        "payee": "Harbour Clinic",
+        "amount": "420.00",
+        "currency": "EUR",
+        "due": "2026-12-30",
+        "account": "DE71110220330123456789",
+        "section": "medical",
+        "totalAmount": "420.00",
+        "ownerShare": "40.00",
+        "ownerShareCurrency": "EUR",
+        "shareQuote": "For diagnosis J06.9 (fee code 107), your co-pay is 40.00 EUR.",
+        "shareSourceMail": 6,
+        "insurerInvolved": true,
+        "shareStated": true,
+        "insurerName": "MediSafe Health"
+      },
+      "expect": {
+        "open": true,
+        "amount": "40.00 EUR",
+        "sum": "40.00 EUR",
+        "inNext": true,
+        "inNeeds": false,
+        "locked": true,
+        "remind": "A bill is due today"
+      }
+    },
+    {
+      "id": "currency-mismatch-held",
+      "paid": "",
+      "info": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "due": "2027-01-12",
+        "account": "DE89370400440532013000",
+        "totalAmount": "1840.00",
+        "ownerShare": "150.00",
+        "ownerShareCurrency": "USD",
+        "shareQuote": "Your deductible is 150.00 USD.",
+        "shareSourceMail": 7,
+        "insurerInvolved": true,
+        "shareStated": true,
+        "insurerName": "ClearGuard Legal"
+      },
+      "expect": {
+        "open": true,
+        "need": "Check who pays (currencies differ)",
+        "inNext": false,
+        "inNeeds": true,
+        "lamp": "amber",
+        "hasWays": false,
+        "remind": ""
+      }
+    },
+    {
+      "id": "legacy-plain-bill-unchanged",
+      "paid": "",
+      "info": {
+        "payee": "Stromwerk Beispiel",
+        "amount": "84.00",
+        "currency": "EUR",
+        "due": "2026-12-30",
+        "account": "DE89370400440532013000",
+        "number": "R-100"
+      },
+      "expect": {
+        "open": true,
+        "amount": "84.00 EUR",
+        "sum": "84.00 EUR",
+        "inNext": true,
+        "inNeeds": false,
+        "lamp": "amber",
+        "hasWays": true,
+        "remind": "Stromwerk Beispiel, 84.00 EUR, due today"
+      }
+    }
+  ],
+  "totalsScenarios": [
+    {
+      "id": "split-and-refund-separate",
+      "today": "2026-12-30",
+      "due": { "EUR": 15000 },
+      "settled": { "EUR": 42000 },
+      "insurerRest": { "EUR": 267000 },
+      "refundWaiting": { "EUR": 33600 },
+      "refundUnstated": 1
+    }
+  ],
+  "fullSumReminders": [
+    {
+      "id": "reminder-no-fee",
+      "ownerShare": "150.00",
+      "wholeBill": "1840.00",
+      "reminderAmount": "1840.00",
+      "currency": "EUR",
+      "insurerName": "ClearGuard Legal",
+      "paidDay": "2026-12-29",
+      "expectOpen": false,
+      "expectState": "Sender asks for the rest: 1,690.00 EUR.",
+      "expectLamp": "",
+      "expectFeeCents": 0,
+      "expectInNeeds": true,
+      "expectInNext": false,
+      "expectRemind": ""
+    },
+    {
+      "id": "reminder-with-unexpected-fee",
+      "ownerShare": "150.00",
+      "wholeBill": "1840.00",
+      "reminderAmount": "1865.00",
+      "feeLine": "25.00 EUR",
+      "currency": "EUR",
+      "insurerName": "ClearGuard Legal",
+      "paidDay": "2026-12-29",
+      "expectOpen": false,
+      "expectState": "Fee not assigned yet - check reminder",
+      "expectLamp": "amber",
+      "expectFeeCents": 2500,
+      "expectInNeeds": true,
+      "expectInNext": false,
+      "expectRemind": ""
+    }
   ]
 }

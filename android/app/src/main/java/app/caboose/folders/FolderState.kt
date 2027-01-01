@@ -281,8 +281,8 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
         }
     }
     private val activeSteps = now.filter { it.kind == "step" && !over(it) && it.id !in taken && it.id !in settledCases && !covered(it) && !(it.label == FolderBill.PAY && it.source == FolderEntry.MAIL && it.sourceId in notOwed && FolderBill.of(it) == null) }
-        // What is left to pay of a bill, when a part of it was paid.
-        .map { e -> cases[e.id]?.takeIf { it.rest != null }?.let { e.copy(words = FolderBill.pay(it.owed)) } ?: e }
+        // What is left to pay of a bill, when a part of it was paid or a partial share is stated.
+        .map { e -> cases[e.id]?.let { g -> when { g.rest != null -> e.copy(words = FolderBill.pay(g.owed)); g.owed.isSplitShare -> e.copy(words = FolderBill.pay(g.owed)); else -> e } } ?: e }
     private val pendingSteps = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
     private val endedSteps = (activeSteps + pendingSteps).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap()
     /** Every open step of the folder, the person's first and then the others, soonest first. */
@@ -294,8 +294,8 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     }.sortedWith(compareBy({ if (it.who == "person") 0 else 1 }, { it.due.ifEmpty { "9999" } }, { it.id }))
     /** The steps of the bills of which nobody knows whether they are paid, see [BillCases.unknown]. They stay on the page, and nothing calls them open, due or late. */
     val unknownBills: Set<Long> by lazy { unknownCases.flatMap { c -> c.papers.map { it.step } }.toSet() }
-    /** Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same. And what the person may have sent themselves. */
-    private val unknownCases by lazy { if (bills.isEmpty()) emptyList() else BillCases.of(this, zone, today).filter { it.unknown || it.open && (it.compare?.rule == BillJoin.COPY || BillSide.asks(it.info)) } }
+    /** Also what may be a second copy of a bill that is listed, what the person may have sent themselves, unstated/mismatched insurer shares, insurer-pays-all bills, and closed full-sum insurer reminders (never payment-reminded). */
+    private val unknownCases by lazy { if (bills.isEmpty()) emptyList() else BillCases.of(this, zone, today).filter { it.unknown || it.open && (it.compare?.rule == BillJoin.COPY || BillSide.asks(it.info)) || it.info.unstatedShare || it.info.isInsurerPaysAll || it.info.shareCurrencyMismatch || it.insurerReminder != null } }
     /** The open bills that are not called late on the day after theirs, because a direct debit may have paid them and the page asks that then. Notices are planned ahead. */
     val collectedBills: Set<Long> by lazy {
         if (bills.none { it.second.paper in BillPaper.settled }) emptySet()

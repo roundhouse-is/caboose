@@ -113,8 +113,16 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     fun copyAll() = copy(ctx, BillSay.allDetails(b))
     val destination = BillMemory.account(b)
     val live = liveBill(n, m.mediaPath)
+    val activeCase = live.bill ?: live.there.bill
+    val activeInfo = activeCase?.info
+    val isSplit = activeInfo?.isSplitShare == true
+    val isUnstated = activeInfo?.unstatedShare == true
+    val isMismatch = activeInfo?.shareCurrencyMismatch == true
+    val isInsurerAll = activeInfo?.isInsurerPaysAll == true
+    val isRefund = activeInfo?.isRefundCase == true
+    var whoPays by rememberSaveable(m.id) { mutableStateOf(false) }
     /** The page of the bill asks which of two accounts is right, or that is not known yet: no way to pay stands on the card. */
-    val held = live.asks != false
+    val held = live.asks != false || isUnstated || isMismatch || isInsurerAll || isRefund
     val copyOnly = (b.scheme == Bill.NZ || b.scheme == Bill.AU) && !held
     val kept by produceState<Boolean?>(null, b.payee, destination, m.content) { value = if (temporary || b.payee == null || destination == null) true else desk.kept(b) }
     val asksKeep = BillMemory.asksKeep(n, temporary, kept)
@@ -134,10 +142,46 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
                 OutlineButton("Show the details", Modifier.fillMaxWidth()) { whole = true }
                 return@Column }
         }
-        PaperHead(b.payee?.let { if (live.closed) it else "Pay $it" } ?: if (live.closed) "Bill" else "Pay a bill")
+        PaperHead(b.payee?.let { if (live.closed || isInsurerAll || isRefund) it else "Pay $it" } ?: if (live.closed || isInsurerAll || isRefund) "Bill" else "Pay a bill")
         if (b.kind != Bill.PAY) PaperLine(if (b.kind == Bill.CREDIT) BillSay.CREDIT else BillSay.COLLECTED, C.amber)
-        b.amount?.let { amount ->
-            WithBillCopy(amount.takeIf { copyOnly }, "amount") { Display(BillSay.amount(amount, b.currency), if (bigText()) 28 else 36) }
+        if (activeCase != null && hasInsurerInfo(activeCase)) {
+            WhoPaysPill(label = if (isRefund) "Refund" else "Who pays") { whoPays = true }
+        }
+        when {
+            isSplit && activeInfo != null -> {
+                Text("Your part", style = T.small, color = C.text2)
+                val ownerDisplay = activeInfo.ownerShare.takeIf { BillTotals.cents(it) != null }?.let { BillSay.amount(it, activeInfo.ownerShareCurrency) } ?: BillTotals.shown(activeInfo.ownerShare, activeInfo.ownerShareCurrency)
+                Display(ownerDisplay, if (bigText()) 28 else 36)
+                Text(glue(BillCases.splitLine(activeInfo)), style = T.body, color = C.text)
+                val ownerCents = BillTotals.cents(activeInfo.ownerShare)
+                val totalCents = BillTotals.cents(activeInfo.wholeBill)
+                val rest = activeInfo.insurerRest
+                if (ownerCents != null && totalCents != null && rest.isNotEmpty()) {
+                    SplitBar(
+                        ownerCents = ownerCents,
+                        totalCents = totalCents,
+                        ownerLabel = "You: ${BillTotals.shown(activeInfo.ownerShare, activeInfo.ownerShareCurrency)}",
+                        insurerLabel = "Insurer: ${BillTotals.shown(rest, activeInfo.currency)} (not your debt)",
+                    )
+                }
+            }
+            isInsurerAll && activeInfo != null -> {
+                Display(BillSay.amount("0.00", activeInfo.payableCurrency), if (bigText()) 28 else 36)
+                Text(glue(BillCases.insurerAllLine(activeInfo)), style = T.body, color = C.text)
+            }
+            isUnstated && activeInfo != null -> {
+                Text("Whole bill · ${glue(BillTotals.shown(activeInfo.wholeBill, activeInfo.currency))}", style = T.bold, color = C.text)
+                PaperLine("Check who pays. Do not assume the full sum is yours.", C.amber)
+            }
+            isRefund && activeInfo != null -> {
+                Text("Cash paid", style = T.small, color = C.text2)
+                val cashDisplay = activeInfo.payableAmount.takeIf { BillTotals.cents(it) != null }?.let { BillSay.amount(it, activeInfo.payableCurrency) } ?: BillTotals.shown(activeInfo.payableAmount, activeInfo.payableCurrency)
+                Display(cashDisplay, if (bigText()) 28 else 36)
+                PaperLine(BillCases.refundStateLine(activeInfo), if (activeInfo.refundState == app.caboose.folders.FolderBill.REFUND_RECEIVED) C.green else C.text2)
+            }
+            else -> b.amount?.let { amount ->
+                WithBillCopy(amount.takeIf { copyOnly }, "amount") { Display(BillSay.amount(amount, b.currency), if (bigText()) 28 else 36) }
+            }
         }
         // Nothing of a payment stands on it, and the way back is that of the page of the bill.
         if (live.none) {
@@ -180,8 +224,18 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         if (shut && live.medical != null && !n.matched && !closed && n.strips.isNotEmpty() && b.look.any { it in n.cuts }) Panel { UnlockRow("Unlock to see the paper") }
 
         if (closed) {
-            PaperLine(if (n.paidOn == null) BillSay.paidThere(live.there.bill?.state.orEmpty()) else "Noted as paid on ${BillSay.date(n.paidOn, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat.", C.green)
-            ButtonPair { OutlineButton("Not paid after all") { desk.unpaid(m) }; if (keepAction != null) MoreButton(listOf(keepAction)) }
+            val closedLine = when {
+                isRefund && activeInfo != null -> BillCases.refundStateLine(activeInfo)
+                isInsurerAll && activeInfo != null -> BillCases.insurerAllLine(activeInfo)
+                isSplit && activeCase != null -> activeCase.state
+                n.paidOn == null -> BillSay.paidThere(live.there.bill?.state.orEmpty())
+                else -> "Noted as paid on ${BillSay.date(n.paidOn, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat."
+            }
+            PaperLine(closedLine, if (isRefund && activeInfo?.refundState != app.caboose.folders.FolderBill.REFUND_RECEIVED || isInsurerAll) C.text2 else C.green)
+            if (isSplit && activeInfo != null && activeInfo.insurerRest.isNotEmpty()) {
+                Text("Rest: insurer (${glue(BillTotals.shown(activeInfo.insurerRest, activeInfo.currency))}, not your debt)", style = T.small, color = C.text2)
+            }
+            if (!isRefund && !isInsurerAll) ButtonPair { OutlineButton("Not paid after all") { desk.unpaid(m) }; if (keepAction != null) MoreButton(listOf(keepAction)) }
             YoursLine(m, n, desk, temporary)
             return@Column
         }
@@ -204,7 +258,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val left = BillsPage.changed(live.bill, b.amount, n.rest)
         /** The part that this card counted on is not paid any more. Who says now that they paid it would close the card while the part is open. */
         val back = left?.left == false
-        if (asksKeep) {
+        if (asksKeep && !isUnstated && !isMismatch && !isInsurerAll && !isRefund) {
             Text(BillSay.keep(b.payee!!), style = T.body, color = C.text)
             ButtonPair {
                 OutlineButton("Not now") { desk.notNow(m) }
@@ -226,7 +280,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
 
         val incomplete = b.payee == null || b.amount == null || destination == null && !n.keepsOnly || (b.scheme == Bill.AU && b.reference == null)
         if (asksNow) After(m, n, live.medical != false, desk, prefs.value.bank, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::again, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
-        else if (live.asks == true) {
+        else if (isUnstated || isMismatch) {
+            if (isMismatch) PaperLine("Whole bill and your share use different currencies. Check who pays before paying.", C.amber)
+            live.page?.let { p -> PrimaryButton("Look at it", Modifier.fillMaxWidth(), spoken = "Check who pays in Your bills") { Links.wanted.value = p } }
+        } else if (live.asks == true) {
             PaperLine(BillsPage.WAITS, C.amber)
             live.page?.let { p -> PrimaryButton("Look at it", Modifier.fillMaxWidth(), spoken = "Look at the bill in Your bills") { Links.wanted.value = p } }
         } else if (held) {}
@@ -264,10 +321,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             if (copyDetails) OutlineButton("Copy details") { copyAll(); ask = BillAsk.Copy }
         }
         val more = listOfNotNull(
-            MsgAction("Remind me") { remind() }.takeIf { destination != null && b.payee != null && !temporary && n.remindOn == null && !n.notYet },
-            MsgAction("I paid it") { desk.paid(m) }.takeIf { destination != null && b.payee != null && !asksNow && !back },
+            MsgAction("Remind me") { remind() }.takeIf { !held && destination != null && b.payee != null && !temporary && n.remindOn == null && !n.notYet },
+            MsgAction("I paid it") { desk.paid(m) }.takeIf { !held && destination != null && b.payee != null && !asksNow && !back },
             MsgAction("What else does it say?") { desk.letter(m) }.takeIf { (destination != null || n.keepsOnly) && b.payee != null && m.mediaPath != null },
-            MsgAction("Add the date to pay by") { ask = BillAsk.Type("due", "Date to pay by", "") }.takeIf { b.due == null },
+            MsgAction("Add the date to pay by") { ask = BillAsk.Type("due", "Date to pay by", "") }.takeIf { !held && b.due == null },
             keepAction,
         )
         if (more.isNotEmpty()) MoreButton(more, Modifier.fillMaxWidth())
@@ -284,6 +341,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         BillAsk.Copy -> CopySheet(b) { ask = null }
         BillAsk.Code -> CodeScreen(b) { ask = null }
         null -> {}
+    }
+    if (whoPays && activeCase != null) {
+        val shut = AppLockUi.hides(m.mediaPath != null && asks(File(m.mediaPath), live.medical != false))
+        WhoPaysSheet(activeCase, null, shut, today, closed = true, onOpenMail = null, onAnswer = null) { whoPays = false }
     }
 }
 
@@ -308,8 +369,9 @@ private fun liveBill(n: BillNote, file: String?): LiveBill {
             val say = BillPaid.shelf(all, zone, today).of(n); val closed = say.closed(n.paidOn)
             val bill = if (closed) null else own ?: found?.bill
             val asked = if (closed) null else if (own != null) own.takeIf { it.held != null }?.let { n.keptIn to it.id } else found?.held?.let { f -> f.bill?.let { f.folder to it.id } }
-            val page = asked?.let { (id, step) -> Place.Folder(id, "bill:$step") }
-            LiveBill(bill, page != null, page, BillLink.asks(n.medical, made, there), say, closed)
+            val insurerTarget = if (closed) null else if (own != null) own.takeIf { it.info.unstatedShare || it.info.shareCurrencyMismatch }?.let { n.keptIn to it.id } else found?.takeIf { it.bill?.info?.unstatedShare == true || it.bill?.info?.shareCurrencyMismatch == true }?.let { f -> f.bill?.let { f.folder to it.id } }
+            val page = (asked ?: insurerTarget)?.let { (id, step) -> Place.Folder(id, "bill:$step") }
+            LiveBill(bill, asked != null, page, BillLink.asks(n.medical, made, there), say, closed)
         }.flowOn(Dispatchers.IO)
     }.collectAsState(LiveBill(null, if (n.paidOn == null && looks) null else false, null, null, closed = n.paidOn != null))
     return now

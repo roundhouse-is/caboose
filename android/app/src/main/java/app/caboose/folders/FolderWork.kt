@@ -2449,6 +2449,75 @@ class FolderWork(
         dao.updateEntries(listOf(old.copy(plan = FolderBill.write(info.copy(parts = info.parts + FolderBill.Part(sum, "$day", at)))))); settled(id)
         old
     }
+    /**
+     * Persists the person's answer to "Do you pay all of this bill?" (or a correction from Who pays).
+     * [mode] is [FolderBill.SHARE_ALL], [FolderBill.SHARE_PART], or [FolderBill.SHARE_NONE].
+     * Never guesses a share or subtracts across currencies. Gives the step as it was, for Undo with [undo].
+     */
+    suspend fun answerShare(id: Long, entry: Long, mode: String, amount: String = "", currency: String = ""): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
+        val info = FolderBill.of(old) ?: return@withLock null
+        if (info.isRefundCase) return@withLock null
+        val cur = currency.trim().uppercase().ifEmpty { info.currency.trim().uppercase() }
+        val whole = info.wholeBill
+        val wholeCents = BillTotals.cents(whole)
+        val next = when (mode) {
+            FolderBill.SHARE_ALL -> {
+                if (whole.isEmpty()) return@withLock null
+                info.copy(
+                    totalAmount = info.totalAmount.ifEmpty { whole },
+                    ownerShare = whole,
+                    ownerShareCurrency = cur,
+                    insurerInvolved = true,
+                    shareStated = true,
+                    shareSource = FolderBill.SHARE_PERSON,
+                )
+            }
+            FolderBill.SHARE_NONE -> {
+                info.copy(
+                    totalAmount = info.totalAmount.ifEmpty { whole },
+                    ownerShare = "0.00",
+                    ownerShareCurrency = cur,
+                    insurerInvolved = true,
+                    shareStated = true,
+                    shareSource = FolderBill.SHARE_PERSON,
+                )
+            }
+            FolderBill.SHARE_PART -> {
+                val normalized = BillMail.normalizeAmount(amount) ?: return@withLock null
+                val shareCents = BillTotals.cents(normalized) ?: return@withLock null
+                if (shareCents < 0L || (wholeCents != null && shareCents > wholeCents)) return@withLock null
+                info.copy(
+                    totalAmount = info.totalAmount.ifEmpty { whole },
+                    ownerShare = normalized,
+                    ownerShareCurrency = cur,
+                    insurerInvolved = true,
+                    shareStated = true,
+                    shareSource = FolderBill.SHARE_PERSON,
+                )
+            }
+            else -> return@withLock null
+        }
+        dao.updateEntries(listOf(old.copy(plan = FolderBill.write(next), words = FolderBill.pay(next))))
+        settled(id)
+        old
+    }
+    /** Marks a full-pay-then-refund bill as refunded (or back to waiting). Gives the step as it was, for Undo with [undo]. */
+    suspend fun refundReceived(id: Long, entry: Long, received: Boolean = true): FolderEntry? = writing.withLock {
+        val at = clock(); val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
+        val info = FolderBill.of(old) ?: return@withLock null
+        if (!info.isRefundCase) return@withLock null
+        val nextState = when {
+            received -> FolderBill.REFUND_RECEIVED
+            info.refundExpected.isNotEmpty() -> FolderBill.REFUND_EXPECTED
+            else -> FolderBill.REFUND_UNSTATED
+        }
+        val next = info.copy(refundState = nextState, refundReceivedDay = if (received) "$day" else "")
+        dao.updateEntries(listOf(old.copy(plan = FolderBill.write(next), words = FolderBill.pay(next))))
+        settled(id)
+        old
+    }
     /** The person takes back what they said they paid of the bill of step [entry]. Gives the steps as they were, for Undo with [undo]. */
     suspend fun partBack(id: Long, entry: Long, /** Only the last part of this sum, or all without one. */ amount: String = ""): List<FolderEntry> = writing.withLock {
         val all = dao.entriesOnce(id); val own = BillJoin.groups(all.filter { !it.gone }.mapNotNull { e -> FolderBill.of(e)?.let { e to it } }).firstOrNull { g -> g.all.any { it.id == entry } }?.all.orEmpty().filter { it.info.parts.isNotEmpty() }

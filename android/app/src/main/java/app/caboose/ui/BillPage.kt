@@ -47,6 +47,8 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     LaunchedEffect(startCancel, sub?.cancelUrl) { if (startCancel && sub != null && sub.cancelUrl.isNotEmpty() && !cancelOpened) { cancelOpened = true; openCancelPage(ctx, sub.cancelUrl) } }
     var moving by rememberSaveable(c.id) { mutableStateOf(false) }
     var writing by rememberSaveable(c.id) { mutableStateOf(false) }
+    var writingInsurer by rememberSaveable(c.id) { mutableStateOf(false) }
+    var whoPays by rememberSaveable(c.id) { mutableStateOf(false) }
     var copying by rememberSaveable(c.id) { mutableStateOf(false) }
     var code by rememberSaveable(c.id) { mutableStateOf(false) }
     var asksPart by rememberSaveable(c.id) { mutableStateOf(false) }
@@ -78,6 +80,12 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         scope.launch { if (snack.offerUndo(ctx, BillsPage.did(c.name, said))) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
     }
     fun sent() = leave { w -> w.sentBill(f.id, c.id, sent = true) to BillVendor.receipt("Kept under Invoices you sent", w.others(f.id, c.id), FolderBill.who(c.info.payee)) }
+    fun answerShare(mode: String, amount: String) = say(when (mode) {
+        FolderBill.SHARE_NONE -> "Insurer pays the whole bill"
+        FolderBill.SHARE_ALL -> "You pay the whole bill"
+        else -> "Your part set to ${BillTotals.shown(amount, c.info.currency)}"
+    }) { w -> w.answerShare(f.id, c.id, mode, amount)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } }
+    fun gotRefund() = say("Got the refund") { w -> w.refundReceived(f.id, c.id, received = true)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } }
     fun notBill() = leave { w -> w.notBill(f.id, c.id) to NOT_A_BILL }
     fun takeBack() = say(BillVendor.TOOK_BACK) { w -> w.takeBack(f.id, c.id).takeIf { it.isNotEmpty() }?.let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } }
     val vendor = FolderBill.who(c.info.payee); val answer = BillVendor.note(c.info, vendor)
@@ -143,20 +151,112 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
             if (answer.isEmpty()) null else MsgAction(BillVendor.TAKE_BACK, note = answer) { takeBack() },
             BillCases.word(state, c)?.let { word -> MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(word) } },
             if (c.said.isEmpty()) null else MsgAction("Take back the part you paid", note = "You said ${BillTotals.text(BillTotals.Money(c.info.currency, c.said.sumOf { it.cents }))}") { partBack() },
+            if (c.info.isRefundCase && c.info.refundState == FolderBill.REFUND_RECEIVED) MsgAction("Mark refund waiting", note = "Moves back to Waiting") { say("Refund marked waiting") { w -> w.refundReceived(f.id, c.id, received = false)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } } else null,
             MsgAction("I sent this invoice", note = "Somebody else pays it, so it is no bill of yours") { sent() },
             MsgAction("Not a bill", note = "It leaves your bills and the sums") { notBill() },
             if (own.isEmpty()) null else privacy.action(own.any { it.id in covered }) { own.mapNotNull { PrivatePapers.key(ctx, it, files) }.distinctBy { it.hash } }), C.text, "More for this bill", c.name)
     }, scroll = scroll, snack = snack) {
         val debit = c.info.paper == BillPaper.DEBIT && isAutoPay
+        val insurerInfo = hasInsurerInfo(c)
+        val split = c.info.isSplitShare
+        val unstated = c.info.unstatedShare
+        val insurerAll = c.info.isInsurerPaysAll
+        val refundCase = c.info.isRefundCase
+        val insRem = c.insurerReminder
+        if (insurerInfo) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    when {
+                        refundCase -> if (c.info.refundState == FolderBill.REFUND_RECEIVED) "Refund received" else "Paid full - Refund expected"
+                        insRem != null -> "Insurer's turn"
+                        insurerAll -> "Insurer pays"
+                        unstated -> "Check share"
+                        c.info.shareCurrencyMismatch -> "Check share"
+                        split -> "Stated share"
+                        else -> "Insurer involved"
+                    },
+                    style = T.small.copy(fontWeight = FontWeight.Bold),
+                    color = C.text2,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp).padding(top = 14.dp),
+                )
+                WhoPaysPill(label = if (refundCase) "Refund" else "Who pays") { whoPays = true }
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (c.info.amount.isNotEmpty()) BigMoney(c, if (debit) when (c.info.sub.billing) { BillSubs.MONTH -> " a month"; BillSubs.YEAR -> " a year"; else -> "" } else "")
-            if (c.partly.isNotEmpty()) Text(glue(c.partly), style = T.bold, color = C.text)
+            if (split) Text("Your part", style = T.small, color = C.text2)
+            else if (refundCase) Text("Cash paid", style = T.small, color = C.text2)
+            else if (unstated) Text("Whole bill · ${glue(BillTotals.shown(c.info.wholeBill, c.info.currency))}", style = T.bold, color = C.text)
+            if (!unstated && c.info.payableAmount.isNotEmpty()) BigMoney(c, if (debit) when (c.info.sub.billing) { BillSubs.MONTH -> " a month"; BillSubs.YEAR -> " a year"; else -> "" } else "")
+            if (split) {
+                Text(glue(BillCases.splitLine(c.info)), style = T.body, color = C.text)
+                val ownerCents = BillTotals.cents(c.info.ownerShare)
+                val totalCents = BillTotals.cents(c.info.wholeBill)
+                val rest = c.info.insurerRest
+                if (ownerCents != null && totalCents != null && rest.isNotEmpty()) {
+                    SplitBar(
+                        ownerCents = ownerCents,
+                        totalCents = totalCents,
+                        ownerLabel = "You: ${BillTotals.shown(c.info.ownerShare, c.info.ownerShareCurrency)}",
+                        insurerLabel = "Insurer: ${BillTotals.shown(rest, c.info.currency)} (not your debt)",
+                    )
+                }
+            }
+            if (split && !c.open && insRem == null && c.info.insurerRest.isNotEmpty()) {
+                val restShown = glue(BillTotals.shown(c.info.insurerRest, c.info.currency))
+                Text("Rest: insurer ($restShown, not your debt)", style = T.small, color = C.text2)
+            }
+            if (insurerAll) Text(glue(BillCases.insurerAllLine(c.info)), style = T.body, color = C.text)
+            if (c.partly.isNotEmpty() && !split) Text(glue(c.partly), style = T.bold, color = C.text)
             BillsPage.about(c, today, locked).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.body, color = C.text) }
-            LampLine(if (debit) c.paid?.let { "${if (it < today) "Taken" else "Will be taken"} from your account on ${FolderBill.day(it, today)}" } ?: "Taken from your account" else BillsPage.line(c), BillsPage.lamp(c))
+            if (!insurerAll && !refundCase) {
+                if (insRem != null) {
+                    val paidDay = c.paid?.let { BillCases.short(it, today) }
+                    val closedLine = if (insRem.shareInfo.isInsurerPaysAll) "0.00 ${insRem.currency} yours · nothing left open."
+                        else if (paidDay != null) "Your part paid · $paidDay · 0.00 ${insRem.currency} left for you."
+                        else "Your part paid · 0.00 ${insRem.currency} left for you."
+                    LampLine(closedLine, Lamp.green)
+                } else {
+                    LampLine(if (debit) c.paid?.let { "${if (it < today) "Taken" else "Will be taken"} from your account on ${FolderBill.day(it, today)}" } ?: "Taken from your account" else BillsPage.line(c), BillsPage.lamp(c))
+                }
+            }
             val proofMethod = c.info.paymentMethod.ifEmpty { if (debit) "SEPA debit" else "" }
             if (proofMethod.isNotEmpty()) Text(glue(if (debit) "Direct debit · $proofMethod" else if (!c.open) "Paid via $proofMethod" else "Method: $proofMethod"), style = T.small, color = C.text2)
-            for (l in listOf(BillsPage.named(c.info), BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, vendor), if (c.info.counted) "The day is counted from the date of the bill." else "", c.sums,
+            for (l in listOf(BillsPage.named(c.info), if (insRem == null) BillsPage.parts(c) else "", BillsPage.typed(c.info), BillVendor.line(c.info, vendor), if (c.info.counted) "The day is counted from the date of the bill." else "", if (insRem == null) c.sums else "",
                 if (c.paidTo.isNotEmpty()) "Paid to ${c.paidTo}" else "", if (c.how == BillSections.UNSURE) "Section not sure: ${BillSections.heading(c.section)}. Move it if it is wrong." else "")) if (l.isNotEmpty()) Text(glue(l), style = T.small, color = C.text2)
+        }
+        if (refundCase) {
+            RefundPanel(
+                c = c,
+                locked = locked,
+                closed = closed,
+                today = today,
+                onGotRefund = ::gotRefund,
+                onWriteInsurer = { writingInsurer = true },
+            )
+        }
+        if (insRem != null) {
+            InsurerReminderPanel(
+                c = c,
+                r = insRem,
+                closed = closed,
+                today = today,
+                onWriteInsurer = { writingInsurer = true },
+                onCheckReminder = { insRem.paper.id.let { stepId -> c.papers.firstOrNull { it.step == stepId }?.mail ?: paper?.id }?.let(onPaper) },
+            )
+        }
+        if (!closed && unstated) {
+            SharePromptCard(c, ::answerShare)
+        }
+        if (!closed && c.info.shareCurrencyMismatch) {
+            Panel(border = C.amber) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LampLine("Whole bill and your share use different currencies. Nothing was subtracted.", Lamp.amber)
+                    Text("Whole bill: ${glue(BillTotals.shown(c.info.wholeBill, c.info.currency))}", style = T.body, color = C.text)
+                    Text("Stated share: ${glue(BillTotals.shown(c.info.ownerShare, c.info.ownerShareCurrency))}", style = T.body, color = C.text)
+                    OutlineButton("Check who pays", Modifier.fillMaxWidth()) { whoPays = true }
+                    OutlineButton("Pay", Modifier.fillMaxWidth(), enabled = false) {}
+                }
+            }
         }
         if (!locked) Panel {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,18 +308,21 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
             }
         }
         // Nobody knows whether it is paid, so that is the question, and how to pay it comes after the answer.
-        if (!closed && c.unknown) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!closed && c.unknown && !unstated && !c.info.shareCurrencyMismatch) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // While two papers are compared, that question is the main one.
             if (asked != null) OutlineButton("I paid it", Modifier.fillMaxWidth()) { paid() } else PrimaryButton("I paid it", Modifier.fillMaxWidth()) { paid() }
             OutlineButton("Not paid yet", Modifier.fillMaxWidth()) { owed() }
-        } else if (!closed && c.open) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        } else if (!closed && c.open && !unstated && !c.info.shareCurrencyMismatch && !insurerAll && !refundCase && insRem == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // While two papers are compared or a sender asks again, that question is the main one.
             val main = ways.firstOrNull(); val quiet = asked != null || c.again.isNotEmpty()
-            if (main != null) { if (quiet) OutlineButton(wayName(main), Modifier.fillMaxWidth()) { go(main) } else PrimaryButton(wayName(main), Modifier.fillMaxWidth()) { go(main) } }
+            val ownerShown = glue(c.amount)
+            val mainLabel = if (split && main == BillsPage.Way.BANK) "Pay $ownerShown" else main?.let(::wayName).orEmpty()
+            if (main != null) { if (quiet) OutlineButton(mainLabel, Modifier.fillMaxWidth()) { go(main) } else PrimaryButton(mainLabel, Modifier.fillMaxWidth()) { go(main) } }
             if (asksPart) PartField(c, { asksPart = false }, ::part)
+            else if (split) OutlineButton("I paid $ownerShown", Modifier.fillMaxWidth()) { paid() }
             else if (BillTotals.cents(c.info.amount) == null) OutlineButton("I paid it", Modifier.fillMaxWidth()) { paid() }
             else ButtonPair { OutlineButton("I paid it") { paid() }; OutlineButton("I paid a part") { asksPart = true } }
-            main?.let { wayHint(it, c) }?.let { Text(it, style = T.small, color = C.text2) }
+            main?.let { if (split && it == BillsPage.Way.BANK) "Opens your bank app with $ownerShown. Never pays by itself." else wayHint(it, c) }?.let { Text(it, style = T.small, color = C.text2) }
         }
         if (!locked) BillVisit.line(c.info, today)?.let { Text(it, style = T.body, color = C.text) }
         // The visit is in Your health already: this links to it and holds no copy.
@@ -244,6 +347,32 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     if (cancelSheet) CancelSubSheet(f.id, c.id, { cancelSheet = false }) { said -> cancelSheet = false; scope.launch { snack.showSnackbar(said) } }
     if (copying) CopySheet(BillsPage.details(c.info), BillsPage.warn(c, seen)) { copying = false }
     if (code) BillsPage.code(c.info)?.let { CodeScreen(it, BillsPage.warn(c, seen)) { code = false } }
+    if (whoPays) {
+        WhoPaysSheet(
+            c = c,
+            state = state,
+            locked = locked,
+            today = today,
+            closed = closed,
+            onOpenMail = onPaper,
+            onAnswer = if (!closed && !c.info.isRefundCase) ({ mode, amt -> whoPays = false; answerShare(mode, amt) }) else null,
+            onClose = { whoPays = false },
+        )
+    }
+    if (writingInsurer) {
+        val srcId = if (c.info.isRefundCase) c.info.refundSourceMail else c.info.shareSourceMail
+        val rawSrc = state.mails.firstOrNull { it.id == srcId && srcId > 0L }
+        val srcMail = rawSrc?.takeIf { !it.isPaper && !it.own }
+            ?: rawSrc?.part?.takeIf { it != 0L }?.let { pid -> state.mails.firstOrNull { !it.isPaper && !it.own && it.id == pid } }
+        val insurerLabel = (if (c.info.isRefundCase) c.info.refundInsurer else c.info.insurerName).ifEmpty { "insurer" }
+        BillPaidMailSheet(
+            folderId = f.id,
+            caseName = insurerLabel,
+            initial = BillMail.insurerDraft(c, srcMail?.sender.orEmpty(), today, locked = locked),
+            accountId = srcMail?.account.orEmpty(),
+            onClose = { writingInsurer = false },
+        ) { msg -> writingInsurer = false; scope.launch { snack.showSnackbar(msg) } }
+    }
     if (writing) {
         val mail = state.mails.firstOrNull { !it.isPaper && !it.own && it.id == paper?.id } ?: state.mails.lastOrNull { !it.isPaper && !it.own && c.papers.any { p -> p.mail == it.id } }
         val proof = earlierPaid?.let(BillMail::paidOf)

@@ -81,4 +81,5 @@ object Ic {
     val Gift = ic("gift", "M3 7h18v4H3zM5 11h14v9H5zM12 7v13M8 3l4 4 4-4")
     val Coin = ic("coin", "M12 3a9 9 0 1 0 0.01 0zM15 9a4 4 0 1 0 0 6M7 12h6")
     val Plug = ic("plug", "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3")
+    val Info = ic("info", "M12 3a9 9 0 1 0 0.01 0zM12 11v5M12 8v0.01")
 }

@@ -80,8 +80,11 @@ object BillsPage {
 
     /** What keeps a bill from being paid as it is, in one line, or null. Such a bill stands under Have a look and not under To pay next. */
     fun need(c: BillCase): String? = when {
+        c.insurerReminder != null -> if (c.insurerReminder.feeCents > 0L) "Fee not assigned yet - check reminder" else "Sender asks for the rest: ${c.insurerReminder.restAsked}."
         c.asked != null -> when (c.asked.how) { BillMail.HOW_YOU -> "You said you paid the bill of this mail"; BillMail.HOW_STATEMENT -> "Your statement says the bill of this mail is paid"; else -> "A mail says the bill of this mail is paid" }
         !c.open -> if (c.compare == null) null else "May be the same bill as another one"
+        c.info.unstatedShare -> "Check who pays"
+        c.info.shareCurrencyMismatch -> "Check who pays (currencies differ)"
         BillSide.asks(c.info) -> "Did you send this invoice?"
         c.compare != null -> "May be the same bill as another one"
         doubted(c.info) -> "There may be nothing to pay"
@@ -98,7 +101,7 @@ object BillsPage {
     fun look(c: BillCase): String = listOf(if (c.asked == null) "" else sum(c), need(c).orEmpty()).filter(String::isNotEmpty).joinToString(". ")
 
     /** True when the page of [c] asks the person for its amount or its day before anything else. */
-    fun asks(c: BillCase): Boolean = need(c) != null && c.compare == null && c.asked == null && (c.info.check || c.info.missing.isNotEmpty())
+    fun asks(c: BillCase): Boolean = need(c) != null && c.compare == null && c.asked == null && !c.info.unstatedShare && !c.info.shareCurrencyMismatch && c.insurerReminder == null && (c.info.check || c.info.missing.isNotEmpty())
     /** Nothing names who sent the bill. The person looks at its paper before they pay anybody. */
     fun nameless(c: BillCase): Boolean = c.name == BillCases.NAMELESS
 
@@ -110,14 +113,26 @@ object BillsPage {
 
     /** The state of a bill in one line: "Late, 2 days", "Reminder 1, pay by Mon 28 Dec", "Pay by Wed 30 Dec". */
     fun line(c: BillCase): String = need(c) ?: when {
+        c.info.isInsurerPaysAll -> "Insurer pays ${BillTotals.shown(c.info.wholeBill, c.info.currency)} · no reminder"
         !c.open || c.unknown || c.payBy.isEmpty() -> c.state
         c.state == "To pay" -> c.payBy
         c.state.startsWith("Due ") || c.state.startsWith("Late") -> c.state
         else -> "${c.state}, ${c.payBy.replaceFirstChar(Char::lowercase)}"
     }
-    /** The sum of a bill, blank when none could be read: a currency alone says nothing. */
-    fun sum(c: BillCase): String = c.amount.takeIf { c.info.amount.isNotEmpty() }.orEmpty()
-    fun lamp(c: BillCase): Lamp = if (need(c) != null) Lamp.amber else c.lamp
+    /** The sum of a bill, blank when none could be read or when the owner share is unstated. */
+    fun sum(c: BillCase): String = when {
+        c.info.unstatedShare -> ""
+        c.info.isRefundCase && c.info.refundState == FolderBill.REFUND_EXPECTED && c.info.refundExpected.isNotEmpty() ->
+            "${BillTotals.shown(c.info.refundExpected, c.info.refundCurrency.ifEmpty { c.info.currency })} back"
+        c.info.isRefundCase && c.info.refundState == FolderBill.REFUND_UNSTATED -> "Refund expected"
+        c.info.isInsurerPaysAll -> "${BillTotals.shown("0.00", c.info.payableCurrency)} yours"
+        else -> c.amount.takeIf { c.info.payableAmount.isNotEmpty() }.orEmpty()
+    }
+    fun lamp(c: BillCase): Lamp = when {
+        c.insurerReminder != null -> if (c.insurerReminder.feeCents > 0L) Lamp.amber else Lamp.none
+        need(c) != null -> Lamp.amber
+        else -> c.lamp
+    }
 
     /**
      * What the bill is for, as far as its paper says: "Treatment on 14 Oct", "Electricity". Blank when nothing does, and for a medical bill while
@@ -126,9 +141,20 @@ object BillsPage {
     fun about(c: BillCase, today: LocalDate, shut: Boolean): String = if (shut && c.medical) "" else day(c.info.treated)?.let { "Treatment on ${BillCases.short(it, today)}" }
         ?: c.info.sub.what.trim().ifEmpty { c.info.paperWord.trim().takeIf { c.section == "fines" || c.section == "taxes" }.orEmpty() }.replaceFirstChar(Char::uppercase)
 
-    /** The last line of a row: what was paid of the bill, else what it is for. */
-    fun note(c: BillCase, today: LocalDate, shut: Boolean): String = c.part.takeIf { c.open }.orEmpty().ifEmpty { about(c, today, shut) }
-    fun spoken(c: BillCase, today: LocalDate, shut: Boolean): String = listOfNotNull(c.name, BillCases.spokenAmount(c.info), line(c), note(c, today, shut).ifEmpty { null }).joinToString(". ") + "."
+    /** The last line of a row: what was paid of the bill, insurer split/refund summary, else what it is for. */
+    fun note(c: BillCase, today: LocalDate, shut: Boolean): String = when {
+        c.info.isRefundCase && c.info.refundState != FolderBill.REFUND_RECEIVED -> "Paid ${BillTotals.shown(c.info.cashPaid.ifEmpty { c.info.amount }, c.info.cashPaidCurrency.ifEmpty { c.info.currency })} cash"
+        c.info.isRefundCase -> ""
+        c.info.isSplitShare && c.open -> "Your part of ${BillTotals.shown(c.info.wholeBill, c.info.currency)}"
+        c.info.isSplitShare && !c.open && c.insurerReminder == null -> "Rest: insurer"
+        else -> c.part.takeIf { c.open }.orEmpty().ifEmpty { about(c, today, shut) }
+    }
+    fun spoken(c: BillCase, today: LocalDate, shut: Boolean): String = when {
+        c.info.unstatedShare -> "${c.name}. Check who pays."
+        c.info.isInsurerPaysAll -> "${c.name}. ${BillCases.insurerAllLine(c.info)}"
+        c.insurerReminder != null -> "${c.name}. ${line(c)}."
+        else -> listOfNotNull(c.name, BillCases.spokenAmount(c.info), line(c), note(c, today, shut).ifEmpty { null }).joinToString(". ") + "."
+    }
 
     /** The days of the bills behind "2 more": "Wed 30 and Thu 31 Dec", or the first and the last of more. */
     fun days(rest: List<BillCase>, today: LocalDate): String {
@@ -157,7 +183,7 @@ object BillsPage {
 
     /** What the sums of the month leave out, or blank. */
     fun notCounted(cases: List<BillCase>, /** Those of the month that may be paid already. The page asks about them and lists them by themselves. */ unknown: Int = 0): String {
-        val open = cases.filter { it.open && (!it.unknown || need(it) != null) }; val none = open.count { FolderBill.AMOUNT in it.info.missing }; val other = open.count { FolderBill.AMOUNT !in it.info.missing && (it.info.check || it.compare != null || it.asked != null || nameless(it)) }
+        val open = cases.filter { it.open && (!it.unknown || need(it) != null) }; val none = open.count { FolderBill.AMOUNT in it.info.missing }; val other = open.count { FolderBill.AMOUNT !in it.info.missing && (it.info.check || it.compare != null || it.asked != null || nameless(it) || it.info.unstatedShare || it.info.shareCurrencyMismatch) }
         return listOfNotNull(if (none == 0) null else if (none == 1) "1 bill without an amount is not counted." else "$none bills without an amount are not counted.",
             if (other == 0) null else if (other == 1) "1 bill that needs a look is not counted." else "$other bills that need a look are not counted.",
             if (unknown == 0) null else if (unknown == 1) "1 older bill may be paid already, so it is not counted." else "$unknown older bills may be paid already, so they are not counted.").joinToString(" ")
@@ -318,7 +344,7 @@ object BillsPage {
     // One bill
 
     /** Whether [amount] is a part of what is left to pay of the open bill [c]. */
-    fun part(c: BillCase, amount: String): Boolean = c.open && BillTotals.cents(amount).let { it != null && it > 0 && it < (BillTotals.cents(c.info.amount) ?: 0) }
+    fun part(c: BillCase, amount: String): Boolean = c.open && BillTotals.cents(amount).let { it != null && it > 0 && it < (BillTotals.cents(c.info.payableAmount) ?: 0) }
     /** What the page says when it asks about something else first, see [BillCase.waits]. */
     const val HELD = "Another paper that may be about this bill names another account. You can pay after your answer."
     /** What the payment card in a chat says, and the answer about the folder, in place of the ways to pay while the page of its bill asks which of two accounts is right. */
@@ -332,7 +358,7 @@ object BillsPage {
      * shown to be scanned, for a phone that does not say which app opens its link.
      */
     fun ways(c: BillCase, codeFirst: Boolean = false): List<Way> {
-        if (!c.open || c.held != null || BillSide.asks(c.info) || doubted(c.info)) return emptyList(); val i = c.info; val upi = upi(i) != null; val page = Way.PAGE.takeIf { i.link.isNotEmpty() }; val code = Way.CODE.takeIf { code(i) != null }
+        if (!c.open || c.held != null || BillSide.asks(c.info) || doubted(c.info) || c.info.unstatedShare || c.info.isInsurerPaysAll || c.info.shareCurrencyMismatch || c.info.isRefundCase || c.insurerReminder != null) return emptyList(); val i = c.info; val upi = upi(i) != null; val page = Way.PAGE.takeIf { i.link.isNotEmpty() }; val code = Way.CODE.takeIf { code(i) != null }
         val l = when {
             upi -> listOfNotNull(if (codeFirst) Way.CODE else Way.UPI, page, Way.CODE.takeIf { !codeFirst })
             i.account.isNotEmpty() -> listOfNotNull(Way.BANK, code, Way.COPY, page)
@@ -342,27 +368,28 @@ object BillsPage {
         }
         return if (nameless(c)) (listOf(Way.PAPER) + l).distinct() else l
     }
-    /** A code on the bill that asks for the same sum as the bill, or for none, and pays into its account. After a fee was added the old code asks for too little. */
-    private fun printed(i: FolderBill.Info): Pair<String, PayCode>? = i.codes.firstNotNullOfOrNull { r -> BillCode.read(r)?.takeIf { c -> !c.misread && (c.amount == null || i.amount.isEmpty() || BillTotals.cents(c.amount) == BillTotals.cents(i.amount)) && sameCoin(c, i) && (c.kind == BillCode.UPI || c.account == null || i.account.isEmpty() || c.account == i.account) }?.let { r to it } }
+    /** A code on the bill that asks for the same sum as the bill (or owner share), or for none, and pays into its account. After a fee was added the old code asks for too little. */
+    private fun printed(i: FolderBill.Info): Pair<String, PayCode>? = i.codes.firstNotNullOfOrNull { r -> BillCode.read(r)?.takeIf { c -> !c.misread && (c.amount == null || i.payableAmount.isEmpty() || BillTotals.cents(c.amount) == BillTotals.cents(i.payableAmount)) && sameCoin(c, i) && (c.kind == BillCode.UPI || c.account == null || i.account.isEmpty() || c.account == i.account) }?.let { r to it } }
     /** A sign such as € is no code of a currency, so it is no other one. */
-    private fun sameCoin(c: PayCode, i: FolderBill.Info) = i.currency.length != 3 || !i.currency.all(Char::isLetter) || c.currency.isEmpty() || c.currency.equals(i.currency, true)
+    private fun sameCoin(c: PayCode, i: FolderBill.Info) = i.payableCurrency.length != 3 || !i.payableCurrency.all(Char::isLetter) || c.currency.isEmpty() || c.currency.equals(i.payableCurrency, true)
     /** The link that hands the payment to a UPI app, and whether the sum is in it. */
     fun upi(i: FolderBill.Info): Pair<String, Boolean>? = printed(i)?.takeIf { it.second.kind == BillCode.UPI }?.let { (_, c) -> c.link?.let { it to (c.amount != null) } }
-    /** What the code screen draws: the code of the bill, or one made of its account, amount and payee. Null when there is neither. */
+    /** What the code screen draws: the code of the bill, or one made of its account, amount (owner share when split) and payee. Null when there is neither. */
     fun code(i: FolderBill.Info): Bill? = printed(i)?.let { (raw, c) -> Bill(payee = c.payee.trim(), account = c.account, amount = c.amount, currency = c.currency, reference = c.reference, raw = raw) }
-        ?: details(i).takeIf { i.account.isNotEmpty() && BillCode.make(i.payee, i.account, i.amount, i.currency, i.reference.ifEmpty { null }) != null }
-    /** The fields to copy into a bank app. */
-    fun details(i: FolderBill.Info) = Bill(payee = i.payee.ifEmpty { null }, account = i.account.ifEmpty { null }, amount = i.amount.ifEmpty { null }, currency = i.currency.ifEmpty { null }, reference = i.reference.ifEmpty { null })
+        ?: details(i).takeIf { i.account.isNotEmpty() && BillCode.make(i.payee, i.account, i.payableAmount, i.payableCurrency, i.reference.ifEmpty { null }) != null }
+    /** The fields to copy into a bank app. Uses owner share when a partial share is stated. */
+    fun details(i: FolderBill.Info) = Bill(payee = i.payee.ifEmpty { null }, account = i.account.ifEmpty { null }, amount = i.payableAmount.ifEmpty { null }, currency = i.payableCurrency.ifEmpty { null }, reference = i.reference.ifEmpty { null })
     /** The same for the payment card, when the person typed the sum. Null when the paper says it, and then the card reads the paper. */
-    fun own(i: FolderBill.Info): Bill? = details(i).takeIf { FolderBill.AMOUNT in i.typed && i.amount.isNotEmpty() }
+    fun own(i: FolderBill.Info): Bill? = details(i).takeIf { FolderBill.AMOUNT in i.typed && i.payableAmount.isNotEmpty() }
     /** What the person said on the page of a bill, for the payment card, which reads the paper again and else asks the same: the bill with the sum that they [typed], and the [account] that they took of two or that another paper of the bill names. The bill comes from the [paper] in the folder Your bills [folder]. */
     data class Said(val typed: Bill? = null, val account: String = "", val folder: Long = 0, val paper: Long = 0, /** The sum of [typed] is what is left of the bill. */ val rest: Boolean = false)
     fun said(i: FolderBill.Info) = Said(own(i), i.chosen.takeIf { it == i.account }.orEmpty())
-    fun said(c: BillCase) = said(c.info).let { s -> s.copy(typed = s.typed ?: details(c.info).takeIf { c.rest != null }, rest = c.rest != null, account = s.account.ifEmpty { c.info.account.takeIf { c.current?.info?.account.isNullOrEmpty() }.orEmpty() }, paper = c.current?.mail ?: 0) }
+    fun said(c: BillCase) = said(c.info).let { s -> val useRest = c.rest != null || c.info.isSplitShare; s.copy(typed = s.typed ?: details(c.info).takeIf { useRest }, rest = useRest, account = s.account.ifEmpty { c.info.account.takeIf { c.current?.info?.account.isNullOrEmpty() }.orEmpty() }, paper = c.current?.mail ?: 0) }
     /** What a payment card in a chat for [amount] says when that is not the sum of its bill [c] any more, with the button that puts that sum on it. [left]: the card is for what was left of the bill, and whether it is now. Null when the card is right. */
     data class Changed(val line: String, val button: String, val left: Boolean)
     fun changed(c: BillCase?, amount: String?, left: Boolean): Changed? = when {
-        c == null || !c.open || BillTotals.cents(c.info.amount) == amount?.let(BillTotals::cents) -> null
+        c == null || !c.open || BillTotals.cents(c.info.payableAmount) == amount?.let(BillTotals::cents) -> null
+        c.info.isSplitShare -> Changed(BillCases.splitLine(c.info), "Pay ${BillTotals.shown(c.info.ownerShare, c.info.ownerShareCurrency)}", true)
         c.rest != null -> Changed("${c.partly}.", "Pay what is left", true)
         left -> Changed("The part you paid was taken back, so ${c.amount} is to pay.", "Pay the whole sum", false)
         else -> null

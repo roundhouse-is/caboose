@@ -47,6 +47,8 @@ data class BillCase(
     val rest: BillJoin.Rest? = null,
     /** True when effective auto-pay is active (and not failed), keeping this bill out of To pay next. */
     val autoPay: Boolean = false,
+    /** Non-null when a later reminder asks for the full sum (with optional unexpected fee) after owner share was paid or covered 100%. */
+    val insurerReminder: BillJoin.InsurerReminder? = null,
 ) {
     /** Its papers, its treatment and its visit are under the lock: a medical bill, or what may be one until the person answers. */
     val medical: Boolean get() = section == BillSections.MEDICAL || besideMedical
@@ -104,8 +106,20 @@ object BillCases {
      * True for a bill that was found long past its day, with no reminder after it: most likely it was paid, and nothing says so. It is not
      * called late and gives no notice. A bill that got late while the folder knew it stays late, and so does one that the person said is not paid.
      */
-    fun unknown(c: BillCase, found: LocalDate?): Boolean = c.open && !c.autoPay && c.due != null && found != null && c.due < found.minusDays(LONG_PAST) &&
+    fun unknown(c: BillCase, found: LocalDate?): Boolean = c.open && !c.autoPay && !c.info.unstatedShare && !c.info.isInsurerPaysAll && !c.info.isRefundCase && !c.info.shareCurrencyMismatch && c.insurerReminder == null && c.due != null && found != null && c.due < found.minusDays(LONG_PAST) &&
         c.papers.none { it.info.kind.isNotEmpty() || it.info.owed } && c.info.kind.isEmpty() && c.again.isEmpty() && c.rest == null
+
+    /** Split-bill sentence matching approved design copy. */
+    fun splitLine(i: FolderBill.Info): String =
+        "Your part ${BillTotals.shown(i.ownerShare, i.ownerShareCurrency)} of ${BillTotals.shown(i.wholeBill, i.currency)}, the insurer pays the rest."
+
+    /** Insurer-pays-all sentence matching approved design copy. */
+    fun insurerAllLine(i: FolderBill.Info): String =
+        "0.00 ${i.currency.ifEmpty { "EUR" }} yours · Insurer pays ${BillTotals.shown(i.wholeBill, i.currency)}."
+
+    /** Refund-expected state label (kept separate from partial share). */
+    fun refundStateLine(i: FolderBill.Info): String =
+        if (i.refundState == FolderBill.REFUND_RECEIVED) "Paid full - Refund received" else "Paid full - Refund expected"
 
     /**
      * The case of the bill [info] of step [id], which the person said was paid on [paid], or that is still open when that is null.
@@ -116,7 +130,7 @@ object BillCases {
         val due = info.due.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val name = info.named.ifEmpty { FolderBill.who(info.creditor.ifEmpty { info.payee }) }.ifEmpty { title }.ifEmpty { NAMELESS }
         val paidTo = if (info.creditor.isNotEmpty() && BillSections.merchantKey(info.creditor) != BillSections.merchantKey(info.payee)) info.payee else ""
-        val amount = BillTotals.shown(info.amount, info.currency)
+        val amount = BillTotals.shown(info.payableAmount, info.payableCurrency)
         val effectiveAutoPay = autoPayOverride ?: (info.autoPay || info.paper == BillPaper.DEBIT)
         val activeAutoPay = effectiveAutoPay && !info.autoPayFailed
         // A direct debit names the day it takes the money, and a receipt the day it was paid: neither is a day to pay by.
@@ -125,14 +139,24 @@ object BillCases {
         // A receipt or a paid invoice is proof by itself that the money went, so its day says how it is known.
         val proof = paidProof ?: info.paid.takeIf { settledByPaper && info.paper != BillPaper.DEBIT && it.isNotEmpty() }?.let { BillMail.PaidProof(how = BillMail.HOW_MAIL, who = info.payee, day = it) }
         val left = due?.let { ChronoUnit.DAYS.between(today, it) }
+        val isOpen = if (info.isRefundCase || info.isInsurerPaysAll) false else open && !settledByPaper
         val (state, said, lamp) = when {
-            info.autoPayFailed && open -> Triple("Auto-pay failed", "Auto-pay failed", Lamp.red)
-            open && BillSide.asks(info) -> Triple(NOT_KNOWN, NOT_KNOWN, Lamp.amber)
+            info.isRefundCase -> refundStateLine(info).let { Triple(it, it, if (info.refundState == FolderBill.REFUND_RECEIVED) Lamp.green else Lamp.none) }
+            info.isInsurerPaysAll -> insurerAllLine(info).let { Triple(it, it, Lamp.none) }
+            info.unstatedShare && isOpen -> Triple("Check who pays", "Check who pays", Lamp.amber)
+            info.shareCurrencyMismatch && isOpen -> Triple("Check who pays", "Check who pays", Lamp.amber)
+            info.isSplitShare && !isOpen -> {
+                val d = if (settledByPaper) own else paid
+                val line = if (d != null) "Paid ${short(d, today)} · nothing left open." else "Paid · nothing left open."
+                Triple(line, line, Lamp.green)
+            }
+            info.autoPayFailed && isOpen -> Triple("Auto-pay failed", "Auto-pay failed", Lamp.red)
+            isOpen && BillSide.asks(info) -> Triple(NOT_KNOWN, NOT_KNOWN, Lamp.amber)
             settledByPaper -> when {
                 info.paper == BillPaper.DEBIT -> (own?.let { d -> if (d < today) "Collected ${short(d, today)}, not checked" else "Collected on ${short(d, today)}" } ?: "Direct debit").let { Triple(it, it, Lamp.none) }
                 else -> (own?.let { "Paid ${short(it, today)}, by mail" } ?: "Paid, by mail").let { Triple(it, it, Lamp.green) }
             }
-            !open -> BillMail.paidWords(paidProof, paid, today, name).let { Triple(it, it, Lamp.green) }
+            !isOpen -> BillMail.paidWords(paidProof, paid, today, name).let { Triple(it, it, Lamp.green) }
             activeAutoPay -> (due?.let { d -> if (d < today) "Collected ${short(d, today)}, not checked" else "Auto-pay on ${short(d, today)}" } ?: "Auto-pay").let { Triple(it, it, Lamp.none) }
             info.kind == BillJoin.COLLECTOR -> "With ${info.collector.ifEmpty { "a collector" }}".let { Triple(it, it, Lamp.red) }
             info.kind == BillJoin.FINAL -> Triple("Final notice", "Final notice", Lamp.red)
@@ -142,11 +166,12 @@ object BillCases {
             left == 0L -> Triple("Due today", "Due today", Lamp.amber)
             else -> Triple("Due ${FolderBill.day(due!!, today)}", "Due ${long(due, today)}", Lamp.amber)
         }
-        val payBy = when { info.autoPayFailed && open -> "Pay now"; !open || settledByPaper || activeAutoPay || BillSide.asks(info) -> ""; due == null -> "No pay-by day"; left == 0L -> "Pay by today"; else -> "Pay by ${FolderBill.day(due, today)}" }
-        val payBySaid = when { !open || settledByPaper || activeAutoPay || BillSide.asks(info) -> null; due == null -> "No pay-by day."; left == 0L -> "Pay by today."; else -> "Pay by ${long(due, today)}." }
-        val spoken = listOfNotNull("$name.", "$said.", spokenAmount(info)?.let { "$it." }, payBySaid).joinToString(" ")
+        val payBy = when { info.isRefundCase || info.isInsurerPaysAll || info.unstatedShare || info.shareCurrencyMismatch -> ""; info.autoPayFailed && isOpen -> "Pay now"; !isOpen || settledByPaper || activeAutoPay || BillSide.asks(info) -> ""; due == null -> "No pay-by day"; left == 0L -> "Pay by today"; else -> "Pay by ${FolderBill.day(due, today)}" }
+        val payBySaid = when { info.isRefundCase || info.isInsurerPaysAll || info.unstatedShare || info.shareCurrencyMismatch -> null; !isOpen || settledByPaper || activeAutoPay || BillSide.asks(info) -> null; due == null -> "No pay-by day."; left == 0L -> "Pay by today."; else -> "Pay by ${long(due, today)}." }
+        val spokenAmt = if (info.unstatedShare || info.shareCurrencyMismatch) null else spokenAmount(info)?.let { "$it." }
+        val spoken = listOfNotNull("$name.", "$said.", spokenAmt, payBySaid).joinToString(" ")
         // A settled case leaves the open list, so its day also stands in what orders it.
-        return BillCase(id, info, due, if (settledByPaper) own else paid, open && !settledByPaper, name, amount, payBy, state, lamp, spoken, pick.section, pick.how, paidTo, paidProof = proof, settledByPaper = settledByPaper, autoPay = activeAutoPay)
+        return BillCase(id, info, due, if (settledByPaper) own else paid, isOpen, name, amount, payBy, state, lamp, spoken, pick.section, pick.how, paidTo, paidProof = proof, settledByPaper = settledByPaper, autoPay = activeAutoPay)
     }
 
     /**
@@ -264,10 +289,21 @@ object BillCases {
             // All its parts were paid, the last one on its day.
             val last = rest?.takeIf { it.left == 0L }?.paid?.last()
             val userPaid = paidBy(state, newest)
-            val isOpen = !byPaper && last == null && (newest.id in open || (controller.info.paper == BillPaper.DEBIT && !effectiveAutoPay && userPaid == null))
-            val paidEntry = if (isOpen || byPaper) null else userPaid
+            val prevPaid = userPaid ?: state.paidBefore(newest).maxByOrNull { it.at }
+            val refundItem = g.all.lastOrNull { it.info.isRefundCase }
+            val shareItem = g.all.lastOrNull { it.info.shareSource == FolderBill.SHARE_PERSON }
+                ?: g.all.lastOrNull { it.info.isSplitShare || it.info.isInsurerPaysAll }
+                ?: g.all.lastOrNull { it.info.shareStated && !it.info.isRefundCase }
+            val insurerItem = g.all.lastOrNull { it.info.insurerInvolved && !it.info.isRefundCase }
+            val receiptItem = g.payments.lastOrNull { p -> shareItem != null && p.at <= newest.at && BillTotals.cents(p.info.amount) == BillTotals.cents(shareItem.info.ownerShare) }
+            val insurerRem = if (refundItem == null && shareItem != null) BillJoin.insurerReminder(g, shareItem.info, ownerPaid = prevPaid != null || receiptItem != null) else null
+            val isOpen = refundItem == null && insurerRem == null && shareItem?.info?.isInsurerPaysAll != true &&
+                !byPaper && last == null && (newest.id in open || (controller.info.paper == BillPaper.DEBIT && !effectiveAutoPay && userPaid == null))
+            val paidEntry = if (insurerRem != null) prevPaid else if (isOpen || byPaper) null else userPaid
             val paidProof = paidEntry?.let(BillMail::paidOf) ?: last?.let { p -> steps[p.step].let { BillMail.PaidProof(how = if (it == null) BillMail.HOW_YOU else BillMail.HOW_MAIL, who = controller.info.payee, day = p.day, mail = it?.sourceId ?: 0) } } ?: proofOf(controller.info, steps.getValue(controller.id).sourceId)
-            val paid = paidProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: paidEntry?.takeIf { paidProof?.undated != true }?.let(::day)
+            val receiptDay = receiptItem?.info?.paid?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val refundPaidDay = refundItem?.info?.paid?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val paid = paidProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: paidEntry?.takeIf { paidProof?.undated != true }?.let(::day) ?: (if (insurerRem != null) receiptDay else refundPaidDay)
             // A paper that names no account, such as a copy with a day, does not hide the one that is known.
             val into = BillJoin.paysInto(g)?.info
             val base = (if (isOpen) g.owed else controller.info).let { i -> if (!isOpen || i.account.isNotEmpty() || i.noPay.isNotEmpty() || into == null) i else i.copy(account = into.account, reference = i.reference.ifEmpty { into.reference }) }
@@ -278,6 +314,53 @@ object BillCases {
                 doctor = base.doctor.ifEmpty { head.doctor }, treated = base.treated.ifEmpty { head.treated }))
                 // The person named the bill, and a paper of it that came later has no such word.
                 .let { r -> if (r.named.isNotEmpty()) r else r.copy(named = g.all.lastOrNull { it.info.named.isNotEmpty() }?.info?.named.orEmpty()) }
+                // Carry insurer share or paid-full refund state from the owning paper so reminders never drop it.
+                .let { r ->
+                    when {
+                        refundItem != null && !r.isRefundCase -> {
+                            val src = refundItem.info
+                            r.copy(
+                                totalAmount = r.totalAmount.ifEmpty { src.totalAmount },
+                                insurerInvolved = true,
+                                paidFull = src.paidFull,
+                                cashPaid = src.cashPaid,
+                                cashPaidCurrency = src.cashPaidCurrency,
+                                refundExpected = src.refundExpected,
+                                refundCurrency = src.refundCurrency,
+                                refundInsurer = src.refundInsurer,
+                                refundQuote = src.refundQuote,
+                                refundSourceMail = src.refundSourceMail,
+                                refundState = src.refundState,
+                                refundReceivedDay = src.refundReceivedDay,
+                            )
+                        }
+                        shareItem != null && !r.isRefundCase && (r.shareSource != FolderBill.SHARE_PERSON && shareItem.info.shareSource == FolderBill.SHARE_PERSON || !r.shareStated) -> {
+                            val src = shareItem.info
+                            r.copy(
+                                totalAmount = src.totalAmount.ifEmpty { src.wholeBill },
+                                ownerShare = src.ownerShare,
+                                ownerShareCurrency = src.ownerShareCurrency,
+                                shareQuote = r.shareQuote.ifEmpty { src.shareQuote },
+                                shareSourceMail = if (r.shareSourceMail != 0L) r.shareSourceMail else src.shareSourceMail,
+                                insurerInvolved = true,
+                                shareStated = src.shareStated,
+                                insurerName = r.insurerName.ifEmpty { src.insurerName },
+                                shareSource = src.shareSource,
+                            )
+                        }
+                        insurerItem != null && !r.insurerInvolved && !r.isRefundCase -> {
+                            val src = insurerItem.info
+                            r.copy(
+                                totalAmount = r.totalAmount.ifEmpty { src.totalAmount },
+                                insurerInvolved = true,
+                                insurerName = r.insurerName.ifEmpty { src.insurerName },
+                                shareQuote = r.shareQuote.ifEmpty { src.shareQuote },
+                                shareSourceMail = if (r.shareSourceMail != 0L) r.shareSourceMail else src.shareSourceMail,
+                            )
+                        }
+                        else -> r
+                    }
+                }
             val info = if (read.currency.isNotEmpty()) read else read.copy(currency = BillTotals.coin(read, g.all.mapNotNull { x -> mails[steps.getValue(x.id).sourceId]?.let { FolderPapers.words(it, state.mails) } }, bills.map { it.second }))
             val text = mails[steps.getValue(controller.id).sourceId]?.let { FolderPapers.words(it, state.mails) }.orEmpty()
             val reminders = g.claims.count { it.info.kind == BillJoin.REMINDER }
@@ -286,14 +369,21 @@ object BillCases {
             val c = case(newest.id, info, paid, today, open = isOpen, pick = BillSections.of(info, text), reminders = reminders, paidProof = paidProof, title = title, autoPayOverride = apOverride)
             val sums = listOf(BillJoin.message(g), if (isOpen) BillJoin.foreign(g) else "").filter { it.isNotEmpty() }.joinToString(" ")
             // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
-            val word = if (isOpen && g.items.none { it.info.owed }) g.items.firstNotNullOfOrNull { state.asked[it.id] } else null
+            val word = if (isOpen && g.items.none { it.info.owed }) g.items.firstOrNull { state.asked[it.id] != null }?.let { state.asked[it.id] } else null
             val late = word != null && g.items.any { it.info.kind.isNotEmpty() && steps.getValue(it.id).at > word.at }
-            val backEntry = if (isOpen) state.paidBefore(newest).firstOrNull() ?: word?.takeIf { late } else null
+            val backEntry = if (isOpen && insurerRem == null) state.paidBefore(newest).firstOrNull() ?: word?.takeIf { late } else null
             val backProof = backEntry?.let(BillMail::paidOf)
             val backDay = backProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: backEntry?.takeIf { backProof?.undated != true }?.let(::day)
-            val whole = c.copy(papers = papers(g), sums = sums, rest = rest, again = backEntry?.let { BillMail.againWords(c.name, backProof, backDay, today) }.orEmpty(), earlier = backEntry,
+            val whole = c.copy(papers = papers(g), sums = if (insurerRem != null) "" else sums, rest = if (insurerRem != null) null else rest,
+                again = backEntry?.let { BillMail.againWords(c.name, backProof, backDay, today) }.orEmpty(), earlier = backEntry,
                 otherAccount = if (isOpen) BillJoin.otherAccount(g) else null,
-                asked = word?.takeIf { backEntry == null }?.let(BillMail::paidOf))
+                asked = word?.takeIf { backEntry == null }?.let(BillMail::paidOf),
+                insurerReminder = insurerRem).let { w ->
+                if (insurerRem == null) w else {
+                    val line = if (insurerRem.feeCents > 0L) "Fee not assigned yet - check reminder" else "Sender asks for the rest: ${insurerRem.restAsked}."
+                    w.copy(open = false, state = line, lamp = if (insurerRem.feeCents > 0L) Lamp.amber else Lamp.none, payBy = "", spoken = "${w.name}. $line")
+                }
+            }
             // The day its first paper came to the folder. A paper of a mail came with that mail. One that the person put in is no old mail: they know what it is.
             val from = g.all.mapNotNull { x -> mails[steps.getValue(x.id).sourceId] }
             val found = if (from.any { it.added }) null else from.mapNotNull { m -> (if (m.foundAt == 0L && m.part != 0L) mails[m.part] else m)?.foundAt?.takeIf { it > 0 } }.minOrNull()
@@ -441,12 +531,14 @@ object BillCases {
         return merged
     }
 
-    /** "189 euros 90" for the currencies with a word, "48.50 CHF" for the rest. */
+    /** "189 euros 90" for the currencies with a word, "48.50 CHF" for the rest. Uses owner share or cash paid when applicable. */
     fun spokenAmount(i: FolderBill.Info): String? {
-        if (i.amount.isEmpty()) return null
-        val cur = i.currency.uppercase()
-        val word = WORDS[cur] ?: return listOf(i.amount, i.currency).filter(String::isNotEmpty).joinToString(" ")
-        val units = i.amount.substringBeforeLast('.'); val cents = if ('.' in i.amount) i.amount.substringAfterLast('.') else ""
+        val amt = i.payableAmount
+        val currency = i.payableCurrency
+        if (amt.isEmpty()) return null
+        val cur = currency.uppercase()
+        val word = WORDS[cur] ?: return listOf(amt, currency).filter(String::isNotEmpty).joinToString(" ")
+        val units = amt.substringBeforeLast('.'); val cents = if ('.' in amt) amt.substringAfterLast('.') else ""
         val noun = if (units == "1") word.first else word.second
         return listOf(units, noun, cents.takeIf { it.isNotEmpty() && it.any { c -> c != '0' } }).filterNotNull().joinToString(" ")
     }

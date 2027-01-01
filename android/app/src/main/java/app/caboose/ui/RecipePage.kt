@@ -197,9 +197,13 @@ internal fun RecipePage(
                     if (p.senders > 0) { if (p.cases.isNotEmpty()) Rule(); GoRow(BillsPage.maybeTitle(p.senders), BillsPage.maybeLine(p.senders)) { nav.asked.clear(); nav.answers.clear(); nav.go("maybe") } }
                 } }
             }
-            is RecipeParts.Totals -> Titled(p.month.name) { val m = p.month; val sums = m.due.isNotEmpty() || m.settled.isNotEmpty(); Panel {
+            is RecipeParts.Totals -> Titled(p.month.name) { val m = p.month; val sums = m.due.isNotEmpty() || m.settled.isNotEmpty() || m.insurerRest.isNotEmpty() || m.refundWaiting.isNotEmpty() || m.refundUnstated > 0; Panel {
                 if (sums || p.notCounted.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Sums("To pay", m.due); Sums("Paid", m.settled)
+                    Sums("To pay", m.due)
+                    Sums(if (m.refundWaiting.isNotEmpty() || m.refundUnstated > 0) "Cash paid" else "Paid", m.settled)
+                    if (m.insurerRest.isNotEmpty()) Sums("Insurer rest (excluded)", m.insurerRest, muted = true)
+                    if (m.refundWaiting.isNotEmpty()) Sums("Refunds waiting (separate)", m.refundWaiting, muted = true)
+                    if (m.refundUnstated > 0) Text(if (m.refundUnstated == 1) "1 refund waiting (sum not stated)" else "${m.refundUnstated} refunds waiting (sum not stated)", style = T.small, color = C.text2)
                     if (p.notCounted.isNotEmpty()) Text(p.notCounted, style = T.small, color = C.text2)
                 }
                 // A sum whose money nobody could read is no sum of the month. Its bill is where the person can say it.
@@ -494,16 +498,18 @@ private fun DueCard(c: BillCase, today: LocalDate, covered: Set<Long>, closed: B
         BigMoney(c)
         LampLine(BillsPage.line(c) + if (about.isEmpty()) "" else ". $about", BillsPage.lamp(c))
     }
-    if (!closed) ButtonPair { OutlineButton("I paid it", spoken = "I paid it: ${c.name}", onClick = onPaid); if (c.held == null) PrimaryButton("Pay", spoken = "Pay ${c.name}", onClick = onOpen) else PrimaryButton("Look at it", spoken = "Look at the bill of ${c.name}", onClick = onOpen) }
+    if (!closed) ButtonPair { OutlineButton(if (c.info.isSplitShare) "I paid ${glue(c.amount)}" else "I paid it", spoken = "I paid it: ${c.name}", onClick = onPaid); if (c.held == null) PrimaryButton("Pay", spoken = "Pay ${c.name}", onClick = onOpen) else PrimaryButton("Look at it", spoken = "Look at the bill of ${c.name}", onClick = onOpen) }
 } }
 
-/** "25.00 EUR" with the sum large. [per] is " a month" of a subscription. */
+/** "25.00 EUR" with the sum large (owner share for partial share, cash paid for refund cases). [per] is " a month" of a subscription. */
 @Composable
 internal fun BigMoney(c: BillCase, per: String = "") {
     val big = bigText()
+    val amt = c.info.payableAmount
+    val cur = c.info.payableCurrency
     Text(buildAnnotatedString {
-        withStyle(SpanStyle(fontSize = if (big) 24.sp else 32.sp, fontWeight = FontWeight.ExtraBold)) { append(BillTotals.shown(c.info.amount, "")) }
-        withStyle(SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) { append((if (c.info.currency.isEmpty()) "" else (if (big) " " else " ") + c.info.currency) + per) }
+        withStyle(SpanStyle(fontSize = if (big) 24.sp else 32.sp, fontWeight = FontWeight.ExtraBold)) { append(BillTotals.shown(amt, "")) }
+        withStyle(SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) { append((if (cur.isEmpty()) "" else (if (big) " " else " ") + cur) + per) }
     }, style = T.bold.copy(fontSize = 17.sp, lineHeight = if (big) 30.sp else 38.sp), color = C.text)
 }
 
@@ -567,13 +573,15 @@ private fun <X> Listed(nav: BillsNav, name: String, all: List<X>, most: Int, say
 
 /** One label with a sum for each currency, one under the other. */
 @Composable
-private fun Sums(label: String, sums: List<BillTotals.Money>) {
+private fun Sums(label: String, sums: List<BillTotals.Money>, muted: Boolean = false) {
     if (sums.isEmpty()) return
     val words = sums.map { glue(BillTotals.text(it)) }
-    if (bigText()) Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) { Text(label, style = T.body, color = C.text2); words.forEach { Text(it, style = T.bold, color = C.text) } }
+    val valueColor = if (muted) C.text2 else C.text
+    val valueStyle = if (muted) T.body else T.bold
+    if (bigText()) Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) { Text(label, style = if (muted) T.small else T.body, color = C.text2); words.forEach { Text(it, style = valueStyle, color = valueColor) } }
     else Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Text(label, Modifier.weight(1f), style = T.body, color = C.text2)
-        Column(horizontalAlignment = Alignment.End) { words.forEach { Text(it, style = T.bold, color = C.text, textAlign = TextAlign.End) } }
+        Text(label, Modifier.weight(1f), style = if (muted) T.small else T.body, color = C.text2)
+        Column(horizontalAlignment = Alignment.End) { words.forEach { Text(it, style = valueStyle, color = valueColor, textAlign = TextAlign.End) } }
     }
 }
 
