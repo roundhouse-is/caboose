@@ -10,7 +10,7 @@ nonisolated enum RedactionKind: String, CaseIterable, Codable, Sendable {
     case iban
     case card
     case taxId = "tax_id"
-    case socialId = "social_id"
+    case ssn = "ssn"
     case account
     case phone
     case address
@@ -21,8 +21,8 @@ nonisolated enum RedactionKind: String, CaseIterable, Codable, Sendable {
         case .email: "EMAIL"
         case .iban: "IBAN"
         case .card: "CARD"
-        case .taxId: "TAX_ID"
-        case .socialId: "SOCIAL_ID"
+        case .taxId: "TAX"
+        case .ssn: "SSN"
         case .account: "ACCOUNT"
         case .phone: "PHONE"
         case .address: "ADDRESS"
@@ -36,7 +36,7 @@ nonisolated enum RedactionKind: String, CaseIterable, Codable, Sendable {
         case .iban: "IBAN"
         case .card: "Card"
         case .taxId: "Tax ID"
-        case .socialId: "Social ID"
+        case .ssn: "Social ID"
         case .account: "Account"
         case .phone: "Phone"
         case .address: "Address"
@@ -51,7 +51,7 @@ nonisolated enum RedactionKind: String, CaseIterable, Codable, Sendable {
         case .iban: 85
         case .card: 80
         case .taxId: 75
-        case .socialId: 75
+        case .ssn: 75
         case .account: 65
         case .phone: 60
         case .address: 50
@@ -234,22 +234,24 @@ nonisolated enum RedactionDetector {
         }
     }
 
-    private static let placeholderPattern = Pattern(#"^\[[A-Z][A-Z0-9_]*_\d+\]$"#)
+    private static let placeholderPattern = Pattern(#"^\[[^\[\]\r\n]+\]$"#)
     private static let existingPlaceholderScan = Scan(#"\[[A-Z][A-Z0-9_]*_\d+\]"#)
     private static let urlScan = Scan(#"(?i)https?://[^\s<>"'`)]+"#)
-    private static let emailScan = Scan(#"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9\-])"#)
+    private static let emailScan = Scan(#"(?<![\p{L}\p{N}._%+\-])[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+\.[\p{L}\p{N}.\-]{2,}(?![\p{L}\p{N}])"#)
     private static let ibanScan = Scan(#"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?(?![A-Za-z0-9])"#)
     private static let cardScan = Scan(#"(?<![0-9A-Za-z\-])\d{4}[ \-]?\d{4}[ \-]?\d{4}[ \-]?\d{1,4}(?:[ \-]?\d{1,3})?(?![0-9A-Za-z\-])|(?<![0-9A-Za-z\-])\d{4}[ \-]?\d{6}[ \-]?\d{5}(?![0-9A-Za-z\-])"#)
-    private static let accountLabeled = Scan(#"(?i)\b(?:account|acct|konto|kontonummer|kto|routing|sort[ \t]*code|blz|bic|swift)(?:[ \t]*(?:number|no\.?|nr\.?|id|#))?[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9 \-]{4,22}[A-Z0-9])(?![A-Za-z0-9])"#)
+    private static let cardCue = Pattern(#"(?i)\b(?:card|visa|mastercard|amex|debit|credit|karte|kreditkarte)\b"#)
+    private static let accountLabeled = Scan(#"(?i)\b(?:account|acct|konto|kontonummer|kto|routing|sort[ \t]*code|blz|bic|swift)(?:[ \t]*(?:number|no\.?|nr\.?|id|#))?[ \t]*[:#]?[ \t]*(?-i:([A-Z0-9][A-Z0-9 \-]{4,22}[A-Z0-9]))(?![A-Za-z0-9])"#)
     private static let ssnScan = Scan(#"(?<![0-9A-Za-z\-])(\d{3}-\d{2}-\d{4})(?![0-9A-Za-z\-])"#)
+    private static let deSsnScan = Scan(#"(?<![A-Za-z0-9])(\d{2}[ \t]?\d{6}[ \t]?[A-Z][ \t]?\d{3})(?![A-Za-z0-9])"#)
     private static let ninoScan = Scan(#"(?<![A-Za-z0-9])([A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D])(?![A-Za-z0-9])"#)
-    private static let taxLabeled = Scan(#"(?i)\b(?:tax[ \t]*(?:id|number|no\.?)|tin|steuer[ \t\-]?id|steuernummer|idnr|ust[ \t\-]?idnr\.?|vat(?:[ \t]*(?:id|no\.?|number))?|nif|cpf)[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9/\- ]{5,18}[A-Z0-9])(?![A-Za-z0-9])"#)
-    private static let socialLabeled = Scan(#"(?i)\b(?:ssn|sin|social[ \t]*(?:security|insurance)(?:[ \t]*(?:number|no\.?|id))?|svnr|sozialversicherungsnummer|ahv[ \t\-]?nr\.?|nino)[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9.\- ]{5,18}[A-Z0-9])(?![A-Za-z0-9])"#)
+    private static let taxLabeled = Scan(#"(?i)\b(?:tax[ \t]*(?:id|number|no\.?)|tin|steuer[ \t\-]?id|steuernummer|idnr|ust[ \t\-]?idnr\.?|vat(?:[ \t]*(?:id|no\.?|number))?|nif|cpf)[ \t]*[:#]?[ \t]*(?-i:([A-Z0-9][A-Z0-9/\- ]{5,18}[A-Z0-9]))(?![A-Za-z0-9])"#)
+    private static let socialLabeled = Scan(#"(?i)\b(?:ssn|sin|social[ \t]*(?:security|insurance)(?:[ \t]*(?:number|no\.?|id))?|svnr|sozialversicherungsnummer|ahv[ \t\-]?nr\.?|nino)[ \t]*[:#]?[ \t]*(?-i:([A-Z0-9][A-Z0-9.\- ]{5,18}[A-Z0-9]))(?![A-Za-z0-9])"#)
     private static let phoneIntl = Scan(#"(?<![0-9A-Za-z+])(\+\d{1,3}[\d \t().\-]{5,18}\d)(?![0-9A-Za-z])"#)
-    private static let phoneLabeled = Scan(#"(?i)\b(?:tel\.?|phone|telefon|mobil|handy|fax|whatsapp|call|sms)[ \t]*[:#]?[ \t]*(\+?\d[\d \t().\-]{6,18}\d)(?![0-9A-Za-z])"#)
+    private static let phoneLabeled = Scan(#"(?i)\b(?:tel\.?|phone|telefon|mobil|handy|fax|whatsapp|call|sms)[ \t]*[:#]?[ \t]*(\+?\(?\d[\d \t().\-]{6,18}\d)(?![0-9A-Za-z])"#)
     private static let phoneLocalDE = Scan(#"(?<![0-9A-Za-z+/])(0\d{2,4}[ /.\-]\d{3,4}[ \-.]?\d{2,6})(?![0-9A-Za-z])"#)
     private static let addressEU = Scan(#"(?<![\p{L}\d])(\p{Lu}[\p{L}\-.]*(?:stra(?:ß|ss)e|str\.|weg|allee|platz|gasse|ring|damm|ufer|chaussee|pfad|steig|rue|avenue|boulevard|via|calle)[ \t]+\d{1,4}[a-zA-Z]?(?:[ \t]*,[ \t]*\d{4,5}[ \t]+(?:St\.[ \t]+)?\p{Lu}[\p{L}\-]+(?:[ \t]+\p{Lu}[\p{L}\-]+){0,2})?)"#)
-    private static let addressUS = Scan(#"(?<![\p{L}\d])(\d{1,5}[ \t]+\p{Lu}[\p{L}\-.]+(?:[ \t]+\p{Lu}[\p{L}\-.]+){0,3}[ \t]+(?:Street|St\.?|Avenue|Ave\.?|Road|Rd\.?|Boulevard|Blvd\.?|Lane|Ln\.?|Drive|Dr\.?|Court|Ct\.?|Way|Place|Pl\.?)(?:[ \t]*,[ \t]*(?:St\.[ \t]+)?\p{Lu}[\p{L}\-]+(?:[ \t]+\p{Lu}[\p{L}\-]+){0,2}(?:,[ \t]*[A-Z]{2})?(?:[ \t]+\d{5}(?:-\d{4})?)?)?)"#)
+    private static let addressUS = Scan(#"(?<![\p{L}\d])(\d{1,5}[ \t]+\p{Lu}[\p{L}\-.]+(?:[ \t]+\p{Lu}[\p{L}\-.]+){0,3}[ \t]+(?:Street|St\.?|Avenue|Ave\.?|Road|Rd\.?|Boulevard|Blvd\.?|Lane|Ln\.?|Drive|Dr\.?|Court|Ct\.?|Way|Place|Pl\.?)(?:[ \t]*,[ \t]*(?:\d{4,6}[ \t]+(?:St\.[ \t]+)?\p{Lu}[\p{L}\-]+(?:[ \t]+\p{Lu}[\p{L}\-]+){0,2}|(?:St\.[ \t]+)?\p{Lu}[\p{L}\-]+(?:[ \t]+\p{Lu}[\p{L}\-]+){0,2}(?:,[ \t]*[A-Z]{2})?(?:[ \t]+\d{5}(?:-\d{4})?)?))?)"#)
     private static let nameIntro = Scan(#"(?i)\b(?:my[ \t]+name[ \t]+is|i[ \t]+am|i'm|mein[ \t]+name[ \t]+ist|ich[ \t]+hei(?:ß|ss)e|name|patient|contact|recipient|sender|from|to|for|dear|hi|hello|hallo|liebe[rn]?)[ \t]*[:,\-]?[ \t]+((?-i:\p{Lu}[\p{L}'’\-]+(?:[ \t]+\p{Lu}[\p{L}'’\-]+){0,2}))"#)
     private static let nameTitle = Scan(#"\b(?:Dr\.|Prof\.|Mr\.|Mrs\.|Ms\.|Herr|Frau)[ \t]+(\p{Lu}[\p{L}'’\-]+(?:[ \t]+\p{Lu}[\p{L}'’\-]+){0,2})"#)
     private static let isoDate = Pattern(#"^\d{4}[-/.]\d{2}[-/.]\d{2}$|^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$"#)
@@ -286,7 +288,7 @@ nonisolated enum RedactionDetector {
     static func normalizedKey(kind: RedactionKind, value: String) -> String {
         let base = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         switch kind {
-        case .iban, .card, .account, .phone, .taxId, .socialId:
+        case .iban, .card, .account, .phone, .taxId, .ssn:
             let compact = base.filter { $0.isLetter || $0.isNumber }
             return "\(kind.rawValue)|\(compact)"
         default:
@@ -355,10 +357,14 @@ nonisolated enum RedactionDetector {
             }
         }
 
-        // Payment cards (Luhn validated)
+        // Payment cards (Luhn validated, or explicitly cued 13..19 digits; skip all-same-digit runs)
         for m in cardScan.matches(in: text) {
             let digits = ns.substring(with: m.range).filter(\.isNumber)
-            guard (13...19).contains(digits.count), luhnValid(digits) else { continue }
+            guard (13...19).contains(digits.count) else { continue }
+            if let first = digits.first, digits.allSatisfy({ $0 == first }) { continue }
+            let beforeStart = max(0, m.range.location - 24)
+            let before = ns.substring(with: NSRange(location: beforeStart, length: m.range.location - beforeStart))
+            guard luhnValid(digits) || cardCue.matches(before) else { continue }
             push(.card, m.range)
         }
 
@@ -369,10 +375,13 @@ nonisolated enum RedactionDetector {
             let v = ns.substring(with: groupRange)
             let parts = v.split(separator: "-")
             guard parts.count == 3, parts[0] != "000", parts[1] != "00", parts[2] != "0000" else { continue }
-            push(.socialId, groupRange)
+            push(.ssn, groupRange)
+        }
+        for m in deSsnScan.matches(in: text) {
+            push(.ssn, m.range(at: 1))
         }
         for m in ninoScan.matches(in: text) {
-            push(.socialId, m.range(at: 1))
+            push(.ssn, m.range(at: 1))
         }
         for m in taxLabeled.matches(in: text) {
             let groupRange = m.range(at: 1)
@@ -386,7 +395,7 @@ nonisolated enum RedactionDetector {
             guard groupRange.location != NSNotFound else { continue }
             let val = ns.substring(with: groupRange).trimmingCharacters(in: .whitespacesAndNewlines)
             guard val.contains(where: \.isNumber), !isoDate.isWhole(val) else { continue }
-            push(.socialId, groupRange)
+            push(.ssn, groupRange)
         }
 
         // Bank account / routing / BIC numbers (explicitly labeled)
@@ -693,19 +702,26 @@ nonisolated final class RedactionVault: @unchecked Sendable, CustomStringConvert
         redact(query, enabled: enabled)
     }
 
-    /// Restores placeholders in an incoming/displayed reply locally in memory.
-    /// Longest placeholder keys are replaced first to avoid prefix collisions.
+    /// Restores placeholders in an incoming/displayed reply locally in a single pass.
+    /// Longest placeholder keys match first to avoid prefix collisions and double expansion.
     func restore(_ text: String) -> String {
         guard !text.isEmpty, text.contains("[") else { return text }
         let map = state.withLock { $0.toOriginal }
         guard !map.isEmpty else { return text }
-        var out = text
-        for key in map.keys.sorted(by: { $0.count > $1.count }) {
-            if out.contains(key), let original = map[key] {
-                out = out.replacingOccurrences(of: key, with: original)
+        let keys = map.keys.sorted { $0.count > $1.count }
+        let pattern = keys.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+        let ns = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return text }
+        let out = NSMutableString(string: text)
+        for m in matches.reversed() {
+            let key = ns.substring(with: m.range)
+            if let original = map[key] {
+                out.replaceCharacters(in: m.range, with: original)
             }
         }
-        return out
+        return String(out)
     }
 
     func hasPlaceholder(_ text: String) -> Bool {

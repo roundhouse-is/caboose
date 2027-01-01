@@ -161,7 +161,7 @@ nonisolated struct ServerPrivacyFact: Equatable, Sendable {
             serviceId: service?.id,
             isLocalNetwork: local,
             retentionSummary: retention,
-            supportsEphemeralHeaders: roundhouse || service == nil
+            supportsEphemeralHeaders: roundhouse && service == nil
         )
     }
 
@@ -240,7 +240,7 @@ nonisolated enum EphemeralHeaders {
     static let gpc = "Sec-GPC"
     static let cacheControl = "Cache-Control"
     static let pragma = "Pragma"
-    static let roundhouseNoLog = "x-roundhouse-no-log"
+    static let roundhouseEphemeral = "x-roundhouse-ephemeral"
 
     static func headerMap(roundhouse: Bool) -> [String: String] {
         var headers: [String: String] = [
@@ -250,7 +250,7 @@ nonisolated enum EphemeralHeaders {
             pragma: "no-cache",
         ]
         if roundhouse {
-            headers[roundhouseNoLog] = "1"
+            headers[roundhouseEphemeral] = "1"
         }
         return headers
     }

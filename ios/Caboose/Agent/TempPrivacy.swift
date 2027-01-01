@@ -84,7 +84,7 @@ nonisolated struct TempPrivacyState: Codable, Equatable, Sendable {
         let e = effective(localModelAvailable: localModelAvailable)
         let redact = e.redactText ? "Redact on" : "Redact off"
         if e.localOnly {
-            return ["Local only", "No save", redact].joined(separator: " · ")
+            return ["No save", "Local only", redact].joined(separator: " · ")
         }
         let web: String
         if e.webSearch {
@@ -94,12 +94,33 @@ nonisolated struct TempPrivacyState: Codable, Equatable, Sendable {
             web = "Web off"
         }
         var parts = ["No save", web]
-        if e.pageReading && !e.readerFallbacks {
+        if e.webSearch && !e.readerFallbacks {
             parts.append("Readers off")
+        }
+        if e.pageReading {
+            parts.append("Pages on")
         }
         parts.append(e.researchAndTools ? "Tools on" : "Tools off")
         parts.append(redact)
         return parts.joined(separator: " · ")
+    }
+
+    /// Volatile tail note appended to the newest user message in a temporary chat.
+    /// Never added to the frozen system prompt (Invariant 1).
+    func tailNote(localModelAvailable: Bool) -> String {
+        let e = effective(localModelAvailable: localModelAvailable)
+        var parts: [String] = []
+        if e.localOnly {
+            parts.append("Local-only mode is on: do not call web or network tools.")
+        } else {
+            if !e.webSearch { parts.append("Web search is off for this temporary chat.") }
+            if !e.pageReading { parts.append("Page reading is off for this temporary chat.") }
+            if !e.researchAndTools { parts.append("Research and external tools are off for this temporary chat.") }
+        }
+        if e.redactText {
+            parts.append("Personal details may be replaced with bracketed placeholders such as [NAME_1]; keep every placeholder unchanged in your reply so this phone can restore it locally.")
+        }
+        return parts.isEmpty ? "" : "\n\n[Temporary chat: \(parts.joined(separator: " "))]"
     }
 }
 

@@ -95,7 +95,7 @@ final class MCPClient {
         return URLSession(configuration: c)
     }()
 
-    private let url: String, key: ServerKey?, bearer: Bearer?
+    private let url: String, key: ServerKey?, bearer: Bearer?, ephemeral: Bool
     private var seen: Seen?
     /// The version last handed to `heard`, to keep with the saved entry.
     private var told: String?
@@ -112,8 +112,8 @@ final class MCPClient {
     private var mirrors: [String: [MCPMirror]] = [:]
 
     /// `speaks` is the version the server's saved entry says it spoke last time; `heard` is told a new one.
-    init(url: String, key: String = "", bearer: Bearer? = nil, speaks: String? = nil, heard: ((String) -> Void)? = nil) {
-        self.url = url; self.key = ServerKey.of(key); self.bearer = bearer; self.heard = heard; told = speaks
+    init(url: String, key: String = "", bearer: Bearer? = nil, speaks: String? = nil, ephemeral: Bool = false, heard: ((String) -> Void)? = nil) {
+        self.url = url; self.key = ServerKey.of(key); self.bearer = bearer; self.ephemeral = ephemeral; self.heard = heard; told = speaks
         seen = Self.spoken[url] ?? speaks.flatMap { [Self.modern, Self.legacy].contains($0) ? Seen(version: $0, caps: nil) : nil }
     }
 
@@ -347,6 +347,7 @@ final class MCPClient {
             r.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
             r.setValue(version, forHTTPHeaderField: "MCP-Protocol-Version")
             r.setValue(Web.appAgent, forHTTPHeaderField: "User-Agent")
+            if ephemeral { EphemeralHeaders.apply(to: &r, roundhouse: false) }
             for (k, v) in heads { r.setValue(v, forHTTPHeaderField: k) }
             if let key { r.setValue(key.value, forHTTPHeaderField: key.header) }
             if version == Self.legacy, let session { r.setValue(session, forHTTPHeaderField: "Mcp-Session-Id") }

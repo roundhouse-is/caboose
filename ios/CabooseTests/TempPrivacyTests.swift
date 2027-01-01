@@ -51,18 +51,35 @@ import Testing
 
     @Test func statusLineReflectsSwitchesAndProvider() {
         let on = TempPrivacyState.defaults(webSearch: true)
-        #expect(on.statusLine() == "No save · Web on · Tools off · Redact on")
-        #expect(on.statusLine(searchProviderLabel: "SearXNG") == "No save · Web on (SearXNG) · Tools off · Redact on")
+        #expect(on.statusLine() == "No save · Web on · Readers off · Tools off · Redact on")
+        #expect(on.statusLine(searchProviderLabel: "SearXNG") == "No save · Web on (SearXNG) · Readers off · Tools off · Redact on")
 
         let off = TempPrivacyState(webSearch: false, pageReading: false, researchAndTools: false, localOnly: false, redactText: true, readerFallbacks: false)
         #expect(off.statusLine() == "No save · Web off · Tools off · Redact on")
 
         let reading = TempPrivacyState(webSearch: true, pageReading: true, researchAndTools: false, localOnly: false, redactText: false, readerFallbacks: false)
-        #expect(reading.statusLine(searchProviderLabel: "SearXNG") == "No save · Web on (SearXNG) · Readers off · Tools off · Redact off")
+        #expect(reading.statusLine(searchProviderLabel: "SearXNG") == "No save · Web on (SearXNG) · Readers off · Pages on · Tools off · Redact off")
 
         let local = TempPrivacyState(webSearch: true, pageReading: true, researchAndTools: true, localOnly: true, redactText: true, readerFallbacks: true)
-        #expect(local.statusLine(localModelAvailable: true) == "Local only · No save · Redact on")
-        #expect(local.statusLine(localModelAvailable: false) == "No save · Web on · Tools on · Redact on")
+        #expect(local.statusLine(localModelAvailable: true) == "No save · Local only · Redact on")
+        #expect(local.statusLine(localModelAvailable: false) == "No save · Web on · Pages on · Tools on · Redact on")
+    }
+
+    @Test func tailNoteDescribesDisabledSwitchesAndPlaceholderRule() {
+        let defaults = TempPrivacyState.defaults(webSearch: true)
+        let note = defaults.tailNote(localModelAvailable: false)
+        #expect(note.contains("Page reading is off"))
+        #expect(note.contains("Research and external tools are off"))
+        #expect(!note.contains("Web search is off"))
+        #expect(note.contains("[NAME_1]"))
+
+        let local = TempPrivacyState(webSearch: true, pageReading: true, researchAndTools: true, localOnly: true, redactText: false)
+        let localNote = local.tailNote(localModelAvailable: true)
+        #expect(localNote.contains("Local-only mode is on"))
+        #expect(!localNote.contains("[NAME_1]"))
+
+        let open = TempPrivacyState(webSearch: true, pageReading: true, researchAndTools: true, localOnly: false, redactText: false, readerFallbacks: true)
+        #expect(open.tailNote(localModelAvailable: false).isEmpty)
     }
 
     @Test func localOnlyClampsWhenAvailableAndStaysOffWithoutModel() throws {
@@ -146,11 +163,19 @@ import Testing
 
     @Test func privateModeSetsOrdinaryDefaultsWithoutTouchingTempChoice() throws {
         let (app, _) = try makeApp()
+        let savedChat = Chat(title: "Earlier", system: "sys")
+        app.store.context.insert(savedChat)
+        try app.store.context.save()
         let ordinary = ChatModel(app)
         #expect(ordinary.isEphemeral == false)
         app.settings.tempWebSearch = true
+        app.settings.aboutCount = true
         app.settings.mem.on = true
         app.settings.mem.sync = true
+        app.settings.mem.card = true
+        app.settings.suggestionsOn = true
+        app.settings.resolveMerchantsAutomatically = true
+        app.settings.levels[PastChats.name] = .auto
         app.settings.searchFreeFallback = true
 
         let res = app.applyPrivateMode()
@@ -158,14 +183,30 @@ import Testing
         #expect(app.settings.privateMode == true)
         #expect(app.settings.privateBrowser == true)
         #expect(app.settings.aboutOff == true)
-        #expect(app.settings.searchFreeFallback == false)
+        #expect(app.settings.aboutCount == false)
+        #expect(app.settings.mem.on == false)
         #expect(app.settings.mem.sync == false)
+        #expect(app.settings.mem.card == false)
+        #expect(app.settings.suggestionsOn == false)
+        #expect(app.settings.resolveMerchantsAutomatically == false)
+        #expect(app.settings.levels[PastChats.name] == .off)
+        #expect(app.settings.searchFreeFallback == false)
         #expect(app.settings.defaultRedactNewChats == true)
         #expect(app.settings.tempWebSearch == true)
-        #expect(ordinary.isEphemeral == true)
+        #expect(ordinary.isEphemeral == false)
+
+        let reopened = ChatModel(app, chat: savedChat)
+        #expect(reopened.isEphemeral == false)
+
+        let newOrdinary = ChatModel(app)
+        #expect(newOrdinary.isEphemeral == true)
+        #expect(newOrdinary.tempPrivacy.redactText == true)
+        newOrdinary.setTempRedactText(false)
+        #expect(newOrdinary.tempPrivacy.redactText == false)
+        #expect(app.settings.defaultRedactNewChats == true)
     }
 
-    @Test func networkPrivacyCardAndLocalHostChecks() {
+    @Test func networkPrivacyCardAndLocalHostChecks() throws {
         let searx = SearchPrivacyFact.fact(for: .searxng)
         #expect(searx.recommended == true)
         #expect(SearchPrivacyFact.recommendedChoices.first?.kind == .searxng)
@@ -191,6 +232,13 @@ import Testing
         #expect(card.proxy.configured == false)
         #expect(card.proxy.ipNote.contains("visible without a proxy"))
         #expect(card.recommendedSearch.kind == .searxng)
+
+        let (app, _) = try makeApp()
+        app.onDeviceModelAvailable = { true }
+        let localCard = app.networkPrivacyCard(for: TempPrivacyState(localOnly: true))
+        #expect(localCard.ephemeralHeadersEnabled == false)
+        let remoteCard = app.networkPrivacyCard(for: TempPrivacyState(localOnly: false))
+        #expect(remoteCard.ephemeralHeadersEnabled == true)
     }
 
     @Test func ephemeralHeadersAppliedOnlyWhenRequested() async throws {
@@ -209,24 +257,32 @@ import Testing
         let duckEph = Web.duckRequest("Straße 東京", where: SearchWhere(country: "DE", language: "de"), ephemeral: true)
         #expect(duckEph.value(forHTTPHeaderField: EphemeralHeaders.dnt) == "1")
 
-        let s = try StandIn(.words("ok"), .words("ok"))
+        let s = try StandIn(.words("ok"), .words("ok"), .words("ok"))
         let rhServer = Server(url: s.url, key: "", roundhouse: true)
         for try await _ in rhServer.chat(ChatRequest(model: "auto", messages: [Prompt.message(.user, "hi")], session: "s1", maxOut: 8, ephemeral: false)) {}
         for try await _ in rhServer.chat(ChatRequest(model: "auto", messages: [Prompt.message(.user, "hi")], session: "s2", maxOut: 8, ephemeral: true)) {}
+        let plainServer = Server(url: s.url, key: "", roundhouse: false)
+        for try await _ in plainServer.chat(ChatRequest(model: "auto", messages: [Prompt.message(.user, "hi")], session: "s3", maxOut: 8, ephemeral: true)) {}
         #expect(s.chats[0].headers["dnt"] == nil)
-        #expect(s.chats[0].headers["x-roundhouse-no-log"] == nil)
+        #expect(s.chats[0].headers["x-roundhouse-ephemeral"] == nil)
         #expect(s.chats[1].headers["dnt"] == "1")
         #expect(s.chats[1].headers["sec-gpc"] == "1")
         #expect(s.chats[1].headers["cache-control"] == "no-store")
-        #expect(s.chats[1].headers["x-roundhouse-no-log"] == "1")
+        #expect(s.chats[1].headers["x-roundhouse-ephemeral"] == "1")
+        #expect(s.chats[2].headers["dnt"] == "1")
+        #expect(s.chats[2].headers["x-roundhouse-ephemeral"] == nil)
     }
 
     @Test func pageReadingSkipsThirdPartyReadersWhenFallbacksOff() async throws {
         final class FakeHost: PageReadingHost {
             let settings = Settings()
+            let kagiOn: Bool
             var kagiCalls = 0
             var freeCalls = 0
-            func kagiSignedIn() -> Bool { true }
+            init(kagiOn: Bool = true) { self.kagiOn = kagiOn }
+            func look(_ model: String, _ system: String, _ user: String, _ jpeg: Data) async throws -> String { "" }
+            func image(_ url: String) async -> Data? { nil }
+            func kagiSignedIn() -> Bool { kagiOn }
             func kagiRead(_ url: String) async -> String? { kagiCalls += 1; return "# Kagi\n\nBody text from Kagi reader." }
             func freeRead(_ kind: SearchKind, _ url: String) async throws -> String? { freeCalls += 1; return "# Free\n\nBody text from free reader." }
             func phone(_ url: String) async throws -> Web.Page { throw PageAnswered(status: 403, page: nil) }
@@ -245,6 +301,11 @@ import Testing
         let page = try await PageReading.read("https://news.example/article", allowedHost, allowReaderFallbacks: true)
         #expect(page.readBy == PageReading.KagiExtract.label)
         #expect(allowedHost.kagiCalls == 1)
+
+        let freeHost = FakeHost(kagiOn: false)
+        let freePage = try await PageReading.read("https://news.example/article", freeHost, allowReaderFallbacks: true, ephemeral: true)
+        #expect(freePage.readBy == SearchKind.parallel.label)
+        #expect(freeHost.freeCalls == 1)
     }
 
     @Test func memorySummaryAndResetClearOnlyAboutMeAndKeepChats() throws {
@@ -254,10 +315,14 @@ import Testing
         let m1 = Memory(text: "Drinks green tea", learned: false)
         let m2 = Memory(text: "Avoids peanuts", learned: true)
         m2.never = true
+        let m3 = Memory(text: "Prefers aisle seats", learned: true)
+        m3.chat = chat.id
         app.store.context.insert(m1)
         app.store.context.insert(m2)
+        app.store.context.insert(m3)
         app.store.context.insert(Meaning(Subject(kind: .memory, id: m1.id), model: "emb", mark: "h", vector: Data([0, 0, 0, 0])))
         app.settings.aboutOff = false
+        app.settings.aboutCount = true
         app.settings.aboutGone = ["k": 123]
         app.settings.mem.on = true
         app.settings.mem.url = "https://mem.example"
@@ -270,22 +335,25 @@ import Testing
 
         let before = app.memorySummary()
         #expect(before.aboutMeOn == true)
-        #expect(before.aboutMeCount == 1)
-        #expect(before.totalAboutMeCount == 2)
+        #expect(before.aboutMeCount == 2)
+        #expect(before.totalAboutMeCount == 3)
         #expect(before.nowledgeMemOn == true)
         #expect(before.providerLimitLine.contains("AI provider"))
 
         let result = app.resetMemory()
-        #expect(result.deletedFacts == 2)
+        #expect(result.deletedFacts == 3)
         #expect(result.aboutMeNowOff == true)
         #expect(result.chatsUntouched == true)
         #expect(result.nowledgeMemUntouched == true)
         #expect(result.temporaryChatsUntouched == true)
         #expect(result.summary.aboutMeOn == false)
+        #expect(result.summary.aboutMeLabel == "Nothing")
         #expect(result.summary.aboutMeCount == 0)
         #expect(result.summary.totalAboutMeCount == 0)
         #expect(app.settings.aboutOff == true)
+        #expect(app.settings.aboutCount == false)
         #expect(app.settings.aboutGone.isEmpty)
+        #expect(chat.forgot == true)
         #expect(app.settings.mem.active == true)
         #expect(((try? app.store.context.fetchCount(FetchDescriptor<Memory>())) ?? -1) == 0)
         #expect(((try? app.store.context.fetchCount(FetchDescriptor<Chat>())) ?? 0) == 1)

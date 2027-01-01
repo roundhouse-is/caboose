@@ -29,7 +29,7 @@ struct RedactionTests {
         #expect(kinds.contains(.card))
         #expect(kinds.contains(.account))
         #expect(kinds.contains(.taxId))
-        #expect(kinds.contains(.socialId))
+        #expect(kinds.contains(.ssn))
 
         let sent = vault.commit(draft)
         for secret in ["Nora Lind", "nora.lind@example.test", "Lindenweg 14, 10115 Auenfeld", "+49 30 555 0194", "DE12 0000 0000 0000 1234 56", "DE89 3704 0044 0532 0130 00", "4111 1111 1111 1111", "88234109", "12 345 678 901", "123-45-6789"] {
@@ -39,6 +39,8 @@ struct RedactionTests {
         #expect(sent.contains("[EMAIL_1]"))
         #expect(sent.contains("[IBAN_1]"))
         #expect(sent.contains("[IBAN_2]"))
+        #expect(sent.contains("[TAX_1]"))
+        #expect(sent.contains("[SSN_1]"))
 
         let restored = vault.restore(sent)
         #expect(restored == input)
@@ -82,6 +84,59 @@ struct RedactionTests {
         #expect(sent.contains("nora.lind@example.test"))
         #expect(!sent.contains("+49 30 555 0194"))
         #expect(vault.restore("Hello [CLIENT_1]") == "Hello Nora Lind")
+    }
+
+    @Test func matchesSharedVectorExtensionsAndCustomEdits() {
+        let vault = RedactionVault()
+        let cases: [(String, String)] = [
+            ("Mail müller+note@café-example.test today.", "Mail [EMAIL_1] today."),
+            ("Phone: (555) 010-2030 please.", "Phone: [PHONE_1] please."),
+            ("Use card 4000 1234 5678 9010 for the test.", "Use card [CARD_1] for the test."),
+            ("Check account 1234567890 and routing 021000021.", "Check account [ACCOUNT_1] and routing [ACCOUNT_2]."),
+            ("Steuer-ID 12 345 678 901 and VAT DE123456789.", "Steuer-ID [TAX_1] and VAT [TAX_2]."),
+            ("SSN 123-45-6789 and 12 345678 A 123.", "SSN [SSN_1] and [SSN_2]."),
+            ("Meet at 742 Oak Lane, 94107 Riverton.", "Meet at [ADDRESS_1]."),
+            ("Ship to Müllerstraße 12, 10115 Ostrelde.", "Ship to [ADDRESS_1]."),
+        ]
+        for (input, want) in cases {
+            let localVault = RedactionVault()
+            let got = localVault.redact(input, enabled: true)
+            #expect(got == want, "input: \(input) -> got: \(got)")
+            #expect(localVault.restore(got) == input)
+        }
+
+        let editText = "For Nora Lind, mail nora.lind@example.test or call +49 30 555 0194."
+        var editDraft = vault.draft(for: editText)
+        let nameItem = editDraft.items.first { $0.kind == .name }!
+        let emailItem = editDraft.items.first { $0.kind == .email }!
+        let phoneItem = editDraft.items.first { $0.kind == .phone }!
+        editDraft.edit(nameItem.id, to: "[CLIENT]")
+        editDraft.keep(emailItem.id)
+        editDraft.remove(phoneItem.id)
+        #expect(vault.commit(editDraft) == "For [CLIENT], mail nora.lind@example.test or call .")
+        #expect(vault.restore("Hello [CLIENT]") == "Hello Nora Lind")
+
+        let plainVault = RedactionVault()
+        var plainDraft = plainVault.draft(for: "For Nora Lind.")
+        plainDraft.edit(plainDraft.items[0].id, to: "the client")
+        #expect(plainVault.commit(plainDraft) == "For the client.")
+        #expect(plainVault.count == 0)
+        #expect(plainVault.restore("Ask the client later.") == "Ask the client later.")
+    }
+
+    @Test func restoresInSinglePassWithoutDoubleExpansion() {
+        let vault = RedactionVault()
+        let first = RedactionDraft(
+            sourceText: "[EMAIL_1]",
+            items: [RedactionItem(kind: .name, original: "[EMAIL_1]", placeholder: "[NAME_1]", start: 0, end: 9)]
+        )
+        let second = RedactionDraft(
+            sourceText: "nora.lind@example.test",
+            items: [RedactionItem(kind: .email, original: "nora.lind@example.test", placeholder: "[EMAIL_1]", start: 0, end: 22)]
+        )
+        _ = vault.commit(first)
+        _ = vault.commit(second)
+        #expect(vault.restore("Hello [NAME_1].") == "Hello [EMAIL_1].")
     }
 
     @Test func reusesPlaceholdersAndHandlesLongestKeyRestoreAndClear() {
@@ -164,6 +219,11 @@ struct RedactionTests {
         #expect(!firstBody.contains("nora.lind@example.test"))
         #expect(firstBody.contains("[NAME_1]"))
         #expect(firstBody.contains("[EMAIL_1]"))
+        let firstJson = try #require(JSON.parse(firstBody))
+        let systemContent = try #require(firstJson["messages"]?.items?.first?["content"]?.text)
+        let userContent = try #require(firstJson["messages"]?.items?.last?["content"]?.text)
+        #expect(!systemContent.contains("[Temporary chat:"))
+        #expect(userContent.contains("keep every placeholder unchanged"))
 
         let userEntry = try #require(chat.entries.first { $0.role == .user })
         let replyEntry = try #require(chat.entries.first { $0.role == .assistant })
@@ -209,5 +269,20 @@ struct RedactionTests {
         await chat.wait()
         #expect(!s.chats[1].body.contains("lukas.weber@example.test"))
         #expect(s.chats[1].body.contains("[EMAIL_1]"))
+    }
+
+    @Test func tempChatRedactsOptedInAttachmentEvenWhenTextRedactionOff() async throws {
+        let s = try StandIn(.words("Got it."))
+        let (app, _) = try saved(s)
+        let chat = ChatModel(app, store: try Store.temporary())
+        defer { chat.close() }
+
+        chat.setTempRedactText(false)
+        let fileOn = FileDrafts.Draft(name: "secret.txt", text: FileText(lines: "lukas.weber@example.test"), redact: true)
+        chat.submit("Note for Nora Lind", files: [fileOn])
+        await chat.wait()
+        #expect(s.chats[0].body.contains("Nora Lind"))
+        #expect(!s.chats[0].body.contains("lukas.weber@example.test"))
+        #expect(s.chats[0].body.contains("[EMAIL_1]"))
     }
 }

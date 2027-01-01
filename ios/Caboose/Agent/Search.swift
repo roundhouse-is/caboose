@@ -533,7 +533,7 @@ nonisolated struct SearchProvider: Sendable {
         let endpoint = kagiMcpURL.isEmpty ? KagiAuth.mcpURL : kagiMcpURL
         guard Address.whole(endpoint) else { throw SearchFault(why: "its address is not valid", kind: .other) }
         do {
-            let text = try await Self.kagiMcpCall(url: endpoint, makeBearer: makeBearer, q: q)
+            let text = try await Self.kagiMcpCall(url: endpoint, makeBearer: makeBearer, q: q, ephemeral: ephemeral)
             let (hits, metaNote) = try Self.parseKagiMcp(text)
             #if DEBUG
             let note = metaNote.isEmpty ? "hits=\(hits.count)" : "hits=\(hits.count);\(metaNote)"
@@ -575,9 +575,9 @@ nonisolated struct SearchProvider: Sendable {
         }
     }
 
-    @MainActor private static func kagiMcpCall(url: String, makeBearer: @MainActor @Sendable () -> Bearer?, q: String) async throws -> String {
+    @MainActor private static func kagiMcpCall(url: String, makeBearer: @MainActor @Sendable () -> Bearer?, q: String, ephemeral: Bool) async throws -> String {
         guard let b = makeBearer() else { throw SearchFault(why: "it needs a key", kind: .other) }
-        let client = MCPClient(url: url, key: "", bearer: b)
+        let client = MCPClient(url: url, key: "", bearer: b, ephemeral: ephemeral)
         let today = SearchNormal.day(String(Int(Date.now.timeIntervalSince1970)))
         let choice: McpPick
         if let c = mcpCache[SearchKind.kagi.id], c.day == today { choice = c }
@@ -671,7 +671,7 @@ nonisolated struct SearchProvider: Sendable {
         let endpoint = url.isEmpty ? kind.base : url.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard Address.whole(endpoint) else { throw SearchFault(why: "its address is not valid", kind: .other) }
         do {
-            let text = try await Self.mcpCall(kind: kind, url: endpoint, key: key, q: q)
+            let text = try await Self.mcpCall(kind: kind, url: endpoint, key: key, q: q, ephemeral: ephemeral)
             return try Self.parseMcp(kind, text)
         } catch let e as SearchFault { throw e
         } catch is CancellationError { throw CancellationError()
@@ -684,8 +684,8 @@ nonisolated struct SearchProvider: Sendable {
         } catch { throw SearchFault(why: "it could not be reached", kind: .fault) }
     }
 
-    @MainActor private static func mcpCall(kind: SearchKind, url: String, key: String, q: String) async throws -> String {
-        let client = MCPClient(url: url, key: key)
+    @MainActor private static func mcpCall(kind: SearchKind, url: String, key: String, q: String, ephemeral: Bool) async throws -> String {
+        let client = MCPClient(url: url, key: key, ephemeral: ephemeral)
         let today = SearchNormal.day(String(Int(Date.now.timeIntervalSince1970)))
         let choice: McpPick
         if let c = mcpCache[kind.id], c.day == today { choice = c }

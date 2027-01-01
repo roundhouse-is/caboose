@@ -149,6 +149,8 @@ import SwiftData
     @ObservationIgnored var formTranslator: any FormOnDeviceTranslating = AppleFormTranslator()
     /// In-memory per-chat privacy overrides for a temporary chat (#479, #483). Never persisted.
     var tempPrivacy: TempPrivacyState
+    /// Captured at chat creation so changing Private mode never mutates already-open or saved ordinary chats.
+    private let initialEphemeral: Bool
     /// RAM-only placeholder mapping for this chat (#480). Never written to disk, logs, or backups.
     @ObservationIgnored let redactionVault = RedactionVault()
     /// The messages that were read for Your people or still are, see `peopleTail`.
@@ -159,7 +161,12 @@ import SwiftData
     init(_ app: AppModel, store: Store? = nil, chat: Chat? = nil) {
         let store = store ?? app.store
         self.app = app; self.store = store; self.chat = chat
+        let isNew = chat == nil
         self.tempPrivacy = TempPrivacyState.defaults(webSearch: app.settings.tempWebSearch)
+        self.initialEphemeral = !store.temporary && isNew && app.settings.privateMode
+        if !store.temporary {
+            self.tempPrivacy.redactText = isNew && app.settings.defaultRedactNewChats
+        }
         removal = Removal { store.delete($0) }
         entries = chat?.ordered ?? []
         about = FolderChats.of(chat?.id, app.links)
@@ -173,10 +180,10 @@ import SwiftData
         tempPrivacy.effective(localModelAvailable: app.onDeviceModelAvailable())
     }
 
-    var isEphemeral: Bool { temporary || app.settings.privateMode }
+    var isEphemeral: Bool { temporary || initialEphemeral }
 
     private var redactsOutgoingText: Bool {
-        temporary ? effectiveTempPrivacy.redactText : app.settings.defaultRedactNewChats
+        effectiveTempPrivacy.redactText
     }
 
     /// Glance status line for the temporary chat header (#478, #479).
@@ -533,32 +540,29 @@ import SwiftData
         let outgoingText: String
         let outgoingPart: String
         let preparedFiles: [FileDrafts.Draft]
+        let redactFile: (FileDrafts.Draft) -> FileDrafts.Draft = { f in
+            var copy = f
+            let redactedParts = f.text.parts.map { self.redactionVault.redact($0, enabled: true) }
+            var next = FileText(unit: f.text.unit, parts: redactedParts, total: f.text.total)
+            next.pasted = f.text.pasted; next.shown = f.text.shown; next.by = f.text.by; next.mail = f.text.mail
+            copy.text = next
+            return copy
+        }
         if let redactionReview {
             outgoingText = redactionVault.commit(redactionReview.message)
             outgoingPart = shouldRedact ? redactionVault.redact(part, enabled: true) : part
             let byId = Dictionary(uniqueKeysWithValues: redactionReview.attachments.map { ($0.id, $0) })
             preparedFiles = files.map { f in
-                guard f.redact, let review = byId[f.id] else { return f }
+                guard f.redact else { return f }
+                guard let review = byId[f.id] else { return redactFile(f) }
                 var copy = f
                 copy.text = RedactionPipeline.apply(review, to: f.text, vault: redactionVault)
                 return copy
             }
-        } else if shouldRedact {
-            outgoingText = redactionVault.redact(text, enabled: true)
-            outgoingPart = redactionVault.redact(part, enabled: true)
-            preparedFiles = files.map { f in
-                guard f.redact else { return f }
-                var copy = f
-                let redactedParts = f.text.parts.map { redactionVault.redact($0, enabled: true) }
-                var next = FileText(unit: f.text.unit, parts: redactedParts, total: f.text.total)
-                next.pasted = f.text.pasted; next.shown = f.text.shown; next.by = f.text.by; next.mail = f.text.mail
-                copy.text = next
-                return copy
-            }
         } else {
-            outgoingText = text
-            outgoingPart = part
-            preparedFiles = files
+            outgoingText = shouldRedact ? redactionVault.redact(text, enabled: true) : text
+            outgoingPart = shouldRedact ? redactionVault.redact(part, enabled: true) : part
+            preparedFiles = files.map { $0.redact ? redactFile($0) : $0 }
         }
         // An address in a mail is not one that the person typed, so writing to it is asked about.
         for f in preparedFiles where f.text.mail != nil { f.text.parts.forEach { app.mail.found.note($0) } }
@@ -1199,7 +1203,8 @@ import SwiftData
                 let turnPhotos: [Data] = asked == nil || asked?.draws == true ? [] : (seeing.map { [$0] } ?? []) + photos(at: at).compactMap { store.data($0) }
                 let expiryTail = turnPhotos.isEmpty ? "" : await MedicineExpiry.tail(for: turnPhotos, userText: question, today: Day(.now, .current))
                 try Task.checkCancellation()
-                asked?.tail = places + tail + (broken?.tail ?? "") + taps + events + undone + people + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card) + expiryTail
+                let tempTail = temporary ? effectiveTempPrivacy.tailNote(localModelAvailable: app.onDeviceModelAvailable()) : ""
+                asked?.tail = places + tail + (broken?.tail ?? "") + taps + events + undone + people + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card) + expiryTail + tempTail
             }
             // Of one moment, because a summary can be written while the answer comes.
             func replayed() -> [Turn] { live.compactMap { e in var t = e.turn; if let broken, e === broken.entry { t?.text = broken.stays }; return t } }
@@ -1231,7 +1236,7 @@ import SwiftData
                         if self.temporary, !self.effectiveTempPrivacy.allowWebSearch(localModelAvailable: localReady) {
                             return "Web search is turned off for this temporary chat."
                         }
-                        let outgoing = self.temporary && self.effectiveTempPrivacy.redactText
+                        let outgoing = self.redactsOutgoingText
                             ? self.redactionVault.redactSearchQuery(q, enabled: true)
                             : q
                         return try await searching.text(outgoing)
@@ -1284,6 +1289,7 @@ import SwiftData
                     c.allowReaderFallbacks = temporary ? effectiveTempPrivacy.allowReaderFallbacks(localModelAvailable: app.onDeviceModelAvailable()) : true
                     c.ephemeral = isEphemeral
                     c.quietPage = { [app, allowFallbacks = c.allowReaderFallbacks, ephem = c.ephemeral] in try await app.readPage($0, allowReaderFallbacks: allowFallbacks, ephemeral: ephem) }
+                    c.weatherPage = { [allowFallbacks = c.allowReaderFallbacks, ephem = c.ephemeral] in try await WebPages.read($0, search: "weather forecast today", parts: "", room: 4_000, allowReaderFallbacks: allowFallbacks, ephemeral: ephem) }
                     c.knowsCookies = { host in await BrowserStore.shared.hasCookies(host) }
                     c.browserInUse = { [weak self] in self?.browserTask != nil }
                     c.reply = replyToken

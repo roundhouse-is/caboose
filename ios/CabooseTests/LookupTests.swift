@@ -331,6 +331,7 @@ struct LookupChatModelTests {
         let a = try app(s); try addTrain(a)
         a.calendarAccess = CalendarAccess(status: { .fullAccess }, consent: { true }, request: { true })
         let temp = ChatModel(a, store: try .temporary())
+        temp.setTempResearchAndTools(true)
         temp.submit("when is my train tomorrow"); await temp.wait()
         let temporary = try toolResult(s, 1)
         #expect(temporary.contains("Your folders were not searched: This chat is temporary."))

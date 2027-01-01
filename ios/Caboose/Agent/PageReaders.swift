@@ -15,7 +15,7 @@ import Foundation
         let text: String, key = ServerKey.clean(key)
         guard ServerKey.fits(key) else { throw SearchFault(why: ServerKey.badWhy, refused: true, kind: .keyRefused) }
         switch kind {
-        case .parallel, .exa: text = try await mcp(kind, url, key, target)
+        case .parallel, .exa: text = try await mcp(kind, url, key, target, ephemeral: ephemeral)
         case .firecrawl: text = try await firecrawl(url, key, target, ephemeral: ephemeral)
         default: throw SearchFault(why: "it cannot read pages", kind: .other)
         }
@@ -25,9 +25,9 @@ import Foundation
         return t
     }
 
-    private static func mcp(_ kind: SearchKind, _ base: String, _ key: String, _ target: String) async throws -> String {
+    private static func mcp(_ kind: SearchKind, _ base: String, _ key: String, _ target: String, ephemeral: Bool) async throws -> String {
         let endpoint = (base.isEmpty ? kind.base : base).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        let client = MCPClient(url: endpoint, key: key)
+        let client = MCPClient(url: endpoint, key: key, ephemeral: ephemeral)
         let pick: (tool: String, field: String, array: Bool)
         if let p = picks[kind.id] { pick = p }
         else {

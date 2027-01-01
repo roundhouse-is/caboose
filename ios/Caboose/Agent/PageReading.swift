@@ -74,9 +74,7 @@ extension PageReadingHost {
         return try await PageReaders.read(kind, url: l.url, key: l.key, target: url)
     }
     func freeRead(_ kind: SearchKind, _ url: String, ephemeral: Bool) async throws -> String? {
-        guard ephemeral else { return try await freeRead(kind, url) }
-        let l = PageReading.login(kind, settings)
-        return try await PageReaders.read(kind, url: l.url, key: l.key, target: url, ephemeral: true)
+        try await freeRead(kind, url)
     }
     func phone(_ url: String, ephemeral: Bool) async throws -> Web.Page {
         try await phone(url)
@@ -568,6 +566,10 @@ nonisolated struct PageUnread: Error, Told {
     }
     func refusedPhoto(_ model: String) { app?.refusedPhoto(model) }
     func image(_ url: String) async -> Data? { try? await WebPicture.fetch(url, most: PagePictures.maxBytes) }
+    func freeRead(_ kind: SearchKind, _ url: String, ephemeral: Bool) async throws -> String? {
+        let l = PageReading.login(kind, settings)
+        return try await PageReaders.read(kind, url: l.url, key: l.key, target: url, ephemeral: ephemeral)
+    }
     func phone(_ url: String) async throws -> Web.Page { try await Web.page(url) }
     func phone(_ url: String, ephemeral: Bool) async throws -> Web.Page { try await Web.page(url, ephemeral: ephemeral) }
     /// The page as the app's own browser draws it, after its scripts run. Tests put their own here.

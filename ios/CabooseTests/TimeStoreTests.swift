@@ -762,6 +762,7 @@ struct TimeTemporaryFlagTests {
                                  plan: Leg(type: Leg.train, number: "R 41", from: TripSpot(name: "Selvhaven"), to: TripSpot(name: "Kornmark"), end: "\(day.iso)T12:10").text)]
         try temp.context.save()
         let c = ChatModel(a, store: temp)
+        c.setTempResearchAndTools(true)
         c.submit("when is my train tomorrow"); await c.wait()
         #expect(s.chats.count == 2)
         let j = try #require(JSON.parse(s.chats[1].body))

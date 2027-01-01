@@ -108,8 +108,14 @@ nonisolated struct Settings: Codable, Equatable {
         privateMode = true
         privateBrowser = true
         aboutOff = true
-        searchFreeFallback = false
+        aboutCount = false
+        mem.on = false
         mem.sync = false
+        mem.card = false
+        suggestionsOn = false
+        resolveMerchantsAutomatically = false
+        levels[PastChats.name] = .off
+        searchFreeFallback = false
         defaultRedactNewChats = true
         return PrivateModeResult(
             applied: true,
@@ -442,13 +448,14 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// Builds provider retention, reader fallback, and proxy/IP facts for the Privacy sheet and search card (#483).
     func networkPrivacyCard(for state: TempPrivacyState) -> NetworkPrivacyCard {
         let localReady = onDeviceModelAvailable()
+        let effective = state.effective(localModelAvailable: localReady)
         return NetworkPrivacyCard.build(
-            webSearchOn: state.allowWebSearch(localModelAvailable: localReady),
+            webSearchOn: effective.webSearch,
             searchKind: settings.search,
             server: settings.of(.chat),
-            roundhouse: list?.roundhouse ?? false,
-            readerFallbacksOn: state.allowReaderFallbacks(localModelAvailable: localReady),
-            ephemeralHeadersEnabled: true
+            roundhouse: (list?.roundhouse ?? true) && settings.of(.chat).service == nil,
+            readerFallbacksOn: effective.allowReaderFallbacks(localModelAvailable: localReady),
+            ephemeralHeadersEnabled: !effective.localOnly
         )
     }
 
@@ -472,13 +479,17 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// Never touches Chats, Nowledge Mem, or temporary chat stores.
     @discardableResult func resetMemory() -> MemoryResetResult {
         settings.aboutOff = true
+        settings.aboutCount = false
         settings.aboutGone = [:]
         let rows = (try? store.context.fetch(FetchDescriptor<Memory>())) ?? []
         let memoryKind = Subject.Kind.memory.rawValue
         let meaningRows = (try? store.context.fetch(FetchDescriptor<Meaning>(predicate: #Predicate { $0.kindName == memoryKind }))) ?? []
         for row in meaningRows { store.context.delete(row) }
-        for row in rows { store.context.delete(row) }
-        try? store.context.save()
+        if !rows.isEmpty {
+            about.delete(rows.map(\.id))
+        } else {
+            try? store.context.save()
+        }
         return MemoryResetResult(
             deletedFacts: rows.count,
             clearedMeaningRows: meaningRows.count,
