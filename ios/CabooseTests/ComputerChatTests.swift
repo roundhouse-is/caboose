@@ -64,7 +64,8 @@ private final class Here {}
     private func line(_ cuts: [Int] = [], answer: Data = ComputerChatTests.whole, named: String? = nil, refuses: (() -> (any Error)?)? = nil) throws -> Keeping {
         let over: JSON = named.map { .obj(("computer", .string("c-1")), ("name", .string($0))) } ?? .obj(("computer", .string("c-1")))
         let hello = laid(try vector("standing")["hello"], over)
-        return Keeping(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), try state(), cuts, answer: answer, refuses: refuses)
+        let stateOver: JSON = named.map { .obj(("can", .array([.string("chat"), .string("services")])), ("computer", .obj(("name", .string($0))))) } ?? .obj(("can", .array([.string("chat"), .string("services")])))
+        return Keeping(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), try state(stateOver), cuts, answer: answer, refuses: refuses)
     }
     private nonisolated final class Drawer: Sendable {
         let keys = Mutex<[String: String]>([:])
@@ -200,10 +201,12 @@ private final class Here {}
         }
         let old = Entry(order: 0, role: .assistant, text: "Yes."); old.asked = "answers"; old.model = try await signed()
         #expect(old.model == "Studio")
-        try store.change("c-1", pairing) { _ = $0.hears("c-1", ComputerHello(contract: line.its.contract, app: line.its.app, computer: "c-1", name: "Workshop", language: line.its.language, standing: .in, can: line.its.can), now: Self.now + 1) }
+        line.its = ComputerHello(contract: line.its.contract, app: line.its.app, computer: "c-1", name: "Workshop", language: line.its.language, standing: .in, can: line.its.can)
+        try store.change("c-1", pairing) { $0.hears("c-1", line.its, now: Self.now + 1) }
         #expect(try await signed() == "Workshop")
         #expect(old.model == "Studio")
-        try store.change("c-1", pairing) { _ = $0.hears("c-1", ComputerHello(contract: line.its.contract, app: line.its.app, computer: "c-1", name: nil, language: line.its.language, standing: .in, can: line.its.can), now: Self.now + 2) }
+        line.its = ComputerHello(contract: line.its.contract, app: line.its.app, computer: "c-1", name: nil, language: line.its.language, standing: .in, can: line.its.can)
+        try store.change("c-1", pairing) { $0.hears("c-1", line.its, now: Self.now + 2) }
         #expect(try await signed() == "Home computer")
         #expect(old.model == "Studio")
     }

@@ -65,11 +65,11 @@ class ComputerChatTest {
      * It keeps answers as the contract says, and counts who was answered. [cuts] are the places where the line breaks, one for each try: -1 is
      * before the question arrives, 0 after that and before the first byte.
      */
-    private inner class Keeping(cuts: List<Int> = emptyList(), var refuses: ((AskFor) -> IOException?) = { null }, private val answer: ByteArray = this.answer) : ComputerLine, ComputerChanges {
+    private inner class Keeping(cuts: List<Int> = emptyList(), var refuses: ((AskFor) -> IOException?) = { null }, private val answer: ByteArray = this.answer, named: String? = hello.name) : ComputerLine, ComputerChanges {
         private val cuts = ArrayDeque(cuts)
         val answered = mutableListOf<String>(); val bodies = mutableListOf<String>(); val uses = mutableListOf<AskFor>(); val let = CompletableDeferred<String>(); var stays = false; var deaf = false; val begun = CompletableDeferred<Unit>()
-        var now = state
-        var helloNow: ComputerHello = hello
+        var now = state.copy(computer = state.computer.copy(name = named))
+        var helloNow: ComputerHello = hello.copy(name = named)
         var onDone: (suspend () -> Unit)? = null
         /** What it says of an answer that it did not keep. */ var kept: ComputerWhy? = null
         override suspend fun changed() = Unit
@@ -195,8 +195,9 @@ class ComputerChatTest {
             if ("old" !in c) {
                 val computer = c["computer"]?.jsonPrimitive?.content ?: "Studio"
                 val says = c["served"]!!.jsonPrimitive.contentOrNull?.let { "\"model\":\"$it\"," }.orEmpty(); var by: String? = null
-                val line = Keeping(answer = "data: {$says\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray())
-                val target = Rh(sv.copy(name = computer)).also { rh(line, named = computer.ifEmpty { hello.name }) }
+                val named = computer.ifEmpty { hello.name }
+                val line = Keeping(answer = "data: {$says\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray(), named = named)
+                val target = Rh(sv.copy(name = computer)).also { rh(line, named = named) }
                 // Disconnect mid-answer when unnamed so currentName exercises its fallback path through Rh.chat.
                 if (computer.isEmpty()) { val desk = ComputerAsServer.desk("c-1")!!; line.onDone = { desk.disconnect() } }
                 target.chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Done) by = it.model }
@@ -213,7 +214,7 @@ class ComputerChatTest {
         val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
         val pairing = store.meets("c-1", "key-1", typed = false)
         store.connected("c-1", pairing, hello.copy(name = "Studio"), 1_798_051_320L)
-        val line = Keeping(answer = "data: {\"model\":\"answers\",\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray())
+        val line = Keeping(answer = "data: {\"model\":\"answers\",\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray(), named = "Studio")
         val desk = ComputerDesk(store, "c-1", { _, _ -> line }, kept = 200.milliseconds) { 1_798_051_320L }
         ComputerAsServer.desk = { desk }
         val stale = Rh(sv)
@@ -224,10 +225,12 @@ class ComputerChatTest {
         }
         val old = Message(conversationId = "c", role = "assistant", content = "Yes.", createdAt = 1, mediaPath = AnswerTag.by("answers"), model = signed())
         assertEquals("Studio", old.model)
-        store.change("c-1", pairing) { it.hears("c-1", hello.copy(name = "Workshop"), 1_798_051_321L) }
+        line.helloNow = hello.copy(name = "Workshop")
+        store.change("c-1", pairing) { it.hears("c-1", line.helloNow, 1_798_051_321L) }
         assertEquals("Workshop", signed())
         assertEquals("Studio", old.model)
-        store.change("c-1", pairing) { it.hears("c-1", hello.copy(name = null), 1_798_051_322L) }
+        line.helloNow = hello.copy(name = null)
+        store.change("c-1", pairing) { it.hears("c-1", line.helloNow, 1_798_051_322L) }
         assertEquals("Home computer", signed())
         assertEquals("Studio", old.model)
     }
@@ -237,7 +240,7 @@ class ComputerChatTest {
         val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
         val pairing = store.meets("c-1", "key-1", typed = false)
         store.connected("c-1", pairing, hello.copy(name = "Studio"), 1_798_051_320L)
-        val line = Keeping(answer = "data: {\"model\":\"answers\",\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray())
+        val line = Keeping(answer = "data: {\"model\":\"answers\",\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray(), named = "Studio")
         val desk = ComputerDesk(store, "c-1", { _, _ -> line }, kept = 200.milliseconds) { 1_798_051_320L }
         ComputerAsServer.desk = { desk }
         val stale = Rh(sv)
