@@ -151,18 +151,20 @@ object ParcelDays {
     private val span = Regex("(?iu)(?<![\\p{L}\\p{N}.,:/-])$RANGE(?<!(?<!\\p{L})(?:vor|seit|since|hace|il y a|sinds|od)\\s{1,2})(\\d{1,3}|${numbers.keys.filter { it != "a" }.sortedByDescending { it.length }.joinToString("|")}|(?<=for |within )a)[\\s-]{0,3}" +
         "((?:(?:$EACH)\\s{1,2}){0,2})(?:($HOURS)|($WEEKS)|($DAYS))(?![\\p{L}\\p{N}/])(?!\\s+(?:ago|geleden|fa|temu)(?!\\p{L}))(\\s+(?:$WORKING))?")
     private val working = Regex("(?iu)$WORKING")
+    private val fromTomorrow = Regex("(?iu)(?<![\\p{L}\\p{N}])(?:(?:from|starting|beginning)\\s+tomorrow|ab\\s+morgen|vanaf\\s+morgen|[àa]\\s+partir\\s+de\\s+(?:demain|ma[ñn]ana)|d[èe]s\\s+demain|(?:a\\s+partire\\s+)?da\\s+domani|desde\\s+ma[ñn]ana|od\\s+jutra)(?![\\p{L}\\p{N}])")
     /** "Open 24 hours" says nothing of how long a parcel is kept. */
     private val always = Regex("(?iu)open|geöffnet|ouvert|abiert|apert|otwart|las 24|rund um|(?:a|per|pro|par|al|na) (?:day|dag|tag|jour|giorno|día|dob[ęe])")
     private val timely = Regex("(?iu)\\d|(?<!\\p{L})(?:$HOURS|$WEEKS|$DAYS|monat\\p{L}*|months?|mois|mes|meses|mes[ei]|maand\\p{L}*|miesi[aą]c\\p{L}*|fortnight)(?!\\p{L})")
 
-    private class Span(val n: Int, val hours: Boolean, val days: Int, val workdays: Boolean) { val key get() = Triple(hours, if (hours) n else days, workdays) }
+    private class Span(val n: Int, val hours: Boolean, val days: Int, val workdays: Boolean, val tomorrow: Boolean) { val key get() = listOf(hours, if (hours) n else days, workdays, tomorrow) }
     private fun spans(words: String) = span.findAll(words).mapNotNull { m ->
         val g = m.groupValues; val n = g[1].toIntOrNull() ?: numbers[g[1].lowercase()] ?: return@mapNotNull null
+        val tomorrow = fromTomorrow.containsMatchIn(words.substring(0, m.range.first))
         when {
             // "18 uur" and "18 h" are a time of the day.
-            g[3].isNotEmpty() -> Span(n, true, 0, false).takeIf { !(n < 24 && g[3].lowercase() in setOf("h", "uur")) && !(n == 24 && always.containsMatchIn(words)) }
-            g[4].isNotEmpty() -> Span(n, false, n * 7, false)
-            else -> Span(n, false, n, working.containsMatchIn(g[2] + " " + g[5] + g[6]))
+            g[3].isNotEmpty() -> Span(n, true, 0, false, tomorrow).takeIf { !(n < 24 && g[3].lowercase() in setOf("h", "uur")) && !(n == 24 && always.containsMatchIn(words)) }
+            g[4].isNotEmpty() -> Span(n, false, n * 7, false, tomorrow)
+            else -> Span(n, false, n, working.containsMatchIn(g[2] + " " + g[5] + g[6]), tomorrow)
         }
     }.filter { if (it.hours) it.n > 0 else it.days in 1..60 }.toList()
 
@@ -197,7 +199,7 @@ object ParcelDays {
         if (d != null && d >= mail && words.isNotBlank() && FolderCheck.day(d.toString(), words, mail)) return ParcelUntil(d.toString(), ParcelUntil.STATED, at, words)
         val l = spans(words).distinctBy { it.key }
         (l.singleOrNull() ?: l.singleOrNull { it.n == n || it.days == n })?.let { s ->
-            val day = if (s.hours) maxOf(mail, mail.atTime(clock).plusHours(s.n - 12L).toLocalDate()) else count(mail, s.days, s.workdays)
+            val day = if (s.hours) maxOf(mail, mail.atTime(clock).plusHours(s.n - 12L).toLocalDate()) else count(if (s.tomorrow) mail.plusDays(1) else mail, s.days, s.workdays)
             return ParcelUntil(day.toString(), ParcelUntil.COUNTED, at, words)
         }
         if (words.isNotBlank() && tells(words, mail)) return ParcelUntil(at = at, words = words)

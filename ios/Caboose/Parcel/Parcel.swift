@@ -176,17 +176,20 @@ nonisolated enum ParcelDays {
     private static let span = Finder(#"(?i)(?<![\p{L}\p{N}.,:/-])"# + range + #"(?<!(?<!\p{L})(?:vor|seit|since|hace|il y a|sinds|od)\s{1,2})(\d{1,3}|"# + numbers.keys.filter { $0 != "a" }.sorted { ($1.count, $0) < ($0.count, $1) }.joined(separator: "|")
         + #"|(?<=for |within )a)[\s-]{0,3}((?:(?:"# + each + #")\s{1,2}){0,2})(?:("# + hours + ")|(" + weeks + ")|(" + days + #"))(?![\p{L}\p{N}/])(?!\s+(?:ago|geleden|fa|temu)(?!\p{L}))(\s+(?:"# + work + "))?")
     private static let working = Finder("(?i)" + work)
+    private static let fromTomorrow = Finder(#"(?i)(?<![\p{L}\p{N}])(?:(?:from|starting|beginning)\s+tomorrow|ab\s+morgen|vanaf\s+morgen|[àa]\s+partir\s+de\s+(?:demain|ma[ñn]ana)|d[èe]s\s+demain|(?:a\s+partire\s+)?da\s+domani|desde\s+ma[ñn]ana|od\s+jutra)(?![\p{L}\p{N}])"#)
     /// "Open 24 hours" says nothing of how long a parcel is kept.
     private static let always = Finder("(?i)open|geöffnet|ouvert|abiert|apert|otwart|las 24|rund um|(?:a|per|pro|par|al|na) (?:day|dag|tag|jour|giorno|día|dob[ęe])")
     private static let timely = Finder(#"(?i)\d|(?<!\p{L})(?:"# + hours + "|" + weeks + "|" + days + #"|monat\p{L}*|months?|mois|mes|meses|mes[ei]|maand\p{L}*|miesi[aą]c\p{L}*|fortnight)(?!\p{L})"#)
 
-    private struct Span: Hashable { let n: Int, hours: Bool, days: Int, workdays: Bool }
+    private struct Span: Hashable { let n: Int, hours: Bool, days: Int, workdays: Bool, tomorrow: Bool }
     private static func spans(_ words: String) -> [Span] {
-        span.groups(words).compactMap { g in
+        let text = words as NSString
+        return zip(span.places(words), span.groups(words)).compactMap { r, g in
             guard let first = g[1], let n = Int(first) ?? numbers[first.lowercased()], n > 0 else { return nil }
+            let tomorrow = fromTomorrow.hit(text.substring(to: r.location))
             // "18 uur" and "18 h" are a time of the day.
-            if let unit = g[3] { return n < 24 && ["h", "uur"].contains(unit.lowercased()) || n == 24 && always.hit(words) ? nil : Span(n: n, hours: true, days: 0, workdays: false) }
-            let s = g[4] != nil ? Span(n: n, hours: false, days: n * 7, workdays: false) : Span(n: n, hours: false, days: n, workdays: working.hit([g[2], g[5], g[6]].compactMap(\.self).joined(separator: " ")))
+            if let unit = g[3] { return n < 24 && ["h", "uur"].contains(unit.lowercased()) || n == 24 && always.hit(words) ? nil : Span(n: n, hours: true, days: 0, workdays: false, tomorrow: tomorrow) }
+            let s = g[4] != nil ? Span(n: n, hours: false, days: n * 7, workdays: false, tomorrow: tomorrow) : Span(n: n, hours: false, days: n, workdays: working.hit([g[2], g[5], g[6]].compactMap(\.self).joined(separator: " ")), tomorrow: tomorrow)
             return s.days <= 60 ? s : nil
         }
     }
@@ -222,7 +225,7 @@ nonisolated enum ParcelDays {
         if let d = date.isBlank ? alone(words, mail) : FolderCheck.date(date), d >= mail, !words.isBlank, FolderCheck.named(d.iso, words, mail, false) { return ParcelUntil(day: d.iso, basis: ParcelUntil.stated, at: at, words: words) }
         let l = Set(spans(words)), meant = l.filter { $0.n == n || $0.days == n }
         if let s = l.count == 1 ? l.first : meant.count == 1 ? meant.first : nil {
-            let day = s.hours ? mail.plus(days: max(0, (clock + (s.n - 12) * 60) / 1_440)) : count(mail, s.days, workdays: s.workdays)
+            let day = s.hours ? mail.plus(days: max(0, (clock + (s.n - 12) * 60) / 1_440)) : count(s.tomorrow ? mail.plus(days: 1) : mail, s.days, workdays: s.workdays)
             return ParcelUntil(day: day.iso, basis: ParcelUntil.counted, at: at, words: words)
         }
         if !words.isBlank, tells(words, mail) { return ParcelUntil(at: at, words: words) }

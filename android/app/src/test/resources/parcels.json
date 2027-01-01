@@ -43,7 +43,13 @@
     {"name": "the number of a shop is no time", "mail": "2027-01-07", "words": "In Filiale 12 liegt es drei Tage", "count": 3, "service": "", "day": "2027-01-09", "basis": "counted"},
     {"name": "days ago are over", "mail": "2027-01-07", "words": "Zugestellt vor 2 Tagen", "count": 2, "service": "Boxpoint", "day": "", "basis": "none", "said": "Zugestellt vor 2 Tagen"},
     {"name": "two spans, the one that the answer names", "mail": "2027-01-07", "words": "3 Tage nach der Mail vom Montag, spätestens 7 Tage", "count": 7, "service": "", "day": "2027-01-13", "basis": "counted"},
-    {"name": "the word of a weekday that names no day", "mail": "2027-01-07", "words": "until the end of next week", "service": "Parcelway", "day": "", "basis": "none", "said": "until the end of next week"}
+    {"name": "the word of a weekday that names no day", "mail": "2027-01-07", "words": "until the end of next week", "service": "Parcelway", "day": "", "basis": "none", "said": "until the end of next week"},
+    {"name": "from tomorrow shifts working days by one", "mail": "2027-01-07", "words": "from tomorrow, 7 working days", "count": 7, "service": "", "day": "2027-01-15", "basis": "counted"},
+    {"name": "ab morgen shifts working days in German", "mail": "2027-01-07", "words": "ab morgen, 7 Werktage", "count": 7, "service": "", "day": "2027-01-15", "basis": "counted"},
+    {"name": "from tomorrow shifts calendar days too", "mail": "2027-01-07", "words": "from tomorrow, 3 days", "count": 3, "service": "", "day": "2027-01-10", "basis": "counted"},
+    {"name": "a partir de demain shifts working days in French", "mail": "2027-01-07", "words": "à partir de demain, 5 jours ouvrables", "count": 5, "service": "", "day": "2027-01-13", "basis": "counted"},
+    {"name": "from today keeps mail day as day one", "mail": "2027-01-07", "words": "from today, 7 working days", "count": 7, "service": "", "day": "2027-01-14", "basis": "counted"},
+    {"name": "from tomorrow after the span does not shift", "mail": "2027-01-07", "words": "We keep it 7 working days, open from tomorrow", "count": 7, "service": "", "day": "2027-01-14", "basis": "counted"}
   ],
   "join": [
     {"name": "of two counts the earlier", "a": {"day": "2027-01-13", "basis": "counted", "at": 1}, "b": {"day": "2027-01-12", "basis": "counted", "at": 2}, "day": "2027-01-12", "basis": "counted"},
