@@ -882,10 +882,11 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val linkNote by app.linkNote.collectAsStateWithLifecycle()
     // A mode whose backing model has gone away is dropped, so nothing is left selected that can only fail.
     val toolOn = { n: String -> s.toolOn[n] != false && s.toolPerm[n] != "off" }
-    val canSearch = caps.tools && toolOn("web_search")
-    val canPhone = caps.tools && Modes.phoneTools.any(toolOn)
-    LaunchedEffect(caps.image, caps.clips, canSearch, canPhone, caps.research) {
-        if ((!caps.image && mode == "Image") || (!caps.clips && mode == "Audio") || (!canSearch && mode == "Search") || (!canPhone && mode == "Phone") || (!caps.research && mode == "Research")) mode = "Text"
+    val canSearch = caps.tools && toolOn("web_search") && TempPrivacyUiLogic.tempSearchAllowed(temporary, tempSwitches)
+    val canPhone = caps.tools && Modes.phoneTools.any(toolOn) && TempPrivacyUiLogic.tempToolsAllowed(temporary, tempSwitches)
+    val canImage = caps.image && TempPrivacyUiLogic.tempToolsAllowed(temporary, tempSwitches)
+    LaunchedEffect(canImage, caps.clips, canSearch, canPhone, caps.research) {
+        if ((!canImage && mode == "Image") || (!caps.clips && mode == "Audio") || (!canSearch && mode == "Search") || (!canPhone && mode == "Phone") || (!caps.research && mode == "Research")) mode = "Text"
     }
     // Research runs as a background job with its own notifications and saved report, which a temporary chat cannot have.
     LaunchedEffect(temporary) { if (temporary && mode == "Research") mode = "Text" }
@@ -932,7 +933,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     fun away(job: ModelJob) = links[s.of(job).id]?.link == Link.Down
     fun needs(job: ModelJob) = SendQueue.needs(s.label(job))
     // The app decides this by itself. Here it can be told.
-    val menu = listOfNotNull(Todo("Search", Ic.Search, "Search the web").takeIf { canSearch }, Todo("Image", Ic.Palette, "Make a picture", needs(ModelJob.Images).takeIf { away(ModelJob.Images) }).takeIf { caps.image },
+    val menu = listOfNotNull(Todo("Search", Ic.Search, "Search the web").takeIf { canSearch }, Todo("Image", Ic.Palette, "Make a picture", needs(ModelJob.Images).takeIf { away(ModelJob.Images) }).takeIf { canImage },
         Todo("Research", Ic.Library, "Research a question", needs(ModelJob.Chat).takeIf { offline }).takeIf { caps.research && !temporary }, Todo("Audio", Ic.Wave, "Make a clip of my words", needs(ModelJob.Tts).takeIf { away(ModelJob.Tts) }).takeIf { caps.clips },
         Todo("Phone", Ic.Tool, "Do something on this phone").takeIf { canPhone })
     fun blocked(job: ModelJob) { vm.notice.tryEmit(needs(job)) }
@@ -1269,7 +1270,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     LaunchedEffect(crowded && room && computer?.asks == true) { if (crowded && room && computer?.asks == true) kb?.hide() }
     Column(Modifier.fillMaxSize().then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
         val canSwitchTemp = TempChat.canSwitch(convId, live != null)
-        val pillInBar = temporary && !big && !canSwitchTemp
+        val pillInBar = TempPrivacyUiLogic.pillInBar(temporary, big, win.widthDp)
         if (sheet != null) SheetBar(if (convId == null) "New question" else title, sheet.onClose, going = live != null && live?.gate == null)
         else if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } }) {
             if (canSwitchTemp) IconToggle(Ic.ChatTemp, "Temporary chat", temporary, vm::setTemporary)
@@ -1314,7 +1315,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         val roomy = !short || (live?.gate == null && !squeezed)
         val blank = messages.isEmpty() && live == null && waiting.isEmpty()
         val chatServer = s.of(ModelJob.Chat).id
-        val starters = remember(caps, s, lists, temporary, chatServer, canSearch) {
+        val starters = remember(caps, s, lists, temporary, chatServer, canSearch, canImage) {
             Starters.list(Starters.State(
                 listLoaded = lists[chatServer] != null,
                 fromBackup = s.fromBackup,
@@ -1322,7 +1323,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 webSearch = canSearch,
                 reminders = caps.tools && toolOn(Reminders.NAME),
                 calendar = caps.tools && toolOn("calendar_read") && CalendarAccess.has(ctx),
-                images = caps.image,
+                images = canImage,
             ))
         }
         val folded by vm.folded.collectAsStateWithLifecycle()
@@ -1503,7 +1504,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                     eff.active || eff.preparing
                                 } == true
                             }
-                            AssistantRow(m, snack, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = caps.image, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched, onFound = { found = it }, onMail = { pickMails = true }.takeIf { hasMail },
+                            AssistantRow(m, snack, last = m.id == lastAssistant && !busy, first = m.id in firsts, vm = vm, app = app, onPage = onPage, speaking = speaking == m.id, canSpeak = caps.tts, canDraw = canImage, skills = skillsOn, onSkills = onSkills, unsearched = m.id in unsearched, onFound = { found = it }, onMail = { pickMails = true }.takeIf { hasMail },
                                 another = if (second?.answer?.id == m.id && !busy && !Fault.onlyGoOn(messages, m)) another else emptyList(), onServer = { id -> s.server(id)?.takeIf { it.id != usual.server }?.let { s.label(it) }.orEmpty() }, next = next,
                                 goOn = { vm.send(Fault.GO_ON, emptyList(), "Text"); Unit }.takeIf { Fault.canGoOn(messages, m) },
                                 search = { chip: String -> if (!vm.send(Chips.SEARCH, emptyList(), "Search", about = chip)) vm.askAbout(chip) }.takeIf { canSearch },
@@ -1765,7 +1766,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     found?.let { r -> FoundMailPage(r, vm) { found = null } }
     pasted?.let { (d, words) -> PasteEditor(words, { pasted = d to it }) { vm.repaste(d, words); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
-    viewImage?.let { CompositionLocalProvider(LocalPrivacy provides privacy) { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null, tempShareDir = vm.sharing()) { viewImage = null } } }
+    viewImage?.let { CompositionLocalProvider(LocalPrivacy provides privacy) { ImageViewer(it, canSave = !temporary, onChange = if (canImage && ImageChange.drew(messages, it.paths.first())) vm::change else null, tempShareDir = vm.sharing()) { viewImage = null } } }
     if (readySheet) ReadySheet(app) { readySheet = false }
     if (showTempPrivacy && activeTempSnap != null) {
         TempPrivacySheet(vm, app, activeTempSnap, onConnections = onConnections) { showTempPrivacy = false }

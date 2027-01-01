@@ -39,6 +39,7 @@ class TempPrivacyUiTest {
 
     @After fun tidy() {
         TempResidue.dismissCopyShareWarning()
+        CopyShareWarningHosts.resetForTest()
     }
 
     @Test fun privacyPillMeets48dpAndStatusLineUpdatesLive() {
@@ -63,7 +64,9 @@ class TempPrivacyUiTest {
             .performClick()
         assertEquals(1, opened)
 
-        rule.onNodeWithText("No save · Web on (SearXNG) · Readers off · Tools off · Redact on").assertExists()
+        rule.onNodeWithText("No save · Web on (SearXNG) · Readers off · Tools off · Redact on")
+            .assertHeightIsAtLeast(48.dp)
+            .assertExists()
         rule.onNodeWithText("Nothing is saved here.").assertExists()
         rule.onNodeWithText(TempChatPrivacy.METADATA_NOTE, substring = true).assertExists()
 
@@ -182,5 +185,21 @@ class TempPrivacyUiTest {
         assertEquals(0, copied)
         rule.onNodeWithText("Copy text").performClick()
         assertEquals(1, copied)
+    }
+
+    @Test fun modalCopyShareWarningSuppressesRootDuplicate() {
+        var ran = 0
+        rule.setContent {
+            CabooseTheme("dark") {
+                CopyShareWarningDialog(root = true)
+                CopyShareWarningDialog()
+            }
+        }
+        rule.runOnIdle {
+            TempResidue.requestCopyShareWarning(TempResidue.ExportKind.SHARE, temporary = true) { ran++ }
+        }
+        rule.onAllNodesWithTag("temp-copy-warning").assertCountEquals(1)
+        rule.onNodeWithText("Share").performClick()
+        assertEquals(1, ran)
     }
 }

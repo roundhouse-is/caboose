@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.*
 import app.caboose.data.Address
+import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
 import app.caboose.net.PrivacyHeaders
@@ -140,9 +141,11 @@ internal object TempPrivacyUiLogic {
     fun copyWarningConfirmLabel(w: TempResidue.CopyShareWarning): String = when {
         w.onConfirm == null -> "OK"
         w.actionLabel != "Continue" -> w.actionLabel
-        w.kind == TempResidue.ExportKind.COPY -> "Copy text"
-        w.kind == TempResidue.ExportKind.SHARE -> "Share"
-        w.kind == TempResidue.ExportKind.SAVE -> "Save"
+        else -> when (w.kind) {
+            TempResidue.ExportKind.COPY -> "Copy text"
+            TempResidue.ExportKind.SHARE -> "Share"
+            TempResidue.ExportKind.SAVE -> "Save"
+        }
     }
 
     fun memoryResetLine(result: MemoryResetResult): String {
@@ -156,9 +159,26 @@ internal object TempPrivacyUiLogic {
     }
 
     fun serverSummaryName(settings: Settings): String {
-        val sv = settings.main
+        val sv = settings.of(ModelJob.Chat)
         return sv.name.ifBlank { Address.host(sv.url) }.ifBlank { "Your server" }
     }
+
+    /** Keeps Privacy pill placement identical between empty and active temporary chats for a given window width. */
+    fun pillInBar(temporary: Boolean, big: Boolean, widthDp: Int): Boolean =
+        temporary && !big && widthDp >= 412
+
+    fun memSwitchAvailable(settings: Settings): Boolean = settings.memUrl.startsWith("http")
+
+    fun pastChatsEnabled(settings: Settings): Boolean = ToolLevels.level(settings, PastChats.NAME) != "off"
+
+    fun withPastChatsEnabled(settings: Settings, on: Boolean): Settings =
+        ToolLevels.set(settings, PastChats.NAME, if (on) "ask" else "off")
+
+    fun tempSearchAllowed(temporary: Boolean, sw: TempChatSwitches): Boolean =
+        !temporary || sw.effectiveWebSearch
+
+    fun tempToolsAllowed(temporary: Boolean, sw: TempChatSwitches): Boolean =
+        !temporary || sw.effectiveTools
 
     fun searchStatusSummary(snap: TempChatPrivacySnapshot): String = when {
         snap.switches.localOnly -> "Local only is on. Search and network calls are off."
@@ -228,19 +248,21 @@ internal fun TempStatusLine(
             .fillMaxWidth()
             .background(C.surface2)
             .testTag("temp-status-line")
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = if (showPrivacyPill) 6.dp else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .focusRing(RoundedCornerShape(8.dp))
                 .clickable(role = Role.Button, onClickLabel = "Open privacy details", onClick = onOpenPrivacy)
+                .padding(vertical = 8.dp)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.padding(top = 5.dp)) { Lamp(lamp, size = 8.dp) }
+            Lamp(lamp, size = 8.dp)
             Text(
                 snap.statusLine,
                 style = T.small.copy(fontWeight = FontWeight.SemiBold),
@@ -353,7 +375,12 @@ internal fun TempPrivacySheet(
 
     fun push(next: TempPrivacyPage) { stack = stack + next }
     fun pop() {
+        if (page == TempPrivacyPage.Proxy) vm.refreshTempPrivacy()
         if (stack.size > 1) stack = stack.dropLast(1) else onClose()
+    }
+    val closeSheet: () -> Unit = {
+        if (page == TempPrivacyPage.Proxy) vm.refreshTempPrivacy()
+        onClose()
     }
 
     BackHandler(enabled = stack.size > 1) { pop() }
@@ -368,7 +395,7 @@ internal fun TempPrivacySheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onClose,
+        onDismissRequest = closeSheet,
         sheetState = wholeSheet(),
         containerColor = C.bg,
         contentColor = C.text,
@@ -1104,6 +1131,8 @@ internal fun MemorySummaryContent(
     onReset: () -> Unit,
     onPrefsChanged: () -> Unit,
 ) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
     var confirmReset by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
@@ -1223,14 +1252,18 @@ internal fun MemorySummaryContent(
                     detail = "Count repeated patterns on this phone.",
                     enabled = !settings.aboutOff,
                 ) { on ->
-                    prefs.update { it.copy(aboutCount = on) }
-                    onPrefsChanged()
+                    scope.launch {
+                        InsightDesk(ctx).count(on)
+                        onPrefsChanged()
+                    }
                 }
                 Rule()
+                val memReady = TempPrivacyUiLogic.memSwitchAvailable(settings)
                 SwitchRow(
                     title = "Nowledge Mem",
-                    checked = settings.memOn,
-                    detail = "Read and save in ordinary chats only.",
+                    checked = memReady && settings.memOn,
+                    detail = if (memReady) "Read and save in ordinary chats only." else "Set up a Nowledge Mem server address first.",
+                    enabled = memReady,
                 ) { on ->
                     prefs.update { it.copy(memOn = on) }
                     onPrefsChanged()
@@ -1238,10 +1271,10 @@ internal fun MemorySummaryContent(
                 Rule()
                 SwitchRow(
                     title = "Past-chat search",
-                    checked = settings.toolOn[PastChats.NAME] != false,
+                    checked = TempPrivacyUiLogic.pastChatsEnabled(settings),
                     detail = "Find ordinary chats only.",
                 ) { on ->
-                    prefs.update { it.copy(toolOn = it.toolOn + (PastChats.NAME to on)) }
+                    prefs.update { TempPrivacyUiLogic.withPastChatsEnabled(it, on) }
                     onPrefsChanged()
                 }
                 Rule()
@@ -1652,9 +1685,27 @@ private fun SmallPillAction(label: String, spoken: String, onClick: () -> Unit) 
     }
 }
 
+/** Tracks modal dialog hosts rendering [CopyShareWarningDialog] so the root host does not duplicate it. */
+internal object CopyShareWarningHosts {
+    var modalCount by mutableIntStateOf(0)
+        private set
+
+    fun enterModal() { modalCount++ }
+    fun exitModal() { modalCount = (modalCount - 1).coerceAtLeast(0) }
+    fun shouldShow(root: Boolean): Boolean = !root || modalCount == 0
+    fun resetForTest() { modalCount = 0 }
+}
+
 /** Global dialog host for temporary-chat copy/share/save warnings and notices (#482). */
 @Composable
-internal fun CopyShareWarningDialog() {
+internal fun CopyShareWarningDialog(root: Boolean = false) {
+    if (!root) {
+        DisposableEffect(Unit) {
+            CopyShareWarningHosts.enterModal()
+            onDispose { CopyShareWarningHosts.exitModal() }
+        }
+    }
+    if (!CopyShareWarningHosts.shouldShow(root)) return
     val state by TempResidue.state.collectAsStateWithLifecycle()
     val warning = state.copyShareWarning ?: return
     val confirmLabel = TempPrivacyUiLogic.copyWarningConfirmLabel(warning)

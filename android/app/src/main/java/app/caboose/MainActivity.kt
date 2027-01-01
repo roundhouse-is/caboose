@@ -403,7 +403,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(tempResidue.recentsHidden) {
                     app.caboose.agent.TempResidue.syncRecentsProtection(this@MainActivity, tempResidue.recentsHidden)
                 }
-                CopyShareWarningDialog()
+                CopyShareWarningDialog(root = true)
                 val chat: ChatVm = viewModel()
                 // The questions asked from a folder page, apart from the chat. See docs/design/folder-work.md.
                 val exchange: ChatVm = viewModel(key = "exchange")

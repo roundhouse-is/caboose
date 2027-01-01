@@ -115,4 +115,24 @@ class ChatTextTest {
         assertTrue(plain, plain.startsWith("Take the umbrella.\n\nWeather") && "Tue 29 Dec 2026, 2 entries\n- 09:00 to 10:30: Dentist *Marlow*" in plain)
         assertTrue("Blood test" in ChatText.words(m, look.copy(locked = false), md = false))
     }
+
+    @Test fun restoreTempSaidRestoresTextQuoteAndNote() {
+        val said = Said(
+            you = false,
+            text = "Hello [NAME_1]",
+            quote = "From [EMAIL_1]",
+            note = "Sent to [PHONE_1]",
+        )
+        val map = mapOf(
+            "[NAME_1]" to "Nora Lind",
+            "[EMAIL_1]" to "nora.lind@example.test",
+            "[PHONE_1]" to "+49 30 555 0194",
+        )
+        val restored = restoreTempSaid(said) { raw ->
+            map.entries.fold(raw) { acc, (k, v) -> acc.replace(k, v) }
+        }
+        assertEquals("Hello Nora Lind", restored.text)
+        assertEquals("From nora.lind@example.test", restored.quote)
+        assertEquals("Sent to +49 30 555 0194", restored.note)
+    }
 }

@@ -3,6 +3,7 @@ package app.caboose.ui
 import app.caboose.agent.MemoryResetResult
 import app.caboose.agent.MemorySummary
 import app.caboose.agent.MemorySummaryDesk
+import app.caboose.agent.PastChats
 import app.caboose.agent.RedactionAction
 import app.caboose.agent.RedactionEngine
 import app.caboose.agent.RedactionKind
@@ -12,6 +13,9 @@ import app.caboose.agent.SearchKind
 import app.caboose.agent.TempChatPrivacy
 import app.caboose.agent.TempChatSwitches
 import app.caboose.agent.TempResidue
+import app.caboose.data.JobPick
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.NetworkProxyConfig
 import org.junit.Assert.assertEquals
@@ -157,6 +161,79 @@ class TempPrivacyUiTest {
         )
         assertEquals("1 saved fact", TempPrivacyUiLogic.pluralFacts(1))
         assertEquals("0 saved facts", TempPrivacyUiLogic.pluralFacts(0))
+    }
+
+    @Test fun serverSummaryNameUsesChatJobServerNotMain() {
+        val main = ModelServer(ModelServer.FIRST, "https://main.example.test", "Main Host", key = "k")
+        val chat = ModelServer("srv-2", "https://chat.example.test", "Chat Host", key = "k")
+        val settings = Settings(
+            servers = listOf(main, chat),
+            jobs = mapOf(ModelJob.Chat to JobPick(chat.id, "chat-model")),
+        )
+        assertEquals("Chat Host", TempPrivacyUiLogic.serverSummaryName(settings))
+
+        val unnamedChat = chat.copy(name = "")
+        val unnamedSettings = settings.copy(servers = listOf(main, unnamedChat))
+        assertEquals("chat.example.test", TempPrivacyUiLogic.serverSummaryName(unnamedSettings))
+    }
+
+    @Test fun pillInBarStaysConsistentAcrossWidthsAndLargeText() {
+        assertTrue(TempPrivacyUiLogic.pillInBar(temporary = true, big = false, widthDp = 412))
+        assertFalse(TempPrivacyUiLogic.pillInBar(temporary = true, big = false, widthDp = 360))
+        assertFalse(TempPrivacyUiLogic.pillInBar(temporary = true, big = true, widthDp = 412))
+        assertFalse(TempPrivacyUiLogic.pillInBar(temporary = false, big = false, widthDp = 412))
+    }
+
+    @Test fun memorySwitchHelpersHonorHttpUrlAndToolPerm() {
+        assertFalse(TempPrivacyUiLogic.memSwitchAvailable(Settings(memUrl = "")))
+        assertFalse(TempPrivacyUiLogic.memSwitchAvailable(Settings(memUrl = "ftp://mem.example.test")))
+        assertTrue(TempPrivacyUiLogic.memSwitchAvailable(Settings(memUrl = "https://mem.example.test")))
+
+        val permOff = Settings(toolOn = mapOf(PastChats.NAME to true), toolPerm = mapOf(PastChats.NAME to "off"))
+        assertFalse(TempPrivacyUiLogic.pastChatsEnabled(permOff))
+
+        val reEnabled = TempPrivacyUiLogic.withPastChatsEnabled(permOff, true)
+        assertTrue(TempPrivacyUiLogic.pastChatsEnabled(reEnabled))
+        assertEquals(true, reEnabled.toolOn[PastChats.NAME])
+        assertEquals("ask", reEnabled.toolPerm[PastChats.NAME])
+
+        val turnedOff = TempPrivacyUiLogic.withPastChatsEnabled(reEnabled, false)
+        assertFalse(TempPrivacyUiLogic.pastChatsEnabled(turnedOff))
+        assertEquals(false, turnedOff.toolOn[PastChats.NAME])
+    }
+
+    @Test fun tempActionGatesFollowEffectiveSwitches() {
+        val defaults = TempChatSwitches()
+        assertTrue(TempPrivacyUiLogic.tempSearchAllowed(temporary = true, defaults))
+        assertFalse(TempPrivacyUiLogic.tempToolsAllowed(temporary = true, defaults))
+
+        val webOff = defaults.copy(webSearch = false, researchAndTools = true)
+        assertFalse(TempPrivacyUiLogic.tempSearchAllowed(temporary = true, webOff))
+        assertTrue(TempPrivacyUiLogic.tempToolsAllowed(temporary = true, webOff))
+
+        val localOnly = defaults.copy(webSearch = true, researchAndTools = true, localOnly = true)
+        assertFalse(TempPrivacyUiLogic.tempSearchAllowed(temporary = true, localOnly))
+        assertFalse(TempPrivacyUiLogic.tempToolsAllowed(temporary = true, localOnly))
+
+        assertTrue(TempPrivacyUiLogic.tempSearchAllowed(temporary = false, localOnly))
+        assertTrue(TempPrivacyUiLogic.tempToolsAllowed(temporary = false, localOnly))
+    }
+
+    @Test fun copyShareWarningHostsSuppressRootWhileModalActive() {
+        CopyShareWarningHosts.resetForTest()
+        try {
+            assertTrue(CopyShareWarningHosts.shouldShow(root = true))
+            assertTrue(CopyShareWarningHosts.shouldShow(root = false))
+
+            CopyShareWarningHosts.enterModal()
+            assertFalse(CopyShareWarningHosts.shouldShow(root = true))
+            assertTrue(CopyShareWarningHosts.shouldShow(root = false))
+
+            CopyShareWarningHosts.exitModal()
+            assertTrue(CopyShareWarningHosts.shouldShow(root = true))
+        } finally {
+            CopyShareWarningHosts.resetForTest()
+        }
     }
 
     @Test fun tempPrivacyUiHasNoHardcodedVendorsEmDashesOrFakeAnonymityClaims() {
