@@ -29,6 +29,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.RecordedRequest
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderFit
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderModel
@@ -818,8 +819,8 @@ class WaitingStoreTest {
                 put("shop", JsonPrimitive(shop))
             })
             val entries = buildList {
-                if (order.isNotBlank()) add(app.caboose.folders.FolderEntry(kind = "number", label = "order", value = order, quote = order, at = now + uid))
-                if (item.isNotBlank()) add(app.caboose.folders.FolderEntry(kind = "item", label = "1", words = item, quote = item, at = now + uid))
+                if (order.isNotBlank()) add(FolderEntry(kind = "number", label = "order", value = order, quote = order, at = now + uid))
+                if (item.isNotBlank()) add(FolderEntry(kind = "item", label = "1", words = item, quote = item, at = now + uid))
             }
             return ReadMail(m, ans, OrderRead.Accepted(entries, emptyList(), "", mark = ShopPage.ORDER))
         }
@@ -860,7 +861,7 @@ class WaitingStoreTest {
                 subject = "Mail $uid", at = now + uid, text = "Body $uid", newsletter = newsletter,
             )
             val ans = JsonObject(mapOf("kind" to JsonPrimitive(kind)))
-            val entries = if (item.isNotBlank()) listOf(app.caboose.folders.FolderEntry(kind = "item", label = "1", words = item, quote = item, at = now + uid)) else emptyList()
+            val entries = if (item.isNotBlank()) listOf(FolderEntry(kind = "item", label = "1", words = item, quote = item, at = now + uid)) else emptyList()
             return ReadMail(m, ans, OrderRead.Accepted(entries, emptyList(), "", mark = ShopPage.ORDER))
         }
         val reads = listOf(
