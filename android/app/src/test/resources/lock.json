@@ -290,6 +290,17 @@
         {"name": "the warning about the account stays", "rule": 3, "why": "The same doctor on the same treatment day. Is this about the same treatment? The account is another one. Check it before you pay.", "accounts": true, "under": [2], "says": "The account is another one. Check it before you pay."},
         {"name": "a sentence about the number names no treatment", "rule": 1, "why": "It has the number of that bill, but another amount.", "accounts": false, "under": [1, 2], "says": "It has the number of that bill, but another amount."}
       ]
+    },
+    "unneeded": {
+      "how": "Which rows have no word across their group and no live owner, so deletion or a sweep may drop them. rows: file, optional of (defaults to file), optional word (null when absent), optional at (defaults to 10). live: hashes still referenced. candidates: optional filter so only groups touching a candidate are considered. before: optional timestamp cutoff; every member of a group must have at < before. drop: hashes returned.",
+      "cases": [
+        {"name": "empty rows", "rows": [], "live": [], "drop": []},
+        {"name": "all unmarked groups including dangling", "rows": [{"file": "m1", "word": true}, {"file": "m2", "of": "m1"}, {"file": "n1", "word": false}, {"file": "n2", "of": "n1"}, {"file": "u1", "at": 10}, {"file": "u2", "of": "u1", "at": 20}, {"file": "v1", "at": 100}, {"file": "v2", "of": "v1", "at": 100}, {"file": "dangling", "of": "missing", "at": 5}], "live": [], "drop": ["u1", "u2", "v1", "v2", "dangling"]},
+        {"name": "live member spares whole group", "rows": [{"file": "m1", "word": true}, {"file": "m2", "of": "m1"}, {"file": "n1", "word": false}, {"file": "n2", "of": "n1"}, {"file": "u1", "at": 10}, {"file": "u2", "of": "u1", "at": 20}, {"file": "v1", "at": 100}, {"file": "v2", "of": "v1", "at": 100}, {"file": "dangling", "of": "missing", "at": 5}], "live": ["u2"], "drop": ["v1", "v2", "dangling"]},
+        {"name": "candidates filters to matching group", "rows": [{"file": "m1", "word": true}, {"file": "m2", "of": "m1"}, {"file": "n1", "word": false}, {"file": "n2", "of": "n1"}, {"file": "u1", "at": 10}, {"file": "u2", "of": "u1", "at": 20}, {"file": "v1", "at": 100}, {"file": "v2", "of": "v1", "at": 100}, {"file": "dangling", "of": "missing", "at": 5}], "live": [], "candidates": ["u2"], "drop": ["u1", "u2"]},
+        {"name": "before drops groups wholly older than cutoff", "rows": [{"file": "m1", "word": true}, {"file": "m2", "of": "m1"}, {"file": "n1", "word": false}, {"file": "n2", "of": "n1"}, {"file": "u1", "at": 10}, {"file": "u2", "of": "u1", "at": 20}, {"file": "v1", "at": 100}, {"file": "v2", "of": "v1", "at": 100}, {"file": "dangling", "of": "missing", "at": 5}], "live": [], "before": 50, "drop": ["u1", "u2", "dangling"]},
+        {"name": "before spares group with a newer member", "rows": [{"file": "m1", "word": true}, {"file": "m2", "of": "m1"}, {"file": "n1", "word": false}, {"file": "n2", "of": "n1"}, {"file": "u1", "at": 10}, {"file": "u2", "of": "u1", "at": 20}, {"file": "v1", "at": 100}, {"file": "v2", "of": "v1", "at": 100}, {"file": "dangling", "of": "missing", "at": 5}], "live": [], "before": 15, "drop": ["dangling"]}
+      ]
     }
   },
   "reaches": {

@@ -475,21 +475,18 @@ class PrivatePapersTest {
 
     // ---- cleanup of orphaned rows without a word (#501) ----
 
-    @Test fun unneededFollowsDeletionAndRetentionRules() {
-        fun row(h: String, of: String = h, word: Boolean? = null, at: Long = 10) = PrivatePaper(h, 1, of, word, at)
-        val rows = listOf(
-            row("m1", word = true), row("m2", of = "m1"),
-            row("n1", word = false), row("n2", of = "n1"),
-            row("u1", at = 10), row("u2", of = "u1", at = 20),
-            row("v1", at = 100), row("v2", of = "v1", at = 100),
-            row("dangling", of = "missing", at = 5),
-        )
-        assertEquals(emptySet<String>(), PaperLock.unneeded(emptyList(), emptySet()))
-        assertEquals(setOf("u1", "u2", "v1", "v2", "dangling"), PaperLock.unneeded(rows, emptySet()))
-        assertEquals(setOf("v1", "v2", "dangling"), PaperLock.unneeded(rows, setOf("u2")))
-        assertEquals(setOf("u1", "u2"), PaperLock.unneeded(rows, emptySet(), candidates = setOf("u2")))
-        assertEquals(setOf("u1", "u2", "dangling"), PaperLock.unneeded(rows, emptySet(), before = 50))
-        assertEquals(setOf("dangling"), PaperLock.unneeded(rows, emptySet(), before = 15))
+    @Test fun unneededFollowsTheSharedCases() {
+        for (c in doc.cases("unneeded")) {
+            val rows = c.getValue("rows").jsonArray.map { it.jsonObject }.map { r ->
+                val f = r.s("file")
+                PrivatePaper(f, 1, r.s("of").ifEmpty { f }, r["word"]?.jsonPrimitive?.booleanOrNull, r["at"]?.jsonPrimitive?.long ?: 10L)
+            }
+            val live = c.getValue("live").jsonArray.map { it.jsonPrimitive.content }.toSet()
+            val candidates = c["candidates"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet()
+            val before = c["before"]?.jsonPrimitive?.longOrNull
+            val want = c.getValue("drop").jsonArray.map { it.jsonPrimitive.content }.toSet()
+            assertEquals(c.s("name"), want, PaperLock.unneeded(rows, live, candidates, before))
+        }
     }
 
     @Test fun deletingAChatRemovesUnmarkedCopiesAndKeepsLiveOrMarkedOnes() = runBlocking {
@@ -565,6 +562,69 @@ class PrivatePapersTest {
             assertTrue(twoKey.hash in left && twoCopyKey.hash in left)
         } finally {
             chatDao.clearMessages(); chatDao.clearConversations()
+        }
+    }
+
+    @Test fun deletingLibraryItemsRemovesUnmarkedRowsAndKeepsLiveOrMarkedOnes() = runBlocking {
+        val db = AppDb.get(ctx); val chatDao = db.dao()
+        try {
+            chatDao.clearMessages(); chatDao.clearConversations(); chatDao.clearFiles()
+            val docText = DocText.ofPages(listOf("Library lease text"))
+            val docTxt = file("doc-lib0001.txt", docText.encode())
+            val docPdf = file(app.caboose.docs.DocScan.pdf(docTxt.name), "%PDF lib doc")
+            val docSent = "Check this" + DocMessage.compose(listOf(Triple("Lib.pdf", docTxt.name, docText)), 131_072)
+            val docBody = DocMessage.bodies(docSent).getValue(docTxt.name)
+            val docPdfKey = PrivatePapers.key(docPdf); val docBodyKey = PrivatePapers.key(docBody)
+            PrivatePapers.copied(ctx, docPdfKey, docBodyKey)
+
+            val picSrc = photo("lib_pic_src.png", 32, 24, Color.RED); val picCopy = photo("lib_pic_copy.png", 16, 12, Color.RED)
+            val picSrcKey = PrivatePapers.key(picSrc); val picCopyKey = PrivatePapers.key(picCopy)
+            PrivatePapers.copied(ctx, picSrcKey, picCopyKey); picSrc.delete()
+
+            val storedSrc = file("lib_stored_src.pdf", "%PDF stored orig"); val stored = file("lib_stored.pdf", "%PDF stored copy")
+            val storedSrcKey = PrivatePapers.key(storedSrc); val storedKey = PrivatePapers.key(stored)
+            PrivatePapers.copied(ctx, storedSrcKey, storedKey); storedSrc.delete()
+
+            val liveSrc = photo("lib_live_src.png", 32, 24, Color.GREEN); val liveCopy = photo("lib_live_copy.png", 16, 12, Color.GREEN)
+            val liveSrcKey = PrivatePapers.key(liveSrc); val liveCopyKey = PrivatePapers.key(liveCopy)
+            PrivatePapers.copied(ctx, liveSrcKey, liveCopyKey); liveSrc.delete()
+
+            val privFrom = photo("lib_priv_src.png", 32, 24, Color.BLUE); val privCopy = photo("lib_priv_copy.png", 16, 12, Color.BLUE)
+            val privFromKey = PrivatePapers.key(privFrom); val privCopyKey = PrivatePapers.key(privCopy)
+            PrivatePapers.copied(ctx, privFromKey, privCopyKey); make(privFrom, true); privFrom.delete()
+
+            val openFile = photo("lib_open.png", 32, 24, Color.YELLOW)
+            val openKey = PrivatePapers.key(openFile); make(openFile, false)
+
+            chatDao.upsert(Conversation("lib", "Library", 1, 1))
+            val docMsgId = chatDao.insert(Message(conversationId = "lib", role = "user", content = docSent, createdAt = 1))
+            val picMsgId = chatDao.insert(Message(conversationId = "lib", role = "user", kind = "image", content = "", mediaPath = picCopy.path, createdAt = 2))
+            chatDao.insert(Message(conversationId = "lib", role = "user", kind = "image", content = "", mediaPath = liveCopy.path, createdAt = 3))
+            val privMsgId = chatDao.insert(Message(conversationId = "lib", role = "user", kind = "image", content = "", mediaPath = privCopy.path, createdAt = 4))
+            val openMsgId = chatDao.insert(Message(conversationId = "lib", role = "user", kind = "image", content = "", mediaPath = openFile.path, createdAt = 5))
+            val storedId = chatDao.insert(app.caboose.data.StoredFile(path = stored.path, name = stored.name, mime = "application/pdf", size = stored.length(), createdAt = 6))
+
+            val docItem = MediaItem("d$docMsgId.${docTxt.name}", docTxt.path, "Lib.pdf", "text/plain", docTxt.length(), 1, chat = "lib", message = docMsgId)
+            val picItem = MediaItem("m$picMsgId", picCopy.path, picCopy.name, "image/*", picCopy.length(), 2, chat = "lib", message = picMsgId)
+            val privItem = MediaItem("m$privMsgId", privCopy.path, privCopy.name, "image/*", privCopy.length(), 4, chat = "lib", message = privMsgId)
+            val openItem = MediaItem("m$openMsgId", openFile.path, openFile.name, "image/*", openFile.length(), 5, chat = "lib", message = openMsgId)
+            val storedItem = MediaItem("f$storedId", stored.path, stored.name, "application/pdf", stored.length(), 6)
+
+            ChatFiles.delete(ctx, db, listOf(docItem))
+            var left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+            assertFalse("attached doc pdf and body rows go", docPdfKey.hash in left || docBodyKey.hash in left)
+            assertFalse("scan pdf file is released", docPdf.exists())
+            assertTrue("unrelated photo and stored file stay", picSrcKey.hash in left && picCopyKey.hash in left && storedSrcKey.hash in left && storedKey.hash in left)
+
+            ChatFiles.delete(ctx, db, listOf(picItem, storedItem, privItem, openItem))
+            left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+            assertFalse("deleted photo rows go", picSrcKey.hash in left || picCopyKey.hash in left)
+            assertFalse("deleted stored file rows go", storedSrcKey.hash in left || storedKey.hash in left)
+            assertTrue("live unmarked group stays", liveSrcKey.hash in left && liveCopyKey.hash in left)
+            assertTrue("marked private group stays", privFromKey.hash in left && privCopyKey.hash in left)
+            assertTrue("marked not-private row stays", openKey.hash in left)
+        } finally {
+            chatDao.clearMessages(); chatDao.clearConversations(); chatDao.clearFiles()
         }
     }
 

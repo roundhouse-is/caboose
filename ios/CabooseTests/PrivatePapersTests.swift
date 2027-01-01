@@ -728,21 +728,20 @@ import UIKit
 
     // MARK: Cleanup of orphaned rows without a word (#501)
 
-    @Test func unneededFollowsDeletionAndRetentionRules() {
-        func row(_ h: String, of: String? = nil, word: Bool? = nil, at: Int = 10) -> PrivateRow { PrivateRow(hash: h, size: 1, first: of ?? h, word: word, at: at) }
-        let rows = [
-            row("m1", word: true), row("m2", of: "m1"),
-            row("n1", word: false), row("n2", of: "n1"),
-            row("u1", at: 10), row("u2", of: "u1", at: 20),
-            row("v1", at: 100), row("v2", of: "v1", at: 100),
-            row("dangling", of: "missing", at: 5),
-        ]
-        #expect(PaperLock.unneeded([], live: []).isEmpty)
-        #expect(PaperLock.unneeded(rows, live: []) == ["u1", "u2", "v1", "v2", "dangling"])
-        #expect(PaperLock.unneeded(rows, live: ["u2"]) == ["v1", "v2", "dangling"])
-        #expect(PaperLock.unneeded(rows, live: [], candidates: ["u2"]) == ["u1", "u2"])
-        #expect(PaperLock.unneeded(rows, live: [], before: 50) == ["u1", "u2", "dangling"])
-        #expect(PaperLock.unneeded(rows, live: [], before: 15) == ["dangling"])
+    @Test func unneededFollowsTheSharedCases() throws {
+        let all = try #require(try vectors("lock")["private"]?["unneeded"]?["cases"]?.items)
+        #expect(!all.isEmpty)
+        for c in all {
+            let rows = (c["rows"]?.items ?? []).map { r in
+                let f = r["file"]?.text ?? ""
+                return PrivateRow(hash: f, size: 1, first: r["of"]?.text ?? f, word: r["word"]?.flag, at: r["at"]?.count ?? 10)
+            }
+            let live = Set((c["live"]?.items ?? []).compactMap(\.text))
+            let candidates = c["candidates"]?.items.map { Set($0.compactMap(\.text)) }
+            let before = c["before"]?.count
+            let want = Set((c["drop"]?.items ?? []).compactMap(\.text))
+            #expect(PaperLock.unneeded(rows, live: live, candidates: candidates, before: before) == want, "\(c["name"]?.text ?? "")")
+        }
     }
 
     @Test func deletingAChatRemovesUnmarkedCopiesAndPaperIndexWhileKeepingLiveOrMarkedOnes() throws {
@@ -823,6 +822,49 @@ import UIKit
         store.deletePicture(ePic)
         left = Set(p.all.map(\.hash))
         #expect(!left.contains(srcKey.hash) && !left.contains(copyKey.hash))
+    }
+
+    @Test func deletingAnEntryOrWaitingRemovesAttachedUnmarkedRowsBeforeSave() throws {
+        let a = try phone(), store = a.store, c = store.context, p = store.privates
+        let chat = Chat(title: "Direct deletes", system: "")
+        let e = Entry(order: 0, role: .user, text: "")
+        let eKeep = Entry(order: 1, role: .user, text: "")
+        let w = Waiting(text: "", part: "", photos: [], search: false)
+
+        let ePdf = Data("%PDF entry".utf8), attE = Attached(order: 0, name: "Entry.pdf", text: FileText(lines: "Entry unmarked text"))
+        let ePdfKey = PrivatePapers.key(ePdf), eWordsKey = PrivatePapers.key(attE.words)
+        p.copied(ePdfKey, eWordsKey)
+
+        let wPdf = Data("%PDF waiting".utf8), attW = Attached(order: 0, name: "Waiting.pdf", text: FileText(lines: "Waiting unmarked text"))
+        let wPdfKey = PrivatePapers.key(wPdf), wWordsKey = PrivatePapers.key(attW.words)
+        p.copied(wPdfKey, wWordsKey)
+
+        let kPdf = Data("%PDF keep".utf8), attK = Attached(order: 0, name: "Keep.pdf", text: FileText(lines: "Kept unmarked text"))
+        let kPdfKey = PrivatePapers.key(kPdf), kWordsKey = PrivatePapers.key(attK.words)
+        p.copied(kPdfKey, kWordsKey)
+
+        c.insert(chat); c.insert(e); e.chat = chat; c.insert(eKeep); eKeep.chat = chat; c.insert(w); w.chat = chat
+        c.insert(attE); attE.entry = e; c.insert(attK); attK.entry = eKeep; c.insert(attW); attW.waiting = w
+        c.insert(PaperIndex(attE.id, PaperParts([], turn: PaperParts.chat, in: store.media)))
+        c.insert(PaperIndex(attW.id, PaperParts([], turn: PaperParts.chat, in: store.media)))
+        try c.save()
+
+        store.delete([e])
+        var left = Set(p.all.map(\.hash))
+        #expect(!left.contains(ePdfKey.hash) && !left.contains(eWordsKey.hash))
+        #expect(left.contains(wPdfKey.hash) && left.contains(wWordsKey.hash))
+        #expect(left.contains(kPdfKey.hash) && left.contains(kWordsKey.hash))
+        #expect(try c.fetchCount(FetchDescriptor<PaperIndex>()) == 1)
+
+        store.delete(w)
+        left = Set(p.all.map(\.hash))
+        #expect(!left.contains(wPdfKey.hash) && !left.contains(wWordsKey.hash))
+        #expect(left.contains(kPdfKey.hash) && left.contains(kWordsKey.hash))
+        #expect(try c.fetchCount(FetchDescriptor<PaperIndex>()) == 0)
+
+        try c.save()
+        left = Set(p.all.map(\.hash))
+        #expect(left == [kPdfKey.hash, kWordsKey.hash])
     }
 
     @Test func deletingAFolderAndRemovingAPaperPreserveUndoThenPrune() async throws {
