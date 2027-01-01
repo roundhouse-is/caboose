@@ -1,7 +1,7 @@
 package app.caboose.watch
 
 import android.content.Context
-import app.caboose.agent.Addresses
+import app.caboose.agent.Ssrf
 import app.caboose.agent.FoundLinks
 import app.caboose.data.AppDb
 import app.caboose.data.ChatDao
@@ -135,6 +135,7 @@ object WatchUiRules {
     private val nonShopPathTokens = setOf("blog", "log", "posts", "post", "article", "articles", "news", "docs", "doc", "wiki", "changelog", "notes")
     private val flightRx = Regex("(?i)\\b(?:flight\\s+)?[A-Z]{2}\\s?\\d{2,4}\\b")
     private val vsRx = Regex("(?i)\\b[\\p{L}0-9]+\\s+(?:vs\\.?|versus|v\\.)\\s+[\\p{L}0-9]+\\b")
+    private val bareHostRx = Regex("^(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?\\.)+(?:xn--[a-z0-9-]+|\\p{L}{2,24})(?::\\d{1,5})?(?:[/?#]\\S*)?$", RegexOption.IGNORE_CASE)
     private val stampFmt = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH)
     private val clockFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
     private val dayFmt = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
@@ -419,11 +420,13 @@ object WatchUiRules {
                 goal = "Important changes, new posts, or actions needed",
             )
         }
-        val bare = Addresses.all(text).firstOrNull()
-        if (bare != null && !text.contains(' ')) {
-            val clean = WatchDedup.cleanUrl(bare)
-            val host = WatchPrompt.hostOf(clean).ifBlank { text }
-            return ParsedInput(host.take(120), clean, "", false, "Important changes, new posts, or actions needed")
+        if (bareHostRx.matches(text)) {
+            val whole = Ssrf.whole(text)
+            if (whole.startsWith("https://")) {
+                val clean = WatchDedup.cleanUrl(whole)
+                val host = WatchPrompt.hostOf(clean).ifBlank { text }
+                return ParsedInput(host.take(120), clean, "", false, "Important changes, new posts, or actions needed")
+            }
         }
         val entity = flightRx.containsMatchIn(text) || vsRx.containsMatchIn(text)
         return ParsedInput(

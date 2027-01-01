@@ -82,6 +82,20 @@ class WatchUiRulesTest {
         }
     }
 
+    @Test fun singleFieldParserHandlesBareHostEdgeCases() {
+        val withPortAndTracking = WatchUiRules.parseSingleField("northline.example:8443/releases?utm_source=chat&tab=2")!!
+        assertEquals("https://northline.example:8443/releases?tab=2", withPortAndTracking.url)
+        assertEquals("", withPortAndTracking.query)
+        assertFalse(withPortAndTracking.isEntity)
+
+        for (topic in listOf("localhost.local", "192.168.1.5:3000/status", "foo.bar!noturl", "northline.example/releases\tnotes", "user@northline.example")) {
+            val parsed = WatchUiRules.parseSingleField(topic)!!
+            assertEquals(topic, "", parsed.url)
+            assertEquals(topic, topic, parsed.query)
+            assertFalse(topic, parsed.isEntity)
+        }
+    }
+
     @Test fun singleFieldAndTailPreserveUnicodeServerWords() {
         for (w in serverWords) {
             val parsed = WatchUiRules.parseSingleField("Watch updates for $w")
