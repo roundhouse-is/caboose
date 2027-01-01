@@ -33,11 +33,11 @@ nonisolated enum StandingWatchState: String, Codable, CaseIterable, Sendable {
     case ended
     case archived
 
-    /// Active non-price watches count toward the 15-watch cap (matches Android activeCapStates).
+    /// Active non-price watches count toward the 15-watch cap (including snoozed so auto-resume cannot exceed the cap).
     var countsTowardCap: Bool {
         switch self {
-        case .reading, .on, .onOpen, .new, .needsYou, .blocked, .failed: true
-        case .draft, .paused, .snoozed, .ended, .archived: false
+        case .reading, .on, .onOpen, .new, .needsYou, .snoozed, .blocked, .failed: true
+        case .draft, .paused, .ended, .archived: false
         }
     }
 
@@ -352,11 +352,12 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
         get { (try? JSONDecoder().decode([String].self, from: seenItemIdsData)) ?? [] }
         set { seenItemIdsData = newValue.isEmpty ? Data() : (try? JSONEncoder().encode(Array(newValue.suffix(StandingWatchRules.maxSeenUrls)))) ?? seenItemIdsData }
     }
-    var localSections: [String: String] {
-        get { (try? JSONDecoder().decode([String: String].self, from: localSnapshotData)) ?? [:] }
+    /// Raw UTF-8 snapshot text stored directly (capped at maxSnapshotBytes) to avoid JSON escaping loss.
+    var localSnapshotText: String {
+        get { localSnapshotData.isEmpty ? "" : String(decoding: localSnapshotData, as: UTF8.self) }
         set {
-            let encoded = newValue.isEmpty ? Data() : (try? JSONEncoder().encode(newValue)) ?? Data()
-            localSnapshotData = encoded.count <= StandingWatchRules.maxSectionHashesBytes ? encoded : Data()
+            let capped = StandingWatchRules.capUtf8(newValue, maxBytes: StandingWatchRules.maxSnapshotBytes)
+            localSnapshotData = capped.isEmpty ? Data() : Data(capped.utf8)
         }
     }
 

@@ -357,9 +357,19 @@ nonisolated enum StandingWatchRules {
         var snapshotText: String
     }
 
-    static func diffBlocks(oldSnapshot: String, newSnapshot: String, maxBytes: Int = maxDiffBytes) -> String {
+    static func diffBlocks(oldSnapshot: String, newSnapshot: String, newRaw: String = "", maxBytes: Int = maxDiffBytes) -> String {
         let oldLines = Set(oldSnapshot.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
-        let added = newSnapshot.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !oldLines.contains($0) }
+        if newRaw.isEmpty {
+            let added = newSnapshot.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !oldLines.contains($0) }
+            return capUtf8(added.joined(separator: "\n"), maxBytes: maxBytes)
+        }
+        let added = newRaw.split(separator: "\n").compactMap { rawLine -> String? in
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return nil }
+            let norm = normalizeForHash(trimmed)
+            guard !norm.isEmpty, !oldLines.contains(norm) else { return nil }
+            return trimmed
+        }
         return capUtf8(added.joined(separator: "\n"), maxBytes: maxBytes)
     }
 
@@ -367,7 +377,8 @@ nonisolated enum StandingWatchRules {
         oldHash: String,
         oldSectionHashes: [String: String],
         oldSnapshot: String,
-        newNormalized: String
+        newNormalized: String,
+        newRaw: String = ""
     ) -> SnapshotDiff {
         let newHash = sha256Hex(canonicalForHash(newNormalized))
         let newSections = sectionHashes(fromNormalized: newNormalized)
@@ -380,9 +391,9 @@ nonisolated enum StandingWatchRules {
         }
         let changedSections = newSections.filter { oldSectionHashes[$0.key] != $0.value }.map(\.key).sorted()
         if oldSnapshot.isEmpty {
-            return SnapshotDiff(isInitialBaseline: false, isPostRestoreRebaseline: true, changed: true, newHash: newHash, newSectionHashes: newSections, changedSections: changedSections, diffText: capUtf8(newNormalized, maxBytes: maxDiffBytes), snapshotText: boundedSnapshot)
+            return SnapshotDiff(isInitialBaseline: false, isPostRestoreRebaseline: true, changed: true, newHash: newHash, newSectionHashes: newSections, changedSections: changedSections, diffText: capUtf8(newRaw.isEmpty ? newNormalized : newRaw, maxBytes: maxDiffBytes), snapshotText: boundedSnapshot)
         }
-        let diff = diffBlocks(oldSnapshot: oldSnapshot, newSnapshot: newNormalized, maxBytes: maxDiffBytes)
+        let diff = diffBlocks(oldSnapshot: oldSnapshot, newSnapshot: newNormalized, newRaw: newRaw, maxBytes: maxDiffBytes)
         return SnapshotDiff(isInitialBaseline: false, isPostRestoreRebaseline: false, changed: !diff.isEmpty || !changedSections.isEmpty, newHash: newHash, newSectionHashes: newSections, changedSections: changedSections, diffText: diff, snapshotText: boundedSnapshot)
     }
 
@@ -534,7 +545,7 @@ nonisolated enum StandingWatchRules {
             return .drop(reason: "ungrounded")
         }
 
-        let wantsAction = (candidate.actionChance.map { $0 >= decisionThreshold } ?? false) || !cleanAction.isEmpty
+        let wantsAction = candidate.actionChance.map { $0 >= decisionThreshold } ?? !cleanAction.isEmpty
         let keptQuote = hasChange ? String(cleanChange.prefix(maxQuoteChars)) : (hasAction ? String(cleanAction.prefix(maxQuoteChars)) : "")
         let outUrl = candidate.candidateUrl.isEmpty ? "" : cleanUrl(candidate.candidateUrl)
         let terminal = verifyTerminalState(claim: candidate.terminalClaim, verifiedQuote: "\(keptQuote) \(cleanAction)", watchType: watchType)
@@ -693,7 +704,8 @@ nonisolated enum StandingWatchRules {
         isThin: Bool,
         hasFeed: Bool,
         robotsStatus: String = "allowed",
-        isClosedHost: Bool = false
+        isClosedHost: Bool = false,
+        finalUrl: String = ""
     ) -> SourceOutcome {
         if isClosedHost || robotsStatus == "refused" { return .onOpen }
         if robotsStatus == "notnow" { return .transientFailure }
@@ -702,6 +714,9 @@ nonisolated enum StandingWatchRules {
         if status == 404 || status == 410 { return .gone }
         if status == 0 || status == 429 || status >= 500 { return .transientFailure }
         if (200..<300).contains(status) {
+            if !finalUrl.isEmpty, let comps = URLComponents(string: finalUrl), PageKinds.isSignIn(comps) {
+                return .blocked
+            }
             if !html.isEmpty {
                 let sample = String(html.prefix(12_000))
                 if Web.hasSignIn(sample, String(Web.plain(sample).prefix(1_600))) || Web.isPaid(html) || looksLikeCaptcha(sample) {

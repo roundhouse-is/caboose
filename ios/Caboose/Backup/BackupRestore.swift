@@ -62,7 +62,7 @@ struct BackupRestore {
             let packing = Dictionary(doc.memories.filter { AboutMe.topic($0.topic ?? "") == AboutMe.pack }.compactMap { m in things[m.id].map { (AboutMe.flat(m.text), $0.uuidString) } }) { a, _ in a }
             for f in store.everyFolder where f.trip.pack != PackData() { f.trip.pack = f.trip.pack.renumbered(entry: { $0 }, medicine: { $0 }) { UUID(uuidString: $0).flatMap { before[$0] }.flatMap { packing[$0] } } }
         }
-        try folders(said, things)
+        try folders(said, things, chats)
         let privates = privateNotes(secret)
         // A question of a folder page goes back to its folder. If the folder is not in the file, it is a chat of Chats.
         let codes = Dictionary(store.everyFolder.map { ($0.code, $0.id) }, uniquingKeysWith: { a, _ in a })
@@ -88,6 +88,7 @@ struct BackupRestore {
         }
         // Backups never include drafts, and restored chats can reuse pre-restore UUIDs.
         store.drafts.clear()
+        if doc.watches != nil { app.watching.recheckSchedule() }
         // At once after the chats, so that none of them stands in a list without its lock.
         let lost = ChatFolders.restore(doc, held: held, chats: chats, store, app.links, privates: privates)
         store.removeMedia(Array(old.subtracting(used)))
@@ -149,7 +150,7 @@ struct BackupRestore {
     }
 
     /// Puts the folders of the file in the place of those of the phone. Without any in it those stay, and the cards lead to them.
-    private func folders(_ said: [Int: UUID], _ things: [Int: UUID]) throws {
+    private func folders(_ said: [Int: UUID], _ things: [Int: UUID], _ chats: [String: UUID]) throws {
         if let new = doc.folders {
             app.folders.stop()
             for f in store.everyFolder { store.erase(f) }

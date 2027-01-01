@@ -160,6 +160,10 @@ nonisolated enum WatchFeeds {
         if ct.contains("json") || text.hasPrefix("{") {
             return parseJSONFeed(text, baseUrl: baseUrl)
         }
+        let lower = text.lowercased()
+        if lower.hasPrefix("<!doctype html") || lower.hasPrefix("<html") {
+            return nil
+        }
         if ct.contains("xml") || ct.contains("rss") || ct.contains("atom") || text.hasPrefix("<") {
             return parseXMLFeed(data, baseUrl: baseUrl)
         }
@@ -299,12 +303,21 @@ nonisolated private final class FeedXMLParser: NSObject, XMLParserDelegate {
         stack.append(full)
         buffer = ""
 
-        if name == "rss" || name == "rdf" {
-            if format == nil { format = .rss }
-        } else if name == "feed" {
-            format = .atom
-        } else if (name == "item" || name == "entry") && items.count < maxItems {
-            if format == nil { format = (name == "entry") ? .atom : .rss }
+        if stack.count == 1 {
+            if name == "rss" || name == "rdf" {
+                format = .rss
+            } else if name == "feed" {
+                format = .atom
+            } else {
+                parser.abortParsing()
+            }
+            return
+        }
+        guard format != nil else {
+            parser.abortParsing()
+            return
+        }
+        if (name == "item" || name == "entry") && items.count < maxItems {
             inItem = true
             itemId = ""
             itemUrl = ""

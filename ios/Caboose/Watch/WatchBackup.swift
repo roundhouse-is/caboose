@@ -152,12 +152,21 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
             ))
         }
 
+        let allSources = store.allWatchSources
+        var companionSeenByWatch: [UUID: [String]] = [:]
+        for s in allSources where s.kind == .feed || s.kind == .index {
+            companionSeenByWatch[s.watchId, default: []].append(contentsOf: s.seenItemIds)
+        }
+
         var nextSourceId = 1
-        for s in store.allWatchSources {
+        for s in allSources {
             guard let wid = watchIds[s.watchId] else { continue }
             let sid = nextSourceId
             nextSourceId += 1
             sourceIds[s.id] = sid
+            let combinedSeen = s.slot == .official
+                ? s.seenItemIds + (companionSeenByWatch[s.watchId] ?? [])
+                : s.seenItemIds
             out.sources.append(Source(
                 id: sid,
                 watchId: wid,
@@ -173,7 +182,7 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
                 contentHash: s.contentHash,
                 sectionHashesJson: encodeHashes(s.sectionHashes),
                 baselineSnapshot: "",
-                seenItemIdsJson: encodeList(s.seenItemIds, max: StandingWatchRules.maxSeenUrls),
+                seenItemIdsJson: encodeList(combinedSeen, max: StandingWatchRules.maxSeenUrls),
                 goneSinceDay: s.goneSinceDay,
                 consecutiveFailures: s.consecutiveFailures,
                 firstFailureAt: s.firstFailureAt?.milliseconds ?? 0,
@@ -255,6 +264,7 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
             watchById[w.id] = model
         }
 
+        var restoredSources: [WatchSource] = []
         for s in sources {
             guard let watch = watchById[s.watchId] else { continue }
             let resolvedKind: WatchSourceKind = s.kind.flatMap(WatchSourceKind.init) ?? (
@@ -285,15 +295,40 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
             model.seenItemIds = Self.decodeList(s.seenItemIdsJson)
             store.context.insert(model)
             sourceById[s.id] = model
+            restoredSources.append(model)
         }
 
+        // Android stores discoveredFeedUrl/discoveredIndexUrl on the official source without a separate feed row.
+        var existingByWatch: [UUID: Set<String>] = [:]
+        for src in restoredSources where !src.canonicalUrl.isEmpty {
+            existingByWatch[src.watchId, default: []].insert(src.canonicalUrl)
+        }
+        for src in restoredSources where src.slot == .official {
+            let companionUrl = !src.discoveredFeedUrl.isEmpty ? src.discoveredFeedUrl : src.discoveredIndexUrl
+            let companionKind: WatchSourceKind = !src.discoveredFeedUrl.isEmpty ? .feed : .index
+            guard !companionUrl.isEmpty else { continue }
+            let canon = StandingWatchRules.canonicalUrl(companionUrl)
+            guard !canon.isEmpty, existingByWatch[src.watchId, default: []].insert(canon).inserted else { continue }
+            let companion = WatchSource(
+                watchId: src.watchId,
+                slot: .feed,
+                kind: companionKind,
+                url: companionUrl,
+                baselineEmpty: true
+            )
+            companion.seenItemIds = src.seenItemIds
+            store.context.insert(companion)
+        }
+
+        var unreadByWatch: [UUID: Int] = [:]
         for e in events {
             guard let watch = watchById[e.watchId] else { continue }
+            let level = WatchEventLevel(rawValue: e.kind) ?? .fyi
             let model = WatchEvent(
                 watchId: watch.id,
                 sourceId: e.sourceId > 0 ? sourceById[e.sourceId]?.id : nil,
                 sourceKind: e.sourceKind,
-                level: WatchEventLevel(rawValue: e.kind) ?? .fyi,
+                level: level,
                 title: String(e.title.prefix(200)),
                 quote: String(e.quote.prefix(StandingWatchRules.maxQuoteChars)),
                 actionQuote: String(e.actionQuote.prefix(StandingWatchRules.maxQuoteChars)),
@@ -310,6 +345,12 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
                 doneAt: e.doneAt > 0 ? Date(milliseconds: e.doneAt) : nil
             )
             store.context.insert(model)
+            if model.readAt == nil && level != .baseline {
+                unreadByWatch[watch.id, default: 0] += 1
+            }
+        }
+        for watch in watchById.values {
+            watch.unreadCount = unreadByWatch[watch.id, default: 0]
         }
     }
 }

@@ -51,6 +51,7 @@ final class WatchCheck {
         var changed: Bool = false
         var needsModel: Bool = false
         var isThinSpa: Bool = false
+        var isDirectFeed: Bool = false
         var isPostRestoreRebaseline: Bool = false
         var pageTitle: String = ""
         var diffText: String = ""
@@ -175,6 +176,7 @@ final class WatchCheck {
         oldSectionHashes: [String: String],
         oldSnapshot: String,
         hasDiscoveredFeed: Bool,
+        seenIds: Set<String> = [],
         obeyRobots: Bool,
         baseline: Bool,
         now: Date = .now,
@@ -210,9 +212,35 @@ final class WatchCheck {
         guard let urlObj = URL(string: finalUrl) ?? URL(string: urlString) else {
             return SourceCheckReport(fetchStatus: .failed, httpCode: fetched.httpCode, finalUrl: finalUrl, sourceOutcome: .transientFailure)
         }
-        let extracted = StandingWatchRules.extractMainText(html: html, url: urlObj)
         let httpCode = fetched.httpCode == 0 ? 200 : fetched.httpCode
-        let earlyOutcome = StandingWatchRules.classifyHttp(status: httpCode, html: html, isThin: extracted.isThin, hasFeed: hasDiscoveredFeed)
+        if let comps = URLComponents(string: finalUrl), PageKinds.isSignIn(comps) {
+            return SourceCheckReport(fetchStatus: .blocked, httpCode: httpCode, finalUrl: finalUrl, sourceOutcome: .blocked)
+        }
+        if let parsed = WatchFeeds.parse(data: fetched.body, contentType: fetched.contentType, baseUrl: urlObj) {
+            let unseen = baseline ? [] : WatchFeeds.newItems(in: parsed.items, seenIds: seenIds)
+            let summaryLines = unseen.map { item in
+                [item.title, item.publishedAt, item.summary, item.url].filter { !$0.isEmpty }.joined(separator: " | ")
+            }.joined(separator: "\n")
+            return SourceCheckReport(
+                fetchStatus: .ok,
+                httpCode: httpCode,
+                finalUrl: finalUrl,
+                sourceOutcome: .ok,
+                changed: !unseen.isEmpty,
+                needsModel: !unseen.isEmpty,
+                isDirectFeed: true,
+                pageTitle: parsed.title,
+                diffText: summaryLines,
+                fullText: summaryLines,
+                contentHash: StandingWatchRules.sha256Hex(parsed.items.map { $0.id + ":" + $0.url }.sorted().joined(separator: "\n")),
+                etag: fetched.etag,
+                modified: fetched.modified,
+                feedItems: parsed.items,
+                newFeedItems: unseen
+            )
+        }
+        let extracted = StandingWatchRules.extractMainText(html: html, url: urlObj)
+        let earlyOutcome = StandingWatchRules.classifyHttp(status: httpCode, html: html, isThin: extracted.isThin, hasFeed: hasDiscoveredFeed, finalUrl: finalUrl)
 
         if earlyOutcome == .blocked {
             return SourceCheckReport(fetchStatus: .blocked, httpCode: httpCode, finalUrl: finalUrl, sourceOutcome: .blocked, pageTitle: extracted.title)
@@ -225,7 +253,7 @@ final class WatchCheck {
             ? await discoverForPermalink(urlString: finalUrl, html: html, obeyRobots: obeyRobots, now: now, zone: zone)
             : (feedUrl: "", indexUrl: "")
         let hasFeedNow = hasDiscoveredFeed || !discovered.feedUrl.isEmpty || !discovered.indexUrl.isEmpty
-        let finalOutcome = StandingWatchRules.classifyHttp(status: httpCode, html: html, isThin: extracted.isThin, hasFeed: hasFeedNow)
+        let finalOutcome = StandingWatchRules.classifyHttp(status: httpCode, html: html, isThin: extracted.isThin, hasFeed: hasFeedNow, finalUrl: finalUrl)
 
         if finalOutcome == .onOpen {
             return SourceCheckReport(
@@ -251,7 +279,8 @@ final class WatchCheck {
             oldHash: baseline ? "" : oldContentHash,
             oldSectionHashes: oldSectionHashes,
             oldSnapshot: oldSnapshot,
-            newNormalized: extracted.normalizedText
+            newNormalized: extracted.normalizedText,
+            newRaw: extracted.text
         )
 
         return SourceCheckReport(
