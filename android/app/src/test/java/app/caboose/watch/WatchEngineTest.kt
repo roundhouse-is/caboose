@@ -258,4 +258,265 @@ class WatchEngineTest {
         assertEquals(WatchLimits.MAX_QUOTE_CHARS, copy.events.single().quote.length)
         assertFalse(copy.sources.single().baselineSnapshot.contains("html"))
     }
+
+    @Test
+    fun singlePageWatchPublishesMultipleInPlaceUpdatesOnSameUrl() = runBlocking {
+        val store = FakeStore()
+        val url = "https://kestrel.example/status"
+        val filler = "Batch 2 builds are underway across the assembly line with standard enclosure validation, thermal cycling, and adapter inspections running steadily through the week across every scheduled production station."
+        val body0 = "<html><body><main><p>$filler</p><p>No shipping changes or buyer actions are required at this stage of production testing.</p></main></body></html>"
+        val body1 = "<html><body><main><p>$filler</p><p>Batch 2 is delayed by 3 weeks while thermal testing finishes on prototype units.</p></main></body></html>"
+        val body2Page = "<html><body><main><p>$filler</p><p>Batch 2 is delayed by 3 weeks while thermal testing finishes on prototype units.</p><p>Confirm your shipping address by 18 Jan to keep your Batch 2 slot.</p></main></body></html>"
+        store.watches[10L] = WatchRow(id = 10L, title = "Kestrel Status", goal = "Delays or actions", state = WatchState.READING, createdAt = t0, updatedAt = t0)
+        store.sources[10L] = WatchSourceRow(id = 10L, watchId = 10L, slot = WatchSourceSlot.OFFICIAL, url = url)
+        val net = FakeNet(mutableMapOf(url to FetchResult(200, body0, url = url)))
+        var step = 0
+        val judge = FakeJudge {
+            step++
+            if (step == 1) {
+                listOf(
+                    WatchGate.CandidateUpdate(
+                        summary = "Batch 2 delayed 3 weeks",
+                        goalChance = 0.9,
+                        actionChance = 0.1,
+                        changeQuote = "Batch 2 is delayed by 3 weeks while thermal testing finishes",
+                        candidateUrl = url,
+                    )
+                )
+            } else {
+                listOf(
+                    WatchGate.CandidateUpdate(
+                        summary = "Confirm shipping address by 18 Jan",
+                        goalChance = 0.95,
+                        actionChance = 0.95,
+                        changeQuote = "Confirm your shipping address by 18 Jan to keep your Batch 2 slot.",
+                        actionQuote = "Confirm your shipping address by 18 Jan to keep your Batch 2 slot.",
+                        candidateUrl = url,
+                    )
+                )
+            }
+        }
+        val engine = WatchEngine(store, net, judge, zone = ZoneOffset.UTC)
+        assertEquals(WatchState.ON, engine.checkWatch(10L, t0).state)
+
+        net.responses[url] = FetchResult(200, body1, url = url)
+        val out1 = engine.checkWatch(10L, t0 + 86_400_000L)
+        assertEquals(1, out1.newEvents.size)
+        assertEquals(WatchEventKind.FYI, out1.newEvents.single().kind)
+        assertFalse(WatchDedup.canonicalKey(url) in WatchTextNorm.decodeStringList(store.watches[10L]!!.seenUrlsJson))
+
+        net.responses[url] = FetchResult(200, body2Page, url = url)
+        val out2 = engine.checkWatch(10L, t0 + 2 * 86_400_000L)
+        assertEquals(1, out2.newEvents.size)
+        assertEquals(WatchEventKind.ACTION, out2.newEvents.single().kind)
+        assertTrue(out1.newEvents.single().dedupKey != out2.newEvents.single().dedupKey)
+    }
+
+    @Test
+    fun skipsBlockedAndBackgroundOnOpenSourcesAndClearsFailedOn304() = runBlocking {
+        val store = FakeStore()
+        val blockedUrl = "https://kestrel.example/private"
+        store.watches[11L] = WatchRow(id = 11L, title = "Compound", goal = "News", kind = WatchType.COMPOUND, state = WatchState.NEEDS_YOU, externalEnabled = true, createdAt = t0, updatedAt = t0)
+        store.sources[11L] = WatchSourceRow(id = 11L, watchId = 11L, slot = WatchSourceSlot.OFFICIAL, url = blockedUrl, state = WatchSourceState.BLOCKED)
+        store.sources[12L] = WatchSourceRow(id = 12L, watchId = 11L, slot = WatchSourceSlot.EXTERNAL, query = "Kestrel", state = WatchSourceState.ON, lastCheckedAt = t0)
+        val net = FakeNet()
+        val judge = FakeJudge { emptyList() }
+        val engine = WatchEngine(store, net, judge, zone = ZoneOffset.UTC)
+        engine.checkWatch(11L, t0 + 86_400_000L, isUserVisit = false)
+        assertFalse(blockedUrl in net.fetchedUrls)
+
+        val onOpenUrl = "https://northline.example/on-open"
+        store.watches[12L] = WatchRow(id = 12L, title = "OnOpen", goal = "News", state = WatchState.ON_OPEN, createdAt = t0, updatedAt = t0)
+        store.sources[13L] = WatchSourceRow(id = 13L, watchId = 12L, slot = WatchSourceSlot.OFFICIAL, url = onOpenUrl, state = WatchSourceState.ON_OPEN)
+        engine.checkWatch(12L, t0 + 86_400_000L, isUserVisit = false)
+        assertFalse(onOpenUrl in net.fetchedUrls)
+        net.responses[onOpenUrl] = FetchResult(304, "", url = onOpenUrl)
+        engine.checkWatch(12L, t0 + 2 * 86_400_000L, isUserVisit = true)
+        assertTrue(onOpenUrl in net.fetchedUrls)
+        assertEquals(WatchSourceState.ON, store.sources[13L]!!.state)
+
+        val failedUrl = "https://bramwell.example/recover"
+        store.watches[13L] = WatchRow(id = 13L, title = "Recover", goal = "News", state = WatchState.FAILED, consecutiveFailures = 3, firstFailureAt = t0, createdAt = t0, updatedAt = t0)
+        store.sources[14L] = WatchSourceRow(id = 14L, watchId = 13L, slot = WatchSourceSlot.OFFICIAL, url = failedUrl, state = WatchSourceState.FAILED, consecutiveFailures = 3, firstFailureAt = t0, lastFault = WatchFault.OFFLINE)
+        net.responses[failedUrl] = FetchResult(304, "", etag = "\"e1\"", url = failedUrl)
+        val recovered = engine.checkWatch(13L, t0 + 86_400_000L)
+        assertEquals(WatchState.ON, recovered.state)
+        assertEquals(WatchSourceState.ON, store.sources[14L]!!.state)
+        assertEquals(0, store.sources[14L]!!.consecutiveFailures)
+        assertEquals("", store.sources[14L]!!.lastFault)
+    }
+
+    @Test
+    fun externalSearchBaselineIsSilentAndRejectedHitsAreNotRejudged() = runBlocking {
+        val store = FakeStore()
+        val hit1 = "https://northline.example/old-story"
+        val hit2 = "https://echo.example/old-reprint"
+        val hit3 = "https://bramwell.example/off-topic"
+        val pageBody = "<html><body><main><p>Unrelated quarterly roundup covering office chairs, warehouse lighting upgrades, and routine software maintenance across regional sites.</p><p>No regulatory ballots or compliance dates were scheduled during this session, and no follow-up notices are expected until next quarter.</p></main></body></html>"
+        store.watches[14L] = WatchRow(id = 14L, title = "EU battery", goal = "Vote dates", kind = WatchType.TOPIC, state = WatchState.READING, createdAt = t0, updatedAt = t0)
+        store.sources[15L] = WatchSourceRow(id = 15L, watchId = 14L, slot = WatchSourceSlot.EXTERNAL, query = "EU battery vote")
+        val net = FakeNet(
+            responses = mutableMapOf(hit3 to FetchResult(200, pageBody, url = hit3)),
+            searchHits = mutableListOf(
+                Builtins.Hit("Old story", hit1, "Old snippet"),
+                Builtins.Hit("Old reprint", hit2, "Old reprint snippet"),
+            ),
+        )
+        val judge = FakeJudge {
+            listOf(
+                WatchGate.CandidateUpdate(
+                    summary = "Office lighting update",
+                    goalChance = 0.1,
+                    actionChance = 0.0,
+                    changeQuote = "office chairs, warehouse lighting upgrades",
+                    candidateUrl = hit3,
+                )
+            )
+        }
+        val engine = WatchEngine(store, net, judge, zone = ZoneOffset.UTC)
+        val base = engine.checkWatch(14L, t0)
+        assertEquals(0, base.modelCalls)
+        assertEquals(WatchState.ON, base.state)
+        assertEquals(listOf(WatchEventKind.BASELINE), base.newEvents.map { it.kind })
+
+        net.searchHits += Builtins.Hit("Off topic", hit3, "Off topic snippet")
+        val day2 = engine.checkWatch(14L, t0 + 86_400_000L)
+        assertEquals(1, day2.modelCalls)
+        assertTrue(day2.newEvents.isEmpty())
+        assertTrue(WatchDedup.canonicalKey(hit3) in WatchTextNorm.decodeStringList(store.watches[14L]!!.seenUrlsJson))
+
+        val day3 = engine.checkWatch(14L, t0 + 2 * 86_400_000L)
+        assertEquals(0, day3.modelCalls)
+
+        // Compound watch in READING emits only one baseline (from official), with 0 external judge calls.
+        val officialUrl = "https://kestrel.example/official"
+        val officialHtml = "<html><body><main><p>Official battery specification sheet covering testing procedures, recycling targets, documentation milestones, and regional compliance timelines for manufacturers.</p><p>Follow this page for vote schedule notices, public consultation windows, and updated guidance notes.</p></main></body></html>"
+        store.watches[15L] = WatchRow(id = 15L, title = "Compound", goal = "Votes", kind = WatchType.COMPOUND, state = WatchState.READING, externalEnabled = true, createdAt = t0, updatedAt = t0)
+        store.sources[16L] = WatchSourceRow(id = 16L, watchId = 15L, slot = WatchSourceSlot.OFFICIAL, url = officialUrl)
+        store.sources[17L] = WatchSourceRow(id = 17L, watchId = 15L, slot = WatchSourceSlot.EXTERNAL, query = "Compound battery")
+        net.responses[officialUrl] = FetchResult(200, officialHtml, url = officialUrl)
+        val compBase = engine.checkWatch(15L, t0)
+        assertEquals(0, compBase.modelCalls)
+        assertEquals(1, compBase.newEvents.count { it.kind == WatchEventKind.BASELINE })
+    }
+
+    @Test
+    fun thinSpaPostVerifiesParentIndexBeforeExemptingFromOnOpen() = runBlocking {
+        val store = FakeStore()
+        val postUrl = "https://spa.example/blog/winter-log"
+        val indexUrl = "https://spa.example/blog"
+        val thinHtml = "<html><body><div id=\"root\"></div></body></html>"
+        store.watches[16L] = WatchRow(id = 16L, title = "SPA Post", goal = "Updates", state = WatchState.ON, createdAt = t0, updatedAt = t0)
+        store.sources[18L] = WatchSourceRow(id = 18L, watchId = 16L, slot = WatchSourceSlot.OFFICIAL, url = postUrl)
+        val net = FakeNet(mutableMapOf(postUrl to FetchResult(200, thinHtml, url = postUrl), indexUrl to FetchResult(200, thinHtml, url = indexUrl)))
+        val judge = FakeJudge { error("must not call judge on thin SPA") }
+        val engine = WatchEngine(store, net, judge, zone = ZoneOffset.UTC)
+        val out = engine.checkWatch(16L, t0)
+        assertEquals(WatchState.ON_OPEN, out.state)
+        assertEquals(WatchFault.THIN_SPA, store.sources[18L]!!.lastFault)
+        assertEquals("", store.sources[18L]!!.discoveredIndexUrl)
+
+        val readableIndex = "<html><body><main><h1>Engineering Blog</h1><p>Complete archive of monthly hardware build logs, factory checks, enclosure inspections, shipping status updates, component qualifications, and thermal test summaries published by the engineering team.</p><a href=\"/blog/winter-log\">Winter Log</a><a href=\"/blog/spring-log\">Spring Log</a></main></body></html>"
+        store.watches[17L] = WatchRow(id = 17L, title = "SPA With Index", goal = "Updates", state = WatchState.READING, createdAt = t0, updatedAt = t0)
+        store.sources[19L] = WatchSourceRow(id = 19L, watchId = 17L, slot = WatchSourceSlot.OFFICIAL, url = postUrl)
+        net.responses[indexUrl] = FetchResult(200, readableIndex, url = indexUrl)
+        val withIdx = engine.checkWatch(17L, t0)
+        assertEquals(WatchState.ON, withIdx.state)
+        assertEquals(0, withIdx.modelCalls)
+        assertEquals(indexUrl, store.sources[19L]!!.discoveredIndexUrl)
+    }
+
+    @Test
+    fun htmlWithFeedCustomElementsStaysPageAndDiffsNormally() = runBlocking {
+        val store = FakeStore()
+        val url = "https://kestrel.example/product-notes"
+        val filler = "Initial release documentation describing battery packs, enclosure sealing, adapter inclusions, documentation booklets, regional power plugs, and standard bench validation criteria for every production batch."
+        val html1 = "<html><body><main><feedback-widget>Rate</feedback-widget><feed-card>Card</feed-card><p>$filler</p></main></body></html>"
+        val html2 = "<html><body><main><feedback-widget>Rate</feedback-widget><feed-card>Card</feed-card><p>$filler</p><p>Shipping shifted to March after final drop testing.</p></main></body></html>"
+        store.watches[18L] = WatchRow(id = 18L, title = "Notes", goal = "Shipping", state = WatchState.READING, createdAt = t0, updatedAt = t0)
+        store.sources[20L] = WatchSourceRow(id = 20L, watchId = 18L, slot = WatchSourceSlot.OFFICIAL, url = url)
+        val net = FakeNet(mutableMapOf(url to FetchResult(200, html1, url = url)))
+        val judge = FakeJudge {
+            listOf(
+                WatchGate.CandidateUpdate(
+                    summary = "Shipping shifted to March",
+                    goalChance = 0.9,
+                    actionChance = 0.0,
+                    changeQuote = "Shipping shifted to March after final drop testing.",
+                    candidateUrl = url,
+                )
+            )
+        }
+        val engine = WatchEngine(store, net, judge, zone = ZoneOffset.UTC)
+        assertEquals(WatchState.ON, engine.checkWatch(18L, t0).state)
+        net.responses[url] = FetchResult(200, html2, url = url)
+        val updated = engine.checkWatch(18L, t0 + 86_400_000L)
+        assertEquals(1, updated.modelCalls)
+        assertEquals(1, updated.newEvents.size)
+    }
+
+    @Test
+    fun deletionOnlySkipsJudgeAndRawLinesPreserveRelativeTimeQuotes() = runBlocking {
+        val store = FakeStore()
+        val url = "https://kestrel.example/changelog"
+        val filler = "Batch 2 builds are underway across the assembly line with standard enclosure validation, thermal cycling, and adapter inspections running steadily through the week across every scheduled production station."
+        val html1 = "<html><body><main><p>$filler</p><p>Legacy note scheduled for removal next check.</p></main></body></html>"
+        val htmlDeleted = "<html><body><main><p>$filler</p></main></body></html>"
+        val htmlAddedRaw = "<html><body><main><p>$filler</p><p>Posted today: 12 comments on the Batch 2 shipping delay notice.</p></main></body></html>"
+        store.watches[19L] = WatchRow(id = 19L, title = "Changelog", goal = "Delays", state = WatchState.READING, createdAt = t0, updatedAt = t0)
+        store.sources[21L] = WatchSourceRow(id = 21L, watchId = 19L, slot = WatchSourceSlot.OFFICIAL, url = url)
+        val net = FakeNet(mutableMapOf(url to FetchResult(200, html1, url = url)))
+        val judge = FakeJudge { diff ->
+            assertFalse(diff.contains("<rel_time>"))
+            assertFalse(diff.contains("<count>"))
+            listOf(
+                WatchGate.CandidateUpdate(
+                    summary = "Batch 2 delay notice posted",
+                    goalChance = 0.9,
+                    actionChance = 0.0,
+                    changeQuote = "Posted today: 12 comments on the Batch 2 shipping delay notice.",
+                    candidateUrl = url,
+                )
+            )
+        }
+        val engine = WatchEngine(store, net, judge, zone = ZoneOffset.UTC)
+        assertEquals(WatchState.ON, engine.checkWatch(19L, t0).state)
+
+        net.responses[url] = FetchResult(200, htmlDeleted, url = url)
+        val delOut = engine.checkWatch(19L, t0 + 86_400_000L)
+        assertEquals(0, delOut.modelCalls)
+
+        net.responses[url] = FetchResult(200, htmlAddedRaw, url = url)
+        val addOut = engine.checkWatch(19L, t0 + 2 * 86_400_000L)
+        assertEquals(1, addOut.modelCalls)
+        assertEquals(1, addOut.newEvents.size)
+        assertTrue(addOut.newEvents.single().quote.contains("Posted today: 12 comments"))
+    }
+
+    @Test
+    fun signInRedirectOn200BlocksAndExpiredEntityAutoEnds() = runBlocking {
+        val store = FakeStore()
+        val startUrl = "https://kestrel.example/orders"
+        val loginUrl = "https://kestrel.example/login"
+        store.watches[20L] = WatchRow(id = 20L, title = "Orders", goal = "Changes", state = WatchState.ON, createdAt = t0, updatedAt = t0)
+        store.sources[22L] = WatchSourceRow(id = 22L, watchId = 20L, slot = WatchSourceSlot.OFFICIAL, url = startUrl)
+        val net = FakeNet(mutableMapOf(startUrl to FetchResult(200, "<html><body><p>Sign in</p></body></html>", url = loginUrl)))
+        val judge = FakeJudge { error("must not judge login page") }
+        val engine = WatchEngine(store, net, judge, zone = ZoneOffset.UTC)
+        val blocked = engine.checkWatch(20L, t0)
+        assertEquals(WatchState.BLOCKED, blocked.state)
+        assertEquals(WatchFault.LOGIN, store.sources[22L]!!.lastFault)
+
+        val endAt = t0
+        store.watches[21L] = WatchRow(id = 21L, title = "Flight NV 412", goal = "Delays", kind = WatchType.ENTITY, state = WatchState.ON, eventEndAt = endAt, createdAt = t0, updatedAt = t0)
+        store.sources[23L] = WatchSourceRow(id = 23L, watchId = 21L, slot = WatchSourceSlot.EXTERNAL, query = "Flight NV 412")
+        val beforeFetches = net.fetchedUrls.size
+        val ended = engine.checkWatch(21L, endAt + WatchLimits.EVENT_END_GRACE_MS)
+        assertEquals(WatchState.ENDED, ended.state)
+        assertTrue(ended.skipped)
+        assertEquals(beforeFetches, net.fetchedUrls.size)
+        assertEquals(1, ended.newEvents.count { it.kind == WatchEventKind.ENDED })
+        val endedAgain = engine.checkWatch(21L, endAt + WatchLimits.EVENT_END_GRACE_MS + 1000L)
+        assertTrue(endedAgain.newEvents.isEmpty())
+    }
 }

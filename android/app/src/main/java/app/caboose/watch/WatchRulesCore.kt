@@ -278,8 +278,11 @@ object WatchGate {
             return Decision.Drop("ungrounded")
         }
 
-        val wantsAction = (candidate.actionChance != null && candidate.actionChance >= WatchLimits.SEMANTIC_GOAL_THRESHOLD) ||
+        val wantsAction = if (candidate.actionChance != null) {
+            candidate.actionChance >= WatchLimits.SEMANTIC_GOAL_THRESHOLD
+        } else {
             cleanActionQuote.isNotEmpty()
+        }
         val groundedQuote = when {
             hasChangeQuote -> cleanChangeQuote.take(WatchLimits.MAX_QUOTE_CHARS)
             hasActionQuote -> cleanActionQuote.take(WatchLimits.MAX_QUOTE_CHARS)
@@ -440,6 +443,7 @@ object WatchLifecycle {
     data class GoneStep(val state: String, val goneSinceDay: String, val ended: Boolean)
     data class AggregatedState(val state: String, val partialSourceFailure: Boolean, val ended: Boolean)
 
+    /** Classifies an HTTP outcome. [hasFeed] must be an actual discovered feed or verified readable parent index. */
     fun classifyHttp(
         status: Int,
         isThin: Boolean,
@@ -529,6 +533,19 @@ object WatchLifecycle {
             else -> WatchState.ON
         }
         return AggregatedState(next, partialFailure, false)
+    }
+
+    fun shouldAutoEndEntity(
+        watchType: String,
+        state: String,
+        terminalState: String,
+        eventEndAt: Long,
+        now: Long,
+    ): Boolean {
+        if (state == WatchState.DRAFT || state == WatchState.PAUSED || state in WatchState.terminalStates) return false
+        if (watchType != WatchType.ENTITY) return false
+        return terminalState in WatchTerminal.entityEnded ||
+            (eventEndAt > 0L && now >= eventEndAt + WatchLimits.EVENT_END_GRACE_MS)
     }
 
     fun shouldArchive(state: String, endedAt: Long, now: Long): Boolean =

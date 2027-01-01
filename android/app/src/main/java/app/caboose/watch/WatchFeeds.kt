@@ -53,6 +53,12 @@ object WatchFeeds {
         "search", "login", "signin", "signup", "account", "about", "contact", "privacy", "terms",
     )
     private val feedExtensions = listOf(".xml", ".rss", ".atom", ".json")
+    private val htmlTagRx = Regex("(?is)<html(?:\\s|>|/|$)")
+    private val htmlRootRx = Regex("(?is)^<html(?:\\s|>|/|$)")
+    private val atomRootRx = Regex("(?is)^<feed(?:\\s|>|/|$)")
+    private val rssRootRx = Regex("(?is)^<(?:rss|rdf:rdf)(?:\\s|>|/|$)")
+    private val channelTagRx = Regex("(?is)<channel(?:\\s|>|/|$)")
+    private val itemTagRx = Regex("(?is)<item(?:\\s|>|/|$)")
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -156,13 +162,74 @@ object WatchFeeds {
         val trimmed = body.trimStart('\uFEFF').trim()
         if (trimmed.isEmpty()) return null
         if (trimmed.startsWith("{")) return parseJsonFeed(trimmed, baseUrl)
-        val lower = trimmed.lowercase()
+        val stripped = stripXmlProlog(trimmed) ?: return null
+        if (stripped.isEmpty() || htmlRootRx.containsMatchIn(stripped)) return null
         return when {
-            "<feed" in lower && "<entry" in lower -> parseAtom(trimmed, baseUrl)
-            "<feed" in lower -> parseAtom(trimmed, baseUrl)
-            "<rss" in lower || "<rdf:rdf" in lower || ("<channel" in lower && "<item" in lower) -> parseRss(trimmed, baseUrl)
+            atomRootRx.containsMatchIn(stripped) -> parseAtom(stripped, baseUrl)
+            rssRootRx.containsMatchIn(stripped) -> parseRss(stripped, baseUrl)
+            !htmlTagRx.containsMatchIn(stripped) &&
+                channelTagRx.containsMatchIn(stripped) &&
+                itemTagRx.containsMatchIn(stripped) -> parseRss(stripped, baseUrl)
             else -> null
         }
+    }
+
+    /** Strips leading BOM, whitespace, XML declarations, comments, and non-HTML doctypes. Returns null for HTML doctypes. */
+    private fun stripXmlProlog(raw: String): String? {
+        var i = 0
+        val n = raw.length
+        while (i < n) {
+            while (i < n && (raw[i].isWhitespace() || raw[i] == '\uFEFF')) i++
+            if (i >= n) return null
+            if (raw.startsWith("<?", i)) {
+                val end = raw.indexOf("?>", i + 2)
+                if (end < 0) return null
+                i = end + 2
+                continue
+            }
+            if (raw.startsWith("<!--", i)) {
+                val end = raw.indexOf("-->", i + 4)
+                if (end < 0) return null
+                i = end + 3
+                continue
+            }
+            if (raw.regionMatches(i, "<!doctype", 0, 9, ignoreCase = true)) {
+                val after = i + 9
+                if (after < n && raw[after].isWhitespace()) {
+                    var j = after
+                    while (j < n && raw[j].isWhitespace()) j++
+                    if (raw.regionMatches(j, "html", 0, 4, ignoreCase = true)) {
+                        val endName = j + 4
+                        if (endName >= n || raw[endName].isWhitespace() || raw[endName] == '>' || raw[endName] == '[') {
+                            return null
+                        }
+                    }
+                }
+                var k = after
+                var inBrackets = false
+                var inQuote = '\u0000'
+                while (k < n) {
+                    val c = raw[k]
+                    if (inQuote != '\u0000') {
+                        if (c == inQuote) inQuote = '\u0000'
+                    } else if (c == '"' || c == '\'') {
+                        inQuote = c
+                    } else if (c == '[' && !inBrackets) {
+                        inBrackets = true
+                    } else if (c == ']' && inBrackets) {
+                        inBrackets = false
+                    } else if (c == '>' && !inBrackets) {
+                        break
+                    }
+                    k++
+                }
+                if (k >= n) return null
+                i = k + 1
+                continue
+            }
+            break
+        }
+        return raw.substring(i)
     }
 
     fun newItems(items: List<FeedItem>, seenIds: Set<String>): List<FeedItem> =

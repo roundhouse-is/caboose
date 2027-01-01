@@ -329,8 +329,96 @@ class WatchRulesTest {
         }
         val picked = WatchSchedule.selectDue(watches, now = rr.l("now"), batchLimit = rr.i("batchLimit")).map { it.id }
         assertEquals(rr.s("name"), rr.il("expectIds"), picked)
-        assertFalse(WatchEntity.promiseDisclaimer(isIos = true).contains("live gate", ignoreCase = false))
+        assertTrue(WatchEntity.promiseDisclaimer(isIos = true).startsWith("No live gate or belt alerts."))
+        assertTrue(WatchEntity.promiseDisclaimer(isIos = false).startsWith("No live gate or belt alerts."))
         assertTrue(WatchLock.shouldCreateAnchoredChat(null))
         assertFalse(WatchLock.shouldCreateAnchoredChat("chat-1"))
+    }
+
+    @Test
+    fun parseFeedRejectsHtmlWithFeedLikeTagsAndAllowsXmlProlog() {
+        val htmlDoc = "<!DOCTYPE html><html><body><feedback-widget>Rate us</feedback-widget><feed-card>Post</feed-card></body></html>"
+        val htmlFrag = "<div><feedback-widget></feedback-widget><code>&lt;feed&gt;</code></div>"
+        val htmlChannel = "<html><body><channel><item><title>Not RSS</title></item></channel></body></html>"
+        val htmlDoctypeWithFeed = "<?xml version=\"1.0\"?><!DOCTYPE html><html><feed></feed></html>"
+        assertNull(WatchFeeds.parseFeed(htmlDoc, "https://kestrel.example/page"))
+        assertNull(WatchFeeds.parseFeed(htmlFrag, "https://kestrel.example/page"))
+        assertNull(WatchFeeds.parseFeed(htmlChannel, "https://kestrel.example/page"))
+        assertNull(WatchFeeds.parseFeed(htmlDoctypeWithFeed, "https://kestrel.example/page"))
+
+        val prologRss = "\uFEFF  <?xml version=\"1.0\" encoding=\"utf-8\"?><!-- note --><!DOCTYPE rss [<!ELEMENT rss ANY>]>" +
+            "<rss version=\"2.0\"><channel><title>Kestrel</title><item><guid>r1</guid><title>Update</title>" +
+            "<link>https://kestrel.example/post/1</link></item></channel></rss>"
+        val parsedRss = WatchFeeds.parseFeed(prologRss, "https://kestrel.example/rss.xml")
+        assertEquals(WatchFeeds.FORMAT_RSS, parsedRss?.format)
+        assertEquals(1, parsedRss?.items?.size)
+
+        val bareChannel = "<channel><title>Kestrel</title><item><guid>c1</guid><title>Bare</title>" +
+            "<link>https://kestrel.example/post/2</link></item></channel>"
+        val parsedBare = WatchFeeds.parseFeed(bareChannel, "https://kestrel.example/rss.xml")
+        assertEquals(WatchFeeds.FORMAT_RSS, parsedBare?.format)
+        assertEquals(1, parsedBare?.items?.size)
+    }
+
+    @Test
+    fun actionChanceSnoozedCapAutoEndAndRawDiff() {
+        val text = "Batch 2 ships next week. Read the note whenever you like."
+        val explicitNoAction = WatchGate.evaluate(
+            candidate = WatchGate.CandidateUpdate(
+                summary = "Batch 2 note",
+                goalChance = 0.9,
+                actionChance = 0.0,
+                changeQuote = "Batch 2 ships next week.",
+                actionQuote = "Read the note whenever you like.",
+                candidateUrl = "https://kestrel.example/status",
+            ),
+            fetchedText = text,
+            verifiedNewUrls = emptySet(),
+            knownUrlsBefore = emptySet(),
+            today = LocalDate.parse("2027-01-01"),
+        ) as WatchGate.Decision.Publish
+        assertEquals(WatchEventKind.FYI, explicitNoAction.kind)
+        assertFalse(explicitNoAction.downgradedFromAction)
+
+        val nullActionChance = WatchGate.evaluate(
+            candidate = WatchGate.CandidateUpdate(
+                summary = "Batch 2 action",
+                goalChance = 0.9,
+                actionChance = null,
+                changeQuote = "Batch 2 ships next week.",
+                actionQuote = "Read the note whenever you like.",
+                candidateUrl = "https://kestrel.example/status",
+            ),
+            fetchedText = text,
+            verifiedNewUrls = emptySet(),
+            knownUrlsBefore = emptySet(),
+            today = LocalDate.parse("2027-01-01"),
+        ) as WatchGate.Decision.Publish
+        assertEquals(WatchEventKind.ACTION, nullActionChance.kind)
+
+        assertTrue(WatchState.SNOOZED in WatchState.activeCapStates)
+
+        val endAt = 100_000_000L
+        assertTrue(WatchLifecycle.shouldAutoEndEntity(WatchType.ENTITY, WatchState.ON, "", endAt, endAt + WatchLimits.EVENT_END_GRACE_MS))
+        assertFalse(WatchLifecycle.shouldAutoEndEntity(WatchType.ENTITY, WatchState.ON, "", endAt, endAt + WatchLimits.EVENT_END_GRACE_MS - 1L))
+        assertFalse(WatchLifecycle.shouldAutoEndEntity(WatchType.ENTITY, WatchState.DRAFT, "", endAt, endAt + WatchLimits.EVENT_END_GRACE_MS))
+        assertFalse(WatchLifecycle.shouldAutoEndEntity(WatchType.ENTITY, WatchState.PAUSED, "", endAt, endAt + WatchLimits.EVENT_END_GRACE_MS))
+        assertFalse(WatchLifecycle.shouldAutoEndEntity(WatchType.PAGE, WatchState.ON, "", endAt, endAt + WatchLimits.EVENT_END_GRACE_MS))
+
+        val oldSnapshot = "Title\nPosted <rel_time>\nLine to keep"
+        val deletedOnly = WatchTextNorm.compareSnapshot(
+            oldHash = "oldhash",
+            oldSectionHashes = mapOf("intro" to "h1"),
+            oldSnapshot = oldSnapshot,
+            newNormalized = "Title\nPosted <rel_time>",
+            newRawText = "Title\nPosted today",
+        )
+        assertEquals("", deletedOnly.diffText)
+
+        val rawAdded = WatchTextNorm.diffRawBlocks(
+            oldSnapshot = oldSnapshot,
+            newRawText = "Title\nPosted today\nLine to keep\nPosted today: 12 comments on Batch 2 delay.",
+        )
+        assertEquals("Posted today: 12 comments on Batch 2 delay.", rawAdded)
     }
 }

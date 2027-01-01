@@ -28,6 +28,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -270,6 +271,28 @@ class WatchEngine(
         ) {
             return WatchCheckOutcome(watchId, loaded.state, skipped = true)
         }
+        if (WatchLifecycle.shouldAutoEndEntity(loaded.kind, loaded.state, loaded.terminalState, loaded.eventEndAt, now)) {
+            val endReason = loaded.terminalState.takeIf { it in WatchTerminal.entityEnded } ?: "event_end"
+            val endedAt = if (loaded.endedAt == 0L) now else loaded.endedAt
+            val ended = loaded.copy(state = WatchState.ENDED, endedAt = endedAt, updatedAt = now)
+            store.updateWatch(ended)
+            val dedupKey = "ended:${loaded.id}:$endReason"
+            val endEvents = if (store.eventsOf(loaded.id).none { it.dedupKey == dedupKey }) {
+                val ev = WatchEventRow(
+                    watchId = loaded.id,
+                    kind = WatchEventKind.ENDED,
+                    sourceKind = WatchSourceKind.EXTERNAL,
+                    title = if (endReason == "event_end") "Event ended" else "Ended: $endReason",
+                    checkedAt = now,
+                    dedupKey = dedupKey,
+                    morningKey = WatchNoticePolicy.morningKey(loaded.id, dedupKey),
+                )
+                listOf(ev.copy(id = store.insertEvent(ev)))
+            } else {
+                emptyList()
+            }
+            return WatchCheckOutcome(watchId, WatchState.ENDED, skipped = true, newEvents = endEvents)
+        }
         if (loaded.state == WatchState.SNOOZED && now < loaded.snoozeUntil) {
             return WatchCheckOutcome(watchId, WatchState.SNOOZED, skipped = true)
         }
@@ -297,10 +320,15 @@ class WatchEngine(
         var anySuccess = false
         var terminalDetected = watch.terminalState
 
+        val hasOfficialSource = sources.any { it.slot == WatchSourceSlot.OFFICIAL || it.slot == WatchSourceSlot.FEED }
+
         try {
             for (i in sources.indices) {
                 val src = sources[i]
-                if (src.state == WatchSourceState.ENDED) continue
+                if (src.state == WatchSourceState.ENDED ||
+                    src.state == WatchSourceState.BLOCKED ||
+                    (!isUserVisit && src.state == WatchSourceState.ON_OPEN)
+                ) continue
                 val res = when (src.slot) {
                     WatchSourceSlot.OFFICIAL, WatchSourceSlot.FEED -> checkDirectSource(
                         watch = watch,
@@ -318,6 +346,7 @@ class WatchEngine(
                         source = src,
                         isHealthLocked = isHealthLocked,
                         primaryUrl = sources.firstOrNull { it.slot == WatchSourceSlot.OFFICIAL }?.url.orEmpty(),
+                        hasOfficialSource = hasOfficialSource,
                         now = now,
                         today = today,
                         seenUrls = seenUrls,
@@ -353,19 +382,26 @@ class WatchEngine(
                 eventEndAt = watch.eventEndAt,
                 now = now,
             )
-            if (agg.ended && watch.endedAt == 0L && terminalDetected in WatchTerminal.entityEnded) {
-                val endEv = WatchEventRow(
-                    watchId = watch.id,
-                    kind = WatchEventKind.ENDED,
-                    sourceKind = WatchSourceKind.EXTERNAL,
-                    title = "Ended: $terminalDetected",
-                    checkedAt = now,
-                    dedupKey = "ended:${watch.id}:$terminalDetected",
-                    morningKey = WatchNoticePolicy.morningKey(watch.id, "ended:$terminalDetected"),
-                )
-                val id = store.insertEvent(endEv)
-                newEvents += endEv.copy(id = id)
-                morningKeys += endEv.morningKey
+            if (agg.ended && watch.endedAt == 0L &&
+                (terminalDetected in WatchTerminal.entityEnded ||
+                    (watch.kind == WatchType.ENTITY && watch.eventEndAt > 0L && now >= watch.eventEndAt + WatchLimits.EVENT_END_GRACE_MS))
+            ) {
+                val endReason = terminalDetected.takeIf { it in WatchTerminal.entityEnded } ?: "event_end"
+                val dedupKey = "ended:${watch.id}:$endReason"
+                if (allEvents.none { it.dedupKey == dedupKey }) {
+                    val endEv = WatchEventRow(
+                        watchId = watch.id,
+                        kind = WatchEventKind.ENDED,
+                        sourceKind = WatchSourceKind.EXTERNAL,
+                        title = if (endReason == "event_end") "Event ended" else "Ended: $endReason",
+                        checkedAt = now,
+                        dedupKey = dedupKey,
+                        morningKey = WatchNoticePolicy.morningKey(watch.id, dedupKey),
+                    )
+                    val id = store.insertEvent(endEv)
+                    newEvents += endEv.copy(id = id)
+                    morningKeys += endEv.morningKey
+                }
             }
             val updatedWatch = watch.copy(
                 state = agg.state,
@@ -451,6 +487,7 @@ class WatchEngine(
         // Even when the original dated post returns 304, still check its discovered feed or parent blog index!
         if (res.status == 304) {
             src = src.copy(
+                state = WatchSourceState.ON,
                 etag = res.etag.ifBlank { src.etag },
                 lastModified = res.modified.ifBlank { src.lastModified },
                 lastCheckedAt = now,
@@ -466,6 +503,11 @@ class WatchEngine(
         if (res.status !in 200..299) {
             val cls = WatchLifecycle.classifyHttp(res.status, isThin = false, hasFeed = false, robotsStatus = "allowed", isClosedHost = false)
             return applySourceHttpFailure(watch, src, cls, now, todayStr)
+        }
+
+        val parsedFinalUrl = finalUrl.toHttpUrlOrNull()
+        if (parsedFinalUrl != null && PageKinds.isSignIn(parsedFinalUrl)) {
+            return applySourceHttpFailure(watch, src, WatchLifecycle.HttpOutcome.Blocked(WatchFault.LOGIN), now, todayStr)
         }
 
         // Direct feed source (RSS / Atom / JSON Feed).
@@ -514,21 +556,42 @@ class WatchEngine(
         val discoveredIndex = src.discoveredIndexUrl.ifBlank {
             WatchFeeds.parentIndexUrl(finalUrl).orEmpty()
         }
-        val hasFeedOrIndex = discoveredFeed.isNotBlank() || discoveredIndex.isNotBlank()
+        val verifiedIndexItems: List<WatchFeeds.FeedItem>? =
+            if (extracted.isThin && discoveredFeed.isBlank() && discoveredIndex.isNotBlank()) {
+                fetchReadableIndexItems(discoveredIndex, finalUrl, now, isUserVisit)
+            } else {
+                null
+            }
+        val hasFeedOrVerifiedIndex = discoveredFeed.isNotBlank() || verifiedIndexItems != null
+        val savedIndexUrl = if (extracted.isThin && discoveredFeed.isBlank() && verifiedIndexItems == null) {
+            ""
+        } else {
+            discoveredIndex
+        }
         src = src.copy(
             discoveredFeedUrl = discoveredFeed,
-            discoveredIndexUrl = discoveredIndex,
+            discoveredIndexUrl = savedIndexUrl,
         )
 
-        if (extracted.isThin && !hasFeedOrIndex) {
-            return SourceResult(
-                source = src.copy(state = WatchSourceState.ON_OPEN, lastFault = WatchFault.THIN_SPA),
-                succeeded = false,
-            )
+        val httpCls = WatchLifecycle.classifyHttp(
+            status = res.status,
+            isThin = extracted.isThin,
+            hasFeed = hasFeedOrVerifiedIndex,
+            robotsStatus = "allowed",
+            isClosedHost = false,
+        )
+        if (httpCls is WatchLifecycle.HttpOutcome.OnOpen) {
+            return applySourceHttpFailure(watch, src, httpCls, now, todayStr)
         }
 
         val oldSections = WatchTextNorm.decodeSectionHashes(src.sectionHashesJson)
-        val diff = WatchTextNorm.compareSnapshot(src.contentHash, oldSections, src.baselineSnapshot, extracted.normalizedText)
+        val diff = WatchTextNorm.compareSnapshot(
+            oldHash = src.contentHash,
+            oldSectionHashes = oldSections,
+            oldSnapshot = src.baselineSnapshot,
+            newNormalized = extracted.normalizedText,
+            newRawText = extracted.rawText,
+        )
         src = src.copy(
             state = WatchSourceState.ON,
             etag = res.etag,
@@ -549,7 +612,7 @@ class WatchEngine(
 
         if (diff.isInitialBaseline) {
             // Seed seen item IDs from discovered feed/index without alerting on baseline.
-            src = seedCompanionBaseline(src, now, isUserVisit)
+            src = seedCompanionBaseline(src, now, isUserVisit, verifiedIndexItems)
             events += WatchEventRow(
                 watchId = watch.id,
                 sourceId = src.id,
@@ -564,7 +627,7 @@ class WatchEngine(
             return SourceResult(src, succeeded = true, events = events)
         }
 
-        if (diff.changed && !extracted.isThin) {
+        if (diff.changed && diff.diffText.isNotBlank() && !extracted.isThin) {
             modelCalls++
             val candidates = judge.judge(
                 watch = watch,
@@ -575,11 +638,14 @@ class WatchEngine(
                 isPostRestore = diff.isPostRestoreRebaseline,
                 today = today,
             )
+            val cleanFinalUrl = WatchDedup.cleanUrl(finalUrl)
             val grounded = filterAndBuildEvents(
                 watch = watch,
                 sourceId = src.id,
                 sourceKind = WatchSourceKind.OFFICIAL,
-                defaultUrl = WatchDedup.cleanUrl(finalUrl),
+                defaultUrl = cleanFinalUrl,
+                sourceUrl = cleanFinalUrl,
+                dedupByUrl = false,
                 candidates = candidates,
                 fetchedText = extracted.rawText,
                 verifiedNewUrls = emptySet(),
@@ -594,7 +660,7 @@ class WatchEngine(
         }
 
         // Also check discovered feed / parent blog index so new posts on dated permalinks surface.
-        val companion = checkCompanionFeedOrIndex(watch, src, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries)
+        val companion = checkCompanionFeedOrIndex(watch, src, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries, verifiedIndexItems)
         return SourceResult(
             source = companion.source,
             succeeded = true,
@@ -604,20 +670,51 @@ class WatchEngine(
         )
     }
 
-    private suspend fun seedCompanionBaseline(source: WatchSourceRow, now: Long, isUserVisit: Boolean): WatchSourceRow {
-        val target = source.discoveredFeedUrl.ifBlank { source.discoveredIndexUrl }
-        if (target.isBlank()) return source
+    private suspend fun fetchReadableIndexItems(
+        indexUrl: String,
+        originalUrl: String,
+        now: Long,
+        isUserVisit: Boolean,
+    ): List<WatchFeeds.FeedItem>? {
+        if (indexUrl.isBlank()) return null
         if (!isUserVisit) {
-            if (net.isClosedHost(target)) return source
-            val (robots, path) = net.robotsFor(target, now)
-            if (Robots.allows(robots.body, robots.status, path) != "allowed") return source
+            if (net.isClosedHost(indexUrl)) return null
+            val (robots, path) = net.robotsFor(indexUrl, now)
+            if (Robots.allows(robots.body, robots.status, path) != "allowed") return null
         }
-        val res = net.fetchDirect(target)
-        if (res.status !in 200..299) return source
-        val items = if (source.discoveredFeedUrl.isNotBlank()) {
-            WatchFeeds.parseFeed(res.body, res.url.ifBlank { target })?.items.orEmpty()
+        val idxRes = net.fetchDirect(indexUrl)
+        if (idxRes.status !in 200..299) return null
+        val idxFinal = idxRes.url.ifBlank { indexUrl }
+        val parsedIdxUrl = idxFinal.toHttpUrlOrNull()
+        if (parsedIdxUrl != null && PageKinds.isSignIn(parsedIdxUrl)) return null
+        val idxExtracted = WatchTextNorm.extract(idxRes.body, idxFinal)
+        if (idxExtracted.isThin) return null
+        return WatchFeeds.discoverIndexPosts(idxRes.body, idxFinal, originalUrl).takeIf { it.isNotEmpty() }
+    }
+
+    private suspend fun seedCompanionBaseline(
+        source: WatchSourceRow,
+        now: Long,
+        isUserVisit: Boolean,
+        prefetchedIndexItems: List<WatchFeeds.FeedItem>? = null,
+    ): WatchSourceRow {
+        val items = if (source.discoveredFeedUrl.isBlank() && prefetchedIndexItems != null) {
+            prefetchedIndexItems
         } else {
-            WatchFeeds.discoverIndexPosts(res.body, res.url.ifBlank { target }, source.url)
+            val target = source.discoveredFeedUrl.ifBlank { source.discoveredIndexUrl }
+            if (target.isBlank()) return source
+            if (!isUserVisit) {
+                if (net.isClosedHost(target)) return source
+                val (robots, path) = net.robotsFor(target, now)
+                if (Robots.allows(robots.body, robots.status, path) != "allowed") return source
+            }
+            val res = net.fetchDirect(target)
+            if (res.status !in 200..299) return source
+            if (source.discoveredFeedUrl.isNotBlank()) {
+                WatchFeeds.parseFeed(res.body, res.url.ifBlank { target })?.items.orEmpty()
+            } else {
+                WatchFeeds.discoverIndexPosts(res.body, res.url.ifBlank { target }, source.url)
+            }
         }
         if (items.isEmpty()) return source
         val seen = WatchTextNorm.decodeStringList(source.seenItemIdsJson) + WatchFeeds.seenKeysOf(items)
@@ -633,22 +730,27 @@ class WatchEngine(
         seenUrls: MutableSet<String>,
         seenFingerprints: MutableSet<String>,
         toldSummaries: MutableList<String>,
+        prefetchedIndexItems: List<WatchFeeds.FeedItem>? = null,
     ): SourceResult {
         val isFeed = source.discoveredFeedUrl.isNotBlank()
-        val target = source.discoveredFeedUrl.ifBlank { source.discoveredIndexUrl }
-        if (target.isBlank()) return SourceResult(source, succeeded = true)
-        if (!isUserVisit) {
-            if (net.isClosedHost(target)) return SourceResult(source, succeeded = true)
-            val (robots, path) = net.robotsFor(target, now)
-            if (Robots.allows(robots.body, robots.status, path) != "allowed") return SourceResult(source, succeeded = true)
-        }
-        val res = net.fetchDirect(target)
-        if (res.status !in 200..299) return SourceResult(source, succeeded = true)
-        val finalTarget = res.url.ifBlank { target }
-        val items = if (isFeed) {
-            WatchFeeds.parseFeed(res.body, finalTarget)?.items.orEmpty()
+        val items = if (!isFeed && prefetchedIndexItems != null) {
+            prefetchedIndexItems
         } else {
-            WatchFeeds.discoverIndexPosts(res.body, finalTarget, source.url)
+            val target = source.discoveredFeedUrl.ifBlank { source.discoveredIndexUrl }
+            if (target.isBlank()) return SourceResult(source, succeeded = true)
+            if (!isUserVisit) {
+                if (net.isClosedHost(target)) return SourceResult(source, succeeded = true)
+                val (robots, path) = net.robotsFor(target, now)
+                if (Robots.allows(robots.body, robots.status, path) != "allowed") return SourceResult(source, succeeded = true)
+            }
+            val res = net.fetchDirect(target)
+            if (res.status !in 200..299) return SourceResult(source, succeeded = true)
+            val finalTarget = res.url.ifBlank { target }
+            if (isFeed) {
+                WatchFeeds.parseFeed(res.body, finalTarget)?.items.orEmpty()
+            } else {
+                WatchFeeds.discoverIndexPosts(res.body, finalTarget, source.url)
+            }
         }
         if (items.isEmpty()) return SourceResult(source, succeeded = true)
         val seenItems = WatchTextNorm.decodeStringList(source.seenItemIdsJson).toMutableSet()
@@ -714,6 +816,8 @@ class WatchEngine(
                 sourceId = source.id,
                 sourceKind = WatchSourceKind.OFFICIAL,
                 defaultUrl = cleanItemUrl,
+                sourceUrl = source.url,
+                dedupByUrl = true,
                 candidates = candidates,
                 fetchedText = fetchedText,
                 verifiedNewUrls = verifiedUrls,
@@ -734,6 +838,7 @@ class WatchEngine(
         source: WatchSourceRow,
         isHealthLocked: Boolean,
         primaryUrl: String,
+        hasOfficialSource: Boolean,
         now: Long,
         today: LocalDate,
         seenUrls: MutableSet<String>,
@@ -765,7 +870,7 @@ class WatchEngine(
             )
         }
 
-        val cleanHits = hits
+        val allCleanHits = hits
             .filter { it.url.isNotBlank() && !PageKinds.isAd(it.url) && !PageKinds.isResults(it.url) }
             .filterNot { hit ->
                 WatchDedup.isDuplicate(
@@ -779,7 +884,38 @@ class WatchEngine(
                     toldSummaries = toldSummaries,
                 )
             }
-            .take(WatchLimits.MAX_NEW_PAGES_PER_SEARCH)
+
+        if (watch.state == WatchState.READING && src.lastCheckedAt == 0L) {
+            for (hit in allCleanHits) {
+                val key = WatchDedup.canonicalKey(WatchDedup.cleanUrl(hit.url))
+                if (key.isNotBlank()) seenUrls += key
+            }
+            src = src.copy(
+                state = WatchSourceState.ON,
+                lastCheckedAt = now,
+                consecutiveFailures = 0,
+                firstFailureAt = 0L,
+                lastFault = "",
+            )
+            val baseEvents = if (!hasOfficialSource) {
+                listOf(
+                    WatchEventRow(
+                        watchId = watch.id,
+                        sourceId = src.id,
+                        kind = WatchEventKind.BASELINE,
+                        sourceKind = WatchSourceKind.EXTERNAL,
+                        title = "Started watching",
+                        checkedAt = now,
+                        notifiedAt = now,
+                    )
+                )
+            } else {
+                emptyList()
+            }
+            return SourceResult(src, succeeded = true, modelCalls = 0, events = baseEvents)
+        }
+
+        val cleanHits = allCleanHits.take(WatchLimits.MAX_NEW_PAGES_PER_SEARCH)
 
         val events = ArrayList<WatchEventRow>()
         var modelCalls = 0
@@ -813,6 +949,8 @@ class WatchEngine(
                 sourceId = src.id,
                 sourceKind = WatchSourceKind.EXTERNAL,
                 defaultUrl = cleanUrl,
+                sourceUrl = src.url,
+                dedupByUrl = true,
                 candidates = candidates,
                 fetchedText = fetchedText,
                 verifiedNewUrls = setOf(cleanUrl),
@@ -822,6 +960,8 @@ class WatchEngine(
                 now = now,
                 today = today,
             )
+            val evaluatedKey = WatchDedup.canonicalKey(cleanUrl)
+            if (evaluatedKey.isNotBlank()) seenUrls += evaluatedKey
             events += grounded.first
             if (grounded.second.isNotEmpty()) terminalState = grounded.second
         }
@@ -931,6 +1071,8 @@ class WatchEngine(
         sourceId: Long,
         sourceKind: String,
         defaultUrl: String,
+        sourceUrl: String = "",
+        dedupByUrl: Boolean = true,
         candidates: List<WatchGate.CandidateUpdate>,
         fetchedText: String,
         verifiedNewUrls: Set<String>,
@@ -942,11 +1084,14 @@ class WatchEngine(
     ): Pair<List<WatchEventRow>, String> {
         val events = ArrayList<WatchEventRow>()
         var terminalState = ""
+        val sourceKey = sourceUrl.takeIf { it.isNotBlank() }?.let(WatchDedup::canonicalKey).orEmpty()
         for (c in candidates) {
             val targetUrl = c.candidateUrl.ifBlank { defaultUrl }
-            val fp = WatchDedup.fingerprint64("${c.summary} ${c.changeQuote}")
+            val targetKey = targetUrl.takeIf { it.isNotBlank() }?.let(WatchDedup::canonicalKey).orEmpty()
+            val isInPlace = !dedupByUrl || (sourceKey.isNotEmpty() && targetKey == sourceKey)
+            val fp = WatchDedup.fingerprint64("${c.summary} ${c.changeQuote.ifBlank { c.actionQuote }}")
             if (WatchDedup.isDuplicate(
-                    candidateUrl = targetUrl,
+                    candidateUrl = if (isInPlace) "" else targetUrl,
                     candidateTitle = c.summary,
                     candidateSummary = c.summary,
                     candidateFingerprint = fp,
@@ -968,8 +1113,8 @@ class WatchEngine(
             )
             if (decision !is WatchGate.Decision.Publish) continue
             val urlKey = decision.url.takeIf { it.isNotBlank() }?.let(WatchDedup::canonicalKey).orEmpty()
-            val dedupKey = urlKey.ifBlank { "${watch.id}:$fp" }
-            if (urlKey.isNotBlank()) seenUrls += urlKey
+            val dedupKey = if (isInPlace || urlKey.isBlank()) "${watch.id}:$fp" else urlKey
+            if (!isInPlace && urlKey.isNotBlank()) seenUrls += urlKey
             if (fp != "0000000000000000") seenFingerprints += fp
             val title = c.summary.ifBlank { decision.quote.take(120) }.ifBlank { "New update" }.take(200)
             toldSummaries += title

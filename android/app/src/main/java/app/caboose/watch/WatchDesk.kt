@@ -130,7 +130,7 @@ object WatchDesk {
             return null
         }
         val initialState = if (plan.startPollingImmediately) WatchState.READING else WatchState.DRAFT
-        return db.withTransaction {
+        val id = db.withTransaction {
             val id = dao.insertWatch(
                 WatchRow(
                     title = title.trim().take(160),
@@ -162,6 +162,8 @@ object WatchDesk {
             }
             id
         }
+        runCatching { WatchScheduler.schedule(ctx) }
+        return id
     }
 
     suspend fun startDraft(ctx: Context, id: Long, now: Long = System.currentTimeMillis()): Boolean {
@@ -170,6 +172,7 @@ object WatchDesk {
         if (w.state != WatchState.DRAFT) return false
         if (w.kind != WatchType.PRICE && dao.activeNonPriceCount() >= WatchLimits.MAX_ACTIVE_NON_PRICE) return false
         dao.setState(id, WatchState.READING, now)
+        runCatching { WatchScheduler.schedule(ctx) }
         return true
     }
 
@@ -179,8 +182,10 @@ object WatchDesk {
     suspend fun snooze(ctx: Context, id: Long, untilMs: Long, now: Long = System.currentTimeMillis()) =
         dao(ctx).setSnooze(id, WatchState.SNOOZED, untilMs, now)
 
-    suspend fun resume(ctx: Context, id: Long, now: Long = System.currentTimeMillis()) =
+    suspend fun resume(ctx: Context, id: Long, now: Long = System.currentTimeMillis()) {
         dao(ctx).setSnooze(id, WatchState.ON, 0L, now)
+        runCatching { WatchScheduler.schedule(ctx) }
+    }
 
     suspend fun stop(ctx: Context, id: Long, now: Long = System.currentTimeMillis()) {
         val dao = dao(ctx)
@@ -209,5 +214,10 @@ object WatchDesk {
 
     suspend fun copy(ctx: Context): WatchCopy = dao(ctx).copy()
 
-    suspend fun replace(ctx: Context, copy: WatchCopy) = dao(ctx).replace(copy)
+    suspend fun replace(ctx: Context, copy: WatchCopy) {
+        dao(ctx).replace(copy)
+        if (copy.watches.any { it.state !in WatchState.nonPollingStates }) {
+            runCatching { WatchScheduler.schedule(ctx) }
+        }
+    }
 }

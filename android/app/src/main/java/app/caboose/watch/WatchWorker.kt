@@ -70,13 +70,7 @@ object WatchScheduler {
         val prefs = Prefs.get(ctx).value
         if (prefs.watchAllPaused) return emptyList()
         val dao = WatchDesk.dao(ctx)
-        val all = dao.allWatches()
-        // Auto-archive ended watches older than 7 days.
-        for (w in all) {
-            if (WatchLifecycle.shouldArchive(w.state, w.endedAt, now)) {
-                dao.setState(w.id, WatchState.ARCHIVED, now)
-            }
-        }
+        val all = autoEndAndArchive(dao, dao.allWatches(), now)
         val due = WatchSchedule.selectDue(
             watches = all.map { it.toSummary() },
             now = now,
@@ -102,6 +96,39 @@ object WatchScheduler {
             }
         }
     }
+
+    /** Transitions expired entity watches to ENDED and archives ended watches older than 7 days. */
+    internal suspend fun autoEndAndArchive(dao: WatchDao, all: List<WatchRow>, now: Long): List<WatchRow> =
+        all.map { w ->
+            when {
+                WatchLifecycle.shouldAutoEndEntity(w.kind, w.state, w.terminalState, w.eventEndAt, now) -> {
+                    val endedAt = if (w.endedAt == 0L) now else w.endedAt
+                    val ended = w.copy(state = WatchState.ENDED, endedAt = endedAt, updatedAt = now)
+                    dao.updateWatch(ended)
+                    val endReason = w.terminalState.takeIf { it in WatchTerminal.entityEnded } ?: "event_end"
+                    val dedupKey = "ended:${w.id}:$endReason"
+                    if (dao.eventsOf(w.id).none { it.dedupKey == dedupKey }) {
+                        dao.insertEvent(
+                            WatchEventRow(
+                                watchId = w.id,
+                                kind = WatchEventKind.ENDED,
+                                sourceKind = WatchSourceKind.EXTERNAL,
+                                title = if (endReason == "event_end") "Event ended" else "Ended: $endReason",
+                                checkedAt = now,
+                                dedupKey = dedupKey,
+                                morningKey = WatchNoticePolicy.morningKey(w.id, dedupKey),
+                            )
+                        )
+                    }
+                    ended
+                }
+                WatchLifecycle.shouldArchive(w.state, w.endedAt, now) -> {
+                    dao.setState(w.id, WatchState.ARCHIVED, now)
+                    w.copy(state = WatchState.ARCHIVED, updatedAt = now)
+                }
+                else -> w
+            }
+        }
 }
 
 class WatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {

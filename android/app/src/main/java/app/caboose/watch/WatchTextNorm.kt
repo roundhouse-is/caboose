@@ -229,11 +229,31 @@ object WatchTextNorm {
         return capUtf8(added.joinToString("\n"), maxBytes)
     }
 
+    /**
+     * Collects raw lines whose normalized form is absent from [oldSnapshot], so the judge sees
+     * original wording instead of `<rel_time>` or `<count>` placeholders when quoting verbatim.
+     */
+    fun diffRawBlocks(
+        oldSnapshot: String,
+        newRawText: String,
+        maxBytes: Int = WatchLimits.MAX_DIFF_BYTES,
+    ): String {
+        val oldLines = oldSnapshot.lines().map { it.trim() }.filter { it.isNotEmpty() }.toHashSet()
+        val added = newRawText.lines().mapNotNull { line ->
+            val raw = line.trim()
+            if (raw.isEmpty()) return@mapNotNull null
+            val norm = normalizeVolatile(raw)
+            if (norm.isNotEmpty() && norm !in oldLines) raw else null
+        }
+        return capUtf8(added.joinToString("\n"), maxBytes)
+    }
+
     fun compareSnapshot(
         oldHash: String,
         oldSectionHashes: Map<String, String>,
         oldSnapshot: String,
         newNormalized: String,
+        newRawText: String = newNormalized,
     ): SnapshotDiff {
         val hashText = canonicalForHash(newNormalized)
         val newHash = sha256Hex(hashText)
@@ -271,12 +291,12 @@ object WatchTextNorm {
                 newHash = newHash,
                 newSectionHashes = newSections,
                 changedSections = newSections.filter { (k, v) -> oldSectionHashes[k] != v }.keys.toList(),
-                diffText = capUtf8(newNormalized, WatchLimits.MAX_DIFF_BYTES),
+                diffText = capUtf8(newRawText, WatchLimits.MAX_DIFF_BYTES),
                 snapshotText = boundedSnapshot,
             )
         }
         val changedSections = newSections.filter { (k, v) -> oldSectionHashes[k] != v }.keys.toList()
-        val diff = diffBlocks(oldSnapshot, newNormalized, WatchLimits.MAX_DIFF_BYTES)
+        val diff = diffRawBlocks(oldSnapshot, newRawText, WatchLimits.MAX_DIFF_BYTES)
         return SnapshotDiff(
             isInitialBaseline = false,
             isPostRestoreRebaseline = false,

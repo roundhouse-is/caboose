@@ -493,6 +493,26 @@
       "expectDueDay": "",
       "expectTerminal": "landed",
       "expectDowngraded": false
+    },
+    {
+      "name": "explicit low actionChance prevents promotion despite stray actionQuote",
+      "today": "2027-01-01",
+      "watchType": "page",
+      "fetchedText": "Batch 2 ships next week. Read the full note whenever you like.",
+      "verifiedNewUrls": [],
+      "knownUrlsBefore": [],
+      "candidate": {
+        "summary": "Batch 2 ships next week",
+        "goalChance": 0.9,
+        "actionChance": 0.0,
+        "changeQuote": "Batch 2 ships next week.",
+        "actionQuote": "Read the full note whenever you like.",
+        "candidateUrl": "https://kestrel.example/log/winter-build-log"
+      },
+      "expectDecision": "publish",
+      "expectKind": "fyi",
+      "expectDueDay": "",
+      "expectDowngraded": false
     }
   ],
   "dedupAndNotices": {

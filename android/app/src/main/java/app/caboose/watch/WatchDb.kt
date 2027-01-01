@@ -243,7 +243,7 @@ interface WatchDao {
     suspend fun watch(id: Long): WatchRow?
     @Query("SELECT * FROM watches WHERE id = :id")
     fun watchFlow(id: Long): Flow<WatchRow?>
-    @Query("SELECT COUNT(*) FROM watches WHERE kind != 'price' AND state IN ('reading', 'on', 'on_open', 'new', 'needs_you', 'blocked', 'failed')")
+    @Query("SELECT COUNT(*) FROM watches WHERE kind != 'price' AND state IN ('reading', 'on', 'on_open', 'new', 'needs_you', 'snoozed', 'blocked', 'failed')")
     suspend fun activeNonPriceCount(): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWatch(w: WatchRow): Long

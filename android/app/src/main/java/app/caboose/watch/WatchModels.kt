@@ -37,7 +37,7 @@ object WatchState {
     const val ENDED = "ended"
     const val ARCHIVED = "archived"
 
-    val activeCapStates = setOf(READING, ON, ON_OPEN, NEW, NEEDS_YOU, BLOCKED, FAILED)
+    val activeCapStates = setOf(READING, ON, ON_OPEN, NEW, NEEDS_YOU, SNOOZED, BLOCKED, FAILED)
     val nonPollingStates = setOf(DRAFT, PAUSED, ENDED, ARCHIVED, ON_OPEN, BLOCKED)
     val yourTurnStates = setOf(NEEDS_YOU, BLOCKED, FAILED)
     val terminalStates = setOf(ENDED, ARCHIVED)
