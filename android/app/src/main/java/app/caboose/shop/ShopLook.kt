@@ -252,7 +252,10 @@ object ShopLook {
     private suspend fun addUnsure(ctx: Context, shoppingId: Long, mail: FolderMail, why: String, now: Long) {
         val dao = FolderDesk.dao(ctx)
         val existing = dao.mailsOnce(shoppingId)
-        if (existing.any { key(it) == key(mail) || sameWaitingGroup(it, mail, why) }) return
-        dao.insertMails(listOf(mail.copy(id = 0, folderId = shoppingId, place = FolderMail.WAITS, why = why, fits = "unsure", foundAt = now)))
+        if (existing.any { key(it) == key(mail) }) return
+        val grouped = existing.any { sameWaitingGroup(it, mail, why) }
+        val place = if (grouped) FolderMail.OUT else FolderMail.WAITS
+        val rowWhy = if (grouped) "${FolderFit.GROUPED}$why" else why
+        dao.insertMails(listOf(mail.copy(id = 0, folderId = shoppingId, place = place, why = rowWhy, fits = "unsure", foundAt = now)))
     }
 }

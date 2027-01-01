@@ -31,6 +31,8 @@ object FolderFit {
     /** Why a mail waits. The page has the words for each. */
     /** A booking of the same place on other days than the trip: [why] is this, then the question for the person. */
     const val OTHER = "other:"
+    /** A waiting mail collapsed behind a representative row of the same sender and reason. */
+    const val GROUPED = "grouped:"
     const val FAILED = "failed"; const val SENDER = "sender"; const val NUMBER = "number"; const val TWO = "two"; const val UNSURE = "unsure"
 
     private val shared = Providers.table.flatMap { it.domains }.toSet() + Providers.microsoftDomains +

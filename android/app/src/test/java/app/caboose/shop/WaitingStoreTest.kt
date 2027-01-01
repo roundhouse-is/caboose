@@ -690,11 +690,38 @@ class WaitingStoreTest {
             read(8, "", "Blank sender B"),
         )
         ShopLook.applyReads(app, shopping, reads, now)
-        val waiting = db.folders().mailsOnce(shopping).filter { it.place == FolderMail.WAITS }
+        val all = db.folders().mailsOnce(shopping)
+        val waiting = all.filter { it.place == FolderMail.WAITS }
         assertEquals(6, waiting.size)
         assertEquals(1, waiting.count { it.why == app.caboose.folders.FolderFit.UNSURE && app.caboose.folders.FolderFit.sender(it.sender) == "registry.example" })
         assertEquals(1, waiting.count { it.why == app.caboose.folders.FolderFit.FAILED && app.caboose.folders.FolderFit.sender(it.sender) == "registry.example" })
         assertEquals(2, waiting.count { it.why == app.caboose.folders.FolderFit.UNSURE && it.sender.endsWith("@gmail.com") })
         assertEquals(2, waiting.count { it.why == app.caboose.folders.FolderFit.UNSURE && it.sender.isEmpty() })
+        val grouped = all.filter { it.uid in listOf(2L, 3L) }
+        assertEquals(2, grouped.size)
+        assertTrue(grouped.all { it.place == FolderMail.OUT && it.why == "${app.caboose.folders.FolderFit.GROUPED}${app.caboose.folders.FolderFit.UNSURE}" && !it.byPerson })
+
+        val work = FolderWork(db.folders(), { emptyList() }, { error("unused") })
+        val rep = waiting.single { it.uid == 1L }
+        val oldYes = work.decide(shopping, rep.id, true)
+        val afterYes = db.folders().mailsOnce(shopping)
+        assertTrue(afterYes.filter { it.uid in listOf(1L, 2L, 3L) }.all { it.place == FolderMail.IN && it.byPerson && it.why.isEmpty() })
+        assertEquals(FolderMail.WAITS, afterYes.single { it.uid == 4L }.place)
+        assertEquals(FolderMail.WAITS, afterYes.single { it.uid == 5L }.place)
+        work.undo(shopping, mails = oldYes)
+        assertEquals(FolderMail.WAITS, db.folders().mailsOnce(shopping).single { it.uid == 1L }.place)
+        assertTrue(db.folders().mailsOnce(shopping).filter { it.uid in listOf(2L, 3L) }.all { it.place == FolderMail.OUT && it.why == "${app.caboose.folders.FolderFit.GROUPED}${app.caboose.folders.FolderFit.UNSURE}" && !it.byPerson })
+
+        val oldNo = work.decide(shopping, rep.id, false)
+        assertTrue(db.folders().mailsOnce(shopping).filter { it.uid in listOf(1L, 2L, 3L) }.all { it.place == FolderMail.OUT && it.byPerson && it.why.isEmpty() })
+        work.undo(shopping, mails = oldNo)
+
+        val other = db.folders().insert(Folder(name = "Other", state = Folder.KEPT, createdAt = now, checkedAt = now))
+        assertNotNull(work.move(from = shopping, mails = listOf(rep.id), to = other))
+        val afterMove = db.folders().mailsOnce(shopping)
+        assertEquals(FolderMail.WAITS, afterMove.single { it.uid == 2L }.place)
+        assertEquals(app.caboose.folders.FolderFit.UNSURE, afterMove.single { it.uid == 2L }.why)
+        assertEquals(FolderMail.OUT, afterMove.single { it.uid == 3L }.place)
+        assertEquals("${app.caboose.folders.FolderFit.GROUPED}${app.caboose.folders.FolderFit.UNSURE}", afterMove.single { it.uid == 3L }.why)
     }
 }

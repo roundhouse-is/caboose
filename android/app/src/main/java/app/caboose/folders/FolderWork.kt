@@ -1329,8 +1329,12 @@ class FolderWork(
     suspend fun decide(id: Long, mails: Set<Long>, belongs: Boolean): List<FolderMail> = writing.withLock {
         val all = dao.mailsOnce(id); val picked = all.filter { it.id in mails }; if (picked.isEmpty()) return emptyList()
         val thread = picked.flatMap { FolderFit.ids(it) }.toSet() - FolderKey.of(all.filter { it.id !in mails }).ids
+        val grouped = picked.filter { it.place == FolderMail.WAITS && it.why.isNotEmpty() }.mapNotNull { m ->
+            FolderFit.sender(m.sender).takeIf { it.isNotEmpty() }?.let { it to "${FolderFit.GROUPED}${m.why}" }
+        }.toSet()
         val now = all.map { when {
-            it.id in mails -> it.copy(place = if (belongs) FolderMail.IN else FolderMail.OUT, why = "", byPerson = true)
+            it.id in mails || !it.byPerson && it.place == FolderMail.OUT && (FolderFit.sender(it.sender) to it.why) in grouped ->
+                it.copy(place = if (belongs) FolderMail.IN else FolderMail.OUT, why = "", byPerson = true)
             !belongs && it.place == FolderMail.WAITS && FolderFit.ids(it).any(thread::contains) -> it.copy(place = FolderMail.OUT, byPerson = true)
             else -> it
         } }
@@ -2981,13 +2985,21 @@ class FolderWork(
         var newMailId = maxOf(nextId, (dao.allMails().maxOfOrNull { it.id } ?: 0L))
         fun freshId(): Long = ++newMailId
         // Old side: moved mails and the rest of their thread are out, decided by the person.
-        val outMails = fromMails.map { m ->
+        // If a waiting representative leaves, promote one grouped sibling so it is never orphaned.
+        val leaving = fromMails.filter { !it.isPaper && it.id in thread && it.place == FolderMail.WAITS && it.why.isNotEmpty() }
+            .mapNotNull { m -> FolderFit.sender(m.sender).takeIf { it.isNotEmpty() }?.let { it to m.why } }.toSet()
+        val rawOutMails = fromMails.map { m ->
             when {
                 !m.isPaper && m.id in thread -> m.copy(place = FolderMail.OUT, byPerson = true, why = "", number = m.number)
                 m.isPaper && m.part != 0L && m.part in thread -> m.copy(place = FolderMail.OUT, byPerson = true, why = "")
                 else -> m
             }
         }
+        val promoted = leaving.mapNotNull { (sender, why) ->
+            if (rawOutMails.any { it.place == FolderMail.WAITS && it.why == why && FolderFit.sender(it.sender) == sender }) null
+            else rawOutMails.firstOrNull { !it.byPerson && it.place == FolderMail.OUT && it.why == "${FolderFit.GROUPED}$why" && FolderFit.sender(it.sender) == sender }?.id?.let { it to why }
+        }.toMap()
+        val outMails = if (promoted.isEmpty()) rawOutMails else rawOutMails.map { m -> promoted[m.id]?.let { m.copy(place = FolderMail.WAITS, why = it) } ?: m }
         val outHand = FolderPapers.handOff(outMails)
         // The facts of a paper go with it, so a copy that stays keeps the words and is not read for them once more.
         val stays = outHand.handed.values.toSet()
