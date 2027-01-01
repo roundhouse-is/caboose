@@ -3,6 +3,7 @@ package app.caboose.folders
 import app.caboose.folders.FolderMail.Companion.IN
 import app.caboose.folders.FolderMail.Companion.OUT
 import app.caboose.folders.FolderMail.Companion.WAITS
+import app.caboose.mail.Forwarded
 import app.caboose.mail.Mime
 import app.caboose.mail.Providers
 
@@ -18,8 +19,9 @@ class FolderKey(val senders: Set<String>, val numbers: Set<String>, val ids: Set
         fun other(mails: List<FolderMail>, matter: Boolean): FolderKey = of(mails).let { k -> FolderKey(k.senders, k.numbers, k.ids, k.out, mails.filter { !it.isPaper }.associateBy { FolderFit.same(it) }, matter) }
         fun of(mails: List<FolderMail>): FolderKey = mails.filter { it.place == IN && !it.isPaper }.let { l ->
             val ids = l.flatMap { FolderFit.ids(it) }.toSet()
-            FolderKey(l.filter { !it.own }.map { FolderFit.sender(it.sender) }.toSet(), l.map { it.number }.filter { it.isNotEmpty() }.toSet(), ids,
-                mails.filter { it.place == OUT && it.byPerson }.flatMap { FolderFit.ids(it) }.toSet() - ids, written = l.filter { !it.own }.flatMap { FolderFit.written(it.sender) }.toSet())
+            val nonOwn = l.filter { !it.own }
+            FolderKey(nonOwn.flatMap { FolderFit.senders(it) }.toSet(), l.map { it.number }.filter { it.isNotEmpty() }.toSet(), ids,
+                mails.filter { it.place == OUT && it.byPerson }.flatMap { FolderFit.ids(it) }.toSet() - ids, written = nonOwn.flatMap { FolderFit.writtenAll(it) }.toSet())
         }
     }
 }
@@ -37,9 +39,20 @@ object FolderFit {
 
     /** The domain, or the whole address where anybody can have one at that domain. */
     fun sender(address: String): String = named(address, Providers::key)
+    /** All sender keys for [m]: the sender (or forwarder) first, and the original sender of a forward second. */
+    fun senders(m: FolderMail): List<String> {
+        val first = sender(m.sender)
+        val orig = if (m.isPaper) null else Forwarded.read(m.subject, m.text).sender.takeIf { it.isNotEmpty() }?.let(::sender)
+        return listOfNotNull(first.takeIf { it.isNotEmpty() }, orig?.takeIf { it.isNotEmpty() && it != first })
+    }
     /** The same to search for: an address with dots is found by one with dots. One with a `+` part is one of a person who also writes without it. */
     fun written(address: String): Set<String> { val a = named(address) { it.trim().lowercase() }
         return if ('+' !in a || named(address, Providers::key) == a) setOf(a) else setOf(a, a.substringBefore('+') + a.substring(a.lastIndexOf('@'))) }
+    /** Searchable sender addresses for [m]: the sender (or forwarder) and, for a forward, the original sender too. */
+    fun writtenAll(m: FolderMail): Set<String> {
+        val orig = if (m.isPaper) "" else Forwarded.read(m.subject, m.text).sender
+        return written(m.sender) + if (orig.isNotEmpty()) written(orig) else emptySet()
+    }
     private fun named(address: String, whole: (String) -> String): String = Mime.domain(address).let { if (it.isEmpty() || it in shared) whole(address) else it }
 
     fun ids(m: FolderMail): List<String> = (m.refs.split(' ') + m.messageId).filter { it.isNotBlank() }
@@ -80,7 +93,8 @@ object FolderFit {
      * it fits better. In the other one it is out with the reason [TWO], and comes back when the first no longer has it.
      */
     private fun two(m: FolderMail, others: List<FolderKey>): Pair<String, String>? {
-        val also = others.filter { sender(m.sender) in it.senders }; val there = also.map { it.mails[same(m)] }
+        val froms = senders(m)
+        val also = others.filter { o -> froms.any { it in o.senders } }; val there = also.map { it.mails[same(m)] }
         if (there.all { it != null && it.place == OUT && (it.byPerson || it.fits == "no") }) return null
         val asked = m.fits.isNotEmpty() && also.filter { it.matter }.mapNotNull { it.mails[same(m)] }.any { o ->
             if (o.place == IN) o.byPerson || rank(m) < 2 else o.place == WAITS && rank(o) >= rank(m)
@@ -96,19 +110,19 @@ object FolderFit {
      * in it, or it is of a [person] and names a number, such as a bill that they pass on.
      */
     fun doubt(m: FolderMail, here: FolderKey, others: List<FolderKey>) =
-        others.any { sender(m.sender) in it.senders } || here.numbers.any { has(m, it) } || m.number.isNotEmpty() && person(m)
+        others.any { o -> senders(m).any { it in o.senders } } || here.numbers.any { has(m, it) } || m.number.isNotEmpty() && person(m)
 
     /** True for a mail that no rule has settled: it waits, or another folder asks about it. */
     fun open(m: FolderMail) = !m.byPerson && (m.place == WAITS || m.place == OUT && m.why == TWO)
 
     /** Where [m] goes for the folder [here], and why when it waits. [others] are the other open folders. */
     fun place(m: FolderMail, here: FolderKey, others: List<FolderKey> = emptyList()): Pair<String, String> {
-        val numbered = here.numbers.any { has(m, it) }; val thread = ids(m).any { it in here.ids }; val from = sender(m.sender)
+        val numbered = here.numbers.any { has(m, it) }; val thread = ids(m).any { it in here.ids }; val froms = senders(m)
         return when {
             !thread && ids(m).any { it in here.out } -> OUT to ""
             m.own -> (if (numbered || thread) IN else OUT) to ""
             m.failed -> WAITS to FAILED
-            from !in here.senders -> WAITS to SENDER
+            froms.none { it in here.senders } -> WAITS to SENDER
             numbered || thread -> IN to ""
             others.any { o -> o.numbers.any { has(m, it) } } -> OUT to ""
             m.number.isNotEmpty() && !(m.fits == "no" && person(m)) -> two(m, others)?.takeIf { it.first == OUT } ?: (WAITS to NUMBER)
@@ -122,7 +136,7 @@ object FolderFit {
         val fit = mails.filter { it.fits == "yes" && !it.own && !it.failed && !it.newsletter }
         val group = fit.groupBy { sender(it.sender) }.values.maxWithOrNull(compareBy<List<FolderMail>>({ it.size }, { l -> l.count { it.number.isNotEmpty() } }).thenByDescending { l -> l.minOf { it.at } }) ?: return null
         val number = group.filter { it.number.isNotEmpty() }.groupBy { it.number }.values.maxWithOrNull(compareBy<List<FolderMail>> { it.size }.thenBy { l -> l.maxOf { it.at } })?.first()?.number
-        return FolderKey(setOf(sender(group.first().sender)), setOfNotNull(number), emptySet(), written = group.flatMap { written(it.sender) }.toSet())
+        return FolderKey(group.flatMap { senders(it) }.toSet(), setOfNotNull(number), emptySet(), written = group.flatMap { writtenAll(it) }.toSet())
     }
 
     /**
@@ -161,7 +175,7 @@ object FolderFit {
         // A reply of the person's own is inside by its conversation or its number, so it belongs.
         m.own && m.place == IN -> false
         here == null -> m.fits != "yes" && m.fits != "unsure"
-        sender(m.sender) in here.senders || here.numbers.any { has(m, it) } -> false
+        senders(m).any { it in here.senders } || here.numbers.any { has(m, it) } -> false
         else -> m.failed || m.newsletter || (m.fits != "yes" && m.fits != "unsure")
     }
 }

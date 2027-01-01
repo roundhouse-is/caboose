@@ -153,4 +153,16 @@ import Testing
             #expect(FolderFit.start(l).map { !$0.written.isEmpty && k.written.isSuperset(of: $0.written) } == true, "\(s(c, "about"))")
         }
     }
+
+    @Test func aForwardedBillFromAKnownFamilyMemberIsNotDroppedAsStray() {
+        var fwd = FolderMail(id: 1, box: 1, uid: 1, messageId: "<fwd@m.example>", refs: [], sender: "pat@gmail.com", name: "Pat Partner", subject: "Bill RE-9021", at: Date(timeIntervalSince1970: 1), text: "Here is the bill.\n\n---------- Forwarded message ---------\nFrom: New Vendor <billing@new-vendor.example>\nSubject: Bill RE-9021\n\nPlease pay RE-9021.")
+        fwd.fits = .no; fwd.number = "RE-9021"
+        let here = FolderKey(senders: ["pat@gmail.com"])
+        #expect(!FolderFit.stray(fwd, here))
+        #expect(FolderFit.senders(fwd) == ["pat@gmail.com", "new-vendor.example"])
+        var inside = fwd; inside.place = .inside
+        let kept = FolderKey([inside])
+        #expect(kept.senders.contains("pat@gmail.com") && kept.senders.contains("new-vendor.example"))
+        #expect(kept.written.contains("pat@gmail.com") && kept.written.contains("new-vendor.example"))
+    }
 }

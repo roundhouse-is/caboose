@@ -1,5 +1,5 @@
 {
- "about": "Forwarded booking mails for trip folders, with invented data. reads: Forwarded.read on a subject and text. mails: raw messages through Mime.parse, Forwarded.judge (the sender, name, subject and day the folder judges, never the forwarder's) and Bookings (the data inside a forwarded part is read like a direct one, the provider is never the forwarder). searches: the criteria for a sender, which also match a forward by its text.",
+ "about": "Forwarded booking mails for trip folders, with invented data. reads: Forwarded.read on a subject and text. mails: raw messages through Mime.parse, Forwarded.judge (sender and senderName keep the forwarder while original and originalName keep the original sender; subject and day come from the original) and Bookings (the data inside a forwarded part is read like a direct one, the provider is never the forwarder). searches: the criteria for a sender, which also match a forward by its text.",
  "reads": {
   "cases": [
    {
@@ -58,8 +58,10 @@
     "name": "a forwarded rail ticket",
     "raw": "From: Pat Partner <pat@family.example>\nTo: alex@example.test\nSubject: Fwd: Your ticket BX 4F7K2Q\nDate: Tue, 15 Dec 2026 18:00:00 +0100\nContent-Type: text/plain; charset=utf-8\n\nHere is the ticket for Tuesday.\n\n---------- Forwarded message ---------\nFrom: Bahn Beispiel <tickets@bahn-beispiel.example>\nDate: Mon, 14 Dec 2026 08:05:00 +0100\nSubject: Your ticket BX 4F7K2Q\nTo: Pat Partner <pat@family.example>\n\nHello,\nBooking number: BX 4F7K2Q\nSuper Sparpreis, Exampletown Hbf - Sampleburg Hbf\nTravel day: Tue 22 Dec 2026, departure 08:14\nPassenger: Alex Example\n",
     "expect": {
-     "sender": "tickets@bahn-beispiel.example",
-     "senderName": "Bahn Beispiel",
+     "sender": "pat@family.example",
+     "senderName": "Pat Partner",
+     "original": "tickets@bahn-beispiel.example",
+     "originalName": "Bahn Beispiel",
      "subject": "Your ticket BX 4F7K2Q",
      "day": "2026-12-14",
      "textHas": "Booking number: BX 4F7K2Q",
@@ -70,8 +72,10 @@
     "name": "a forwarded hotel booking with its data in the attached mail",
     "raw": "From: Pat Partner <pat@family.example>\nTo: alex@example.test\nSubject: Fwd: Booking confirmed HB-5521\nDate: Tue, 15 Dec 2026 18:00:00 +0100\nContent-Type: multipart/mixed; boundary=\"XB\"\n\n--XB\nContent-Type: text/plain; charset=utf-8\n\nFor the trip, see attached.\n\n--XB\nContent-Type: message/rfc822\nContent-Disposition: attachment\n\nFrom: Hotel Beispiel <stay@hotel-beispiel.example>\nTo: partner@family.example\nSubject: Booking confirmed HB-5521\nDate: Mon, 14 Dec 2026 09:30:00 +0100\nContent-Type: text/html; charset=utf-8\n\n<html><head><script type=\"application/ld+json\">{\"@context\":\"http://schema.org\",\"@type\":\"LodgingReservation\",\"reservationNumber\":\"HB-5521\",\"reservationFor\":{\"@type\":\"LodgingBusiness\",\"name\":\"Hotel Beispiel\"},\"checkinTime\":\"2026-12-22T15:00:00+01:00\",\"checkoutTime\":\"2026-12-24T11:00:00+01:00\"}</script></head><body><p>Your booking HB-5521 is confirmed.</p></body></html>\n\n--XB--\n",
     "expect": {
-     "sender": "stay@hotel-beispiel.example",
-     "senderName": "Hotel Beispiel",
+     "sender": "pat@family.example",
+     "senderName": "Pat Partner",
+     "original": "stay@hotel-beispiel.example",
+     "originalName": "Hotel Beispiel",
      "subject": "Booking confirmed HB-5521",
      "day": "2026-12-14",
      "textHas": "Your booking HB-5521 is confirmed.",
@@ -90,6 +94,8 @@
     "expect": {
      "sender": "stay@hotel-beispiel.example",
      "senderName": "Hotel Beispiel",
+     "original": "",
+     "originalName": "",
      "subject": "Booking confirmed HB-5521",
      "day": "2026-12-14",
      "textHas": "Your booking HB-5521 is confirmed.",

@@ -30,6 +30,7 @@ class ForwardsTest {
             val h = p.headers
             val j = Forwarded.judge(Mime.address(h.getValue("from")).second, Mime.address(h.getValue("from")).first, h.getValue("subject"), Forwarded.time(h.getValue("date")), p.text)
             assertEquals("$name sender", e.s("sender"), j.sender); assertEquals("$name name", e.s("senderName"), j.name)
+            assertEquals("$name original", e.s("original"), j.original); assertEquals("$name originalName", e.s("originalName"), j.originalName)
             assertEquals("$name subject", e.s("subject"), j.subject); assertEquals("$name day", e.s("day"), day(j.at))
             assertTrue("$name text ${p.text}", p.text.contains(e.s("textHas")))
             val got = Bookings.of(p.data, p.text).map { Triple(it.leg.booking, it.leg.name, it.start) }

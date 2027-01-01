@@ -163,7 +163,7 @@ class FolderWork(
 
     internal fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
-        // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
+        // A forward keeps who sent it as sender, with the original sender retained inside the forwarded header block.
         val j = Forwarded.judge(h.from, MailText.header(h.fromName), MailText.header(h.subject), h.dateMs, f.parsed.text, relayed(l, f))
         // A number of a folder is one of all mail or the inbox, so a mail of the sent folder has none, like a reply that this app sent.
         return FolderMail(account = l.id, box = box, uid = if (h.sent) 0 else h.uid, messageId = h.messageId, refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),

@@ -8,8 +8,8 @@ import java.time.LocalDateTime
 import java.util.Locale
 
 /**
- * A mail that somebody forwarded, read by what it was before: its original sender, subject and day. The person who forwarded it is never
- * the sender of what is in it. Shop and folders both use this, the shared cases are in `forwards.json`.
+ * A mail that somebody forwarded, keeping the forwarder as [Judged.sender] and the original sender, subject and day as secondary facts.
+ * Shop and folders both use this, the shared cases are in `forwards.json`.
  */
 object Forwarded {
     /** [sender] is blank when the forward holds no original part to read. [at] is the day and time of the original, or 0. */
@@ -50,15 +50,15 @@ object Forwarded {
         return 0
     }
 
-    /** What a mail is judged by: the sender, name, subject and time of the original when it is a forward, else of the mail itself. */
-    data class Judged(val sender: String, val name: String, val subject: String, val at: Long)
+    /** What a mail is judged by: [sender] and [name] keep who sent or forwarded it, while [original] and [originalName] carry a forward's original sender. */
+    data class Judged(val sender: String, val name: String, val subject: String, val at: Long, val original: String = "", val originalName: String = "")
 
     /** [relayed] is the original sender of a mail that a relay brought, see [Relay.original]. */
     fun judge(sender: String, name: String, subject: String, at: Long, text: String, relayed: Pair<String, String>? = null): Judged {
         val (by, who) = relayed ?: (sender to name)
         val f = read(subject, text)
         if (!f.forwarded || f.sender.isEmpty()) return Judged(by, who, subject, at)
-        return Judged(f.sender, f.name, f.subject, if (f.at in 1..at) f.at else at)
+        return Judged(by, who, f.subject, if (f.at in 1..at) f.at else at, original = f.sender, originalName = f.name)
     }
 
     // ---- Relays ----

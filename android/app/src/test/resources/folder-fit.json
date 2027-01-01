@@ -577,6 +577,49 @@
    ],
    "place": "waits",
    "why": "two"
+  },
+  {
+   "about": "A bill forwarded by a known family member from an unknown vendor still asks by its number",
+   "mail": {
+    "from": "pat@gmail.com",
+    "name": "Pat Partner",
+    "subject": "Bill RE-9021",
+    "text": "Here is the bill.\n\n---------- Forwarded message ---------\nFrom: New Vendor <billing@new-vendor.example>\nSubject: Bill RE-9021\n\nPlease pay RE-9021.",
+    "fits": "unsure",
+    "number": "RE-9021"
+   },
+   "sender": "pat@gmail.com",
+   "others": [],
+   "place": "waits",
+   "why": "number"
+  },
+  {
+   "about": "A fitting mail forwarded by a known family member from an unknown sender goes in",
+   "mail": {
+    "from": "pat@gmail.com",
+    "name": "Pat Partner",
+    "subject": "Tax receipt",
+    "text": "For the tax folder.\n\n---------- Forwarded message ---------\nFrom: New Vendor <billing@new-vendor.example>\nSubject: Tax receipt\n\nReceipt attached.",
+    "fits": "yes"
+   },
+   "sender": "pat@gmail.com",
+   "others": [],
+   "place": "in",
+   "why": ""
+  },
+  {
+   "about": "A fitting mail from a known vendor forwarded by an unknown person goes in",
+   "mail": {
+    "from": "sam@gmail.com",
+    "name": "Sam Partner",
+    "subject": "Repair update",
+    "text": "See below.\n\n---------- Forwarded message ---------\nFrom: Kestrel Laptops <help@kestrel-laptops.example>\nSubject: Repair update\n\nStatus update.",
+    "fits": "yes"
+   },
+   "sender": "help@kestrel-laptops.example",
+   "others": [],
+   "place": "in",
+   "why": ""
   }
  ],
  "searched": [

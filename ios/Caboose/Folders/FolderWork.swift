@@ -155,7 +155,7 @@ struct FolderWork {
     nonisolated static func row(_ b: Mailbox, _ m: Mail) -> FolderMail {
         let check = m.parsed.header("authentication-results"), refs = m.parsed.header("references") + " " + m.parsed.header("in-reply-to")
         var out = FolderMail()
-        // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
+        // A forward keeps who sent it as sender, with the original sender retained inside the forwarded header block.
         let j = Forwarded.judge(sender: m.from, name: MailText.header(m.name), subject: MailText.header(m.subject), at: m.date ?? .distantPast, text: m.parsed.text, relayed: m.relayed(to: b))
         // A number of a folder is one of all mail or the inbox, so a mail of the sent folder has none, like a reply that this app sent.
         out.box = b.id; out.uid = m.sent ? 0 : m.uid; out.messageId = m.id; out.refs = refs.split(whereSeparator: \.isWhitespace).map(String.init).grouped { $0 }.map(\.key)

@@ -23,7 +23,7 @@ nonisolated struct FolderKey: Equatable, Sendable {
     init(senders: Set<String>, numbers: Set<String> = [], ids: Set<String> = [], out: Set<String> = [], written: Set<String>? = nil) { self.senders = senders; self.numbers = numbers; self.ids = ids; self.out = out; self.written = written ?? senders }
     init(_ mails: [FolderMail]) {
         for m in mails where m.place == .inside && !m.isPaper {
-            if !m.own { senders.insert(FolderFit.sender(m.sender)); written.formUnion(FolderFit.written(m.sender)) }
+            if !m.own { senders.formUnion(FolderFit.senders(m)); written.formUnion(FolderFit.writtenAll(m)) }
             if !m.number.isEmpty { numbers.insert(m.number) }
             ids.formUnion(FolderFit.ids(m))
         }
@@ -47,11 +47,26 @@ nonisolated enum FolderFit {
 
     /// The domain, or the whole address where anybody can have one at that domain.
     static func sender(_ address: String) -> String { named(address, Providers.key) }
+    /// All sender keys for `m`: the sender (or forwarder) first, and the original sender of a forward second.
+    static func senders(_ m: FolderMail) -> [String] {
+        let first = sender(m.sender)
+        let orig = m.isPaper ? "" : Forwarded.read(subject: m.subject, text: m.text).sender
+        let origKey = orig.isEmpty ? "" : sender(orig)
+        var out: [String] = []
+        if !first.isEmpty { out.append(first) }
+        if !origKey.isEmpty, origKey != first { out.append(origKey) }
+        return out
+    }
     /// The same to search for: an address with dots is found by one with dots. One with a `+` part is one of a person who also writes without it.
     static func written(_ address: String) -> Set<String> {
         let a = named(address) { $0.trimmingCharacters(in: .whitespaces).lowercased() }
         guard named(address, Providers.key) != a, let at = a.lastIndex(of: "@"), let plus = a[..<at].firstIndex(of: "+") else { return [a] }
         return [a, String(a[..<plus] + a[at...])]
+    }
+    /// Searchable sender addresses for `m`: the sender (or forwarder) and, for a forward, the original sender too.
+    static func writtenAll(_ m: FolderMail) -> Set<String> {
+        let orig = m.isPaper ? "" : Forwarded.read(subject: m.subject, text: m.text).sender
+        return orig.isEmpty ? written(m.sender) : written(m.sender).union(written(orig))
     }
     private static func named(_ address: String, _ whole: (String) -> String) -> String {
         let d = Providers.domain(address)
@@ -90,7 +105,7 @@ nonisolated enum FolderFit {
     /// Where `m` goes when `others` know its sender too, or nil when none of them could have it. The person is asked once, in the folder that it
     /// fits better. In the other one it is out with the reason `two`, and comes back when the first no longer has it.
     private static func two(_ m: FolderMail, _ others: [FolderKey]) -> (place: FolderMail.Place, why: FolderMail.Why?)? {
-        let also = others.filter { $0.senders.contains(sender(m.sender)) }, key = same(m)
+        let froms = senders(m), also = others.filter { o in froms.contains { o.senders.contains($0) } }, key = same(m)
         if also.allSatisfy({ $0.mails[key].map { $0.place == .out && ($0.byPerson || $0.fits == .no) } ?? false }) { return nil }
         let asked = m.fits != nil && also.filter(\.matter).compactMap { $0.mails[key] }.contains { o in
             o.place == .inside ? o.byPerson || rank(m) < 2 : o.place == .waits && rank(o) >= rank(m)
@@ -104,7 +119,7 @@ nonisolated enum FolderFit {
     /// Whether a no of the model takes `m` away without a question, though another folder has its sender, the number of the folder `here` is in
     /// it, or it is of a `person` and names a number, such as a bill that they pass on.
     static func doubt(_ m: FolderMail, _ here: FolderKey, _ others: [FolderKey]) -> Bool {
-        others.contains { $0.senders.contains(sender(m.sender)) } || here.numbers.contains { has(m, $0) } || !m.number.isEmpty && person(m)
+        others.contains { o in senders(m).contains { o.senders.contains($0) } } || here.numbers.contains { has(m, $0) } || !m.number.isEmpty && person(m)
     }
 
     /// Whether no rule has settled a mail: it waits, or another folder asks about it.
@@ -112,11 +127,11 @@ nonisolated enum FolderFit {
 
     /// Where `m` goes for the folder `here`, and why when it waits. `others` are the other open folders.
     static func place(_ m: FolderMail, _ here: FolderKey, _ others: [FolderKey] = []) -> (place: FolderMail.Place, why: FolderMail.Why?) {
-        let thread = ids(m).contains(where: here.ids.contains), known = thread || here.numbers.contains { has(m, $0) }, from = sender(m.sender)
+        let thread = ids(m).contains(where: here.ids.contains), known = thread || here.numbers.contains { has(m, $0) }, froms = senders(m)
         if !thread, ids(m).contains(where: here.out.contains) { return (.out, nil) }
         if m.own { return (known ? .inside : .out, nil) }
         if m.failed { return (.waits, .failed) }
-        if !here.senders.contains(from) { return (.waits, .sender) }
+        if !froms.contains(where: here.senders.contains) { return (.waits, .sender) }
         if known { return (.inside, nil) }
         if others.contains(where: { $0.numbers.contains { has(m, $0) } }) { return (.out, nil) }
         if !m.number.isEmpty, m.fits != .no || !person(m) { return two(m, others).flatMap { $0.place == .out ? $0 : nil } ?? (.waits, .number) }
@@ -131,7 +146,7 @@ nonisolated enum FolderFit {
         guard let group = fit.grouped(by: { sender($0.sender) }).max(by: { weight($0.all) < weight($1.all) }) else { return nil }
         func last(_ l: [FolderMail]) -> (Int, Date) { (l.count, l.map(\.at).max() ?? .distantPast) }
         let number = group.all.filter { !$0.number.isEmpty }.grouped(by: \.number).max { last($0.all) < last($1.all) }
-        return FolderKey(senders: [group.key], numbers: Set([number?.key].compactMap(\.self)), written: Set(group.all.flatMap { written($0.sender) }))
+        return FolderKey(senders: Set(group.all.flatMap { senders($0) }), numbers: Set([number?.key].compactMap(\.self)), written: Set(group.all.flatMap { writtenAll($0) }))
     }
 
     /// Places all `mails` that the person has not decided on. A mail can bring in the rest of its thread, so it goes on until nothing moves,
@@ -166,7 +181,7 @@ nonisolated enum FolderFit {
         // A reply of the person's own is inside by its conversation or its number, so it belongs.
         if m.own && m.place == .inside { return false }
         guard let here else { return off }
-        if here.senders.contains(sender(m.sender)) || here.numbers.contains(where: { has(m, $0) }) { return false }
+        if senders(m).contains(where: here.senders.contains) || here.numbers.contains(where: { has(m, $0) }) { return false }
         return m.failed || m.newsletter || off
     }
 }

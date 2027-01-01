@@ -148,4 +148,21 @@ class FolderFitTest {
             assertTrue(box.searched.toString(), box.searched.any { "ada.brandt@gmail.com" in it } && box.searched.none { "adabrandt@gmail.com" in it })
         }
     }
+
+    @Test fun aForwardedBillFromAKnownFamilyMemberIsNotDroppedAsStray() {
+        val fwd = mail(buildJsonObject {
+            put("from", "pat@gmail.com")
+            put("name", "Pat Partner")
+            put("subject", "Bill RE-9021")
+            put("text", "Here is the bill.\n\n---------- Forwarded message ---------\nFrom: New Vendor <billing@new-vendor.example>\nSubject: Bill RE-9021\n\nPlease pay RE-9021.")
+            put("fits", "no")
+            put("number", "RE-9021")
+        })
+        val here = FolderKey(setOf("pat@gmail.com"), emptySet(), emptySet())
+        assertFalse(FolderFit.stray(fwd, here))
+        assertEquals(listOf("pat@gmail.com", "new-vendor.example"), FolderFit.senders(fwd))
+        val kept = FolderKey.of(listOf(fwd.copy(place = FolderMail.IN)))
+        assertTrue("pat@gmail.com" in kept.senders && "new-vendor.example" in kept.senders)
+        assertTrue("pat@gmail.com" in kept.written && "new-vendor.example" in kept.written)
+    }
 }

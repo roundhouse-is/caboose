@@ -1,14 +1,14 @@
 import Foundation
 
-/// A mail that somebody forwarded, read by what it was before: its original sender, subject and day. The person who forwarded it is never
-/// the sender of what is in it. Shop and folders both use this, the shared cases are in `forwards.json`.
+/// A mail that somebody forwarded, keeping the forwarder as `Judged.sender` and the original sender, subject and day as secondary facts.
+/// Shop and folders both use this, the shared cases are in `forwards.json`.
 nonisolated enum Forwarded {
     /// `sender` is blank when the forward holds no original part to read. `at` is the time of the original, when its Date line can be read.
     struct Read: Equatable, Sendable {
         var forwarded: Bool, sender = "", name = "", subject = "", at: Date? = nil
     }
     struct Judged: Equatable, Sendable {
-        var sender: String, name: String, subject: String, at: Date
+        var sender: String, name: String, subject: String, at: Date, original = "", originalName = ""
     }
 
     private static func re(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p, options: [.caseInsensitive, .anchorsMatchLines]) }
@@ -52,13 +52,13 @@ nonisolated enum Forwarded {
         return nil
     }
 
-    /// What a mail is judged by: the sender, name, subject and time of the original when it is a forward or a relay brought it, else of the
-    /// mail itself. `relayed` is the original sender of a mail that a relay brought, see `Relay.original`.
+    /// What a mail is judged by: `sender` and `name` keep who sent or forwarded it, while `original` and `originalName` carry a forward's
+    /// original sender. `relayed` is the original sender of a mail that a relay brought, see `Relay.original`.
     static func judge(sender: String, name: String, subject: String, at: Date, text: String, relayed: (sender: String, name: String)? = nil) -> Judged {
         let (by, who) = relayed ?? (sender, name)
         let f = read(subject: subject, text: text)
         guard f.forwarded, !f.sender.isEmpty else { return Judged(sender: by, name: who, subject: subject, at: at) }
-        return Judged(sender: f.sender, name: f.name, subject: f.subject, at: f.at.map { $0 <= at ? $0 : at } ?? at)
+        return Judged(sender: by, name: who, subject: f.subject, at: f.at.map { $0 <= at ? $0 : at } ?? at, original: f.sender, originalName: f.name)
     }
 
     // MARK: Relays

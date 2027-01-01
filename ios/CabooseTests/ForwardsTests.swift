@@ -31,6 +31,8 @@ struct ForwardsTests {
             let j = Forwarded.judge(sender: from.address, name: from.name, subject: p.header("subject"), at: Mime.date(p.header("date")) ?? .distantPast, text: p.text)
             #expect(j.sender == (e["sender"]?.text ?? ""), Comment(rawValue: "\(name): sender \(j.sender)"))
             #expect(j.name == (e["senderName"]?.text ?? ""), Comment(rawValue: "\(name): name \(j.name)"))
+            #expect(j.original == (e["original"]?.text ?? ""), Comment(rawValue: "\(name): original \(j.original)"))
+            #expect(j.originalName == (e["originalName"]?.text ?? ""), Comment(rawValue: "\(name): originalName \(j.originalName)"))
             #expect(j.subject == (e["subject"]?.text ?? ""), Comment(rawValue: "\(name): subject"))
             #expect(day(j.at) == (e["day"]?.text ?? ""), Comment(rawValue: "\(name): day"))
             #expect(p.text.contains(e["textHas"]?.text ?? "?"), Comment(rawValue: "\(name): text \(p.text)"))
