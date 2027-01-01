@@ -114,6 +114,13 @@ nonisolated struct TemporaryResidueWarning: Sendable, Equatable {
         pendingAction = perform
     }
 
+    /// Records a temporary external action without blocking it until Wave 2 UI presents `pendingWarning`.
+    func record(_ action: TemporaryExternalAction, isTemporary: Bool) {
+        guard isTemporary else { return }
+        lastWarningAction = action
+        warningCount += 1
+    }
+
     func confirm() {
         let work = pendingAction
         pendingWarning = nil
@@ -147,6 +154,7 @@ nonisolated enum TempChatResidue {
         "expense-claim",
         "audio-share",
         "explain-covered",
+        "share",
     ]
     static let pagePicturePrefix = "folder-pages-"
     static let shareStagingPrefix = "share-"

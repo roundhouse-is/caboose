@@ -126,3 +126,20 @@ struct DocFile: FileDocument {
     init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
+
+/// A picture on its way to another app, stripped of metadata into a temporary folder.
+/// For temporary chats it lives under `store.media` so closing the chat deletes it.
+struct SharedPicture: Transferable {
+    let source: URL, temporary: URL?
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .image) { SentTransferredFile(try $0.copy()) }
+    }
+
+    func copy() throws -> URL {
+        if let temporary, !FileManager.default.fileExists(atPath: temporary.path) { throw CocoaError(.fileWriteNoPermission) }
+        let dir = (temporary ?? FolderFiles.shareFolder).appending(path: "picture-share")
+        guard let clean = Pictures.shareCopy(of: source, into: dir) else { throw CocoaError(.fileReadCorruptFile) }
+        return clean
+    }
+}

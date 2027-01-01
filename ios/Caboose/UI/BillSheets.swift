@@ -8,16 +8,22 @@ enum BillFile {
     static let original = "Bill.pdf"
     static func write(_ d: Data, _ name: String, temporary: URL? = nil) -> URL? {
         if let temporary, !FileManager.default.fileExists(atPath: temporary.path) { return nil }
-        let folder = (temporary ?? URL.temporaryDirectory).appending(path: "bills"), u = folder.appending(path: name)
+        let folder = (temporary ?? URL.temporaryDirectory).appending(path: "bills")
         let ext = (name as NSString).pathExtension.lowercased()
         let clean: Data
-        if d.prefix(5).elementsEqual([0x25, 0x50, 0x44, 0x46, 0x2D]) || ext == "pdf" {
+        let outName: String
+        if Pictures.isPdf(d, fileExtension: ext) {
             clean = PdfMetadata.strip(d, keepTitle: false)
-        } else if ["png", "jpg", "jpeg", "heic", "heif", "webp"].contains(ext) {
-            clean = Pictures.stripMetadata(d, maxEdge: nil, quality: 0.9) ?? d
+            outName = name
+        } else if Pictures.isImage(d, fileExtension: ext) {
+            guard let stripped = Pictures.stripMetadata(d, maxEdge: nil, quality: 0.9) else { return nil }
+            clean = stripped
+            outName = Pictures.renamedFileName(name, for: stripped)
         } else {
             clean = d
+            outName = name
         }
+        let u = folder.appending(path: outName)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return (try? clean.write(to: u, options: .completeFileProtection)) == nil ? nil : u
     }

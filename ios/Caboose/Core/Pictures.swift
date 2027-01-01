@@ -5,6 +5,61 @@ import UniformTypeIdentifiers
 nonisolated enum Pictures {
     private static let pngHeader: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A]
     private static let jpegHeader: [UInt8] = [0xFF, 0xD8, 0xFF]
+    private static let pdfHeader: [UInt8] = [0x25, 0x50, 0x44, 0x46, 0x2D]
+    private static let gif87Header: [UInt8] = [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]
+    private static let gif89Header: [UInt8] = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]
+    private static let tiffLEHeader: [UInt8] = [0x49, 0x49, 0x2A, 0x00]
+    private static let tiffBEHeader: [UInt8] = [0x4D, 0x4D, 0x00, 0x2A]
+    private static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "webp", "tif", "tiff", "gif", "bmp"]
+    private static let heifBrands: Set<String> = ["heic", "heix", "hevc", "hevx", "heif", "mif1", "msf1"]
+
+    static func isPdf(_ data: Data, fileExtension: String = "") -> Bool {
+        data.prefix(5).elementsEqual(pdfHeader) || fileExtension.lowercased() == "pdf"
+    }
+
+    static func isImage(_ data: Data, fileExtension: String = "") -> Bool {
+        if data.starts(with: jpegHeader) || data.starts(with: pngHeader)
+            || data.starts(with: gif87Header) || data.starts(with: gif89Header)
+            || data.starts(with: tiffLEHeader) || data.starts(with: tiffBEHeader) {
+            return true
+        }
+        if data.count >= 12 {
+            let b = [UInt8](data.prefix(12))
+            if b[0] == 0x52, b[1] == 0x49, b[2] == 0x46, b[3] == 0x46,
+               b[8] == 0x57, b[9] == 0x45, b[10] == 0x42, b[11] == 0x50 {
+                return true
+            }
+            if b[4] == 0x66, b[5] == 0x74, b[6] == 0x79, b[7] == 0x70 {
+                let brand = String(decoding: b[8..<12], as: UTF8.self).lowercased()
+                if heifBrands.contains(brand) { return true }
+            }
+        }
+        if data.count >= 14 {
+            let b = [UInt8](data.prefix(10))
+            if b[0] == 0x42, b[1] == 0x4D, b[6] == 0, b[7] == 0, b[8] == 0, b[9] == 0 {
+                return true
+            }
+        }
+        return imageExtensions.contains(fileExtension.lowercased())
+    }
+
+    static func imageExtension(for data: Data) -> String {
+        data.starts(with: pngHeader) ? "png" : "jpg"
+    }
+
+    static func renamedFileName(_ name: String, for imageData: Data) -> String {
+        let outExt = imageExtension(for: imageData)
+        let curExt = (name as NSString).pathExtension.lowercased()
+        if curExt == outExt || (outExt == "jpg" && curExt == "jpeg") { return name }
+        let base = curExt.isEmpty ? name : (name as NSString).deletingPathExtension
+        return base.isEmpty ? "image.\(outExt)" : "\(base).\(outExt)"
+    }
+
+    static func renamedExtension(of url: URL, for imageData: Data) -> URL {
+        let name = url.lastPathComponent
+        let next = renamedFileName(name, for: imageData)
+        return next == name ? url : url.deletingLastPathComponent().appending(path: next)
+    }
 
     /// A picture no larger than the screen needs, read away from the main thread.
     @concurrent static func load(_ url: URL, most: CGFloat) async -> UIImage? {
@@ -69,23 +124,35 @@ nonisolated enum Pictures {
         return out as Data
     }
     /// Writes a shareable copy of `source` into `folder`, stripping EXIF/GPS from images and Info/XMP from PDFs.
+    /// Fails closed (returns nil) if reading fails or stripping a recognized image fails.
     /// Signed containers (such as `.pkpass`) and other file types are copied untouched.
-    static func shareCopy(of source: URL, into folder: URL, as fileName: String? = nil) -> URL? {
+    static func shareCopy(
+        of source: URL,
+        into folder: URL,
+        as fileName: String? = nil,
+        contentType: UTType? = nil,
+        options: Data.WritingOptions = [.atomic, .completeFileProtection]
+    ) -> URL? {
         guard let data = try? Data(contentsOf: source) else { return nil }
-        let ext = (fileName as NSString?)?.pathExtension.lowercased() ?? source.pathExtension.lowercased()
-        let outName = fileName ?? source.lastPathComponent
+        let requestedExt = (fileName as NSString?)?.pathExtension.lowercased() ?? ""
+        let ext = requestedExt.isEmpty ? source.pathExtension.lowercased() : requestedExt
+        var outName = fileName ?? source.lastPathComponent
         let clean: Data
-        if data.prefix(5).elementsEqual([0x25, 0x50, 0x44, 0x46, 0x2D]) || ext == "pdf" {
+        let isPdfFile = contentType?.conforms(to: .pdf) == true || isPdf(data, fileExtension: ext)
+        let isImageFile = !isPdfFile && (contentType?.conforms(to: .image) == true || isImage(data, fileExtension: ext))
+        if isPdfFile {
             clean = PdfMetadata.strip(data, keepTitle: false)
-        } else if data.starts(with: jpegHeader) || data.starts(with: pngHeader) || ["jpg", "jpeg", "png", "heic", "heif", "webp"].contains(ext) {
-            clean = stripMetadata(data, maxEdge: nil, quality: 0.9) ?? data
+        } else if isImageFile {
+            guard let stripped = stripMetadata(data, maxEdge: nil, quality: 0.9) else { return nil }
+            clean = stripped
+            outName = renamedFileName(outName, for: stripped)
         } else {
             clean = data
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let dest = folder.appending(path: outName)
-            try clean.write(to: dest, options: [.atomic, .completeFileProtection])
+            try clean.write(to: dest, options: options)
             return dest
         } catch {
             return nil

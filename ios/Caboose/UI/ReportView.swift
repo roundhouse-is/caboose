@@ -213,7 +213,7 @@ struct ReportPage: View {
         // A mail of another app takes words only, and the picture is what the report is about.
         if let entry, entry.kind == .picture, let f = entry.file, let store, !wish, !onlyWords {
             let with = report(attached: 1)
-            ShareLink(item: store.media.appending(path: f), subject: Text(with.subject), message: Text(with.mail)) { Text("Share with the picture") }.buttonStyle(OutlineButton()).padding(.top, top)
+            ShareLink(item: SharedPicture(source: store.media.appending(path: f), temporary: store.temporary ? store.media : nil), subject: Text(with.subject), message: Text(with.mail), preview: SharePreview(with.subject)) { Text("Share with the picture") }.buttonStyle(OutlineButton()).padding(.top, top)
         }
     }
     private func buttons(_ r: Report) -> some View {

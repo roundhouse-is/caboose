@@ -163,7 +163,8 @@ struct ImageMaker {
     private func described(_ src: PictureSource, _ words: String) async throws -> Redraw {
         note(ImageChange.noEdits); step("Looking at the photo")
         guard let photo = store.data(src.file) else { throw ToolFault("The photo is no longer on this phone.") }
-        let prompt = ImageChange.clean(try await ask(chat, ImageChange.describe, words, photo))
+        guard let clean = Pictures.stripMetadata(photo) else { throw ToolFault("The photo could not be read.") }
+        let prompt = ImageChange.clean(try await ask(chat, ImageChange.describe, words, clean))
         if prompt.isEmpty { throw ToolFault("The photo could not be put into words. Try again.") }
         return Redraw(prompt: prompt, model: app.model(.images), made: Made(how: .described, from: src.entry, words: words, photo: true))
     }
@@ -217,7 +218,7 @@ struct ImageMaker {
         var r = r
         r.made.seed = r.made.seed != nil && takes != false ? r.made.seed : takes == true ? seed() : nil
         guard let src = r.source else { return (try await app.client(place).image(r.prompt, model: r.model, seed: r.made.seed), r) }
-        let data = ([src] + r.with).compactMap { store.data($0.file) }
+        let data = ([src] + r.with).compactMap { store.data($0.file).flatMap { Pictures.stripMetadata($0) } }
         guard data.count == r.with.count + 1 else { throw r.with.isEmpty ? NoEdits() : ToolFault(ImageChange.gone) }
         do { return (try await app.client(place).edit(data, ImageChange.order(r.made.words, data.count), model: r.model, seed: r.made.seed), r) } catch let e as ServerError {
             if !r.with.isEmpty, app.refusedSeveral(r.model, e.code) { throw r.refused }
@@ -266,7 +267,7 @@ struct ImageMaker {
     }
     /// The new prompt from a model that looks at the picture, or nil when none can or it said nothing.
     private func seen(_ src: PictureSource, _ change: String) async -> String? {
-        guard app.caps.vision, let data = store.data(src.file), let said = try? await ask(chat, ImageChange.rewriteSeen, ImageChange.input(src.prompt, change), data) else { return nil }
+        guard app.caps.vision, let data = store.data(src.file), let clean = Pictures.stripMetadata(data), let said = try? await ask(chat, ImageChange.rewriteSeen, ImageChange.input(src.prompt, change), clean) else { return nil }
         let new = ImageChange.clean(said)
         return new.isEmpty ? nil : new
     }

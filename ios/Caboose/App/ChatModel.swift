@@ -1220,7 +1220,10 @@ import SwiftData
                     turns[at].text = LiveText.asked(turns[at].text, own, goesOn: DoneCheck.wish(before, own) != own, done: EventPlan.did(entries[..<at].last { $0.role == .assistant }?.steps ?? []))
                 }
                 if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
-                return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls, keepImages: photos) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
+                return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls, keepImages: photos) { [store, seeing] file in
+                    guard photos, let raw = file == LiveLook.marker ? seeing : store.data(file), let clean = Pictures.stripMetadata(raw) else { return nil }
+                    return clean.base64EncodedString()
+                }
             }
             let goesOn = asked?.text == Self.goOn
             let searching = app.searching(ephemeral: isEphemeral), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
@@ -2244,7 +2247,7 @@ import SwiftData
         var all: [Entry] = []
         let rest = try await maker.draw(maker.plan(what(maker)), many) { data, r in
             try Task.checkCancellation()
-            let clean = Pictures.stripMetadata(data, maxEdge: nil, quality: 0.92) ?? data
+            guard let clean = Pictures.stripMetadata(data, maxEdge: nil, quality: 0.92) else { throw ToolFault("The picture could not be prepared.") }
             let e = Entry(order: 0, role: .assistant, kind: .picture, text: r.prompt, file: try store.keep(clean, as: clean.starts(with: [0xFF, 0xD8]) ? "jpg" : "png"))
             e.model = r.model; e.made = r.made
             add(e); all.append(e)
@@ -2396,6 +2399,7 @@ import SwiftData
                 _ = files.take()
             }
             URLCache.shared.removeAllCachedResponses()
+            PageReading.forgetPictures()
         }
         store.discard()
         browserTask?.finish()

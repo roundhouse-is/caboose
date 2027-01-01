@@ -111,8 +111,8 @@ struct FilesView: View {
     /// Starts when what is open is gone from the screen.
     @ObservationIgnored fileprivate var next: (() -> Void)?
 
-    fileprivate func share(_ some: [Filed], _ media: URL, asks: Bool) {
-        Task { let urls = await DocFile.make(some, media: media); if !urls.isEmpty { parcel = Parcel(urls: urls, chats: some.compactMap(\.chat), asks: asks) } }
+    fileprivate func share(_ some: [Filed], _ media: URL, asks: Bool, temporary: URL? = nil) {
+        Task { let urls = await DocFile.make(some, media: media, temporary: temporary); if !urls.isEmpty { parcel = Parcel(urls: urls, chats: some.compactMap(\.chat), asks: asks) } }
     }
     func open(_ f: Filed, _ router: Router, _ app: AppModel) {
         if let c = chosen { chosen = c.symmetricDifference([f]); return }
@@ -145,16 +145,21 @@ private struct FileSheets: ViewModifier {
             }
             .background { Color.clear.sheetUnderLock(item: $desk.words, onDismiss: desk.done, covered: { alone($0.entry?.chat, app.store.privates.asks($0)) }, paper: true, when: .closes) { f in FileSheet(file: f, removal: router.removal) { desk.next = { router.open(.file(f)) } }.underLock(app.onHealth(f.entry?.chat)) } }
             .background {
-                Color.clear.sheetUnderLock(item: $desk.shared, covered: { app.onHealth($0.chat) || app.asksToShare($0) }, paper: desk.shared.map { alone($0.chat, true) } == true, when: .closes) { f in
+                Color.clear.sheetUnderLock(item: $desk.shared, onDismiss: { DocFile.clear(temporary: app.store.temporary ? app.store.media : nil) }, covered: { app.onHealth($0.chat) || app.asksToShare($0) }, paper: desk.shared.map { alone($0.chat, true) } == true, when: .closes) { f in
                     switch f {
                     case .document(let d): DocumentShare(name: d.name, kind: d.kind, text: d.newest?.text ?? "", store: app.store)
-                    case .picture(let e): if let file = e.file { SystemShare(items: [app.store.media.appending(path: file)]).ignoresSafeArea() }
+                    case .picture(let e):
+                        if let file = e.file,
+                           let dir = app.store.exportDir("documents"),
+                           let clean = Pictures.shareCopy(of: app.store.media.appending(path: file), into: dir) {
+                            SystemShare(items: [clean]).ignoresSafeArea()
+                        }
                     case .file(let f): SystemShare(items: [f.text?.parts.joined(separator: "\n\n") ?? ""]).ignoresSafeArea()
                     case .chat: EmptyView()
                     }
                 }
             }
-            .background { Color.clear.sheetUnderLock(item: $desk.parcel, onDismiss: DocFile.clear, covered: { $0.asks || $0.chats.contains(where: app.onHealth) }, paper: desk.parcel?.chats.contains(where: app.onHealth) == false, when: .closes, content: several) }
+            .background { Color.clear.sheetUnderLock(item: $desk.parcel, onDismiss: { DocFile.clear(temporary: app.store.temporary ? app.store.media : nil) }, covered: { $0.asks || $0.chats.contains(where: app.onHealth) }, paper: desk.parcel?.chats.contains(where: app.onHealth) == false, when: .closes, content: several) }
             // An answer that changes the document goes on when the reader is closed.
             .onChange(of: desk.reader) { old, _ in if let old { old.reading = nil; router.left(old) } }
     }
@@ -164,7 +169,12 @@ private struct FileSheets: ViewModifier {
     static func folders(_ f: Filed) -> Bool { if case .chat = f { false } else { true } }
     private func several(_ p: FileDesk.Parcel) -> some View { SystemShare(items: p.urls).ignoresSafeArea() }
     private func actions(_ f: Filed) -> [Choice] {
-        [Choice(label: "Open chat", icon: "bubble.left") { router.open(f) }, Choice(label: "Share", icon: "square.and.arrow.up") { app.unlocked(app.asksToShare(f)) { desk.shared = f } }]
+        [Choice(label: "Open chat", icon: "bubble.left") { router.open(f) }, Choice(label: "Share", icon: "square.and.arrow.up") {
+            app.unlocked(app.asksToShare(f)) {
+                if case .picture = f { desk.share([f], app.store.media, asks: app.asksToShare(f), temporary: app.store.temporary ? app.store.media : nil) }
+                else { desk.shared = f }
+            }
+        }]
             + (app.key(f) == nil ? [] : [privacy.choice(app, on: app.asks(f)) { [app.key(f)].compactMap(\.self) }])
             + (Self.folders(f) ? [Choice(label: "Add to a folder", detail: "A copy goes into the folder", icon: "folder.badge.plus") { desk.adding = f }] : [])
             + (desk.selects ? [Choice(label: "Select", icon: "checkmark.circle") { desk.chosen = [f] }] : []) +

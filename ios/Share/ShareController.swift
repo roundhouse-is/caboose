@@ -76,16 +76,13 @@ import UniformTypeIdentifiers
     private static func copy(_ a: NSItemProvider, _ type: String, to folder: URL) async -> URL? {
         await withCheckedContinuation { c in
             _ = a.loadFileRepresentation(forTypeIdentifier: type) { u, _ in
-                let to = u.map { folder.appending(path: $0.lastPathComponent) }
-                guard let u, let to else { return c.resume(returning: nil) }
-                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let isPdf = UTType(type)?.conforms(to: .pdf) == true || to.pathExtension.lowercased() == "pdf"
-                if isPdf, let data = try? Data(contentsOf: u) {
-                    let clean = PdfMetadata.strip(data, keepTitle: false)
-                    c.resume(returning: (try? clean.write(to: to, options: [.atomic, .completeFileProtectionUnlessOpen])) == nil ? nil : to)
-                } else {
-                    c.resume(returning: (try? FileManager.default.copyItem(at: u, to: to)) == nil ? nil : to)
-                }
+                guard let u else { return c.resume(returning: nil) }
+                c.resume(returning: Pictures.shareCopy(
+                    of: u,
+                    into: folder,
+                    contentType: UTType(type),
+                    options: [.atomic, .completeFileProtectionUnlessOpen]
+                ))
             }
         }
     }

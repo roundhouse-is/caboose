@@ -10,7 +10,15 @@ import UIKit
     private func made() throws -> (AppModel, Router, Chat, [Filed]) {
         let (a, _) = try saved(try StandIn()), c = Chat(title: "The flat", system: "")
         a.store.context.insert(c)
-        let photo = Entry(order: 0, role: .user, text: "What plant is this?", file: try a.store.keep(Data([1]), as: "jpg")), drawn = Entry(order: 1, role: .assistant, kind: .picture, text: "A red train", file: try a.store.keep(Data([2]), as: "png"))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let tiny = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { _ in
+            UIColor.red.setFill()
+            UIRectFill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        let tinyJpg = try #require(tiny.jpegData(compressionQuality: 0.9))
+        let tinyPng = try #require(tiny.pngData())
+        let photo = Entry(order: 0, role: .user, text: "What plant is this?", file: try a.store.keep(tinyJpg, as: "jpg")), drawn = Entry(order: 1, role: .assistant, kind: .picture, text: "A red train", file: try a.store.keep(tinyPng, as: "png"))
         let d = Document(name: "Report", about: "What the visit showed", kind: .markdown)
         a.store.context.insert(d); d.chat = c
         d.add("# Report\n\n" + String(repeating: "The walls are dry. ", count: 10) + "The **rent** goes up in May, and nothing else changes for anybody who lives in this house until the end of the year.", whole: true)
@@ -64,7 +72,8 @@ import UIKit
         a.store.context.insert(third); third.chat = c; third.add("Again", whole: true)
         let urls = await DocFile.make(f + [.document(twin), .document(third)], media: a.store.media)
         #expect(urls.map(\.lastPathComponent) == ["Report.md", c.ordered[1].file, c.ordered[0].file, "Report.csv", "Report 2.md"])
-        #expect(try Data(contentsOf: urls[1]) == Data([2]))
+        let copied = try Data(contentsOf: urls[1])
+        #expect(copied.starts(with: [0x89, 0x50, 0x4E, 0x47]) && UIImage(data: copied) != nil)
         DocFile.clear()
     }
     @Test(arguments: ["png", "jpg"]) func aPictureIsTurnedToTheRight(_ type: String) async throws {

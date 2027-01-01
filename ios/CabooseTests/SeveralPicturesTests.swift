@@ -1,14 +1,54 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Synchronization
 import Testing
+import UniformTypeIdentifiers
 @testable import Caboose
 
 /// A picture that is changed with others used for it, from the message to the request. The cases are those of `SeveralPicturesTest` on Android.
 struct SeveralPicturesTests {
-    private nonisolated static let image = #"{"data":[{"b64_json":"iVBORw0KGgo="}]}"#
+    private nonisolated static let image = #"{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="}]}"#
     private final class Says: Sendable { let state = Mutex((several: 200, one: 200, earlier: 0.9)) }
     private let says = Says(), s: StandIn, a: AppModel
-    private let face = Data("FACE".utf8), hat = Data("HATS".utf8)
+    private let benchPng = Self.png(width: 1), face = Self.png(width: 2), hat = Self.png(width: 3)
+    private static func png(width: Int) -> Data {
+        let ctx = CGContext(data: nil, width: width, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: 1))
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }
+    private static func partLabels(_ req: StandIn.Request) -> [String] {
+        guard let ct = req.headers["content-type"], let markRange = ct.range(of: "boundary=") else { return [] }
+        let boundary = Data(("--" + ct[markRange.upperBound...].trimmingCharacters(in: .whitespaces)).utf8)
+        let sep = Data("\r\n\r\n".utf8), crlf = Data("\r\n".utf8)
+        var out: [String] = []
+        var cursor = req.bytes.startIndex
+        while let start = req.bytes.range(of: boundary, in: cursor..<req.bytes.endIndex) {
+            let partStart = start.upperBound
+            guard let next = req.bytes.range(of: boundary, in: partStart..<req.bytes.endIndex) else { break }
+            cursor = next.lowerBound
+            guard let headEnd = req.bytes.range(of: sep, in: partStart..<next.lowerBound) else { continue }
+            let head = String(decoding: req.bytes[partStart..<headEnd.lowerBound], as: UTF8.self)
+            guard head.contains("filename=") else { continue }
+            var payload = req.bytes[headEnd.upperBound..<next.lowerBound]
+            if payload.suffix(2) == crlf { payload = payload.dropLast(2) }
+            guard let src = CGImageSourceCreateWithData(Data(payload) as CFData, nil),
+                  let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+                  let w = props[kCGImagePropertyPixelWidth] as? Int else { continue }
+            switch w {
+            case 1: out.append("BENCH")
+            case 2: out.append("FACE")
+            case 3: out.append("HATS")
+            default: break
+            }
+        }
+        return out
+    }
     init() throws {
         s = try StandIn(); a = try fresh()
         let says = says
@@ -37,11 +77,11 @@ struct SeveralPicturesTests {
         let c = ChatModel(a)
         c.submit("two people on a bench", mode: .image); await c.wait()
         let e = try #require(c.entries.last { $0.kind == .picture })
-        e.file = try a.store.keep(Data("BENCH".utf8), as: "png")
+        e.file = try a.store.keep(benchPng, as: "png")
         return (c, e)
     }
     private func sent(_ path: String) -> [String] { s.requests.filter { $0.path == path }.map(\.body) }
-    private var orders: [[String]] { sent("/v1/images/edits").map { b in b.matches(of: /BENCH|FACE|HATS/).map { String($0.output) } } }
+    private var orders: [[String]] { s.requests.filter { $0.path == "/v1/images/edits" }.map(Self.partLabels) }
     private func ask(_ c: ChatModel, _ words: String, _ photos: [Data], turned: Int? = nil) async throws -> Entry {
         c.mode = .image; c.photos = photos; c.turned = turned; c.draft = words
         c.send(); await c.wait()

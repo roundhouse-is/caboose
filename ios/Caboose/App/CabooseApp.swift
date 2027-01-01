@@ -52,7 +52,11 @@ extension ChatModel: Hashable {
         return running + [held].compactMap(\.self) + inPath + (cover.map { $0.chats + [$0.exchange].compactMap(\.self) } ?? [])
     }
     var activeChats: [ChatModel] { chats }
-    var activeTemporaryStoreIds: Set<String> { Set(chats.filter(\.temporary).map { $0.store.media.lastPathComponent }) }
+    private var temporaryChats: [ChatModel] {
+        let formChats = path.compactMap { if case .form(let p) = $0 { p.chat } else { nil } }
+        return chats + [live?.chat, exchange].compactMap(\.self) + formChats + (cover?.temporaryChats ?? [])
+    }
+    var activeTemporaryStoreIds: Set<String> { Set(temporaryChats.filter(\.temporary).map { $0.store.media.lastPathComponent }) }
     /// Chats that were left while an answer was still coming. It goes on, and opening the chat again shows it.
     private var running: [ChatModel] = []
     private var readingPeople = false

@@ -62,7 +62,8 @@ private struct FileHere: View {
     @State private var saves = false
     /// What the system takes into Files.
     @State private var copied: URL?
-    @State private var shares = false
+    @State private var shared: SharedComputerFile?
+    @State private var sharedDir: URL?
     @State private var handing = false
     /// What the page says once it is saved.
     @State private var kept: String?
@@ -83,7 +84,7 @@ private struct FileHere: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { below }
         .groundedFlush().navigationTitle(name).toolbarTitleDisplayMode(.inline)
         .sheetUnderLock(isPresented: $saves, when: .closes) { if let copied { SaveToFiles(file: copied) { kept = ComputerPageWords.kept($0); AccessibilityNotification.Announcement(ComputerPageWords.kept($0)).post() }.ignoresSafeArea() } }
-        .sheetUnderLock(isPresented: $shares, when: .closes) { SystemShare(items: [file]).ignoresSafeArea() }
+        .sheetUnderLock(item: $shared, onDismiss: { if let sharedDir { try? FileManager.default.removeItem(at: sharedDir); self.sharedDir = nil } }, when: .closes) { SystemShare(items: [$0.url]).ignoresSafeArea() }
     }
 
     private var below: some View {
@@ -96,7 +97,7 @@ private struct FileHere: View {
             if bytes > 0 {
                 Wrap {
                     if kept == nil { Button(ComputerPageWords.keep) { save() } }
-                    Button(ComputerPageWords.share) { fault = ""; shares = true }
+                    Button(ComputerPageWords.share) { share() }
                     // Without a server there is nobody to ask.
                     if app.ready, let asked = ComputerFileRules.asked(name, kind) { Button(ComputerPageWords.askAbout) { ask(asked) } }
                 }
@@ -114,6 +115,23 @@ private struct FileHere: View {
         Task { do { copied = try await copy(); saves = true } catch { fault = ComputerPageWords.failed }; handing = false }
     }
 
+    private func share() {
+        guard !handing else { return }
+        handing = true; fault = ""
+        let source = file, targetName = name
+        let dir = FolderFiles.shareFolder.appending(path: "computer-\(UUID().uuidString)")
+        Task {
+            defer { handing = false }
+            guard let clean = await Task.detached(operation: { Pictures.shareCopy(of: source, into: dir, as: targetName) }).value else {
+                try? FileManager.default.removeItem(at: dir)
+                fault = ComputerPageWords.failed
+                return
+            }
+            sharedDir = dir
+            shared = SharedComputerFile(url: clean)
+        }
+    }
+
     private func ask(_ asked: String) {
         guard !handing else { return }
         handing = true; fault = ""
@@ -127,6 +145,10 @@ private struct FileHere: View {
     }
 }
 
+private struct SharedComputerFile: Identifiable {
+    let id = UUID(), url: URL
+}
+
 /// It goes to a new chat as a file that another app shares does, and nothing is sent there before the person sends it.
 nonisolated enum ComputerFileAsk {
     @concurrent static func parcel(_ file: URL, _ kind: ComputerFileRules.Kind, as name: String) async -> Inbox? {
@@ -135,13 +157,25 @@ nonisolated enum ComputerFileAsk {
         defer { try? FileManager.default.removeItem(at: own) }
         do {
             if kind == .picture {
-                guard let photo = await Pictures.photo(try Data(contentsOf: file)) else { return nil }
+                guard let photo = await Pictures.photo(try Data(contentsOf: file)) else { inbox.clear(); return nil }
                 try inbox.put("", pictures: [photo])
             } else {
                 let named = try ComputerFileRules.place(name, in: own)
                 try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
-                try FileManager.default.copyItem(at: file, to: named)
-                try inbox.put("", files: [named])
+                let data = try Data(contentsOf: file)
+                let ext = named.pathExtension.lowercased()
+                if kind == .pdf || Pictures.isPdf(data, fileExtension: ext) {
+                    try PdfMetadata.strip(data, keepTitle: false).write(to: named, options: [.atomic, .completeFileProtection])
+                    try inbox.put("", files: [named])
+                } else if Pictures.isImage(data, fileExtension: ext) {
+                    guard let clean = Pictures.stripMetadata(data, maxEdge: nil, quality: 0.9) else { inbox.clear(); return nil }
+                    let target = Pictures.renamedExtension(of: named, for: clean)
+                    try clean.write(to: target, options: [.atomic, .completeFileProtection])
+                    try inbox.put("", files: [target])
+                } else {
+                    try FileManager.default.copyItem(at: file, to: named)
+                    try inbox.put("", files: [named])
+                }
             }
             return inbox
         } catch { inbox.clear(); return nil }

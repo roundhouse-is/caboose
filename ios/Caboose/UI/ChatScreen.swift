@@ -1143,7 +1143,7 @@ struct PictureSheet: View {
                 if let f = e.file { ToolbarItem { Button("Turn", systemImage: "rotate.right") { turn(f) }.tint(Ink.text) } }
                 if e.file != nil { ToolbarItem { Button("Add to a folder", systemImage: "folder.badge.plus") { adding = .picture(e) }.tint(Ink.text) } }
                 ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.picture(e)); dismiss() }.tint(Ink.text) }
-                if let f = e.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: store.media.appending(path: f)).tint(Ink.text) } }
+                if let f = e.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: SharedPicture(source: store.media.appending(path: f), temporary: store.temporary ? store.media : nil), preview: SharePreview("Picture")).tint(Ink.text) } }
             }
             .addsToFolder($adding) { dismiss() }
             .onChange(of: e, initial: true) { onShow?(e) }

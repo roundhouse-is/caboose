@@ -503,7 +503,10 @@ extension FolderWork {
             d = PdfMetadata.strip(d, keepTitle: false)
         } else if came.count == 1 && kind == "image/png" {
             // Strip EXIF/iTXt/XMP chunks while preserving PNG format and transparency.
-            d = Pictures.stripMetadata(d, maxEdge: nil, quality: 0.9) ?? d
+            guard let stripped = Pictures.stripMetadata(d, maxEdge: nil, quality: 0.9) else {
+                throw ToolFault("Only PDF files, pictures and passes can be kept here.")
+            }
+            d = stripped
         } else if came.count > 1 || ![PaperFile.pdf, PaperFile.pass, "image/png"].contains(kind) {
             // A photo loses what its file says about the place and the device.
             var pages: [Data] = []

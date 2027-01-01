@@ -7,7 +7,7 @@ import Testing
 /// Unsent drafts belong to their chat, survive a restart and disappear once sent, emptied or deleted.
 @MainActor @Suite(.serialized) struct DraftsTests {
     private let face = Data("FACE".utf8), hat = Data("HATS".utf8)
-    private nonisolated static let image = #"{"data":[{"b64_json":"iVBORw0KGgo="}]}"#
+    private nonisolated static let image = #"{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="}]}"#
 
     private func app(at dir: URL, suite: String) throws -> (AppModel, Router) {
         let defaults = UserDefaults(suiteName: suite)!

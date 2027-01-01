@@ -399,7 +399,7 @@ import UserNotifications
     }
     @Test func aRunThatDrewAPictureAndThenAsksIsDone() async throws {
         let s = try StandIn(.call("image_generate", #"{"prompt":"A slow train"}"#), .words(Self.asks), .words("Again."), models: Self.deciding), (r, t, _, a) = try morning(s, tools: ["image_generate"])
-        s.on("/v1/images/generations") { _ in .json(200, #"{"data":[{"b64_json":"iVBORw0KGgo="}]}"#) }
+        s.on("/v1/images/generations") { _ in .json(200, #"{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="}]}"#) }
         await t.serve()
         let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
         #expect(chat.ordered.contains { $0.kind == .picture } && s.chats.count == 2 && a.last?.end == .ok && judged(s).isEmpty)

@@ -35,7 +35,8 @@ struct WaitingTests {
     @Test func photosWaitTogetherAndGoOutTogether() async throws {
         let (s, a, c) = try await computer()
         s.sleep(true)
-        c.photos = [Data([0xFF, 0xD8]), Data([0xFF, 0xD9])]; c.draft = "Which one?"; c.send(); await c.wait()
+        let tinyPng = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")!
+        c.photos = [tinyPng, tinyPng]; c.draft = "Which one?"; c.send(); await c.wait()
         #expect(c.entries.isEmpty && c.queue.first?.photos.count == 2 && s.chats.isEmpty)
         s.sleep(false); await a.refresh(quiet: true); c.sendNext(); await c.wait()
         #expect(c.queue.isEmpty && c.entries.map(\.role) == [.user, .user, .assistant] && s.chats.first?.body.components(separatedBy: "data:image").count == 3)

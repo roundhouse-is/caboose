@@ -214,6 +214,68 @@ import UniformTypeIdentifiers
         #expect(try Data(contentsOf: copiedPass) == passBytes)
     }
 
+    @Test func shareCopyFixesExtensionsFallsBackToSourceAndFailsClosed() throws {
+        let dir = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let outDir = dir.appending(path: "out")
+
+        // Extensionless requested name falls back to source extension (.tiff) and renames to .jpg.
+        let rawTiff = try Self.makeImageWithMetadata(type: .tiff, width: 32, height: 24)
+        let tiffUrl = dir.appending(path: "scan.tiff")
+        try rawTiff.write(to: tiffUrl)
+        let copiedFromTiff = try #require(Pictures.shareCopy(of: tiffUrl, into: outDir, as: "scan"))
+        #expect(copiedFromTiff.lastPathComponent == "scan.jpg")
+        let tiffBytes = try Data(contentsOf: copiedFromTiff)
+        #expect(tiffBytes.starts(with: [0xFF, 0xD8, 0xFF]))
+        #expect(try Self.imageProperties(tiffBytes)[kCGImagePropertyGPSDictionary] == nil)
+
+        // Opaque JPEG named .heic is re-encoded and renamed to .jpg; alpha PNG named .webp becomes .png.
+        let rawJpg = try Self.makeImageWithMetadata(type: .jpeg, width: 24, height: 24)
+        let heicUrl = dir.appending(path: "camera.heic")
+        try rawJpg.write(to: heicUrl)
+        let copiedHeic = try #require(Pictures.shareCopy(of: heicUrl, into: outDir, contentType: .image, options: [.atomic, .completeFileProtectionUnlessOpen]))
+        #expect(copiedHeic.lastPathComponent == "camera.jpg")
+        #expect(try Self.imageProperties(Data(contentsOf: copiedHeic))[kCGImagePropertyGPSDictionary] == nil)
+
+        let rawPng = try Self.makeImageWithMetadata(type: .png, width: 24, height: 24, alpha: true)
+        let webpUrl = dir.appending(path: "sticker.webp")
+        try rawPng.write(to: webpUrl)
+        let copiedWebp = try #require(Pictures.shareCopy(of: webpUrl, into: outDir))
+        #expect(copiedWebp.lastPathComponent == "sticker.png")
+        #expect(try Data(contentsOf: copiedWebp).starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A]))
+
+        // Corrupt bytes for a recognized image fail closed with no raw fallback.
+        let corruptUrl = dir.appending(path: "broken.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0x00, 0x01]).write(to: corruptUrl)
+        #expect(Pictures.shareCopy(of: corruptUrl, into: outDir) == nil)
+        #expect(!FileManager.default.fileExists(atPath: outDir.appending(path: "broken.jpg").path))
+
+        // Plain text starting with "BM" is not mistaken for a BMP image.
+        let textBytes = Data("BMW invoice".utf8)
+        #expect(!Pictures.isImage(textBytes, fileExtension: "txt"))
+    }
+
+    @Test func computerFileAskStripsPdfsAndFailsClosedOnCorruptImage() async throws {
+        let dir = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let pdfUrl = dir.appending(path: "paper.pdf")
+        try Self.makePdfWithMetadata(body: "Computer PDF").write(to: pdfUrl)
+        let inbox = try #require(await ComputerFileAsk.parcel(pdfUrl, .pdf, as: "Safe.pdf"))
+        let parcel = try #require(inbox.take())
+        defer {
+            for f in parcel.files { try? FileManager.default.removeItem(at: f.deletingLastPathComponent()) }
+            inbox.clear()
+        }
+        let copied = parcel.files.first.flatMap { try? Data(contentsOf: $0) }
+        let text = Self.latin1(try #require(copied))
+        #expect(!text.contains("Nora Lind") && !text.contains("ExampleWriter"))
+
+        let corruptUrl = dir.appending(path: "broken.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0x00, 0x01]).write(to: corruptUrl)
+        #expect(await ComputerFileAsk.parcel(corruptUrl, .picture, as: "broken.jpg") == nil)
+    }
+
     // MARK: - #481 Locked form masking
 
     @Test func maskLockedLineTextHandlesColonsAndNonNumericValuesWithoutHidingLabels() {
@@ -223,11 +285,17 @@ import UniformTypeIdentifiers
         #expect(FormEye.maskLockedLineText("Allergy Penicillin") == "Allergy [locked]")
         #expect(FormEye.maskLockedLineText("Health insurance Barmer") == "Health insurance [locked]")
         #expect(FormEye.maskLockedLineText("Tax ID 123-456") == "Tax ID [locked]")
+        #expect(FormEye.maskLockedLineText("4. Password secretword") == "4. Password [locked]")
+        #expect(FormEye.maskLockedLineText("7. Diagnosis Asthma") == "7. Diagnosis [locked]")
+        #expect(FormEye.maskLockedLineText("3a) Health insurance Barmer") == "3a) Health insurance [locked]")
+        #expect(FormEye.maskLockedLineText("4. Password health") == "4. Password [locked]")
 
         // Label-only lines and ordinary unlocked lines stay intact.
         #expect(FormEye.maskLockedLineText("Tax ID") == "Tax ID")
         #expect(FormEye.maskLockedLineText("Bank account number") == "Bank account number")
         #expect(FormEye.maskLockedLineText("Health insurance") == "Health insurance")
+        #expect(FormEye.maskLockedLineText("4. Health insurance") == "4. Health insurance")
+        #expect(FormEye.maskLockedLineText("4. Passport number (optional)") == "4. Passport number (optional)")
         #expect(FormEye.maskLockedLineText("Passport number (optional)") == "Passport number (optional)")
         #expect(FormEye.maskLockedLineText("Passport number: ______") == "Passport number: ______")
         #expect(FormEye.maskLockedLineText("Full name: Nora Lind") == "Full name: Nora Lind")
@@ -300,6 +368,11 @@ import UniformTypeIdentifiers
         state.confirm()
         #expect(ran == 2)
         #expect(state.pendingWarning == nil)
+
+        state.record(.copy, isTemporary: false)
+        #expect(state.warningCount == 2 && state.lastWarningAction == .share)
+        state.record(.saveFile, isTemporary: true)
+        #expect(state.warningCount == 3 && state.lastWarningAction == .saveFile && state.pendingWarning == nil)
     }
 
     @Test func limitStringsContainNoDashesOrFalseAnonymityClaims() {
@@ -337,9 +410,10 @@ import UniformTypeIdentifiers
         let staleShare = root.appending(path: "share-stale")
         let sharedImport = root.appending(path: "shared-import")
         let formsExport = root.appending(path: "forms-export")
+        let shareDir = root.appending(path: "share")
         let unrelated = root.appending(path: "keep-me")
 
-        for d in [active, orphan, explain, pages, freshShare, staleShare, sharedImport, formsExport, unrelated] {
+        for d in [active, orphan, explain, pages, freshShare, staleShare, sharedImport, formsExport, shareDir, unrelated] {
             try fm.createDirectory(at: d, withIntermediateDirectories: true)
         }
         try fm.setAttributes([.modificationDate: now], ofItemAtPath: freshShare.path)
@@ -360,7 +434,33 @@ import UniformTypeIdentifiers
         #expect(!fm.fileExists(atPath: freshShare.path))
         #expect(!fm.fileExists(atPath: sharedImport.path))
         #expect(!fm.fileExists(atPath: formsExport.path))
+        #expect(!fm.fileExists(atPath: shareDir.path))
         #expect(fm.fileExists(atPath: unrelated.path))
+    }
+
+    @Test func activeTemporaryStoreIdsIncludesLiveExchangeAndFormChats() throws {
+        let defaults = UserDefaults(suiteName: "temp-router-test-\(UUID().uuidString)")!
+        let app = AppModel(store: try Store.temporary(), defaults: defaults, secrets: Secrets(saved: false))
+        let router = Router(app)
+        let liveChat = ChatModel(app, store: try Store.temporary())
+        let exchangeChat = ChatModel(app, store: try Store.temporary())
+        let formChat = ChatModel(app, store: try Store.temporary())
+        let ordinaryChat = ChatModel(app)
+        defer {
+            liveChat.close()
+            exchangeChat.close()
+            formChat.close()
+        }
+
+        router.live = LiveModel(liveChat)
+        router.exchange = exchangeChat
+        router.path = [.form(FormPlace(chat: formChat, entryId: UUID())), .chat(ordinaryChat)]
+
+        let ids = router.activeTemporaryStoreIds
+        #expect(ids.contains(liveChat.store.media.lastPathComponent))
+        #expect(ids.contains(exchangeChat.store.media.lastPathComponent))
+        #expect(ids.contains(formChat.store.media.lastPathComponent))
+        #expect(!ids.contains(ordinaryChat.store.media.lastPathComponent))
     }
 
     @Test func discardedTempStoreAndClosedChatDropResidueAndBlockLateWrites() throws {
@@ -379,6 +479,11 @@ import UniformTypeIdentifiers
         chat.sharedLink = "https://example.test"
         chat.residue.request(.copy, isTemporary: true) {}
 
+        let pictureAddress = "https://example.test/temp-page-image.jpg"
+        defer { PageReading.forgetPictures() }
+        PageReading.keepPicture(KeptPicture(address: pictureAddress, host: "example.test", kind: "image/jpeg", say: "Test", detail: "", jpeg: Data([0xFF, 0xD8, 0xFF]), at: .now))
+        #expect(PageReading.picture(pictureAddress) != nil)
+
         chat.close()
         #expect(store.discarded)
         #expect(!FileManager.default.fileExists(atPath: media.path))
@@ -386,6 +491,7 @@ import UniformTypeIdentifiers
         #expect(chat.draft.isEmpty && chat.part.isEmpty && chat.photos.isEmpty)
         #expect(chat.shared == nil && chat.sharedLink == nil)
         #expect(chat.residue.pendingWarning == nil)
+        #expect(PageReading.picture(pictureAddress) == nil)
 
         var wrote = false
         do {

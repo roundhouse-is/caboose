@@ -211,12 +211,20 @@ nonisolated enum FormEye {
     private static func inlineLockedValueStart(in tokens: [String]) -> Int? {
         guard tokens.count >= 2 else { return nil }
         let normTokens = tokens.map { FormRules.normalized($0) }
+        var bestStart = Int.max
         var matchedEnd = 0
         for needle in lockedValueNeedles {
             let parts = needle.split(separator: " ").map(String.init)
             guard parts.count <= normTokens.count else { continue }
-            if normTokens.prefix(parts.count).elementsEqual(parts) {
-                matchedEnd = max(matchedEnd, parts.count)
+            for start in 0...(normTokens.count - parts.count) {
+                if normTokens[start..<(start + parts.count)].elementsEqual(parts) {
+                    let end = start + parts.count
+                    if start < bestStart || (start == bestStart && end > matchedEnd) {
+                        bestStart = start
+                        matchedEnd = end
+                    }
+                    break
+                }
             }
         }
         if matchedEnd > 0 {

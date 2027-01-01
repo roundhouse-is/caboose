@@ -196,7 +196,8 @@ import Testing
     @Test func aPhotoWaitsForSomebodyWhoSees() async throws {
         for sees in [true, false] {
             let (_, studio, a, c) = try await asleep(sees: sees)
-            c.photos = [Data([0xFF, 0xD8])]; c.draft = "What is this?"; c.send(); await c.wait()
+            let tinyPng = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")!
+            c.photos = [tinyPng]; c.draft = "What is this?"; c.send(); await c.wait()
             a.answer(try #require(a.spare?.asks), true)
             try await until { a.spare?.uses != nil }
             c.sendNext(); await c.wait()
@@ -207,7 +208,8 @@ import Testing
     @Test func aPhotoThatIsRefusedWaits() async throws {
         let (_, studio, a, c) = try await asleep()
         studio.add(.json(400, #"{"error":{"message":"This model does not support image input"}}"#))
-        c.photos = [Data([0xFF, 0xD8])]; c.draft = "What is this?"; c.send(); await c.wait()
+        let tinyPng = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")!
+        c.photos = [tinyPng]; c.draft = "What is this?"; c.send(); await c.wait()
         a.answer(try #require(a.spare?.asks), true)
         try await until { a.spare?.uses != nil }
         c.sendNext(); await c.wait(); c.sendNext(); await c.wait()

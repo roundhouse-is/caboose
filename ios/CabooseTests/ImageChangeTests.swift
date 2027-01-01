@@ -1,11 +1,24 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Synchronization
 import Testing
+import UniformTypeIdentifiers
 @testable import Caboose
 
 /// The whole way from a request to a picture, against a local server. The cases are those of `ImageMakerTest` and `ImageEditsTest` on Android.
 struct ImageChangeTests {
-    private let jpeg = Data([0xFF, 0xD8, 1, 2, 3]), image = #"{"data":[{"b64_json":"iVBORw0KGgo="}]}"#
+    private static func makeJpeg() -> Data {
+        let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }
+    private let jpeg = Self.makeJpeg(), image = #"{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="}]}"#
     /// What the stand-in answers: the chance that words are a change, the code of the place for edits, and the model for short jobs.
     private final class Says: Sendable {
         let state = Mutex((change: 0.9, edits: 404, reply: "a cat with a red hat"))
@@ -227,7 +240,7 @@ struct ImageChangeTests {
         c.photos = [jpeg]; c.mode = .image; c.draft = "as a watercolour"; c.send(); await c.wait()
         let e = try #require(c.entries.last), ask = try drawn()
         #expect(e.made?.how == .described && e.made?.photo == true && ImageChange.note(e.made) == ImageChange.noEdits && sent("/v1/images/edits").isEmpty)
-        #expect(ask["prompt"]?.text == "a watercolour of a man" && sent("/v1/chat/completions").first?.contains("data:image/jpeg;base64,/9gBAgM=") == true)
+        #expect(ask["prompt"]?.text == "a watercolour of a man" && sent("/v1/chat/completions").first?.contains("data:image/jpeg;base64,") == true)
     }
     @Test func aPhotoNobodyCouldDescribeIsAFaultAndTryAgainDrawsIt() async throws {
         set(reply: " ")
