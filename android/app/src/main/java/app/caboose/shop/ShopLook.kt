@@ -242,9 +242,17 @@ object ShopLook {
         FolderDesk.rest(ctx.applicationContext, bills.id)
     }
 
+    /** True when [existing] already holds a waiting mail from the same sender with the same reason. */
+    internal fun sameWaitingGroup(existing: FolderMail, mail: FolderMail, why: String): Boolean {
+        if (existing.place != FolderMail.WAITS || existing.why != why) return false
+        val sender = FolderFit.sender(mail.sender)
+        return sender.isNotEmpty() && FolderFit.sender(existing.sender) == sender
+    }
+
     private suspend fun addUnsure(ctx: Context, shoppingId: Long, mail: FolderMail, why: String, now: Long) {
         val dao = FolderDesk.dao(ctx)
-        if (dao.mailsOnce(shoppingId).any { key(it) == key(mail) }) return
+        val existing = dao.mailsOnce(shoppingId)
+        if (existing.any { key(it) == key(mail) || sameWaitingGroup(it, mail, why) }) return
         dao.insertMails(listOf(mail.copy(id = 0, folderId = shoppingId, place = FolderMail.WAITS, why = why, fits = "unsure", foundAt = now)))
     }
 }

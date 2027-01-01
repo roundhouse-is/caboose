@@ -658,4 +658,43 @@ class WaitingStoreTest {
         ShopLook.look(app)
         assertEquals("a late or forwarded mail is read by arrival", 1, asks)
     }
+
+    @Test fun waitingMailsCollapseBySenderAndReason() = runBlocking {
+        val shopping = ShopDesk.start(app)
+        val now = System.currentTimeMillis()
+        val answer = kotlinx.serialization.json.JsonObject(mapOf("kind" to kotlinx.serialization.json.JsonPrimitive("order")))
+        fun read(uid: Long, sender: String, subject: String, failed: Boolean = false): ReadMail {
+            val m = FolderMail(
+                folderId = shopping,
+                account = "1",
+                box = "all",
+                uid = uid,
+                messageId = "<$uid@wait.example>",
+                sender = sender,
+                senderName = "",
+                subject = subject,
+                at = now + uid,
+                text = "Published.",
+                failed = failed,
+            )
+            return ReadMail(m, answer, OrderRead.Accepted(emptyList(), emptyList(), "", mark = ShopPage.ORDER))
+        }
+        val reads = listOf(
+            read(1, "npm@registry.example", "Successfully published pkg-a@1.0.0"),
+            read(2, "ci@registry.example", "Successfully published pkg-b@1.0.0"),
+            read(3, "npm@registry.example", "Successfully published pkg-c@1.0.0"),
+            read(4, "npm@registry.example", "Suspicious notice", failed = true),
+            read(5, "alice@gmail.com", "Order note A"),
+            read(6, "bob@gmail.com", "Order note B"),
+            read(7, "", "Blank sender A"),
+            read(8, "", "Blank sender B"),
+        )
+        ShopLook.applyReads(app, shopping, reads, now)
+        val waiting = db.folders().mailsOnce(shopping).filter { it.place == FolderMail.WAITS }
+        assertEquals(6, waiting.size)
+        assertEquals(1, waiting.count { it.why == app.caboose.folders.FolderFit.UNSURE && app.caboose.folders.FolderFit.sender(it.sender) == "registry.example" })
+        assertEquals(1, waiting.count { it.why == app.caboose.folders.FolderFit.FAILED && app.caboose.folders.FolderFit.sender(it.sender) == "registry.example" })
+        assertEquals(2, waiting.count { it.why == app.caboose.folders.FolderFit.UNSURE && it.sender.endsWith("@gmail.com") })
+        assertEquals(2, waiting.count { it.why == app.caboose.folders.FolderFit.UNSURE && it.sender.isEmpty() })
+    }
 }
