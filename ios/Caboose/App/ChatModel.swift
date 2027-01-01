@@ -456,7 +456,7 @@ import SwiftData
         let later = waits && self.waits(mode)
         if later, app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         begin(!text.isEmpty ? text : files.first?.name ?? (photos.isEmpty ? text : photos.count == 1 ? "Photo" : "Photos"))
-        if later { return hold(Waiting(text: text, part: part, photos: photos, search: mode == .search), kept(files)) }
+        if later { return hold(Waiting(text: text, part: part, photos: photos, search: mode == .search, plans: plans?.iso), kept(files)) }
         typed = waits && !alone(mode) ? (.now, false) : nil
         put(LiveLook.stored(text, look != nil), part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image, plans: plans)
         if mode == .research { return research(text) }
@@ -1034,10 +1034,18 @@ import SwiftData
             let searches = search && tools.contains { $0.name == Need.search.tool }
             let skill = has(SkillTool.name) ? SkillTurn(app.skills, window: app.window(of: model, on: on), sent: another == nil && !app.plain(model, on: on) ? live.compactMap(\.kept) : [], tools: tools, others: app.mem.usable, fetch: { [app] in await app.mem.read($0) }) { [app] in app.settings.level($0) } : nil
             // The person tapped for a plan of a day, so the app makes the call itself, once.
-            let tapped = redo != nil || !again.isEmpty || !has(MailTools.folder) || asked?.kept != nil ? nil : asked?.plans.flatMap { Day($0) }.map { FolderTool.planCall($0, asked?.text ?? "") }
-            // A change of the plan that the chat shows is a call of the app too, where the decision model is sure.
-            let wants = tapped != nil ? (tapped, false) : redo != nil || !again.isEmpty || !has(MailTools.folder) || asked?.kept != nil || asked?.kind != .text ? nil
-                : await FolderTool.planAsk(entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) }, app.folders.folder, asked?.text ?? "") { [app] in await app.decide($0, $1, seconds: $2) }
+            let folderSlips = entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) }
+            let canPlan = redo == nil && again.isEmpty && has(MailTools.folder) && asked?.kept == nil
+            let tapped = canPlan ? asked?.plans.flatMap { Day($0) }.map { FolderTool.planCall($0, asked?.text ?? "") } : nil
+            // A change of the plan that the chat shows, or a first typed plan request for a trip folder, is a call of the app too.
+            let canAskPlan = canPlan && asked?.kind == .text && !temporary && run == nil
+            var wants: (call: ToolCall?, more: Bool)? = tapped.map { ($0, false) }
+            if wants == nil, canAskPlan {
+                wants = await FolderTool.planAsk(folderSlips, app.folders.folder, asked?.text ?? "") { [app] in await app.decide($0, $1, seconds: $2) }
+            }
+            if wants == nil, canAskPlan, !spokenTurn {
+                wants = await FolderTool.planFirst(folderSlips, app.folders.work.all, about: about, days: { [app] in DayDesk(app).days($0) }, today: Day(DayDesk(app).now, .current), asked?.text ?? "", said: asked.flatMap { saidFolders[$0.id] } ?? [:]) { [app] in await app.decide($0, $1, seconds: $2) }
+            }
             let first = wants?.0 != nil || redo != nil ? nil : needed(asked, tools, picked: search || asked?.found == true, wishes: wishes, model, on)
             // The words of ToolProtocol list the tools a chat starts with, made once for the chat and its model, so the head of the prompt stays.
             let listed = ToolKit.of(tools, budget, extra: [], gives: false)
@@ -2004,7 +2012,7 @@ import SwiftData
         queue.removeAll { $0 === w }
         let search = w.search, files = w.files
         files.forEach { $0.waiting = nil }
-        put(w.text, part: w.part, photos: w.photos, search: search, files: files)
+        put(w.text, part: w.part, photos: w.photos, search: search, files: files, plans: w.plans.flatMap { Day($0) })
         store.context.delete(w)
         start(search ? .search : .text, another: by?.model, at: by?.server)
     }
@@ -2038,7 +2046,7 @@ import SwiftData
         guard let q = entries.last, q.role == .user else { return false }
         let photos = self.photos(at: entries.count - 1), all = entries.suffix(1 + entries.dropLast().reversed().prefix { $0.kind == .photo }.count)
         entries.removeLast(all.count)
-        hold(Waiting(text: q.text, part: q.part, photos: photos, search: q.search, typed: typed.at, agreed: typed.agreed), q.files)
+        hold(Waiting(text: q.text, part: q.part, photos: photos, search: q.search, typed: typed.at, agreed: typed.agreed, plans: q.plans), q.files)
         all.forEach(store.context.delete)
         try? store.context.save()
         return true

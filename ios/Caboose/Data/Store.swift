@@ -209,9 +209,11 @@ import SwiftData
     var files: [Attached] { attached.inOrder }
     /// It is old and goes out all the same, because somebody said so.
     var agreed = false
+    /// On a question of **Make a plan**: the day of the trip that it is about.
+    var plans: String?
     var chat: Chat?
 
-    init(text: String, part: String, photos: [String], search: Bool, typed: Date = .now, agreed: Bool = false) { self.text = text; self.part = part; self.photos = photos; self.search = search; self.typed = typed; self.agreed = agreed }
+    init(text: String, part: String, photos: [String], search: Bool, typed: Date = .now, agreed: Bool = false, plans: String? = nil) { self.text = text; self.part = part; self.photos = photos; self.search = search; self.typed = typed; self.agreed = agreed; self.plans = plans }
     /// What was asked a day ago may not be wanted any more.
     var old: Bool { !agreed && -typed.timeIntervalSinceNow > 86_400 }
 }

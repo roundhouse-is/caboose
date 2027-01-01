@@ -1330,6 +1330,65 @@ class TurnLoopTest {
         } finally { DayDesk.web = was; LeaveDesk.lookup = lookup; LeaveDesk.service = service; TripBuild.todayOverride = null; dao.drop(id) }
     }
 
+    /** A first typed day-plan request is called by the app without waiting for the chat model, with or without a decision model. */
+    @Test fun aTypedFirstPlanIsCalledByTheAppWithoutTheModel() = runBlocking {
+        val dao = FolderDesk.dao(ctx); val now = System.currentTimeMillis(); val was = DayDesk.web; val lookup = LeaveDesk.lookup; val service = LeaveDesk.service
+        fun booked(name: String, value: String, leg: Leg) = FolderEntry(source = FolderEntry.ADDED, sourceId = 0, kind = "plan", words = name, value = value, quote = "", plan = leg.text, fix = FolderEntry.MINE, at = now)
+        val id = dao.insert(Folder(name = "Coast trip", kind = Folder.TRIP, trip = TripData(listOf(TripStated("Kornmark", source = TripStated.LINE)), from = "2027-04-12", to = "2027-04-15", seen = listOf("Kornmark")).text, state = Folder.KEPT, createdAt = now, checkedAt = now, said = Folder.NONE))
+        dao.insertEntries(listOf(
+            booked("Tarn Hotel", "2027-04-13T19:00", Leg(type = Leg.STAY, name = "Tarn Hotel", end = "2027-04-14T11:00", from = Spot(name = "Tarn Hotel", address = "4 Quay Street, Kornmark", zone = "Europe/Oslo"))),
+        ).map { it.copy(folderId = id) })
+        DayDesk.web = { _, _, _ -> object : DayFinder.Web {
+            override suspend fun search(q: String) = listOf(RentalBranch.Hit("https://kornmark.example/harbour", "Harbour Walk"))
+            override suspend fun page(url: String) = "Harbour Walk by the water. " + "Kornmark has a quiet harbour path. ".repeat(6)
+            override suspend fun ask(system: String, user: String) = if ("what a person wants" in system) """{"search":["harbour walk Kornmark"]}""" else if ("names places in" in system) """{"places":[{"name":"Harbour Walk","minutes":60}]}""" else "{}"
+            override suspend fun country(town: String): String? = null
+            override suspend fun listings(q: String) = listOf(RentalBranch.Listing("Harbour Walk", "1 Shore Path, Kornmark", 62.7385, 7.162))
+            override suspend fun coords(address: String): Pair<Double, Double>? = null
+        } }
+        LeaveDesk.lookup = { _, a -> app.caboose.place.Spot(62.737, 7.16).takeIf { "Kornmark" in a }?.let { app.caboose.place.Located(it, "Europe/Oslo") } }; LeaveDesk.service = { null }; TripBuild.todayOverride = java.time.LocalDate.parse("2027-04-10")
+        try {
+            FolderChats.mark(ctx, "typed-plan-dec", FolderTool.card(dao.one(id)!!))
+            FolderChats.mark(ctx, "typed-plan-raw", FolderTool.card(dao.one(id)!!))
+            // A weak model that would call no tool and list the booking as the plan.
+            chat = { _, _ -> words("Tarn Hotel is the plan.") }
+            serve("schema", SCHEMA, DECISION)
+            decide = { b -> json(if ("\"plan\"" in "$b") """{"answers":{"plan":{"noul":0.9},"more":{"noul":0.1}}}""" else """{"answers":{}}""") }
+            val shown = Collections.synchronizedList(mutableListOf<DayCard>())
+            val withDecider = say("typed-plan-dec", "plan Tuesday, a walk by the harbour", on = { if (it is AgentEvent.Offer) DayCard.of(it.card)?.let(shown::add) })
+            assertEquals("proposal card created before the model ran", 1, shown.size)
+            assertEquals("2027-04-13", shown.single().day)
+            assertTrue(withDecider.text, withDecider.text.startsWith("A plan for Tuesday 13 April is on the card."))
+            assertEquals("weak model never ran", 0, chats.size)
+            // Without a decision model, explicit "plan <day>" still calls the tool.
+            app.caboose.net.Decide.memory = app.caboose.net.Decide.InMemory()
+            shown.clear(); decide = { MockResponse().setResponseCode(503) }
+            say("typed-plan-raw", "plan Tuesday, a walk by the harbour", on = { if (it is AgentEvent.Offer) DayCard.of(it.card)?.let(shown::add) })
+            assertEquals("proposal card created without a decision model", 1, shown.size)
+            assertEquals("2027-04-13", shown.single().day)
+        } finally {
+            app.caboose.net.Decide.memory = app.caboose.net.Decide.InMemory()
+            FolderChats.forget(ctx, "typed-plan-dec"); FolderChats.forget(ctx, "typed-plan-raw")
+            DayDesk.web = was; LeaveDesk.lookup = lookup; LeaveDesk.service = service; TripBuild.todayOverride = null; dao.drop(id)
+        }
+    }
+
+    /** A false "Taken back." answer for a day plan without a tool call is sent back once. */
+    @Test fun aClaimedPlanUndoWithoutACallIsAskedAgain() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION)
+        var sawUndo = false
+        chat = { _, n -> if (n == 0) words("Taken back.") else words("It was not taken back.") }
+        decide = { b ->
+            val tells = b["questions"]?.jsonObject?.get("tells")?.toString().orEmpty()
+            if ("take back" in tells && "taken back" in tells && "plan a day" in tells) sawUndo = true
+            picks(*(if ("not taken back" in b["state"].toString()) arrayOf("tells" to "open") else arrayOf("tells" to "done", "who" to "me", "asks" to "act")))(b)
+        }
+        assertEquals("It was not taken back.", say("plan-undo-lie", "Take the plan for Tuesday back").text)
+        assertTrue("DoneCheck wording names day plans and taken back", sawUndo)
+        assertEquals(2, chats.size)
+        assertEquals(DoneCheck.AGAIN, chats[1].messages().last().str("content"))
+    }
+
     /** A lone Harrowmere trip folder is not read for an order question and the chat is not attached to it. */
     @Test fun anUnmatchedFolderIsNotReadOrAttached() = runBlocking {
         val dao = FolderDesk.dao(ctx)

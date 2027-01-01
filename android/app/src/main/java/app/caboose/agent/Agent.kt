@@ -1301,7 +1301,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private suspend fun planned(): Boolean {
             val m = history.lastOrNull { it.role == "user" } ?: return false; if (action != Action.Main && action != Action.Live || !tooled() || kit.find(app.caboose.folders.FolderTool.NAME) == null) return false
             val tapped = app.caboose.folders.FolderTool.planCall(m.mediaPath, userTexts.last())
-            wants = if (tapped != null) app.caboose.folders.FolderTool.PlanAsk(tapped, false) else if (m.kind != "text") null else app.caboose.folders.FolderTool.planAsk(history, userTexts.last()) { q, st -> Decide.of(usual).scores(q, st, app.caboose.folders.FolderDesk.WAIT_MS, "interactive") }
+            wants = if (tapped != null) app.caboose.folders.FolderTool.PlanAsk(tapped, false)
+                else if (m.kind != "text" || temporary) null
+                else app.caboose.folders.FolderTool.planAsk(history, userTexts.last()) { q, st -> Decide.of(usual).scores(q, st, app.caboose.folders.FolderDesk.WAIT_MS, "interactive") }
+                    ?: if (spoken) null else app.caboose.folders.FolderTool.planFirst(ctx, dao, conversationId, history, userTexts.last(), sensed.folders) { q, st -> Decide.of(usual).scores(q, st, app.caboose.folders.FolderDesk.WAIT_MS, "interactive") }
             val c = wants?.call ?: return false
             text = StringBuilder(); thought = StringBuilder(); calls = listOf(c); wrote = null
             runCalls(""); return ended()

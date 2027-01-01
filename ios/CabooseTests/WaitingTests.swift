@@ -131,4 +131,14 @@ struct WaitingTests {
         s.release("/v1/models"); await look.value
         #expect(a.link == .ok)
     }
+    @Test func aQueuedDayPlanKeepsItsDayMarker() async throws {
+        let (s, a, c) = try await computer()
+        let day = try #require(Day("2027-04-13"))
+        s.sleep(true)
+        c.submit(FolderTool.planWords(day, "the coast"), plans: day); await c.wait()
+        #expect(c.queue.count == 1 && c.queue.first?.plans == day.iso)
+        s.sleep(false); await a.refresh(quiet: true)
+        c.sendNext(); await c.wait()
+        #expect(c.queue.isEmpty && c.entries.first?.plans == day.iso)
+    }
 }

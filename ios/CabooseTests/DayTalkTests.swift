@@ -112,4 +112,65 @@ import Testing
         _ = try await t.say("plan the day again")
         #expect(t.last.state == .open && t.last.says.hasPrefix("A plan for Tuesday 13 April is on the card."), "\(t.last.says)")
     }
+
+    /// A first typed plan request routes to the folder tool even before any plan card exists, with or without a decision model.
+    @Test func aTypedFirstPlanIsCalledByTheAppWithoutTheModel() async throws {
+        let t = try Talk()
+        let today = Day("2027-04-10")!
+        let days = DayDesk(t.app).days(t.f)
+        let first = await FolderTool.planFirst([], t.app.folders.work.all, about: t.folder, days: { _ in days }, today: today, "plan Tuesday, a walk by the harbour") { q, _, _ in
+            #expect(q.first?.name == FolderTool.planFirstQuestion.name)
+            return .of(.obj((FolderTool.planFirstQuestion.name, .obj(("noul", .of(0.9)))), (FolderTool.planMore.name, .obj(("noul", .of(0.1))))))
+        }
+        #expect(first?.call?.name == FolderTool.tool.name && first?.call?.arguments.contains("2027-04-13") == true && first?.more == false)
+        let noModel = await FolderTool.planFirst([], t.app.folders.work.all, about: t.folder, days: { _ in days }, today: today, "plan Tuesday, a walk by the harbour") { _, _, _ in .missing }
+        #expect(noModel?.call?.name == FolderTool.tool.name && noModel?.call?.arguments.contains("2027-04-13") == true && noModel?.more == true)
+        let question = await FolderTool.planFirst([], t.app.folders.work.all, about: t.folder, days: { _ in days }, today: today, "What is the plan for Tuesday?") { _, _, _ in .missing }
+        #expect(question == nil)
+        let declined = await FolderTool.planFirst([], t.app.folders.work.all, about: t.folder, days: { _ in days }, today: today, "plan Tuesday, a walk by the harbour") { _, _, _ in
+            .of(.obj((FolderTool.planFirstQuestion.name, .obj(("noul", .of(0.1)))), (FolderTool.planMore.name, .obj(("noul", .of(0.1))))))
+        }
+        #expect(declined == nil)
+        // With a plan card already shown, planAsk owns the turn instead of planFirst.
+        _ = try await t.say("a walk by the coast")
+        let already = await FolderTool.planFirst(t.cards, t.app.folders.work.all, about: t.folder, days: { _ in days }, today: today, "plan Tuesday, a walk by the harbour") { _, _, _ in .missing }
+        #expect(already == nil)
+    }
+
+    private nonisolated final class UndoLiar: ChatBackend, @unchecked Sendable {
+        private let lock = NSLock()
+        private var sent: [ChatRequest] = []
+        var requests: [ChatRequest] { lock.withLock { sent } }
+        func chat(_ r: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
+            let n = lock.withLock { sent.append(r); return sent.count - 1 }
+            let reply = n == 0 ? "Taken back." : "It was not taken back."
+            return AsyncThrowingStream { $0.yield(.text(reply)); $0.yield(.done(finish: "stop", model: nil)); $0.finish() }
+        }
+    }
+
+    /// A false "Taken back." claim with no tool call is sent back once.
+    @Test func aClaimedPlanUndoWithoutACallIsAskedAgain() async throws {
+        let liar = UndoLiar()
+        let c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        var a = Agent(backend: liar, model: "m", session: "s", budget: .of(window: 131_072), tools: [FolderTool.tool], context: { [c] _ in c }, level: { _ in .auto }, autoMode: { true }, ask: { _ in .once })
+        var sawUndo = false
+        a.decide = { q, state, _ in
+            if let tells = q.first(where: { $0.name == "tells" }), tells.words.contains("take back"), tells.words.contains("plan a day"), tells.options.contains(where: { $0.0 == "done" && $0.1.contains("taken back") }) { sawUndo = true }
+            let text = state["answer"]?.text ?? ""
+            if text.contains("not taken back") {
+                return .of(.obj(("tells", .obj(("probabilities", .obj(("open", .of(0.9))))))))
+            }
+            return .of(.obj(("tells", .obj(("probabilities", .obj(("done", .of(0.9)))))), ("who", .obj(("probabilities", .obj(("me", .of(0.9)))))), ("asks", .obj(("probabilities", .obj(("act", .of(0.9))))))))
+        }
+        var shown = ""
+        try await a.run([Prompt.message(.user, "Take the plan for Tuesday back")]) { e in
+            switch e {
+            case .text(let t): shown += t
+            case .unsay(let n): shown = String(shown.dropLast(min(n, shown.count)))
+            default: break
+            }
+        }
+        #expect(sawUndo && shown == "It was not taken back." && liar.requests.count == 2)
+        #expect(liar.requests[1].messages.last?["content"]?.text == DoneCheck.again)
+    }
 }
