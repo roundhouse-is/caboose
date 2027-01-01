@@ -59,7 +59,7 @@ class ShopMigrationTest {
         file.parentFile?.mkdirs()
         val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
         for (sql in created()) {
-            if (sql.contains("CREATE TABLE IF NOT EXISTS `waiting`") || "`people_private`" in sql) continue
+            if (sql.contains("CREATE TABLE IF NOT EXISTS `waiting`") || "`people_private`" in sql || listOf("`watches`", "`watch_sources`", "`watch_events`").any { it in sql }) continue
             val v40 = if (sql.contains("CREATE TABLE IF NOT EXISTS `shop_pages`")) {
                 sql.replace(", `receiptKey` TEXT NOT NULL DEFAULT ''", "")
             } else if (sql.contains("CREATE TABLE IF NOT EXISTS `folder_mails`")) {
@@ -131,6 +131,7 @@ class ShopMigrationTest {
                 PRIVATE_NOTES_MOVE,
                 WORK_STEPS_MOVE,
                 app.caboose.watch.WATCH_MOVE,
+                app.caboose.watch.WATCH_FOLLOW_UP_MOVE,
             )
             .allowMainThreadQueries()
             .build()

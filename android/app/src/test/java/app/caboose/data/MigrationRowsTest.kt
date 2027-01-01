@@ -64,6 +64,7 @@ class MigrationRowsTest {
             if (version < 47 && sql.contains("CREATE TABLE IF NOT EXISTS `private_papers`")) continue
             if (version < 53 && "`work_steps`" in sql) continue
             if (version < 54 && listOf("`watches`", "`watch_sources`", "`watch_events`").any { it in sql }) continue
+            if (version < 55 && sql.startsWith("CREATE TABLE IF NOT EXISTS `watch_events`")) sql = sql.replace(", `followUpJson` TEXT NOT NULL DEFAULT ''", "")
             if (version < PRIVATE_NOTES_SINCE && "`people_private`" in sql) continue
             if (version < 49) {
                 if ("price_watches" in sql) continue
@@ -147,7 +148,7 @@ class MigrationRowsTest {
         override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_INSIGHTS.forEach { db.execSQL(it) } }
     }
 
-    private val newest = arrayOf(aboutMe, priceWatches, insights, ENTRY_ABOUT_MOVE, PRIVATE_NOTES_MOVE, WORK_STEPS_MOVE, app.caboose.watch.WATCH_MOVE)
+    private val newest = arrayOf(aboutMe, priceWatches, insights, ENTRY_ABOUT_MOVE, PRIVATE_NOTES_MOVE, WORK_STEPS_MOVE, app.caboose.watch.WATCH_MOVE, app.caboose.watch.WATCH_FOLLOW_UP_MOVE)
 
     @Test fun theStepsOfWorkHaveTheirPlaceInADatabaseOfEachVersionSince47() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()

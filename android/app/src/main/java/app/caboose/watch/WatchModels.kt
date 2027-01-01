@@ -80,6 +80,7 @@ object WatchEventKind {
     const val BLOCKED = "blocked"
     const val FAILED = "failed"
     const val ENDED = "ended"
+    const val CHECK_IN = "check_in"
 }
 
 object WatchSourceKind {
@@ -136,6 +137,13 @@ object WatchLimits {
     const val MAX_SEEN_ITEMS = 200
     const val MAX_QUOTE_CHARS = 400
     const val MAX_QUERY_CHARS = 400
+    const val MAX_FOLLOW_UP_PAGES = 3
+    const val MAX_FOLLOW_UP_SEARCHES = 1
+    const val MAX_FOLLOW_UP_SUMMARY_CHARS = 300
+    const val MAX_MAIL_SUBJECT_CHARS = 160
+    const val MAX_MAIL_BODY_CHARS = 1000
+    const val STILL_QUIET_MONTHS = 3L
+    const val STILL_AGE_MONTHS = 6L
     const val THIN_TEXT_CHARS = 200
     const val MAX_TRANSIENT_FAILURES = 3
     const val FAILED_AFTER_MS = 48L * 3_600_000L
@@ -178,6 +186,7 @@ data class WatchSummary(
     val terminalState: String = "",
     val chatId: String? = null,
     val folderId: Long = 0,
+    val stillAt: Long = 0,
     val createdAt: Long = 0,
     val lastAttemptedAt: Long = 0,
     val lastCheckedAt: Long = 0,
@@ -208,6 +217,32 @@ data class WatchSourceSummary(
 )
 
 @Serializable
+data class WatchFollowUp(
+    val mode: String = WatchFollowUpMode.REPORT_DEEP,
+    val ranAt: Long = 0L,
+    val pagesChecked: List<String> = emptyList(),
+    val searchQuery: String = "",
+    val summary: String = "",
+    val actionUrl: String = "",
+    val actionUrlLabel: String = "",
+    val dueDay: String = "",
+    val mailTo: String = "",
+    val mailSubject: String = "",
+    val mailBody: String = "",
+    val skippedReason: String = "",
+) {
+    val hasMailDraft: Boolean get() = mailSubject.isNotBlank() || mailBody.isNotBlank()
+    val hasNextStep: Boolean get() = actionUrl.isNotBlank() || dueDay.isNotBlank() || hasMailDraft
+    fun encode(): String = json.encodeToString(serializer(), this)
+
+    companion object {
+        private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        fun of(raw: String): WatchFollowUp? =
+            if (raw.isBlank()) null else runCatching { json.decodeFromString(serializer(), raw) }.getOrNull()
+    }
+}
+
+@Serializable
 data class WatchEventSummary(
     val id: Long = 0,
     val watchId: Long,
@@ -228,4 +263,5 @@ data class WatchEventSummary(
     val readAt: Long = 0,
     val doneAt: Long = 0,
     val notifiedAt: Long = 0,
+    val followUp: WatchFollowUp? = null,
 )

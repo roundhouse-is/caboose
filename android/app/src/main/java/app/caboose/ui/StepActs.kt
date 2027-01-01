@@ -82,6 +82,7 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             val t = row.input.target as? ActionTarget.WatchIssue ?: return
             scope.launch { app.caboose.watch.WatchDesk.checkNow(ctx, t.watchId) }
         }
+        ActionKind.WATCH_CHECK_IN -> keepCheckIn(row)
         ActionKind.PICKUP -> pickup(row)
         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> done(row)
         ActionKind.GIFT -> openGift(row)
@@ -101,8 +102,12 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             "Picked up" -> sayParcel(row, Parcel.PICKED, "Picked up")
             "Not my parcel" -> sayParcel(row, Parcel.NOT_MINE, "Not your parcel")
             "Open mail" -> (row.input.target as? ActionTarget.Pickup)?.let { t -> ParcelDesk.open.value = ParcelDesk.Open(t.parcelId, mail = true) }
-            "Stop watching" -> if (row.input.target is ActionTarget.WatchIssue) stopWatchIssue(row) else stopStill(row)
-            "Pause" -> pauseWatchIssue(row)
+            "Stop watching" -> when (row.input.target) {
+                is ActionTarget.WatchIssue -> stopWatchIssue(row)
+                is ActionTarget.WatchCheckIn -> stopCheckIn(row)
+                else -> stopStill(row)
+            }
+            "Pause" -> if (row.input.target is ActionTarget.WatchCheckIn) pauseCheckIn(row) else pauseWatchIssue(row)
             "Open watch" -> open(row)
             "No gift this year" -> markGift(row, "No gift this year")
             else -> if (row.kind == ActionKind.GIFT) stopGift(row) else open(row)
@@ -156,6 +161,33 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             ActionsStore.bump()
             view.announceForAccessibility("Keeping the watch")
             if (snack.offerUndo(ctx, "Still watching")) dao.setStillAt(t.watchId, before)
+        }
+    }
+
+    private fun keepCheckIn(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.WatchCheckIn ?: return
+        scope.launch {
+            val back = app.caboose.watch.WatchDesk.keepStillWatching(ctx, t.watchId, t.eventId) ?: return@launch
+            view.announceForAccessibility("Keeping the watch")
+            if (snack.offerUndo(ctx, "Still watching")) back()
+        }
+    }
+
+    private fun pauseCheckIn(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.WatchCheckIn ?: return
+        scope.launch {
+            val back = app.caboose.watch.WatchDesk.pauseStillWatching(ctx, t.watchId, t.eventId) ?: return@launch
+            view.announceForAccessibility("Watch paused")
+            if (snack.offerUndo(ctx, "Watch paused")) back()
+        }
+    }
+
+    private fun stopCheckIn(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.WatchCheckIn ?: return
+        scope.launch {
+            val back = app.caboose.watch.WatchDesk.stopStillWatching(ctx, t.watchId, t.eventId) ?: return@launch
+            view.announceForAccessibility("Stopped watching")
+            if (snack.offerUndo(ctx, "Watch stopped")) back()
         }
     }
 
@@ -213,6 +245,7 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     override fun haveIt(row: ActionRow) {
         if (row.kind == ActionKind.GIFT) { markGift(row, "No gift this year"); return }
         if (row.kind == ActionKind.WATCH_ACTION) { done(row); return }
+        if (row.kind == ActionKind.WATCH_CHECK_IN) { pauseCheckIn(row); return }
         if (row.kind == ActionKind.SUBSCRIPTION_CANCEL) {
             scope.launch {
                 val undo = ActionsStore.keepCancel(ctx, row) ?: return@launch
@@ -329,6 +362,7 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             is ActionTarget.Gift -> openGift(row)
             is ActionTarget.WatchAction -> app.caboose.watch.WatchDesk.openWatch.value = t.watchId
             is ActionTarget.WatchIssue -> app.caboose.watch.WatchDesk.openWatch.value = t.watchId
+            is ActionTarget.WatchCheckIn -> app.caboose.watch.WatchDesk.openWatch.value = t.watchId
             ActionTarget.None -> {}
         }
     }

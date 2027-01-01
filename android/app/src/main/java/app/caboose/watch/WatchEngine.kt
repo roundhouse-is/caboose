@@ -41,6 +41,7 @@ interface WatchStore {
     suspend fun updateSource(s: WatchSourceRow)
     suspend fun eventsOf(watchId: Long): List<WatchEventRow>
     suspend fun insertEvent(e: WatchEventRow): Long
+    suspend fun setFollowUp(eventId: Long, followUpJson: String) {}
     suspend fun isHealthFolder(folderId: Long): Boolean
 }
 
@@ -54,6 +55,7 @@ interface WatchNet {
     ): FetchResult
     suspend fun search(query: String): List<Builtins.Hit>
     fun isClosedHost(url: String): Boolean = Closed.urlClosed(url)
+    fun hasNetwork(): Boolean = true
 }
 
 interface WatchJudge {
@@ -66,6 +68,26 @@ interface WatchJudge {
         isPostRestore: Boolean,
         today: LocalDate,
     ): List<WatchGate.CandidateUpdate>
+}
+
+interface WatchFollowUpJudge {
+    suspend fun prepare(
+        watch: WatchRow,
+        event: WatchEventRow,
+        untrustedContext: String,
+        verifiedUrls: List<String>,
+        today: LocalDate,
+    ): String
+}
+
+object NoopWatchFollowUpJudge : WatchFollowUpJudge {
+    override suspend fun prepare(
+        watch: WatchRow,
+        event: WatchEventRow,
+        untrustedContext: String,
+        verifiedUrls: List<String>,
+        today: LocalDate,
+    ): String = ""
 }
 
 interface WatchRunTiming {
@@ -170,6 +192,7 @@ class DefaultWatchNet(
     private val shopStore: ShopStore,
     private val settings: () -> Settings,
     private val saveRests: (Map<String, app.caboose.data.SearchRest>, Map<String, Long>) -> Unit,
+    private val online: () -> Boolean = { true },
 ) : WatchNet {
     override suspend fun robotsFor(url: String, now: Long): Pair<ShopRobots, String> =
         PoliteFetch.robotsFor(url, shopStore, now)
@@ -183,10 +206,12 @@ class DefaultWatchNet(
         if (trimmed.isEmpty()) return emptyList()
         return Searching.of(s, saveRests).hits(trimmed, SearchWhere.phone(s.language))
     }
+
+    override fun hasNetwork(): Boolean = online()
 }
 
 /** Off-chat judge using the decision API (when available) + tool-free chat extraction. */
-class DefaultWatchJudge(private val settings: () -> Settings) : WatchJudge {
+class DefaultWatchJudge(private val settings: () -> Settings) : WatchJudge, WatchFollowUpJudge {
     override suspend fun judge(
         watch: WatchRow,
         source: WatchSourceRow,
@@ -239,6 +264,32 @@ class DefaultWatchJudge(private val settings: () -> Settings) : WatchJudge {
             )
         }
     }
+
+    override suspend fun prepare(
+        watch: WatchRow,
+        event: WatchEventRow,
+        untrustedContext: String,
+        verifiedUrls: List<String>,
+        today: LocalDate,
+    ): String {
+        val s = settings()
+        val chatModel = s.chatModel
+        if (chatModel.isBlank()) return ""
+        val prompt = WatchFollowUpRules.buildPrompt(
+            watchTitle = watch.title,
+            goal = watch.goal,
+            eventTitle = event.title,
+            eventQuote = event.quote,
+            verifiedUrls = verifiedUrls,
+            untrustedContext = untrustedContext,
+        )
+        return runCatching {
+            Rh(s).ask(chatModel, WatchFollowUpRules.SYSTEM, prompt, "watch-followup-${watch.id}", "background", 700, Tally(12_000))
+        }.getOrElse { e ->
+            if (e is CancellationException) throw e
+            ""
+        }
+    }
 }
 
 /**
@@ -257,6 +308,7 @@ class WatchEngine(
     private val judge: WatchJudge,
     private val timing: WatchRunTiming = NoopWatchRunTiming,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    private val followUpJudge: WatchFollowUpJudge = (judge as? WatchFollowUpJudge) ?: NoopWatchFollowUpJudge,
 ) {
     suspend fun checkWatch(
         watchId: Long,
@@ -316,6 +368,7 @@ class WatchEngine(
         val toldSummaries = WatchTextNorm.decodeStringList(watch.toldSummariesJson).toMutableList()
         val newEvents = ArrayList<WatchEventRow>()
         val morningKeys = LinkedHashSet<String>()
+        val fetchedHtmlByUrl = HashMap<String, String>()
         var modelCalls = 0
         var anySuccess = false
         var terminalDetected = watch.terminalState
@@ -340,6 +393,7 @@ class WatchEngine(
                         seenUrls = seenUrls,
                         seenFingerprints = seenFingerprints,
                         toldSummaries = toldSummaries,
+                        fetchedHtmlByUrl = fetchedHtmlByUrl,
                     )
                     WatchSourceSlot.EXTERNAL -> checkExternalSource(
                         watch = watch,
@@ -352,6 +406,7 @@ class WatchEngine(
                         seenUrls = seenUrls,
                         seenFingerprints = seenFingerprints,
                         toldSummaries = toldSummaries,
+                        fetchedHtmlByUrl = fetchedHtmlByUrl,
                     )
                     else -> continue
                 }
@@ -365,6 +420,38 @@ class WatchEngine(
                     val saved = ev.copy(id = id)
                     newEvents += saved
                     if (saved.morningKey.isNotEmpty()) morningKeys += saved.morningKey
+                }
+            }
+
+            // Opt-in Report & look deeper: one bounded read-only pass (<=3 linked pages or 1 confirming search).
+            if (watch.followUpMode == WatchFollowUpMode.REPORT_DEEP) {
+                val primaryUrl = sources.firstOrNull { it.slot == WatchSourceSlot.OFFICIAL }?.url.orEmpty()
+                val avail = WatchFollowUpRules.availability(
+                    isHealthLocked = isHealthLocked,
+                    officialUrl = primaryUrl,
+                    temporaryChat = false,
+                    hasNetwork = net.hasNetwork(),
+                )
+                for (idx in newEvents.indices) {
+                    val ev = newEvents[idx]
+                    if ((ev.kind != WatchEventKind.ACTION && ev.kind != WatchEventKind.FYI) || ev.followUpJson.isNotBlank()) continue
+                    val (followUp, calls) = runFollowUpPass(
+                        watch = watch,
+                        event = ev,
+                        primaryUrl = primaryUrl,
+                        isHealthLocked = isHealthLocked,
+                        avail = avail,
+                        fetchedHtmlByUrl = fetchedHtmlByUrl,
+                        isUserVisit = isUserVisit,
+                        now = now,
+                        today = today,
+                    )
+                    modelCalls += calls
+                    if (followUp != null) {
+                        val encoded = followUp.encode()
+                        store.setFollowUp(ev.id, encoded)
+                        newEvents[idx] = ev.copy(followUpJson = encoded)
+                    }
                 }
             }
 
@@ -452,6 +539,103 @@ class WatchEngine(
         val terminalState: String = "",
     )
 
+    private suspend fun runFollowUpPass(
+        watch: WatchRow,
+        event: WatchEventRow,
+        primaryUrl: String,
+        isHealthLocked: Boolean,
+        avail: WatchFollowUpRules.Availability,
+        fetchedHtmlByUrl: Map<String, String>,
+        isUserVisit: Boolean,
+        now: Long,
+        today: LocalDate,
+    ): Pair<WatchFollowUp?, Int> {
+        if (!avail.allowed) {
+            return if (avail.hideOption) {
+                null to 0
+            } else {
+                WatchFollowUp(mode = WatchFollowUpMode.REPORT_DEEP, ranAt = now, skippedReason = avail.reason) to 0
+            }
+        }
+        val eventKey = event.url.takeIf { it.isNotBlank() }?.let(WatchDedup::canonicalKey).orEmpty()
+        val primaryKey = primaryUrl.takeIf { it.isNotBlank() }?.let(WatchDedup::canonicalKey).orEmpty()
+        val sourceHtml = fetchedHtmlByUrl[eventKey] ?: fetchedHtmlByUrl[primaryKey].orEmpty()
+        val sourceBase = event.url.ifBlank { primaryUrl }
+        val candidateLinks = if (sourceHtml.isNotBlank() && sourceBase.isNotBlank()) {
+            WatchFollowUpRules.extractLinkedOfficialUrls(sourceHtml, sourceBase, WatchFollowUpRules.MAX_LINKED_PAGES)
+        } else {
+            emptyList()
+        }
+        val pagesChecked = ArrayList<String>()
+        val verifiedUrls = LinkedHashSet<String>()
+        if (event.url.isNotBlank()) verifiedUrls += WatchDedup.cleanUrl(event.url)
+        val contextParts = ArrayList<String>()
+        if (event.quote.isNotBlank()) contextParts += event.quote
+        if (event.actionQuote.isNotBlank() && event.actionQuote != event.quote) contextParts += event.actionQuote
+        var searchQuery = ""
+
+        if (candidateLinks.isNotEmpty()) {
+            for (link in candidateLinks.take(WatchFollowUpRules.MAX_LINKED_PAGES)) {
+                val allowed = isUserVisit || (!net.isClosedHost(link) &&
+                    net.robotsFor(link, now).let { (r, p) -> Robots.allows(r.body, r.status, p) == "allowed" })
+                if (!allowed) continue
+                val pageRes = net.fetchDirect(link)
+                if (pageRes.status !in 200..299) continue
+                val finalUrl = WatchDedup.cleanUrl(pageRes.url.ifBlank { link })
+                val parsedUrl = finalUrl.toHttpUrlOrNull()
+                if (parsedUrl != null && PageKinds.isSignIn(parsedUrl)) continue
+                val ex = WatchTextNorm.extract(pageRes.body, finalUrl)
+                pagesChecked += finalUrl
+                verifiedUrls += finalUrl
+                if (ex.rawText.isNotBlank()) {
+                    contextParts += "Page ($finalUrl):\n${WatchTextNorm.capUtf8(ex.rawText, 8 * 1024)}"
+                }
+            }
+        } else if (WatchLock.maySearchPublicly(isHealthLocked, primaryUrl)) {
+            val q = WatchEntity.buildSearchQuery(watch.title, event.title)
+            if (q.isNotBlank()) {
+                searchQuery = q
+                val hits = try {
+                    net.search(q)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: SearchRefused) {
+                    emptyList()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val cleanHits = hits
+                    .filter { it.url.isNotBlank() && !PageKinds.isAd(it.url) && !PageKinds.isResults(it.url) && !WatchLock.isPrivateOrLocalUrl(it.url) }
+                    .take(WatchFollowUpRules.MAX_LINKED_PAGES)
+                for (hit in cleanHits) {
+                    val cleanHitUrl = WatchDedup.cleanUrl(hit.url)
+                    verifiedUrls += cleanHitUrl
+                    contextParts += "Search hit ($cleanHitUrl): ${hit.title} - ${hit.snippet}".trim()
+                }
+            }
+        }
+
+        val combinedContext = WatchTextNorm.capUtf8(contextParts.joinToString("\n\n"), WatchLimits.MAX_DIFF_BYTES)
+        val raw = if (combinedContext.isNotBlank()) {
+            followUpJudge.prepare(watch, event, combinedContext, verifiedUrls.toList(), today)
+        } else {
+            ""
+        }
+        val calls = if (combinedContext.isNotBlank()) 1 else 0
+        val parsed = WatchFollowUpRules.parseAndValidate(
+            raw = raw,
+            evidenceText = combinedContext,
+            verifiedUrls = verifiedUrls,
+            eventDueDay = event.dueDay,
+            verifiedQuote = "${event.quote}\n${event.actionQuote}".trim(),
+            today = today,
+            pagesChecked = pagesChecked,
+            searchQuery = searchQuery,
+            nowMs = now,
+        )
+        return parsed to calls
+    }
+
     private suspend fun checkDirectSource(
         watch: WatchRow,
         source: WatchSourceRow,
@@ -462,6 +646,7 @@ class WatchEngine(
         seenUrls: MutableSet<String>,
         seenFingerprints: MutableSet<String>,
         toldSummaries: MutableList<String>,
+        fetchedHtmlByUrl: MutableMap<String, String>,
     ): SourceResult {
         var src = source.copy(lastAttemptedAt = now)
         if (src.url.isBlank()) return SourceResult(src, succeeded = false)
@@ -496,7 +681,7 @@ class WatchEngine(
                 lastFault = "",
                 goneSinceDay = "",
             )
-            val companion = checkCompanionFeedOrIndex(watch, src, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries)
+            val companion = checkCompanionFeedOrIndex(watch, src, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries, fetchedHtmlByUrl = fetchedHtmlByUrl)
             return companion.copy(succeeded = true)
         }
 
@@ -545,10 +730,11 @@ class WatchEngine(
                 return SourceResult(src, succeeded = true, events = listOf(baseEv))
             }
             if (newFeedItems.isEmpty()) return SourceResult(src, succeeded = true)
-            return evaluateFeedOrIndexItems(watch, src, newFeedItems, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries)
+            return evaluateFeedOrIndexItems(watch, src, newFeedItems, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries, fetchedHtmlByUrl)
         }
 
         // HTML page source: discover feeds & parent blog index on Slice 1.
+        fetchedHtmlByUrl[WatchDedup.canonicalKey(WatchDedup.cleanUrl(finalUrl))] = res.body
         val extracted = WatchTextNorm.extract(res.body, finalUrl)
         val discoveredFeed = src.discoveredFeedUrl.ifBlank {
             WatchFeeds.discoverFeedLinks(res.body, finalUrl).firstOrNull()?.url.orEmpty()
@@ -660,7 +846,7 @@ class WatchEngine(
         }
 
         // Also check discovered feed / parent blog index so new posts on dated permalinks surface.
-        val companion = checkCompanionFeedOrIndex(watch, src, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries, verifiedIndexItems)
+        val companion = checkCompanionFeedOrIndex(watch, src, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries, verifiedIndexItems, fetchedHtmlByUrl)
         return SourceResult(
             source = companion.source,
             succeeded = true,
@@ -731,6 +917,7 @@ class WatchEngine(
         seenFingerprints: MutableSet<String>,
         toldSummaries: MutableList<String>,
         prefetchedIndexItems: List<WatchFeeds.FeedItem>? = null,
+        fetchedHtmlByUrl: MutableMap<String, String> = HashMap(),
     ): SourceResult {
         val isFeed = source.discoveredFeedUrl.isNotBlank()
         val items = if (!isFeed && prefetchedIndexItems != null) {
@@ -766,7 +953,7 @@ class WatchEngine(
         seenItems += WatchFeeds.seenKeysOf(items)
         val updatedSrc = source.copy(seenItemIdsJson = WatchTextNorm.encodeStringList(seenItems.toList(), WatchLimits.MAX_SEEN_ITEMS))
         if (unseen.isEmpty()) return SourceResult(updatedSrc, succeeded = true)
-        return evaluateFeedOrIndexItems(watch, updatedSrc, unseen, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries)
+        return evaluateFeedOrIndexItems(watch, updatedSrc, unseen, now, today, isUserVisit, seenUrls, seenFingerprints, toldSummaries, fetchedHtmlByUrl)
     }
 
     private suspend fun evaluateFeedOrIndexItems(
@@ -779,6 +966,7 @@ class WatchEngine(
         seenUrls: MutableSet<String>,
         seenFingerprints: MutableSet<String>,
         toldSummaries: MutableList<String>,
+        fetchedHtmlByUrl: MutableMap<String, String> = HashMap(),
     ): SourceResult {
         val events = ArrayList<WatchEventRow>()
         var modelCalls = 0
@@ -795,7 +983,9 @@ class WatchEngine(
                 if (allowed) {
                     val pageRes = net.fetchDirect(cleanItemUrl)
                     if (pageRes.status in 200..299) {
-                        val ex = WatchTextNorm.extract(pageRes.body, pageRes.url.ifBlank { cleanItemUrl })
+                        val finalItemUrl = WatchDedup.cleanUrl(pageRes.url.ifBlank { cleanItemUrl })
+                        fetchedHtmlByUrl[WatchDedup.canonicalKey(finalItemUrl)] = pageRes.body
+                        val ex = WatchTextNorm.extract(pageRes.body, finalItemUrl)
                         if (ex.rawText.isNotBlank()) fetchedText = ex.rawText
                     }
                 }
@@ -844,6 +1034,7 @@ class WatchEngine(
         seenUrls: MutableSet<String>,
         seenFingerprints: MutableSet<String>,
         toldSummaries: MutableList<String>,
+        fetchedHtmlByUrl: MutableMap<String, String> = HashMap(),
     ): SourceResult {
         var src = source.copy(lastAttemptedAt = now)
         if (!WatchLock.maySearchPublicly(isHealthLocked, primaryUrl)) {
@@ -928,7 +1119,9 @@ class WatchEngine(
                 if (Robots.allows(robots.body, robots.status, path) == "allowed") {
                     val pageRes = net.fetchDirect(cleanUrl)
                     if (pageRes.status in 200..299) {
-                        val ex = WatchTextNorm.extract(pageRes.body, pageRes.url.ifBlank { cleanUrl })
+                        val finalHitUrl = WatchDedup.cleanUrl(pageRes.url.ifBlank { cleanUrl })
+                        fetchedHtmlByUrl[WatchDedup.canonicalKey(finalHitUrl)] = pageRes.body
+                        val ex = WatchTextNorm.extract(pageRes.body, finalHitUrl)
                         if (!ex.isThin && ex.rawText.isNotBlank()) fetchedText = ex.rawText
                     }
                 }

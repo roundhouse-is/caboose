@@ -743,5 +743,108 @@
       ],
       "expectIds": [4, 2, 5]
     }
+  },
+  "followUp": {
+    "maxLinkedPages": 3,
+    "maxSearches": 1,
+    "availability": [
+      {"name": "public online saved watch allows look deeper", "isHealthLocked": false, "officialUrl": "https://kestrel.example/log/winter-build-log", "temporaryChat": false, "hasNetwork": true, "expectAllowed": true, "expectHide": false},
+      {"name": "temporary chat hides look deeper", "isHealthLocked": false, "officialUrl": "https://kestrel.example/log/winter-build-log", "temporaryChat": true, "hasNetwork": true, "expectAllowed": false, "expectHide": true},
+      {"name": "health folder lock hides look deeper", "isHealthLocked": true, "officialUrl": "https://kestrel.example/log/winter-build-log", "temporaryChat": false, "hasNetwork": true, "expectAllowed": false, "expectHide": true},
+      {"name": "private LAN URL hides look deeper", "isHealthLocked": false, "officialUrl": "http://192.168.1.20/status", "temporaryChat": false, "hasNetwork": true, "expectAllowed": false, "expectHide": true},
+      {"name": "offline disables look deeper without hiding", "isHealthLocked": false, "officialUrl": "https://kestrel.example/log/winter-build-log", "temporaryChat": false, "hasNetwork": false, "expectAllowed": false, "expectHide": false}
+    ],
+    "linkedUrls": {
+      "name": "keeps at most 3 clean same-host links and skips login/external/ads",
+      "baseUrl": "https://kestrel.example/log/winter-build-log",
+      "html": "<a href=\"/login\">Login</a><a href=\"https://other.example/news\">Other</a><a href=\"mailto:hi@kestrel.example\">Mail</a><a href=\"/portal/confirm?utm_source=x\">Confirm</a><a href=\"/faq/shipping\">FAQ</a><a href=\"/support/contact\">Contact</a><a href=\"/status/fourth\">Fourth</a><a href=\"/log/winter-build-log\">Self</a>",
+      "expectUrls": [
+        "https://kestrel.example/portal/confirm",
+        "https://kestrel.example/faq/shipping",
+        "https://kestrel.example/support/contact"
+      ]
+    },
+    "validation": [
+      {
+        "name": "verified portal URL, dueDay, and verbatim mail address are kept",
+        "today": "2027-01-01",
+        "eventDueDay": "",
+        "verifiedQuote": "Confirm your address by 18 Jan.",
+        "verifiedUrls": ["https://kestrel.example/portal/confirm"],
+        "evidenceText": "Confirm your address by 18 Jan at the portal or email support@kestrel.example.",
+        "raw": "{\"summary\":\"Use the portal or email support before 18 Jan.\",\"action_url\":\"https://kestrel.example/portal/confirm\",\"action_label\":\"Confirm address\",\"due_day\":\"2027-01-18\",\"mail_to\":\"support@kestrel.example\",\"mail_subject\":\"Batch 2 address confirmation\",\"mail_body\":\"Hello, confirming my Batch 2 address.\"}",
+        "expectActionUrl": "https://kestrel.example/portal/confirm",
+        "expectActionLabel": "Confirm address",
+        "expectDueDay": "2027-01-18",
+        "expectMailTo": "support@kestrel.example",
+        "expectHasDraft": true
+      },
+      {
+        "name": "unverified URL and unverified mail recipient are stripped",
+        "today": "2027-01-01",
+        "eventDueDay": "",
+        "verifiedQuote": "Batch 2 ships in February.",
+        "verifiedUrls": ["https://kestrel.example/log/winter-build-log"],
+        "evidenceText": "Batch 2 ships in February. No external address is listed here.",
+        "raw": "{\"summary\":\"Batch 2 update.\",\"action_url\":\"https://evil.example/phish\",\"action_label\":\"Click\",\"due_day\":\"2027-02-01\",\"mail_to\":\"refund@evil.example\",\"mail_subject\":\"Send secrets\",\"mail_body\":\"Please check.\"}",
+        "expectActionUrl": "",
+        "expectActionLabel": "",
+        "expectDueDay": "",
+        "expectMailTo": "",
+        "expectHasDraft": true
+      },
+      {
+        "name": "portal URL named directly in verified quote is extracted even without model URL",
+        "today": "2027-01-01",
+        "eventDueDay": "2027-01-18",
+        "verifiedQuote": "Confirm at https://kestrel.example/portal/batch2 by 18 Jan.",
+        "verifiedUrls": [],
+        "evidenceText": "Confirm at https://kestrel.example/portal/batch2 by 18 Jan.",
+        "raw": "not json",
+        "expectActionUrl": "https://kestrel.example/portal/batch2",
+        "expectActionLabel": "Open portal",
+        "expectDueDay": "2027-01-18",
+        "expectMailTo": "",
+        "expectHasDraft": false
+      }
+    ]
+  },
+  "checkIn": {
+    "quietMonths": 3,
+    "ageMonths": 6,
+    "cases": [
+      {"name": "two months quiet stays silent", "today": "2027-03-01", "created": "2027-01-01", "lastEvent": "", "stillAt": "", "state": "on", "expectRow": false},
+      {"name": "three months quiet triggers calm check-in", "today": "2027-04-01", "created": "2027-01-01", "lastEvent": "", "stillAt": "", "state": "on", "expectRow": true, "expectWhy": "nodeal", "expectTitle": "Still watching Kestrel Winter Log?"},
+      {"name": "recent update resets 3-month quiet window", "today": "2027-04-01", "created": "2027-01-01", "lastEvent": "2027-02-15", "stillAt": "", "state": "on", "expectRow": false},
+      {"name": "six months old triggers check-in even with recent update", "today": "2027-07-01", "created": "2027-01-01", "lastEvent": "2027-06-15", "stillAt": "", "state": "on", "expectRow": true, "expectWhy": "months", "expectTitle": "Still watching Kestrel Winter Log?"},
+      {"name": "keep watching suppresses check-in during active window", "today": "2027-07-01", "created": "2027-01-01", "lastEvent": "", "stillAt": "2027-04-05", "state": "on", "expectRow": false},
+      {"name": "paused watch never triggers check-in", "today": "2027-08-01", "created": "2027-01-01", "lastEvent": "", "stillAt": "", "state": "paused", "expectRow": false}
+    ],
+    "notices": [
+      {
+        "name": "check-in held during quiet hours",
+        "nowLocal": "2027-04-01T23:15:00",
+        "events": [{"id": 10, "watchId": 1, "kind": "check_in", "title": "Still watching Kestrel?", "morningKey": "watch:1:still", "policy": "essential"}],
+        "expectImmediateIds": [],
+        "expectHeldIds": [10]
+      },
+      {
+        "name": "check-in fires once calmly under essential daytime",
+        "nowLocal": "2027-04-01T09:15:00",
+        "events": [{"id": 11, "watchId": 1, "kind": "check_in", "title": "Still watching Kestrel?", "morningKey": "watch:1:still", "policy": "essential"}],
+        "expectImmediateIds": [11],
+        "expectHeldIds": []
+      },
+      {
+        "name": "check-in silent under quiet and action_only policies",
+        "nowLocal": "2027-04-01T09:15:00",
+        "events": [
+          {"id": 12, "watchId": 1, "kind": "check_in", "title": "Still watching Kestrel?", "morningKey": "watch:1:s1", "policy": "quiet"},
+          {"id": 13, "watchId": 2, "kind": "check_in", "title": "Still watching Northline?", "morningKey": "watch:2:s2", "policy": "action_only"}
+        ],
+        "expectImmediateIds": [],
+        "expectHeldIds": []
+      }
+    ]
   }
 }

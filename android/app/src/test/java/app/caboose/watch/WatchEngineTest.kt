@@ -30,6 +30,10 @@ class WatchEngineTest {
             events += e.copy(id = id)
             return id
         }
+        override suspend fun setFollowUp(eventId: Long, followUpJson: String) {
+            val idx = events.indexOfFirst { it.id == eventId }
+            if (idx >= 0) events[idx] = events[idx].copy(followUpJson = followUpJson)
+        }
         override suspend fun isHealthFolder(folderId: Long): Boolean = folderId in healthFolders
     }
 
@@ -38,6 +42,7 @@ class WatchEngineTest {
         val searchHits: MutableList<Builtins.Hit> = ArrayList(),
         val robotsBody: String = "",
         val robotsStatus: Int = 200,
+        var online: Boolean = true,
     ) : WatchNet {
         val fetchedUrls = ArrayList<String>()
         val searchedQueries = ArrayList<String>()
@@ -53,6 +58,7 @@ class WatchEngineTest {
             searchedQueries += query
             return searchHits
         }
+        override fun hasNetwork(): Boolean = online
     }
 
     private class FakeJudge(val reply: (String) -> List<WatchGate.CandidateUpdate>) : WatchJudge {
@@ -536,5 +542,92 @@ class WatchEngineTest {
         assertTrue(WatchDesk.canReactivate(snoozed) { countChecks++; WatchLimits.MAX_ACTIVE_NON_PRICE })
         assertTrue(WatchDesk.canReactivate(price) { countChecks++; WatchLimits.MAX_ACTIVE_NON_PRICE })
         assertEquals(0, countChecks)
+    }
+
+    @Test
+    fun reportDeepRunsOneBoundedLinkedPassAndStoresResultOnEvent() = runBlocking {
+        val store = FakeStore()
+        val url = "https://kestrel.example/status"
+        val filler = "Batch 2 builds are underway across the assembly line with standard enclosure validation, thermal cycling, and adapter inspections running steadily through the week."
+        val body = "<html><body><main><p>$filler</p><p>Batch 2 delayed 3 weeks. Confirm your shipping address by 18 Jan.</p>" +
+            "<a href=\"/portal/confirm\">Portal</a><a href=\"/faq/ship\">FAQ</a><a href=\"/support/contact\">Support</a><a href=\"/extra/fourth\">Fourth</a></main></body></html>"
+        store.watches[40L] = WatchRow(id = 40L, title = "Kestrel", goal = "Delays or actions", state = WatchState.ON, followUpMode = WatchFollowUpMode.REPORT_DEEP, createdAt = t0, updatedAt = t0)
+        store.sources[40L] = WatchSourceRow(id = 40L, watchId = 40L, slot = WatchSourceSlot.OFFICIAL, url = url, contentHash = "old", baselineSnapshot = "Old baseline")
+        val net = FakeNet(mutableMapOf(
+            url to FetchResult(200, body, url = url),
+            "https://kestrel.example/portal/confirm" to FetchResult(200, "<html><body><main><p>Confirm shipping address by 18 Jan at https://kestrel.example/portal/confirm.</p></main></body></html>", url = "https://kestrel.example/portal/confirm"),
+            "https://kestrel.example/faq/ship" to FetchResult(200, "<html><body><main><p>Email support@kestrel.example for help with Batch 2.</p></main></body></html>", url = "https://kestrel.example/faq/ship"),
+            "https://kestrel.example/support/contact" to FetchResult(200, "<html><body><main><p>Support replies in 2 business days.</p></main></body></html>", url = "https://kestrel.example/support/contact"),
+            "https://kestrel.example/extra/fourth" to FetchResult(200, "<html><body><main><p>Must never fetch fourth page.</p></main></body></html>", url = "https://kestrel.example/extra/fourth"),
+        ))
+        val judge = FakeJudge {
+            listOf(WatchGate.CandidateUpdate("Batch 2 delayed 3 weeks", 0.9, 0.95, "Batch 2 delayed 3 weeks.", "Confirm your shipping address by 18 Jan.", url))
+        }
+        var followUpCalls = 0
+        val followUpJudge = object : WatchFollowUpJudge {
+            override suspend fun prepare(watch: WatchRow, event: WatchEventRow, untrustedContext: String, verifiedUrls: List<String>, today: LocalDate): String {
+                followUpCalls++
+                assertTrue(untrustedContext.contains("support@kestrel.example"))
+                return "{\"summary\":\"Confirm in portal or email support.\",\"action_url\":\"https://kestrel.example/portal/confirm\",\"action_label\":\"Confirm address\",\"due_day\":\"2027-01-18\",\"mail_to\":\"support@kestrel.example\",\"mail_subject\":\"Batch 2 address\",\"mail_body\":\"Hello, confirming my address.\"}"
+            }
+        }
+        val out = WatchEngine(store, net, judge, zone = ZoneOffset.UTC, followUpJudge = followUpJudge).checkWatch(40L, t0)
+        assertEquals(2, out.modelCalls)
+        assertEquals(1, followUpCalls)
+        assertFalse(net.fetchedUrls.contains("https://kestrel.example/extra/fourth"))
+        val saved = WatchFollowUp.of(store.events.single().followUpJson)!!
+        assertEquals(3, saved.pagesChecked.size)
+        assertEquals("https://kestrel.example/portal/confirm", saved.actionUrl)
+        assertEquals("2027-01-18", saved.dueDay)
+        assertEquals("support@kestrel.example", saved.mailTo)
+        assertTrue(saved.hasMailDraft)
+    }
+
+    @Test
+    fun reportDeepFallsBackToOneSearchAndSkipsWhenHealthLockedOrOffline() = runBlocking {
+        val store = FakeStore()
+        val url = "https://kestrel.example/post"
+        val filler = "Batch 2 builds are underway across the assembly line with standard enclosure validation, thermal cycling, and adapter inspections running steadily through the week."
+        val html = "<html><body><main><p>$filler</p><p>Batch 2 delayed 3 weeks while testing finishes.</p></main></body></html>"
+        store.watches[41L] = WatchRow(id = 41L, title = "Kestrel", goal = "Delays", state = WatchState.ON, followUpMode = WatchFollowUpMode.REPORT_DEEP, createdAt = t0, updatedAt = t0)
+        store.sources[41L] = WatchSourceRow(id = 41L, watchId = 41L, slot = WatchSourceSlot.OFFICIAL, url = url, contentHash = "old", baselineSnapshot = "Old")
+        val net = FakeNet(
+            responses = mutableMapOf(url to FetchResult(200, html, url = url)),
+            searchHits = mutableListOf(Builtins.Hit("Confirmed delay", "https://northline.example/kestrel-confirm", "Three-week slip confirmed.")),
+        )
+        val judge = FakeJudge { listOf(WatchGate.CandidateUpdate("Batch 2 delayed", 0.9, 0.1, "Batch 2 delayed 3 weeks", "", url)) }
+        var followUpCalls = 0
+        val followUpJudge = object : WatchFollowUpJudge {
+            override suspend fun prepare(watch: WatchRow, event: WatchEventRow, untrustedContext: String, verifiedUrls: List<String>, today: LocalDate): String {
+                followUpCalls++
+                return "{\"summary\":\"Independent report confirms the delay.\",\"action_url\":\"https://northline.example/kestrel-confirm\",\"mail_to\":\"refund@evil.example\"}"
+            }
+        }
+        val out = WatchEngine(store, net, judge, zone = ZoneOffset.UTC, followUpJudge = followUpJudge).checkWatch(41L, t0)
+        assertEquals(1, net.searchedQueries.size)
+        assertEquals(1, followUpCalls)
+        assertEquals(2, out.modelCalls)
+        val f = WatchFollowUp.of(store.events.single().followUpJson)!!
+        assertEquals("https://northline.example/kestrel-confirm", f.actionUrl)
+        assertEquals("", f.mailTo)
+
+        // Health-locked watch skips follow-up completely (0 searches, 0 extra model calls, empty followUpJson).
+        store.healthFolders += 9L
+        store.watches[42L] = WatchRow(id = 42L, title = "Clinic", goal = "Hours", folderId = 9L, state = WatchState.ON, followUpMode = WatchFollowUpMode.REPORT_DEEP, createdAt = t0, updatedAt = t0)
+        store.sources[42L] = WatchSourceRow(id = 42L, watchId = 42L, slot = WatchSourceSlot.OFFICIAL, url = url, contentHash = "old", baselineSnapshot = "Old")
+        val net2 = FakeNet(mutableMapOf(url to FetchResult(200, html, url = url)))
+        val outHealth = WatchEngine(store, net2, judge, zone = ZoneOffset.UTC, followUpJudge = followUpJudge).checkWatch(42L, t0)
+        assertEquals(1, outHealth.modelCalls)
+        assertTrue(net2.searchedQueries.isEmpty())
+        assertEquals("", store.events.last().followUpJson)
+
+        // Offline watch skips follow-up fetch/search/model call and records skippedReason.
+        store.watches[43L] = WatchRow(id = 43L, title = "Offline test", goal = "Hours", state = WatchState.ON, followUpMode = WatchFollowUpMode.REPORT_DEEP, createdAt = t0, updatedAt = t0)
+        store.sources[43L] = WatchSourceRow(id = 43L, watchId = 43L, slot = WatchSourceSlot.OFFICIAL, url = url, contentHash = "old", baselineSnapshot = "Old")
+        val net3 = FakeNet(mutableMapOf(url to FetchResult(200, html, url = url)), online = false)
+        val outOffline = WatchEngine(store, net3, judge, zone = ZoneOffset.UTC, followUpJudge = followUpJudge).checkWatch(43L, t0)
+        assertEquals(1, outOffline.modelCalls)
+        assertTrue(net3.searchedQueries.isEmpty())
+        assertTrue(WatchFollowUp.of(store.events.last().followUpJson)!!.skippedReason.isNotBlank())
     }
 }

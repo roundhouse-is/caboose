@@ -70,6 +70,7 @@ data class WatchRow(
         terminalState = terminalState,
         chatId = chatId,
         folderId = folderId,
+        stillAt = stillAt,
         createdAt = createdAt,
         lastAttemptedAt = lastAttemptedAt,
         lastCheckedAt = lastCheckedAt,
@@ -155,6 +156,8 @@ data class WatchEventRow(
     @ColumnInfo(defaultValue = "0") val readAt: Long = 0,
     @ColumnInfo(defaultValue = "0") val doneAt: Long = 0,
     @ColumnInfo(defaultValue = "0") val notifiedAt: Long = 0,
+    /** Optional bounded read-only follow-up preparation stored as JSON (no raw HTML). */
+    @ColumnInfo(defaultValue = "") val followUpJson: String = "",
 ) {
     fun toSummary(): WatchEventSummary = WatchEventSummary(
         id = id,
@@ -176,6 +179,7 @@ data class WatchEventRow(
         readAt = readAt,
         doneAt = doneAt,
         notifiedAt = notifiedAt,
+        followUp = WatchFollowUp.of(followUpJson),
     )
 }
 
@@ -222,10 +226,24 @@ data class WatchCopy(
                 )
             }
             val cleanEvents = events.filter { it.watchId in ids }.map { e ->
+                val cleanFollowUp = WatchFollowUp.of(e.followUpJson)?.let { f ->
+                    f.copy(
+                        pagesChecked = f.pagesChecked.take(WatchLimits.MAX_FOLLOW_UP_PAGES),
+                        searchQuery = f.searchQuery.take(WatchLimits.MAX_QUERY_CHARS),
+                        summary = f.summary.take(WatchLimits.MAX_FOLLOW_UP_SUMMARY_CHARS),
+                        actionUrl = f.actionUrl.take(500),
+                        actionUrlLabel = f.actionUrlLabel.take(60),
+                        mailTo = f.mailTo.take(200),
+                        mailSubject = f.mailSubject.take(WatchLimits.MAX_MAIL_SUBJECT_CHARS),
+                        mailBody = f.mailBody.take(WatchLimits.MAX_MAIL_BODY_CHARS),
+                        skippedReason = f.skippedReason.take(200),
+                    ).encode()
+                }.orEmpty()
                 e.copy(
                     title = e.title.take(200),
                     quote = e.quote.take(WatchLimits.MAX_QUOTE_CHARS),
                     actionQuote = e.actionQuote.take(WatchLimits.MAX_QUOTE_CHARS),
+                    followUpJson = cleanFollowUp,
                 )
             }
             return WatchCopy(cleanWatches, cleanSources, cleanEvents)
@@ -257,6 +275,10 @@ interface WatchDao {
     suspend fun linkChat(id: Long, chatId: String, at: Long)
     @Query("UPDATE watches SET lastAttemptedAt = :at WHERE id = :id")
     suspend fun markAttempted(id: Long, at: Long)
+    @Query("UPDATE watches SET followUpMode = :mode, updatedAt = :at WHERE id = :id")
+    suspend fun setFollowUpMode(id: Long, mode: String, at: Long)
+    @Query("UPDATE watches SET stillAt = :stillAt, updatedAt = :at WHERE id = :id")
+    suspend fun setStillAt(id: Long, stillAt: Long, at: Long)
     @Query("DELETE FROM watches WHERE id = :id")
     suspend fun deleteWatch(id: Long)
     @Query("DELETE FROM watches")
@@ -287,8 +309,12 @@ interface WatchDao {
     suspend fun unnotifiedEvents(): List<WatchEventRow>
     @Query("SELECT * FROM watch_events WHERE kind = 'action' AND doneAt = 0 ORDER BY checkedAt DESC, id DESC")
     suspend fun openActionEvents(): List<WatchEventRow>
+    @Query("SELECT * FROM watch_events WHERE kind = 'check_in' AND doneAt = 0 ORDER BY checkedAt DESC, id DESC")
+    suspend fun openCheckInEvents(): List<WatchEventRow>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEvent(e: WatchEventRow): Long
+    @Query("UPDATE watch_events SET followUpJson = :json WHERE id = :id")
+    suspend fun setFollowUp(id: Long, json: String)
     @Query("UPDATE watch_events SET readAt = :at WHERE watchId = :watchId AND readAt = 0")
     suspend fun markAllRead(watchId: Long, at: Long)
     @Query("UPDATE watch_events SET doneAt = :at, readAt = CASE WHEN readAt = 0 THEN :at ELSE readAt END WHERE id = :id")
@@ -326,4 +352,13 @@ internal val MIGRATION_WATCHES = listOf(
 
 internal val WATCH_MOVE = object : Migration(53, 54) {
     override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_WATCHES.forEach { db.execSQL(it) } }
+}
+
+/** The 54 to 55 migration: stores optional bounded follow-up results directly on watch_events. */
+internal val MIGRATION_WATCHES_54_55 = listOf(
+    "ALTER TABLE `watch_events` ADD COLUMN `followUpJson` TEXT NOT NULL DEFAULT ''",
+)
+
+internal val WATCH_FOLLOW_UP_MOVE = object : Migration(54, 55) {
+    override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_WATCHES_54_55.forEach { db.execSQL(it) } }
 }

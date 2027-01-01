@@ -71,6 +71,7 @@ object WatchScheduler {
         if (prefs.watchAllPaused) return emptyList()
         val dao = WatchDesk.dao(ctx)
         val all = autoEndAndArchive(dao, dao.allWatches(), now)
+        val checkInEvents = ensureCheckIns(dao, all, now)
         val due = WatchSchedule.selectDue(
             watches = all.map { it.toSummary() },
             now = now,
@@ -84,7 +85,10 @@ object WatchScheduler {
             WatchSchedule.shouldBypassQuietForEvent(w.toSummary(), now, prefs.watchEventDayChecks)
         }
         scheduleEventDay(ctx, hasEventWatch)
-        if (due.isEmpty()) return emptyList()
+        if (due.isEmpty()) {
+            if (checkInEvents.isNotEmpty()) runCatching { WatchNotifier.deliver(ctx, checkInEvents, now) }
+            return emptyList()
+        }
         val engine = WatchDesk.engine(ctx)
         val way = if (open) WatchRunTimes.WAY_APP else WatchRunTimes.WAY_BACKGROUND
         val outcomes = due.map { w ->
@@ -96,8 +100,31 @@ object WatchScheduler {
                 WatchCheckOutcome(w.id, WatchState.FAILED)
             }
         }
-        runCatching { WatchNotifier.deliver(ctx, outcomes.flatMap { it.newEvents }, now) }
+        runCatching { WatchNotifier.deliver(ctx, outcomes.flatMap { it.newEvents } + checkInEvents, now) }
         return outcomes
+    }
+
+    /** Creates at most one calm WatchStill check-in event per window (3m quiet / 6m old). */
+    internal suspend fun ensureCheckIns(
+        dao: WatchDao,
+        all: List<WatchRow>,
+        now: Long,
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): List<WatchEventRow> {
+        val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val existing = dao.allEvents().map { it.toSummary() }
+        val checkIn = WatchStillRules.evaluate(all.map { it.toSummary() }, existing, today, zone) ?: return emptyList()
+        if (!WatchStillRules.shouldRecord(checkIn, existing)) return emptyList()
+        val ev = WatchEventRow(
+            watchId = checkIn.watchId,
+            kind = WatchEventKind.CHECK_IN,
+            sourceKind = WatchSourceKind.OFFICIAL,
+            title = checkIn.title,
+            checkedAt = now,
+            dedupKey = checkIn.windowKey,
+            morningKey = checkIn.morningKey,
+        )
+        return listOf(ev.copy(id = dao.insertEvent(ev)))
     }
 
     /** Transitions expired entity watches to ENDED and archives ended watches older than 7 days. */

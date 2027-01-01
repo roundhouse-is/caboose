@@ -336,6 +336,110 @@ class WatchRulesTest {
     }
 
     @Test
+    fun followUpAvailabilityLinksAndValidationMatchSharedVectors() {
+        val sec = doc.getValue("followUp").jsonObject
+        assertEquals(sec.i("maxLinkedPages"), WatchFollowUpRules.MAX_LINKED_PAGES)
+        assertEquals(sec.i("maxSearches"), WatchFollowUpRules.MAX_SEARCHES)
+        for (el in sec.getValue("availability").jsonArray) {
+            val c = el.jsonObject
+            val got = WatchFollowUpRules.availability(
+                isHealthLocked = c.b("isHealthLocked"),
+                officialUrl = c.s("officialUrl"),
+                temporaryChat = c.b("temporaryChat"),
+                hasNetwork = c.b("hasNetwork"),
+            )
+            assertEquals(c.s("name"), c.b("expectAllowed"), got.allowed)
+            assertEquals(c.s("name"), c.b("expectHide"), got.hideOption)
+        }
+        val lu = sec.getValue("linkedUrls").jsonObject
+        assertEquals(
+            lu.s("name"),
+            lu.sl("expectUrls"),
+            WatchFollowUpRules.extractLinkedOfficialUrls(lu.s("html"), lu.s("baseUrl")),
+        )
+        for (el in sec.getValue("validation").jsonArray) {
+            val c = el.jsonObject
+            val got = WatchFollowUpRules.parseAndValidate(
+                raw = c.s("raw"),
+                evidenceText = c.s("evidenceText"),
+                verifiedUrls = c.sl("verifiedUrls").toSet(),
+                eventDueDay = c.s("eventDueDay"),
+                verifiedQuote = c.s("verifiedQuote"),
+                today = LocalDate.parse(c.s("today")),
+                pagesChecked = emptyList(),
+                searchQuery = "",
+                nowMs = 1_798_790_400_000L,
+            )
+            val name = c.s("name")
+            assertEquals(name, c.s("expectActionUrl"), got.actionUrl)
+            assertEquals(name, c.s("expectActionLabel"), got.actionUrlLabel)
+            assertEquals(name, c.s("expectDueDay"), got.dueDay)
+            assertEquals(name, c.s("expectMailTo"), got.mailTo)
+            assertEquals(name, c.b("expectHasDraft"), got.hasMailDraft)
+        }
+    }
+
+    @Test
+    fun watchStillCheckInRulesAndNoticesMatchSharedVectors() {
+        val sec = doc.getValue("checkIn").jsonObject
+        assertEquals(sec.l("quietMonths"), WatchStillRules.QUIET_MONTHS)
+        assertEquals(sec.l("ageMonths"), WatchStillRules.AGE_MONTHS)
+        for (el in sec.getValue("cases").jsonArray) {
+            val c = el.jsonObject
+            val createdMs = LocalDate.parse(c.s("created")).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+            val stillMs = c.s("stillAt").takeIf { it.isNotBlank() }?.let {
+                LocalDate.parse(it).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+            } ?: 0L
+            val watch = WatchSummary(
+                id = 1L,
+                title = "Kestrel Winter Log",
+                goal = "Updates",
+                kind = WatchType.PAGE,
+                state = c.s("state"),
+                stillAt = stillMs,
+                createdAt = createdMs,
+            )
+            val events = c.s("lastEvent").takeIf { it.isNotBlank() }?.let { day ->
+                val ms = LocalDate.parse(day).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+                listOf(WatchEventSummary(id = 1L, watchId = 1L, kind = WatchEventKind.FYI, sourceKind = WatchSourceKind.OFFICIAL, title = "Update", checkedAt = ms))
+            }.orEmpty()
+            val got = WatchStillRules.evaluate(listOf(watch), events, LocalDate.parse(c.s("today")), java.time.ZoneOffset.UTC)
+            val name = c.s("name")
+            if (c.b("expectRow")) {
+                assertEquals(name, c.s("expectWhy"), got?.why)
+                assertEquals(name, c.s("expectTitle"), got?.title)
+            } else {
+                assertNull(name, got)
+            }
+        }
+        val first = WatchStillRules.CheckIn(1L, "Still watching Kestrel?", "nodeal", "still:1:nodeal:2027-01-01", "watch:1:still")
+        assertTrue(WatchStillRules.shouldRecord(first, emptyList()))
+        assertFalse(WatchStillRules.shouldRecord(first, listOf(
+            WatchEventSummary(id = 9L, watchId = 1L, kind = WatchEventKind.CHECK_IN, sourceKind = WatchSourceKind.OFFICIAL, title = first.title, checkedAt = 1L, dedupKey = first.windowKey, doneAt = 0L),
+        )))
+        assertFalse(WatchStillRules.shouldRecord(first, listOf(
+            WatchEventSummary(id = 10L, watchId = 1L, kind = WatchEventKind.CHECK_IN, sourceKind = WatchSourceKind.OFFICIAL, title = first.title, checkedAt = 1L, dedupKey = first.windowKey, doneAt = 2L),
+        )))
+        for (el in sec.getValue("notices").jsonArray) {
+            val c = el.jsonObject
+            val events = c.getValue("events").jsonArray.map { e ->
+                val o = e.jsonObject
+                WatchNoticePolicy.PendingEvent(
+                    id = o.l("id"),
+                    watchId = o.l("watchId"),
+                    kind = o.s("kind"),
+                    title = o.s("title"),
+                    morningKey = o.s("morningKey"),
+                    policy = o.s("policy"),
+                )
+            }
+            val plan = WatchNoticePolicy.plan(events, LocalDateTime.parse(c.s("nowLocal")), emptySet(), "")
+            assertEquals(c.s("name"), c.il("expectImmediateIds"), plan.immediate.map { it.id })
+            assertEquals(c.s("name"), c.il("expectHeldIds"), plan.heldForMorning.map { it.id })
+        }
+    }
+
+    @Test
     fun parseFeedRejectsHtmlWithFeedLikeTagsAndAllowsXmlProlog() {
         val htmlDoc = "<!DOCTYPE html><html><body><feedback-widget>Rate us</feedback-widget><feed-card>Post</feed-card></body></html>"
         val htmlFrag = "<div><feedback-widget></feedback-widget><code>&lt;feed&gt;</code></div>"

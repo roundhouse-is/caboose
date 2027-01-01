@@ -81,6 +81,7 @@ data class WatchUpdateNote(
     val dueDay: String = "",
     val externalNote: String = "",
     val done: Boolean = false,
+    val followUp: WatchFollowUp? = null,
 ) {
     fun encode(): String = json.encodeToString(this)
 
@@ -96,6 +97,7 @@ data class WatchUpdateNote(
         host = host,
         checkedAt = checkedAt,
         dueDay = dueDay,
+        followUp = followUp,
     )
 
     companion object {
@@ -145,6 +147,93 @@ object WatchUiRules {
         return false
     }
 
+    /** Input projection for existing PriceWatch rows unified into Watching without duplicating stores or engines. */
+    data class PriceItemInput(
+        val id: Long,
+        val title: String,
+        /** on | bought | stopped (from ShopWatch constants). */
+        val state: String,
+        val line: String,
+        val cheaperCount: Int = 0,
+        val hasAlert: Boolean = false,
+        val pausedAll: Boolean = false,
+        val lastCheckedAt: Long = 0L,
+        val createdAt: Long = 0L,
+        val isGiftIdea: Boolean = false,
+    )
+
+    sealed interface DisplayItem {
+        val key: String
+        val summary: WatchSummary
+        data class Standing(override val summary: WatchSummary) : DisplayItem {
+            override val key: String get() = "watch:${summary.id}"
+        }
+        data class Price(
+            val priceId: Long,
+            override val summary: WatchSummary,
+            val line: String,
+            val cheaperCount: Int,
+            val hasAlert: Boolean,
+            val rawState: String,
+            val pausedAll: Boolean,
+        ) : DisplayItem {
+            override val key: String get() = "price:$priceId"
+        }
+    }
+
+    /** Maps a PriceWatch row state to its unified lamp state without altering PriceWatch rules. */
+    fun priceItemState(p: PriceItemInput): String = when {
+        p.state == "bought" || p.state == "stopped" -> WatchState.ENDED
+        p.pausedAll -> WatchState.PAUSED
+        p.hasAlert -> WatchState.NEEDS_YOU
+        p.cheaperCount > 0 -> WatchState.NEW
+        else -> WatchState.ON
+    }
+
+    fun priceStatusLine(p: PriceItemInput): String = when {
+        p.rawEnded() == "bought" -> "Bought."
+        p.rawEnded() == "stopped" -> "Stopped."
+        p.pausedAll -> "Paused in Your shopping."
+        p.hasAlert -> "Price alert mail to look at"
+        p.cheaperCount == 1 -> "Cheaper today · ${p.line}".trimEnd(' ', '·')
+        p.cheaperCount > 1 -> "${p.cheaperCount} cheaper today · ${p.line}".trimEnd(' ', '·')
+        else -> p.line.ifBlank { "Checking prices daily." }
+    }
+
+    private fun PriceItemInput.rawEnded(): String = if (state == "bought" || state == "stopped") state else ""
+
+    /** Combines standing watches (excluding drafts) and non-gift PriceWatch rows in one unified list. */
+    fun unifiedItems(standing: List<WatchSummary>, prices: List<PriceItemInput>): List<DisplayItem> {
+        val standingItems = standing
+            .filter { it.state != WatchState.DRAFT }
+            .map { DisplayItem.Standing(it) }
+        val priceItems = prices
+            .filterNot { it.isGiftIdea }
+            .map { p ->
+                val state = priceItemState(p)
+                val summary = WatchSummary(
+                    id = p.id,
+                    title = p.title,
+                    goal = "Price watch",
+                    kind = WatchType.PRICE,
+                    state = state,
+                    terminalState = if (p.state == "bought" || p.state == "stopped") p.state else "",
+                    createdAt = p.createdAt,
+                    lastCheckedAt = p.lastCheckedAt,
+                )
+                DisplayItem.Price(
+                    priceId = p.id,
+                    summary = summary,
+                    line = priceStatusLine(p),
+                    cheaperCount = p.cheaperCount,
+                    hasAlert = p.hasAlert,
+                    rawState = p.state,
+                    pausedAll = p.pausedAll,
+                )
+            }
+        return standingItems + priceItems
+    }
+
     /** Filter chips appear inside All watches only when there are >5 watches or >1 watch type. */
     fun showFilterChips(watches: List<WatchSummary>): Boolean =
         watches.size > 5 || watches.map { it.kind }.distinct().size > 1
@@ -171,6 +260,14 @@ object WatchUiRules {
         }
     }
 
+    fun groupedItems(items: List<DisplayItem>): List<Pair<Group, List<DisplayItem>>> {
+        val buckets = items.groupBy { groupOf(it.summary) }
+        return Group.entries.mapNotNull { g ->
+            val rows = buckets[g].orEmpty()
+            if (rows.isEmpty()) null else g to rows.sortedWith(compareByDescending<DisplayItem> { it.summary.lastCheckedAt }.thenByDescending { it.summary.createdAt })
+        }
+    }
+
     /** Summary line for Timetable's compact Watching strip (never duplicates Your turn rows). */
     fun stripSummary(watches: List<WatchSummary>): String {
         val quiet = watches.count { it.state in setOf(WatchState.READING, WatchState.ON, WatchState.ON_OPEN) }
@@ -181,6 +278,34 @@ object WatchUiRules {
             if (turn > 0) add("$turn in Your turn")
             if (past > 0) add("$past paused or past")
         }.joinToString(" · ").ifEmpty { "No active watches" }
+    }
+
+    /** Counts price watches with active deals today under "in Your turn" because ActionKind.DEAL lives there. */
+    fun stripSummaryItems(items: List<DisplayItem>): String {
+        val adjusted = items.map { item ->
+            if (item is DisplayItem.Price && item.cheaperCount > 0 && item.summary.state == WatchState.NEW) {
+                item.summary.copy(state = WatchState.NEEDS_YOU)
+            } else {
+                item.summary
+            }
+        }
+        return stripSummary(adjusted)
+    }
+
+    fun shopShortcutSummary(priceItems: List<PriceItemInput>, paused: Boolean): String {
+        val visible = priceItems.filterNot { it.isGiftIdea }
+        if (visible.isEmpty()) return "Only gift ideas are watched. They stand in your gift lists."
+        val active = visible.filter { it.state == "on" }
+        val cheaper = active.sumOf { it.cheaperCount }
+        val alerts = active.count { it.hasAlert }
+        val base = if (active.size == 1) "1 price watch in Watching" else "${active.size} price watches in Watching"
+        val ended = visible.size - active.size
+        return buildList {
+            add(if (active.isNotEmpty()) base else "$ended past price ${if (ended == 1) "watch" else "watches"} in Watching")
+            if (paused) add("Paused")
+            else if (cheaper > 0) add("$cheaper cheaper today")
+            else if (alerts > 0) add("$alerts alert to look at")
+        }.joinToString(" · ")
     }
 
     /** Plain-word notify policy label (zero internal keys or roadmap tags). */
@@ -353,6 +478,11 @@ object WatchNotes {
                         zone = zone,
                     )
                 )
+                u.followUp?.let { f ->
+                    if (f.summary.isNotBlank()) append("\nFollow-up: ").append(f.summary)
+                    if (f.actionUrl.isNotBlank()) append("\nPortal: ").append(f.actionUrl)
+                    if (f.hasMailDraft) append("\nUnsent mail draft prepared: ").append(f.mailSubject)
+                }
             }
             if (recentDraft != null && recentUpdates.none { it.watchId == recentDraft.watchId }) {
                 append("\nWatch card: ").append(recentDraft.title)
@@ -418,6 +548,7 @@ object WatchChatLinks {
                 checkedAt = latest.checkedAt,
                 dueDay = latest.dueDay,
                 done = latest.doneAt > 0L,
+                followUp = WatchFollowUp.of(latest.followUpJson),
             )
             db.dao().insert(Message(conversationId = chatId, role = "system", content = note.encode(), createdAt = now, kind = WatchUpdateNote.KIND))
         } else {

@@ -132,7 +132,7 @@ object ActionsStore {
         val dbPing = callbackFlow {
             trySend(Unit)
             val obs = object : InvalidationTracker.Observer(
-                arrayOf("folders", "folder_mails", "folder_entries", "reminders", "messages", "conversations", "automations", "automation_runs", "watches", "watch_sources", "watch_events"),
+                arrayOf("folders", "folder_mails", "folder_entries", "reminders", "messages", "conversations", "automations", "automation_runs", "watches", "watch_sources", "watch_events", "price_watches", "shop_watches", "shop_deals", "shop_alerts"),
             ) {
                 override fun onInvalidated(tables: Set<String>) { trySend(Unit) }
             }
@@ -715,6 +715,34 @@ object ActionsStore {
                 )
             }
         }
+        // Standing-watch WatchStill check-ins (3m quiet / 6m old): calm "Still watching X?" row in To look at.
+        val allWatchEvents = watchDao.allEvents()
+        val checkIn = app.caboose.watch.WatchStillRules.evaluate(
+            watches = allWatches.map { it.toSummary() },
+            events = allWatchEvents.map { it.toSummary() },
+            today = today,
+            zone = zone,
+        )
+        if (checkIn != null) {
+            val w = watchesById[checkIn.watchId]
+            if (w != null) {
+                val openCheckInId = allWatchEvents.firstOrNull {
+                    it.watchId == w.id && it.kind == app.caboose.watch.WatchEventKind.CHECK_IN && it.doneAt == 0L
+                }?.id ?: 0L
+                val healthFolder = keptFolders[w.folderId]?.takeIf { it.kind == Folder.HEALTH }?.shown.orEmpty()
+                out += ActionInput(
+                    id = "watch:checkin:${w.id}",
+                    kind = ActionKind.WATCH_CHECK_IN,
+                    title = checkIn.title,
+                    fromKind = "Watch",
+                    fromName = app.caboose.watch.WatchType.label(w.kind),
+                    at = w.createdAt,
+                    note = app.caboose.watch.WatchStillRules.explanation(checkIn.why),
+                    target = ActionTarget.WatchCheckIn(w.id, openCheckInId),
+                    health = healthFolder,
+                )
+            }
+        }
 
         return ActionRules.paged(out, pages).map { i -> if (i.health.isNotEmpty()) i else keptFolders[i.folderId.toLongOrNull()]?.takeIf { it.kind == Folder.HEALTH }?.let { i.copy(health = it.shown) } ?: i }
     }
@@ -906,6 +934,21 @@ object ActionsStore {
             val w = watchesMorning[ev.watchId] ?: continue
             if (w.notifyPolicy == app.caboose.watch.WatchNotifyPolicy.QUIET) continue
             if (w.state in app.caboose.watch.WatchState.terminalStates || w.state == app.caboose.watch.WatchState.PAUSED) continue
+            if (ev.kind == app.caboose.watch.WatchEventKind.CHECK_IN) {
+                if (w.notifyPolicy != app.caboose.watch.WatchNotifyPolicy.ESSENTIAL) continue
+                val hides = if (locks && keptFolders[w.folderId]?.kind == Folder.HEALTH) keptFolders[w.folderId]?.shown.orEmpty() else ""
+                val key = ev.morningKey.ifBlank { app.caboose.watch.WatchNoticePolicy.morningKey(w.id, ev.dedupKey.ifBlank { "${ev.id}" }) }
+                out += MorningCandidate(
+                    id = key,
+                    label = ev.title,
+                    place = app.caboose.watch.WatchType.label(w.kind),
+                    day = today,
+                    rings = !early,
+                    health = hides,
+                    link = Links.of(Place.Watch(w.id)),
+                )
+                continue
+            }
             if (ev.kind != app.caboose.watch.WatchEventKind.ACTION && ev.kind != app.caboose.watch.WatchEventKind.BLOCKED && ev.kind != app.caboose.watch.WatchEventKind.FAILED) continue
             val hides = if (locks && keptFolders[w.folderId]?.kind == Folder.HEALTH) keptFolders[w.folderId]?.shown.orEmpty() else ""
             val key = ev.morningKey.ifBlank { app.caboose.watch.WatchNoticePolicy.morningKey(w.id, ev.dedupKey.ifBlank { "${ev.id}" }) }

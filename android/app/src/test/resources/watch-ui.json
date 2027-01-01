@@ -63,5 +63,23 @@
   "statusWords": {
     "states": ["draft", "reading", "on", "on_open", "new", "needs_you", "blocked", "failed", "paused", "snoozed", "ended", "archived"],
     "forbid": ["304", "401", "402", "403", "404", "410", "500", "503", "Slice 2", "Parallel", "gateway"]
+  },
+  "priceUnification": {
+    "items": [
+      {"name": "active price watch maps to on", "state": "on", "cheaperCount": 0, "hasAlert": false, "pausedAll": false, "isGiftIdea": false, "expectIncluded": true, "expectState": "on"},
+      {"name": "cheaper price watch maps to new", "state": "on", "cheaperCount": 1, "hasAlert": false, "pausedAll": false, "isGiftIdea": false, "expectIncluded": true, "expectState": "new"},
+      {"name": "price watch with alert mail maps to needs_you", "state": "on", "cheaperCount": 0, "hasAlert": true, "pausedAll": false, "isGiftIdea": false, "expectIncluded": true, "expectState": "needs_you"},
+      {"name": "paused shopping watches map to paused", "state": "on", "cheaperCount": 0, "hasAlert": false, "pausedAll": true, "isGiftIdea": false, "expectIncluded": true, "expectState": "paused"},
+      {"name": "bought price watch maps to ended", "state": "bought", "cheaperCount": 0, "hasAlert": false, "pausedAll": false, "isGiftIdea": false, "expectIncluded": true, "expectState": "ended"},
+      {"name": "stopped price watch maps to ended", "state": "stopped", "cheaperCount": 0, "hasAlert": false, "pausedAll": false, "isGiftIdea": false, "expectIncluded": true, "expectState": "ended"},
+      {"name": "gift idea watch stays in gift lists only", "state": "on", "cheaperCount": 0, "hasAlert": false, "pausedAll": false, "isGiftIdea": true, "expectIncluded": false, "expectState": ""}
+    ],
+    "filterChipsWithPrice": {"types": ["page", "price"], "expectShow": true},
+    "stripSummaryWithDeal": {"standingStates": ["on"], "priceCheaperCount": 1, "expect": "1 quiet · 1 in Your turn"},
+    "shopShortcut": [
+      {"name": "one active watch with deal", "activeCount": 1, "cheaperCount": 1, "paused": false, "giftOnly": false, "expect": "1 price watch in Watching · 1 cheaper today"},
+      {"name": "two paused watches", "activeCount": 2, "cheaperCount": 0, "paused": true, "giftOnly": false, "expect": "2 price watches in Watching · Paused"},
+      {"name": "gift ideas only", "activeCount": 0, "cheaperCount": 0, "paused": false, "giftOnly": true, "expect": "Only gift ideas are watched. They stand in your gift lists."}
+    ]
   }
 }

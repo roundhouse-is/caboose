@@ -44,8 +44,9 @@ object WatchNotifier {
             .distinctBy { it.id }
             .filter { it.kind != WatchEventKind.BASELINE }
 
-        // Keep chat-linked threads updated with dedicated WATCH UPDATE cards.
+        // Keep chat-linked threads updated with dedicated WATCH UPDATE cards (check-ins stay outside chat).
         for (ev in allUnnotified) {
+            if (ev.kind == WatchEventKind.CHECK_IN) continue
             val w = watches[ev.watchId] ?: continue
             val chatId = w.chatId?.takeIf { it.isNotBlank() } ?: continue
             if (db.dao().conversation(chatId) == null) continue
@@ -69,6 +70,7 @@ object WatchNotifier {
                     checkedAt = ev.checkedAt,
                     dueDay = ev.dueDay,
                     done = ev.doneAt > 0L,
+                    followUp = WatchFollowUp.of(ev.followUpJson),
                 )
                 db.dao().insert(
                     Message(
@@ -135,8 +137,13 @@ object WatchNotifier {
         if (plan.markedSaidKeys.isNotEmpty() && canPost) {
             MorningAlarm.markSaid(ctx, plan.markedSaidKeys, today)
         }
-        if (postedIds.isNotEmpty()) {
-            dao.markNotified(postedIds.distinct(), nowMs)
+        // Events already spoken today (for example by MorningNotice) count as notified so they never repeat tomorrow.
+        val alreadySpokenIds = allUnnotified
+            .filter { it.notifiedAt == 0L && it.morningKey.isNotEmpty() && it.morningKey in alreadySaid }
+            .map { it.id }
+        val toMarkNotified = (postedIds + alreadySpokenIds).distinct()
+        if (toMarkNotified.isNotEmpty()) {
+            dao.markNotified(toMarkNotified, nowMs)
         }
         if (canPost && plan.digestDayToSave != null) {
             prefs.update { it.copy(watchDigestDay = plan.digestDayToSave) }
@@ -154,15 +161,32 @@ object WatchNotifier {
             WatchEventKind.ENDED -> "Watch ended"
             else -> "Update"
         }
-        val title = if (healthLocked) lockedTitle else "$label: ${w.title}"
-        val body = if (healthLocked) lockedBody else ev.quote.ifBlank { ev.title }.take(240)
+        val title = when {
+            healthLocked -> lockedTitle
+            ev.kind == WatchEventKind.CHECK_IN -> ev.title
+            else -> "$label: ${w.title}"
+        }
+        val body = when {
+            healthLocked -> lockedBody
+            ev.kind == WatchEventKind.CHECK_IN -> {
+                val why = ev.dedupKey.split(':').getOrNull(2).orEmpty()
+                "${WatchStillRules.explanation(why)} Tap to keep, pause, or stop."
+            }
+            else -> ev.quote.ifBlank { ev.title }.take(240)
+        }
         fun base() = NotificationCompat.Builder(ctx, Notif.CH_WATCH).setSmallIcon(R.drawable.ic_stat_caboose)
         val b = base()
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(if (ev.kind == WatchEventKind.ACTION) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(
+                when (ev.kind) {
+                    WatchEventKind.ACTION -> NotificationCompat.PRIORITY_HIGH
+                    WatchEventKind.CHECK_IN -> NotificationCompat.PRIORITY_LOW
+                    else -> NotificationCompat.PRIORITY_DEFAULT
+                }
+            )
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(base().setContentTitle(lockedTitle).setContentText(lockedBody).build())

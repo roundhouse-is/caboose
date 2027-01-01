@@ -150,4 +150,41 @@ class WatchUiTest {
         rule.onNodeWithText("No watches yet").assertIsDisplayed()
         rule.onNodeWithText("Start watching").assertIsDisplayed()
     }
+
+    @Test fun followUpCardShowsUnsentDraftAndHidesDeepToggleWhenLocalOnly() {
+        val followUp = WatchFollowUp(
+            mode = WatchFollowUpMode.REPORT_DEEP,
+            ranAt = 1_700_000_000_000L,
+            pagesChecked = listOf("https://kestrel.example/portal/confirm"),
+            summary = "Confirm in the portal or email support.",
+            actionUrl = "https://kestrel.example/portal/confirm",
+            actionUrlLabel = "Open portal",
+            dueDay = "2027-01-18",
+            mailTo = "support@kestrel.example",
+            mailSubject = "Batch 2 address",
+            mailBody = "Hello, confirming my address.",
+        )
+        rule.setContent {
+            CabooseTheme("light") {
+                Column(Modifier.fillMaxSize().background(C.bg).padding(16.dp)) {
+                    FollowUpModePicker(
+                        selectedMode = WatchFollowUpMode.REPORT_DEEP,
+                        availability = WatchFollowUpRules.availability(isHealthLocked = true, officialUrl = "https://kestrel.example/log", temporaryChat = false, hasNetwork = true),
+                        onSelect = {},
+                    )
+                    WatchFollowUpCard(
+                        followUp = followUp,
+                        watchTitle = "Kestrel",
+                        eventTitle = "Batch 2 delayed",
+                    )
+                }
+            }
+        }
+        rule.onNodeWithText("Report updates").assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("Report and look deeper").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("UNSENT DRAFT").assertIsDisplayed()
+        rule.onNodeWithText("Open portal").assertIsDisplayed()
+        rule.onNodeWithText("Remind me 17 Jan").assertIsDisplayed()
+        rule.onNodeWithText("Open mail app").assertIsDisplayed()
+    }
 }

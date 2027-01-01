@@ -1,8 +1,11 @@
 package app.caboose.watch
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,6 +34,10 @@ import app.caboose.data.Message
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.HealthWords
+import app.caboose.mail.MailBuilder
+import app.caboose.remind.PlainReminder
+import app.caboose.remind.Reminders
+import app.caboose.share.ShareFiles
 import app.caboose.shop.ShopText
 import app.caboose.ui.*
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +79,142 @@ internal fun openExternalUrl(ctx: Context, url: String): Boolean {
     return runCatching {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safe)))
     }.isSuccess
+}
+
+internal fun openOrCopyMailDraft(ctx: Context, f: WatchFollowUp): Boolean {
+    val uri = MailBuilder.mailto(
+        to = if (f.mailTo.isBlank()) emptyList() else listOf(f.mailTo),
+        subject = f.mailSubject,
+        body = f.mailBody,
+    )
+    if (ShareFiles.start(ctx, Intent(Intent.ACTION_SENDTO, Uri.parse(uri)), false)) return true
+    copyMailDraft(ctx, f)
+    return false
+}
+
+internal fun copyMailDraft(ctx: Context, f: WatchFollowUp) {
+    val text = buildString {
+        if (f.mailTo.isNotBlank()) append("To: ").append(f.mailTo).append('\n')
+        if (f.mailSubject.isNotBlank()) append("Subject: ").append(f.mailSubject).append('\n')
+        if (isNotEmpty()) append('\n')
+        append(f.mailBody)
+    }
+    ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("", text))
+}
+
+/** Per-watch follow-up mode picker: Report updates (default) vs Report and look deeper (opt-in). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FollowUpModePicker(
+    selectedMode: String,
+    availability: WatchFollowUpRules.Availability,
+    onSelect: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Stencil("Follow-up", C.text2)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val options = if (availability.hideOption) {
+                listOf(WatchFollowUpMode.REPORT to "Report updates")
+            } else {
+                listOf(
+                    WatchFollowUpMode.REPORT to "Report updates",
+                    WatchFollowUpMode.REPORT_DEEP to "Report and look deeper",
+                )
+            }
+            options.forEach { (key, label) ->
+                val enabled = key == WatchFollowUpMode.REPORT || availability.allowed
+                val active = (if (availability.allowed) selectedMode else WatchFollowUpMode.REPORT) == key
+                Box(
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(PillShape)
+                        .background(if (active) C.inv else C.surface)
+                        .border(2.dp, if (active) C.inv else if (enabled) C.edge else C.line, PillShape)
+                        .clickable(enabled = enabled, role = Role.RadioButton) { onSelect(key) }
+                        .semantics { selected = active }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = T.small.copy(fontWeight = FontWeight.SemiBold),
+                        color = when {
+                            active -> C.onInv
+                            enabled -> C.text
+                            else -> C.text3
+                        },
+                    )
+                }
+            }
+        }
+        if (!availability.allowed && availability.reason.isNotBlank()) {
+            Text(availability.reason, style = T.small, color = C.text2)
+        }
+    }
+}
+
+/** Renders the bounded read-only follow-up result and any prepared next step (portal, reminder, unsent mail draft). */
+@Composable
+fun WatchFollowUpCard(
+    followUp: WatchFollowUp,
+    watchTitle: String,
+    eventTitle: String,
+    snack: SnackbarHostState? = null,
+    showDueDay: Boolean = true,
+    onRemind: (String) -> Unit = {},
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.testTag("watch-follow-up-card").fillMaxWidth().clip(CardShape).background(C.surface2).border(1.dp, C.line, CardShape).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (followUp.skippedReason.isNotBlank()) {
+            Stencil("Look deeper skipped", C.text2)
+            Text(followUp.skippedReason, style = T.small, color = C.text2)
+            return@Column
+        }
+        Stencil(WatchFollowUpRules.sourceLine(followUp), C.text2)
+        if (followUp.summary.isNotBlank()) {
+            Text(followUp.summary, style = T.body, color = C.text)
+        }
+        val portal = WatchUiRules.openableUrl(followUp.actionUrl)
+        if (portal.isNotEmpty()) {
+            OutlineButton(followUp.actionUrlLabel.ifBlank { "Open portal" }, Modifier.fillMaxWidth()) {
+                if (!openExternalUrl(ctx, portal)) scope.launch { snack?.showSnackbar("Could not open that page.") }
+            }
+        }
+        if (showDueDay && followUp.dueDay.isNotBlank()) {
+            val remind = WatchUiRules.remindLabel(followUp.dueDay)
+            if (remind.isNotEmpty()) {
+                OutlineButton(remind, Modifier.fillMaxWidth()) { onRemind(followUp.dueDay) }
+            }
+        }
+        if (followUp.hasMailDraft) {
+            Column(
+                Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(1.dp, C.edge, CardShape).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                WatchLampPill(WatchState.DRAFT, "UNSENT DRAFT")
+                if (followUp.mailTo.isNotBlank()) Text("To: ${followUp.mailTo}", style = T.small, color = C.text2)
+                if (followUp.mailSubject.isNotBlank()) Text(followUp.mailSubject, style = T.bold, color = C.text)
+                if (followUp.mailBody.isNotBlank()) {
+                    Text(followUp.mailBody, style = T.small, color = C.text, maxLines = upTo(4), overflow = TextOverflow.Ellipsis)
+                }
+                ButtonPair {
+                    OutlineButton("Copy draft", spoken = "Copy draft for $watchTitle") {
+                        copyMailDraft(ctx, followUp)
+                        scope.launch { snack?.showSnackbar("Draft copied.") }
+                    }
+                    PrimaryButton("Open mail app", spoken = "Open mail draft for $eventTitle") {
+                        if (!openOrCopyMailDraft(ctx, followUp)) {
+                            scope.launch { snack?.showSnackbar("No mail app found. Draft copied.") }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -191,6 +335,22 @@ fun WatchDraftCardRow(m: Message, temporary: Boolean, snack: SnackbarHostState? 
                 )
                 if (kind == WatchType.ENTITY) {
                     Text(WatchEntity.promiseDisclaimer(isIos = false), style = T.small, color = C.text2)
+                }
+                val followUpAvail = WatchFollowUpRules.availability(
+                    isHealthLocked = folder?.kind == Folder.HEALTH,
+                    officialUrl = officialUrl,
+                    temporaryChat = temporary,
+                    hasNetwork = WatchDesk.hasNetwork(ctx),
+                )
+                FollowUpModePicker(
+                    selectedMode = followUpMode,
+                    availability = followUpAvail,
+                ) { nextMode ->
+                    scope.launch {
+                        if (WatchDesk.setFollowUpMode(ctx, note.watchId, nextMode)) {
+                            updateMsg(note.copy(followUpMode = nextMode))
+                        }
+                    }
                 }
                 OutlineButton("Change settings", Modifier.fillMaxWidth(), spoken = "Change settings for $title") { editing = true }
                 ButtonPair {
@@ -353,6 +513,25 @@ fun WatchUpdateCardRow(m: Message, snack: SnackbarHostState? = null) {
         }
         if (meta.isNotEmpty()) Text(meta, style = T.small, color = C.text2)
         if (note.externalNote.isNotBlank()) Text(note.externalNote, style = T.small, color = C.text2)
+        val liveFollowUp = remember(liveEv?.followUpJson, note.followUp) {
+            liveEv?.followUpJson?.let(WatchFollowUp::of) ?: note.followUp
+        }
+        if (liveFollowUp != null) {
+            WatchFollowUpCard(
+                followUp = liveFollowUp,
+                watchTitle = note.watchTitle,
+                eventTitle = note.title,
+                snack = snack,
+                showDueDay = liveFollowUp.dueDay.isNotBlank() && liveFollowUp.dueDay != note.dueDay,
+                onRemind = { dueDay ->
+                    val remindAt = WatchUiRules.remindAtMillis(dueDay) ?: return@WatchFollowUpCard
+                    scope.launch {
+                        Reminders.add(ctx, PlainReminder(text = "${note.watchTitle}: ${note.title}", at = remindAt))
+                        snack?.showSnackbar("Reminder set.")
+                    }
+                },
+            )
+        }
 
         when {
             note.kind == WatchEventKind.ACTION && !isDone -> ButtonPair {

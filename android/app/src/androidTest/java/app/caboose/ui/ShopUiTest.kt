@@ -334,20 +334,23 @@ class ShopUiTest {
         rule.waitUntil(5_000) { runBlocking { shop.priceWatches() }.isEmpty() }
     }
 
-    /** A name is typed, the sheet closes at once, and the row is there. A space at the end of a word stays while the person types. */
+    /** A name is typed, the sheet closes at once, and Your shopping links to Watching without duplicating the row. */
     @Test fun aWatchStartsFromANameWithOneField() {
         val id = runBlocking { ShopDesk.start(ctx).also { shop.setFindAsked(it, ShopPage.ASK_NO) } }
-        rule.setContent { CabooseTheme("light") { FolderPage(id) {}; ShopWatchHost(); WatchPageHost() } }
+        rule.setContent { CabooseTheme("light") { FolderPage(id) {}; ShopWatchHost(); WatchPageHost(); app.caboose.watch.WatchHost(onOpenChat = {}, onOpenShop = {}) } }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Add a watch").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Add a watch").performScrollTo().performClick()
         val field = rule.onNodeWithContentDescription("What do you want to watch?")
         "DDR5 32GB für Café".forEach { field.performTextInput(it.toString()) }
         rule.onNodeWithText("Watch it").performClick()
         rule.waitUntil(5_000) { runBlocking { shop.priceWatches() }.singleOrNull()?.name == "DDR5 32GB für Café" }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Open in Watching").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, rule.onAllNodesWithText("DDR5 32GB für Café").fetchSemanticsNodes().size)
+        rule.onNodeWithText("Open in Watching").performScrollTo().performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("DDR5 32GB für Café").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    /** The page of a watch from its row: take a shop out, set a price and stop, each with Undo. */
+    /** The page of a watch opened through Watching from Your shopping: take a shop out, set a price and stop, each with Undo. */
     @Test fun aWatchPageChangesAndEachChangeGoesBack() {
         val now = System.currentTimeMillis(); var w = 0L
         val id = runBlocking {
@@ -360,7 +363,8 @@ class ShopUiTest {
             id
         }
         fun await(t: String) = rule.waitUntil(8_000) { rule.onAllNodesWithText(t, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-        rule.setContent { CabooseTheme("light") { FolderPage(id) {}; WatchPageHost() } }
+        rule.setContent { CabooseTheme("light") { FolderPage(id) {}; WatchPageHost(); app.caboose.watch.WatchHost(onOpenChat = {}, onOpenShop = {}) } }
+        await("1 price watch in Watching"); rule.onNodeWithText("Open in Watching").performScrollTo().performClick()
         await("at Pixelmarkt, 2 shops"); rule.onNodeWithText("Orrin T3 headphones").performScrollTo().performClick()
         await("Watching 2 shops"); rule.onNodeWithContentDescription("Take out Bytehaus").performScrollTo().performClick()
         await("Taken out: Bytehaus"); assertEquals(1, runBlocking { shop.pagesOf(w) }.count { it.state == ShopWatch.ON }); rule.onNodeWithText("Undo").performClick(); await("Watching 2 shops")

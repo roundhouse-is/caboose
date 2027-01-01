@@ -2,6 +2,7 @@ package app.caboose.watch
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
 import androidx.room.withTransaction
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
@@ -22,6 +23,7 @@ class DbWatchStore(private val db: AppDb) : WatchStore {
     override suspend fun updateSource(s: WatchSourceRow) = dao.updateSource(s)
     override suspend fun eventsOf(watchId: Long): List<WatchEventRow> = dao.eventsOf(watchId)
     override suspend fun insertEvent(e: WatchEventRow): Long = dao.insertEvent(e)
+    override suspend fun setFollowUp(eventId: Long, followUpJson: String) = dao.setFollowUp(eventId, followUpJson)
     override suspend fun isHealthFolder(folderId: Long): Boolean =
         WatchLock.inheritsHealthLock(folderId, folderId > 0L && folders.one(folderId)?.kind == Folder.HEALTH)
 }
@@ -95,6 +97,10 @@ class PrefsWatchRunTiming(private val sp: SharedPreferences) : WatchRunTiming {
 object WatchDesk {
     fun dao(ctx: Context): WatchDao = AppDb.get(ctx).watches()
 
+    fun hasNetwork(ctx: Context): Boolean = runCatching {
+        ctx.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
+    }.getOrDefault(false)
+
     fun engine(ctx: Context): WatchEngine {
         val app = ctx.applicationContext
         val db = AppDb.get(app)
@@ -103,12 +109,15 @@ object WatchDesk {
             shopStore = DbShopStore(db.shop()),
             settings = { prefs.value },
             saveRests = { rests, last -> prefs.update { it.copy(searchRests = rests, searchLast = last) } },
+            online = { hasNetwork(app) },
         )
+        val judge = DefaultWatchJudge { prefs.value }
         return WatchEngine(
             store = DbWatchStore(db),
             net = net,
-            judge = DefaultWatchJudge { prefs.value },
+            judge = judge,
             timing = PrefsWatchRunTiming(app),
+            followUpJudge = judge,
         )
     }
 
@@ -274,9 +283,92 @@ object WatchDesk {
 
     /** Navigation state for the pushed All watches and Watch detail screens. */
     val openHub = MutableStateFlow(false)
+    val hubFilter = MutableStateFlow(WatchUiRules.Filter.ALL)
     val openWatch = MutableStateFlow<Long?>(null)
     val openAdd = MutableStateFlow(false)
     val begun = MutableStateFlow<Long?>(null)
+
+    fun openHubTo(filter: WatchUiRules.Filter = WatchUiRules.Filter.ALL) {
+        hubFilter.value = filter
+        openHub.value = true
+    }
+
+    suspend fun setFollowUpMode(ctx: Context, id: Long, mode: String, now: Long = System.currentTimeMillis()): Boolean {
+        val db = AppDb.get(ctx)
+        val dao = db.watches()
+        val w = dao.watch(id) ?: return false
+        val official = dao.sourcesOf(id).firstOrNull { it.slot == WatchSourceSlot.OFFICIAL }?.url.orEmpty()
+        val isHealth = w.folderId > 0L && db.folders().one(w.folderId)?.kind == Folder.HEALTH
+        val avail = WatchFollowUpRules.availability(
+            isHealthLocked = WatchLock.inheritsHealthLock(w.folderId, isHealth),
+            officialUrl = official,
+            temporaryChat = false,
+            hasNetwork = hasNetwork(ctx),
+        )
+        val effective = WatchFollowUpRules.effectiveMode(mode, avail)
+        if (mode == WatchFollowUpMode.REPORT_DEEP && effective != WatchFollowUpMode.REPORT_DEEP) return false
+        dao.setFollowUpMode(id, effective, now)
+        app.caboose.actions.ActionsStore.bump()
+        return true
+    }
+
+    suspend fun keepStillWatching(
+        ctx: Context,
+        watchId: Long,
+        eventId: Long = 0L,
+        now: Long = System.currentTimeMillis(),
+    ): (suspend () -> Unit)? {
+        val dao = dao(ctx)
+        val w = dao.watch(watchId) ?: return null
+        val prevStillAt = w.stillAt
+        val openCheckIns = dao.eventsOf(watchId).filter { it.kind == WatchEventKind.CHECK_IN && (it.doneAt == 0L || it.id == eventId) }
+        dao.setStillAt(watchId, now, now)
+        openCheckIns.forEach { dao.markDone(it.id, now) }
+        app.caboose.actions.ActionsStore.bump()
+        return suspend {
+            dao.setStillAt(watchId, prevStillAt, System.currentTimeMillis())
+            openCheckIns.forEach { dao.insertEvent(it) }
+            app.caboose.actions.ActionsStore.bump()
+        }
+    }
+
+    suspend fun pauseStillWatching(
+        ctx: Context,
+        watchId: Long,
+        eventId: Long = 0L,
+        now: Long = System.currentTimeMillis(),
+    ): (suspend () -> Unit)? {
+        val dao = dao(ctx)
+        val w = dao.watch(watchId) ?: return null
+        val openCheckIns = dao.eventsOf(watchId).filter { it.kind == WatchEventKind.CHECK_IN && (it.doneAt == 0L || it.id == eventId) }
+        dao.setSnooze(watchId, WatchState.PAUSED, 0L, now)
+        openCheckIns.forEach { dao.markDone(it.id, now) }
+        app.caboose.actions.ActionsStore.bump()
+        return suspend {
+            dao.setSnooze(watchId, w.state, w.snoozeUntil, System.currentTimeMillis())
+            openCheckIns.forEach { dao.insertEvent(it) }
+            app.caboose.actions.ActionsStore.bump()
+        }
+    }
+
+    suspend fun stopStillWatching(
+        ctx: Context,
+        watchId: Long,
+        eventId: Long = 0L,
+        now: Long = System.currentTimeMillis(),
+    ): (suspend () -> Unit)? {
+        val dao = dao(ctx)
+        val w = dao.watch(watchId) ?: return null
+        val openCheckIns = dao.eventsOf(watchId).filter { it.kind == WatchEventKind.CHECK_IN && (it.doneAt == 0L || it.id == eventId) }
+        stop(ctx, watchId, now)
+        openCheckIns.forEach { dao.markDone(it.id, now) }
+        app.caboose.actions.ActionsStore.bump()
+        return suspend {
+            undoStop(ctx, watchId)
+            openCheckIns.forEach { dao.insertEvent(it) }
+            app.caboose.actions.ActionsStore.bump()
+        }
+    }
 
     suspend fun pauseAll(ctx: Context, paused: Boolean) {
         app.caboose.data.Prefs.get(ctx).update { it.copy(watchAllPaused = paused) }

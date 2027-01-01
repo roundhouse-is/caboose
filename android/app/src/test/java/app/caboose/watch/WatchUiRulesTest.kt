@@ -299,4 +299,103 @@ class WatchUiRulesTest {
             assertEquals(name, want, got)
         }
     }
+
+    @Test fun priceUnificationMatchesSharedVectors() {
+        val sec = vectors["priceUnification"]!!.jsonObject
+        val items = sec["items"]!!.jsonArray
+        for (el in items) {
+            val c = el.jsonObject
+            val p = WatchUiRules.PriceItemInput(
+                id = 1L,
+                title = "Orrin T3",
+                state = c.s("state"),
+                line = "169 € at Northmarket",
+                cheaperCount = c["cheaperCount"]!!.jsonPrimitive.int,
+                hasAlert = c.b("hasAlert"),
+                pausedAll = c.b("pausedAll"),
+                isGiftIdea = c.b("isGiftIdea"),
+            )
+            val got = WatchUiRules.unifiedItems(emptyList(), listOf(p))
+            if (c.b("expectIncluded")) {
+                assertEquals(c.s("name"), 1, got.size)
+                assertEquals(c.s("name"), c.s("expectState"), got.single().summary.state)
+                assertEquals(c.s("name"), WatchType.PRICE, got.single().summary.kind)
+            } else {
+                assertTrue(c.s("name"), got.isEmpty())
+            }
+        }
+        val fc = sec["filterChipsWithPrice"]!!.jsonObject
+        val mixed = fc["types"]!!.jsonArray.mapIndexed { idx, t -> summary(idx.toLong() + 1L, kind = t.jsonPrimitive.content) }
+        assertEquals(fc.b("expectShow"), WatchUiRules.showFilterChips(mixed))
+
+        val ss = sec["stripSummaryWithDeal"]!!.jsonObject
+        val standing = ss["standingStates"]!!.jsonArray.mapIndexed { idx, st -> summary(idx.toLong() + 1L, state = st.jsonPrimitive.content) }
+        val dealPrice = WatchUiRules.PriceItemInput(
+            id = 9L, title = "Orrin T3", state = "on", line = "159 €", cheaperCount = ss["priceCheaperCount"]!!.jsonPrimitive.int,
+        )
+        assertEquals(ss.s("expect"), WatchUiRules.stripSummaryItems(WatchUiRules.unifiedItems(standing, listOf(dealPrice))))
+
+        for (el in sec["shopShortcut"]!!.jsonArray) {
+            val c = el.jsonObject
+            val count = c["activeCount"]!!.jsonPrimitive.int
+            val cheaper = c["cheaperCount"]!!.jsonPrimitive.int
+            val list = if (c.b("giftOnly")) {
+                listOf(WatchUiRules.PriceItemInput(id = 1L, title = "Gift", state = "on", line = "", isGiftIdea = true))
+            } else {
+                (1..count).map { idx ->
+                    WatchUiRules.PriceItemInput(id = idx.toLong(), title = "Item $idx", state = "on", line = "", cheaperCount = if (idx == 1) cheaper else 0)
+                }
+            }
+            assertEquals(c.s("name"), c.s("expect"), WatchUiRules.shopShortcutSummary(list, c.b("paused")))
+        }
+    }
+
+    @Test fun followUpRoundTripsAndCheckInActionRulesStayCalm() {
+        val followUp = WatchFollowUp(
+            mode = WatchFollowUpMode.REPORT_DEEP,
+            ranAt = 1_700_000_000_000L,
+            pagesChecked = listOf("https://kestrel.example/portal/confirm"),
+            summary = "Use the portal to confirm address.",
+            actionUrl = "https://kestrel.example/portal/confirm",
+            actionUrlLabel = "Confirm address",
+            dueDay = "2027-01-18",
+            mailTo = "support@kestrel.example",
+            mailSubject = "Address confirmation",
+            mailBody = "Hello, confirming Batch 2.",
+        )
+        assertEquals(followUp, WatchFollowUp.of(followUp.encode()))
+        val update = WatchUpdateNote(
+            watchId = 1L, eventId = 2L, watchTitle = "Kestrel", goal = "Delays",
+            kind = WatchEventKind.ACTION, title = "Batch 2 update", quote = "Confirm by 18 Jan.",
+            followUp = followUp,
+        )
+        val tail = WatchNotes.tail(listOf(update), emptyList(), ZoneOffset.UTC)
+        assertTrue(tail.contains("Use the portal to confirm address."))
+        assertTrue(tail.contains("https://kestrel.example/portal/confirm"))
+        assertTrue(tail.contains("Unsent mail draft prepared: Address confirmation"))
+
+        val today = LocalDate.of(2027, 4, 1)
+        val board = ActionRules.build(
+            listOf(
+                ActionInput(
+                    id = "watch:checkin:1",
+                    kind = ActionKind.WATCH_CHECK_IN,
+                    title = "Still watching Kestrel?",
+                    fromKind = "Watch",
+                    fromName = "Page",
+                    at = 1_700_000_000_000L,
+                    note = "No updates for 3 months.",
+                    target = ActionTarget.WatchCheckIn(1L, 10L),
+                ),
+            ),
+            today,
+        )
+        val row = board.rows.single()
+        assertEquals(ActionGroup.LOOK, row.group)
+        assertEquals(0, board.count)
+        assertEquals("Keep watching", row.button)
+        assertEquals("Pause", ActionRules.secondButton(ActionKind.WATCH_CHECK_IN))
+        assertEquals(listOf("Stop watching", "Open watch"), row.menu)
+        assertEquals(WatchNoticePolicy.LOCKED_TEXT, ActionRules.lockedWords(ActionKind.WATCH_CHECK_IN))
+    }
 }

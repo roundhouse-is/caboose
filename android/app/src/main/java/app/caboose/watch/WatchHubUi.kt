@@ -38,11 +38,81 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.HealthWords
 import app.caboose.remind.Reminders
+import app.caboose.shop.GiftLook
 import app.caboose.shop.OneFieldSheet
+import app.caboose.shop.PriceWatches
+import app.caboose.shop.ShopAlert
+import app.caboose.shop.ShopDesk
+import app.caboose.shop.ShopGift
+import app.caboose.shop.ShopWatch
 import app.caboose.ui.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal data class UnifiedPriceState(
+    val items: List<WatchUiRules.PriceItemInput> = emptyList(),
+    val giftWatchCount: Int = 0,
+    val paused: Boolean = false,
+)
+
+/** Projects existing PriceWatch rows into unified Watching views with zero duplicate DB or engine. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Composable
+internal fun rememberUnifiedPriceItems(): UnifiedPriceState {
+    val ctx = LocalContext.current
+    val dao = remember { ShopDesk.dao(ctx) }
+    val todayStart = remember { LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+    val shoppingPaused by remember {
+        dao.shoppingFlow().flatMapLatest { f ->
+            if (f == null || f.state != Folder.KEPT) flowOf(false)
+            else dao.pageFlow(f.id).flatMapLatest { p -> flowOf(p?.paused == true) }
+        }
+    }.collectAsStateWithLifecycle(false)
+    val priceStates by remember {
+        combine(
+            dao.priceWatchesFlow(),
+            dao.allWatchesFlow(),
+            dao.latestPricesFlow(),
+            dao.dealsSinceFlow(todayStart),
+        ) { ws, pages, prices, deals ->
+            val by = pages.groupBy { it.groupId }
+            val latest = prices.associateBy { it.watchId }
+            val drops = deals.associateBy { it.watchId }
+            ws.map { PriceWatches.State(it, by[it.id].orEmpty(), latest, drops) }
+        }
+    }.collectAsStateWithLifecycle(emptyList())
+    val alerts by remember { dao.allAlertsFlow() }.collectAsStateWithLifecycle(emptyList())
+    val gifts by remember { dao.allGiftsFlow() }.collectAsStateWithLifecycle(emptyList())
+    return remember(priceStates, alerts, gifts, shoppingPaused) {
+        val giftWatchIds = gifts.filter { it.state == ShopGift.IDEA && GiftLook.of(it.look).own }.map { it.watchId }.toSet()
+        val items = priceStates.map { s ->
+            val w = s.watch
+            val cheaper = s.on.count { it.id in s.drops }
+            val hasAlert = s.on.any { p -> alerts.any { it.watchId == p.id && it.state == ShopAlert.ASKED } }
+            val lastChecked = s.on.maxOfOrNull { it.checkedAt } ?: 0L
+            WatchUiRules.PriceItemInput(
+                id = w.id,
+                title = w.name,
+                state = w.state,
+                line = s.row,
+                cheaperCount = cheaper,
+                hasAlert = hasAlert,
+                pausedAll = w.state == ShopWatch.ON && shoppingPaused,
+                lastCheckedAt = lastChecked,
+                createdAt = w.createdAt,
+                isGiftIdea = w.id in giftWatchIds,
+            )
+        }
+        UnifiedPriceState(items, giftWatchIds.count { gid -> priceStates.any { it.watch.id == gid && it.watch.state == ShopWatch.ON } }, shoppingPaused)
+    }
+}
 
 /** Global overlay host for All watches, Watch detail, and Add a watch sheet. */
 @Composable
@@ -50,15 +120,26 @@ fun WatchHost(onOpenChat: (String) -> Unit, onOpenShop: () -> Unit) {
     val openHub by WatchDesk.openHub.collectAsStateWithLifecycle()
     val openWatch by WatchDesk.openWatch.collectAsStateWithLifecycle()
     val openAdd by WatchDesk.openAdd.collectAsStateWithLifecycle()
+    val shopWatchOpen by ShopDesk.watchOpen.collectAsStateWithLifecycle()
+    val shopDealOpen by ShopDesk.dealOpen.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val snack = remember { SnackbarHostState() }
 
-    if (openHub && openWatch == null) {
+    // Yield FullScreenDialog when a PriceWatch detail screen opens so Back returns right to All watches.
+    if (openHub && openWatch == null && shopWatchOpen == null && shopDealOpen == null) {
         AllWatchesScreen(
             snack = snack,
-            onClose = { WatchDesk.openHub.value = false },
+            onClose = {
+                WatchDesk.hubFilter.value = WatchUiRules.Filter.ALL
+                WatchDesk.openHub.value = false
+            },
             onOpenWatch = { WatchDesk.openWatch.value = it },
-            onOpenShop = { WatchDesk.openHub.value = false; onOpenShop() },
+            onOpenPrice = { priceId -> ShopDesk.watchOpen.value = priceId },
+            onOpenShop = {
+                WatchDesk.hubFilter.value = WatchUiRules.Filter.ALL
+                WatchDesk.openHub.value = false
+                onOpenShop()
+            },
         )
     }
     openWatch?.let { id ->
@@ -104,15 +185,17 @@ fun WatchingTimetableSection(
     val dao = remember { WatchDesk.dao(ctx) }
     val allWatches by remember { dao.watchesFlow() }.collectAsStateWithLifecycle(emptyList())
     val watches = remember(allWatches) { allWatches.filter { it.state != WatchState.DRAFT } }
+    val priceState = rememberUnifiedPriceItems()
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val folders by remember { FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
-    if (watches.isEmpty()) return
+    val summaries = remember(watches) { watches.map { it.toSummary() } }
+    val unified = remember(summaries, priceState.items) { WatchUiRules.unifiedItems(summaries, priceState.items) }
+    if (unified.isEmpty()) return
 
     val healthFolderIds = remember(folders) { folders.filter { it.kind == Folder.HEALTH }.map { it.id }.toSet() }
     val healthLocked = AppLockUi.hides(watches.any { it.folderId in healthFolderIds })
-    val summaries = remember(watches) { watches.map { it.toSummary() } }
     val unreadFyi = remember(watches) { watches.filter { it.state == WatchState.NEW } }
-    val summaryText = remember(summaries) { WatchUiRules.stripSummary(summaries) }
+    val summaryText = remember(unified) { WatchUiRules.stripSummaryItems(unified) }
     val big = bigText()
 
     Column(
@@ -128,7 +211,7 @@ fun WatchingTimetableSection(
                     modifier = Modifier.semantics { heading() },
                 )
                 OutlineButton("Add a watch", Modifier.fillMaxWidth(), onClick = onAdd)
-                OutlineButton("All ${watches.size} watches", Modifier.fillMaxWidth(), onClick = onAll)
+                OutlineButton("All ${unified.size} watches", Modifier.fillMaxWidth(), onClick = onAll)
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,7 +222,7 @@ fun WatchingTimetableSection(
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 TextAction("Add a watch", C.text, onClick = onAdd)
-                TextAction("All ${watches.size}", C.text2, onClick = onAll)
+                TextAction("All ${unified.size}", C.text2, onClick = onAll)
             }
         }
         Panel {
@@ -187,27 +270,33 @@ fun AllWatchesScreen(
     onClose: () -> Unit,
     onOpenWatch: (Long) -> Unit,
     onOpenShop: () -> Unit,
+    onOpenPrice: (Long) -> Unit = { ShopDesk.watchOpen.value = it },
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { WatchDesk.dao(ctx) }
     val allWatches by remember { dao.watchesFlow() }.collectAsStateWithLifecycle(emptyList())
     val watches = remember(allWatches) { allWatches.filter { it.state != WatchState.DRAFT } }
+    val priceState = rememberUnifiedPriceItems()
     val folders by remember { FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val healthFolderIds = remember(folders) { folders.filter { it.kind == Folder.HEALTH }.map { it.id }.toSet() }
     val healthLocked = AppLockUi.hides(watches.any { it.folderId in healthFolderIds })
-    var filter by rememberSaveable { mutableStateOf(WatchUiRules.Filter.ALL) }
+    val requestedFilter by WatchDesk.hubFilter.collectAsStateWithLifecycle()
+    var filter by rememberSaveable { mutableStateOf(requestedFilter) }
+    LaunchedEffect(requestedFilter) { filter = requestedFilter }
     var showPast by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
 
     val summaries = remember(watches) { watches.map { it.toSummary() } }
-    val showChips = remember(summaries) { WatchUiRules.showFilterChips(summaries) }
-    val filtered = remember(summaries, filter) {
-        if (!showChips) summaries else summaries.filter { WatchUiRules.matchesFilter(it, filter) }
+    val unified = remember(summaries, priceState.items) { WatchUiRules.unifiedItems(summaries, priceState.items) }
+    val showChips = remember(unified) { WatchUiRules.showFilterChips(unified.map { it.summary }) }
+    val effectiveFilter = if (showChips) filter else WatchUiRules.Filter.ALL
+    val filtered = remember(unified, effectiveFilter) {
+        unified.filter { WatchUiRules.matchesFilter(it.summary, effectiveFilter) }
     }
-    val groups = remember(filtered) { WatchUiRules.grouped(filtered) }
+    val groups = remember(filtered) { WatchUiRules.groupedItems(filtered) }
 
     FullScreenDialog(C.bg, onClose) {
         Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {
@@ -243,7 +332,7 @@ fun AllWatchesScreen(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (watches.isEmpty()) {
+                    if (unified.isEmpty()) {
                         EmptyAddWatch(
                             onCreated = { id ->
                                 WatchDesk.begun.value = id
@@ -254,7 +343,7 @@ fun AllWatchesScreen(
                             },
                         )
                     } else {
-                        if (settings.watchAllPaused) {
+                        if (settings.watchAllPaused && watches.isNotEmpty()) {
                             Notice(C.surface2, C.edge, { Text("All watches are paused. No background checks run.", style = T.small, color = C.text) }) {
                                 TextAction("Resume all", C.text) { scope.launch { WatchDesk.pauseAll(ctx, false) } }
                             }
@@ -266,14 +355,17 @@ fun AllWatchesScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 WatchUiRules.Filter.entries.forEach { f ->
-                                    val active = filter == f
+                                    val active = effectiveFilter == f
                                     Box(
                                         Modifier
                                             .heightIn(min = 48.dp)
                                             .clip(PillShape)
                                             .background(if (active) C.inv else C.surface)
                                             .border(2.dp, if (active) C.inv else C.edge, PillShape)
-                                            .clickable(role = Role.RadioButton) { filter = f }
+                                            .clickable(role = Role.RadioButton) {
+                                                filter = f
+                                                WatchDesk.hubFilter.value = f
+                                            }
                                             .semantics { selected = active }
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         contentAlignment = Alignment.Center,
@@ -283,15 +375,7 @@ fun AllWatchesScreen(
                                 }
                             }
                         }
-                        if (filter == WatchUiRules.Filter.PRICES && showChips) {
-                            Panel {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Price watches live in Your shopping.", style = T.bold, color = C.text)
-                                    Text("Open Your shopping to see tracked prices, drops, and gift ideas.", style = T.small, color = C.text2)
-                                    OutlineButton("Open Your shopping", Modifier.fillMaxWidth(), onClick = onOpenShop)
-                                }
-                            }
-                        } else if (groups.isEmpty()) {
+                        if (groups.isEmpty()) {
                             Empty("Nothing in this view", "Switch filters or add a new watch.")
                         } else {
                             val hasActive = groups.any { it.first != WatchUiRules.Group.PAST }
@@ -314,16 +398,35 @@ fun AllWatchesScreen(
                                     }
                                     if (!collapsed) {
                                         Panel {
-                                            items.forEachIndexed { idx, w ->
+                                            items.forEachIndexed { idx, item ->
                                                 if (idx > 0) Rule()
-                                                WatchListRow(
-                                                    w = w,
-                                                    locked = healthLocked && w.folderId in healthFolderIds,
-                                                    onClick = { onOpenWatch(w.id) },
-                                                )
+                                                when (item) {
+                                                    is WatchUiRules.DisplayItem.Standing -> WatchListRow(
+                                                        w = item.summary,
+                                                        locked = healthLocked && item.summary.folderId in healthFolderIds,
+                                                        onClick = { onOpenWatch(item.summary.id) },
+                                                    )
+                                                    is WatchUiRules.DisplayItem.Price -> WatchListRow(
+                                                        w = item.summary,
+                                                        locked = false,
+                                                        lineOverride = item.line,
+                                                        onClick = { onOpenPrice(item.priceId) },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                        if (effectiveFilter == WatchUiRules.Filter.PRICES) {
+                            Panel {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (priceState.giftWatchCount > 0) {
+                                        Text("Gift idea watches stay in your gift lists.", style = T.small, color = C.text2)
+                                    }
+                                    OutlineButton("Add a price watch", Modifier.fillMaxWidth()) { ShopDesk.addWatch.value = true }
+                                    OutlineButton("Open Your shopping", Modifier.fillMaxWidth(), onClick = onOpenShop)
                                 }
                             }
                         }
@@ -352,9 +455,14 @@ fun AllWatchesScreen(
 }
 
 @Composable
-private fun WatchListRow(w: WatchSummary, locked: Boolean, onClick: () -> Unit) {
+private fun WatchListRow(
+    w: WatchSummary,
+    locked: Boolean,
+    lineOverride: String? = null,
+    onClick: () -> Unit,
+) {
     val big = bigText()
-    val line = if (locked) "Locked with Your health" else WatchUiRules.statusLine(w)
+    val line = if (locked) "Locked with Your health" else lineOverride ?: WatchUiRules.statusLine(w)
     Column(
         Modifier
             .fillMaxWidth()
@@ -545,6 +653,57 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
                                         PrimaryButton("Replace link") { replacing = true }
                                     }
                                 }
+                            }
+                        }
+
+                        val checkIn = remember(summary, events) {
+                            WatchStillRules.evaluate(listOf(summary), events.map { it.toSummary() }, LocalDate.now())
+                        }
+                        val openCheckInEventId = remember(events) {
+                            events.firstOrNull { it.kind == WatchEventKind.CHECK_IN && it.doneAt == 0L }?.id ?: 0L
+                        }
+                        if (checkIn != null) {
+                            Panel(Modifier.testTag("watch-check-in-panel")) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    WatchLampPill(WatchState.ON, "CHECK IN")
+                                    Text(checkIn.title, style = T.bold, color = C.text)
+                                    Text(WatchStillRules.explanation(checkIn.why), style = T.small, color = C.text2)
+                                    PrimaryButton("Keep watching", Modifier.fillMaxWidth()) {
+                                        scope.launch {
+                                            val undo = WatchDesk.keepStillWatching(ctx, id, openCheckInEventId)
+                                            if (undo != null && snack.offerUndo(ctx, "Still watching")) undo()
+                                        }
+                                    }
+                                    ButtonPair {
+                                        OutlineButton("Pause") {
+                                            scope.launch {
+                                                val undo = WatchDesk.pauseStillWatching(ctx, id, openCheckInEventId)
+                                                if (undo != null && snack.offerUndo(ctx, "Watch paused")) undo()
+                                            }
+                                        }
+                                        OutlineButton("Stop", color = C.accentText) {
+                                            scope.launch {
+                                                val undo = WatchDesk.stopStillWatching(ctx, id, openCheckInEventId)
+                                                if (undo != null && snack.offerUndo(ctx, "Stopped ${w.title}")) undo()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!isEnded) {
+                            val followUpAvail = WatchFollowUpRules.availability(
+                                isHealthLocked = folder?.kind == Folder.HEALTH,
+                                officialUrl = official?.url.orEmpty(),
+                                temporaryChat = false,
+                                hasNetwork = WatchDesk.hasNetwork(ctx),
+                            )
+                            FollowUpModePicker(
+                                selectedMode = w.followUpMode,
+                                availability = followUpAvail,
+                            ) { nextMode ->
+                                scope.launch { WatchDesk.setFollowUpMode(ctx, id, nextMode) }
                             }
                         }
 
@@ -754,6 +913,8 @@ private fun WatchTimelineRow(
     }
     val word = when {
         ev.kind == WatchEventKind.BASELINE -> "BASELINE"
+        ev.kind == WatchEventKind.CHECK_IN && ev.doneAt > 0L -> "DONE"
+        ev.kind == WatchEventKind.CHECK_IN -> "CHECK IN"
         ev.kind == WatchEventKind.ACTION && ev.doneAt > 0L -> "DONE"
         ev.kind == WatchEventKind.ACTION -> "ACTION"
         ev.kind == WatchEventKind.FYI -> "NEW"
@@ -797,10 +958,21 @@ private fun WatchTimelineRow(
                     if (remind.isNotEmpty()) {
                         OutlineButton(remind, Modifier.fillMaxWidth()) { onRemind(ev.dueDay) }
                     }
-                } else if (WatchUiRules.openableUrl(ev.url).isNotEmpty() && ev.kind != WatchEventKind.BASELINE) {
+                } else if (WatchUiRules.openableUrl(ev.url).isNotEmpty() && ev.kind != WatchEventKind.BASELINE && ev.kind != WatchEventKind.CHECK_IN) {
                     OutlineButton("Open page", Modifier.fillMaxWidth()) {
                         if (!openExternalUrl(ctx, ev.url)) scope.launch { snack.showSnackbar("Could not open that page.") }
                     }
+                }
+                val followUp = remember(ev.followUpJson) { WatchFollowUp.of(ev.followUpJson) }
+                if (followUp != null) {
+                    WatchFollowUpCard(
+                        followUp = followUp,
+                        watchTitle = watchTitle,
+                        eventTitle = ev.title,
+                        snack = snack,
+                        showDueDay = followUp.dueDay.isNotBlank() && followUp.dueDay != ev.dueDay,
+                        onRemind = onRemind,
+                    )
                 }
             }
         }
@@ -894,6 +1066,15 @@ fun WatchSettingsSheet(
     var policy by rememberSaveable(watch.id) { mutableStateOf(watch.notifyPolicy) }
     var followUp by rememberSaveable(watch.id) { mutableStateOf(watch.followUpMode) }
     var eventDayChecks by rememberSaveable(watch.id) { mutableStateOf(watch.eventDayChecks) }
+    val isHealthFolder by produceState(false, watch.folderId) {
+        value = watch.folderId > 0L && withContext(Dispatchers.IO) { FolderDesk.dao(ctx).one(watch.folderId)?.kind == Folder.HEALTH }
+    }
+    val followUpAvail = WatchFollowUpRules.availability(
+        isHealthLocked = isHealthFolder,
+        officialUrl = officialUrl,
+        temporaryChat = false,
+        hasNetwork = WatchDesk.hasNetwork(ctx),
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -953,29 +1134,11 @@ fun WatchSettingsSheet(
                         }
                     }
                 }
-                Stencil("Follow-up", C.text2)
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        WatchFollowUpMode.REPORT to "Report updates",
-                        WatchFollowUpMode.REPORT_DEEP to "Report and look deeper",
-                    ).forEach { (key, label) ->
-                        val active = followUp == key
-                        Box(
-                            Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(PillShape)
-                                .background(if (active) C.inv else C.surface)
-                                .border(2.dp, if (active) C.inv else C.edge, PillShape)
-                                .clickable(role = Role.RadioButton) { followUp = key }
-                                .semantics { selected = active }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(label, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = if (active) C.onInv else C.text)
-                        }
-                    }
-                }
+                FollowUpModePicker(
+                    selectedMode = followUp,
+                    availability = followUpAvail,
+                    onSelect = { followUp = it },
+                )
                 Text(
                     WatchUiRules.disclosure(officialUrl, extEnabled, officialUrl.isBlank()),
                     style = T.small,
@@ -988,6 +1151,7 @@ fun WatchSettingsSheet(
                     PrimaryButton("Save") {
                         scope.launch {
                             val ext = if (officialUrl.isBlank() || watch.kind == WatchType.ENTITY) true else extEnabled
+                            val effectiveFollowUp = WatchFollowUpRules.effectiveMode(followUp, followUpAvail)
                             WatchDesk.updateSettings(
                                 ctx = ctx,
                                 id = watch.id,
@@ -997,10 +1161,10 @@ fun WatchSettingsSheet(
                                 externalEnabled = ext,
                                 query = query,
                                 notifyPolicy = policy,
-                                followUpMode = followUp,
+                                followUpMode = effectiveFollowUp,
                                 eventDayChecks = eventDayChecks,
                             )
-                            onSaved(officialUrl.trim(), ext && officialUrl.isNotBlank(), query.trim(), goal.trim(), title.trim().ifBlank { watch.title }, policy, followUp)
+                            onSaved(officialUrl.trim(), ext && officialUrl.isNotBlank(), query.trim(), goal.trim(), title.trim().ifBlank { watch.title }, policy, effectiveFollowUp)
                         }
                     }
                 }

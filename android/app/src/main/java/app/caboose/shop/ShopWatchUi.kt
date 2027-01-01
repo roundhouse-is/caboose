@@ -1,7 +1,6 @@
 package app.caboose.shop
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -33,8 +32,10 @@ fun ShopWatchHost() {
     }
 }
 
-/** The watches of the person in Your shopping. That of a gift idea stands with the idea. */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * Compact shortcut to Price watches in Your shopping so rows never duplicate Watching -> All watches.
+ * Preserves Add a watch, Pause all watches, Undo, and Gift lists intact.
+ */
 @Composable
 internal fun ShopWatchesPart(id: Long, closed: Boolean, page: ShopPage, gifts: List<ShopGift>, snack: SnackbarHostState) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val dao = remember { ShopDesk.dao(ctx) }
@@ -47,39 +48,54 @@ internal fun ShopWatchesPart(id: Long, closed: Boolean, page: ShopPage, gifts: L
     LaunchedEffect(Unit) { ShopDesk.ended.collect { did -> if (did != null) { ShopDesk.ended.value = null; if (did.fresh) scope.launch { if (snack.offerUndo(ctx, did.said)) did.undo() } } } }
     val live by PriceWatches.live.collectAsStateWithLifecycle()
     val alerts by remember { dao.allAlertsFlow() }.collectAsStateWithLifecycle(emptyList())
-    val searchOn = rememberSearchOn(); val today = LocalDate.now().toString()
     val ofGifts = gifts.filter { it.state == ShopGift.IDEA && GiftLook.of(it.look).own }.map { it.watchId }.toSet()
     val all = states ?: return
     val rows = all.filter { it.watch.id !in ofGifts }
     if (all.isEmpty()) return
-    Part("Watching") {
-        if (rows.isEmpty()) Text("Only gift ideas are watched. They stand in your gift lists.", style = T.body, color = C.text2, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
-        rows.forEachIndexed { i, s ->
-            if (i > 0) Rule()
-            val w = s.watch; val looks = live[w.id]
-            fun stop() { scope.launch { val back = PriceWatches.stop(ctx, w.id); if (snack.offerUndo(ctx, "Stopped: ${WatchRules.short(w.name)}")) back() } }
-            Column(Modifier.fillMaxWidth().combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "Stop watching", onLongClick = { stop() }) { ShopDesk.watchOpen.value = w.id }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-                Text(w.name, style = T.bold, color = C.text)
-                val shows = s.shows(looks != null, searchOn)
-                when (shows) {
-                    WatchRules.Shows.LOOKING -> GiftLampLine(WatchRules.looking(looks?.read ?: 0, looks?.pages ?: 0), GiftPage.Lamp.AMBER)
-                    WatchRules.Shows.ITEMS -> {
-                        Text(s.row, style = T.body, color = C.text)
-                        val n = s.on.count { it.id in s.drops }; val at = s.on.maxOf { it.checkedAt }
-                        val fault = s.on.singleOrNull()?.let(WatchFaults::page).orEmpty()
-                        if (n > 0) GiftLampLine(if (n == 1) "Cheaper today" else "$n cheaper today", GiftPage.Lamp.GREEN)
-                        else if (fault.isNotEmpty()) Text(fault, style = T.small, color = C.amberText)
-                        else if (!page.paused) Text("Checked ${GiftPage.time(at, today)}", style = T.small, color = C.text2)
-                    }
-                    else -> Text(WatchFaults.row(s, searchOn), style = T.body, color = C.text)
+    val summaryItems = rows.map { s ->
+        val w = s.watch
+        val cheaper = s.on.count { it.id in s.drops }
+        val hasAlert = s.on.any { p -> alerts.any { it.watchId == p.id && it.state == ShopAlert.ASKED } }
+        app.caboose.watch.WatchUiRules.PriceItemInput(
+            id = w.id,
+            title = w.name,
+            state = w.state,
+            line = s.row,
+            cheaperCount = cheaper,
+            hasAlert = hasAlert,
+            pausedAll = page.paused,
+            createdAt = w.createdAt,
+        )
+    }
+    val summaryLine = app.caboose.watch.WatchUiRules.shopShortcutSummary(summaryItems, page.paused)
+    val cheaperTotal = summaryItems.sumOf { it.cheaperCount }
+    val alertTotal = summaryItems.count { it.hasAlert }
+    val openWatching = { app.caboose.watch.WatchDesk.openHubTo(app.caboose.watch.WatchUiRules.Filter.PRICES) }
+    Part("Price watches") {
+        if (rows.isEmpty()) {
+            Text(summaryLine, style = T.body, color = C.text2, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+        } else {
+            Column(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open in Watching", onClick = openWatching)
+                    .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            ) {
+                Text(summaryLine, style = T.bold, color = C.text)
+                if (live.keys.any { k -> rows.any { it.watch.id == k } }) {
+                    GiftLampLine("Looking in shops", GiftPage.Lamp.AMBER)
+                } else if (cheaperTotal > 0) {
+                    GiftLampLine(if (cheaperTotal == 1) "Cheaper today" else "$cheaperTotal cheaper today", GiftPage.Lamp.GREEN)
+                } else if (alertTotal > 0) {
+                    GiftLampLine("A price alert mail to look at", GiftPage.Lamp.AMBER)
+                } else {
+                    Text("Managed in Watching with your other watches.", style = T.small, color = C.text2)
                 }
-                if (s.on.any { p -> alerts.any { it.watchId == p.id && it.state == ShopAlert.ASKED } }) GiftLampLine("A price alert mail to look at", GiftPage.Lamp.AMBER)
-                if (page.paused) Text("Paused", style = T.small, color = C.text2)
             }
         }
         if (!closed) {
             Rule()
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (rows.isNotEmpty()) OutlineButton("Open in Watching", Modifier.fillMaxWidth(), onClick = openWatching)
                 OutlineButton("Add a watch", Modifier.fillMaxWidth()) { ShopDesk.addWatch.value = true }
                 if (all.isNotEmpty()) OutlineButton(if (page.paused) "Watch again" else "Pause all watches", Modifier.fillMaxWidth()) { scope.launch { dao.setPaused(id, !page.paused); if (page.paused) ShopCheckRunner.dueOnOpen(ctx) } }
             }
