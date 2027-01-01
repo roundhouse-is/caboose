@@ -254,6 +254,17 @@ struct AllWatchesView: View {
                 undoItem = nil
             }
         }
+        // What was done on the page of a price watch, which has left.
+        .onChange(of: app.shop.ended?.at, initial: true) { consumeEndedWatch() }
+        .onChange(of: router.path.last) { consumeEndedWatch() }
+    }
+
+    private func consumeEndedWatch() {
+        guard case .allWatches = router.path.last, let did = app.shop.ended else { return }
+        app.shop.ended = nil
+        if did.fresh {
+            undoItem = YourTurnUndo(message: did.said, undo: did.undo)
+        }
     }
 
     private var emptyState: some View {

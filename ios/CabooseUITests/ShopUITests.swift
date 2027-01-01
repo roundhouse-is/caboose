@@ -233,6 +233,16 @@ final class ShopUITests: ScreenTest {
         XCTAssertFalse(app.buttons["Undo"].exists)
     }
 
+    private func tapWatchRow(_ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        for step in 0..<16 {
+            if row.waitForExistence(timeout: 2), row.isHittable, row.frame.midY < app.frame.maxY - 34 { break }
+            if step < 8 { app.swipeUp() } else { app.swipeDown() }
+        }
+        XCTAssert(row.exists || row.waitForExistence(timeout: patience), "\(text) is not on the screen", file: file, line: line)
+        row.tap()
+    }
+
     /// One field starts a watch. The search does not answer at first, then finds nothing, and the watch stays.
     func testAWatchStartsFromANameWithOneField() {
         launchSeed("watch_ends", large: false)
@@ -244,7 +254,10 @@ final class ShopUITests: ScreenTest {
         addWatch.tap()
         write("DDR5 32GB für Café", into: app.textFields.firstMatch)
         app.buttons["Watch it"].tap()
-        tap("DDR5 32GB für Café")
+        seen("1 price watch in Watching")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "DDR5 32GB für Café")).firstMatch.exists, "watch row is duplicated in Your shopping")
+        tap("Open in Watching")
+        tapWatchRow("DDR5 32GB für Café")
         seen("The web search does not answer")
         tap("Try now")
         seen("No shop with a price yet")
@@ -262,12 +275,16 @@ final class ShopUITests: ScreenTest {
         app.buttons["Undo"].tap(); seen("clearly cheaper")
         tap("Stop watching"); seen("Stopped: Orrin T3")
         app.buttons["Undo"].tap(); XCTAssert(button("Undo").waitForNonExistence(timeout: patience))
-        tap("Orrin T3 headphones, black"); seen("Cheapest of 3 shops")
+        seen("1 price watch in Watching")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Orrin T3 headphones, black")).firstMatch.exists, "watch row is duplicated in Your shopping")
+        tap("Open in Watching")
+        tapWatchRow("Orrin T3 headphones, black")
+        seen("Cheapest of 3 shops")
     }
 
     private static let watchSeeds = [("shops", "Pixelmarkt"), ("items", "Teapot Alma"), ("watch_cheaper", "31.50"), ("watch_none", "No shop with a price yet"), ("watch_silent", "The web search does not answer"),
-        ("watch_off", "Web search is off"), ("watch_doubt", "Do any of these fit?"), ("watch_broad", "Many things would fit"), ("watch_link", "No price from this page yet"), ("watch_apart", "Colour not checked"), ("watches", "Rain cape"),
-        ("add_watch", "Rain cape"), ("watch_card", "Open the watch"), ("watch_card_looking", "4 of 9"), ("piece", "Pieces in one pack"), ("draft", "Watch it"), ("share", "Watch its price"), ("alert", "Is this price alert"), ("alert_row", "A price alert mail")]
+        ("watch_off", "Web search is off"), ("watch_doubt", "Do any of these fit?"), ("watch_broad", "Many things would fit"), ("watch_link", "No price from this page yet"), ("watch_apart", "Colour not checked"), ("watches", "3 price watches in Watching"),
+        ("add_watch", "3 price watches in Watching"), ("watch_card", "Open the watch"), ("watch_card_looking", "4 of 9"), ("piece", "Pieces in one pack"), ("draft", "Watch it"), ("share", "Watch its price"), ("alert", "Is this price alert"), ("alert_row", "A price alert mail")]
     /// Each state of a watch. At the largest text also what is below, a screen at a time.
     private func captureWatches(large: Bool) {
         let size = large ? "largest" : "normal"

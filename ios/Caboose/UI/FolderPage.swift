@@ -686,6 +686,11 @@ struct FolderPage: View {
             content
         }
     }
+    private func consumeEndedWatch() {
+        guard shopPage?.isShopping == true, router.path.last == .folder(id), let did = app.shop.ended else { return }
+        app.shop.ended = nil
+        if did.fresh { back = Back(said: did.said, undo: did.undo) }
+    }
     private func shopSheets<V: View>(_ content: V) -> some View {
         content
             .sheetUnderLock(isPresented: Binding(get: { app.shop.findResult != nil }, set: { if !$0 { app.shop.findResult = nil } })) {
@@ -714,11 +719,8 @@ struct FolderPage: View {
                 }
             }
             // What was done on the page of a watch, which has left.
-            .onChange(of: app.shop.ended?.at, initial: true) {
-                guard shopPage?.isShopping == true, let did = app.shop.ended else { return }
-                app.shop.ended = nil
-                if did.fresh { back = Back(said: did.said, undo: did.undo) }
-            }
+            .onChange(of: app.shop.ended?.at, initial: true) { consumeEndedWatch() }
+            .onChange(of: router.path.last) { consumeEndedWatch() }
             .sheetUnderLock(isPresented: Binding(get: { folder != nil && app.shop.tracking == folder?.id && shopPage?.isOrder == true }, set: { if !$0 { app.shop.tracking = nil } })) {
                 if let folder { TrackingSheet(folder: folder, current: ShopTracking.numbers(state.given).last) }
             }
