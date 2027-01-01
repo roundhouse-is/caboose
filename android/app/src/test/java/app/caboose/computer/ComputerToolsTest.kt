@@ -13,6 +13,8 @@ import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
@@ -177,5 +179,118 @@ class ComputerToolsTest {
         connect("jobs"); val job = ComputerTools.all.single { it.name == ComputerTools.JOB }
         val said = job.run(Json.parseToJsonElement("""{"files":["Photos 2026/Photo 3.jpg"]}""").jsonObject, env())
         assertEquals("It was not clear what to do with the files, so nothing was done.", StepText.shown("computer.job", said)); assertTrue(said, "This does not say whether a file is there" in said)
+    }
+
+    /** Sign-in-again card and model wording exercised against a scripted computer in CI, without live pretend computers. */
+    @Test fun scriptedSignInCardAndWording() = runBlocking {
+        val id = "scripted-signin"
+        val key = "0".repeat(64)
+        val can = listOf("websites", "actOnWebsites", "signIns")
+        val now = System.currentTimeMillis() / 1000
+        val yesterday = now - 86_400L
+        val bankSignedIn = now - 2 * 86_400L
+        val sites = listOf(
+            ComputerSignIn("library.example", signedIn = yesterday),
+            ComputerSignIn("club.example", signedIn = yesterday),
+            ComputerSignIn("fernwood-bank.example", onlyLooking = true, signedIn = bankSignedIn),
+        )
+        val hello = ComputerHello(ComputerVersions(1, 3), "0.4.0", id, "Studio", "en", ComputerStanding.In, can)
+        val state = ComputerState(
+            1,
+            ComputerMachine("Studio", ComputerSystem.Mac),
+            ComputerYou("Phone", ComputerMay.OwnThings(ComputerMayOwnThingsInner(false)), null, false),
+            emptyList(),
+            ComputerAi(ComputerAiState.NotTurnedOn, 0, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody),
+            can,
+            emptyList(),
+            emptyList(),
+            null,
+            emptyList(),
+            emptyList(),
+        )
+        val passwordField = listOf(ComputerWebThing(1, ComputerThingKind.Password, "Password"))
+        val pages = mapOf(
+            "https://library.example/login" to ComputerWebPage("s-lib", "Library sign in", "https://library.example/login", "Please sign in.", false, passwordField, false, false),
+            "https://club.example/login" to ComputerWebPage("s-club", "Club sign in", "https://club.example/login", "Please sign in.", false, passwordField, false, false),
+            "https://fernwood-bank.example/" to ComputerWebPage("s-bank-home", "Fernwood Bank", "https://fernwood-bank.example/", "Account balance.", false, emptyList(), false, false),
+            "https://fernwood-bank.example/login" to ComputerWebPage("s-bank-login", "Bank sign in", "https://fernwood-bank.example/login", "Please sign in.", false, passwordField, false, false),
+        )
+        val server = app.caboose.MockWebServer().apply {
+            dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+                    val body = when (request.path) {
+                        "/caboose/hello" -> Json.encodeToString(hello)
+                        "/caboose/3/state" -> Json.encodeToString(state)
+                        "/caboose/3/call" -> {
+                            val called = Json.decodeFromString<ComputerCalled>(request.body.readUtf8())
+                            val result: ComputerCallResult = when (val c = called.call) {
+                                ComputerCall.ShowWebsites -> ComputerCallResult.Websites(ComputerSignIns(sites))
+                                is ComputerCall.OpenWebsite -> {
+                                    val url = c.content.address ?: "https://${c.content.website}/"
+                                    ComputerCallResult.WebPage(pages.getValue(url))
+                                }
+                                is ComputerCall.ActOnPage -> {
+                                    if (c.content.step is ComputerStep.Secret) ComputerCallResult.WebPage(pages.getValue("https://club.example/login"))
+                                    else ComputerCallResult.Done
+                                }
+                                else -> ComputerCallResult.Done
+                            }
+                            Json.encodeToString(ComputerAnswered(called.id, result))
+                        }
+                        else -> return okhttp3.mockwebserver.MockResponse().setResponseCode(404)
+                    }
+                    return okhttp3.mockwebserver.MockResponse().setResponseCode(200).setBody(body)
+                }
+            }
+            start()
+        }
+        val store = ComputerStore.get(app)
+        try {
+            ComputerBuild.given(app, server.url("/").toString())
+            store.connected(id, store.meets(id, key, typed = false), hello, now)
+            val heard = mutableListOf<AgentEvent>()
+            var typePassword: String? = null
+            fun testEnv(alone: Boolean = false) = ToolEnv(app, AppDb.get(app), prefs, { e ->
+                heard += e
+                if (e is AgentEvent.Gate) {
+                    typePassword?.let { e.secret?.type(it) }
+                    e.decide.complete(typePassword != null)
+                }
+            }, chat = "scripted-signin", call = "call-1", model = "m", alone = alone)
+            suspend fun tool(name: String, args: String, at: ToolEnv = testEnv()) =
+                ComputerTools.all.single { it.name == name }.run(Json.parseToJsonElement(args).jsonObject, at)
+            fun gates() = heard.filterIsInstance<AgentEvent.Gate>()
+
+            val library = tool(ComputerTools.SITE, """{"do":"open","address":"https://library.example/login"}""")
+            assertTrue(library, "do=secret" in library && "card under" !in library)
+            assertTrue(heard.filterIsInstance<AgentEvent.SignIn>().none { it.note != null })
+            val declined = tool(ComputerTools.ACT, """{"do":"secret","number":1}""")
+            assertTrue(declined, "can also sign in at" in declined)
+            assertEquals(1, gates().size)
+            assertTrue(gates().single().summary, "Now the page asks for a password." in gates().single().summary)
+
+            val alone = tool(ComputerTools.SITE, """{"do":"open","address":"https://library.example/login"}""", testEnv(alone = true))
+            assertTrue(alone, "sign in again at" in alone && "Do not ask for the password" in alone && "Ask for it with" !in alone)
+
+            tool(ComputerTools.SITE, """{"do":"open","address":"https://fernwood-bank.example/"}""")
+            assertTrue(heard.filterIsInstance<AgentEvent.SignIn>().none { it.note != null })
+            val login = tool(ComputerTools.SITE, """{"do":"open","address":"https://fernwood-bank.example/login"}""")
+            assertTrue(login, "A card under your answer" in login)
+            assertEquals("fernwood-bank.example" to bankSignedIn, heard.filterIsInstance<AgentEvent.SignIn>().last().note!!.let { it.website to it.signedIn })
+            val before = gates().size
+            assertTrue("only looks there" in tool(ComputerTools.ACT, """{"do":"secret","number":1}"""))
+            assertEquals(before, gates().size)
+
+            typePassword = "Fern-4711"
+            tool(ComputerTools.SITE, """{"do":"open","address":"https://club.example/login"}""")
+            val after = tool(ComputerTools.ACT, """{"do":"secret","number":1}""")
+            assertEquals(before + 1, gates().size)
+            assertTrue("asks again right after it was typed: $after", "Ask for it" !in after)
+            assertTrue("does not say that it is filled in: $after", ComputerWebsites.FILLED in after)
+        } finally {
+            store.disconnect(id)
+            ComputerBuild.given(app, "")
+            server.shutdown()
+        }
     }
 }

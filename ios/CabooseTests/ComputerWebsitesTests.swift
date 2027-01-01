@@ -296,4 +296,89 @@ private final class Here {}
         let read = ContractReading.read(ComputerSignIns.self, #"{"sites":[{"host":"library.example\u202e\n","signedIn":999999999999999,"asksAgain":-5}]}"#)
         #expect(read == ComputerSignIns(sites: [ComputerSignIn(host: "library.example", signedIn: 253_402_300_799, asksAgain: 0)])); #expect(ComputerCan.uses.contains("signIns"))
     }
+
+    @MainActor private final class ScriptedSites: ComputerLine {
+        let greeting: ComputerHello, machine: ComputerState, sites: [ComputerSignIn], pages: [String: ComputerWebPage]
+        init(greeting: ComputerHello, machine: ComputerState, sites: [ComputerSignIn], pages: [String: ComputerWebPage]) {
+            self.greeting = greeting; self.machine = machine; self.sites = sites; self.pages = pages
+        }
+        @MainActor func hello() async throws -> ComputerHello? { greeting }
+        @MainActor func state(_ contract: Int) async throws -> ComputerState? { machine }
+        @MainActor func call(_ contract: Int, _ call: ComputerCall, id: ComputerId) async throws -> ComputerCallResult? {
+            switch call {
+            case .showWebsites: return .websites(.init(sites: sites))
+            case .openWebsite(let o):
+                let url = o.address ?? "https://\(o.website)/"
+                return pages[url].map(ComputerCallResult.webPage) ?? .fault(.init(why: .noPage))
+            case .actOnPage(let a):
+                if case .secret = a.step, let p = pages["https://club.example/login"] { return .webPage(p) }
+                return .done
+            default: return .done
+            }
+        }
+    }
+
+    /// Sign-in-again card and model wording exercised against a scripted computer in CI, without live pretend computers.
+    @Test func scriptedSignInCardAndWording() async throws {
+        let can = ["websites", "actOnWebsites", "signIns"]
+        let now = Int64(Date().timeIntervalSince1970), yesterday = now - 86_400, bankSignedIn = now - 2 * 86_400
+        let greeting = ComputerHello(contract: .init(oldest: 1, newest: 3), app: "0.4.0", computer: "c-1", name: "Studio", language: "en", standing: .in, can: can)
+        let standingURL = try #require(Bundle(for: Here.self).url(forResource: "standing", withExtension: "json", subdirectory: "computer"))
+        let baseState = try #require(try #require(JSON.parse(String(contentsOf: standingURL, encoding: .utf8)))["state"])
+        func laid(_ under: JSON?, _ over: JSON) -> JSON {
+            guard case .object(let old)? = under, case .object(let new) = over, over["type"] == nil else { return over }
+            return .object(old.filter { o in !new.contains { $0.key == o.key } } + new.map { n in .init(n.key, laid(under?[n.key], n.value)) })
+        }
+        let stateJSON = laid(baseState, .obj(("can", .array(can.map { .string($0) })), ("computer", .obj(("name", .string("Studio"))))))
+        let state = try #require(ContractReading.read(ComputerState.self, stateJSON.encoded))
+        let sites = [
+            ComputerSignIn(host: "library.example", signedIn: yesterday),
+            ComputerSignIn(host: "club.example", signedIn: yesterday),
+            ComputerSignIn(host: "fernwood-bank.example", onlyLooking: true, signedIn: bankSignedIn),
+        ]
+        let passwordField = [ComputerWebThing(number: 1, kind: .password, label: "Password")]
+        let pages: [String: ComputerWebPage] = [
+            "https://library.example/login": .init(stamp: "s-lib", title: "Library sign in", address: "https://library.example/login", text: "Please sign in.", cut: false, things: passwordField, more: false, loads: false),
+            "https://club.example/login": .init(stamp: "s-club", title: "Club sign in", address: "https://club.example/login", text: "Please sign in.", cut: false, things: passwordField, more: false, loads: false),
+            "https://fernwood-bank.example/": .init(stamp: "s-bank-home", title: "Fernwood Bank", address: "https://fernwood-bank.example/", text: "Account balance.", cut: false, things: [], more: false, loads: false),
+            "https://fernwood-bank.example/login": .init(stamp: "s-bank-login", title: "Bank sign in", address: "https://fernwood-bank.example/login", text: "Please sign in.", cut: false, things: passwordField, more: false, loads: false),
+        ]
+        let scripted = ScriptedSites(greeting: greeting, machine: state, sites: sites, pages: pages)
+        let store = ComputerStore(FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), keys: Drawer().box)
+        try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), greeting, now: Int(now))
+        var env = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        var asked: [String] = [], cards: [SignInNote?] = [], typePassword: String?
+        env.computer.shelf = ComputerShelf(store, line: { _, _ in scripted })
+        env.computer.ask = { asked.append($0.summary); if let p = typePassword { $0.secret?.text = p; return true }; return false }
+        env.computer.signIn = { cards.append($1) }
+        func tool(_ name: String, _ args: String, _ at: ToolContext? = nil) async throws -> String {
+            do { return try await #require(ComputerTools.named(name)).run(#require(JSON.parse(args).flatMap { Arguments(json: $0) }), at ?? env) }
+            catch let f as ToolFault { return "Error: \(f.errorDescription ?? "")" }
+        }
+
+        let library = try await tool(ComputerTools.site, #"{"do":"open","address":"https://library.example/login"}"#)
+        #expect(library.contains("do=secret") && !library.contains("card under") && cards.compactMap { $0 }.isEmpty)
+        #expect(try await tool(ComputerTools.act, #"{"do":"secret","number":1}"#).contains("can also sign in at"))
+        #expect(asked.count == 1 && asked[0].contains("Now the page asks for a password."))
+
+        var run = env; run.computer.alone = true
+        let alone = try await tool(ComputerTools.site, #"{"do":"open","address":"https://library.example/login"}"#, run)
+        #expect(alone.contains("sign in again at") && alone.contains("Do not ask for the password") && !alone.contains("Ask for it with"), Comment(rawValue: alone))
+
+        _ = try await tool(ComputerTools.site, #"{"do":"open","address":"https://fernwood-bank.example/"}"#)
+        #expect(cards.compactMap { $0 }.isEmpty)
+        let login = try await tool(ComputerTools.site, #"{"do":"open","address":"https://fernwood-bank.example/login"}"#)
+        #expect(login.contains("A card under your answer"))
+        #expect(cards.last??.website == "fernwood-bank.example" && cards.last??.signedIn == Int(bankSignedIn))
+        let before = asked.count
+        #expect(try await tool(ComputerTools.act, #"{"do":"secret","number":1}"#).contains("only looks there"))
+        #expect(asked.count == before)
+
+        typePassword = "Fern-4711"
+        _ = try await tool(ComputerTools.site, #"{"do":"open","address":"https://club.example/login"}"#)
+        let after = try await tool(ComputerTools.act, #"{"do":"secret","number":1}"#)
+        #expect(asked.count == before + 1)
+        #expect(!after.contains("Ask for it"), "asks again right after it was typed")
+        #expect(after.contains(ComputerWebsites.filled), "does not say that it is filled in")
+    }
 }
