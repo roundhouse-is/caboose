@@ -215,7 +215,7 @@ class ComputerToolsTest {
             "https://fernwood-bank.example/" to ComputerWebPage("s-bank-home", "Fernwood Bank", "https://fernwood-bank.example/", "Account balance.", false, emptyList(), false, false),
             "https://fernwood-bank.example/login" to ComputerWebPage("s-bank-login", "Bank sign in", "https://fernwood-bank.example/login", "Please sign in.", false, passwordField, false, false),
         )
-        val server = app.caboose.MockWebServer().apply {
+        val server = okhttp3.mockwebserver.MockWebServer().apply {
             dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
                 override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
                     val body = when (request.path) {

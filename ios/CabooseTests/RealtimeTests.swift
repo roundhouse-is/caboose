@@ -510,7 +510,8 @@ struct RealtimeTests {
         try turn("u1", "r1", "i1")
         _ = talk.take(.played(ms: 10))
         let firstCut = talk.take(.interrupt)
-        #expect(firstCut.filter { if case .send(let j) = $0 { j["type"]?.text == "conversation.item.truncate" } else { false } }.count == 1)
+        let firstCuts = firstCut.filter { if case .send(let j) = $0 { j["type"]?.text == "conversation.item.truncate" } else { false } }.count
+        #expect(firstCuts == 1)
         _ = try send(#"{"type":"response.done","response":{"id":"r1","status":"cancelled","output":[]}}"#)
         _ = try send(#"{"type":"input_audio_buffer.speech_started","item_id":"u2"}"#)
         _ = try send(#"{"type":"input_audio_buffer.speech_stopped","item_id":"u2"}"#)
@@ -524,7 +525,8 @@ struct RealtimeTests {
         _ = try send(#"{"type":"response.output_audio_transcript.delta","response_id":"r2","item_id":"i2","delta":"One two three four."}"#)
         _ = talk.take(.played(ms: 10))
         let secondCut = talk.take(.interrupt)
-        #expect(secondCut.filter { if case .send(let j) = $0 { j["type"]?.text == "conversation.item.truncate" } else { false } }.isEmpty)
+        let secondCutsEmpty = secondCut.filter { if case .send(let j) = $0 { j["type"]?.text == "conversation.item.truncate" } else { false } }.isEmpty
+        #expect(secondCutsEmpty)
     }
 
     /// Two simultaneous ask calls in one response run within mostCalls; a third call is still stopped.

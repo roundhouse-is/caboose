@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.TestKeyStore
 import app.caboose.agent.AgentEvent
+import app.caboose.agent.Builtins
 import app.caboose.agent.StepText
 import app.caboose.agent.ToolEnv
 import app.caboose.data.AppDb
@@ -362,7 +363,7 @@ class CalendarChangeTest {
         assertTrue(go(echoed).startsWith("Took 1 event out of the calendar."))
         assertTrue(days().isEmpty())
         assertTrue("from/to" in CalendarChange.DESCRIPTION && "contacts" in CalendarChange.DESCRIPTION)
-        val readDesc = app.caboose.agent.Builtins.all.first { it.name == CalendarRead.NAME }.description
+        val readDesc = Builtins.all.first { it.name == CalendarRead.NAME }.description
         assertTrue("without from or to" in readDesc)
     }
 }
