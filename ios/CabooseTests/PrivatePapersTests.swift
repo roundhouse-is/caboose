@@ -875,8 +875,10 @@ import UIKit
         try await a.folders.work.addPaper(f.id, .shared, [qData], name: "Receipt Q")
         let pMail = try #require(f.mails.first { $0.subject == "Contract P" })
         let qMail = try #require(f.mails.first { $0.subject == "Receipt Q" })
-        let pKeptKey = try #require(p.key(FolderFiles.url(store, try #require(pMail.file))))
-        let qKeptKey = try #require(p.key(FolderFiles.url(store, try #require(qMail.file))))
+        let pFile = try #require(pMail.file)
+        let qFile = try #require(qMail.file)
+        let pKeptKey = try #require(p.key(FolderFiles.url(store, pFile)))
+        let qKeptKey = try #require(p.key(FolderFiles.url(store, qFile)))
         c.insert(PaperIndex(f.id, PaperParts(f.mails, turn: f.turns, in: FolderFiles.folder(store))))
         try c.save()
 
