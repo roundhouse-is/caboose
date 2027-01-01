@@ -280,6 +280,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var explainGuide: String? = null
         private var notForMeTail = ""
         private var peopleTail = ""
+        private var expiryTail = ""
         private lateinit var msgs: MutableList<JsonElement>
         private var baseSize = 0
         private var recovered = false
@@ -526,6 +527,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
             explainGuide = null
             notForMeTail = if (sensed.places) app.caboose.notforme.NotForMe.tail(notForMe).let { if (it.isEmpty()) "" else "\n\n$it" } else ""
+            expiryTail = readExpiryTail()
             msgs = base().toMutableList()
             baseSize = msgs.size
             recovered = false
@@ -555,12 +557,39 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         // Into a long file that just came, or that no tool can open, the app looks for the words of the question itself.
         private suspend fun look(canRead: Boolean) = DocTool.found(DocTool.partial(history, conv?.summaryUpTo ?: 0) + made.unseen(log, canRead && !plain), TempChat.mediaDir(ctx.filesDir, tempDir), userTexts.takeLast(2), budget, canRead, made.texts())
 
+        private suspend fun readExpiryTail(): String {
+            if (log.rode.isNotEmpty() || action == Action.Scheduled || action == Action.Background) return ""
+            val lastAt = history.indexOfLast { it.role == "user" }
+            if (lastAt < 0) return ""
+            val stamp = history[lastAt].createdAt
+            val files = history.subList(0, lastAt + 1).asReversed()
+                .takeWhile { it.role == "user" && it.createdAt == stamp }
+                .reversed()
+                .filter { it.kind == "image" && it.mediaPath != null && it.mediaPath != ChatFiles.DELETED }
+                .mapNotNull { m -> m.mediaPath?.let { java.io.File(it) }?.takeIf { it.isFile } }
+            val texts = withContext(Dispatchers.IO) {
+                if (files.isNotEmpty()) {
+                    files.map { app.caboose.scan.MedicineExpiry.readText(ctx, it) }
+                } else {
+                    val url = ((lastUser as? JsonObject)?.get("content") as? JsonArray)
+                        ?.firstNotNullOfOrNull { p ->
+                            val o = p as? JsonObject ?: return@firstNotNullOfOrNull null
+                            if ((o["type"] as? JsonPrimitive)?.contentOrNull != "image_url") return@firstNotNullOfOrNull null
+                            ((o["image_url"] as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
+                        }
+                    val bytes = url?.let(app.caboose.scan.MedicineExpiry::dataImageBytes) ?: return@withContext emptyList()
+                    listOf(app.caboose.scan.MedicineExpiry.readText(ctx, bytes))
+                }
+            }
+            return app.caboose.scan.MedicineExpiry.note(texts, userTexts.lastOrNull().orEmpty(), java.time.LocalDate.now())
+        }
+
         private suspend fun base(): List<JsonElement> = front(photos).request(lastUser ?: OwnWords.now().ifEmpty { null }?.let { own -> buildJsonObject { put("role", "user"); put("content", LiveText.asked(history.last().content, own, spokenWish() != own.trim(), CalendarAdd.did(stepsOf(history.dropLast(1).lastOrNull { it.role == "assistant" && it.kind == "text" })))) } }) {
             if (log.rode.isNotEmpty()) return@request log.rode.also(log::tail)
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0, here = action != Action.Scheduled && action != Action.Background) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + broken?.tail.orEmpty() + ReminderChange.tail(history) + app.caboose.calendar.EventResults.tail(history, log.rows.map { it.tail }, java.time.ZoneId.systemDefault()) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + peopleTail + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0, here = action != Action.Scheduled && action != Action.Background) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + broken?.tail.orEmpty() + ReminderChange.tail(history) + app.caboose.calendar.EventResults.tail(history, log.rows.map { it.tail }, java.time.ZoneId.systemDefault()) + app.caboose.computer.JobNotes.tail(dao, conversationId, history) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + peopleTail + found.tail + expiryTail + wordsMore()).also(log::tail)
         }
 
         // Builds the front half again under what this turn has added since.

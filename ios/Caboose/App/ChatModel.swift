@@ -1075,7 +1075,10 @@ import SwiftData
                 let undone = JobTold.tail(entries.compactMap { $0.kind == .computerJob ? JobNote.of($0.text) : nil }, since: before.ms)
                 // The same for what they changed on the card of an event.
                 let events = EventResults.tail(EventResults.rows(entries), told: live.filter { $0.role == .user && $0 != asked }.map(\.tail))
-                asked?.tail = places + tail + (broken?.tail ?? "") + taps + events + undone + people + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
+                let turnPhotos: [Data] = asked == nil || asked?.draws == true ? [] : (seeing.map { [$0] } ?? []) + photos(at: at).compactMap { store.data($0) }
+                let expiryTail = turnPhotos.isEmpty ? "" : await MedicineExpiry.tail(for: turnPhotos, userText: question, today: Day(.now, .current))
+                try Task.checkCancellation()
+                asked?.tail = places + tail + (broken?.tail ?? "") + taps + events + undone + people + (skill?.hint(question) ?? "") + written + cards + (searches ? Prompt.searchHint : "") + more + shut + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card) + expiryTail
             }
             // Of one moment, because a summary can be written while the answer comes.
             func replayed() -> [Turn] { live.compactMap { e in var t = e.turn; if let broken, e === broken.entry { t?.text = broken.stays }; return t } }
