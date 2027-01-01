@@ -52,21 +52,40 @@ internal object AndroidProfileJar : ProfileJar {
     }
 
     private suspend fun wipe(profile: Profile) {
-        val removed = withTimeoutOrNull(CLEAR_MS) {
-            removeAllCookies(profile)
-            true
+        val removed = try {
+            withTimeoutOrNull(CLEAR_MS) {
+                removeAllCookies(profile)
+                true
+            } == true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
         }
-        profile.cookieManager.flush()
-        if (removed != true) throw RhException("The private browser could not be cleared.")
-        if (PrivateJar.fullClearSupported()) {
-            val done = withTimeoutOrNull(CLEAR_MS) {
-                deleteBrowsingData(profile)
+        val flushed = try {
+            profile.cookieManager.flush()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
+        val cleared = try {
+            if (PrivateJar.fullClearSupported()) {
+                withTimeoutOrNull(CLEAR_MS) {
+                    deleteBrowsingData(profile)
+                    true
+                } == true
+            } else {
+                profile.webStorage.deleteAllData()
                 true
             }
-            if (done != true) throw RhException("The private browser could not be cleared.")
-        } else {
-            profile.webStorage.deleteAllData()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
         }
+        if (!removed || !flushed || !cleared) throw RhException("The private browser could not be cleared.")
     }
 
     override suspend fun open(name: String): JarHandle {
@@ -87,10 +106,13 @@ internal object AndroidProfileJar : ProfileJar {
 
             override suspend fun clear(w: WebView) {
                 withContext(NonCancellable) {
-                    wipe(profile)
-                    w.clearCache(true)
-                    w.clearHistory()
-                    w.clearFormData()
+                    try {
+                        wipe(profile)
+                    } finally {
+                        runCatching { w.clearCache(true) }
+                        runCatching { w.clearHistory() }
+                        runCatching { w.clearFormData() }
+                    }
                 }
             }
         }

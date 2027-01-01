@@ -194,18 +194,16 @@ class BrowserTask internal constructor(
         if (!allowOver && over) throw CancellationException("the reply is over")
         web ?: run {
             val opened = if (privateTask) openJar() else null
+            if (opened != null && (released || stopped() || (!allowOver && over))) {
+                jar = null
+                if (PrivateJar.backend.delete(opened.name)) home?.let { PrivateJar.recordClosed(it, opened.name) }
+                if (stopped()) need()
+                throw CancellationException("the page was closed")
+            }
             WebView(ctx.applicationContext).also { w ->
                 if (opened != null) {
                     // Attach the profile before any WebView settings or listeners are touched.
                     opened.attach(w)
-                    if (released || stopped() || (!allowOver && over)) {
-                        jar = null
-                        runCatching { opened.clear(w) }
-                        runCatching { w.destroy() }
-                        if (PrivateJar.backend.delete(opened.name)) home?.let { PrivateJar.recordClosed(it, opened.name) }
-                        if (stopped()) need()
-                        throw CancellationException("the page was closed")
-                    }
                 } else {
                     CookieManager.getInstance().setAcceptThirdPartyCookies(w, false)
                 }
