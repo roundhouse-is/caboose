@@ -122,8 +122,9 @@ object Research {
 
     fun write(language: String) = writeSystem(language)
 
-    fun writeSystem(language: String) = "Write a grounded research report from ONLY the checked claims given. " +
-        "Never use any fact or number not in the claims. Cite claim ids like [C1] in every sentence. " +
+    fun writeSystem(language: String) = "Write a grounded research report using ONLY the facts from the sources read below. " +
+        "Never use any fact or number not listed below. Cite each item's id like [C1] in every sentence. " +
+        "Write for the reader in plain words: refer to the sources read, never to lists or ids. " +
         "Reply with JSON only: {\"title\":\"under 70 chars, no ellipsis\",\"confidence\":\"clear|partly|open\",\"verdict\":\"1 to 3 sentences with [C1] citations\"," +
         "\"sections\":[{\"heading\":\"sub-question\",\"answer\":\"short answer first then detail with [C1]\"}],\"table\":{\"title\":\"...\",\"cols\":[\"Option\",\"Attr1\",\"Attr2\"],\"rows\":[[\"Name\",\"val1\",\"val2\"]]}}. " +
         PersonLanguage.chat(language)
@@ -715,8 +716,8 @@ object Research {
                 val st = lineMap[i]
                 val why = when {
                     st?.status == ResearchLineState.STOPPED -> "Stopped by you."
-                    claimsList.any { it.lineId == lid && it.state == ClaimState.NotConfirmed } -> "Found claims could not be confirmed."
-                    else -> "No page read gave a checked claim for this sub-question."
+                    claimsList.any { it.lineId == lid && it.state == ClaimState.NotConfirmed } -> "What was found could not be confirmed."
+                    else -> "No page read answered this sub-question."
                 }
                 unknowns += ReportUnknown(line.question, why)
             }
@@ -738,7 +739,7 @@ object Research {
                     date = today,
                     light = light,
                     confidence = "open",
-                    verdict = "No usable sources gave a checked claim for this question.",
+                    verdict = "No source read answered this question.",
                     sections = emptyList(),
                     table = null,
                     claims = emptyList(),
@@ -760,7 +761,7 @@ object Research {
                 append(askedPrefix)
                 append("Sub-questions:\n")
                 planned.forEachIndexed { i, l -> append("L${i + 1}: ").append(l.question).append('\n') }
-                append("\nChecked claims (use ONLY these):\n").append(WebText.wrap("web_fetch", claimsForWriter))
+                append("\nFacts from the sources read (use ONLY these):\n").append(WebText.wrap("web_fetch", claimsForWriter))
                 if (disagreementsList.isNotEmpty()) {
                     append("\n\nDisagreements:\n")
                     disagreementsList.forEach { append("- ${it.sideA.id} vs ${it.sideB.id}: ${it.point}\n") }

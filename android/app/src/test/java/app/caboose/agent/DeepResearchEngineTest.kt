@@ -456,4 +456,74 @@ class DeepResearchEngineTest {
             assertEquals(listOf("done", "stopped", "stopped"), r.lines.map { it.status })
         }
     }
+
+    @Test fun writerPromptAndReportAvoidInternalClaimJargon() {
+        val sys = Research.writeSystem("English")
+        assertFalse("checked claim" in sys.lowercase())
+        assertFalse("provided claim" in sys.lowercase())
+        assertTrue("facts from the sources read" in sys.lowercase())
+
+        val writerSys = CopyOnWriteArrayList<String>()
+        val writerUser = CopyOnWriteArrayList<String>()
+        MockWebServer().use { s ->
+            s.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val raw = request.body.readUtf8()
+                    val msgs = Json.parseToJsonElement(raw).jsonObject["messages"]!!.jsonArray
+                    val msgSys = msgs[0].jsonObject["content"]!!.jsonPrimitive.content
+                    val msgUser = msgs[1].jsonObject["content"]!!.jsonPrimitive.content
+                    return when {
+                        "Write a grounded research report" in msgSys -> {
+                            writerSys += msgSys
+                            writerUser += msgUser
+                            sse("{\"title\":\"Fees\",\"confidence\":\"partly\",\"verdict\":\"Fee is 0 EUR [C1].\"}")
+                        }
+                        "Write 1 to 3 short web search queries" in msgSys -> sse("{\"queries\":[]}")
+                        else -> sse("{\"source_kind\":\"official\",\"claims\":[{\"claim\":\"Fee is 0 EUR.\",\"quote\":\"Fee is 0 EUR on page\",\"kind\":\"fact\"}]}")
+                    }
+                }
+            }
+            val r = runBlocking {
+                Research.execute(
+                    s = one(url = s.url("/").toString(), key = "k"),
+                    question = "What are Nordbank fees?",
+                    chatModel = "m",
+                    depth = ResearchDepth.Quick,
+                    plannedLines = listOf(
+                        PlanLine("Account fee", listOf(PlanAvenue("official", "q1"))),
+                        PlanLine("Card shipping", listOf(PlanAvenue("official", "q2"))),
+                    ),
+                    search = { q -> if (q == "q1") listOf(Builtins.Hit("A", "https://a.example/1", "")) else emptyList() },
+                    fetch = { Web.Page(it, "Bank", "Fee is 0 EUR on page.", emptyList(), false) },
+                    decide = { _, _ -> SupportVerdict.Yes },
+                )
+            }
+            assertEquals(1, writerSys.size)
+            assertFalse("checked claim" in writerSys[0].lowercase())
+            assertFalse("provided claim" in writerSys[0].lowercase())
+            assertFalse("checked claim" in writerUser[0].lowercase())
+            assertFalse("provided claim" in writerUser[0].lowercase())
+            assertTrue("facts from the sources read" in writerUser[0].lowercase())
+            assertFalse("checked claim" in r.text.lowercase())
+            assertFalse("provided claim" in r.text.lowercase())
+            assertFalse("claims found" in r.text.lowercase())
+            assertTrue("1 fact found, 1 confirmed" in r.text)
+            assertTrue("No page read answered this sub-question." in r.text)
+
+            val empty = runBlocking {
+                Research.execute(
+                    s = one(url = s.url("/").toString(), key = "k"),
+                    question = "What are Nordbank fees?",
+                    chatModel = "m",
+                    depth = ResearchDepth.Quick,
+                    plannedLines = listOf(PlanLine("Account fee", listOf(PlanAvenue("official", "q1")))),
+                    search = { emptyList() },
+                    fetch = { error("unused") },
+                    decide = { _, _ -> SupportVerdict.Yes },
+                )
+            }
+            assertFalse("checked claim" in empty.text.lowercase())
+            assertTrue("No source read answered this question." in empty.text)
+        }
+    }
 }

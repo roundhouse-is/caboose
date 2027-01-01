@@ -817,6 +817,80 @@ struct DeepResearchTests {
         #expect(report.failReason == "The server stopped answering while the pages were read.")
         await ResearchGiven.shared.clear()
     }
+
+    @Test func writerPromptAndReportAvoidInternalClaimJargon() async throws {
+        let sys = DeepResearch.writeSystem("English")
+        #expect(!sys.localizedCaseInsensitiveContains("checked claim"))
+        #expect(!sys.localizedCaseInsensitiveContains("provided claim"))
+        #expect(sys.localizedCaseInsensitiveContains("facts from the sources read"))
+
+        let writerSys = StringsBox()
+        let writerUser = StringsBox()
+        let s = try StandIn()
+        s.on("/v1/chat/completions") { req in
+            if let root = JSON.parse(req.body), let msgs = root["messages"]?.items, msgs.count >= 2 {
+                let msgSys = msgs[0]["content"]?.text ?? ""
+                let msgUser = msgs[1]["content"]?.text ?? ""
+                if msgSys.contains("Write a grounded research report") {
+                    writerSys.add(msgSys)
+                    writerUser.add(msgUser)
+                    return .words(#"{"title":"Fees","confidence":"partly","verdict":"Fee is 0 EUR [C1].","sections":[]}"#)
+                }
+                if msgSys.contains("Write 1 to 3 short web search queries") {
+                    return .words(#"{"queries":[]}"#)
+                }
+            }
+            return .words(#"{"source_kind":"official","claims":[{"claim":"Fee is 0 EUR.","quote":"Fee is 0 EUR on page","kind":"fact"}]}"#)
+        }
+        let report = await DeepResearch.execute(
+            server: Server(url: s.url, key: "k"),
+            question: "What are Nordbank fees?",
+            model: "m",
+            depth: .quick,
+            plannedLines: [
+                ResearchPlanLine(question: "Account fee", avenues: [PlanAvenue(kind: "official", query: "q1")]),
+                ResearchPlanLine(question: "Card shipping", avenues: [PlanAvenue(kind: "official", query: "q2")]),
+            ],
+            decider: { _, _ in .yes },
+            search: { q in q == "q1" ? WebFound(hits: [WebHit(title: "A", url: "https://a.example/1", snippet: "")]) : WebFound(hits: []) },
+            fetch: { u in Web.Page(url: u, title: "Bank", text: "Fee is 0 EUR on page.") }
+        )
+        #expect(writerSys.values.count == 1)
+        #expect(!writerSys.values[0].localizedCaseInsensitiveContains("checked claim"))
+        #expect(!writerSys.values[0].localizedCaseInsensitiveContains("provided claim"))
+        #expect(!writerUser.values[0].localizedCaseInsensitiveContains("checked claim"))
+        #expect(!writerUser.values[0].localizedCaseInsensitiveContains("provided claim"))
+        #expect(writerUser.values[0].localizedCaseInsensitiveContains("facts from the sources read"))
+        #expect(!report.text.localizedCaseInsensitiveContains("checked claim"))
+        #expect(!report.text.localizedCaseInsensitiveContains("provided claim"))
+        #expect(!report.text.localizedCaseInsensitiveContains("claims found"))
+        #expect(report.text.contains("1 fact found, 1 confirmed"))
+        #expect(report.text.contains("No page read answered this sub-question."))
+
+        let assembled = ResearchReport.assemble(ReportAssembly(
+            question: "What are Nordbank fees?",
+            proposedTitle: "",
+            depth: .quick,
+            pagesRead: 0,
+            minutes: 1,
+            date: Date(timeIntervalSince1970: 1_767_225_600),
+            light: LightResult(isLight: true, reasons: ["no sources"]),
+            confidence: "open",
+            verdict: "",
+            sections: [],
+            table: nil,
+            claims: [],
+            disagreements: [],
+            unknowns: [],
+            sources: [],
+            extractedCount: 0,
+            unfoundedCount: 0,
+            notConfirmedCount: 0,
+            modelName: "m"
+        ))
+        #expect(!assembled.localizedCaseInsensitiveContains("checked claim"))
+        #expect(assembled.contains("No source read settled this question."))
+    }
 }
 
 nonisolated private final class StringsBox: @unchecked Sendable {

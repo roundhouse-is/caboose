@@ -261,8 +261,8 @@ object ResearchReport {
 
         val checkedCount = a.claims.count { it.state != ClaimState.Unfounded && it.state != ClaimState.NotConfirmed }
         append("## How this was checked\n\n")
-        append(a.extractedCount).append(" claims found, ")
-            .append(checkedCount).append(" checked, ")
+        append(a.extractedCount).append(if (a.extractedCount == 1) " fact found, " else " facts found, ")
+            .append(checkedCount).append(" confirmed, ")
             .append(a.unfoundedCount).append(" left out because their quote was not on the page, ")
             .append(a.notConfirmedCount).append(" not confirmed.")
         if (a.modelName.isNotBlank()) append(" Research model: ").append(a.modelName).append(".")

@@ -260,8 +260,9 @@ nonisolated enum DeepResearch {
         + "{\"claims\":[{\"claim\":\"...\",\"quote\":\"exact quote from page\",\"url\":\"https://...\",\"title\":\"...\",\"source_kind\":\"official|independent|people|press|aggregator\",\"date\":\"...\"}]}"
 
     static func writeSystem(_ language: String) -> String {
-        "Write a grounded research report from ONLY the checked claims given. "
-            + "Never use any fact or number not in the claims. Cite claim ids like [C1] in every sentence. "
+        "Write a grounded research report using ONLY the facts from the sources read below. "
+            + "Never use any fact or number not listed below. Cite each item's id like [C1] in every sentence. "
+            + "Write for the reader in plain words: refer to the sources read, never to lists or ids. "
             + "Reply with JSON only: {\"title\":\"under 70 chars, no ellipsis\",\"confidence\":\"clear|partly|open\",\"verdict\":\"1 to 3 sentences with [C1] citations\","
             + "\"sections\":[{\"heading\":\"sub-question\",\"answer\":\"short answer first then detail with [C1]\"}],\"table\":{\"title\":\"...\",\"cols\":[\"Option\",\"Attr1\",\"Attr2\"],\"rows\":[[\"Name\",\"val1\",\"val2\"]]}}. "
             + PersonLanguage.chat(language)
@@ -870,9 +871,9 @@ nonisolated enum DeepResearch {
             let why: String = if st?.status == ResearchLineState.stopped {
                 "Stopped by you."
             } else if allClaims.contains(where: { $0.lineId == lid && $0.state == .notConfirmed }) {
-                "Found claims could not be confirmed."
+                "What was found could not be confirmed."
             } else {
-                "No page read gave a checked claim for this sub-question."
+                "No page read answered this sub-question."
             }
             unknowns.append(ReportUnknown(label: line.question, why: why))
         }
@@ -902,7 +903,7 @@ nonisolated enum DeepResearch {
             }.joined(separator: "\n")
             var writerInput = askedPrefix + "Sub-questions:\n"
             for (i, l) in planned.enumerated() { writerInput += "L\(i + 1): \(l.question)\n" }
-            writerInput += "\nChecked claims (use ONLY these):\n" + Web.marked(claimsForWriter)
+            writerInput += "\nFacts from the sources read (use ONLY these):\n" + Web.marked(claimsForWriter)
             if !disags.isEmpty {
                 writerInput += "\n\nDisagreements:\n" + disags.map { "- \($0.sideA.id) vs \($0.sideB.id): \($0.point)" }.joined(separator: "\n")
             }

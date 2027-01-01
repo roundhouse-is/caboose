@@ -197,7 +197,7 @@ nonisolated enum ResearchReport {
         }
         lines.append("> **\(confLabel)**")
         let verdictBody = a.verdict.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "No checked claim settled this question."
+            ? "No source read settled this question."
             : a.verdict.trimmingCharacters(in: .whitespacesAndNewlines)
         for vLine in verdictBody.split(separator: "\n", omittingEmptySubsequences: false) {
             lines.append("> \(vLine)")
@@ -279,7 +279,7 @@ nonisolated enum ResearchReport {
 
         lines.append("## How this was checked")
         lines.append("")
-        lines.append("\(a.extractedCount) claims found, \(a.claims.count) checked, \(a.unfoundedCount) left out because their quote was not on the page, \(a.notConfirmedCount) not confirmed. Research model: \(a.modelName.isEmpty ? "chat model" : a.modelName).")
+        lines.append("\(a.extractedCount) \(a.extractedCount == 1 ? "fact" : "facts") found, \(a.claims.count) confirmed, \(a.unfoundedCount) left out because their quote was not on the page, \(a.notConfirmedCount) not confirmed. Research model: \(a.modelName.isEmpty ? "chat model" : a.modelName).")
 
         return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
