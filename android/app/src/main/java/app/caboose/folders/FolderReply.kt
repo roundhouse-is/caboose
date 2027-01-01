@@ -49,7 +49,7 @@ object FolderReply {
 
     /** The mail that asked, when the step is a sure step of the person that a mail in the folder asks them to answer. */
     fun source(s: FolderState, e: FolderEntry): FolderMail? {
-        if (e.kind != "step" || !e.reply || e.who != "person" || !e.sure || e.doubt == FolderEntry.NEW || e.gone) return null
+        if (e.kind != "step" || !e.reply || e.who != "person" || !e.sure || e.gone) return null
         if (e.source != FolderEntry.MAIL) return null
         val m = s.mail(e) ?: return null
         if (m.isPaper || m.own || m.failed || s.quiet(e) || m.place != FolderMail.IN || !m.byPerson || m.sender.isBlank()) return null

@@ -445,7 +445,7 @@ nonisolated struct FolderState: Sendable {
     private func openCards() -> [FolderEntry] {
         let all = activeSteps, done = endedSteps(all)
         return all.filter { e in
-            if done[e.id] != nil || e.doubt == .new { return false }
+            if done[e.id] != nil || (e.doubt == .new && !e.sure) { return false }
             if !e.yours { return true }
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
             return answeredByMail(e, since) == nil && didAt(e, since) == nil
