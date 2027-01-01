@@ -35,6 +35,14 @@ internal object AndroidProfileJar : ProfileJar {
     private const val CLEAR_MS = 5_000L
     override fun supported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
+    @Volatile internal var removeAllCookies: suspend (Profile) -> Unit = { profile ->
+        suspendCancellableCoroutine<Unit> { c ->
+            try {
+                profile.cookieManager.removeAllCookies { if (c.isActive) c.resume(Unit) }
+            } catch (e: CancellationException) { throw e } catch (e: Throwable) { if (c.isActive) c.resumeWithException(e) }
+        }
+    }
+
     @Volatile internal var deleteBrowsingData: suspend (Profile) -> Unit = { profile ->
         suspendCancellableCoroutine<Unit> { c ->
             try {
@@ -44,8 +52,12 @@ internal object AndroidProfileJar : ProfileJar {
     }
 
     private suspend fun wipe(profile: Profile) {
-        profile.cookieManager.removeAllCookies(null)
+        val removed = withTimeoutOrNull(CLEAR_MS) {
+            removeAllCookies(profile)
+            true
+        }
         profile.cookieManager.flush()
+        if (removed != true) throw RhException("The private browser could not be cleared.")
         if (PrivateJar.fullClearSupported()) {
             val done = withTimeoutOrNull(CLEAR_MS) {
                 deleteBrowsingData(profile)
@@ -65,6 +77,8 @@ internal object AndroidProfileJar : ProfileJar {
 
             override fun attach(w: WebView) {
                 WebViewCompat.setProfile(w, name)
+                // Keep first-party session cookies working in this profile while third-party stays blocked.
+                profile.cookieManager.setAcceptCookie(true)
                 profile.cookieManager.setAcceptThirdPartyCookies(w, false)
                 w.settings.cacheMode = WebSettings.LOAD_NO_CACHE
                 @Suppress("DEPRECATION")

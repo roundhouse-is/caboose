@@ -35,6 +35,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Before
 import org.junit.Test
 
@@ -240,6 +241,34 @@ class BrowserPrivateAndReadCardTest {
         assertFalse("private-active-2" in fake.deleted)
         assertFalse("private-crashed-1" in fake.cookies)
         assertTrue("private-active-2" in fake.cookies)
+    }
+
+    @Test
+    fun privateJarConfiguresFirstPartyCookiesAndAttachesBeforeSettings() {
+        val jar = File("src/main/java/app/caboose/browser/PrivateJar.kt").readText()
+        assertFalse("PrivateJar must not touch the global CookieManager", "CookieManager.getInstance()" in jar)
+
+        val wipe = jar.substringAfter("private suspend fun wipe(").substringBefore("override suspend fun open(")
+        val removeAt = wipe.indexOf("removeAllCookies(profile)")
+        val flushAt = wipe.indexOf("profile.cookieManager.flush()")
+        assertTrue("wipe must await removeAllCookies before flush", removeAt in 0 until flushAt)
+
+        val attach = jar.substringAfter("override fun attach(w: WebView) {").substringBefore("override suspend fun clear(")
+        val setProfileAt = attach.indexOf("WebViewCompat.setProfile(w, name)")
+        val acceptFirstPartyAt = attach.indexOf("profile.cookieManager.setAcceptCookie(true)")
+        val blockThirdPartyAt = attach.indexOf("profile.cookieManager.setAcceptThirdPartyCookies(w, false)")
+        assertTrue("setProfile must run before cookie flags", setProfileAt in 0 until acceptFirstPartyAt)
+        assertTrue("first-party accept must run alongside third-party block", acceptFirstPartyAt in 0 until blockThirdPartyAt)
+
+        val task = File("src/main/java/app/caboose/browser/BrowserTask.kt").readText()
+        val webView = task.substringAfter("private suspend fun webView(").substringBefore("/** A page that is in no window")
+        val openJarAt = webView.indexOf("openJar()")
+        val attachAt = webView.indexOf("opened.attach(w)")
+        val settingsAt = webView.indexOf("w.settings.apply")
+        val downloadAt = webView.indexOf("w.setDownloadListener")
+        assertTrue("openJar must run before attach and settings", openJarAt in 0 until attachAt)
+        assertTrue("attach must run before settings", attachAt in 0 until settingsAt)
+        assertTrue("attach must run before download listener", attachAt in 0 until downloadAt)
     }
 
     @Test

@@ -192,35 +192,38 @@ class BrowserTask internal constructor(
     private suspend fun webView(ctx: Context, allowOver: Boolean = false): WebView = withContext(Dispatchers.Main) {
         need()
         if (!allowOver && over) throw CancellationException("the reply is over")
-        web ?: WebView(ctx.applicationContext).also { w ->
-            w.settings.apply {
-                javaScriptEnabled = true; domStorageEnabled = true
-                allowFileAccess = false; allowContentAccess = false
-                @Suppress("DEPRECATION") run { allowFileAccessFromFileURLs = false; allowUniversalAccessFromFileURLs = false }
-                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                setSupportMultipleWindows(false); javaScriptCanOpenWindowsAutomatically = false
-                setGeolocationEnabled(false)
-            }
-            // A press that asked for a file: no page comes, so nothing is waited for.
-            w.setDownloadListener { _, _, _, _, _ -> loaded() }
-            if (privateTask) {
-                val opened = openJar()
-                opened.attach(w)
-                if (released || stopped() || (!allowOver && over)) {
-                    jar = null
-                    runCatching { opened.clear(w) }
-                    runCatching { w.destroy() }
-                    if (PrivateJar.backend.delete(opened.name)) home?.let { PrivateJar.recordClosed(it, opened.name) }
-                    if (stopped()) need()
-                    throw CancellationException("the page was closed")
+        web ?: run {
+            val opened = if (privateTask) openJar() else null
+            WebView(ctx.applicationContext).also { w ->
+                if (opened != null) {
+                    // Attach the profile before any WebView settings or listeners are touched.
+                    opened.attach(w)
+                    if (released || stopped() || (!allowOver && over)) {
+                        jar = null
+                        runCatching { opened.clear(w) }
+                        runCatching { w.destroy() }
+                        if (PrivateJar.backend.delete(opened.name)) home?.let { PrivateJar.recordClosed(it, opened.name) }
+                        if (stopped()) need()
+                        throw CancellationException("the page was closed")
+                    }
+                } else {
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(w, false)
                 }
-            } else {
-                CookieManager.getInstance().setAcceptThirdPartyCookies(w, false)
+                w.settings.apply {
+                    javaScriptEnabled = true; domStorageEnabled = true
+                    allowFileAccess = false; allowContentAccess = false
+                    @Suppress("DEPRECATION") run { allowFileAccessFromFileURLs = false; allowUniversalAccessFromFileURLs = false }
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    setSupportMultipleWindows(false); javaScriptCanOpenWindowsAutomatically = false
+                    setGeolocationEnabled(false)
+                }
+                // A press that asked for a file: no page comes, so nothing is waited for.
+                w.setDownloadListener { _, _, _, _, _ -> loaded() }
+                w.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) takeOver(); false }
+                w.webViewClient = client()
+                size(w); crashed = false
+                _page.value = w
             }
-            w.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_DOWN) takeOver(); false }
-            w.webViewClient = client()
-            size(w); crashed = false
-            _page.value = w
         }
     }
 

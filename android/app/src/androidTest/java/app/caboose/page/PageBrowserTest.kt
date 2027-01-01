@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -814,6 +815,136 @@ class PageBrowserTest {
         } finally {
             PrivateJar.backend = old
             prefs.edit().remove("private_active").commit()
+        }
+    }
+
+    @Test fun aPrivateTaskAcceptsFirstPartySessionCookiesAndKeepsThemIsolated() = runBlocking {
+        val headers = java.util.concurrent.ConcurrentHashMap<String, String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                val cookie = request.getHeader("Cookie").orEmpty()
+                headers[path] = cookie
+                return when (path) {
+                    "/set" -> MockResponse()
+                        .addHeader("Set-Cookie", "sid=priv-1; Path=/")
+                        .setHeader("Content-Type", "text/html; charset=utf-8")
+                        .setBody("<html><head><title>Set</title></head><body><p>Set</p></body></html>")
+                    "/check", "/check-2" -> MockResponse()
+                        .setHeader("Content-Type", "text/html; charset=utf-8")
+                        .setBody(
+                            "<html><head><title>Check</title></head><body>" +
+                                "<p>Header: ${cookie.ifEmpty { "none" }}</p>" +
+                                "<p id='js'></p>" +
+                                "<script>document.getElementById('js').textContent='JS: '+(document.cookie||'none');</script>" +
+                                "</body></html>",
+                        )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        val baseUrl = server.url("/").toString()
+        val store = app.caboose.browser.BrowserStore.get(ctx)
+        val site = server.hostName
+        val had = site in store.sites.value
+        store.add(site)
+        val task1 = BrowserTask(ctx, "priv-cookie-1", temporary = false, attended = true, privateTask = true)
+        val task2 = BrowserTask(ctx, "priv-cookie-2", temporary = false, attended = true, privateTask = true)
+        val pname1 = PrivateJar.profileName(task1.id)
+        val pname2 = PrivateJar.profileName(task2.id)
+        val reply1 = Job()
+        val reply2 = Job()
+        task1.begin(reply1)
+        task2.begin(reply2)
+        try {
+            withContext(Dispatchers.Main) {
+                val normal = CookieManager.getInstance()
+                normal.setCookie(baseUrl, "normal=keep; Path=/")
+                normal.flush()
+                val pre = ProfileStore.getInstance().getOrCreateProfile(pname1)
+                pre.cookieManager.setCookie(baseUrl, "stale=1; Path=/")
+                pre.cookieManager.flush()
+                pre.cookieManager.setAcceptCookie(false)
+            }
+
+            task1.open(ctx, server.url("/set").toString())
+            val setHeader = headers["/set"].orEmpty()
+            assertFalse("private task must start empty: $setHeader", "stale=1" in setHeader)
+            assertFalse("private task must not see normal cookies: $setHeader", "normal=keep" in setHeader)
+
+            val w1 = task1.page.value
+            assertNotNull("task1 created a WebView", w1)
+            withContext(Dispatchers.Main) {
+                val profile1 = ProfileStore.getInstance().getProfile(pname1)
+                assertNotNull("task1 profile exists while open", profile1)
+                assertTrue("private profile accepts first-party cookies", profile1!!.cookieManager.acceptCookie())
+                assertFalse("private profile blocks third-party cookies", profile1.cookieManager.acceptThirdPartyCookies(w1!!))
+                assertTrue(
+                    "profile stored session cookie",
+                    profile1.cookieManager.getCookie(baseUrl).orEmpty().contains("sid=priv-1"),
+                )
+            }
+
+            val check1 = task1.open(ctx, server.url("/check").toString())
+            val checkHeader1 = headers["/check"].orEmpty()
+            assertTrue("server received session cookie: $checkHeader1", "sid=priv-1" in checkHeader1)
+            assertFalse("server did not receive normal cookie: $checkHeader1", "normal=keep" in checkHeader1)
+            assertFalse("server did not receive stale cookie: $checkHeader1", "stale=1" in checkHeader1)
+            assertTrue("page saw header cookie: $check1", "Header: sid=priv-1" in check1)
+            assertTrue("page saw js cookie: $check1", "JS: sid=priv-1" in check1)
+
+            val defaultDuring = withContext(Dispatchers.Main) { CookieManager.getInstance().getCookie(baseUrl).orEmpty() }
+            assertTrue("default jar keeps normal cookie: $defaultDuring", "normal=keep" in defaultDuring)
+            assertFalse("default jar has no private cookie: $defaultDuring", "sid=priv-1" in defaultDuring)
+
+            // Release the desk slot while keeping task1's WebView and profile alive for the isolation check.
+            reply1.complete(); task1.finish(reply1)
+            val stillOpen = withContext(Dispatchers.Main) {
+                ProfileStore.getInstance().getProfile(pname1)?.cookieManager?.getCookie(baseUrl).orEmpty()
+            }
+            assertTrue("task1 still holds session cookie while open: $stillOpen", "sid=priv-1" in stillOpen)
+
+            val check2 = task2.open(ctx, server.url("/check-2").toString())
+            val checkHeader2 = headers["/check-2"].orEmpty()
+            assertFalse("second private task has no first task cookie: $checkHeader2", "sid=priv-1" in checkHeader2)
+            assertFalse("second private task has no normal cookie: $checkHeader2", "normal=keep" in checkHeader2)
+            assertFalse("second private task has no stale cookie: $checkHeader2", "stale=1" in checkHeader2)
+            assertFalse("second private page saw no private cookie: $check2", "sid=priv-1" in check2)
+
+            task1.release()
+            reply2.complete(); task2.finish(reply2); task2.release()
+
+            val cleared = withTimeoutOrNull(10_000) {
+                while (true) {
+                    val done = withContext(Dispatchers.Main) {
+                        val p1 = ProfileStore.getInstance().getProfile(pname1)
+                        val p2 = ProfileStore.getInstance().getProfile(pname2)
+                        task1.page.value == null &&
+                            task2.page.value == null &&
+                            (p1 == null || p1.cookieManager.getCookie(baseUrl).isNullOrEmpty()) &&
+                            (p2 == null || p2.cookieManager.getCookie(baseUrl).isNullOrEmpty())
+                    }
+                    if (done) break
+                    delay(50)
+                }
+                true
+            }
+            assertTrue("private profiles cleared after release", cleared == true)
+
+            val defaultAfter = withContext(Dispatchers.Main) { CookieManager.getInstance().getCookie(baseUrl).orEmpty() }
+            assertTrue("default jar still keeps normal cookie after release: $defaultAfter", "normal=keep" in defaultAfter)
+            assertFalse("default jar still has no private cookie after release: $defaultAfter", "sid=priv-1" in defaultAfter)
+        } finally {
+            reply1.complete(); task1.finish(reply1); task1.release()
+            reply2.complete(); task2.finish(reply2); task2.release()
+            withContext(Dispatchers.Main) {
+                ProfileStore.getInstance().getProfile(pname1)?.cookieManager?.setAcceptCookie(true)
+                val normal = CookieManager.getInstance()
+                normal.setCookie(baseUrl, "normal=; Max-Age=0; Path=/")
+                normal.flush()
+            }
+            if (!had) store.remove(site)
+            ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE).edit().remove("private_active").commit()
         }
     }
 }
