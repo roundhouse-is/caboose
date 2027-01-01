@@ -156,7 +156,6 @@ nonisolated struct Leg: Hashable, Sendable {
         out.people = both ? Riders.once(people + n.people) : n.people.isEmpty ? people : n.people.map { p in
             p.seat.isEmpty ? Rider(name: p.name, seat: people.first { Self.plain($0.name) == Self.plain(p.name) || Riders.same($0.name, p.name) }?.seat ?? "") : p
         }
-        out.cancelled = n.cancelled || (type == Self.car && cancelled)
         out.notCovered = keepCover(booking, n)
         out.coverQuote = out.notCovered ? (n.notCovered ? n.coverQuote : coverQuote) : ""
         return out

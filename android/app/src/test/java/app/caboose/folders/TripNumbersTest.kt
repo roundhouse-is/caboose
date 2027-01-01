@@ -2,6 +2,7 @@ package app.caboose.folders
 
 import app.caboose.calendar.DayLookup
 import app.caboose.calendar.MomentCard
+import app.caboose.mail.MailData
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -97,14 +98,33 @@ class TripNumbersTest {
         assertEquals("2027-03-10T11:20", old.with(new, sameStart = true).end)
     }
 
-    /** A cancelled rental stays cancelled when folded with a later non-cancelled mail, while other bookings can rebook. */
-    @Test fun aCancelledRentalDoesNotReviveInLegWith() {
-        val carOld = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-88214", from = Spot("Selvhaven"), end = "2027-03-13T18:00", cancelled = true)
-        val carNew = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-88214", from = Spot("Selvhaven"), cancelled = false)
-        assertTrue(carOld.with(carNew, sameStart = true).cancelled)
+    /** Cancellation sticks through RentalSame and FolderState for unedited entries, while Bookings.join and mine entries win. */
+    @Test fun aCancelledRentalStaysCancelledExceptBookingsJoinAndMine() {
+        val html = """<script type="application/ld+json">{"@context":"http://schema.org","@type":"RentalCarReservation","reservationStatus":"http://schema.org/ReservationConfirmed","reservationNumber":"KC-88214","pickupTime":"2027-03-10T09:30:00+01:00","dropoffTime":"2027-03-13T18:00:00+01:00","pickupLocation":{"@type":"Place","name":"Selvhaven"},"reservationFor":{"@type":"RentalCar","rentalCompany":{"@type":"Organization","name":"Kestrel Cars"}}}</script>"""
+        val data = MailData.of(html)
+        val m1 = FolderMail(id = 1, folderId = 1, account = "a", box = "INBOX", uid = 1, sender = "bookings@kestrel-cars.example", senderName = "Kestrel Cars", subject = "Booking", at = ms("2027-03-01"), text = "Pick-up 10 Mar 09:30, return 13 Mar 18:00", place = FolderMail.IN, data = data)
+        val m2 = FolderMail(id = 2, folderId = 1, account = "a", box = "INBOX", uid = 2, sender = "service@kestrel-cars.example", senderName = "Rental team", subject = "Cancelled", at = ms("2027-03-05"), text = "", place = FolderMail.IN)
+        val m3 = FolderMail(id = 3, folderId = 1, account = "a", box = "INBOX", uid = 3, sender = "service@kestrel-cars.example", senderName = "Rental team", subject = "Reminder", at = ms("2027-03-09"), text = "", place = FolderMail.IN)
+        val wrong = FolderEntry(id = 10, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "wrong", sourceId = 1, at = m1.at,
+            plan = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-88214", from = Spot("Selvhaven"), end = "2027-03-13T18:00", cancelled = true).text)
+        assertFalse(Leg.of(Bookings.join(m1, listOf(wrong)).single())!!.cancelled)
+        val e10 = FolderEntry(id = 10, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "book", sourceId = 1, at = m1.at, replacedBy = 12,
+            plan = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-88214", from = Spot("Selvhaven"), end = "2027-03-13T18:00").text)
+        val e11 = FolderEntry(id = 11, folderId = 1, kind = Leg.KIND, value = "2027-03-10", quote = "cancel", sourceId = 2, at = m2.at, replacedBy = 12,
+            plan = Leg(type = Leg.CAR, booking = "KC-88214", cancelled = true).text)
+        val e12 = FolderEntry(id = 12, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "reminder", sourceId = 3, at = m3.at,
+            plan = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-88214", from = Spot("Selvhaven")).text)
+        val mails = listOf(m1, m2, m3)
+        val autoState = FolderState(mails, listOf(e10, e11, e12), zone)
+        val autoStop = FolderTrip.of(autoState, zone, least = 1)!!.stops.single()
+        assertTrue(autoStop.leg.cancelled)
+        assertTrue(Leg.of(autoState.whole(autoStop.entry))!!.cancelled)
+        val mineState = FolderState(mails, listOf(e10, e11, e12.copy(fix = FolderEntry.MINE)), zone)
+        val mineStop = FolderTrip.of(mineState, zone, least = 1)!!.stops.single()
+        assertFalse(mineStop.leg.cancelled)
+        assertFalse(Leg.of(mineState.whole(mineStop.entry))!!.cancelled)
         val trainOld = Leg(type = Leg.TRAIN, number = "RE 12", booking = "T-1", from = Spot("Selvhaven"), to = Spot("Velmora"), cancelled = true)
-        val trainNew = trainOld.copy(cancelled = false)
-        assertFalse(trainOld.with(trainNew, sameStart = false).cancelled)
+        assertFalse(trainOld.with(trainOld.copy(cancelled = false), sameStart = false).cancelled)
     }
 
     /** An extension keeps the original pick-up, records only the return change, and keeps both evidence quotes and sources. */
@@ -155,6 +175,81 @@ class TripNumbersTest {
         assertEquals(2, stops.size)
         assertTrue(stops.first { it.leg.booking == "KC-88214" }.leg.cancelled)
         assertFalse(stops.first { it.leg.booking == "KC-99001" }.leg.cancelled)
+    }
+
+    /** An extended active replacement keeps its unnumbered pick-up reminder live instead of cancelling it into an earlier booking. */
+    @Test fun anExtendedReplacementRentalKeepsItsPickupReminderLive() {
+        val mails = listOf(
+            FolderMail(id = 1, folderId = 1, account = "a", box = "INBOX", uid = 1, sender = "bookings@kestrel-cars.example", senderName = "Kestrel Cars", subject = "Booking", at = ms("2027-03-01"), text = "", place = FolderMail.IN),
+            FolderMail(id = 2, folderId = 1, account = "a", box = "INBOX", uid = 2, sender = "service@kestrel-cars.example", senderName = "Rental team", subject = "Cancelled", at = ms("2027-03-05"), text = "", place = FolderMail.IN),
+            FolderMail(id = 3, folderId = 1, account = "a", box = "INBOX", uid = 3, sender = "bookings@kestrel-cars.example", senderName = "Kestrel Cars", subject = "New booking", at = ms("2027-03-06"), text = "", place = FolderMail.IN),
+            FolderMail(id = 4, folderId = 1, account = "a", box = "INBOX", uid = 4, sender = "service@kestrel-cars.example", senderName = "Rental team", subject = "Extension", at = ms("2027-03-08"), text = "", place = FolderMail.IN),
+            FolderMail(id = 5, folderId = 1, account = "a", box = "INBOX", uid = 5, sender = "service@kestrel-cars.example", senderName = "Rental team", subject = "Reminder", at = ms("2027-03-09"), text = "", place = FolderMail.IN),
+        )
+        val plans = listOf(
+            FolderEntry(id = 10, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "old", sourceId = 1, at = mails[0].at,
+                plan = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-88214", from = Spot("Selvhaven"), end = "2027-03-13T18:00").text),
+            FolderEntry(id = 11, folderId = 1, kind = Leg.KIND, value = "2027-03-10", quote = "cancel", sourceId = 2, at = mails[1].at,
+                plan = Leg(type = Leg.CAR, booking = "KC-88214", cancelled = true).text),
+            FolderEntry(id = 12, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "new", sourceId = 3, at = mails[2].at,
+                plan = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-99001", from = Spot("Selvhaven"), end = "2027-03-13T18:00").text),
+            FolderEntry(id = 13, folderId = 1, kind = Leg.KIND, value = "2027-03-13T18:00", quote = "ext", sourceId = 4, at = mails[3].at,
+                plan = Leg(type = Leg.CAR, booking = "KC-99001", from = Spot("Selvhaven"), end = "2027-03-16T18:00").text),
+            FolderEntry(id = 14, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "reminder", sourceId = 5, at = mails[4].at,
+                plan = Leg(type = Leg.CAR, name = "Kestrel Cars", from = Spot("Selvhaven")).text),
+        )
+        val state = FolderState(mails, FolderState.settle(plans, mails, zone), zone)
+        val stops = FolderTrip.of(state, zone, least = 1)!!.stops
+        assertEquals(2, stops.size)
+        assertTrue(stops.first { it.leg.booking == "KC-88214" }.leg.cancelled)
+        val live = stops.first { it.leg.booking == "KC-99001" }
+        assertFalse(live.leg.cancelled)
+        assertEquals("2027-03-10T09:30", live.start)
+        assertEquals("2027-03-16T18:00", live.leg.end)
+    }
+
+    /** An unnumbered return reminder stays live for a folded active replacement, while another company does not block it. */
+    @Test fun aReturnReminderStaysLiveWithAnActiveReplacementRental() {
+        val mails = listOf(
+            FolderMail(id = 1, folderId = 1, account = "a", box = "INBOX", uid = 1, sender = "bookings@kestrel-cars.example", senderName = "Kestrel Cars", subject = "Booking", at = ms("2027-03-01"), text = "", place = FolderMail.IN),
+            FolderMail(id = 2, folderId = 1, account = "a", box = "INBOX", uid = 2, sender = "service@kestrel-cars.example", senderName = "Rental team", subject = "Cancelled", at = ms("2027-03-05"), text = "", place = FolderMail.IN),
+            FolderMail(id = 3, folderId = 1, account = "a", box = "INBOX", uid = 3, sender = "bookings@kestrel-cars.example", senderName = "Kestrel Cars", subject = "New booking", at = ms("2027-03-06"), text = "", place = FolderMail.IN),
+            FolderMail(id = 4, folderId = 1, account = "a", box = "INBOX", uid = 4, sender = "service@kestrel-cars.example", senderName = "Rental team", subject = "Contract", at = ms("2027-03-07"), text = "", place = FolderMail.IN),
+            FolderMail(id = 5, folderId = 1, account = "a", box = "INBOX", uid = 5, sender = "service@kestrel-cars.example", senderName = "Rental team", subject = "Return reminder", at = ms("2027-03-09"), text = "", place = FolderMail.IN),
+        )
+        val plans = listOf(
+            FolderEntry(id = 10, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "old", sourceId = 1, at = mails[0].at,
+                plan = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-88214", from = Spot("Selvhaven"), end = "2027-03-13T18:00").text),
+            FolderEntry(id = 11, folderId = 1, kind = Leg.KIND, value = "2027-03-10", quote = "cancel", sourceId = 2, at = mails[1].at,
+                plan = Leg(type = Leg.CAR, booking = "KC-88214", cancelled = true).text),
+            FolderEntry(id = 12, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "new", sourceId = 3, at = mails[2].at,
+                plan = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-99001", from = Spot("Selvhaven"), end = "2027-03-13T18:00").text),
+            FolderEntry(id = 13, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "head", sourceId = 4, at = mails[3].at,
+                plan = Leg(type = Leg.CAR, booking = "KC-99001", from = Spot("Selvhaven")).text),
+            FolderEntry(id = 14, folderId = 1, kind = Leg.KIND, value = "2027-03-13", quote = "return", sourceId = 5, at = mails[4].at,
+                plan = Leg(type = Leg.CAR, name = "Kestrel Cars", from = Spot("Selvhaven")).text),
+        )
+        val state = FolderState(mails, FolderState.settle(plans, mails, zone), zone)
+        val stops = FolderTrip.of(state, zone, least = 1)!!.stops
+        assertEquals(2, stops.size)
+        assertTrue(stops.first { it.leg.booking == "KC-88214" }.leg.cancelled)
+        assertFalse(stops.first { it.leg.booking == "KC-99001" }.leg.cancelled)
+        val otherMails = listOf(
+            mails[0], mails[1],
+            FolderMail(id = 3, folderId = 1, account = "a", box = "INBOX", uid = 3, sender = "bookings@lindauto.example", senderName = "Lindauto", subject = "New booking", at = ms("2027-03-06"), text = "", place = FolderMail.IN),
+            mails[4],
+        )
+        val otherPlans = listOf(
+            plans[0], plans[1],
+            FolderEntry(id = 12, folderId = 1, kind = Leg.KIND, value = "2027-03-10T09:30", quote = "other", sourceId = 3, at = otherMails[2].at,
+                plan = Leg(type = Leg.CAR, name = "Lindauto", booking = "LA-55102", from = Spot("Selvhaven"), end = "2027-03-13T18:00").text),
+            plans[4],
+        )
+        val otherState = FolderState(otherMails, FolderState.settle(otherPlans, otherMails, zone), zone)
+        val otherStops = FolderTrip.of(otherState, zone, least = 1)!!.stops
+        assertEquals(2, otherStops.size)
+        assertTrue(otherStops.first { it.leg.booking == "KC-88214" }.leg.cancelled)
+        assertFalse(otherStops.first { it.leg.booking == "LA-55102" }.leg.cancelled)
     }
 
     /** A post-return invoice dated on the day it was sent does not extend the rental return date. */

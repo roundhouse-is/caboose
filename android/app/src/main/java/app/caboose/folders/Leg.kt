@@ -109,7 +109,6 @@ data class Leg(
         return n.copy(number = n.number.ifEmpty { number }, name = n.name.ifEmpty { name }, booking = if (both) "$booking, ${n.booking}" else n.booking.ifEmpty { booking }, from = from.with(n.from, company), to = to.with(n.to, company),
             end = if (!sameStart && type != STAY) n.end else if (n.end.isEmpty()) end else FolderState.held(end, n.end), boards = n.boards.ifEmpty { if (sameStart) boards else "" }, closes = n.closes.ifEmpty { if (sameStart) closes else "" },
             people = if (both) Riders.once(people + n.people) else if (n.people.isEmpty()) people else n.people.map { p -> if (p.seat.isNotEmpty()) p else p.copy(seat = people.firstOrNull { plain(it.name) == plain(p.name) || Riders.same(it.name, p.name) }?.seat.orEmpty()) },
-            cancelled = n.cancelled || (type == CAR && cancelled),
             notCovered = keepCover, coverQuote = quote)
     }
 

@@ -37,8 +37,8 @@ nonisolated enum RentalSame {
         keepCancelled(&now, all)
         func cars() -> [Car] { all.compactMap { e in now[e.id].flatMap { Car($0, mail($0)) } } }
         while let (id, by) = ended(cars(), now) { now[id]?.replaced = by }
-        attachAfterCancel(&now, all, mail)
         extendRentals(&now, all, zone)
+        attachAfterCancel(&now, all, mail)
         let cars = cars()
         var left = cars.filter { $0.e.replaced == nil }.sorted { $0.before($1) }
         while !left.isEmpty {
@@ -76,6 +76,7 @@ nonisolated enum RentalSame {
             let moved = Set(group.map(\.e.id)).subtracting([head.e.id])
             for e in all { if let r = now[e.id]?.replaced, moved.contains(r) { now[e.id]?.replaced = head.e.id } }
         }
+        extendRentals(&now, all, zone)
         return all.compactMap { now[$0.id] }
     }
 
@@ -92,11 +93,11 @@ nonisolated enum RentalSame {
 
     /// An unlinked non-cancelled reminder sent after a rental was cancelled joins that cancelled chain unless it fits an active rental.
     private static func attachAfterCancel(_ now: inout [Int: FolderEntry], _ all: [FolderEntry], _ mail: (FolderEntry) -> FolderMail?) {
-        func carEntries() -> [FolderEntry] { all.compactMap { now[$0.id] }.filter { $0.kind == .plan && $0.sure && Leg.of($0)?.type == Leg.car } }
-        func folded(_ head: FolderEntry, _ entries: [FolderEntry]) -> (String, Leg)? {
-            let chain = entries.filter { $0.replaced == head.id && $0.id != head.id }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } + [head]
+        func carEntries(_ now: [Int: FolderEntry]) -> [FolderEntry] { all.compactMap { now[$0.id] }.filter { $0.kind == .plan && $0.sure && Leg.of($0)?.type == Leg.car } }
+        func chainOf(_ head: FolderEntry, _ entries: [FolderEntry]) -> [FolderEntry] { entries.filter { $0.replaced == head.id && $0.id != head.id } + [head] }
+        func folded(_ chain: [FolderEntry]) -> (String, Leg)? {
             var out: (String, Leg)?
-            for e in chain {
+            for e in chain.sorted(by: { ($0.at, $0.id) < ($1.at, $1.id) }) {
                 guard let l = Leg.of(e) else { continue }
                 guard let o = out else { out = (e.value, l); continue }
                 let next = e.value.isEmpty ? o.0 : FolderState.held(o.0, e.value)
@@ -104,45 +105,61 @@ nonisolated enum RentalSame {
             }
             return out
         }
-        let pending = carEntries().filter { $0.replaced == nil && !$0.mine && Leg.of($0).map { !$0.cancelled && $0.part.isEmpty } == true }
+        func matchesCancel(_ r: FolderEntry, _ rLeg: Leg, _ rDay: Day, _ rLast: Day?, _ rMail: FolderMail?, _ h: FolderEntry, _ entries: [FolderEntry], _ attached: Set<Int>) -> Bool {
+            let chain = chainOf(h, entries)
+            let base = chain.filter { !attached.contains($0.id) }
+            guard let cancelAt = base.filter({ Leg.of($0)?.cancelled == true }).map(\.at).max(), r.at > cancelAt,
+                  !chain.contains(where: { $0.mail == r.mail && $0.message == r.message }),
+                  let (hStart, hLeg) = folded(base) else { return false }
+            if !rLeg.booking.isEmpty, !hLeg.booking.isEmpty, !BookingTerms.sameBooking(hLeg.booking, rLeg.booking) { return false }
+            if !rLeg.name.isEmpty, !hLeg.name.isEmpty, !Firm.alike(hLeg.name, rLeg.name) { return false }
+            if BookingTerms.twoPlaces(hLeg.from, rLeg.from) || others(hLeg, rLeg) { return false }
+            var hEntry = h; hEntry.value = hStart; hEntry.plan = hLeg.text
+            if Leg.rank(hEntry, r) > 0 { return true }
+            guard let hDay = FolderCheck.date(hStart) else { return false }
+            let hLast = FolderCheck.date(hLeg.end).flatMap { $0 > hDay ? $0 : nil }
+            let hMails = chain.compactMap(mail)
+            let sameSender = rMail.map { rm in hMails.contains { Firm.oneSender($0, rm) } } ?? false
+            let named = (!hLeg.name.isEmpty && !rLeg.name.isEmpty && Firm.alike(hLeg.name, rLeg.name))
+                || (rMail.map { !hLeg.name.isEmpty && (Firm.sent($0, hLeg.name) || Firm.named($0.text, hLeg.name)) } ?? false)
+                || (!rLeg.name.isEmpty && hMails.contains { Firm.sent($0, rLeg.name) || Firm.named($0.text, rLeg.name) })
+            let sameSide = sameSender || named
+            let returnReminder = rLast == nil && hLast != nil && rDay == hLast && (!hLeg.last.known || !rLeg.from.known || BookingTerms.near(hLeg.last, rLeg.from)) && sameSide
+            let bareReminder = rLast == nil && (rLeg.booking.isEmpty || hLeg.booking.isEmpty) && (rLeg.name.isEmpty || hLeg.name.isEmpty) && meet(hDay, hLast, rDay, rLast) && sameSide
+            return returnReminder || bareReminder
+        }
+        var attached: Set<Int> = []
+        let pending = carEntries(now).filter { $0.replaced == nil && !$0.mine && Leg.of($0).map { !$0.cancelled && $0.part.isEmpty } == true }
             .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
         for r in pending {
-            guard let rLeg = Leg.of(r), let rDay = FolderCheck.date(r.value) else { continue }
-            let rLast = FolderCheck.date(rLeg.end).flatMap { $0 > rDay ? $0 : nil }, rMail = mail(r)
+            let rMail = mail(r)
             guard let rCar = Car(r, rMail) else { continue }
-            let entries = carEntries()
-            let active = entries.filter { $0.replaced == nil && $0.id != r.id }.compactMap { Car($0, mail($0)) }
+            let rLeg = rCar.leg, rDay = rCar.day, rLast = rCar.last
+            let entries = carEntries(now)
+            let matches = entries.filter { $0.replaced == nil && Leg.of($0).map { $0.cancelled && $0.part.isEmpty } == true }
+                .filter { matchesCancel(r, rLeg, rDay, rLast, rMail, $0, entries, attached) }
+            guard matches.count == 1, let match = matches.first else { continue }
+            let active = entries.filter { $0.replaced == nil && $0.id != r.id && Leg.of($0).map { !$0.cancelled && $0.part.isEmpty } == true }.compactMap { h -> Car? in
+                guard let (s, l) = folded(chainOf(h, entries)), !l.cancelled, l.part.isEmpty else { return nil }
+                var copy = h; copy.value = s; copy.plan = l.text
+                return Car(copy, mail(h))
+            }
             let fitsActive = active.contains { u in
-                Leg.rank(u.e, r) > 0 || (u.e.mail == r.mail && u.e.message == r.message) || (!apart(u, rCar, active) && told(u, rCar))
+                let substantive = u.last != nil || !u.numbers.isEmpty || u.e.mine
+                if !substantive && matchesCancel(u.e, u.leg, u.day, u.last, u.mail, match, entries, attached) { return false }
+                let returnConflict = (!rLeg.booking.isEmpty && !u.leg.booking.isEmpty && !BookingTerms.sameBooking(u.leg.booking, rLeg.booking))
+                    || (!rLeg.name.isEmpty && !u.leg.name.isEmpty && !Firm.alike(u.leg.name, rLeg.name))
+                    || (u.leg.last.known && rLeg.from.known && !BookingTerms.near(u.leg.last, rLeg.from))
+                    || others(u.leg, rLeg)
+                let returnFits = rLast == nil && u.last != nil && rDay == u.last && !returnConflict && told(u, rCar)
+                return Leg.rank(u.e, r) > 0 || (u.e.mail == r.mail && u.e.message == r.message) || (!apart(u, rCar, active) && told(u, rCar)) || returnFits
             }
             if fitsActive { continue }
-            let matches = entries.filter { $0.replaced == nil && Leg.of($0).map { $0.cancelled && $0.part.isEmpty } == true }.filter { h in
-                let chain = entries.filter { $0.replaced == h.id && $0.id != h.id } + [h]
-                guard let cancelAt = chain.filter({ Leg.of($0)?.cancelled == true }).map(\.at).max(), r.at > cancelAt,
-                      !chain.contains(where: { $0.mail == r.mail && $0.message == r.message }),
-                      let (hStart, hLeg) = folded(h, entries) else { return false }
-                if !rLeg.booking.isEmpty, !hLeg.booking.isEmpty, !BookingTerms.sameBooking(hLeg.booking, rLeg.booking) { return false }
-                if !rLeg.name.isEmpty, !hLeg.name.isEmpty, !Firm.alike(hLeg.name, rLeg.name) { return false }
-                if BookingTerms.twoPlaces(hLeg.from, rLeg.from) || others(hLeg, rLeg) { return false }
-                var hEntry = h; hEntry.value = hStart; hEntry.plan = hLeg.text
-                if Leg.rank(hEntry, r) > 0 { return true }
-                guard let hDay = FolderCheck.date(hStart) else { return false }
-                let hLast = FolderCheck.date(hLeg.end).flatMap { $0 > hDay ? $0 : nil }
-                let hMails = chain.compactMap(mail)
-                let sameSender = rMail.map { rm in hMails.contains { Firm.oneSender($0, rm) } } ?? false
-                let named = (!hLeg.name.isEmpty && !rLeg.name.isEmpty && Firm.alike(hLeg.name, rLeg.name))
-                    || (rMail.map { !hLeg.name.isEmpty && (Firm.sent($0, hLeg.name) || Firm.named($0.text, hLeg.name)) } ?? false)
-                    || (!rLeg.name.isEmpty && hMails.contains { Firm.sent($0, rLeg.name) || Firm.named($0.text, rLeg.name) })
-                let sameSide = sameSender || named
-                let returnReminder = rLast == nil && hLast != nil && rDay == hLast && (!hLeg.last.known || !rLeg.from.known || BookingTerms.near(hLeg.last, rLeg.from)) && sameSide
-                let bareReminder = rLast == nil && rLeg.name.isEmpty && rLeg.booking.isEmpty && meet(hDay, hLast, rDay, rLast) && sameSide
-                return returnReminder || bareReminder
-            }
-            guard matches.count == 1, let match = matches.first else { continue }
             var cancelledLeg = rLeg; cancelledLeg.cancelled = true
             now[r.id]?.plan = cancelledLeg.text; now[r.id]?.replaced = nil
             now[match.id]?.replaced = r.id
-            for e in all where now[e.id]?.replaced == match.id { now[e.id]?.replaced = r.id }
+            for e in all { if now[e.id]?.replaced == match.id { now[e.id]?.replaced = r.id } }
+            attached.insert(r.id)
         }
     }
 
