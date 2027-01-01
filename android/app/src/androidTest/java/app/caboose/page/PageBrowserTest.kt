@@ -910,6 +910,8 @@ class PageBrowserTest {
             assertFalse("second private task has no normal cookie: $checkHeader2", "normal=keep" in checkHeader2)
             assertFalse("second private task has no stale cookie: $checkHeader2", "stale=1" in checkHeader2)
             assertFalse("second private page saw no private cookie: $check2", "sid=priv-1" in check2)
+            assertTrue("second private page saw no header cookie: $check2", "Header: none" in check2)
+            assertTrue("second private page saw no js cookie: $check2", "JS: none" in check2)
 
             task1.release()
             reply2.complete(); task2.finish(reply2); task2.release()

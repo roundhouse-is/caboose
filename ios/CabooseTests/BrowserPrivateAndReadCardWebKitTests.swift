@@ -140,7 +140,8 @@ import WebKit
             // Release the desk slot while keeping t1's private page alive so t2 can check the same host.
             t1.finish()
             #expect(!page1.isDiscarded && t1.hasPage)
-            #expect(await !page1.cookieNames().isEmpty)
+            let page1Cookies = await BrowserJar.allCookies(in: page1.dataStore, within: Self.failure)
+            #expect(page1Cookies.contains { $0.name == "sid" && $0.value == "priv-1" && $0.domain == "127.0.0.1" })
 
             t2.begin()
             let check2 = try await t2.open("\(s.url)/check-cookie?task=2")
@@ -148,6 +149,7 @@ import WebKit
             let header2 = checkReq2.headers["cookie"] ?? ""
             #expect(!header2.contains("sid=priv-1") && !header2.contains("saved=1"), "HEADER2:\(header2)")
             #expect(!check2.contains("sid=priv-1"), "CHECK2:\(check2)")
+            #expect(check2.contains("Header: none") && check2.contains("JS: none"), "CHECK2:\(check2)")
             t2.finish()
 
             let persistentDuring = await BrowserJar.allCookies(within: Self.failure)
@@ -166,6 +168,7 @@ import WebKit
             let headerAfter = afterReq.headers["cookie"] ?? ""
             #expect(!headerAfter.contains("sid=priv-1") && !headerAfter.contains("saved=1"), "AFTER:\(headerAfter)")
             #expect(!after.contains("sid=priv-1"), "AFTER_PAGE:\(after)")
+            #expect(after.contains("Header: none") && after.contains("JS: none"), "AFTER_PAGE:\(after)")
             t1.finish()
 
             let persistentAfter = await BrowserJar.allCookies(within: Self.failure)
