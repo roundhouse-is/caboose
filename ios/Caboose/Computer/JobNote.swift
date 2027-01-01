@@ -44,7 +44,7 @@ nonisolated struct JobNote: Codable, Equatable, Sendable {
 }
 
 /// What a tap on the card of a job does.
-nonisolated enum JobTap: String, Sendable { case no = "No", yes = "Yes", showList = "ShowList", stop = "Stop", undo = "Undo", goOn = "GoOn", tryAgain = "TryAgain", without = "Without" }
+nonisolated enum JobTap: String, Sendable { case no = "No", yes = "Yes", showList = "ShowList", stop = "Stop", undo = "Undo", goOn = "GoOn", tryAgain = "TryAgain", tryAgainWarned = "TryAgainWarned", without = "Without" }
 
 /// The card of a job: what it is, how it stands, what is lost, and what can be tapped. The Android app draws the same, held by `computer/jobs.json`.
 nonisolated struct JobFace: Equatable, Sendable {
@@ -71,7 +71,11 @@ nonisolated struct JobFace: Equatable, Sendable {
         let there = away.isEmpty ? "" : "\(away) It goes on there."
         guard let known = work ?? note.last else {
             if note.refused == .unreachable { return face(.bad, ["\(at) did not answer. It is not known whether it began."], [.tryAgain]) }
-            if let why = note.refused { return face(.bad, [JobWords.why(why, at, website: note.press != nil), JobWords.nothing(note)]) }
+            if let why = note.refused {
+                let unclear = why == .unclear
+                let retry: [JobTap] = unclear && note.wentOn != true && note.what != nil ? [.tryAgainWarned] : []
+                return face(.bad, [JobWords.why(why, at, website: note.press != nil, files: note.what != nil), unclear ? "" : JobWords.nothing(note)], retry)
+            }
             return face(paired && here ? .going : .over, [!paired ? away : !here ? there : "It starts at \(at)."])
         }
         if !WorkRules.isOver(known), Int(known.started) + kept < now { return face(.over, ["How it ended is not known any more."]) }
@@ -100,7 +104,11 @@ nonisolated struct JobFace: Equatable, Sendable {
                         [JobWords.ended(known, note, end, at), JobWords.tried(known), JobWords.left(end.leftBehind), note.byRule == true ? "Allowed without asking." : "", undone],
                         undo + again, note.undone == nil ? JobWords.notDone(known.tried) + JobWords.names(end.files, end.count) : [])
         case .failed(let f):
-            return face(.bad, [JobWords.why(f.why, at, website: note.press != nil), JobWords.tried(known), f.why == .unclear ? "" : JobWords.nothing(note)], again + without, JobWords.notDone(known.tried))
+            let unclear = f.why == .unclear
+            let isWebsite = note.press != nil || known.kind == .act
+            let isFiles = !isWebsite && (note.what != nil || [.job, .put, .sort].contains(known.kind))
+            let taps: [JobTap] = (unclear ? (note.wentOn != true && note.what != nil ? [.tryAgainWarned] : []) : again) + without
+            return face(.bad, [JobWords.why(f.why, at, website: isWebsite, files: isFiles), JobWords.tried(known), unclear ? "" : JobWords.nothing(note)], taps, JobWords.notDone(known.tried))
         }
     }
 }

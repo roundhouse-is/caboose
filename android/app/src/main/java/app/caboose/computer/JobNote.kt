@@ -52,7 +52,7 @@ data class JobNote(
 }
 
 /** What a tap on the card of a job does. */
-enum class JobTap { No, Yes, ShowList, Stop, Undo, GoOn, TryAgain, Without }
+enum class JobTap { No, Yes, ShowList, Stop, Undo, GoOn, TryAgain, TryAgainWarned, Without }
 
 /** The card of a job: what it is, how it stands, what is lost, and what can be tapped. The iPhone app draws the same, held by `computer/jobs.json`. */
 data class JobFace(val title: String, val tone: Tone, val lines: List<String>, val taps: List<JobTap> = emptyList(), /** The files or folders by name, below the lines. */ val rows: List<String> = emptyList(), /** See [JobWords.Question.at]. */ val at: String = "") {
@@ -74,7 +74,11 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
                 JobFace(JobWords.title(note), tone, lines.filter { it.isNotEmpty() }, if (paired && here) taps else emptyList(), rows)
             val away = if (!paired) ComputerWords.notConnected(note.name) else if (!here) "$at cannot be reached now." else ""
             if (note.refused == ComputerWhy.Unreachable && known == null) return face(Tone.Bad, listOf("$at did not answer. It is not known whether it began."), listOf(JobTap.TryAgain))
-            if (note.refused != null && known == null) return face(Tone.Bad, listOf(JobWords.why(note.refused, at, note.press != null), JobWords.nothing(note)))
+            if (note.refused != null && known == null) {
+                val unclear = note.refused == ComputerWhy.Unclear
+                val retry = listOfNotNull(JobTap.TryAgainWarned.takeIf { unclear && !note.wentOn && note.what != null })
+                return face(Tone.Bad, listOf(JobWords.why(note.refused, at, website = note.press != null, files = note.what != null), if (unclear) "" else JobWords.nothing(note)), retry)
+            }
             if (known == null) return face(if (paired && here) Tone.Going else Tone.Over, listOf(if (!paired) away else if (!here) "$away It goes on there." else "It starts at $at."))
             if (!WorkRules.isOver(known) && known.started + KEPT < now) return face(Tone.Over, listOf("How it ended is not known any more."))
             val lost = JobWords.loses(note)
@@ -94,7 +98,13 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
                 is ComputerWorkState.Ended -> face(if (note.undone != null || note.yes == false) Tone.Over else Tone.Done,
                     listOf(JobWords.ended(known, note, s.content, at), JobWords.tried(known), JobWords.left(s.content.leftBehind), auto(note)) + undone(note),
                     undo(note, known, now) + again(note, known), if (note.undone == null) JobWords.notDone(known.tried) + JobWords.names(s.content.files, s.content.count) else emptyList())
-                is ComputerWorkState.Failed -> face(Tone.Bad, listOf(JobWords.why(s.content.why, at, note.press != null), JobWords.tried(known), if (s.content.why == ComputerWhy.Unclear) "" else JobWords.nothing(note)), again(note, known) + without(note, known), JobWords.notDone(known.tried))
+                is ComputerWorkState.Failed -> {
+                    val unclear = s.content.why == ComputerWhy.Unclear
+                    val isWebsite = note.press != null || known.kind == ComputerWorkKind.Act
+                    val isFiles = !isWebsite && (note.what != null || known.kind in setOf(ComputerWorkKind.Job, ComputerWorkKind.Put, ComputerWorkKind.Sort))
+                    val taps = (if (unclear) listOfNotNull(JobTap.TryAgainWarned.takeIf { !note.wentOn && note.what != null }) else again(note, known)) + without(note, known)
+                    face(Tone.Bad, listOf(JobWords.why(s.content.why, at, website = isWebsite, files = isFiles), JobWords.tried(known), if (unclear) "" else JobWords.nothing(note)), taps, JobWords.notDone(known.tried))
+                }
             }
         }
 

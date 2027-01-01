@@ -101,6 +101,14 @@ enum JobNotes {
                 if case .fault(let f)? = heard.result { $0.refused = f.why }
             }
             return bad(heard)
+        case .tryAgainWarned:
+            var retry: ComputerWhat?
+            if let work, let job {
+                let files = WorkRules.toTryAgain(work)
+                if !files.isEmpty { retry = .job(.init(job: job.job, from: files)) }
+            }
+            guard let what = retry ?? note.what else { return nil }
+            return await anew(what)
         case .without:
             guard let work, let job else { return nil }
             return await anew(.job(.init(job: job.job, from: WorkRules.withoutThoseInTheWay(work, job))))

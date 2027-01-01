@@ -102,7 +102,7 @@ struct JobCard: View {
         .clipShape(.rect(cornerRadius: 14)).card(asks ? Ink.amber : Ink.line)
     }
 
-    private func word(_ t: JobTap) -> String { switch t { case .stop: "Stop it"; case .undo: "Undo"; case .goOn, .yes: "Go on"; case .tryAgain: "Try again"; case .without: "Start without them"; case .no: "Not now"; case .showList: "Show the whole list" } }
+    private func word(_ t: JobTap) -> String { switch t { case .stop: "Stop it"; case .undo: "Undo"; case .goOn, .yes: "Go on"; case .tryAgain: "Try again"; case .tryAgainWarned: "Try again (may run twice)"; case .without: "Start without them"; case .no: "Not now"; case .showList: "Show the whole list" } }
     private func going(_ t: JobTap) -> String { switch t { case .stop: "Stopping"; case .undo: "Taking it back"; default: "Starting" } }
 }
 

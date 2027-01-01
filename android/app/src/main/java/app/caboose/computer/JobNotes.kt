@@ -82,6 +82,10 @@ object JobNotes {
                 change(ctx, note.work) { it.copy(last = began, refused = if (began != null) null else (heard.result as? ComputerCallResult.Fault)?.content?.why ?: it.refused) }
                 bad(heard)
             } else anew(ComputerWhat.Job(job!!.copy(from = WorkRules.toTryAgain(work))))
+            JobTap.TryAgainWarned -> {
+                val retry = if (work != null && job != null) WorkRules.toTryAgain(work).takeIf { it.isNotEmpty() }?.let { ComputerWhat.Job(job.copy(from = it)) } else null
+                anew(retry ?: note.what ?: return null)
+            }
             JobTap.Without -> anew(ComputerWhat.Job(job!!.copy(from = WorkRules.withoutThoseInTheWay(work ?: return null, job))))
         }
     }
