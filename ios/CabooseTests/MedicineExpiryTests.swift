@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import Caboose
@@ -20,7 +21,8 @@ struct MedicineExpiryTests {
             let user = c["user"]?.text ?? ""
             let photos = (c["photos"]?.items ?? []).compactMap(\.text)
 
-            let got = photos.flatMap { MedicineExpiry.expired($0, userText: user, today: today) }
+            let medicine = photos.contains { MedicineExpiry.isMedicine($0, user) }
+            let got = photos.flatMap { MedicineExpiry.expired($0, userText: user, today: today, medicine: medicine) }
             let want = c["expired"]?.items ?? []
             #expect(got.count == want.count, "\(id) count")
             guard got.count == want.count else { continue }
@@ -41,5 +43,20 @@ struct MedicineExpiryTests {
         let today = Day("2026-12-27")!
         #expect(await MedicineExpiry.tail(for: [], userText: "Can I take this tablet?", today: today).isEmpty)
         #expect(await MedicineExpiry.tail(for: [Data([1, 2, 3])], userText: "Can I take this tablet?", today: today).isEmpty)
+    }
+
+    @Test func expiredDefaultsToSinglePhotoMedicineCheck() {
+        let today = Day("2026-12-27")!
+        #expect(MedicineExpiry.expired("08/2026", userText: "Can I take this?", today: today).isEmpty)
+    }
+
+    @Test func joinLinesGroupsCloseRowsWithoutCycle() {
+        let items: [(y: CGFloat, x: CGFloat, text: String)] = [
+            (y: 10, x: 100, text: "2026"),
+            (y: 13, x: 50, text: "08/"),
+            (y: 16, x: 10, text: "EXP"),
+            (y: 40, x: 20, text: "Ibuprofen"),
+        ]
+        #expect(MedicineExpiry.joinLines(items) == "EXP 08/ 2026\nIbuprofen")
     }
 }

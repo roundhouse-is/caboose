@@ -13,6 +13,9 @@ import app.caboose.vision.Photo
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** What was read from one page. [look] draws it for the card: upright, even, and small enough to keep. */
 class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words were read from a picture and can hold a misread letter. */ val fromPicture: Boolean, val quality: ReadQuality = ReadQuality.NONE, /** Who read the words: [Reader.SERVER] or [Reader.PHONE], blank for a page that had its words already. */ val by: String = "", val look: () -> ByteArray?) {
@@ -174,6 +177,7 @@ object PageWords {
     private const val DATA = "deu.traineddata"
     /** The turn is chosen on a copy with this long edge. */
     private const val CHOOSE_EDGE = 1500
+    private val lock = ReentrantLock()
 
     /** The reader wants a folder of its own and not a file inside the app. */
     private fun data(ctx: Context): File {
@@ -187,20 +191,39 @@ object PageWords {
      * One after the other: each takes a lot of memory. Nothing is read on a chip that the reader has no build for.
      * A poor read is tried again on the other three turns of a small copy, and the best of the four is read in full.
      */
-    @Synchronized
-    fun read(ctx: Context, g: Grey, forms: Boolean = false): PageRead = reading(ctx, PageRead(emptyList(), ReadQuality(0, 0f))) { t ->
-        val first = page(t, g, forms)
-        if (!first.quality.poor) first else {
-            val best = choose(t, g, forms)
-            if (best == 0) first else page(t, g.quarter(best), forms).let { PageRead(it.pieces, it.quality, best, it.rawPieces) }.takeUnless { it.quality.score <= first.quality.score } ?: first
+    fun read(ctx: Context, g: Grey, forms: Boolean = false): PageRead = lock.withLock {
+        reading(ctx, PageRead(emptyList(), ReadQuality(0, 0f))) { t ->
+            val first = page(t, g, forms)
+            if (!first.quality.poor) first else {
+                val best = choose(t, g, forms)
+                if (best == 0) first else page(t, g.quarter(best), forms).let { PageRead(it.pieces, it.quality, best, it.rawPieces) }.takeUnless { it.quality.score <= first.quality.score } ?: first
+            }
+        }
+    }
+
+    /** Single-pass read without rotation retries; returns an empty read if the lock is not free within [lockTimeoutMs]. */
+    fun readOnce(ctx: Context, g: Grey, forms: Boolean = false, lockTimeoutMs: Long = Long.MAX_VALUE): PageRead {
+        val empty = PageRead(emptyList(), ReadQuality(0, 0f))
+        val acquired = try {
+            lock.tryLock(lockTimeoutMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return empty
+        }
+        if (!acquired) return empty
+        return try {
+            reading(ctx, empty) { t -> page(t, g, forms) }
+        } finally {
+            lock.unlock()
         }
     }
 
     /** How many quarter turns to the right put the words of [g] upright, 0 when they are, or when no turn reads better. Reads a small copy only. */
-    @Synchronized
-    fun turnOf(ctx: Context, g: Grey): Int = reading(ctx, 0) { t ->
-        val n = shrink(g)
-        if (!page(t, g.smaller(n), false).quality.poor) 0 else choose(t, g, false)
+    fun turnOf(ctx: Context, g: Grey): Int = lock.withLock {
+        reading(ctx, 0) { t ->
+            val n = shrink(g)
+            if (!page(t, g.smaller(n), false).quality.poor) 0 else choose(t, g, false)
+        }
     }
 
     private fun shrink(g: Grey) = maxOf(1, maxOf(g.width, g.height) / CHOOSE_EDGE)

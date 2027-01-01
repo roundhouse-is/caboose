@@ -19,7 +19,7 @@ nonisolated enum MedicineExpiry {
     }
 
     private enum Label: Equatable {
-        case expiry(String)
+        case expiry(String, punct: Bool = false)
         case excluded
         case none
     }
@@ -32,6 +32,7 @@ nonisolated enum MedicineExpiry {
         let monthYear: Bool
         var spaceMonthYear = false
         var shortUnlabelledYear = false
+        var dotMonthTwo = false
     }
 
     private static let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -70,9 +71,10 @@ nonisolated enum MedicineExpiry {
             + "|zulassung|zul|art|pzn|gtin|ean|ndc|sku|reg"
             + "|copyright|invoice|receipt|order|born|dob|geb"
             + "|valid from|g[uü]ltig ab|valid through|valid thru|since|from|ab|von|effective|updated"
+            + "|eur|usd|gbp|chf"
 
     private static let expirySuffix = Finder("(?i)(?<!\\p{L})(\(expiryNames))(?:\\.?\\s*(?:date|datum)?\\s*[:=/-]?\\s*|\\s+)$")
-    private static let excludedSuffix = Finder("(?i)(?:(?<!\\p{L})(\(excludedNames))(?:\\.?\\s*(?:date|datum)?\\s*[:=/-]?\\s*|\\s+)|©\\s*)$")
+    private static let excludedSuffix = Finder("(?i)(?:(?<!\\p{L})(\(excludedNames))(?:\\.?\\s*(?:date|datum)?\\s*[:=/-]?\\s*|\\s+)|[©€£\\$]\\s*)$")
     private static let expiryWhole = Finder("(?i)^\\s*(\(expiryNames))\\.?\\s*(?:date|datum)?\\s*[:=-]?\\s*$")
     private static let excludedWhole = Finder("(?i)^\\s*(?:(\(excludedNames))\\.?\\s*(?:date|datum)?\\s*[:=-]?|©)\\s*$")
 
@@ -87,7 +89,7 @@ nonisolated enum MedicineExpiry {
     private static let numericMonthSpace = Finder("(?<!\\d)(0[1-9]|1[0-2])\\s+(\\d{4})(?!\\d)")
     private static let numericMonthTwo = Finder("(?<!\\d[./-])(?<!\\d)(0[1-9]|1[0-2])\\s*([./-])\\s*(\\d{2})(?!\\d)(?![./-]\\d)")
 
-    private static let unitAfter = Finder("(?i)^\\s*(?:mg|mcg|ug|µg|iu|ml|g|kg|mm|cm|hz|tablets?|tabletten?|capsules?|kapseln?|comprim[eé]s?|pastillas?|tabs?|caps?|pills?|hrs?|hours?|days?|wk|weeks?|pcs?|st|stk|x|%)(?!\\p{L})")
+    private static let unitAfter = Finder("(?i)^\\s*(?:mg|mcg|ug|µg|iu|ml|g|kg|mm|cm|hz|tablets?|tabletten?|capsules?|kapseln?|comprim[eé]s?|pastillas?|tabs?|caps?|pills?|hrs?|hours?|days?|wk|weeks?|pcs?|st|stk|x|%|eur|usd|gbp|chf|€|£|\\$)(?!\\p{L})")
     private static let medicineStrength = Finder("(?i)(?<!\\p{L})\\d+(?:[.,]\\d+)?\\s*(?:mg|mcg|µg|ug|iu)(?!\\p{L})")
     private static let medicineWords = Finder(
         "(?i)(?<!\\p{L})(?:tablets?|tabletten?|filmtabletten?|capsules?|kapseln?|g[eé]lules?|comprim[eé]s?|comprimidos?|compresse|pastillas?"
@@ -99,7 +101,7 @@ nonisolated enum MedicineExpiry {
     )
 
     /// Expired printed dates found in `text` for `today`. `userText` only informs medicine-context fallback.
-    static func expired(_ text: String, userText: String = "", today: Day) -> [Found] {
+    static func expired(_ text: String, userText: String = "", today: Day, medicine: Bool? = nil) -> [Found] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         var labelledFound: [Found] = []
         var unlabelledFound: [Found] = []
@@ -118,13 +120,13 @@ nonisolated enum MedicineExpiry {
             var prevEnd = 0
             for c in candidates {
                 let seg = ns.substring(with: NSRange(location: prevEnd, length: c.start - prevEnd))
-                let label = resolveLabel(seg, atStart: prevEnd == 0, pending: pending)
+                let label = resolveLabel(seg, atStart: prevEnd == 0, pending: pending, dotMonthTwo: c.dotMonthTwo)
                 prevEnd = c.end
                 if c.spaceMonthYear {
                     guard case .expiry = label else { continue }
                 }
                 switch label {
-                case .expiry(let name):
+                case .expiry(let name, _):
                     sawExpiryLabel = true
                     guard let last = c.dates.max(), c.dates.allSatisfy({ today > $0 }) else { continue }
                     labelledFound.append(Found(printed: cleanPrinted("\(name) \(c.raw)"), lastValid: last, monthYear: c.monthYear, ambiguous: c.dates.count > 1, labelled: true))
@@ -142,14 +144,15 @@ nonisolated enum MedicineExpiry {
         }
 
         if sawExpiryLabel { return dedupe(labelledFound) }
-        guard isMedicine(text, userText), let latest = unlabelledFound.max(by: { $0.lastValid < $1.lastValid }) else { return [] }
+        guard (medicine ?? isMedicine(text, userText)), let latest = unlabelledFound.max(by: { $0.lastValid < $1.lastValid }) else { return [] }
         return today > latest.lastValid ? [latest] : []
     }
 
     /// Formats a tail note for one or more photos, or empty when no expired date was detected.
     static func note(_ texts: [String], userText: String = "", today: Day) -> String {
+        let medicine = texts.contains { isMedicine($0, userText) }
         let perPhoto = texts.enumerated().compactMap { i, t -> (Int, [Found])? in
-            let hits = expired(t, userText: userText, today: today)
+            let hits = expired(t, userText: userText, today: today, medicine: medicine)
             return hits.isEmpty ? nil : (i + 1, hits)
         }
         guard !perPhoto.isEmpty else { return "" }
@@ -194,23 +197,34 @@ nonisolated enum MedicineExpiry {
         let seen = await first(within: ocrTimeout) { try? await request.perform(on: picture) }
         guard let lines = seen ?? nil, !lines.isEmpty else { return "" }
         let size = CGSize(width: picture.width, height: picture.height)
-        return lines.compactMap { obs -> (y: CGFloat, x: CGFloat, text: String)? in
+        let pieces = lines.compactMap { obs -> (y: CGFloat, x: CGFloat, text: String)? in
             guard let t = obs.topCandidates(1).first?.string, !t.isEmpty else { return nil }
             let box = obs.boundingBox.toImageCoordinates(size, origin: .upperLeft)
             return (box.midY, box.minX, t)
         }
-        .sorted { abs($0.y - $1.y) > 4 ? $0.y < $1.y : $0.x < $1.x }
-        .map(\.text)
-        .joined(separator: "\n")
+        return joinLines(pieces)
+    }
+
+    static func joinLines(_ items: [(y: CGFloat, x: CGFloat, text: String)]) -> String {
+        let sorted = items.sorted { $0.y != $1.y ? $0.y < $1.y : $0.x < $1.x }
+        var rows: [[(y: CGFloat, x: CGFloat, text: String)]] = []
+        for item in sorted {
+            if let last = rows.last?.last, abs(last.y - item.y) <= 4 {
+                rows[rows.count - 1].append(item)
+            } else {
+                rows.append([item])
+            }
+        }
+        return rows.map { $0.sorted { $0.x < $1.x }.map(\.text).joined(separator: " ") }.joined(separator: "\n")
     }
 
     private static func scanLine(_ line: String) -> [Candidate] {
         var out: [Candidate] = []
         func overlaps(_ start: Int, _ end: Int) -> Bool { out.contains { $0.start < end && start < $0.end } }
-        func add(_ at: NSRange, _ raw: String, _ dates: [Day], monthYear: Bool, spaceMonthYear: Bool = false, shortUnlabelledYear: Bool = false) {
+        func add(_ at: NSRange, _ raw: String, _ dates: [Day], monthYear: Bool, spaceMonthYear: Bool = false, shortUnlabelledYear: Bool = false, dotMonthTwo: Bool = false) {
             let start = at.location, end = NSMaxRange(at)
             guard !dates.isEmpty, !overlaps(start, end) else { return }
-            out.append(Candidate(start: start, end: end, raw: raw, dates: dates, monthYear: monthYear, spaceMonthYear: spaceMonthYear, shortUnlabelledYear: shortUnlabelledYear))
+            out.append(Candidate(start: start, end: end, raw: raw, dates: dates, monthYear: monthYear, spaceMonthYear: spaceMonthYear, shortUnlabelledYear: shortUnlabelledYear, dotMonthTwo: dotMonthTwo))
         }
         for m in isoFull.all(in: line) {
             guard let y = Int(m.groups[1] ?? ""), let mo = Int(m.groups[2] ?? ""), let d = Int(m.groups[3] ?? ""),
@@ -275,27 +289,43 @@ nonisolated enum MedicineExpiry {
             add(m.at, m.groups[0] ?? "", [end], monthYear: true, spaceMonthYear: true)
         }
         for m in numericMonthTwo.all(in: line) {
-            guard let mo = Int(m.groups[1] ?? ""), let yy = Int(m.groups[3] ?? ""),
+            guard let mo = Int(m.groups[1] ?? ""), let sep = m.groups[2], let yy = Int(m.groups[3] ?? ""),
                   let end = endOfMonth(2000 + yy, mo) else { continue }
-            add(m.at, m.groups[0] ?? "", [end], monthYear: true, shortUnlabelledYear: yy < 20)
+            let isDot = sep == "."
+            add(m.at, m.groups[0] ?? "", [end], monthYear: true, shortUnlabelledYear: yy < 20 || isDot, dotMonthTwo: isDot)
         }
         return out.sorted { $0.start < $1.start }
     }
 
-    private static func resolveLabel(_ segment: String, atStart: Bool, pending: Label) -> Label {
-        if let g = expirySuffix.groups(segment).first, let hit = g[1] { return .expiry(cleanPrinted(hit)) }
+    private static func resolveLabel(_ segment: String, atStart: Bool, pending: Label, dotMonthTwo: Bool) -> Label {
+        if let g = expirySuffix.groups(segment).first, let hit = g[1] {
+            let name = cleanPrinted(hit)
+            let whole = g[0] ?? ""
+            if name.lowercased() == "cad", dotMonthTwo, !whole.contains(":"), !whole.contains(".") {
+                return .none
+            }
+            return .expiry(name)
+        }
         if excludedSuffix.hit(segment) { return .excluded }
-        if atStart && segment.allSatisfy({ $0.isWhitespace || ":=-.".contains($0) }) { return pending }
+        if atStart && segment.allSatisfy({ $0.isWhitespace || ":=-.".contains($0) }) {
+            if case .expiry(let name, let punct) = pending,
+               name.lowercased() == "cad", dotMonthTwo, !punct, !segment.contains(":"), !segment.contains(".") {
+                return .none
+            }
+            return pending
+        }
         return .none
     }
 
     private static func lineLabel(_ line: String) -> Label {
-        if let g = expiryWhole.groups(line).first, let hit = g[1] { return .expiry(cleanPrinted(hit)) }
+        if let g = expiryWhole.groups(line).first, let hit = g[1] {
+            return .expiry(cleanPrinted(hit), punct: line.contains(":") || line.contains("."))
+        }
         if excludedWhole.hit(line) { return .excluded }
         return .none
     }
 
-    private static func isMedicine(_ text: String, _ userText: String) -> Bool {
+    static func isMedicine(_ text: String, _ userText: String) -> Bool {
         let combined = "\(text)\n\(userText)"
         return medicineStrength.hit(combined) || medicineWords.hit(combined)
     }

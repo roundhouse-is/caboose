@@ -567,21 +567,19 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 .reversed()
                 .filter { it.kind == "image" && it.mediaPath != null && it.mediaPath != ChatFiles.DELETED }
                 .mapNotNull { m -> m.mediaPath?.let { java.io.File(it) }?.takeIf { it.isFile } }
-            val texts = withContext(Dispatchers.IO) {
-                if (files.isNotEmpty()) {
-                    files.map { app.caboose.scan.MedicineExpiry.readText(ctx, it) }
-                } else {
-                    val url = ((lastUser as? JsonObject)?.get("content") as? JsonArray)
-                        ?.firstNotNullOfOrNull { p ->
-                            val o = p as? JsonObject ?: return@firstNotNullOfOrNull null
-                            if ((o["type"] as? JsonPrimitive)?.contentOrNull != "image_url") return@firstNotNullOfOrNull null
-                            ((o["image_url"] as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
-                        }
-                    val bytes = url?.let(app.caboose.scan.MedicineExpiry::dataImageBytes) ?: return@withContext emptyList()
-                    listOf(app.caboose.scan.MedicineExpiry.readText(ctx, bytes))
-                }
+            val userText = userTexts.lastOrNull().orEmpty()
+            val today = java.time.LocalDate.now()
+            if (files.isNotEmpty()) {
+                return app.caboose.scan.MedicineExpiry.tail(ctx, files, userText, today)
             }
-            return app.caboose.scan.MedicineExpiry.note(texts, userTexts.lastOrNull().orEmpty(), java.time.LocalDate.now())
+            val url = ((lastUser as? JsonObject)?.get("content") as? JsonArray)
+                ?.firstNotNullOfOrNull { p ->
+                    val o = p as? JsonObject ?: return@firstNotNullOfOrNull null
+                    if ((o["type"] as? JsonPrimitive)?.contentOrNull != "image_url") return@firstNotNullOfOrNull null
+                    ((o["image_url"] as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
+                }
+            val bytes = url?.let(app.caboose.scan.MedicineExpiry::dataImageBytes) ?: return ""
+            return app.caboose.scan.MedicineExpiry.tailBytes(ctx, listOf(bytes), userText, today)
         }
 
         private suspend fun base(): List<JsonElement> = front(photos).request(lastUser ?: OwnWords.now().ifEmpty { null }?.let { own -> buildJsonObject { put("role", "user"); put("content", LiveText.asked(history.last().content, own, spokenWish() != own.trim(), CalendarAdd.did(stepsOf(history.dropLast(1).lastOrNull { it.role == "assistant" && it.kind == "text" })))) } }) {

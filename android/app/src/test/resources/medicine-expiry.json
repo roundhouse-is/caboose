@@ -277,9 +277,47 @@
       "id": "invalid-and-ratio-numbers-ignored",
       "today": "2026-12-27",
       "user": "Can I take these tablets?",
-      "photos": ["EXP 13/2026\nEXP 00/2026\nEXP 31.02.2026\nEXP 08/1999\nEXP 123456\nEXP-100\nEXP 400 mg\n10/20 mg\n12/24 tablets\n05/08"],
+      "photos": ["EXP 13/2026\nEXP 00/2026\nEXP 31.02.2026\nEXP 08/1999\nEXP 1999-08-15\nEXP 123456\nEXP-100\nEXP 400 mg\n10/20 mg\n12/24 tablets\n05/08"],
       "expired": [],
       "note": ""
+    },
+    {
+      "id": "cad-receipt-amount-not-flagged",
+      "today": "2026-12-27",
+      "user": "What is this?",
+      "photos": ["Total CAD 10.25"],
+      "expired": [],
+      "note": ""
+    },
+    {
+      "id": "price-with-currency-not-flagged",
+      "today": "2026-12-27",
+      "user": "What is this?",
+      "photos": ["Ibuprofen 400 mg\n12.24 EUR\n$11.25\n£10.25\n€09.25\nUSD 08/25\n07/25 GBP\nCHF 06/25"],
+      "expired": [],
+      "note": ""
+    },
+    {
+      "id": "cad-with-punct-or-date-sep-flagged",
+      "today": "2026-12-27",
+      "user": "",
+      "photos": ["CAD: 10.25\nCAD. 09.25\nCAD 08/25\nCAD 07-25"],
+      "expired": [
+        { "printed": "CAD 10.25", "lastValid": "2025-10-31", "ambiguous": false, "labelled": true },
+        { "printed": "CAD 09.25", "lastValid": "2025-09-30", "ambiguous": false, "labelled": true },
+        { "printed": "CAD 08/25", "lastValid": "2025-08-31", "ambiguous": false, "labelled": true },
+        { "printed": "CAD 07-25", "lastValid": "2025-07-31", "ambiguous": false, "labelled": true }
+      ]
+    },
+    {
+      "id": "multi-photo-medicine-context-shared",
+      "today": "2026-12-27",
+      "user": "Can I take this?",
+      "photos": ["Ibuprofen 400 mg", "08/2026"],
+      "expired": [
+        { "printed": "08/2026", "lastValid": "2026-08-31", "ambiguous": false, "labelled": false }
+      ],
+      "note": "\n\n[Note from the photos: Photo 2: Printed date \"08/2026\" (ended 31 Aug 2026) has passed (today is Sun 27 Dec 2026). If it is the expiry or use-by date, state clearly that it has passed; for medicine, do not say it may be taken and advise asking a pharmacist or doctor.]"
     },
     {
       "id": "may-day-not-month-year",

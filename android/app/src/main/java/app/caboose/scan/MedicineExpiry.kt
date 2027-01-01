@@ -10,6 +10,17 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Base64
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Finds printed expiry dates that have passed in text read from a photo, and builds a short note
@@ -19,6 +30,12 @@ import java.util.Locale
 object MedicineExpiry {
     private const val MAX_OCR_EDGE = 1600
     private const val MAX_PRINTED = 48
+    private const val OCR_TIMEOUT_MS = 5_000L
+
+    private val ocrBusy = AtomicBoolean(false)
+    private val ocrExecutor: ExecutorService by lazy {
+        Executors.newSingleThreadExecutor { r -> Thread(r, "medicine-expiry-ocr").apply { isDaemon = true } }
+    }
 
     data class Found(
         val printed: String,
@@ -29,7 +46,7 @@ object MedicineExpiry {
     )
 
     private sealed interface Label {
-        data class Expiry(val text: String) : Label
+        data class Expiry(val text: String, val punct: Boolean = false) : Label
         data object Excluded : Label
         data object None : Label
     }
@@ -42,6 +59,7 @@ object MedicineExpiry {
         val monthYear: Boolean,
         val spaceMonthYear: Boolean = false,
         val shortUnlabelledYear: Boolean = false,
+        val dotMonthTwo: Boolean = false,
     )
 
     private val briefFmt = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
@@ -91,7 +109,8 @@ object MedicineExpiry {
             "|issued|issue|printed|print|dated|datum|date|prescribed|prescription|rezept" +
             "|zulassung|zul|art|pzn|gtin|ean|ndc|sku|reg" +
             "|copyright|invoice|receipt|order|born|dob|geb" +
-            "|valid from|g[uü]ltig ab|valid through|valid thru|since|from|ab|von|effective|updated"
+            "|valid from|g[uü]ltig ab|valid through|valid thru|since|from|ab|von|effective|updated" +
+            "|eur|usd|gbp|chf"
 
     private val ci = setOf(RegexOption.IGNORE_CASE, RegexOption.UNICODE_CASE)
 
@@ -100,7 +119,7 @@ object MedicineExpiry {
         ci,
     )
     private val excludedSuffix = Regex(
-        "(?:(?<!\\p{L})($EXCLUDED_NAMES)(?:\\.?\\s*(?:date|datum)?\\s*[:=/-]?\\s*|\\s+)|©\\s*)$",
+        "(?:(?<!\\p{L})($EXCLUDED_NAMES)(?:\\.?\\s*(?:date|datum)?\\s*[:=/-]?\\s*|\\s+)|[©€£\\$]\\s*)$",
         ci,
     )
     private val expiryWhole = Regex("^\\s*($EXPIRY_NAMES)\\.?\\s*(?:date|datum)?\\s*[:=-]?\\s*$", ci)
@@ -117,7 +136,7 @@ object MedicineExpiry {
     private val numericMonthSpace = Regex("(?<!\\d)(0[1-9]|1[0-2])\\s+(\\d{4})(?!\\d)")
     private val numericMonthTwo = Regex("(?<!\\d[./-])(?<!\\d)(0[1-9]|1[0-2])\\s*([./-])\\s*(\\d{2})(?!\\d)(?![./-]\\d)")
 
-    private val unitAfter = Regex("^\\s*(?:mg|mcg|ug|µg|iu|ml|g|kg|mm|cm|hz|tablets?|tabletten?|capsules?|kapseln?|comprim[eé]s?|pastillas?|tabs?|caps?|pills?|hrs?|hours?|days?|wk|weeks?|pcs?|st|stk|x|%)(?!\\p{L})", ci)
+    private val unitAfter = Regex("^\\s*(?:mg|mcg|ug|µg|iu|ml|g|kg|mm|cm|hz|tablets?|tabletten?|capsules?|kapseln?|comprim[eé]s?|pastillas?|tabs?|caps?|pills?|hrs?|hours?|days?|wk|weeks?|pcs?|st|stk|x|%|eur|usd|gbp|chf|€|£|\\$)(?!\\p{L})", ci)
     private val medicineStrength = Regex("(?<!\\p{L})\\d+(?:[.,]\\d+)?\\s*(?:mg|mcg|µg|ug|iu)(?!\\p{L})", ci)
     private val medicineWords = Regex(
         "(?<!\\p{L})(?:tablets?|tabletten?|filmtabletten?|capsules?|kapseln?|g[eé]lules?|comprim[eé]s?|comprimidos?|compresse|pastillas?" +
@@ -131,7 +150,7 @@ object MedicineExpiry {
     private val spaces = Regex("\\s+")
 
     /** Expired printed dates found in [text] for [today]. [userText] only informs medicine-context fallback. */
-    fun expired(text: String, userText: String = "", today: LocalDate): List<Found> {
+    fun expired(text: String, userText: String = "", today: LocalDate, medicine: Boolean? = null): List<Found> {
         if (text.isBlank()) return emptyList()
         val labelledFound = ArrayList<Found>()
         val unlabelledFound = ArrayList<Found>()
@@ -149,7 +168,7 @@ object MedicineExpiry {
             var prevEnd = 0
             for (c in candidates) {
                 val seg = line.substring(prevEnd, c.start)
-                val label = resolveLabel(seg, prevEnd == 0, pending)
+                val label = resolveLabel(seg, prevEnd == 0, pending, c.dotMonthTwo)
                 prevEnd = c.end
                 if (c.spaceMonthYear && label !is Label.Expiry) continue
                 when (label) {
@@ -175,7 +194,7 @@ object MedicineExpiry {
         }
 
         if (sawExpiryLabel) return dedupe(labelledFound)
-        if (!isMedicine(text, userText) || unlabelledFound.isEmpty()) return emptyList()
+        if (!(medicine ?: isMedicine(text, userText)) || unlabelledFound.isEmpty()) return emptyList()
         // When OCR drops both MFG and EXP labels, the latest unlabelled month-year is the expiry.
         val latest = unlabelledFound.maxByOrNull { it.lastValid } ?: return emptyList()
         return if (today.isAfter(latest.lastValid)) listOf(latest) else emptyList()
@@ -183,8 +202,9 @@ object MedicineExpiry {
 
     /** Formats a tail note for one or more photos, or empty when no expired date was detected. */
     fun note(texts: List<String>, userText: String = "", today: LocalDate): String {
+        val medicine = texts.any { isMedicine(it, userText) }
         val perPhoto = texts.mapIndexedNotNull { i, t ->
-            val hits = expired(t, userText, today)
+            val hits = expired(t, userText, today, medicine)
             if (hits.isEmpty()) null else (i + 1) to hits
         }
         if (perPhoto.isEmpty()) return ""
@@ -221,54 +241,117 @@ object MedicineExpiry {
         return runCatching { Base64.getDecoder().decode(url.substring(idx + marker.length)) }.getOrNull()
     }
 
+    /** Reads text on this phone from each stored photo and returns the expiry tail note, or empty. */
+    suspend fun tail(ctx: Context, files: List<File>, userText: String, today: LocalDate): String {
+        if (files.isEmpty()) return ""
+        val texts = ArrayList<String>(files.size)
+        for (file in files) {
+            currentCoroutineContext().ensureActive()
+            texts += readText(ctx, file)
+        }
+        return note(texts, userText, today)
+    }
+
+    /** Reads text on this phone from encoded photo bytes and returns the expiry tail note, or empty. */
+    suspend fun tailBytes(ctx: Context, photos: List<ByteArray>, userText: String, today: LocalDate): String {
+        if (photos.isEmpty()) return ""
+        val texts = ArrayList<String>(photos.size)
+        for (bytes in photos) {
+            currentCoroutineContext().ensureActive()
+            texts += readText(ctx, bytes)
+        }
+        return note(texts, userText, today)
+    }
+
     /** Reads text from a stored photo on this phone (reusing any LibraryRead sidecar first). */
-    fun readText(ctx: Context, file: File): String {
-        LibraryRead.of(file.path)?.pages?.joinToString("\n")?.takeIf { it.isNotBlank() }?.let { return it }
-        if (!file.isFile) return ""
+    suspend fun readText(ctx: Context, file: File): String {
+        val sidecar = withContext(Dispatchers.IO) {
+            LibraryRead.of(file.path)?.pages?.joinToString("\n")?.takeIf { it.isNotBlank() }
+                ?: if (!file.isFile) "" else null
+        }
+        if (sidecar != null) return sidecar
         return readBitmapText(ctx) { opts -> BitmapFactory.decodeFile(file.path, opts) }
     }
 
     /** Reads text from encoded photo bytes on this phone. */
-    fun readText(ctx: Context, bytes: ByteArray): String {
+    suspend fun readText(ctx: Context, bytes: ByteArray): String {
         if (bytes.isEmpty()) return ""
         return readBitmapText(ctx) { opts -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) }
     }
 
-    private fun readBitmapText(ctx: Context, decode: (BitmapFactory.Options) -> Bitmap?): String {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        decode(bounds)
-        val long = maxOf(bounds.outWidth, bounds.outHeight)
-        if (long <= 0) return ""
-        var sample = 1
-        while (long / (sample * 2) >= MAX_OCR_EDGE) sample *= 2
-        val bmp = try {
-            decode(BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            })
-        } catch (_: OutOfMemoryError) {
+    internal suspend fun readBounded(
+        timeoutMs: Long = OCR_TIMEOUT_MS,
+        gate: AtomicBoolean = ocrBusy,
+        executor: ExecutorService = ocrExecutor,
+        work: (remainingMs: Long) -> String,
+    ): String {
+        if (timeoutMs <= 0L || !gate.compareAndSet(false, true)) return ""
+        val done = CompletableDeferred<String>()
+        val deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        try {
+            executor.execute {
+                val result = try {
+                    val leftMs = TimeUnit.NANOSECONDS.toMillis((deadlineNs - System.nanoTime()).coerceAtLeast(0L))
+                    if (leftMs <= 0L) "" else work(leftMs)
+                } catch (_: Exception) {
+                    ""
+                } catch (_: OutOfMemoryError) {
+                    ""
+                } finally {
+                    gate.set(false)
+                }
+                done.complete(result)
+            }
+        } catch (_: RejectedExecutionException) {
+            gate.set(false)
             return ""
-        } ?: return ""
-        val grey = try {
-            PaperPages.grey(bmp)
-        } finally {
-            bmp.recycle()
         }
-        return try {
-            PageWords.read(ctx, grey, forms = true).pieces.joinToString("\n") { it.text }
-        } catch (_: Exception) {
-            ""
-        } catch (_: OutOfMemoryError) {
-            ""
+        return withTimeoutOrNull(timeoutMs) { done.await() }.orEmpty()
+    }
+
+    private suspend fun readBitmapText(ctx: Context, decode: (BitmapFactory.Options) -> Bitmap?): String {
+        if (ocrBusy.get()) return ""
+        val grey = withContext(Dispatchers.IO) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            decode(bounds)
+            val long = maxOf(bounds.outWidth, bounds.outHeight)
+            if (long <= 0) return@withContext null
+            var sample = 1
+            while (long / (sample * 2) >= MAX_OCR_EDGE) sample *= 2
+            val bmp = try {
+                decode(BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                })
+            } catch (_: OutOfMemoryError) {
+                return@withContext null
+            } ?: return@withContext null
+            try {
+                PaperPages.grey(bmp)
+            } finally {
+                bmp.recycle()
+            }
+        } ?: return ""
+        return readBounded { leftMs ->
+            PageWords.readOnce(ctx, grey, forms = true, lockTimeoutMs = leftMs).pieces.joinToString("\n") { it.text }
         }
     }
 
     private fun scanLine(line: String): List<Candidate> {
         val out = ArrayList<Candidate>()
         fun overlaps(start: Int, end: Int) = out.any { it.start < end && start < it.end }
-        fun add(start: Int, end: Int, raw: String, dates: List<LocalDate>, monthYear: Boolean, spaceMonthYear: Boolean = false, shortUnlabelledYear: Boolean = false) {
+        fun add(
+            start: Int,
+            end: Int,
+            raw: String,
+            dates: List<LocalDate>,
+            monthYear: Boolean,
+            spaceMonthYear: Boolean = false,
+            shortUnlabelledYear: Boolean = false,
+            dotMonthTwo: Boolean = false,
+        ) {
             if (dates.isEmpty() || overlaps(start, end)) return
-            out += Candidate(start, end, raw, dates, monthYear, spaceMonthYear, shortUnlabelledYear)
+            out += Candidate(start, end, raw, dates, monthYear, spaceMonthYear, shortUnlabelledYear, dotMonthTwo)
         }
         for (m in isoFull.findAll(line)) {
             val y = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt(); val d = m.groupValues[3].toInt()
@@ -327,26 +410,41 @@ object MedicineExpiry {
         }
         for (m in numericMonthTwo.findAll(line)) {
             val mo = m.groupValues[1].toInt()
+            val sep = m.groupValues[2]
             val yy = m.groupValues[3].toInt()
-            endOfMonth(2000 + yy, mo)?.let { add(m.range.first, m.range.last + 1, m.value, listOf(it), true, shortUnlabelledYear = yy < 20) }
+            val isDot = sep == "."
+            endOfMonth(2000 + yy, mo)?.let {
+                add(m.range.first, m.range.last + 1, m.value, listOf(it), true, shortUnlabelledYear = yy < 20 || isDot, dotMonthTwo = isDot)
+            }
         }
         return out.sortedBy { it.start }
     }
 
-    private fun resolveLabel(segment: String, atStart: Boolean, pending: Label): Label {
-        expirySuffix.find(segment)?.let { return Label.Expiry(cleanPrinted(it.groupValues[1])) }
+    private fun resolveLabel(segment: String, atStart: Boolean, pending: Label, dotMonthTwo: Boolean): Label {
+        expirySuffix.find(segment)?.let { m ->
+            val name = cleanPrinted(m.groupValues[1])
+            if (name.equals("cad", ignoreCase = true) && dotMonthTwo && ':' !in m.value && '.' !in m.value) {
+                return Label.None
+            }
+            return Label.Expiry(name)
+        }
         if (excludedSuffix.containsMatchIn(segment)) return Label.Excluded
-        if (atStart && segment.all { it.isWhitespace() || it in ":=-." }) return pending
+        if (atStart && segment.all { it.isWhitespace() || it in ":=-." }) {
+            if (pending is Label.Expiry && pending.text.equals("cad", ignoreCase = true) && dotMonthTwo && !pending.punct && ':' !in segment && '.' !in segment) {
+                return Label.None
+            }
+            return pending
+        }
         return Label.None
     }
 
     private fun lineLabel(line: String): Label {
-        expiryWhole.find(line)?.let { return Label.Expiry(cleanPrinted(it.groupValues[1])) }
+        expiryWhole.find(line)?.let { return Label.Expiry(cleanPrinted(it.groupValues[1]), punct = ':' in line || '.' in line) }
         if (excludedWhole.containsMatchIn(line)) return Label.Excluded
         return Label.None
     }
 
-    private fun isMedicine(text: String, userText: String): Boolean {
+    internal fun isMedicine(text: String, userText: String): Boolean {
         val combined = "$text\n$userText"
         return medicineStrength.containsMatchIn(combined) || medicineWords.containsMatchIn(combined)
     }
@@ -365,10 +463,10 @@ object MedicineExpiry {
     }
 
     private fun validDay(y: Int, m: Int, d: Int): LocalDate? =
-        if (m !in 1..12 || d !in 1..31) null else runCatching { LocalDate.of(y, m, d) }.getOrNull()
+        if (y !in 2000..2099 || m !in 1..12 || d !in 1..31) null else runCatching { LocalDate.of(y, m, d) }.getOrNull()
 
     private fun endOfMonth(y: Int, m: Int): LocalDate? =
-        if (m !in 1..12) null else YearMonth.of(y, m).atEndOfMonth()
+        if (y !in 2000..2099 || m !in 1..12) null else YearMonth.of(y, m).atEndOfMonth()
 
     private fun cleanPrinted(s: String): String =
         s.replace('[', ' ').replace(']', ' ')
