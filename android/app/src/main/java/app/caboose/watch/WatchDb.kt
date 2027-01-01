@@ -53,6 +53,8 @@ data class WatchRow(
     @ColumnInfo(defaultValue = "[]") val toldSummariesJson: String = "[]",
     @ColumnInfo(defaultValue = "[]") val seenUrlsJson: String = "[]",
     @ColumnInfo(defaultValue = "[]") val seenFingerprintsJson: String = "[]",
+    /** Optional latest verified entity status snapshot JSON (`facts` + `checkedAt`). */
+    @ColumnInfo(defaultValue = "") val entityStatusJson: String = "",
 ) {
     fun toSummary(): WatchSummary = WatchSummary(
         id = id,
@@ -77,6 +79,7 @@ data class WatchRow(
         endedAt = endedAt,
         consecutiveFailures = consecutiveFailures,
         firstFailureAt = firstFailureAt,
+        entityStatus = WatchEntityStatus.of(entityStatusJson),
     )
 }
 
@@ -158,6 +161,8 @@ data class WatchEventRow(
     @ColumnInfo(defaultValue = "0") val notifiedAt: Long = 0,
     /** Optional bounded read-only follow-up preparation stored as JSON (no raw HTML). */
     @ColumnInfo(defaultValue = "") val followUpJson: String = "",
+    /** Optional verified entity status facts JSON array (`[{"label":"...","value":"..."}]`). */
+    @ColumnInfo(defaultValue = "") val entityFactsJson: String = "",
 ) {
     fun toSummary(): WatchEventSummary = WatchEventSummary(
         id = id,
@@ -180,6 +185,7 @@ data class WatchEventRow(
         doneAt = doneAt,
         notifiedAt = notifiedAt,
         followUp = WatchFollowUp.of(followUpJson),
+        entityFacts = WatchEntityFacts.of(entityFactsJson),
     )
 }
 
@@ -211,6 +217,7 @@ data class WatchCopy(
                         WatchTextNorm.decodeStringList(w.seenFingerprintsJson),
                         WatchLimits.MAX_SEEN_FINGERPRINTS,
                     ),
+                    entityStatusJson = WatchEntityStatus.of(w.entityStatusJson)?.encode().orEmpty(),
                 )
             }
             val cleanSources = sources.filter { it.watchId in ids }.map { s ->
@@ -244,6 +251,7 @@ data class WatchCopy(
                     quote = e.quote.take(WatchLimits.MAX_QUOTE_CHARS),
                     actionQuote = e.actionQuote.take(WatchLimits.MAX_QUOTE_CHARS),
                     followUpJson = cleanFollowUp,
+                    entityFactsJson = WatchEntityFacts.encode(WatchEntityFacts.of(e.entityFactsJson)),
                 )
             }
             return WatchCopy(cleanWatches, cleanSources, cleanEvents)
@@ -361,4 +369,14 @@ internal val MIGRATION_WATCHES_54_55 = listOf(
 
 internal val WATCH_FOLLOW_UP_MOVE = object : Migration(54, 55) {
     override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_WATCHES_54_55.forEach { db.execSQL(it) } }
+}
+
+/** The 55 to 56 migration: stores optional verified entity status facts and watch snapshot. */
+internal val MIGRATION_WATCHES_55_56 = listOf(
+    "ALTER TABLE `watches` ADD COLUMN `entityStatusJson` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `watch_events` ADD COLUMN `entityFactsJson` TEXT NOT NULL DEFAULT ''",
+)
+
+internal val WATCH_ENTITY_FACTS_MOVE = object : Migration(55, 56) {
+    override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_WATCHES_55_56.forEach { db.execSQL(it) } }
 }

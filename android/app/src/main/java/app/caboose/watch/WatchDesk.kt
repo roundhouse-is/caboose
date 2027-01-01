@@ -253,6 +253,7 @@ object WatchDesk {
                     snoozeUntil = 0L,
                     consecutiveFailures = 0,
                     firstFailureAt = 0L,
+                    entityStatusJson = "",
                     updatedAt = now,
                 )
             )

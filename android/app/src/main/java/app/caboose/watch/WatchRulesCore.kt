@@ -10,8 +10,11 @@ import app.caboose.agent.WebText
 import app.caboose.folders.FolderDates
 import app.caboose.shop.Closed
 import app.caboose.shop.WatchStill
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -237,6 +240,7 @@ object WatchGate {
         val pageDate: String = "",
         val sameEventScore: Double? = null,
         val terminalClaim: String = "",
+        val facts: List<WatchEntityFact> = emptyList(),
     )
 
     sealed interface Decision {
@@ -249,6 +253,7 @@ object WatchGate {
             val dueDay: String,
             val terminalState: String,
             val downgradedFromAction: Boolean,
+            val entityFacts: List<WatchEntityFact> = emptyList(),
         ) : Decision
     }
 
@@ -298,6 +303,7 @@ object WatchGate {
         val outUrl = candidate.candidateUrl.trim().takeIf { it.isNotEmpty() }?.let(WatchDedup::cleanUrl).orEmpty()
         val verifiedActionQuote = if (hasActionQuote) cleanActionQuote else ""
         val terminal = verifyTerminalState(candidate.terminalClaim, "$groundedQuote $verifiedActionQuote", watchType)
+        val groundedFacts = WatchEntityFacts.filterGrounded(watchType, candidate.facts, fetchedText)
 
         return if (wantsAction && hasActionQuote) {
             val dueDay = parseDueDay(cleanActionQuote, today)
@@ -309,6 +315,7 @@ object WatchGate {
                 dueDay = dueDay,
                 terminalState = terminal,
                 downgradedFromAction = false,
+                entityFacts = groundedFacts,
             )
         } else {
             Decision.Publish(
@@ -319,6 +326,7 @@ object WatchGate {
                 dueDay = "",
                 terminalState = terminal,
                 downgradedFromAction = wantsAction,
+                entityFacts = groundedFacts,
             )
         }
     }
@@ -634,6 +642,90 @@ object WatchEntity {
     }
 }
 
+/** Grounding, length/cap bounds, live gate/belt rejection, and JSON helpers for structured entity status facts. */
+object WatchEntityFacts {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val listSer = ListSerializer(WatchEntityFact.serializer())
+    private val multiSpace = Regex("\\s+")
+    private val scoreDash = Regex("(\\d)\\s*-\\s*(\\d)")
+    private val liveGateOrBeltRx = Regex("(?i)\\b(?:gate|baggage\\s*belt|luggage\\s*belt|belt|carousel|baggage\\s*claim)\\b")
+
+    private fun cleanPart(raw: String): String =
+        multiSpace.replace(raw, " ").trim()
+
+    fun normalize(text: String): String =
+        scoreDash.replace(ResearchGround.normalise(text), "$1-$2")
+
+    fun isForbiddenClaim(label: String, value: String): Boolean =
+        liveGateOrBeltRx.containsMatchIn(normalize(label)) ||
+            liveGateOrBeltRx.containsMatchIn(normalize(value))
+
+    fun containsValue(normSource: String, normValue: String): Boolean {
+        if (normSource.isEmpty() || normValue.isEmpty()) return false
+        return Regex("(?<![\\p{L}\\p{N}])${Regex.escape(normValue)}(?![\\p{L}\\p{N}])").containsMatchIn(normSource)
+    }
+
+    fun sanitize(
+        facts: List<WatchEntityFact>,
+        maxFacts: Int = WatchLimits.MAX_ENTITY_FACTS,
+    ): List<WatchEntityFact> {
+        if (facts.isEmpty() || maxFacts <= 0) return emptyList()
+        val seenLabels = HashSet<String>()
+        val out = ArrayList<WatchEntityFact>()
+        for (fact in facts) {
+            if (out.size >= maxFacts) break
+            val label = cleanPart(fact.label)
+            val value = cleanPart(fact.value)
+            if (label.isEmpty() || value.isEmpty()) continue
+            if (label.length > WatchLimits.MAX_ENTITY_FACT_LABEL_CHARS || value.length > WatchLimits.MAX_ENTITY_FACT_VALUE_CHARS) continue
+            if (isForbiddenClaim(label, value)) continue
+            val labelKey = normalize(label)
+            if (!seenLabels.add(labelKey)) continue
+            out += WatchEntityFact(label, value)
+        }
+        return out
+    }
+
+    /** Keeps at most 3 short facts for entity watches whose values stand verbatim in [sourceText] after normalization. */
+    fun filterGrounded(
+        watchType: String,
+        facts: List<WatchEntityFact>,
+        sourceText: String,
+        maxFacts: Int = WatchLimits.MAX_ENTITY_FACTS,
+    ): List<WatchEntityFact> {
+        if (watchType != WatchType.ENTITY || facts.isEmpty() || sourceText.isBlank() || maxFacts <= 0) return emptyList()
+        val normSource = normalize(sourceText)
+        if (normSource.isEmpty()) return emptyList()
+        val seenLabels = HashSet<String>()
+        val out = ArrayList<WatchEntityFact>()
+        for (fact in facts) {
+            if (out.size >= maxFacts) break
+            val label = cleanPart(fact.label)
+            val value = cleanPart(fact.value)
+            if (label.isEmpty() || value.isEmpty()) continue
+            if (label.length > WatchLimits.MAX_ENTITY_FACT_LABEL_CHARS || value.length > WatchLimits.MAX_ENTITY_FACT_VALUE_CHARS) continue
+            if (isForbiddenClaim(label, value)) continue
+            val normValue = normalize(value)
+            if (!containsValue(normSource, normValue)) continue
+            val labelKey = normalize(label)
+            if (!seenLabels.add(labelKey)) continue
+            out += WatchEntityFact(label, value)
+        }
+        return out
+    }
+
+    fun encode(facts: List<WatchEntityFact>): String {
+        val clean = sanitize(facts)
+        return if (clean.isEmpty()) "" else json.encodeToString(listSer, clean)
+    }
+
+    fun of(raw: String): List<WatchEntityFact> {
+        if (raw.isBlank() || raw == "[]") return emptyList()
+        val parsed = runCatching { json.decodeFromString(listSer, raw) }.getOrNull() ?: return emptyList()
+        return sanitize(parsed)
+    }
+}
+
 /** Lock inheritance (Your health folder only; no standalone private watch lock) and public-search guard. */
 object WatchLock {
     fun inheritsHealthLock(folderId: Long, isHealthFolder: Boolean): Boolean =
@@ -662,6 +754,11 @@ object WatchLock {
         if (event.dueDay.isNotBlank()) append(" · Due ").append(event.dueDay)
         append('\n')
         if (event.title.isNotBlank()) append(event.title.trim()).append('\n')
+        if (event.entityFacts.isNotEmpty()) {
+            append("Facts: ")
+            append(event.entityFacts.joinToString(" · ") { "${it.label}: ${it.value}" })
+            append('\n')
+        }
         if (event.quote.isNotBlank()) append("Quote: \"").append(event.quote.trim()).append("\"\n")
         if (event.actionQuote.isNotBlank() && event.actionQuote != event.quote) {
             append("Action quote: \"").append(event.actionQuote.trim()).append("\"\n")

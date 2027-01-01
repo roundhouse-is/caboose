@@ -78,6 +78,12 @@ object WatchNotifier {
                     dueDay = ev.dueDay,
                     done = ev.doneAt > 0L,
                     followUp = WatchFollowUp.of(ev.followUpJson),
+                    watchKind = w.kind,
+                    terminalState = if (ev.kind == WatchEventKind.ENDED) {
+                        ev.dedupKey.substringAfterLast(':', "").takeIf { it in WatchTerminal.entityEnded }
+                            ?: if (w.kind == WatchType.ENTITY) w.terminalState else ""
+                    } else "",
+                    entityFacts = WatchEntityFacts.of(ev.entityFactsJson),
                 )
                 db.dao().insert(
                     Message(

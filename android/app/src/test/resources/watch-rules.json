@@ -846,5 +846,127 @@
         "expectHeldIds": []
       }
     ]
+  },
+  "entityFacts": {
+    "maxFacts": 3,
+    "maxLabelChars": 24,
+    "maxValueChars": 48,
+    "cases": [
+      {
+        "name": "grounded flight facts are kept up to 3",
+        "watchType": "entity",
+        "sourceText": "Flight NV 412 landed at 17:42 at Terminal 1. Scheduled arrival was 17:40.",
+        "facts": [
+          {"label": "Status", "value": "Landed"},
+          {"label": "Arrival", "value": "17:42"},
+          {"label": "Terminal", "value": "Terminal 1"}
+        ],
+        "expect": [
+          {"label": "Status", "value": "Landed"},
+          {"label": "Arrival", "value": "17:42"},
+          {"label": "Terminal", "value": "Terminal 1"}
+        ]
+      },
+      {
+        "name": "score spacing normalizes cleanly for final match",
+        "watchType": "entity",
+        "sourceText": "Harbour Wolves 2 - 1 Cedar City. Full time.",
+        "facts": [
+          {"label": "Status", "value": "Full time"},
+          {"label": "Score", "value": "2-1"}
+        ],
+        "expect": [
+          {"label": "Status", "value": "Full time"},
+          {"label": "Score", "value": "2-1"}
+        ]
+      },
+      {
+        "name": "ungrounded facts are dropped silently",
+        "watchType": "entity",
+        "sourceText": "Flight NV 412 scheduled 17:40.",
+        "facts": [
+          {"label": "Status", "value": "Landed"},
+          {"label": "Scheduled", "value": "17:40"},
+          {"label": "Arrival", "value": "18:05"}
+        ],
+        "expect": [
+          {"label": "Scheduled", "value": "17:40"}
+        ]
+      },
+      {
+        "name": "live gate and baggage belt claims are rejected even when in source text",
+        "watchType": "entity",
+        "sourceText": "Flight NV 412 landed 17:42 at Gate B14. Baggage belt 4. Carousel 2. Terminal 1.",
+        "facts": [
+          {"label": "Gate", "value": "Gate B14"},
+          {"label": "Baggage", "value": "Belt 4"},
+          {"label": "Claim", "value": "Carousel 2"},
+          {"label": "Status", "value": "Landed"},
+          {"label": "Terminal", "value": "Terminal 1"}
+        ],
+        "expect": [
+          {"label": "Status", "value": "Landed"},
+          {"label": "Terminal", "value": "Terminal 1"}
+        ]
+      },
+      {
+        "name": "non-entity watch ignores facts",
+        "watchType": "page",
+        "sourceText": "Batch 2 ships 18 Jan at Terminal 1.",
+        "facts": [
+          {"label": "Terminal", "value": "Terminal 1"}
+        ],
+        "expect": []
+      },
+      {
+        "name": "legacy empty facts stay empty",
+        "watchType": "entity",
+        "sourceText": "Flight NV 412 landed 17:42.",
+        "facts": [],
+        "expect": []
+      },
+      {
+        "name": "caps grounded facts at 3 and deduplicates labels",
+        "watchType": "entity",
+        "sourceText": "Flight NV 412 landed 17:42, scheduled 17:40, delayed 2 min, Terminal 1.",
+        "facts": [
+          {"label": "Status", "value": "Landed"},
+          {"label": "status", "value": "delayed 2 min"},
+          {"label": "Arrival", "value": "17:42"},
+          {"label": "Scheduled", "value": "17:40"},
+          {"label": "Terminal", "value": "Terminal 1"}
+        ],
+        "expect": [
+          {"label": "Status", "value": "Landed"},
+          {"label": "Arrival", "value": "17:42"},
+          {"label": "Scheduled", "value": "17:40"}
+        ]
+      },
+      {
+        "name": "word boundary prevents partial number match",
+        "watchType": "entity",
+        "sourceText": "Flight NV 412 arrived at Terminal 12 at 17:42.",
+        "facts": [
+          {"label": "Terminal", "value": "Terminal 1"},
+          {"label": "Delay", "value": "1"},
+          {"label": "Arrival", "value": "17:42"}
+        ],
+        "expect": [
+          {"label": "Arrival", "value": "17:42"}
+        ]
+      },
+      {
+        "name": "overlong value is dropped instead of truncated",
+        "watchType": "entity",
+        "sourceText": "Conference keynote moved to Hall B because audio setup across the main auditorium required extra checks.",
+        "facts": [
+          {"label": "Note", "value": "keynote moved to Hall B because audio setup across the main auditorium"},
+          {"label": "Venue", "value": "Hall B"}
+        ],
+        "expect": [
+          {"label": "Venue", "value": "Hall B"}
+        ]
+      }
+    ]
   }
 }

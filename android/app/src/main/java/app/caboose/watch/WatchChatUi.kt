@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -69,7 +70,141 @@ fun WatchLampPill(state: String, label: String = WatchState.lampWord(state), mod
         } else {
             Box(Modifier.size(9.dp).border(2.dp, C.edge, CircleShape))
         }
-        Text(label, style = T.mono.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = textColor, softWrap = false)
+        Text(
+            label,
+            style = T.mono.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            color = textColor,
+            softWrap = bigText() || label.contains('·'),
+        )
+    }
+}
+
+private val FactTileShape = RoundedCornerShape(10.dp)
+
+/** Compact grid of up to 3 verified entity status facts (row at normal text, stacked rows at 200%). */
+@Composable
+fun EntityFactGrid(
+    facts: List<WatchEntityFact>,
+    onEndedGround: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val shown = remember(facts) { WatchEntityFacts.sanitize(facts) }
+    if (shown.isEmpty()) return
+    val tileFill = if (onEndedGround) C.bg else C.surface2
+    if (bigText()) {
+        Column(
+            modifier.fillMaxWidth().testTag("entity-fact-grid"),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            shown.forEach { fact ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(FactTileShape)
+                        .background(tileFill)
+                        .border(1.dp, C.line, FactTileShape)
+                        .semantics(mergeDescendants = true) {}
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Stencil(fact.label, C.text2)
+                    Text(fact.value, style = T.bold, color = C.text)
+                }
+            }
+        }
+    } else {
+        Row(
+            modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag("entity-fact-grid"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            shown.forEach { fact ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(FactTileShape)
+                        .background(tileFill)
+                        .border(1.dp, C.line, FactTileShape)
+                        .semantics(mergeDescendants = true) {}
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Stencil(fact.label, C.text2)
+                    Text(fact.value, style = T.bold.copy(fontSize = 15.sp, lineHeight = 20.sp), color = C.text)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Structured status card for entity watches (flight, game, conference).
+ * Uses neutral hollow ENDED lamp for completed states, honest Checked time, no live gate/belt claims,
+ * and falls back cleanly (renders nothing) when no verified facts are available.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EntityStatusCard(
+    facts: List<WatchEntityFact>,
+    checkedAt: Long,
+    state: String,
+    modifier: Modifier = Modifier,
+    label: String = if (state == WatchState.ENDED) "ENDED" else WatchState.lampWord(state),
+    title: String = "",
+    sourceLine: String = "",
+    quote: String = "",
+    disclaimer: String = "",
+    footerNote: String = "",
+    nowMs: Long = System.currentTimeMillis(),
+    onClick: (() -> Unit)? = null,
+) {
+    val shown = remember(facts) { WatchEntityFacts.sanitize(facts) }
+    if (shown.isEmpty()) return
+    val isEnded = state == WatchState.ENDED
+    val fill = if (isEnded) C.surface2 else C.surface
+    val border = if (isEnded) C.edge else C.line
+    val headerMod = if (onClick != null) {
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Open watch details", onClick = onClick)
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Column(
+        modifier
+            .testTag("entity-status-card")
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(fill)
+            .border(2.dp, border, CardShape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(headerMod.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                WatchLampPill(state, label)
+                Text(WatchUiRules.checkedLabel(checkedAt, nowMs), style = T.small, color = C.text2)
+            }
+            if (title.isNotBlank()) {
+                Text(title, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+            }
+        }
+        EntityFactGrid(shown, onEndedGround = isEnded)
+        if (quote.isNotBlank()) {
+            Text("\"$quote\"", style = T.body, color = C.text)
+        }
+        if (sourceLine.isNotBlank()) {
+            Text("Source: $sourceLine", style = T.small, color = C.text2)
+        }
+        if (footerNote.isNotBlank()) {
+            Text(footerNote, style = T.small, color = C.text2)
+        }
+        if (disclaimer.isNotBlank()) {
+            Text(disclaimer, style = T.small, color = C.text2)
+        }
     }
 }
 
@@ -450,6 +585,17 @@ fun WatchUpdateCardRow(m: Message, snack: SnackbarHostState? = null) {
     val liveEv = liveEvents.firstOrNull { it.id == note.eventId && note.eventId > 0L }
     val isDone = note.done || (liveEv?.doneAt ?: 0L) > 0L
     val isPaused = liveWatch?.state == WatchState.PAUSED
+    val resolvedKind = note.watchKind.ifBlank { liveWatch?.kind.orEmpty() }
+    val isEntity = resolvedKind == WatchType.ENTITY
+    val effectiveTerminal = if (note.kind == WatchEventKind.ENDED) {
+        note.terminalState.ifBlank { if (isEntity) liveWatch?.terminalState.orEmpty() else "" }
+    } else ""
+    val shownEntityFacts = remember(isEntity, note.entityFacts, liveEv?.entityFactsJson) {
+        if (!isEntity) emptyList()
+        else WatchEntityFacts.sanitize(
+            note.entityFacts.ifEmpty { liveEv?.entityFactsJson?.let(WatchEntityFacts::of).orEmpty() }
+        )
+    }
     val lampState = when (note.kind) {
         WatchEventKind.ACTION -> if (isDone) WatchState.ON else WatchState.NEEDS_YOU
         WatchEventKind.FYI -> WatchState.NEW
@@ -464,19 +610,23 @@ fun WatchUpdateCardRow(m: Message, snack: SnackbarHostState? = null) {
         note.kind == WatchEventKind.FYI -> "NEW"
         note.kind == WatchEventKind.BLOCKED -> "BLOCKED"
         note.kind == WatchEventKind.FAILED -> "FAILED"
-        note.kind == WatchEventKind.ENDED -> "ENDED"
+        note.kind == WatchEventKind.ENDED -> WatchUiRules.endedLampWord(effectiveTerminal)
         else -> "NEW"
     }
     val url = WatchUiRules.openableUrl(note.url)
     val proseOnly = WatchUiRules.isProseFallback(note)
+    val isEndedCard = note.kind == WatchEventKind.ENDED
+    val cardFill = if (isEndedCard) C.surface2 else C.surface
+    val cardBorder = if (isEndedCard) C.edge else C.line
+    val resolvedHost = note.host.ifBlank { WatchPrompt.hostOf(note.url) }
     val meta = listOfNotNull(
-        WatchUiRules.sourceTag(note.sourceKind),
-        note.host.ifBlank { WatchPrompt.hostOf(note.url) }.ifBlank { null },
+        if (isEntity) WatchUiRules.entitySourceLine(note.sourceKind, resolvedHost) else WatchUiRules.sourceTag(note.sourceKind),
+        if (!isEntity) resolvedHost.ifBlank { null } else null,
         if (note.checkedAt > 0L) WatchUiRules.checkedLabel(note.checkedAt, System.currentTimeMillis()) else null,
     ).joinToString(" · ")
 
-    // Calm prose fallback when quote is absent (C5).
-    if (proseOnly && note.kind == WatchEventKind.FYI) {
+    // Calm prose fallback when quote and verified entity facts are absent (C5).
+    if (proseOnly && note.kind == WatchEventKind.FYI && shownEntityFacts.isEmpty()) {
         Column(
             Modifier.testTag("card-watch-prose").fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(1.dp, C.line, CardShape).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -492,7 +642,7 @@ fun WatchUpdateCardRow(m: Message, snack: SnackbarHostState? = null) {
     }
 
     Column(
-        Modifier.testTag("card-watch-update").fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(14.dp),
+        Modifier.testTag("card-watch-update").fillMaxWidth().padding(start = gutter()).clip(CardShape).background(cardFill).border(2.dp, cardBorder, CardShape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(
@@ -502,16 +652,25 @@ fun WatchUpdateCardRow(m: Message, snack: SnackbarHostState? = null) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WatchLampPill(lampState, statusWord)
-                Spacer(Modifier.weight(1f))
+                WatchLampPill(lampState, statusWord, Modifier.weight(1f))
                 Text("Details", style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text2)
             }
             Text("${note.watchTitle} · ${note.title}", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+        }
+        if (shownEntityFacts.isNotEmpty()) {
+            EntityFactGrid(shownEntityFacts, onEndedGround = isEndedCard)
         }
         if (note.quote.isNotBlank()) {
             Text("\"${note.quote}\"", style = T.body, color = C.text)
         }
         if (meta.isNotEmpty()) Text(meta, style = T.small, color = C.text2)
+        if (isEntity && (isEndedCard || shownEntityFacts.isNotEmpty())) {
+            Text(
+                if (isEndedCard) "No live gate or belt alerts." else WatchEntity.promiseDisclaimer(isIos = false),
+                style = T.small,
+                color = C.text2,
+            )
+        }
         if (note.externalNote.isNotBlank()) Text(note.externalNote, style = T.small, color = C.text2)
         val liveFollowUp = remember(liveEv?.followUpJson, note.followUp) {
             liveEv?.followUpJson?.let(WatchFollowUp::of) ?: note.followUp

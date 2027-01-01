@@ -187,4 +187,78 @@ class WatchUiTest {
         rule.onNodeWithText("Remind me 17 Jan").assertIsDisplayed()
         rule.onNodeWithText("Open mail app").assertIsDisplayed()
     }
+
+    @Test fun entityStatusCardShowsFactsAtLargeTextAndFallbackWhenEmpty() {
+        val now = System.currentTimeMillis()
+        val facts = listOf(
+            WatchEntityFact("Status", "Landed"),
+            WatchEntityFact("Arrival", "17:42"),
+            WatchEntityFact("Terminal", "Terminal 1"),
+        )
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                CabooseTheme("dark") {
+                    Column(Modifier.fillMaxSize().background(C.bg).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        EntityStatusCard(
+                            facts = facts,
+                            checkedAt = now,
+                            state = WatchState.ENDED,
+                            label = WatchUiRules.endedLampWord(WatchTerminal.LANDED),
+                            title = "Northview 412 arrived",
+                            sourceLine = WatchUiRules.entitySourceLine(WatchSourceKind.EXTERNAL, ""),
+                            disclaimer = "No live gate or belt alerts.",
+                        )
+                        EntityStatusCard(
+                            facts = emptyList(),
+                            checkedAt = now,
+                            state = WatchState.ON,
+                        )
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("ENDED · LANDED").assertIsDisplayed()
+        rule.onNodeWithText("Northview 412 arrived").assertIsDisplayed()
+        rule.onNodeWithText("Landed").assertIsDisplayed()
+        rule.onNodeWithText("17:42").assertIsDisplayed()
+        rule.onNodeWithText("Terminal 1").assertIsDisplayed()
+        rule.onNodeWithText("Source: Public search summary").assertIsDisplayed()
+        rule.onNodeWithText("No live gate or belt alerts.").assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("Gate B14").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun endedEntityUpdateCardRendersNeutralEndedLampAndFactsInLightTheme() {
+        val now = System.currentTimeMillis()
+        val endedNote = WatchUpdateNote(
+            watchId = 9L,
+            eventId = 50L,
+            watchTitle = "Harbour Wolves vs Cedar City",
+            goal = "Final score",
+            kind = WatchEventKind.ENDED,
+            sourceKind = WatchSourceKind.EXTERNAL,
+            title = "Harbour Wolves 2 - 1 Cedar City",
+            quote = "Harbour Wolves 2 - 1 Cedar City. Full time.",
+            checkedAt = now,
+            watchKind = WatchType.ENTITY,
+            terminalState = WatchTerminal.FINAL,
+            entityFacts = listOf(
+                WatchEntityFact("Status", "Full time"),
+                WatchEntityFact("Score", "2-1"),
+            ),
+        )
+        rule.setContent {
+            CabooseTheme("light") {
+                Column(Modifier.fillMaxSize().background(C.bg).padding(16.dp)) {
+                    WatchUpdateCardRow(
+                        Message(conversationId = "c1", role = "system", content = endedNote.encode(), createdAt = now, kind = WatchUpdateNote.KIND)
+                    )
+                }
+            }
+        }
+        rule.onNodeWithText("ENDED · FINAL").assertIsDisplayed()
+        rule.onNodeWithText("Full time").assertIsDisplayed()
+        rule.onNodeWithText("2-1").assertIsDisplayed()
+        rule.onNodeWithText("No live gate or belt alerts.").assertIsDisplayed()
+        rule.onNodeWithText("Open watch").assertIsDisplayed()
+    }
 }

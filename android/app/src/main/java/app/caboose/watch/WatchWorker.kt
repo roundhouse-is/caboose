@@ -135,9 +135,14 @@ object WatchScheduler {
             when {
                 WatchLifecycle.shouldAutoEndEntity(w.kind, w.state, w.terminalState, w.eventEndAt, now) -> {
                     val endedAt = if (w.endedAt == 0L) now else w.endedAt
-                    val ended = w.copy(state = WatchState.ENDED, endedAt = endedAt, updatedAt = now)
-                    dao.updateWatch(ended)
                     val endReason = w.terminalState.takeIf { it in WatchTerminal.entityEnded } ?: "event_end"
+                    val ended = w.copy(
+                        state = WatchState.ENDED,
+                        endedAt = endedAt,
+                        entityStatusJson = if (endReason == "event_end") "" else w.entityStatusJson,
+                        updatedAt = now,
+                    )
+                    dao.updateWatch(ended)
                     val dedupKey = "ended:${w.id}:$endReason"
                     if (dao.eventsOf(w.id).none { it.dedupKey == dedupKey }) {
                         dao.insertEvent(

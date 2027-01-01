@@ -148,7 +148,7 @@ class MigrationRowsTest {
         override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_INSIGHTS.forEach { db.execSQL(it) } }
     }
 
-    private val newest = arrayOf(aboutMe, priceWatches, insights, ENTRY_ABOUT_MOVE, PRIVATE_NOTES_MOVE, WORK_STEPS_MOVE, app.caboose.watch.WATCH_MOVE, app.caboose.watch.WATCH_FOLLOW_UP_MOVE)
+    private val newest = arrayOf(aboutMe, priceWatches, insights, ENTRY_ABOUT_MOVE, PRIVATE_NOTES_MOVE, WORK_STEPS_MOVE, app.caboose.watch.WATCH_MOVE, app.caboose.watch.WATCH_FOLLOW_UP_MOVE, app.caboose.watch.WATCH_ENTITY_FACTS_MOVE)
 
     @Test fun theStepsOfWorkHaveTheirPlaceInADatabaseOfEachVersionSince47() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()

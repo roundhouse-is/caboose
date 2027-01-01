@@ -654,4 +654,94 @@ class WatchEngineTest {
         assertEquals("", store.events.single().followUpJson)
         assertEquals("", out.newEvents.single().followUpJson)
     }
+
+    @Test
+    fun entityWatchStoresGroundedFactsSnapshotAndCarriesIntoEndedEvent() = runBlocking {
+        val store = FakeStore()
+        val hitUrl = "https://northline.example/nv412"
+        store.watches[50L] = WatchRow(id = 50L, title = "Flight NV 412", goal = "Status or delays", kind = WatchType.ENTITY, state = WatchState.ON, createdAt = t0, updatedAt = t0)
+        store.sources[50L] = WatchSourceRow(id = 50L, watchId = 50L, slot = WatchSourceSlot.EXTERNAL, query = "Flight NV 412", lastCheckedAt = t0)
+        val net = FakeNet(
+            responses = mutableMapOf(
+                hitUrl to FetchResult(200, "<html><body><main><p>Flight NV 412 landed at 17:42 at Terminal 1 after arriving slightly behind schedule on the evening regional service from the north hub.</p><p>Gate B14 was listed earlier in the day before arrival processing closed for this flight. Baggage claim details are not tracked here.</p></main></body></html>", url = hitUrl),
+            ),
+            searchHits = mutableListOf(Builtins.Hit("NV 412 landed", hitUrl, "Flight NV 412 landed at 17:42 at Terminal 1.")),
+        )
+        val judge = FakeJudge {
+            listOf(
+                WatchGate.CandidateUpdate(
+                    summary = "Northview 412 arrived",
+                    goalChance = 0.95,
+                    actionChance = 0.0,
+                    changeQuote = "Flight NV 412 landed at 17:42 at Terminal 1",
+                    candidateUrl = hitUrl,
+                    terminalClaim = WatchTerminal.LANDED,
+                    facts = listOf(
+                        WatchEntityFact("Status", "Landed"),
+                        WatchEntityFact("Arrival", "17:42"),
+                        WatchEntityFact("Gate", "Gate B14"),
+                        WatchEntityFact("Delay", "40 min"),
+                        WatchEntityFact("Terminal", "Terminal 1"),
+                    ),
+                )
+            )
+        }
+        val out = WatchEngine(store, net, judge, zone = ZoneOffset.UTC).checkWatch(50L, t0 + 3_600_000L)
+        assertEquals(WatchState.ENDED, out.state)
+        val expectFacts = listOf(
+            WatchEntityFact("Status", "Landed"),
+            WatchEntityFact("Arrival", "17:42"),
+            WatchEntityFact("Terminal", "Terminal 1"),
+        )
+        val endedEv = store.events.single { it.kind == WatchEventKind.ENDED }
+        assertEquals("Northview 412 arrived", endedEv.title)
+        assertEquals(hitUrl, endedEv.url)
+        assertEquals(expectFacts, WatchEntityFacts.of(endedEv.entityFactsJson))
+        val snap = WatchEntityStatus.of(store.watches[50L]!!.entityStatusJson)!!
+        assertEquals(expectFacts, snap.facts)
+        assertEquals(t0 + 3_600_000L, snap.checkedAt)
+    }
+
+    @Test
+    fun entityEndWithoutFreshFactsAndTimeoutClearStaleSnapshot() = runBlocking {
+        val store = FakeStore()
+        val staleSnap = WatchEntityStatus(
+            facts = listOf(WatchEntityFact("Status", "On time"), WatchEntityFact("Scheduled", "17:40")),
+            checkedAt = t0,
+        ).encode()
+        // Terminal update with empty facts clears stale "On time" snapshot.
+        val hitUrl = "https://northline.example/nv412-end"
+        store.watches[51L] = WatchRow(id = 51L, title = "Flight NV 412", goal = "Status", kind = WatchType.ENTITY, state = WatchState.ON, entityStatusJson = staleSnap, createdAt = t0, updatedAt = t0)
+        store.sources[51L] = WatchSourceRow(id = 51L, watchId = 51L, slot = WatchSourceSlot.EXTERNAL, query = "Flight NV 412", lastCheckedAt = t0)
+        val net = FakeNet(
+            responses = mutableMapOf(
+                hitUrl to FetchResult(200, "<html><body><main><p>Flight NV 412 landed earlier this evening following a routine regional approach and arrival at the main terminal concourse.</p><p>No further schedule notes, delay notices, or operational updates are expected for this completed flight today.</p></main></body></html>", url = hitUrl),
+            ),
+            searchHits = mutableListOf(Builtins.Hit("NV 412 landed", hitUrl, "Flight NV 412 landed.")),
+        )
+        val judge = FakeJudge {
+            listOf(
+                WatchGate.CandidateUpdate(
+                    summary = "NV 412 landed",
+                    goalChance = 0.9,
+                    actionChance = 0.0,
+                    changeQuote = "Flight NV 412 landed earlier this evening",
+                    candidateUrl = hitUrl,
+                    terminalClaim = WatchTerminal.LANDED,
+                    facts = emptyList(),
+                )
+            )
+        }
+        val out = WatchEngine(store, net, judge, zone = ZoneOffset.UTC).checkWatch(51L, t0 + 3_600_000L)
+        assertEquals(WatchState.ENDED, out.state)
+        assertEquals("", store.watches[51L]!!.entityStatusJson)
+        assertEquals("", store.events.single { it.kind == WatchEventKind.ENDED }.entityFactsJson)
+
+        // Event-window timeout also clears stale snapshot.
+        store.watches[52L] = WatchRow(id = 52L, title = "Harbour Wolves vs Cedar City", goal = "Final", kind = WatchType.ENTITY, state = WatchState.ON, eventEndAt = t0, entityStatusJson = staleSnap, createdAt = t0, updatedAt = t0)
+        val timedOut = WatchEngine(store, net, judge, zone = ZoneOffset.UTC).checkWatch(52L, t0 + WatchLimits.EVENT_END_GRACE_MS)
+        assertEquals(WatchState.ENDED, timedOut.state)
+        assertEquals("", store.watches[52L]!!.entityStatusJson)
+        assertEquals("", store.events.last { it.kind == WatchEventKind.ENDED }.entityFactsJson)
+    }
 }

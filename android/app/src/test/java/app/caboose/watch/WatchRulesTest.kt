@@ -558,4 +558,84 @@ class WatchRulesTest {
             WatchSchedule.selectDue(all, now = now, minIntervalMs = WatchLimits.DEFAULT_OPEN_REFRESH_MS, includeOnOpen = true).map { it.id },
         )
     }
+
+    @Test
+    fun entityFactsMatchSharedVectorsAndJudgePrompt() {
+        val sec = doc.getValue("entityFacts").jsonObject
+        assertEquals(sec.i("maxFacts"), WatchLimits.MAX_ENTITY_FACTS)
+        assertEquals(sec.i("maxLabelChars"), WatchLimits.MAX_ENTITY_FACT_LABEL_CHARS)
+        assertEquals(sec.i("maxValueChars"), WatchLimits.MAX_ENTITY_FACT_VALUE_CHARS)
+        for (el in sec.getValue("cases").jsonArray) {
+            val c = el.jsonObject
+            val facts = c.getValue("facts").jsonArray.map { fe ->
+                val fo = fe.jsonObject
+                WatchEntityFact(fo.s("label"), fo.s("value"))
+            }
+            val expect = c.getValue("expect").jsonArray.map { fe ->
+                val fo = fe.jsonObject
+                WatchEntityFact(fo.s("label"), fo.s("value"))
+            }
+            val got = WatchEntityFacts.filterGrounded(c.s("watchType"), facts, c.s("sourceText"))
+            assertEquals(c.s("name"), expect, got)
+        }
+
+        // WatchGate keeps grounded entity facts, drops ungrounded/gate/belt, and ignores non-entity watches.
+        val source = "Flight NV 412 landed at 17:42 at Terminal 1. Gate B14 shown online."
+        val entityPub = WatchGate.evaluate(
+            candidate = WatchGate.CandidateUpdate(
+                summary = "Flight NV 412 arrived",
+                goalChance = 0.9,
+                actionChance = 0.0,
+                changeQuote = "Flight NV 412 landed at 17:42 at Terminal 1.",
+                terminalClaim = WatchTerminal.LANDED,
+                facts = listOf(
+                    WatchEntityFact("Status", "Landed"),
+                    WatchEntityFact("Arrival", "17:42"),
+                    WatchEntityFact("Gate", "Gate B14"),
+                    WatchEntityFact("Delay", "45 min"),
+                ),
+            ),
+            fetchedText = source,
+            verifiedNewUrls = emptySet(),
+            knownUrlsBefore = emptySet(),
+            today = LocalDate.parse("2027-01-01"),
+            watchType = WatchType.ENTITY,
+        ) as WatchGate.Decision.Publish
+        assertEquals(WatchTerminal.LANDED, entityPub.terminalState)
+        assertEquals(listOf(WatchEntityFact("Status", "Landed"), WatchEntityFact("Arrival", "17:42")), entityPub.entityFacts)
+
+        val pagePub = WatchGate.evaluate(
+            candidate = WatchGate.CandidateUpdate(
+                summary = "Page update",
+                goalChance = 0.9,
+                actionChance = 0.0,
+                changeQuote = "Flight NV 412 landed at 17:42 at Terminal 1.",
+                facts = listOf(WatchEntityFact("Status", "Landed")),
+            ),
+            fetchedText = source,
+            verifiedNewUrls = emptySet(),
+            knownUrlsBefore = emptySet(),
+            today = LocalDate.parse("2027-01-01"),
+            watchType = WatchType.PAGE,
+        ) as WatchGate.Decision.Publish
+        assertTrue(pagePub.entityFacts.isEmpty())
+
+        // Judge prompt stays untouched for non-entity and includes optional facts schema for entity.
+        assertEquals(WatchJudgeParse.SYSTEM, WatchJudgeParse.systemPrompt(WatchType.PAGE))
+        assertFalse(WatchJudgeParse.SYSTEM.contains("\"facts\""))
+        val entityPrompt = WatchJudgeParse.systemPrompt(WatchType.ENTITY)
+        assertTrue(entityPrompt.contains("\"facts\""))
+        assertTrue(entityPrompt.contains("gate or baggage-belt"))
+
+        // Parser handles optional facts, skips malformed items, and defaults missing facts to empty.
+        val parsedWithFacts = WatchJudgeParse.parse(
+            """{"updates":[{"summary":"NV 412 arrived","goal_yes":0.9,"action_yes":0.0,"change_quote":"NV 412 landed at 17:42.","terminal":"landed","facts":[{"label":"Status","value":"Landed"},{"label":"","value":"skip"},"bad",{"label":"Arrival","value":"17:42"}]}]}"""
+        )
+        assertEquals(1, parsedWithFacts.size)
+        assertEquals(listOf(WatchEntityFact("Status", "Landed"), WatchEntityFact("Arrival", "17:42")), parsedWithFacts.single().facts)
+        val parsedLegacy = WatchJudgeParse.parse(
+            """{"updates":[{"summary":"Legacy update","goal_yes":0.9,"action_yes":0.0,"change_quote":"Legacy quote here."}]}"""
+        )
+        assertTrue(parsedLegacy.single().facts.isEmpty())
+    }
 }

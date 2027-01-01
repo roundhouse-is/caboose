@@ -403,4 +403,61 @@ class WatchUiRulesTest {
         assertEquals(listOf("Stop watching", "Open watch"), row.menu)
         assertEquals(WatchNoticePolicy.LOCKED_TEXT, ActionRules.lockedWords(ActionKind.WATCH_CHECK_IN))
     }
+
+    @Test fun entityStatusCardHelpersAndNoteRoundTripMatchSharedVectors() {
+        val sec = vectors["entityStatusCard"]!!.jsonObject
+        val forbid = sec["forbid"]!!.jsonArray.map { it.jsonPrimitive.content }
+        for (el in sec["endedLampWords"]!!.jsonArray) {
+            val c = el.jsonObject
+            val got = WatchUiRules.endedLampWord(c.s("terminalState"))
+            assertEquals(c.s("terminalState"), c.s("expect"), got)
+            forbid.forEach { bad -> assertFalse("ended word leaked $bad", got.contains(bad, ignoreCase = true)) }
+        }
+        for (el in sec["sourceLines"]!!.jsonArray) {
+            val c = el.jsonObject
+            val got = WatchUiRules.entitySourceLine(c.s("sourceKind"), c.s("host"))
+            assertEquals(c.s("expect"), got)
+            forbid.forEach { bad -> assertFalse("source line leaked $bad", got.contains(bad, ignoreCase = true)) }
+        }
+
+        val facts = listOf(
+            WatchEntityFact("Status", "Landed"),
+            WatchEntityFact("Arrival", "17:42"),
+            WatchEntityFact("Terminal", "Terminal 1"),
+        )
+        val note = WatchUpdateNote(
+            watchId = 9L,
+            eventId = 99L,
+            watchTitle = "Flight NV 412",
+            goal = "Status",
+            kind = WatchEventKind.ENDED,
+            sourceKind = WatchSourceKind.EXTERNAL,
+            title = "Northview 412 arrived",
+            quote = "Flight NV 412 landed at 17:42 at Terminal 1.",
+            checkedAt = 1_798_834_500_000L,
+            watchKind = WatchType.ENTITY,
+            terminalState = WatchTerminal.LANDED,
+            entityFacts = facts,
+        )
+        assertEquals(note, WatchUpdateNote.of(note.encode()))
+        val tail = WatchNotes.tail(listOf(note), emptyList(), ZoneOffset.UTC)
+        assertTrue(tail.contains("Facts: Status: Landed · Arrival: 17:42 · Terminal: Terminal 1"))
+
+        val legacyNoteJson = """{"watchId":9,"eventId":98,"watchTitle":"NV 412","kind":"fyi","sourceKind":"external","title":"Update","checkedAt":1000}"""
+        val decoded = WatchUpdateNote.of(legacyNoteJson)!!
+        assertEquals("", decoded.watchKind)
+        assertEquals("", decoded.terminalState)
+        assertTrue(decoded.entityFacts.isEmpty())
+
+        // latestEntityStatus prefers snapshot, rejects non-entity, and rejects stale pre-end facts on ended watches.
+        val snap = WatchEntityStatus(facts = facts, checkedAt = 1_798_834_500_000L)
+        val entityWithSnap = summary(9L, kind = WatchType.ENTITY, state = WatchState.ENDED).copy(terminalState = WatchTerminal.LANDED, entityStatus = snap)
+        assertEquals(snap, WatchUiRules.latestEntityStatus(entityWithSnap, emptyList()))
+        assertNull(WatchUiRules.latestEntityStatus(summary(10L, kind = WatchType.PAGE).copy(entityStatus = snap), emptyList()))
+        val staleFyi = WatchEventSummary(id = 1L, watchId = 9L, kind = WatchEventKind.FYI, sourceKind = WatchSourceKind.EXTERNAL, title = "On time", checkedAt = 100L, entityFacts = listOf(WatchEntityFact("Status", "On time")))
+        val endedNoSnap = summary(9L, kind = WatchType.ENTITY, state = WatchState.ENDED).copy(terminalState = WatchTerminal.LANDED, entityStatus = null)
+        assertNull(WatchUiRules.latestEntityStatus(endedNoSnap, listOf(staleFyi)))
+        val endedWithFacts = WatchEventSummary(id = 2L, watchId = 9L, kind = WatchEventKind.ENDED, sourceKind = WatchSourceKind.EXTERNAL, title = "Landed", checkedAt = 200L, entityFacts = facts)
+        assertEquals(WatchEntityStatus(facts, 200L), WatchUiRules.latestEntityStatus(endedNoSnap, listOf(staleFyi, endedWithFacts)))
+    }
 }

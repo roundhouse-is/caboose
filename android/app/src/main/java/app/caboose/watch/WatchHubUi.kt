@@ -614,6 +614,7 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
                     }
                 } else {
                     val summary = remember(w) { w.toSummary() }
+                    val eventSummaries = remember(events) { events.map { it.toSummary() } }
                     val srcSummaries = remember(sources) { sources.map { it.toSummary() } }
                     val official = sources.firstOrNull { it.slot == WatchSourceSlot.OFFICIAL }
                     val external = sources.firstOrNull { it.slot == WatchSourceSlot.EXTERNAL }
@@ -624,29 +625,78 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
                     val isSnoozed = w.state == WatchState.SNOOZED
                     val isResumable = isPaused || isSnoozed
                     val isEnded = w.state in WatchState.terminalStates
+                    val entityStatus = remember(summary, eventSummaries) {
+                        WatchUiRules.latestEntityStatus(summary, eventSummaries)
+                    }
+                    val entitySourceEv = remember(eventSummaries, entityStatus) {
+                        if (entityStatus == null) null
+                        else eventSummaries.firstOrNull { it.entityFacts.isNotEmpty() && it.checkedAt == entityStatus.checkedAt }
+                            ?: eventSummaries.firstOrNull { it.entityFacts.isNotEmpty() }
+                    }
 
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Panel {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    WatchLampPill(w.state)
-                                    Text(WatchType.label(w.kind), style = T.small, color = C.text2)
+                        if (w.kind == WatchType.ENTITY && entityStatus != null && entityStatus.facts.isNotEmpty()) {
+                            val heroLabel = if (isEnded) WatchUiRules.endedLampWord(w.terminalState) else WatchState.lampWord(w.state)
+                            val heroSource = entitySourceEv?.let {
+                                WatchUiRules.entitySourceLine(it.sourceKind, it.host.ifBlank { WatchPrompt.hostOf(it.url) })
+                            }.orEmpty()
+                            val footer = if (isEnded && w.terminalState in WatchTerminal.entityEnded) {
+                                "No more checks. Moves to Past in 7 days."
+                            } else ""
+                            EntityStatusCard(
+                                facts = entityStatus.facts,
+                                checkedAt = if (entityStatus.checkedAt > 0L) entityStatus.checkedAt else w.lastCheckedAt,
+                                state = w.state,
+                                label = heroLabel,
+                                title = entitySourceEv?.title?.takeIf { it.isNotBlank() && it != w.title }.orEmpty(),
+                                sourceLine = heroSource,
+                                quote = entitySourceEv?.quote.orEmpty(),
+                                disclaimer = if (isEnded) "No live gate or belt alerts." else WatchEntity.promiseDisclaimer(isIos = false),
+                                footerNote = footer,
+                            )
+                            if (!isEnded) {
+                                Panel {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            "${WatchUiRules.cadenceLine(summary)} · ${WatchUiRules.notifyLabel(w.notifyPolicy)} · ${WatchUiRules.followUpLabel(w.followUpMode)}",
+                                            style = T.small,
+                                            color = C.text2,
+                                        )
+                                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Event-day checks (every ${WatchLimits.EVENT_DAY_INTERVAL_HOURS}h)", style = T.body, color = C.text, modifier = Modifier.weight(1f))
+                                            Switch(w.eventDayChecks, onCheckedChange = { on -> scope.launch { WatchDesk.setEventDayChecks(ctx, id, on) } })
+                                        }
+                                    }
                                 }
-                                Text(WatchUiRules.statusLine(summary, srcSummaries), style = T.body, color = C.text)
-                                Text(WatchUiRules.checkedLabel(w.lastCheckedAt, System.currentTimeMillis()), style = T.small, color = C.text2)
-                                Text(
-                                    "${WatchUiRules.cadenceLine(summary)} · ${WatchUiRules.notifyLabel(w.notifyPolicy)} · ${WatchUiRules.followUpLabel(w.followUpMode)}",
-                                    style = T.small,
-                                    color = C.text2,
-                                )
-                                if (w.kind == WatchType.ENTITY) {
-                                    Text(WatchEntity.promiseDisclaimer(isIos = false), style = T.small, color = C.text2)
-                                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Event-day checks (every ${WatchLimits.EVENT_DAY_INTERVAL_HOURS}h)", style = T.body, color = C.text, modifier = Modifier.weight(1f))
-                                        Switch(w.eventDayChecks, onCheckedChange = { on -> scope.launch { WatchDesk.setEventDayChecks(ctx, id, on) } })
+                            }
+                        } else {
+                            Panel {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        WatchLampPill(
+                                            w.state,
+                                            if (isEnded && w.kind == WatchType.ENTITY) WatchUiRules.endedLampWord(w.terminalState) else WatchState.lampWord(w.state),
+                                        )
+                                        Text(WatchType.label(w.kind), style = T.small, color = C.text2)
+                                    }
+                                    Text(WatchUiRules.statusLine(summary, srcSummaries), style = T.body, color = C.text)
+                                    Text(WatchUiRules.checkedLabel(w.lastCheckedAt, System.currentTimeMillis()), style = T.small, color = C.text2)
+                                    Text(
+                                        "${WatchUiRules.cadenceLine(summary)} · ${WatchUiRules.notifyLabel(w.notifyPolicy)} · ${WatchUiRules.followUpLabel(w.followUpMode)}",
+                                        style = T.small,
+                                        color = C.text2,
+                                    )
+                                    if (w.kind == WatchType.ENTITY) {
+                                        Text(WatchEntity.promiseDisclaimer(isIos = false), style = T.small, color = C.text2)
+                                        if (!isEnded) {
+                                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Text("Event-day checks (every ${WatchLimits.EVENT_DAY_INTERVAL_HOURS}h)", style = T.body, color = C.text, modifier = Modifier.weight(1f))
+                                                Switch(w.eventDayChecks, onCheckedChange = { on -> scope.launch { WatchDesk.setEventDayChecks(ctx, id, on) } })
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -665,8 +715,8 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
                             }
                         }
 
-                        val checkIn = remember(summary, events) {
-                            WatchStillRules.evaluate(listOf(summary), events.map { it.toSummary() }, LocalDate.now())
+                        val checkIn = remember(summary, eventSummaries) {
+                            WatchStillRules.evaluate(listOf(summary), eventSummaries, LocalDate.now())
                         }
                         val openCheckInEventId = remember(events) {
                             events.firstOrNull { it.kind == WatchEventKind.CHECK_IN && it.doneAt == 0L }?.id ?: 0L
@@ -847,6 +897,8 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
                                         WatchTimelineRow(
                                             ev = ev,
                                             watchTitle = w.title,
+                                            watchKind = w.kind,
+                                            watchTerminalState = w.terminalState,
                                             snack = snack,
                                             onDone = {
                                                 scope.launch {
@@ -906,6 +958,8 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
 private fun WatchTimelineRow(
     ev: WatchEventRow,
     watchTitle: String,
+    watchKind: String,
+    watchTerminalState: String,
     snack: SnackbarHostState,
     onDone: () -> Unit,
     onRemind: (String) -> Unit,
@@ -920,6 +974,10 @@ private fun WatchTimelineRow(
         WatchEventKind.ENDED -> WatchState.ENDED
         else -> WatchState.ON
     }
+    val endTerminal = if (ev.kind == WatchEventKind.ENDED) {
+        ev.dedupKey.substringAfterLast(':', "").takeIf { it in WatchTerminal.entityEnded }
+            ?: if (watchKind == WatchType.ENTITY) watchTerminalState else ""
+    } else ""
     val word = when {
         ev.kind == WatchEventKind.BASELINE -> "BASELINE"
         ev.kind == WatchEventKind.CHECK_IN && ev.doneAt > 0L -> "DONE"
@@ -929,21 +987,34 @@ private fun WatchTimelineRow(
         ev.kind == WatchEventKind.FYI -> "NEW"
         ev.kind == WatchEventKind.BLOCKED -> "BLOCKED"
         ev.kind == WatchEventKind.FAILED -> "FAILED"
-        ev.kind == WatchEventKind.ENDED -> "ENDED"
+        ev.kind == WatchEventKind.ENDED -> WatchUiRules.endedLampWord(endTerminal)
         else -> "ON"
     }
+    val evFacts = remember(watchKind, ev.entityFactsJson) {
+        if (watchKind == WatchType.ENTITY) WatchEntityFacts.of(ev.entityFactsJson) else emptyList()
+    }
+    val isEnded = ev.kind == WatchEventKind.ENDED
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 6.dp)) {
             Box(Modifier.size(10.dp).border(2.dp, C.edge, CircleShape))
             Box(Modifier.width(2.dp).height(44.dp).background(C.line))
         }
-        Panel(Modifier.weight(1f)) {
+        Panel(
+            Modifier.weight(1f),
+            border = if (isEnded) C.edge else C.line,
+            fill = if (isEnded) C.surface2 else C.surface,
+        ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     WatchLampPill(state, word)
                     Text(WatchUiRules.sourceTag(ev.sourceKind), style = T.small, color = C.text2)
                 }
                 Text(ev.title, style = T.bold, color = C.text)
+                if (evFacts.isNotEmpty()) EntityFactGrid(evFacts, onEndedGround = isEnded)
                 if (ev.quote.isNotBlank()) Text("\"${ev.quote}\"", style = T.body, color = C.text)
                 Text(
                     listOfNotNull(

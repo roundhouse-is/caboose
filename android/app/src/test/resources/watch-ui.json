@@ -81,5 +81,22 @@
       {"name": "two paused watches", "activeCount": 2, "cheaperCount": 0, "paused": true, "giftOnly": false, "expect": "2 price watches in Watching · Paused"},
       {"name": "gift ideas only", "activeCount": 0, "cheaperCount": 0, "paused": false, "giftOnly": true, "expect": "Only gift ideas are watched. They stand in your gift lists."}
     ]
+  },
+  "entityStatusCard": {
+    "endedLampWords": [
+      {"terminalState": "landed", "expect": "ENDED · LANDED"},
+      {"terminalState": "final", "expect": "ENDED · FINAL"},
+      {"terminalState": "cancelled", "expect": "ENDED · CANCELLED"},
+      {"terminalState": "gone", "expect": "ENDED"},
+      {"terminalState": "stopped", "expect": "ENDED"},
+      {"terminalState": "", "expect": "ENDED"}
+    ],
+    "sourceLines": [
+      {"sourceKind": "external", "host": "", "expect": "Public search summary"},
+      {"sourceKind": "external", "host": "northline.example", "expect": "Public search summary · northline.example"},
+      {"sourceKind": "official", "host": "kestrel.example", "expect": "Official · kestrel.example"},
+      {"sourceKind": "mail", "host": "", "expect": "Mail"}
+    ],
+    "forbid": ["Gate B14", "Belt 4", "304", "401", "403", "404", "500", "Parallel", "gateway", "Slice 3"]
   }
 }

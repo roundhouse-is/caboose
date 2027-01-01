@@ -132,6 +132,7 @@ class ShopMigrationTest {
                 WORK_STEPS_MOVE,
                 app.caboose.watch.WATCH_MOVE,
                 app.caboose.watch.WATCH_FOLLOW_UP_MOVE,
+                app.caboose.watch.WATCH_ENTITY_FACTS_MOVE,
             )
             .allowMainThreadQueries()
             .build()

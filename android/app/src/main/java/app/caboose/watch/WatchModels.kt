@@ -144,6 +144,9 @@ object WatchLimits {
     const val MAX_MAIL_BODY_CHARS = 1000
     const val STILL_QUIET_MONTHS = 3L
     const val STILL_AGE_MONTHS = 6L
+    const val MAX_ENTITY_FACTS = 3
+    const val MAX_ENTITY_FACT_LABEL_CHARS = 24
+    const val MAX_ENTITY_FACT_VALUE_CHARS = 48
     const val THIN_TEXT_CHARS = 200
     const val MAX_TRANSIENT_FAILURES = 3
     const val FAILED_AFTER_MS = 48L * 3_600_000L
@@ -193,7 +196,32 @@ data class WatchSummary(
     val endedAt: Long = 0,
     val consecutiveFailures: Int = 0,
     val firstFailureAt: Long = 0,
+    val entityStatus: WatchEntityStatus? = null,
 )
+
+@Serializable
+data class WatchEntityFact(
+    val label: String,
+    val value: String,
+)
+
+@Serializable
+data class WatchEntityStatus(
+    val facts: List<WatchEntityFact> = emptyList(),
+    val checkedAt: Long = 0L,
+) {
+    fun encode(): String = json.encodeToString(serializer(), this)
+
+    companion object {
+        private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        fun of(raw: String): WatchEntityStatus? {
+            if (raw.isBlank()) return null
+            val parsed = runCatching { json.decodeFromString(serializer(), raw) }.getOrNull() ?: return null
+            val clean = WatchEntityFacts.sanitize(parsed.facts)
+            return if (clean.isEmpty()) null else WatchEntityStatus(facts = clean, checkedAt = parsed.checkedAt.coerceAtLeast(0L))
+        }
+    }
+}
 
 @Serializable
 data class WatchSourceSummary(
@@ -265,4 +293,5 @@ data class WatchEventSummary(
     val doneAt: Long = 0,
     val notifiedAt: Long = 0,
     val followUp: WatchFollowUp? = null,
+    val entityFacts: List<WatchEntityFact> = emptyList(),
 )

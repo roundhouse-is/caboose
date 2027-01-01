@@ -82,6 +82,9 @@ data class WatchUpdateNote(
     val externalNote: String = "",
     val done: Boolean = false,
     val followUp: WatchFollowUp? = null,
+    val watchKind: String = "",
+    val terminalState: String = "",
+    val entityFacts: List<WatchEntityFact> = emptyList(),
 ) {
     fun encode(): String = json.encodeToString(this)
 
@@ -98,6 +101,7 @@ data class WatchUpdateNote(
         checkedAt = checkedAt,
         dueDay = dueDay,
         followUp = followUp,
+        entityFacts = entityFacts,
     )
 
     companion object {
@@ -438,6 +442,33 @@ object WatchUiRules {
         else -> "Official"
     }
 
+    /** Neutral hollow lamp label for ENDED events and entity auto-completion states. */
+    fun endedLampWord(terminalState: String): String = when (terminalState) {
+        WatchTerminal.LANDED -> "ENDED · LANDED"
+        WatchTerminal.FINAL -> "ENDED · FINAL"
+        WatchTerminal.CANCELLED -> "ENDED · CANCELLED"
+        else -> "ENDED"
+    }
+
+    /** Honest source label for structured entity status cards. */
+    fun entitySourceLine(sourceKind: String, host: String): String = when (sourceKind) {
+        WatchSourceKind.EXTERNAL -> if (host.isNotBlank()) "Public search summary · $host" else "Public search summary"
+        WatchSourceKind.MAIL -> if (host.isNotBlank()) "Mail · $host" else "Mail"
+        else -> if (host.isNotBlank()) "Official · $host" else "Official"
+    }
+
+    /** Picks the latest verified entity status snapshot, refusing stale pre-end facts on ended entity watches. */
+    fun latestEntityStatus(watch: WatchSummary, events: List<WatchEventSummary>): WatchEntityStatus? {
+        if (watch.kind != WatchType.ENTITY) return null
+        watch.entityStatus?.takeIf { it.facts.isNotEmpty() }?.let { return it }
+        if (watch.state == WatchState.ENDED && watch.terminalState in WatchTerminal.entityEnded) {
+            val endEv = events.firstOrNull { it.kind == WatchEventKind.ENDED && it.entityFacts.isNotEmpty() } ?: return null
+            return WatchEntityStatus(facts = endEv.entityFacts, checkedAt = endEv.checkedAt)
+        }
+        val ev = events.firstOrNull { it.entityFacts.isNotEmpty() } ?: return null
+        return WatchEntityStatus(facts = ev.entityFacts, checkedAt = ev.checkedAt)
+    }
+
     /** True when the watch can still be opened in the browser directly. */
     fun openableUrl(url: String): String = url.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
 
@@ -549,6 +580,12 @@ object WatchChatLinks {
                 dueDay = latest.dueDay,
                 done = latest.doneAt > 0L,
                 followUp = WatchFollowUp.of(latest.followUpJson),
+                watchKind = watch.kind,
+                terminalState = if (latest.kind == WatchEventKind.ENDED) {
+                    latest.dedupKey.substringAfterLast(':', "").takeIf { it in WatchTerminal.entityEnded }
+                        ?: if (watch.kind == WatchType.ENTITY) watch.terminalState else ""
+                } else "",
+                entityFacts = WatchEntityFacts.of(latest.entityFactsJson),
             )
             db.dao().insert(Message(conversationId = chatId, role = "system", content = note.encode(), createdAt = now, kind = WatchUpdateNote.KIND))
         } else {
