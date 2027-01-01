@@ -648,7 +648,11 @@ nonisolated struct FolderState: Sendable {
     private func calendar(_ e: FolderEntry) -> Bool { e.mail > 0 && given.contains { $0.label == Invites.label && $0.mail == e.mail } }
 
     /// The last day of `e`: of a visit over several days that is not its first.
-    static func lastDay(_ e: FolderEntry) -> Day? { (e.kind == .appointment ? FolderCheck.date(e.due) : nil) ?? FolderCheck.date(e.value) }
+    static func lastDay(_ e: FolderEntry) -> Day? {
+        let start = FolderCheck.date(e.value)
+        let end = e.kind == .appointment ? FolderCheck.date(e.due) : nil
+        return end.flatMap { d in start.map { d >= $0 } != false ? d : nil } ?? start
+    }
 
     /// True when a sentence gives a thing a day that is not its own: another entry has that day, or it is only that on which a mail came, while the
     /// entry that the sentence speaks of has another. A sentence with several days is held only against the days of all entries.

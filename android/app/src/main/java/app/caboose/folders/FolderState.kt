@@ -442,7 +442,11 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     private fun calendar(e: FolderEntry) = e.source == FolderEntry.MAIL && e.sourceId in calendars
 
     /** The last day of [e]: of a visit over several days that is not its first. */
-    private fun lastDay(e: FolderEntry): LocalDate? = (if (e.kind == "appointment") FolderCheck.date(e.due) else null) ?: FolderCheck.date(e.value)
+    private fun lastDay(e: FolderEntry): LocalDate? {
+        val start = FolderCheck.date(e.value)
+        val end = if (e.kind == "appointment") FolderCheck.date(e.due) else null
+        return if (end != null && (start == null || end >= start)) end else start
+    }
 
     /**
      * True when a sentence gives a thing a day that is not its own: another entry has that day, or it is only that on which a mail came, while the

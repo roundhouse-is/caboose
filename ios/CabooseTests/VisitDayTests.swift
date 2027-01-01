@@ -217,4 +217,13 @@ import UIKit
         }
         for id in [f.id, o.id] { await app.folders.settled(id) }
     }
+
+    @Test func anAppointmentMovedPastItsOldLastDayIsNotOver() {
+        let m = mail(1, "Accepted: Tom visiting @ Tue 9 Feb 2027 - Fri 12 Feb 2027 (Mara Example)")
+        let moved = FolderEntry(id: 9, kind: .appointment, label: Invites.label, words: "Tom visiting", value: "2027-02-15", due: "2027-02-12", quote: "", mail: 1, at: sent)
+        let mid = Day("2027-02-14")!, st = FolderState([m], [moved], zone: zone, today: mid)
+        #expect(FolderState.lastDay(moved) == Day("2027-02-15"))
+        #expect(!st.facts("Visit of Tom", today: mid).contains("(over)"))
+        #expect(st.own(When.date("2027-02-14T09:00:00+01:00")!).contains("Tom visiting"))
+    }
 }

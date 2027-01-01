@@ -85,4 +85,12 @@ class VisitDayTest {
         val m = visit.copy(id = 1, subject = "The guest room", readAt = 1); val e = FolderEntry(id = 1, kind = "event", words = "The guest room is painted", quote = "x", sourceId = 1, at = m.at)
         assertEquals("Mail of Monday 11 January 2027: The guest room is painted.", FolderState(listOf(m), listOf(e), zone, today).own())
     }
+
+    @Test fun `an appointment moved past its old last day is not over`() {
+        val m = visit.copy(id = 1, readAt = 1)
+        val moved = FolderEntry(id = 9, kind = "appointment", label = Invites.LABEL, words = "Tom visiting", value = "2027-02-15", due = "2027-02-12", quote = "", sourceId = 1, at = m.at)
+        val mid = LocalDate.parse("2027-02-14"); val st = FolderState(listOf(m), listOf(moved), zone, mid)
+        assertFalse(st.facts("Visit of Tom", mid).contains("(over)"))
+        assertTrue(st.own(java.time.Instant.ofEpochMilli(ms("2027-02-14T09:00:00+01:00"))).contains("Tom visiting"))
+    }
 }
