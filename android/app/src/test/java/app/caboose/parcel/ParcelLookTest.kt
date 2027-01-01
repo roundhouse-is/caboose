@@ -36,7 +36,7 @@ import java.util.Base64
 
 /** From a mail in the mailbox to one parcel, without a folder and without Your shopping. The mails of parcel-mails.json are those the iPhone app reads too. */
 @RunWith(AndroidJUnit4::class)
-@Config(application = Application::class, instrumentedPackages = ["app.caboose.parcel"])
+@Config(application = Application::class, instrumentedPackages = ["app.caboose.parcel", "app.caboose.shop"])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParcelLookTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
