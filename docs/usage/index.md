@@ -21,7 +21,7 @@
 - [Voice](voice.md) - Who reads your answers aloud, your server or the phone, in which voice and how fast.
 - [Look in Live](live-vision.md) - Show Caboose what the camera sees in Live, when a frame is sent and when the camera turns off.
 - [Screen control](screen-control.md) - Let Caboose use other apps in the full build: setup, the app list, approvals, pause and stop.
-- [Temporary chat](temporary-chat.md) - A chat that saves and syncs nothing: how to start one, what it keeps and when it is discarded.
+- [Temporary chat](temporary-chat.md) - A chat that saves and syncs nothing: Privacy sheet, status line, per-chat switches, redaction review, metadata stripping, provider and IP limits, memory reset and discard rules.
 - [Skills](skills.md) - Save a procedure, test it, improve it from use, and read skills from Nowledge Mem.
 - [Long chats](long-chats.md) - The context meter, the summary marker, and what is kept when an older chat is summarized.
 - [Cards, pictures, clips and research](rich-chat.md) - Cards from the model, what to write and what to pick, several images at once, asking another model, the offline queue, and how a research job runs.

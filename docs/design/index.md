@@ -2,6 +2,7 @@
 
 - [Design foundations](foundations.md) - Concept, principles, information architecture, flows, generative UI catalogue and visual system.
 - [Caboose on iPhone](iphone.md) - What the first iPhone version holds, what iOS does not allow, the screens and the look (draft).
+- [Temporary chat privacy](temporary-chat.md) - Approved design for the Privacy info sheet, live status line, per-chat switches (web search ON and remembered), redaction review with per-attachment toggle, provider facts, metadata stripping, pause-only recents cover and memory reset (issues #478 to #484, draft).
 - [About me](about-me.md) - One page for what Caboose knows about the person, by topic and with its proof: Always, When it fits and Never and what each really does, what was turned down and stays away, what is counted from trips and bills, and the store behind it.
 - [Moving between chats](chat-navigation.md) - What back does in a chat on Android, the list of chats under the chat as on iPhone, the owner's decisions, a swipe up from the Chat tab for recent chats, back in Live, finding chats, why no sub-chats or new groups, tests and accessibility (draft).
 - [Connections](connections.md) - One place for everything Caboose connects to, the server, web search, Nowledge Mem, mail, other services and the phone, with one state each, an offer in a chat and pointers from where people look; then MCP servers, sign-in, Nowledge Mem, Working Memory and Save as decision. Mock at `design/mocks/connections.html`.

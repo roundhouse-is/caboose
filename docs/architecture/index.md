@@ -23,7 +23,7 @@
 - [Nowledge Mem source](memory-source.md) - How the app reads and writes one shared Nowledge Mem and keeps its content out of the stable prompt prefix.
 - [Storage](storage.md) - What is stored on the phone, how secrets are sealed, and the backup file format.
 - [Drive backup](drive-backup.md) - How backups reach Google Drive: sign-in, resumable upload, what is deleted when, faults and the Google Cloud project.
-- [Temporary chat](temporary-chat.md) - How a temporary chat swaps in an in-memory store and closes each path to memory, files and telemetry.
+- [Temporary chat](temporary-chat.md) - In-memory store, closed paths, per-chat privacy switches, redaction pipeline, provider controls, metadata stripping, pause-only recents cover and memory reset.
 - [Speech](speech.md) - How an answer becomes sound: the words a voice says, parts a speech model can take, and what happens when it refuses one.
 - [Realtime voice](realtime-voice.md) - How Live talks to a model that hears and speaks in one session: finding it from the list, the session, speaking over, the same prompt, tools and gate, saving and falling back to the loop.
 - [Cards that ask by voice](spoken-asks.md) - How a card is asked aloud in Live, how a spoken yes, no or change is judged, and why only the person can give the OK.
