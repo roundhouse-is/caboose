@@ -457,15 +457,24 @@ object WatchUiRules {
         else -> if (host.isNotBlank()) "Official · $host" else "Official"
     }
 
-    /** Picks the latest verified entity status snapshot, refusing stale pre-end facts on ended entity watches. */
+    /** Picks the latest verified entity status snapshot, refusing stale facts across resets and ends. */
     fun latestEntityStatus(watch: WatchSummary, events: List<WatchEventSummary>): WatchEntityStatus? {
         if (watch.kind != WatchType.ENTITY) return null
         watch.entityStatus?.takeIf { it.facts.isNotEmpty() }?.let { return it }
+        if (watch.state == WatchState.READING) return null
+        val newestEndedAt = events.filter { it.kind == WatchEventKind.ENDED }.maxOfOrNull { it.checkedAt }
         if (watch.state in WatchState.terminalStates) {
-            val endEv = events.firstOrNull { it.kind == WatchEventKind.ENDED && it.entityFacts.isNotEmpty() } ?: return null
+            if (newestEndedAt == null) return null
+            val endEv = events.firstOrNull {
+                it.kind == WatchEventKind.ENDED && it.checkedAt == newestEndedAt && it.entityFacts.isNotEmpty()
+            } ?: return null
             return WatchEntityStatus(facts = endEv.entityFacts, checkedAt = endEv.checkedAt)
         }
-        val ev = events.firstOrNull { it.entityFacts.isNotEmpty() } ?: return null
+        val ev = events.firstOrNull {
+            it.kind != WatchEventKind.ENDED &&
+                (newestEndedAt == null || it.checkedAt > newestEndedAt) &&
+                it.entityFacts.isNotEmpty()
+        } ?: return null
         return WatchEntityStatus(facts = ev.entityFacts, checkedAt = ev.checkedAt)
     }
 

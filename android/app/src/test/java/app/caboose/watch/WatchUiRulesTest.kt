@@ -449,7 +449,7 @@ class WatchUiRulesTest {
         assertEquals("", decoded.terminalState)
         assertTrue(decoded.entityFacts.isEmpty())
 
-        // latestEntityStatus prefers snapshot, rejects non-entity, and rejects stale pre-end facts on ended watches.
+        // latestEntityStatus prefers snapshot, rejects non-entity, and refuses stale facts across resets and ends.
         val snap = WatchEntityStatus(facts = facts, checkedAt = 1_798_834_500_000L)
         val entityWithSnap = summary(9L, kind = WatchType.ENTITY, state = WatchState.ENDED).copy(terminalState = WatchTerminal.LANDED, entityStatus = snap)
         assertEquals(snap, WatchUiRules.latestEntityStatus(entityWithSnap, emptyList()))
@@ -464,5 +464,18 @@ class WatchUiRulesTest {
         val archivedNoSnap = summary(9L, kind = WatchType.ENTITY, state = WatchState.ARCHIVED).copy(terminalState = WatchTerminal.LANDED, entityStatus = null)
         assertNull(WatchUiRules.latestEntityStatus(archivedNoSnap, listOf(staleFyi)))
         assertEquals(WatchEntityStatus(facts, 200L), WatchUiRules.latestEntityStatus(archivedNoSnap, listOf(staleFyi, endedWithFacts)))
+        // Newer fact-free ENDED event never resurrects an earlier ENDED event's facts.
+        val factFreeEnded = WatchEventSummary(id = 3L, watchId = 9L, kind = WatchEventKind.ENDED, sourceKind = WatchSourceKind.EXTERNAL, title = "Timed out", checkedAt = 300L, entityFacts = emptyList())
+        val midFyi = WatchEventSummary(id = 4L, watchId = 9L, kind = WatchEventKind.FYI, sourceKind = WatchSourceKind.EXTERNAL, title = "Delayed", checkedAt = 250L, entityFacts = listOf(WatchEntityFact("Status", "Delayed")))
+        assertNull(WatchUiRules.latestEntityStatus(timedOutNoSnap, listOf(factFreeEnded, midFyi, endedWithFacts)))
+        assertNull(WatchUiRules.latestEntityStatus(archivedNoSnap, listOf(factFreeEnded, endedWithFacts)))
+        // READING and ON after prior ENDED ignore stale facts; ON accepts facts strictly after newest ENDED.
+        val readingNoSnap = summary(9L, kind = WatchType.ENTITY, state = WatchState.READING).copy(entityStatus = null)
+        assertNull(WatchUiRules.latestEntityStatus(readingNoSnap, listOf(midFyi, endedWithFacts, staleFyi)))
+        val onNoSnap = summary(9L, kind = WatchType.ENTITY, state = WatchState.ON).copy(entityStatus = null)
+        val sameTimeFyi = midFyi.copy(id = 5L, checkedAt = 200L)
+        assertNull(WatchUiRules.latestEntityStatus(onNoSnap, listOf(endedWithFacts, staleFyi)))
+        assertNull(WatchUiRules.latestEntityStatus(onNoSnap, listOf(sameTimeFyi, endedWithFacts)))
+        assertEquals(WatchEntityStatus(midFyi.entityFacts, 250L), WatchUiRules.latestEntityStatus(onNoSnap, listOf(midFyi, endedWithFacts, staleFyi)))
     }
 }
