@@ -1002,19 +1002,19 @@ object FormRun {
         val eyes = if (askExtract == null && !hasVision) app.caboose.scan.PaperServer.eyes(s, lists) else app.caboose.scan.PaperServer.Eyes.None
         val ocrReader = eyes is app.caboose.scan.PaperServer.Eyes.Model && eyes.reader
 
+        val maskedLinesByPage = usable.associate { it.number to maskLockedLines(it.lines) }
         val pageTexts = usable.map { p ->
-            val phoneText = p.lines.joinToString("\n") { it.text }
+            val maskedPhoneText = maskedLinesByPage.getValue(p.number).joinToString("\n") { it.text }
             val text = if (!hasVision && ocrReader && p.poor && p.file.isNotEmpty()) {
                 val f = File(dir, p.file)
-                val ocr = if (f.isFile) runCatching { f.readBytes() }.getOrNull()?.let { app.caboose.scan.PaperServer.read(s, it, lists) } else null
-                ocr?.takeIf { it.isNotBlank() } ?: phoneText
+                val ocr = if (f.isFile) runCatching { encodeResizedBytes(f, PAGE_EDGE, p.lines) }.getOrNull()?.let { app.caboose.scan.PaperServer.read(s, it, lists) } else null
+                ocr?.takeIf { it.isNotBlank() }?.let(::maskLockedRawText) ?: maskedPhoneText
             } else {
-                phoneText
+                maskedPhoneText
             }
             p.number to text
         }
-        val pageLinesMap = usable.associate { it.number to it.lines }
-        val promptText = FormRead.extractUserPrompt(pageTexts, pageLinesMap, hasImages = needsImages)
+        val promptText = FormRead.extractUserPrompt(pageTexts, maskedLinesByPage, hasImages = needsImages)
 
         val userMsg = buildJsonObject {
             put("role", "user")
@@ -1028,7 +1028,7 @@ object FormRun {
                                 if (p.file.isEmpty()) continue
                                 val f = File(dir, p.file)
                                 if (!f.isFile) continue
-                                val b64 = encodeResized(f, FormImageMath.MAX_IMAGE_EDGE) ?: continue
+                                val b64 = encodeResized(f, FormImageMath.MAX_IMAGE_EDGE, p.lines) ?: continue
                                 add(
                                     buildJsonObject {
                                         put("type", "image_url")
@@ -1065,7 +1065,7 @@ object FormRun {
                     raw = detail.text,
                     finish = detail.finish,
                     pageTexts = pageTexts.toMap(),
-                    pageLines = pageLinesMap,
+                    pageLines = maskedLinesByPage,
                     verifyQuotes = true,
                     poorPages = if (needsImages) imagePages.filter { it.poor }.map { it.number }.toSet() else emptySet(),
                 )
@@ -1087,7 +1087,7 @@ object FormRun {
             raw = rawPair.first,
             finish = rawPair.second,
             pageTexts = pageTexts.toMap(),
-            pageLines = pageLinesMap,
+            pageLines = maskedLinesByPage,
             verifyQuotes = true,
             poorPages = if (needsImages) imagePages.filter { it.poor }.map { it.number }.toSet() else emptySet(),
         )
@@ -1200,22 +1200,181 @@ object FormRun {
         true
     }.getOrDefault(false)
 
-    /** Decodes with power-of-two subsampling, then scales strictly to [maxEdge] on the long side. */
-    private fun encodeResized(file: File, maxEdge: Int): String? = runCatching {
+    private fun hasInlineLockedValue(text: String): Boolean {
+        val colon = text.indexOf(':')
+        if (colon >= 0) {
+            val tail = text.substring(colon + 1).trim()
+            return tail.isNotEmpty() && !tail.all { it in "_.- \t" }
+        }
+        return text.trim().split(Regex("\\s+")).drop(1).any { tok -> tok.any(Char::isDigit) }
+    }
+
+    internal fun maskLockedLineText(text: String): String {
+        if (FormRules.lockedTypeOf(text) == null) return text
+        val colon = text.indexOf(':')
+        if (colon >= 0) {
+            val head = text.substring(0, colon + 1)
+            val tail = text.substring(colon + 1).trim()
+            return if (tail.isEmpty() || tail.all { it in "_.- \t" }) text else "$head [locked]"
+        }
+        val tokens = text.trim().split(Regex("\\s+"))
+        val valueAt = (1 until tokens.size).firstOrNull { tokens[it].any(Char::isDigit) } ?: return text
+        return tokens.take(valueAt).joinToString(" ") + " [locked]"
+    }
+
+    private fun hasValidSpot(spot: Spot): Boolean =
+        spot != PaperPages.NOWHERE && spot.right > spot.left && spot.bottom > spot.top
+
+    private fun isLockedValueContinuation(prev: FormLine, curr: FormLine): Boolean {
+        if (FormRules.lockedTypeOf(prev.text) == null || hasInlineLockedValue(prev.text)) return false
+        if (FormRules.lockedTypeOf(curr.text) != null || FormRules.isSignature(curr.text)) return false
+        if (':' in curr.text || FormRules.classifyKind(curr.text) != FormKind.Text) return false
+        if (!curr.text.any(Char::isDigit)) return false
+        if (prev.column > 0 && curr.column > 0 && prev.column != curr.column) return false
+        if (hasValidSpot(prev.spot) && hasValidSpot(curr.spot)) {
+            val prevH = (prev.spot.bottom - prev.spot.top).coerceAtLeast(0.01f)
+            val horizOverlap = minOf(prev.spot.right, curr.spot.right) > maxOf(prev.spot.left, curr.spot.left)
+            val sameCol = prev.column > 0 && prev.column == curr.column
+            if (!horizOverlap && !sameCol) return false
+            if (curr.spot.top < prev.spot.top || curr.spot.top - prev.spot.bottom > maxOf(prevH * 2.2f, 0.04f)) return false
+        }
+        return true
+    }
+
+    private fun lockedLineIndices(lines: List<FormLine>): Set<Int> {
+        val out = mutableSetOf<Int>()
+        for (i in lines.indices) {
+            if (FormRules.lockedTypeOf(lines[i].text) != null) {
+                out += i
+            } else if (i > 0 && isLockedValueContinuation(lines[i - 1], lines[i])) {
+                out += i
+            }
+        }
+        return out
+    }
+
+    /** Replaces locked-field values (same-line or immediate digit continuation) with `[locked]` before sending. */
+    internal fun maskLockedLines(lines: List<FormLine>): List<FormLine> {
+        val locked = lockedLineIndices(lines)
+        return lines.mapIndexed { i, line ->
+            when {
+                i !in locked -> line
+                FormRules.lockedTypeOf(line.text) != null -> line.copy(text = maskLockedLineText(line.text))
+                else -> line.copy(text = "[locked]")
+            }
+        }
+    }
+
+    internal fun maskLockedRawText(raw: String): String {
+        val lines = raw.split('\n').map { FormLine(it, PaperPages.NOWHERE) }
+        return maskLockedLines(lines).joinToString("\n") { it.text }
+    }
+
+    /** Computes opaque mask boxes covering locked OCR lines without overlapping unlocked neighbors or columns. */
+    internal fun lockedMaskSpots(lines: List<FormLine>): List<Spot> {
+        val locked = lockedLineIndices(lines)
+        val out = mutableListOf<Spot>()
+        for (i in locked) {
+            val line = lines[i]
+            val spot = line.spot
+            if (!hasValidSpot(spot)) continue
+            val lineH = (spot.bottom - spot.top).coerceAtLeast(0.01f)
+            val padX = 0.01f
+            val padY = (lineH * 0.2f).coerceAtLeast(0.005f)
+            val left = (spot.left - padX).coerceIn(0f, 1f)
+            var top = (spot.top - padY).coerceIn(0f, 1f)
+            var right = (spot.right + padX).coerceIn(0f, 1f)
+            var bottom = (spot.bottom + padY).coerceIn(0f, 1f)
+
+            var maxRight = 0.98f
+            for (j in lines.indices) {
+                if (j in locked) continue
+                val other = lines[j]
+                if (!hasValidSpot(other.spot)) continue
+                val sameRow = other.spot.bottom > spot.top - lineH * 0.5f && other.spot.top < spot.bottom + lineH * 0.5f
+                val nextCol = other.column > 0 && line.column > 0 && other.column > line.column
+                if (other.spot.left > spot.right - 0.01f && (sameRow || nextCol)) {
+                    maxRight = minOf(maxRight, other.spot.left - 0.008f)
+                }
+            }
+            if (FormRules.lockedTypeOf(line.text) != null && !hasInlineLockedValue(line.text)) {
+                right = minOf(maxRight, spot.right + 0.40f).coerceAtLeast(spot.right)
+            } else {
+                right = minOf(right, maxOf(maxRight, spot.right))
+            }
+            for (j in lines.indices) {
+                if (j in locked) continue
+                val other = lines[j]
+                if (!hasValidSpot(other.spot)) continue
+                val horizOverlap = minOf(right, other.spot.right) > maxOf(left, other.spot.left)
+                if (!horizOverlap) continue
+                if (other.spot.bottom <= spot.top && other.spot.bottom + 0.004f > top) {
+                    top = minOf(spot.top, other.spot.bottom + 0.004f)
+                }
+                if (other.spot.top >= spot.bottom && other.spot.top - 0.004f < bottom) {
+                    bottom = maxOf(spot.bottom, other.spot.top - 0.004f)
+                }
+            }
+            if (right > left && bottom > top) out += Spot(left, top, right, bottom)
+        }
+        return out
+    }
+
+    private fun drawLockedMasks(bmp: Bitmap, spots: List<Spot>) {
+        val canvas = Canvas(bmp)
+        val fill = Paint().apply { color = Color.rgb(39, 39, 35) }
+        val stripe = Paint().apply {
+            color = Color.rgb(66, 66, 58)
+            strokeWidth = 6f
+        }
+        for (spot in spots) {
+            val l = (spot.left * bmp.width).coerceIn(0f, bmp.width.toFloat())
+            val t = (spot.top * bmp.height).coerceIn(0f, bmp.height.toFloat())
+            val r = (spot.right * bmp.width).coerceIn(l, bmp.width.toFloat())
+            val bt = (spot.bottom * bmp.height).coerceIn(t, bmp.height.toFloat())
+            if (r <= l || bt <= t) continue
+            canvas.save()
+            canvas.clipRect(l, t, r, bt)
+            canvas.drawRect(l, t, r, bt, fill)
+            val h = bt - t
+            var x = l - h
+            while (x < r + h) {
+                canvas.drawLine(x, bt, x + h, t, stripe)
+                x += 24f
+            }
+            canvas.restore()
+        }
+    }
+
+    /** Decodes from pixels (dropping EXIF/GPS), scales to [maxEdge], masks locked boxes, and encodes JPEG bytes. */
+    internal fun encodeResizedBytes(file: File, maxEdge: Int, lines: List<FormLine> = emptyList()): ByteArray? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
         val sample = FormImageMath.sampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
         val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
         val (targetW, targetH) = FormImageMath.scaledSize(decoded.width, decoded.height, maxEdge)
-        val finalBmp = if (targetW < decoded.width || targetH < decoded.height) {
+        val scaled = if (targetW < decoded.width || targetH < decoded.height) {
             Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also { decoded.recycle() }
         } else {
             decoded
         }
+        val masks = lockedMaskSpots(lines)
+        val finalBmp = if (masks.isNotEmpty()) {
+            val mutable = if (scaled.isMutable) scaled else scaled.copy(Bitmap.Config.ARGB_8888, true).also { scaled.recycle() }
+            if (mutable == null) return@runCatching null
+            drawLockedMasks(mutable, masks)
+            mutable
+        } else {
+            scaled
+        }
         val out = ByteArrayOutputStream()
         finalBmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
         finalBmp.recycle()
-        Base64.getEncoder().encodeToString(out.toByteArray())
+        out.toByteArray()
     }.getOrNull()
+
+    /** Decodes with power-of-two subsampling, scales to [maxEdge], masks locked boxes, and base64-encodes JPEG. */
+    private fun encodeResized(file: File, maxEdge: Int, lines: List<FormLine> = emptyList()): String? =
+        encodeResizedBytes(file, maxEdge, lines)?.let { Base64.getEncoder().encodeToString(it) }
 }

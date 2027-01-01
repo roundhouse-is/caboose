@@ -1,7 +1,9 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 import UIKit
+import UniformTypeIdentifiers
 @testable import Caboose
 
 /// Pure rules tests for locked fields, signature boxes, quote verification,
@@ -279,5 +281,86 @@ struct FormRulesTests {
             if r > 160 || (r - g) > 20 { leakedRed = true; break }
         }
         #expect(!leakedRed)
+    }
+
+    @MainActor @Test func formPageCappedJpegDropsGpsAndMasksLockedPixelsOnly() throws {
+        let size = CGSize(width: 400, height: 300)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let page = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor(red: 0, green: 0.78, blue: 0, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 20, y: 30, width: 340, height: 30))
+            // Left locked column (red) next to right unlocked column (green).
+            UIColor(red: 0.9, green: 0, blue: 0, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 20, y: 120, width: 140, height: 30))
+            UIColor(red: 0, green: 0.78, blue: 0, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 220, y: 120, width: 140, height: 30))
+            // Locked continuation digit row (red) below a locked header without inline value.
+            UIColor(red: 0.9, green: 0, blue: 0, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 20, y: 195, width: 220, height: 24))
+        }
+        let sourceCG = try #require(page.cgImage)
+        let withMeta = NSMutableData()
+        let dest = try #require(CGImageDestinationCreateWithData(withMeta, UTType.jpeg.identifier as CFString, 1, nil))
+        let gps: [CFString: Any] = [kCGImagePropertyGPSLatitude: 46.9, kCGImagePropertyGPSLatitudeRef: "N", kCGImagePropertyGPSLongitude: 7.4, kCGImagePropertyGPSLongitudeRef: "E"]
+        CGImageDestinationAddImage(dest, sourceCG, [kCGImagePropertyGPSDictionary: gps, kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "SecretCam"]] as CFDictionary)
+        try #require(CGImageDestinationFinalize(dest))
+
+        let decodedInput = try #require(Pictures.small(withMeta as Data, FormEye.fine)?.cgImage)
+        let linesWithHeader = [
+            FormLineBox(text: "Name: Mila Hartwig", box: FormRect(x: 0.05, y: 0.10, width: 0.85, height: 0.10), column: 1),
+            FormLineBox(text: "Ausweisnummer:", box: FormRect(x: 0.05, y: 0.40, width: 0.35, height: 0.10), column: 1),
+            FormLineBox(text: "Telefon: +49 151 555 0142", box: FormRect(x: 0.55, y: 0.40, width: 0.35, height: 0.10), column: 2),
+            FormLineBox(text: "ID number:", box: FormRect(x: 0.05, y: 0.55, width: 0.30, height: 0.08), column: 1),
+            FormLineBox(text: "99887766", box: FormRect(x: 0.05, y: 0.65, width: 0.55, height: 0.08), column: 1),
+        ]
+        let sent = try #require(FormEye.cappedJpeg(decodedInput, maxEdge: FormEye.maxSendEdge, lines: linesWithHeader))
+        let src = try #require(CGImageSourceCreateWithData(sent as CFData, nil))
+        let props = try #require(CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any])
+        #expect(props[kCGImagePropertyGPSDictionary] == nil)
+        #expect((props[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFMake] == nil)
+
+        let outCG = try #require(UIImage(data: sent)?.cgImage)
+        var pixels = [UInt8](repeating: 0, count: outCG.width * outCG.height * 4)
+        let ctx = try #require(CGContext(data: &pixels, width: outCG.width, height: outCG.height, bitsPerComponent: 8, bytesPerRow: outCG.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(outCG, in: CGRect(x: 0, y: 0, width: outCG.width, height: outCG.height))
+        func px(_ x: Int, _ y: Int) -> (Int, Int, Int) {
+            let i = (y * outCG.width + x) * 4
+            return (Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]))
+        }
+        let top = px(180, 45), rightCol = px(290, 135)
+        #expect(top.1 > top.0 + 80)
+        #expect(rightCol.1 > rightCol.0 + 80)
+        for y in [135, 207] {
+            for x in stride(from: 24, to: 156, by: 4) {
+                let p = px(x, y)
+                #expect(!(p.0 > 160 && p.0 - p.1 > 40), "locked pixel leaked at (\(x), \(y))")
+            }
+        }
+    }
+
+    @Test func maskLockedTextRedactsValuesAndPreservesAlignment() {
+        let boxes = [
+            FormLineBox(text: "Name: Mila Hartwig", box: FormRect(x: 0.05, y: 0.10, width: 0.50, height: 0.04), column: 1),
+            FormLineBox(text: "Ausweisnummer: DE-991827364", box: FormRect(x: 0.05, y: 0.20, width: 0.50, height: 0.04), column: 1),
+            FormLineBox(text: "IBAN DE89 3704 0044 0532 0130 00", box: FormRect(x: 0.05, y: 0.30, width: 0.60, height: 0.04), column: 1),
+            FormLineBox(text: "ID number:", box: FormRect(x: 0.05, y: 0.40, width: 0.25, height: 0.04), column: 1),
+            FormLineBox(text: "99887766", box: FormRect(x: 0.05, y: 0.46, width: 0.25, height: 0.04), column: 1),
+            FormLineBox(text: "ID number: ________", box: FormRect(x: 0.05, y: 0.56, width: 0.40, height: 0.04), column: 1),
+        ]
+        let page = FormPaperPage(number: 1, lines: boxes.map(\.text), lineBoxes: boxes)
+        let masked = FormEye.maskLockedText(in: page)
+        #expect(masked.lines.count == page.lines.count)
+        #expect(masked.lineBoxes == page.lineBoxes)
+        #expect(masked.lines == [
+            "Name: Mila Hartwig",
+            "Ausweisnummer: [locked]",
+            "IBAN [locked]",
+            "ID number:",
+            "[locked]",
+            "ID number: ________",
+        ])
     }
 }

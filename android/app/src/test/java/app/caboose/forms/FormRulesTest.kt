@@ -700,4 +700,40 @@ class FormRulesTest {
         val doneField = FormField("d1", 1, 1, "Wunschinstrument", state = FormState.AlreadyWritten, handwrittenValue = "Gitarre", markedDone = true)
         assertTrue(FormSay.fieldSpoken(doneField, 1, "English", false).contains("Done"))
     }
+
+    @Test
+    fun lockedFieldsAreMaskedInTextAndBoxesWithoutTouchingOtherColumns() {
+        val lines = listOf(
+            FormLine("Name: Mila Hartwig", Spot(0.05f, 0.10f, 0.50f, 0.14f), column = 1, row = 1),
+            FormLine("Ausweisnummer: DE-991827364", Spot(0.05f, 0.20f, 0.42f, 0.24f), column = 1, row = 2),
+            FormLine("Telefon: +49 151 555 0142", Spot(0.55f, 0.20f, 0.90f, 0.24f), column = 2, row = 2),
+            FormLine("IBAN DE89 3704 0044 0532 0130 00", Spot(0.05f, 0.30f, 0.60f, 0.34f), column = 1, row = 3),
+            FormLine("ID number:", Spot(0.05f, 0.40f, 0.28f, 0.44f), column = 1, row = 4),
+            FormLine("99887766", Spot(0.05f, 0.46f, 0.30f, 0.50f), column = 1, row = 5),
+            FormLine("ID number: ________", Spot(0.05f, 0.56f, 0.40f, 0.60f), column = 1, row = 6),
+        )
+        val masked = FormRun.maskLockedLines(lines)
+        assertEquals(
+            listOf(
+                "Name: Mila Hartwig",
+                "Ausweisnummer: [locked]",
+                "Telefon: +49 151 555 0142",
+                "IBAN [locked]",
+                "ID number:",
+                "[locked]",
+                "ID number: ________",
+            ),
+            masked.map { it.text },
+        )
+        assertEquals(
+            "Name: Mila\nTax ID: [locked]\nPhone: 555-0142",
+            FormRun.maskLockedRawText("Name: Mila\nTax ID: 12-3456789\nPhone: 555-0142"),
+        )
+        val spots = FormRun.lockedMaskSpots(lines)
+        assertEquals(5, spots.size)
+        // Left-column locked box must stop before right-column Telefon (x=0.55).
+        assertTrue(spots[0].right < 0.55f)
+        // Unlocked Name row above (bottom=0.14) must not be covered.
+        assertTrue(spots.none { it.top < 0.14f })
+    }
 }

@@ -171,21 +171,162 @@ nonisolated enum FormEye {
         UIImage(cgImage: image).jpegData(compressionQuality: 0.85)
     }
 
-    /// Encodes a page image capped at `maxEdge` px for vision calls on scanned pages.
-    static func cappedJpeg(_ image: CGImage, maxEdge: CGFloat = maxSendEdge, quality: CGFloat = 0.82) -> Data? {
+    private static func hasInlineLockedValue(_ text: String) -> Bool {
+        if let colon = text.firstIndex(of: ":") {
+            let tail = text[text.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            return !tail.isEmpty && !tail.allSatisfy { "_.- \t".contains($0) }
+        }
+        return text.split(whereSeparator: \.isWhitespace).dropFirst().contains { tok in tok.contains { $0.isNumber } }
+    }
+
+    static func maskLockedLineText(_ text: String) -> String {
+        guard FormRules.lockedKind(label: text) != nil else { return text }
+        if let colon = text.firstIndex(of: ":") {
+            let head = text[...colon]
+            let tail = text[text.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            return (tail.isEmpty || tail.allSatisfy { "_.- \t".contains($0) }) ? text : "\(head) [locked]"
+        }
+        let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard let valueAt = (1..<tokens.count).first(where: { tokens[$0].contains { $0.isNumber } }) else { return text }
+        return tokens.prefix(valueAt).joined(separator: " ") + " [locked]"
+    }
+
+    private static func hasValidBox(_ box: FormRect?) -> Bool {
+        guard let box else { return false }
+        return box.width > 0 && box.height > 0
+    }
+
+    private static func isLockedValueContinuation(prevText: String, prevBox: FormRect?, prevCol: Int?, currText: String, currBox: FormRect?, currCol: Int?) -> Bool {
+        guard FormRules.lockedKind(label: prevText) != nil, !hasInlineLockedValue(prevText) else { return false }
+        guard FormRules.lockedKind(label: currText) == nil, !FormRules.isSignature(label: currText) else { return false }
+        guard !currText.contains(":"), FormRules.fieldKind(label: currText) == .text else { return false }
+        guard currText.contains(where: \.isNumber) else { return false }
+        if let pc = prevCol, let cc = currCol, pc > 0, cc > 0, pc != cc { return false }
+        if let pb = prevBox, let cb = currBox, hasValidBox(pb), hasValidBox(cb) {
+            let prevH = max(pb.height, 0.01)
+            let prevRight = pb.x + pb.width, currRight = cb.x + cb.width
+            let prevBottom = pb.y + pb.height
+            let horizOverlap = min(prevRight, currRight) > max(pb.x, cb.x)
+            let sameCol = (prevCol ?? 0) > 0 && prevCol == currCol
+            if !horizOverlap && !sameCol { return false }
+            if cb.y < pb.y || (cb.y - prevBottom) > max(prevH * 2.2, 0.04) { return false }
+        }
+        return true
+    }
+
+    private static func lockedIndices(in lines: [(text: String, box: FormRect?, column: Int?)]) -> Set<Int> {
+        var out: Set<Int> = []
+        for i in lines.indices {
+            if FormRules.lockedKind(label: lines[i].text) != nil {
+                out.insert(i)
+            } else if i > 0, isLockedValueContinuation(
+                prevText: lines[i - 1].text, prevBox: lines[i - 1].box, prevCol: lines[i - 1].column,
+                currText: lines[i].text, currBox: lines[i].box, currCol: lines[i].column
+            ) {
+                out.insert(i)
+            }
+        }
+        return out
+    }
+
+    /// Returns a copy of `page` with locked-field values (same-line or immediate digit continuation)
+    /// replaced by `[locked]`, preserving line count and `lineBoxes` alignment.
+    static func maskLockedText(in page: FormPaperPage) -> FormPaperPage {
+        let entries = page.lines.enumerated().map { idx, text in
+            let lb = idx < page.lineBoxes.count ? page.lineBoxes[idx] : nil
+            return (text: text, box: lb?.box, column: lb?.column)
+        }
+        let locked = lockedIndices(in: entries)
+        var copy = page
+        copy.lines = page.lines.enumerated().map { idx, text in
+            guard locked.contains(idx) else { return text }
+            return FormRules.lockedKind(label: text) != nil ? maskLockedLineText(text) : "[locked]"
+        }
+        return copy
+    }
+
+    /// Computes normalized upper-left mask rectangles covering locked OCR lines without overlapping unlocked neighbors or columns.
+    static func lockedMaskRects(in lines: [FormLineBox]) -> [FormRect] {
+        let entries = lines.map { (text: $0.text, box: Optional($0.box), column: $0.column) }
+        let locked = lockedIndices(in: entries)
+        var out: [FormRect] = []
+        for i in locked.sorted() {
+            let line = lines[i]
+            let b = line.box
+            guard b.width > 0, b.height > 0 else { continue }
+            let lineH = max(b.height, 0.01)
+            let padX = 0.01
+            let padY = max(lineH * 0.2, 0.005)
+            let bRight = b.x + b.width
+            let bBottom = b.y + b.height
+            let left = min(max(b.x - padX, 0), 1)
+            var top = min(max(b.y - padY, 0), 1)
+            var right = min(max(bRight + padX, 0), 1)
+            var bottom = min(max(bBottom + padY, 0), 1)
+
+            var maxRight = 0.98
+            for j in lines.indices where !locked.contains(j) {
+                let ob = lines[j].box
+                guard ob.width > 0, ob.height > 0 else { continue }
+                let obBottom = ob.y + ob.height
+                let sameRow = obBottom > b.y - lineH * 0.5 && ob.y < bBottom + lineH * 0.5
+                let nextCol = (lines[j].column ?? 0) > 0 && (line.column ?? 0) > 0 && (lines[j].column ?? 0) > (line.column ?? 0)
+                if ob.x > bRight - 0.01 && (sameRow || nextCol) {
+                    maxRight = min(maxRight, ob.x - 0.008)
+                }
+            }
+            if FormRules.lockedKind(label: line.text) != nil && !hasInlineLockedValue(line.text) {
+                right = max(bRight, min(maxRight, bRight + 0.40))
+            } else {
+                right = min(right, max(maxRight, bRight))
+            }
+            for j in lines.indices where !locked.contains(j) {
+                let ob = lines[j].box
+                guard ob.width > 0, ob.height > 0 else { continue }
+                let obRight = ob.x + ob.width
+                let obBottom = ob.y + ob.height
+                guard min(right, obRight) > max(left, ob.x) else { continue }
+                if obBottom <= b.y && obBottom + 0.004 > top {
+                    top = min(b.y, obBottom + 0.004)
+                }
+                if ob.y >= bBottom && ob.y - 0.004 < bottom {
+                    bottom = max(bBottom, ob.y - 0.004)
+                }
+            }
+            if right > left && bottom > top {
+                out.append(FormRect(x: left, y: top, width: right - left, height: bottom - top).clamped())
+            }
+        }
+        return out
+    }
+
+    /// Encodes a page image from pixels (dropping metadata), capped at `maxEdge` px, with locked OCR boxes masked.
+    static func cappedJpeg(_ image: CGImage, maxEdge: CGFloat = maxSendEdge, quality: CGFloat = 0.82, lines: [FormLineBox] = []) -> Data? {
         let w = CGFloat(image.width), h = CGFloat(image.height)
+        guard w > 0, h > 0 else { return nil }
+        let masks = lockedMaskRects(in: lines)
         let longest = max(w, h)
-        guard longest > maxEdge, w > 0, h > 0 else {
+        let needsResize = longest > maxEdge
+        guard needsResize || !masks.isEmpty else {
             return UIImage(cgImage: image).jpegData(compressionQuality: quality)
         }
-        let scale = maxEdge / longest
+        let scale = needsResize ? maxEdge / longest : 1
         let size = CGSize(width: max(1, (w * scale).rounded()), height: max(1, (h * scale).rounded()))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: size))
+            let cg = ctx.cgContext
+            for r in masks {
+                let rect = CGRect(x: r.x * size.width, y: r.y * size.height, width: r.width * size.width, height: r.height * size.height)
+                cg.setFillColor(UIColor(red: 0.16, green: 0.16, blue: 0.14, alpha: 1).cgColor)
+                cg.fill(rect)
+                let barH = max(4, rect.height * 0.28)
+                cg.setFillColor(UIColor(red: 0.48, green: 0.48, blue: 0.44, alpha: 1).cgColor)
+                cg.fill(CGRect(x: rect.minX + rect.width * 0.08, y: rect.midY - barH / 2, width: rect.width * 0.84, height: barH))
+            }
         }
-        return resized.jpegData(compressionQuality: quality)
+        return rendered.jpegData(compressionQuality: quality)
     }
 
     /// Clusters Vision OCR boxes into left-to-right columns before sorting top-to-bottom within each column.

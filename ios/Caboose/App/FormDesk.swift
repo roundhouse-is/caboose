@@ -617,7 +617,7 @@ extension ChatModel {
             for p in visionPages {
                 guard let idx = enriched.pages.firstIndex(where: { $0.number == p.number }),
                       let img = pageImages[p.number],
-                      let jpeg = FormEye.cappedJpeg(img, maxEdge: FormEye.maxSendEdge) else { continue }
+                      let jpeg = FormEye.cappedJpeg(img, maxEdge: FormEye.maxSendEdge, lines: enriched.pages[idx].lineBoxes) else { continue }
                 if let seen = await eye(jpeg), !seen.isEmpty {
                     let lines = seen.components(separatedBy: .newlines).map(BillRead.tidy).filter { !$0.isEmpty }
                     if !lines.isEmpty {
@@ -632,12 +632,12 @@ extension ChatModel {
         let imageBase64s: [String] = extractRes.acceptsImages ? refreshedTargets.compactMap { page in
             guard !page.hasEmbeddedText, page.lines.isEmpty || page.poor,
                   let img = pageImages[page.number],
-                  let jpeg = FormEye.cappedJpeg(img, maxEdge: FormEye.maxSendEdge) else { return nil }
+                  let jpeg = FormEye.cappedJpeg(img, maxEdge: FormEye.maxSendEdge, lines: page.lineBoxes) else { return nil }
             return jpeg.base64EncodedString()
         } : []
 
         let system = FormRead.extractSystemPrompt()
-        let payload = FormRead.extractWordsPayload(pages: refreshedTargets)
+        let payload = FormRead.extractWordsPayload(pages: refreshedTargets.map { FormEye.maskLockedText(in: $0) })
         let userMsg: JSON = imageBase64s.isEmpty ? Prompt.message(.user, payload) : Prompt.userPhotos(payload, imageBase64s)
         let messages = [Prompt.message(.system, system), userMsg]
         let maxOut = FormRead.extractMaxOut(hasImages: !imageBase64s.isEmpty, window: app.window(of: extractRes.model))
