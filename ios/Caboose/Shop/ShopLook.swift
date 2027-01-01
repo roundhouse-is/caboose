@@ -448,6 +448,10 @@ extension ShopDesk {
                 handled.append(key)
                 continue
             }
+            if OrderRead.refuses(answer) {
+                handled.append(key)
+                continue
+            }
             let current = app.store.orderPages(parent: shopping.id)
             let pdfs = prefetched != nil ? prefetched! : (canFetchPdf ? await fetchOrderPdfs(box: box, mail: m, parent: fm) : (papers: [], pageTexts: []))
             let acceptText = Self.combineMailAndPdfText(fm.text, pdfs.pageTexts)

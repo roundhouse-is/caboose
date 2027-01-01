@@ -368,6 +368,7 @@ nonisolated enum ShopWaitRules {
             }
             return .done({})
         }
+        if OrderRead.refuses(answer) { return .done({}) }
         let current = app.store.orderPages(parent: app.store.shoppingFolder()?.0.id)
         let pdfs = prefetched != nil ? prefetched! : (hasPdf ? await app.shop.fetchOrderPdfs(box: box, mail: mail, parent: fm) : (papers: [], pageTexts: []))
         let acceptText = ShopDesk.combineMailAndPdfText(fm.text, pdfs.pageTexts)

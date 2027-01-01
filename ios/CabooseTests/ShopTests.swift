@@ -1930,6 +1930,31 @@ import Testing
         #expect(await app.shop.recheckWaiting() == 0)
         #expect(s.requests.filter { $0.path == "/v1/systemone" }.count == 2)
     }
+
+    @Test func lookForNewOrdersSkipsPurchaseVerdictWhenRefused() async throws {
+        let (app, _) = try makeApp()
+        _ = try app.mail.keep(Mailbox("me@example.test", Provider(name: "Other", imap: "i", smtp: "s")), "pw")
+        let shopping = app.shop.openOrCreateShopping()
+        shopping.checked = .now.addingTimeInterval(-3600)
+        let box = try #require(app.mail.all.first)
+        let adMail = Mail(uid: 11, from: "news@minibox.example", name: "MiniBox", to: "me@example.test", subject: "Weekend sale", date: .now.addingTimeInterval(-60), id: "<11@minibox.example>", unread: true, parsed: Mime.parse(Data("Subject: Weekend sale\r\n\r\nSave 30% today.".utf8)))
+        let orderMail = Mail(uid: 12, from: "orders@ceramic.example", name: "Ceramic Shop", to: "me@example.test", subject: "Order confirmation", date: .now.addingTimeInterval(-30), id: "<12@ceramic.example>", unread: true, parsed: Mime.parse(Data("Subject: Order confirmation\r\n\r\nYour ceramic mug is ready.".utf8)))
+        app.shop.lookMail = { _, _ in (found: [(box, adMail), (box, orderMail)], missed: []) }
+        app.shop.lookAsk = { _, user in
+            user.contains("Weekend sale")
+                ? #"{"kind":"none","order":"","shop":"","booking":"none"}"#
+                : #"{"kind":"order","order":"","shop":"Ceramic Shop","booking":"none","items":[{"name":"Ceramic mug","qty":1,"amount":""}]}"#
+        }
+        var judged: [String] = []
+        app.shop.lookPurchase = { mail in
+            judged.append(mail.messageId)
+            return .keep
+        }
+        await app.shop.lookForNewOrders()
+        #expect(judged == ["<12@ceramic.example>"])
+        #expect(shopping.mails.count == 1)
+        #expect(shopping.mails[0].messageId == "<12@ceramic.example>")
+    }
 }
 
 private nonisolated final class ShopStubMode: @unchecked Sendable {
