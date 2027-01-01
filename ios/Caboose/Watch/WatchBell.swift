@@ -238,6 +238,9 @@ enum WatchBell {
         if !notifiedIds.isEmpty {
             desk.markNotified(notifiedIds, at: now)
         }
+        if !reallySaid.isEmpty || !notifiedIds.isEmpty {
+            PlannedNotices.soon()
+        }
         return (sentImmediate, sentDigest, reallySaid)
     }
 

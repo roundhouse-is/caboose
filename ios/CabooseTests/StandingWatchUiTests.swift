@@ -225,7 +225,6 @@ import UserNotifications
 
         let actionNotice = WatchNoticeEvent(watchId: watch.id, eventId: actEv.id, level: .action, title: actEv.title, morningKey: "watch:k1", policy: .essential, dueDay: "2027-01-18", lockedTitle: StandingWatchRules.lockedNoticeTitle, lockedBody: StandingWatchRules.lockedNoticeBody)
         let fyiNotice = WatchNoticeEvent(watchId: watch.id, eventId: fyiEv.id, level: .fyi, title: fyiEv.title, morningKey: "watch:f1", policy: .essential, dueDay: "", lockedTitle: StandingWatchRules.lockedNoticeTitle, lockedBody: StandingWatchRules.lockedNoticeBody)
-        let fyiNotice2 = WatchNoticeEvent(watchId: watch.id, eventId: fyiEv2.id, level: .fyi, title: fyiEv2.title, morningKey: "watch:f2", policy: .essential, dueDay: "", lockedTitle: StandingWatchRules.lockedNoticeTitle, lockedBody: StandingWatchRules.lockedNoticeBody)
 
         // Quiet hours hold everything.
         let held = await WatchBell.deliver([actionNotice, fyiNotice], desk: app.watching, defaults: defaults, now: quietTime, zone: .gmt)
@@ -245,6 +244,7 @@ import UserNotifications
         let fyiEv2 = WatchEvent(watchId: watch.id, level: .fyi, title: "Second FYI", morningKey: "watch:f2")
         app.store.context.insert(fyiEv2)
         try app.store.context.save()
+        let fyiNotice2 = WatchNoticeEvent(watchId: watch.id, eventId: fyiEv2.id, level: .fyi, title: fyiEv2.title, morningKey: "watch:f2", policy: .essential, dueDay: "", lockedTitle: StandingWatchRules.lockedNoticeTitle, lockedBody: StandingWatchRules.lockedNoticeBody)
         let second = await WatchBell.deliver([fyiNotice2], desk: app.watching, defaults: defaults, now: morning.addingTimeInterval(600), zone: .gmt)
         #expect(second.sentDigest == 0)
 
@@ -519,5 +519,119 @@ import UserNotifications
         #expect(byId["today"] == .today)
         #expect(byId["tomorrow"] == .tomorrow)
         #expect(byId["later"] == .later)
+    }
+
+    @Test func replaceOfficialUrlRevivesEndedGoneWatchAndPollsNewUrl() async throws {
+        actor UrlLog {
+            var urls: [String] = []
+            func record(_ url: String) { urls.append(url) }
+        }
+
+        let oldUrl = "https://old-kestrel.example/log"
+        let oldFeed = "https://old-kestrel.example/feed.xml"
+        let oldIndex = "https://old-kestrel.example/index"
+        let newUrl = "https://new-kestrel.example/status/log"
+        let html = "<html><head><title>New Kestrel Status</title></head><body><main><h1>Status</h1><p>This replacement status page publishes Batch 2 build milestones, component arrival windows, packing updates, and dispatch schedules directly for subscribers. All historical notes have been archived at the previous address and future milestones will appear here.</p></main></body></html>"
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .gmt
+        let now = try #require(cal.date(from: DateComponents(year: 2027, month: 1, day: 10, hour: 12, minute: 0)))
+
+        let (app, defaults) = try makeApp()
+        let log = UrlLog()
+        app.watching.checker = WatchCheck(defaults: defaults) { req in
+            let u = req.url?.absoluteString ?? ""
+            await log.record(u)
+            if u == newUrl {
+                return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data(html.utf8), contentType: "text/html", etag: "\"n1\"")
+            }
+            return WatchCheck.FetchOutcome(status: .gone, httpCode: 404, finalUrl: u)
+        }
+
+        let watch = StandingWatch(
+            title: "Kestrel Log",
+            goal: "Shipping delays",
+            kind: .page,
+            state: .ended,
+            terminalReason: .gone,
+            snoozedUntilDay: "2027-01-20",
+            consecutiveFailures: 3,
+            firstFailureAt: now.addingTimeInterval(-7200),
+            fault: "gone",
+            endedAt: now.addingTimeInterval(-3600)
+        )
+        app.store.context.insert(watch)
+        app.store.context.insert(WatchSource(
+            watchId: watch.id,
+            slot: .official,
+            kind: .page,
+            url: oldUrl,
+            discoveredFeedUrl: oldFeed,
+            discoveredIndexUrl: oldIndex,
+            state: .ended,
+            consecutiveFailures: 3,
+            firstFailureAt: now.addingTimeInterval(-7200),
+            goneSinceDay: "2027-01-08",
+            fault: "gone"
+        ))
+        app.store.context.insert(WatchSource(
+            watchId: watch.id,
+            slot: .feed,
+            kind: .feed,
+            url: oldFeed,
+            state: .ended,
+            fault: "gone"
+        ))
+        try app.store.context.save()
+
+        await app.watching.replaceOfficialUrl(watch.id, url: newUrl, now: now)
+
+        let polled = await log.urls
+        #expect(polled.contains(newUrl))
+        #expect(!polled.contains(oldUrl))
+        #expect(!polled.contains(oldFeed))
+
+        let revived = try #require(app.store.standingWatch(watch.id))
+        #expect(revived.state == .on)
+        #expect(revived.terminalReason == nil)
+        #expect(revived.endedAt == nil)
+        #expect(revived.snoozedUntilDay.isEmpty)
+        #expect(revived.consecutiveFailures == 0)
+        #expect(revived.firstFailureAt == nil)
+        #expect(revived.lastSucceededAt == now)
+
+        let sources = app.store.watchSources(for: watch.id)
+        #expect(!sources.contains { $0.slot == .feed })
+        let official = try #require(sources.first { $0.slot == .official })
+        #expect(official.url == newUrl)
+        #expect(official.discoveredFeedUrl.isEmpty)
+        #expect(official.discoveredIndexUrl.isEmpty)
+        #expect(official.consecutiveFailures == 0)
+        #expect(official.firstFailureAt == nil)
+        #expect(official.state == .on)
+        #expect(official.goneSinceDay.isEmpty)
+        #expect(official.fault.isEmpty)
+        #expect(official.lastSucceededAt == now)
+
+        // Cap enforcement blocks reviving an ended watch once active count reaches the limit.
+        let (cappedApp, cappedDefaults) = try makeApp()
+        let cappedLog = UrlLog()
+        cappedApp.watching.checker = WatchCheck(defaults: cappedDefaults) { req in
+            let u = req.url?.absoluteString ?? ""
+            await cappedLog.record(u)
+            return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data(html.utf8), contentType: "text/html")
+        }
+        for i in 0..<StandingWatchRules.maxActiveWatches {
+            cappedApp.store.context.insert(StandingWatch(title: "Active \(i)", kind: .page, state: .on))
+        }
+        let ended = StandingWatch(title: "Ended", goal: "Delays", kind: .page, state: .ended, terminalReason: .gone, endedAt: now.addingTimeInterval(-3600))
+        cappedApp.store.context.insert(ended)
+        cappedApp.store.context.insert(WatchSource(watchId: ended.id, slot: .official, kind: .page, url: oldUrl, state: .ended, fault: "gone"))
+        try cappedApp.store.context.save()
+
+        await cappedApp.watching.replaceOfficialUrl(ended.id, url: newUrl, now: now)
+        #expect(cappedApp.store.standingWatch(ended.id)?.state == .ended)
+        #expect(cappedApp.store.standingWatch(ended.id)?.terminalReason == .gone)
+        #expect(cappedApp.store.watchSources(for: ended.id).first { $0.slot == .official }?.url == oldUrl)
+        #expect((await cappedLog.urls).isEmpty)
     }
 }

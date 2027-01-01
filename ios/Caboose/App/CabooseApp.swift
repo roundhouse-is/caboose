@@ -374,7 +374,7 @@ extension ChatModel: Hashable {
                       ev.notifiedAt == nil else { return nil }
                 let due = ev.dueDay.isEmpty ? nil : Day(String(ev.dueDay.prefix(10)))
                 let rings: [Day] = due.map { [$0] } ?? [today]
-                return thing(due, rings, from: due?.plus(days: -1) ?? today, place: i.fromName) { _ in row.title }
+                return thing(due, rings, once: due == nil, from: due?.plus(days: -1) ?? today, place: i.fromName) { _ in row.title }
             default: return nil
             }
         }

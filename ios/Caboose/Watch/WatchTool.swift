@@ -328,9 +328,13 @@ extension WatchDesk {
     }
 
     func replaceOfficialUrl(_ id: UUID, url: String, now: Date = .now) async {
+        guard !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let watch = app.store.standingWatch(id) else { return }
+        if !watch.state.countsTowardCap && !StandingWatchRules.canAddWatch(activeCount: activeCount) {
+            return
+        }
         let srcs = app.store.watchSources(for: id)
         let ext = srcs.first { $0.slot == .external }
-        guard let watch = app.store.standingWatch(id) else { return }
         updateSettings(
             id,
             title: watch.title,
@@ -342,6 +346,30 @@ extension WatchDesk {
             followUpMode: watch.followUpMode,
             now: now
         )
+        watch.state = .reading
+        watch.terminalReason = nil
+        watch.endedAt = nil
+        watch.snoozedUntilDay = ""
+        watch.consecutiveFailures = 0
+        watch.firstFailureAt = nil
+        watch.fault = ""
+        watch.changedAt = now
+        let updatedSources = app.store.watchSources(for: id)
+        if let official = updatedSources.first(where: { $0.slot == .official }) {
+            official.discoveredFeedUrl = ""
+            official.discoveredIndexUrl = ""
+            official.consecutiveFailures = 0
+            official.firstFailureAt = nil
+            official.state = .on
+            official.goneSinceDay = ""
+            official.fault = ""
+        }
+        for s in updatedSources where s.slot == .feed {
+            app.store.context.delete(s)
+        }
+        try? app.store.context.save()
+        bump()
+        recheckSchedule(now: now)
         await checkWatch(id, onOpen: true, now: now)
     }
 
