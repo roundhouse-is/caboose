@@ -34,5 +34,6 @@
   {"tool": "server", "says": "password: abcd efgh ijkl mnop fails", "kept": "password: [not kept] fails"},
   {"tool": "server", "says": "login failed with error 40012", "kept": "login failed with error 40012"},
   {"tool": "server", "says": "login error code 40012", "kept": "login error code 40012"},
-  {"tool": "server", "says": "I pasted k7Qm2ZpR9tVx4LbN8wYc here", "kept": "I pasted k7Qm2ZpR9tVx4LbN8wYc here"}
+  {"tool": "server", "says": "I pasted k7Qm2ZpR9tVx4LbN8wYc here", "kept": "I pasted k7Qm2ZpR9tVx4LbN8wYc here"},
+  {"tool": "computer_act", "says": "The password is filled in and not sent yet.", "kept": "The password is filled in and not sent yet."}
 ]
