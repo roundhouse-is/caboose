@@ -343,9 +343,11 @@ extension ParcelDesk {
     struct Who { var trust = "", relay = "", poses = false, silent = false, forwarded = false }
     /// Who sent the mail `m`, by its headers and not by its words, see `ParcelTrust`.
     static func sender(_ box: Mailbox, _ mail: Mail, _ m: FolderMail, _ p: Parcel, _ orders: [Order], fits: Bool, own: [String], _ services: [ParcelService]) -> Who {
-        let host = Providers.domain(m.sender), relay = Relay.through(mail.parsed, address: box.address, provider: box.provider), known = ParcelServices.of(host: host, services)
+        let relay = Relay.through(mail.parsed, address: box.address, provider: box.provider)
         // A mail that somebody sent on is judged by the sender it names, which no provider can confirm.
-        let forwarded = relay == nil && m.sender.lowercased() != mail.from.lowercased()
+        let orig = relay == nil ? Forwarded.read(subject: MailText.header(mail.subject), text: mail.parsed.text).sender : ""
+        let forwarded = relay == nil && (!orig.isEmpty || m.sender.lowercased() != mail.from.lowercased())
+        let host = Providers.domain(orig.isEmpty ? m.sender : orig), known = ParcelServices.of(host: host, services)
         let named = ParcelServices.named(p.carrier, services), poses = named != nil && known?.market != true && known?.name != named?.name
         let silent = forwarded ? own.contains(mail.from.lowercased()) : !mail.parsed.trace.contains { $0.name == "authentication-results" }
         let trust = ParcelTrust.of(failed: m.failed, proven: !forwarded && relay == nil && !host.isEmpty && Relay.proven(mail.parsed.trace, [host], address: box.address, provider: box.provider), known: known != nil,

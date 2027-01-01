@@ -4,8 +4,10 @@ import android.content.Context
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderWork
+import app.caboose.mail.Forwarded
 import app.caboose.mail.Full
 import app.caboose.mail.Linked
+import app.caboose.mail.MailText
 import app.caboose.mail.Mime
 import app.caboose.mail.Relay
 import app.caboose.shop.ShopLook
@@ -100,9 +102,11 @@ object ParcelLook {
     internal class Who(val trust: String, val relay: String = "", val poses: Boolean = false, val silent: Boolean = false, val forwarded: Boolean = false)
     /** Who sent the mail [m], by the headers of [full] and not by its words, see [ParcelTrust]. */
     internal fun sender(box: Linked, full: Full, m: FolderMail, p: Parcel, orders: List<ParcelDesk.Order>, fits: Boolean, own: List<String>, services: List<ParcelService>): Who {
-        val host = Mime.domain(m.sender); val relay = Relay.through(full.parsed, box.address, box.provider); val known = ParcelServices.ofHost(host, services)
+        val relay = Relay.through(full.parsed, box.address, box.provider)
         // A mail that somebody sent on is judged by the sender it names, which no provider can confirm.
-        val forwarded = relay == null && m.sender != full.header.from
+        val orig = if (relay == null) Forwarded.read(MailText.header(full.header.subject), full.parsed.text).sender else ""
+        val forwarded = relay == null && (orig.isNotEmpty() || !m.sender.equals(full.header.from, ignoreCase = true))
+        val host = Mime.domain(orig.ifEmpty { m.sender }); val known = ParcelServices.ofHost(host, services)
         val named = ParcelServices.named(p.carrier, services); val poses = named != null && known?.market != true && known?.name != named.name
         val silent = if (forwarded) full.header.from.lowercase() in own else full.parsed.trace.none { it.first == "authentication-results" }
         val trust = ParcelTrust.of(failed = m.failed, proven = !forwarded && relay == null && host.isNotEmpty() && Relay.proven(full.parsed.trace, listOf(host), box.address, box.provider), known = known != null,
