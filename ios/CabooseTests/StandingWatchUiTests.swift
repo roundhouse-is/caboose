@@ -9,7 +9,7 @@ import UserNotifications
 /// Uses invented data only and never touches the network.
 @MainActor @Suite struct StandingWatchUiTests {
     private func makeApp() throws -> (AppModel, UserDefaults) {
-        let store = try Store.temporary()
+        let store = try tempStore()
         let defaults = UserDefaults(suiteName: "standing-watch-ui-\(UUID().uuidString)")!
         let app = AppModel(store: store, defaults: defaults, secrets: Secrets(saved: false))
         return (app, defaults)

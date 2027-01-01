@@ -9,7 +9,7 @@ import UserNotifications
 /// Uses invented data only and never touches the network.
 @MainActor @Suite struct StandingWatchSlice2Tests {
     private func makeApp() throws -> (AppModel, UserDefaults) {
-        let store = try Store.temporary()
+        let store = try tempStore()
         let defaults = UserDefaults(suiteName: "standing-watch-s2-\(UUID().uuidString)")!
         let app = AppModel(store: store, defaults: defaults, secrets: Secrets(saved: false))
         return (app, defaults)
@@ -636,7 +636,7 @@ import UserNotifications
         // Entities, paused, and snoozed watches never trigger WatchStill.
         var entity = watch; entity.kind = .entity
         var paused = watch; paused.state = .paused
-        var snoozed = watch; snoozed.snoozedUntilDay = "2026-10-01"
+        var snoozed = watch; snoozed.state = .snoozed; snoozed.snoozedUntilDay = "2026-12-10"
         #expect(WatchCheckInRules.due(watches: [entity, paused, snoozed], events: [], today: try makeDay("2026-12-01")) == nil)
     }
 
