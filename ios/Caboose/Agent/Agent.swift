@@ -279,7 +279,7 @@ struct Agent {
             else if !DoneCheck.refused(steps).isEmpty { return }
             else if did {
                 // The time may still be the one before the card was changed, or have the wrong AM/PM, anywhere in it.
-                if !retimed.isEmpty || !reminderTimes.isEmpty { return }
+                if !retimed.isEmpty || dues.count == 1 && reminderTimes.count == 1 { return }
                 guard dues.count == 1, dues[0] != nil else { return hold(false) }
                 if DoneCheck.begun(text), !text.contains("http"), DueDay.names(text, DueDay.names(language(text))) { sameDay(text); hold(false) }
             } else if onlyWords { hold(false) }

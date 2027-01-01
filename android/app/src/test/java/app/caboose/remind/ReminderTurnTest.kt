@@ -457,7 +457,7 @@ class ReminderTurnTest {
         val ref = app.caboose.calendar.CalendarRead.run(Json.parseToJsonElement("""{"from":"$tomorrow","to":"$tomorrow"}""").jsonObject, app.caboose.agent.ToolEnv(ctx, db, prefs, {}, call = "c1")).let { Regex("\\{id: ([^}]*)\\}").find(it)!!.groupValues[1] }
         val move = """{"changes":[{"id":"$ref","start":"${then}T10:00","end":"${then}T11:00"}]}"""
         val heard = spoken("Remind me tomorrow at 6 to take the cake out, and move the dentist to $day", "T18:00", move, "Your reminder is set for tomorrow, and the dentist is on $day.")
-        assertEquals("Your reminder is set for tomorrow, and the dentist is on $day.", heard.first)
+        assertEquals("Your reminder is set for tomorrow, and the dentist is on $day." to false, heard)
         assertEquals(gates.toString(), 2, gates.size); assertEquals(1, held().size); assertEquals(listOf(listOf("$id", "${then.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()}")), phone.rows("_id", "dtstart"))
     }
     /** A talk often sets two things, and the second is not set because the first was. What is really there is not doubted. */
@@ -470,10 +470,14 @@ class ReminderTurnTest {
         assertEquals("Yes, it is set.", spoken("Did you set it?", "Yes, it is set.", before = before).first); assertEquals(1, chats.count { "tools" in it })
     }
 
-    /** A spoken day is put right as soon as its sentence is whole, and only once. */
+    /** A single reminder stays held until turn end for AM/PM checks; a non-reminder single-due action releases once its day is right. */
     @Test fun aWrongDayIsPutRightBeforeItIsSpoken() = runBlocking {
         plain = true; val after = tomorrow.plusDays(1).dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH); val right = tomorrow.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
-        assertEquals("It is set for $right at 6. Anything else?" to false, spoken("Remind me tomorrow at 6 to take the cake out", "T18:00", "It is set for $after at 6. Anything else?"))
+        assertEquals("It is set for $right at 6. Anything else?" to true, spoken("Remind me tomorrow at 6 to take the cake out", "T18:00", "It is set for $after at 6. Anything else?"))
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
+        val phone = org.robolectric.Robolectric.setupContentProvider(app.caboose.calendar.PhoneCalendars::class.java)
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("com.android.calendar", phone); phone.calendar(1, "Family")
+        assertEquals("It is set for $right at 18:00. Anything else?" to false, spoken("Put dinner with Mara in my calendar tomorrow at 18:00", """add{"events":[{"title":"Dinner with Mara","start":"${tomorrow}T18:00"}]}""", "It is set for $after at 18:00. Anything else?"))
     }
 
     /** The chat model is sent what the person said, and the time is checked against that. Everything else reads the question: with both in it, a second reminder took the place of the first. */
