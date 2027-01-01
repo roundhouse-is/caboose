@@ -202,6 +202,35 @@
    "told": [],
    "lost": [4],
    "left": ["2027-02-09", "2027-02-14"]
+  },
+  {
+   "id": "aCodeOnlyCancellationAfterRebookingKeepsTheNewTrain",
+   "why": "a train under code KV7Q2M is cancelled, rebooked under the same code for another day, and a later code-only cancellation mail must not hide the new train",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "KV7Q2M", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-09T23:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "KV7Q2M"},
+    {"id": 5, "source": 2, "at": 2000, "kind": "train", "agreement": "KV7Q2M", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"},
+    {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "KV7Q2M", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-14T23:00"}},
+    {"id": 4, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9004", "booking": "KV7Q2M"},
+    {"id": 6, "source": 4, "at": 4000, "kind": "train", "agreement": "KV7Q2M", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"}
+   ],
+   "told": [],
+   "lost": [2],
+   "left": ["2027-02-14"]
+  },
+  {
+   "id": "aCodeOnlyCancellationOnOneCardKeepsTheRebookedTrain",
+   "why": "a rebooked train sharing the same ticket card under code KV7Q2M must not be hidden by a later code-only cancellation mail",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "KV7Q2M", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-09T23:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "KV7Q2M"},
+    {"id": 5, "source": 2, "at": 2000, "kind": "train", "agreement": "KV7Q2M", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"},
+    {"id": 4, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9004", "booking": "KV7Q2M"},
+    {"id": 6, "source": 4, "at": 4000, "kind": "train", "agreement": "KV7Q2M", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"}
+   ],
+   "told": [],
+   "lost": [2],
+   "left": ["2027-02-14"]
   }
  ]
 }

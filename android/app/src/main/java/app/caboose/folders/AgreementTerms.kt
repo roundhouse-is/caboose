@@ -574,6 +574,21 @@ object AgreementTerms {
                     // It names a train or a day that no ticket of the order has, or it speaks of one journey and does not say which.
                     silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base)); continue
                 }
+                val codeOnly = f.agreement_kind in tickets && !named && s.direction.isEmpty() && s.validity.start.isEmpty() && s.validity.end.isEmpty() && s.journey.isEmpty() && own.isEmpty() && f.detail["journey"].isNullOrBlank() && f.detail["direction"].isNullOrBlank()
+                if (codeOnly && fits.isEmpty()) {
+                    val ticketsAt = ticketsOf(base).filter { k -> groups[k].orEmpty().any { it.entry.sourceId != line.entry.sourceId && ofTicket(it) && it.entry.at <= line.entry.at } }
+                    val ownPlans = bookingsByKey.filterKeys { (groupBase[it] ?: it) == base }.values.flatten()
+                    val bookingsAt = (ownPlans + plans.mapNotNull { e -> Leg.of(e)?.let { e to it } }.filter { (_, l) -> belongs(l, base) })
+                        .distinctBy { it.first.id }
+                        .filter { (e, l) -> l.type == f.agreement_kind && !l.cancelled && e.fix != FolderEntry.GONE && e.sourceId != line.entry.sourceId && e.at <= line.entry.at }
+                    val manyAt = ticketsAt.size > 1 || bookingsAt.distinctBy { FolderCheck.date(it.first.value)?.toString() }.size > 1 ||
+                        bookingsAt.distinctBy { it.first.sourceId }.size > 1 && bookingsAt.distinctBy { (e, l) -> listOf(FolderCheck.date(e.value)?.toString(), Leg.plain(l.number), Leg.plain(l.from.name), Leg.plain(l.to.name)) }.size > 1
+                    if (manyAt) {
+                        silent += line.entry.id
+                        ticketsOf(base).takeIf { it.isNotEmpty() }?.let { ask(line.entry.sourceId, it) }
+                        continue
+                    }
+                }
                 if (elsewhere(base, starts, legNumbers)) { silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base)); continue }
                 // The line names one train, and the mail lists more cancelled ones.
                 var more = false
@@ -866,9 +881,16 @@ object AgreementTerms {
             if (there.size < 2) return there
             if (numbers.isNotEmpty() || ls.any { it.fact.scope == TermFact.LEG && it.fact.detail["direction"].isNullOrBlank() }) return emptyList()
             // One way without its train: not when they are of more days, or when the last one ends where the first one began.
-            if (ls.none { !it.fact.detail["direction"].isNullOrBlank() }) return there
             val inOrder = there.sortedBy { it.first.value }; val from = inOrder.first().second.from; val to = inOrder.last().second.to
-            return if (there.distinctBy { day(it.first) }.size > 1 || from.known && to.known && BookingTerms.near(from, to)) emptyList() else there
+            val manyDays = there.distinctBy { day(it.first) }.size > 1
+            val roundTrip = from.known && to.known && BookingTerms.near(from, to)
+            if (ls.none { !it.fact.detail["direction"].isNullOrBlank() }) {
+                // A code-only mail must not hide multiple distinct bookings under the same code, such as a rebooked train.
+                val many = manyDays || roundTrip || there.distinctBy { it.first.sourceId }.size > 1 &&
+                    there.distinctBy { (e, l) -> listOf(day(e), Leg.plain(l.number), Leg.plain(l.from.name), Leg.plain(l.to.name)) }.size > 1
+                return if (own.isEmpty() && numbers.isEmpty() && days.isEmpty() && many) emptyList() else there
+            }
+            return if (manyDays || roundTrip) emptyList() else there
         }
         /**
          * The trains that go with a mark, each with the time until which a booking is meant by it. Only what is sure: a mail that names a train or

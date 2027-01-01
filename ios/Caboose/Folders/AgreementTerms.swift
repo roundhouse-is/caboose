@@ -622,6 +622,22 @@ nonisolated enum AgreementTerms {
                     // It names a train or a day that no ticket of the order has, or it speaks of one journey and does not say which.
                     silent.insert(line.entry.id); ask(mail, ticketsOf(base)); continue
                 }
+                let codeOnly = tickets.contains(f.agreementKind) && !named && s.direction.isEmpty && s.validity.start.isEmpty && s.validity.end.isEmpty && s.journey.isEmpty && own.isEmpty && (f.detail["journey"] ?? "").isBlank && (f.detail["direction"] ?? "").isBlank
+                if codeOnly, fits.isEmpty {
+                    let ticketsAt = ticketsOf(base).filter { k in (groups[k] ?? []).contains { $0.entry.mail != mail && ofTicket($0) && $0.entry.at <= line.entry.at } }
+                    var seenIds = Set<Int>()
+                    let ownPlans = order.filter { (groupBase[$0] ?? $0) == base }.flatMap { bookingsByKey[$0] ?? [] }
+                    let bookingsAt = (ownPlans + plans.compactMap { e in Leg.of(e).map { (e, $0) } }.filter { belongs($0.1, base) })
+                        .filter { seenIds.insert($0.0.id).inserted && $0.1.type == f.agreementKind && !$0.1.cancelled && $0.0.fix != .gone && $0.0.mail != mail && $0.0.at <= line.entry.at }
+                    func ride(_ e: FolderEntry, _ l: Leg) -> String { "\(FolderCheck.date(e.value)?.iso ?? "")|\(Leg.plain(l.number))|\(Leg.plain(l.from.name))|\(Leg.plain(l.to.name))" }
+                    let manyAt = ticketsAt.count > 1 || Set(bookingsAt.map { FolderCheck.date($0.0.value) }).count > 1 ||
+                        Set(bookingsAt.map(\.0.mail)).count > 1 && Set(bookingsAt.map { ride($0.0, $0.1) }).count > 1
+                    if manyAt {
+                        silent.insert(line.entry.id)
+                        if !ticketsOf(base).isEmpty { ask(mail, ticketsOf(base)) }
+                        continue
+                    }
+                }
                 if elsewhere(base, days: starts, leg: legNumbers) { silent.insert(line.entry.id); ask(mail, ticketsOf(base)); continue }
                 // The line names one train, and the mail lists more cancelled ones.
                 var more = false
@@ -949,9 +965,16 @@ nonisolated enum AgreementTerms {
             func way(_ l: TermLine) -> Bool { !(l.fact.detail["direction"] ?? "").isBlank }
             if !numbers.isEmpty || ls.contains(where: { $0.fact.scope == TermFact.leg && !way($0) }) { return [] }
             // One way without its train: not when they are of more days, or when the last one ends where the first one began.
-            guard ls.contains(where: way) else { return there }
             let inOrder = there.sorted { $0.0.value < $1.0.value }, from = inOrder[0].1.from, to = inOrder[inOrder.count - 1].1.to
-            return Set(there.map { FolderCheck.date($0.0.value) }).count > 1 || from.known && to.known && BookingTerms.near(from, to) ? [] : there
+            let manyDays = Set(there.map { FolderCheck.date($0.0.value) }).count > 1
+            let roundTrip = from.known && to.known && BookingTerms.near(from, to)
+            if !ls.contains(where: way) {
+                // A code-only mail must not hide multiple distinct bookings under the same code, such as a rebooked train.
+                func ride(_ e: FolderEntry, _ l: Leg) -> String { "\(FolderCheck.date(e.value)?.iso ?? "")|\(Leg.plain(l.number))|\(Leg.plain(l.from.name))|\(Leg.plain(l.to.name))" }
+                let many = manyDays || roundTrip || Set(there.map(\.0.mail)).count > 1 && Set(there.map { ride($0.0, $0.1) }).count > 1
+                return own.isEmpty && numbers.isEmpty && days.isEmpty && many ? [] : there
+            }
+            return manyDays || roundTrip ? [] : there
         }
         /// The trains that go with a mark, each with the time until which a booking is meant by it. Only what is sure: a mail that names a train or
         /// a day means only that one, and where it stays open which of several trains is meant, none goes. A train that is hidden though it runs
