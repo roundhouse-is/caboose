@@ -300,8 +300,8 @@ object ShopLook {
         reads: List<ReadMail>,
         now: Long,
         waitingId: Long? = null,
-        commit: suspend () -> Unit = {},
         purchaseGate: (suspend (FolderMail) -> ShopPurchase.Verdict)? = null,
+        commit: suspend () -> Unit = {},
     ) {
         val app = ctx.applicationContext
         val shopDao = ShopDesk.dao(app)

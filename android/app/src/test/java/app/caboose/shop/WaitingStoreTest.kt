@@ -834,13 +834,13 @@ class WaitingStoreTest {
             read(8, "sam@mail.example", "Sam Example", "Fwd: Invoice VW-418833", "---------- Forwarded message ---------\nFrom: Voltwerk <billing@voltwerk.example>\nSubject: Invoice VW-418833\n\nOrder VW-418833\nKettle, 1 x 49.00 EUR", order = "VW-418833", item = "Kettle", shop = "Voltwerk"),
         )
         FolderDesk.workFor = { ctx -> FolderWork(FolderDesk.dao(ctx), { emptyList() }, { FolderModel(8_000) { _, _ -> """{"kind":"order","booking":"none","order":"VW-418833","shop":"Voltwerk"}""" } }) }
-        ShopLook.applyReads(app, shopping, reads, now) { mail ->
+        ShopLook.applyReads(app, shopping, reads, now, purchaseGate = { mail ->
             val v = ShopGate.view(mail.subject, mail.sender, mail.senderName, mail.text)
             when {
                 "registry.example" in v.sender || "cloudhost.example" in v.sender || "minibox.example" in v.sender || "promo.example" in v.sender -> ShopPurchase.Verdict.HIDE
                 else -> ShopPurchase.Verdict.KEEP
             }
-        }
+        })
         val waiting = db.folders().mailsOnce(shopping).filter { it.place == FolderMail.WAITS }
         assertEquals(listOf(5L, 7L), waiting.map { it.uid }.sorted())
         assertEquals(FolderFit.UNSURE, waiting.single { it.uid == 5L }.why)
@@ -869,7 +869,7 @@ class WaitingStoreTest {
             read(3, "payment", item = "", newsletter = false),
             read(4, "payment", item = "Lumen Kettle K2", newsletter = false),
         )
-        ShopLook.applyReads(app, shopping, reads, now) { ShopPurchase.Verdict.UNKNOWN }
+        ShopLook.applyReads(app, shopping, reads, now, purchaseGate = { ShopPurchase.Verdict.UNKNOWN })
         val waiting = db.folders().mailsOnce(shopping).filter { it.place == FolderMail.WAITS }.map { it.uid }.sorted()
         assertEquals(listOf(1L, 4L), waiting)
     }
@@ -1006,10 +1006,18 @@ class WaitingStoreTest {
         val waitId = db.shop().insertWaiting(WaitingItem(kind = WaitingDesk.MAIL, ref = shopping, key = ShopMailKey.key(m), since = now, nextAt = now))
         val read = ReadMail(m, JsonObject(mapOf("kind" to JsonPrimitive("order"))), OrderRead.Accepted(emptyList(), emptyList(), "", mark = ShopPage.ORDER))
         var dropped = false
-        ShopLook.applyReads(app, shopping, listOf(read), now, waitingId = waitId, commit = {
-            dropped = true
-            db.shop().dropWaiting(waitId)
-        }) { ShopPurchase.Verdict.HIDE }
+        ShopLook.applyReads(
+            app,
+            shopping,
+            listOf(read),
+            now,
+            waitingId = waitId,
+            purchaseGate = { ShopPurchase.Verdict.HIDE },
+            commit = {
+                dropped = true
+                db.shop().dropWaiting(waitId)
+            },
+        )
         assertTrue(dropped)
         assertNull(db.shop().waiting(waitId))
         assertTrue(db.folders().mailsOnce(shopping).isEmpty())
