@@ -517,5 +517,130 @@
     "asks": "money"
    }
   }
+ ],
+ "multi": [
+  {
+   "name": "two parcels in one mail keep their own order, shop, day and code",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcels\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <multi1@parcelway.example>\nMIME-Version: 1.0\nContent-Type: multipart/related; boundary=\"b1\"\n\n--b1\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihre Pakete liegen im Paketshop bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td><td>7 Kalendertage</td></tr><tr><td>Sendung</td><td>551200987799</td><td>von Nordbuch</td><td>10 Kalendertage</td></tr><tr><td>Kiosk Lindenblatt</td></tr><tr><td>Müllerstraße 12</td></tr><tr><td>10117 Musterstadt</td></tr></table>\n--b1\nContent-Type: image/png\nContent-ID: <c1>\nContent-Transfer-Encoding: base64\n\niVBORw0KGgoAAAANSUhEUgAAAZAAAAGQCAAAAACl1GkQAAAD60lEQVR42u3dQW4bMRBFwd9B7n/l\nzg2EAdOkqXG9rRPJUoFcEHRPdXRTf3wFQAQEiIAAERAgAgJEQAQEiIAAERAgAgJEQAQEiIAAERAg\nAvJb+/vph7X5zfvDu334WT/+lfvpp+kf/NxWiC1LQIAICBABASIgAgJEQPK+w8U8PRF7XC3+y157\nyZr4AGc/uBViyxIQIAICRECACAgQAREQIMre094sHtt2Bi6WZunO6YZq9yGxFWLLEhAgAgJEQIAI\nCBABERAgysnT3uw+SF08+83aleC2QgQEiIAAERAgAgJEQAQEiIDEaW+2D42duFFbVoiAABEQIAIC\nREAEBIiAABGQOO1Nzl6GfXz227vn9p793FaILUtAgAgIEAEBIiBABERA8rrDxe03MR//KX9PTACo\ntRNKK8SWJSACAkRAgAgIEAEBIiACcmfVl46JzebLncbECggQAQEiIEAERECACAgQAcmvOe2ttSmu\ni/NeRyYA1MSxcE08WWzxN7FCbFkCAkRAgAgIEAEBIiACAkQZn+TQa1dva/7BX50vv+nbVogtS0CA\nCAgQAREQIAICRECAKHfM7R25GrthBm4dfYRXWSG2LAERECACAkRAgAgIEAFR/mtwwIYDvvkJA6t/\n8z8yPiEGB9iyBASIgAAREAEBIiBABASIcuNV0tW/8q/x/1abT5NX37usEFuWgAAREAEBIiBABASI\ngABR3jQm9uy13O3zZD98CxuGFlghtiwBASIgQAQEiIAAERABAaKMT3I4O61hZJpCH50F2/PfkBVi\nyxIQIAICRECACAgQARGQvOEq6eMjvbMTXrN2StgjcxDmZ81aIbYsAQEiIEAEBIiACAgQAQGinBwc\nkIlj25ET3Q3HwiMXS10ltWUJCBABERAgAgJEQIAICBDlCx4KlonLsD3/kjUx53bDk8WsEFuWgAAR\nECACIiBABASIgABRrpzkkKPHwjODW7M2yaHmbzib5GDLEhAgAgJEQAQEiIAAERAgyiV3e88+bmvm\nUVy19gH67FG2FWLLEhAgAgJEQIAIiIAAEZD8psEBNX/I1muzZkdGyNb8wNoyJtaWJSBABASIgAgI\nEAEBIiBAlO8eE5vNz/rqn7ydOjH5wOAAW5aAABEQIAICREAEBIiAAFFefNqbzSNqFy/bfrpX/Pwl\n3e21ZQkIEAEBIiACAkRAgAgIEOXK097O0UeE1eb3nv8ljYm1ZQkIEAEBIiACAkRAgAgIEOXO097K\nnbd5a/eUh/mPY5KDLUtAgAgIEAEBIiACAkRA3lC178AKERAgAgJEQIAICBABERAgAgJEQIAICBAB\nERAgAgJEQIAICBDd0D8xUYM97ZW4fAAAAABJRU5ErkJggg==\n--b1--\n",
+   "answer": {
+    "parcels": [
+     {
+      "waits": "yes",
+      "words": "Ihre Pakete liegen im Paketshop bereit",
+      "kind": "shop",
+      "carrier": "Parcelway",
+      "number": "551200987799",
+      "shop": "Nordbuch",
+      "place": {"name": "Kiosk Lindenblatt", "street": "Müllerstraße 12", "postcode": "10117", "town": "Musterstadt"},
+      "until": {"count": 10, "words": "10 Kalendertage"}
+     },
+     {
+      "waits": "yes",
+      "words": "Ihre Pakete liegen im Paketshop bereit",
+      "kind": "shop",
+      "carrier": "Parcelway",
+      "number": "551200987705",
+      "shop": "Voltwerk",
+      "place": {"name": "Kiosk Lindenblatt", "street": "Müllerstraße 12", "postcode": "10117", "town": "Musterstadt"},
+      "until": {"count": 7, "words": "7 Kalendertage"}
+     }
+    ]
+   },
+   "orders": [
+    {"number": "VW-418833", "parcel": "551200987705", "shop": "voltwerk.example"}
+   ],
+   "want": [
+    {"number": "551200987705", "shop": "Voltwerk", "day": "2027-01-13", "order": true, "trust": "checked", "code": "PW1|551200987705|K7F3", "link": false},
+    {"number": "551200987799", "shop": "Nordbuch", "day": "2027-01-16", "order": false, "trust": "checked", "code": "", "link": false}
+   ]
+  },
+  {
+   "name": "one parcel wrapped in parcels via take stays one row",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcel\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <multi2@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nIhr Paket liegt im Paketshop bereit.\nSendung 551200987705 von Voltwerk\nKiosk Lindenblatt, Müllerstraße 12, 10117 Musterstadt\n7 Kalendertage\n",
+   "answer": {
+    "parcels": [
+     {
+      "waits": "yes",
+      "words": "Ihr Paket liegt im Paketshop bereit",
+      "kind": "shop",
+      "carrier": "Parcelway",
+      "number": "551200987705",
+      "shop": "Voltwerk",
+      "place": {"name": "Kiosk Lindenblatt", "street": "Müllerstraße 12", "postcode": "10117", "town": "Musterstadt"},
+      "until": {"count": 7, "words": "7 Kalendertage"}
+     }
+    ]
+   },
+   "orders": [],
+   "want": [
+    {"number": "551200987705", "shop": "Voltwerk", "day": "2027-01-13", "order": false, "trust": "checked", "code": "", "link": false}
+   ]
+  },
+  {
+   "name": "two locker parcels without numbers stay separate on take and re-read",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your lockers\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <multi3@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nTwo parcels wait at Packstation 107. Codes: 111 222 and 333 444.\n",
+   "answer": {
+    "parcels": [
+     {
+      "waits": "yes",
+      "words": "Two parcels wait at Packstation 107",
+      "kind": "locker",
+      "carrier": "Parcelway",
+      "place": {"name": "Packstation 107"},
+      "code": "333 444"
+     },
+     {
+      "waits": "yes",
+      "words": "Two parcels wait at Packstation 107",
+      "kind": "locker",
+      "carrier": "Parcelway",
+      "place": {"name": "Packstation 107"},
+      "code": "111 222"
+     }
+    ]
+   },
+   "orders": [],
+   "want": [
+    {"number": "", "trust": "checked", "code": "", "link": false, "state": "waiting"},
+    {"number": "", "trust": "checked", "code": "", "link": false, "state": "waiting"}
+   ]
+  },
+  {
+   "name": "linked picture holding another parcel's number is not attached",
+   "raw": "Received: from out-7.host.example (out-7.host.example [192.0.2.7])\n by mx.home.example with ESMTPS id k7 for <lena@home.example>; Thu, 07 Jan 2027 08:02:11 +0000\nAuthentication-Results: mx.home.example;\n dkim=pass header.i=@parcelway.example header.s=k1 header.b=Ab12Cd34;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=parcelway.example\nFrom: reply@parcelway.example\nSubject: Your parcels\nDate: Thu, 07 Jan 2027 09:00:00 +0100\nMessage-ID: <multi4@parcelway.example>\nMIME-Version: 1.0\nContent-Type: text/html; charset=utf-8\n\n<table><tr><td>Ihre Pakete liegen im Paketshop bereit.</td></tr><tr><td>Sendung</td><td>551200987705</td><td>von Voltwerk</td><td>7 Kalendertage</td></tr><tr><td>Sendung</td><td>551200987799</td><td>von Nordbuch</td><td>10 Kalendertage</td></tr><tr><td>Kiosk Lindenblatt</td></tr></table><img alt=\"QR-Code\" src=\"https://img.parcelway.example/q/1\">\n",
+   "answer": {
+    "parcels": [
+     {
+      "waits": "yes",
+      "words": "Ihre Pakete liegen im Paketshop bereit",
+      "kind": "shop",
+      "carrier": "Parcelway",
+      "number": "551200987705",
+      "shop": "Voltwerk",
+      "place": {"name": "Kiosk Lindenblatt"},
+      "until": {"count": 7, "words": "7 Kalendertage"},
+      "picture": 1
+     },
+     {
+      "waits": "yes",
+      "words": "Ihre Pakete liegen im Paketshop bereit",
+      "kind": "shop",
+      "carrier": "Parcelway",
+      "number": "551200987799",
+      "shop": "Nordbuch",
+      "place": {"name": "Kiosk Lindenblatt"},
+      "until": {"count": 10, "words": "10 Kalendertage"},
+      "picture": 1
+     }
+    ]
+   },
+   "orders": [],
+   "fetch": "iVBORw0KGgoAAAANSUhEUgAAAZAAAAGQCAAAAACl1GkQAAAD60lEQVR42u3dQW4bMRBFwd9B7n/lzg2EAdOkqXG9rRPJUoFcEHRPdXRTf3wFQAQEiIAAERAgAgJEQAQEiIAAERAgAgJEQAQEiIAAERAgAvJb+/vph7X5zfvDu334WT/+lfvpp+kf/NxWiC1LQIAICBABASIgAgJEQPK+w8U8PRF7XC3+y157yZr4AGc/uBViyxIQIAICRECACAgQAREQIMre094sHtt2Bi6WZunO6YZq9yGxFWLLEhAgAgJEQIAICBABERAgysnT3uw+SF08+83aleC2QgQEiIAAERAgAgJEQAQEiIDEaW+2D42duFFbVoiAABEQIAICREAEBIiAABGQOO1Nzl6GfXz227vn9p793FaILUtAgAgIEAEBIiBABERA8rrDxe03MR//KX9PTACotRNKK8SWJSACAkRAgAgIEAEBIiACcmfVl46JzebLncbECggQAQEiIEAERECACAgQAcmvOe2ttSmui/NeRyYA1MSxcE08WWzxN7FCbFkCAkRAgAgIEAEBIiACAkQZn+TQa1dva/7BX50vv+nbVogtS0CACAgQAREQIAICRECAKHfM7R25GrthBm4dfYRXWSG2LAERECACAkRAgAgIEAFR/mtwwIYDvvkJA6t/8z8yPiEGB9iyBASIgAAREAEBIiBABASIcuNV0tW/8q/x/1abT5NX37usEFuWgAAREAEBIiBABASIgABR3jQm9uy13O3zZD98CxuGFlghtiwBASIgQAQEiIAAERABAaKMT3I4O61hZJpCH50F2/PfkBViyxIQIAICRECACAgQARGQvOEq6eMjvbMTXrN2StgjcxDmZ81aIbYsAQEiIEAEBIiACAgQAQGinBwckIlj25ET3Q3HwiMXS10ltWUJCBABERAgAgJEQIAICBDlCx4KlonLsD3/kjUx53bDk8WsEFuWgAARECACIiBABASIgABRrpzkkKPHwjODW7M2yaHmbzib5GDLEhAgAgJEQAQEiIAAERAgyiV3e88+bmvmUVy19gH67FG2FWLLEhAgAgJEQIAIiIAAEZD8psEBNX/I1muzZkdGyNb8wNoyJtaWJSBABASIgAgIEAEBIiBAlO8eE5vNz/rqn7ydOjH5wOAAW5aAABEQIAICREAEBIiAAFFefNqbzSNqFy/bfrpX/Pwl3e21ZQkIEAEBIiACAkRAgAgIEOXK097O0UeE1eb3nv8ljYm1ZQkIEAEBIiACAkRAgAgIEOXO097Knbd5a/eUh/mPY5KDLUtAgAgIEAEBIiACAkRA3lC178AKERAgAgJEQIAICBABERAgAgJEQIAICBABERAgAgJEQIAICBDd0D8xUYM97ZW4fAAAAABJRU5ErkJggg==",
+   "want": [
+    {"number": "551200987705", "code": "PW1|551200987705|K7F3", "link": false},
+    {"number": "551200987799", "code": "", "link": false}
+   ],
+   "asked": ["https://img.parcelway.example/q/1"]
+  }
  ]
 }

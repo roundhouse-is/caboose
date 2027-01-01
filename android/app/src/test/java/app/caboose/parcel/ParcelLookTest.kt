@@ -215,5 +215,75 @@ class ParcelLookTest {
         assertEquals(was, ParcelDesk.all(app)); assertNotNull(ParcelDesk.picture(app, ParcelDesk.all(app).single()))
     }
 
+    private fun multi(name: String) = doc["multi"]!!.jsonArray.map { it.jsonObject }.first { it.s("name").startsWith(name) }
+
+    @Test fun `one mail with several parcels creates each row once`() = runBlocking {
+        val wrong = ArrayList<String>()
+        for (c in doc["multi"]!!.jsonArray.map { it.jsonObject }) {
+            clean(); val asked = ArrayList<String>()
+            ParcelDesk.fetch = { u, _ -> asked += u; c.s("fetch").takeIf { it.isNotEmpty() }?.let { Base64.getDecoder().decode(it) } }
+            val orders = c["orders"]!!.jsonArray.map { it.jsonObject }.map { ParcelDesk.Order("77", it.s("number"), it.s("parcel"), it.s("shop")) }
+            use(box()) { "" }; val work = FolderDesk.work(app); val l = work.accounts().single(); val f = full(c.s("raw"))
+            val row = work.row(l, "all", f); val answer = c["answer"]!!.jsonObject
+            ParcelLook.take(app, work, l, f, row, answer, orders, services)
+            val first = ParcelDesk.all(app); val firstIds = first.map { it.id }
+            val want = c["want"]!!.jsonArray.map { it.jsonObject }
+            fun same(k: String, a: Any?, b: Any?) { if (a != b) wrong += "${c.s("name")}, $k: want $a, got $b" }
+            same("count", want.size, first.size)
+            if ("asked" in c) same("asked", c["asked"]!!.jsonArray.map { it.jsonPrimitive.content }, asked)
+            if (first.size == want.size) for ((w, p) in want.zip(first)) for ((k, v) in w) when (k) {
+                "number" -> same(k, v.jsonPrimitive.content, p.number)
+                "shop" -> same(k, v.jsonPrimitive.content, p.shop)
+                "day" -> same(k, v.jsonPrimitive.content, p.until.day)
+                "order" -> same(k, if (v.jsonPrimitive.boolean) "77" else "", p.order)
+                "trust" -> same(k, v.jsonPrimitive.content, p.trust)
+                "code" -> same(k, v.jsonPrimitive.content, ParcelDesk.picture(app, p)?.let { ParcelCode.read(it)?.value }.orEmpty())
+                "link" -> same(k, v.jsonPrimitive.boolean, p.link.isNotEmpty())
+                "state" -> same(k, v.jsonPrimitive.content, p.state)
+                else -> wrong += "unknown $k"
+            }
+            // Re-reading the same mail leaves the same rows with one mail entry each.
+            ParcelLook.take(app, work, l, f, row, answer, orders, services)
+            val again = ParcelDesk.all(app)
+            same("reread ids", firstIds, again.map { it.id })
+            same("reread mails", List(first.size) { 1 }, again.map { it.mails.size })
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test fun `two parcels read through look stay two on reminder`() = runBlocking {
+        val c = multi("two parcels in one mail"); var asks = 0; val b = box(full(c.s("raw")))
+        use(b) { asks++; c["answer"].toString() }
+        ParcelLook.look(app, now, services); ParcelLook.look(app, now + 60_000, services)
+        assertEquals(listOf("551200987705", "551200987799"), ParcelDesk.all(app).map { it.number })
+        assertEquals(1, asks)
+        assertTrue(ParcelDesk.all(app)[0].picture.isNotEmpty()); assertTrue(ParcelDesk.all(app)[1].picture.isEmpty())
+        val reminder = c.s("raw").replace("<multi1@", "<multi1r@").replace("10 Kalendertage", "5 Kalendertage")
+        val reminderAnswer = c["answer"].toString().replace("10 Kalendertage", "5 Kalendertage").replace("\"count\":10", "\"count\":5")
+        b.mark = "2"; b.mails = b.mails + full(reminder, 2)
+        use(b) { asks++; reminderAnswer }
+        ParcelLook.look(app, now + 120_000, services)
+        val after = ParcelDesk.all(app)
+        assertEquals(2, asks); assertEquals(listOf("551200987705", "551200987799"), after.map { it.number })
+        assertEquals("2027-01-13", after[0].until.day); assertTrue(after[0].picture.isNotEmpty())
+        assertEquals("2027-01-11", after[1].until.day); assertEquals(2, after[1].mails.size)
+    }
+
+    @Test fun `mixed waiting and back answer runs check without closing either`() = runBlocking {
+        val text = "Parcel 551200987705 is ready at Corner News. Parcel 551200987799 went back to sender."
+        val mixed = """{"parcels":[{"waits":"yes","words":"is ready at Corner News","number":"551200987705","place":{"name":"Corner News"}},{"waits":"back","words":"went back to sender","number":"551200987799"}]}"""
+        val singleBack = """{"parcels":[{"waits":"back","words":"went back to sender","number":"551200987799"}]}"""
+        val singleYes = """{"parcels":[{"waits":"yes","words":"is ready at Corner News","number":"551200987705","place":{"name":"Corner News"}}]}"""
+        suspend fun run(vararg replies: String): Pair<kotlinx.serialization.json.JsonObject?, Boolean> {
+            val left = replies.toMutableList()
+            return ParcelLook.answer(text, "in") { _, _ -> left.removeAt(0) }.also { assertEquals(emptyList<String>(), left) }
+        }
+        assertFalse(run(mixed, """{"now":"back","words":"went back to sender"}""").second)
+        assertFalse(run(mixed, """{"now":"other","words":"not in mail"}""").second)
+        assertTrue(run(singleBack, """{"now":"back","words":"went back to sender"}""").second)
+        val reopened = run(singleBack, """{"now":"waits","words":"is ready at Corner News"}""", singleYes)
+        assertFalse(reopened.second); assertTrue(ParcelRead.waits(reopened.first!!))
+    }
+
     private companion object { const val TODAY = "2027-01-07T12:00" }
 }

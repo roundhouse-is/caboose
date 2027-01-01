@@ -76,13 +76,30 @@ struct ParcelRulesTests {
             #expect([w.title, w.text, w.lockedTitle, w.lockedText] == ["title", "text", "lockedTitle", "lockedText"].map { s(c, $0) }, "\(n) \(s(c, "notice"))")
         }
     }
+    @Test func oneAnswerMayCarrySeveralParcelsInAFixedOrder() throws {
+        let services = try Self.services()
+        try each("readAll") { c, n in
+            let a = try #require(c["answer"])
+            let l = ParcelRead.acceptAll(s(c, "text"), sender: s(c, "from"), at: try ms(s(c, "mail") + "T09:00"), a, zone: zone, services: services, twice: b(c, "twice"))
+            let want = try #require(c["want"]?.items)
+            #expect(l.count == want.count, "\(n)")
+            if c["closes"] != nil { #expect(ParcelRead.closes(a) == b(c, "closes"), "\(n) closes") }
+            if c["waits"] != nil { #expect(ParcelRead.waits(a) == b(c, "waits"), "\(n) waits") }
+            if c["said"] != nil { #expect(ParcelRead.said(a) == s(c, "said"), "\(n) said") }
+            for (w, p) in zip(want, l) {
+                let got = ["state": p.state, "kind": p.kind, "carrier": p.carrier, "number": p.number, "shop": p.shop, "place": p.place,
+                           "day": p.until.day, "basis": p.until.basis, "code": p.code, "news": p.news]
+                for f in w.fields ?? [] { #expect(got[f.key] == f.value.word, "\(n) \(f.key)") }
+            }
+        }
+    }
     @Test func oneParcelIsOneRecord() throws {
         try each("merge") { c, n in
             var at = 0
             func one(_ o: JSON?, id: String = "") -> Parcel {
                 at += 1
                 var p = Parcel()
-                p.id = id; p.carrier = "Parcelway"; p.number = s(o, "number"); p.place = s(o, "place"); p.until = ParcelUntil(day: s(o, "day"), basis: s(o, "basis", "none"), at: at * 1000); p.trust = s(o, "trust", "checked"); p.state = s(o, "state", "waiting")
+                p.id = id; p.carrier = "Parcelway"; p.number = s(o, "number"); p.place = s(o, "place"); p.code = s(o, "code"); p.until = ParcelUntil(day: s(o, "day"), basis: s(o, "basis", "none"), at: at * 1000); p.trust = s(o, "trust", "checked"); p.state = s(o, "state", "waiting")
                 p.stateAt = at * 1000; p.mine = o.map { b($0, "mine") } ?? false; p.real = o.map { b($0, "real") } ?? false; p.news = s(o, "news"); p.asks = s(o, "asks"); p.mails = [ParcelMail(messageId: "<\(at)@x>", at: at * 1000, sender: s(o, "sender", "info@parcelway.example"))]
                 return p
             }

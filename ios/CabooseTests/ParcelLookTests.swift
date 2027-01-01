@@ -257,4 +257,78 @@ import UserNotifications
         let other = try JSONDecoder().decode(ParcelCopy.self, from: Data(#"{"parcels":[{"id":"x","carrier":"Parcelway","mails":[{"at":5}]}]}"#.utf8))
         #expect(other.parcels[0].state == Parcel.waiting && other.parcels[0].kind == Parcel.shop && other.parcels[0].mails[0].at == 5)
     }
+
+    private func multi(_ name: String) throws -> JSON { try #require(doc["multi"]?.items?.first { text($0, "name").hasPrefix(name) }) }
+
+    @Test func oneMailWithSeveralParcelsCreatesEachRowOnce() async throws {
+        let cases = try #require(doc["multi"]?.items)
+        #expect(cases.count == 4)
+        for c in cases {
+            let n = text(c, "name"), m = mail(text(c, "raw")), row = FolderWork.row(box(), m), answer = try #require(c["answer"])
+            let asked = Asked(Data(base64Encoded: text(c, "fetch")))
+            desk.change { _ in [] }
+            desk.fetch = { u, _ in await asked.get(u) }
+            let orders = (c["orders"]?.items ?? []).map { ParcelDesk.Order(id: "77", number: text($0, "number"), parcel: text($0, "parcel"), shop: text($0, "shop")) }
+            await desk.take(box(), m, row, answer, orders, services)
+            let first = desk.all, firstIds = first.map(\.id)
+            let want = try #require(c["want"]?.items)
+            #expect(first.count == want.count, "\(n)")
+            if c["asked"] != nil { #expect(await asked.urls == c["asked"]?.items?.compactMap(\.text), "\(n)") }
+            for (w, p) in zip(want, first) {
+                for f in w.fields ?? [] {
+                    switch f.key {
+                    case "number": #expect(p.number == f.value.text, "\(n)")
+                    case "shop": #expect(p.shop == f.value.text, "\(n)")
+                    case "day": #expect(p.until.day == f.value.text, "\(n)")
+                    case "order": #expect(p.order == (f.value.flag == true ? "77" : ""), "\(n)")
+                    case "trust": #expect(p.trust == f.value.text, "\(n)")
+                    case "code": #expect((desk.picture(p).flatMap(ParcelCode.read)?.value ?? "") == f.value.text, "\(n)")
+                    case "link": #expect((!p.link.isEmpty) == f.value.flag, "\(n)")
+                    case "state": #expect(p.state == f.value.text, "\(n)")
+                    default: Issue.record("unknown \(f.key)")
+                    }
+                }
+            }
+            // Re-reading the same mail leaves the same rows with one mail entry each.
+            await desk.take(box(), m, row, answer, orders, services)
+            #expect(desk.all.map(\.id) == firstIds && desk.all.allSatisfy { $0.mails.count == 1 }, "\(n)")
+        }
+    }
+
+    @Test func twoParcelsReadThroughLookStayTwoOnReminder() async throws {
+        let c = try multi("two parcels in one mail"), answer = try json(c["answer"])
+        var asks = 0, mails = [mail(text(c, "raw"))], said = answer
+        let server = Server(mails)
+        desk.boxes = [(box(), server)]
+        desk.ask = { _, _ in asks += 1; return said }
+        await desk.look(services: services); await desk.look(services: services)
+        #expect(desk.all.map(\.number) == ["551200987705", "551200987799"] && asks == 1)
+        #expect(!desk.all[0].picture.isEmpty && desk.all[1].picture.isEmpty)
+        let reminder = text(c, "raw").replacing("<multi1@", with: "<multi1r@").replacing("10 Kalendertage", with: "5 Kalendertage")
+        said = answer.replacing("10 Kalendertage", with: "5 Kalendertage").replacing(#/"count": ?10/#, with: "\"count\":5")
+        mails.append(mail(reminder, 2))
+        server.state.withLock { $0.mails = mails }
+        await desk.look(services: services)
+        #expect(asks == 2 && desk.all.map(\.number) == ["551200987705", "551200987799"])
+        #expect(desk.all[0].until.day == Self.later("2027-01-13") && !desk.all[0].picture.isEmpty)
+        #expect(desk.all[1].until.day == Self.later("2027-01-11") && desk.all[1].mails.count == 2)
+    }
+
+    @Test func mixedWaitingAndBackAnswerRunsCheckWithoutClosingEither() async throws {
+        let text = "Parcel 551200987705 is ready at Corner News. Parcel 551200987799 went back to sender."
+        let mixed = #"{"parcels":[{"waits":"yes","words":"is ready at Corner News","number":"551200987705","place":{"name":"Corner News"}},{"waits":"back","words":"went back to sender","number":"551200987799"}]}"#
+        let singleBack = #"{"parcels":[{"waits":"back","words":"went back to sender","number":"551200987799"}]}"#
+        let singleYes = #"{"parcels":[{"waits":"yes","words":"is ready at Corner News","number":"551200987705","place":{"name":"Corner News"}}]}"#
+        func run(_ replies: String...) async throws -> (JSON?, Bool) {
+            var left = replies
+            let out = try await ParcelDesk.answer(text, "in") { _, _ in left.removeFirst() }
+            #expect(left.isEmpty)
+            return out
+        }
+        #expect(!(try await run(mixed, #"{"now":"back","words":"went back to sender"}"#)).1)
+        #expect(!(try await run(mixed, #"{"now":"other","words":"not in mail"}"#)).1)
+        #expect((try await run(singleBack, #"{"now":"back","words":"went back to sender"}"#)).1)
+        let reopened = try await run(singleBack, #"{"now":"waits","words":"is ready at Corner News"}"#, singleYes)
+        #expect(!reopened.1 && ParcelRead.waits(try #require(reopened.0)))
+    }
 }

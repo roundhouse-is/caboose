@@ -62,9 +62,23 @@ class ParcelRulesTest {
         val s = ParcelPlan.said(p, LocalDateTime.parse(c.s("now")), "", zone)
         assertEquals("$n ${c.s("notice")}", listOf("title", "text", "lockedTitle", "lockedText").map { c.s(it) }, listOf(s.title, s.text, s.lockedTitle, s.lockedText))
     }
+    @Test fun `one answer may carry several parcels in a fixed order`() = each("readAll") { c, n ->
+        val a = c["answer"]!!.jsonObject
+        val l = ParcelRead.acceptAll(c.s("text"), c.s("from"), ms(c.s("mail") + "T09:00"), a, zone, services, twice = c.b("twice"))
+        val want = c["want"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(n, want.size, l.size)
+        if ("closes" in c) assertEquals("$n closes", c.b("closes"), ParcelRead.closes(a))
+        if ("waits" in c) assertEquals("$n waits", c.b("waits"), ParcelRead.waits(a))
+        if ("said" in c) assertEquals("$n said", c.s("said"), ParcelRead.said(a))
+        for ((w, p) in want.zip(l)) {
+            val got = mapOf("state" to p.state, "kind" to p.kind, "carrier" to p.carrier, "number" to p.number, "shop" to p.shop, "place" to p.place,
+                "day" to p.until.day, "basis" to p.until.basis, "code" to p.code, "news" to p.news)
+            for ((k, v) in w) assertEquals("$n $k", v.jsonPrimitive.content, got[k])
+        }
+    }
     @Test fun `one parcel is one record`() = each("merge") { c, n ->
         var at = 0
-        fun one(o: JsonObject) = Parcel(carrier = "Parcelway", number = o.s("number"), place = o.s("place"), until = ParcelUntil(o.s("day"), o.s("basis").ifEmpty { "none" }, ++at * 1000L), trust = o.s("trust").ifEmpty { "checked" },
+        fun one(o: JsonObject) = Parcel(carrier = "Parcelway", number = o.s("number"), place = o.s("place"), code = o.s("code"), until = ParcelUntil(o.s("day"), o.s("basis").ifEmpty { "none" }, ++at * 1000L), trust = o.s("trust").ifEmpty { "checked" },
             state = o.s("state").ifEmpty { "waiting" }, stateAt = at * 1000L, mine = o.b("mine"), real = o.b("real"), news = o.s("news"), asks = o.s("asks"), mails = listOf(ParcelMail(messageId = "<$at@x>", at = at * 1000L, sender = o.s("sender").ifEmpty { "info@parcelway.example" })))
         val first = (c["first"] as? JsonObject)?.let { listOf(one(it).copy(id = "1")) }.orEmpty()
         val all = ParcelJoin.add(first, one(c["then"]!!.jsonObject)) { "2" }
