@@ -36,7 +36,7 @@ struct ReportPage: View {
         self.entry = entry
         self.store = store
         let key = ReportDrafts.key(entryId: entry?.id)
-        let saved = ReportDrafts.shared.load(key)
+        let saved = store?.temporary == true ? nil : ReportDrafts.shared.load(key)
         let places = LastPages.list
         _wish = State(initialValue: saved?.wish ?? false)
         _words = State(initialValue: saved?.words ?? "")
@@ -47,10 +47,11 @@ struct ReportPage: View {
     }
 
     private var targetKey: String { ReportDrafts.key(entryId: entry?.id) }
+    private var drafts: ReportDrafts? { store?.temporary == true ? nil : .shared }
     private var hasDraft: Bool { !words.isEmpty || wish || onlyWords || !back.isEmpty }
     private func save() {
         after = ""
-        ReportDrafts.shared.save(targetKey, ReportDraft(wish: wish, words: words, onlyWords: onlyWords, back: Array(back).sorted(), placeId: place?.id))
+        drafts?.save(targetKey, ReportDraft(wish: wish, words: words, onlyWords: onlyWords, back: Array(back).sorted(), placeId: place?.id))
     }
 
     private func report(attached: Int = 0) -> Report {
@@ -85,7 +86,7 @@ struct ReportPage: View {
                         onlyWords = false
                         place = places.first
                         after = ""
-                        ReportDrafts.shared.clear(targetKey)
+                        drafts?.clear(targetKey)
                     }
                 }
                 if !whole { about }
@@ -194,16 +195,17 @@ struct ReportPage: View {
     private func send(_ r: Report) {
         typing = false
         let key = targetKey
+        let drafts = self.drafts
         let share = {
             after = "There is no mail app on this iPhone. Send it to \(Report.to) with the app you pick."
-            ReportDrafts.shared.clear(key)
+            drafts?.clear(key)
             sharing = true
         }
         guard let u = r.url else { return share() }
         open(u) { ok in
             if ok {
                 after = "It is in your mail app. It goes out when you send it there."
-                ReportDrafts.shared.clear(key)
+                drafts?.clear(key)
             } else { share() }
         }
     }

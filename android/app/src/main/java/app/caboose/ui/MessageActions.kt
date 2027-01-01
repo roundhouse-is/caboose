@@ -92,7 +92,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
             }
         }))
         if (words) m.model?.takeUnless { it.isBlank() || ComputerAsServer.row(it) }?.let { add(MsgAction("Who wrote this") { wrote = AnswerTag.about(m.mediaPath, it) }) }
-        if (Report.offered(m)) add(MsgAction(Report.LABEL) { ReportDesk.answer.value = m })
+        if (Report.offered(m)) add(MsgAction(Report.LABEL) { ReportDesk.target.value = ReportDesk.Target(m, temporary) })
     }
     if (last && m.kind != "error") BoxWithConstraints {
         val shown = all.filter { it.icon != null }.let { it.take(iconsThatFit(maxWidth.value, it.size)) }

@@ -35,6 +35,8 @@ import app.caboose.data.Prefs
 import app.caboose.net.HomeProgram
 import app.caboose.net.RhModel
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +52,7 @@ class ReportUiTest {
     private val was = prefs.value
     private val look = mutableStateOf("light")
     private val answer = mutableStateOf<Message?>(null)
+    private val temporary = mutableStateOf(false)
 
     @Before fun seed() {
         ReportDrafts.of(ctx).clearAll()
@@ -59,6 +62,7 @@ class ReportUiTest {
     }
     @After fun tidy() {
         ReportDrafts.of(ctx).clearAll()
+        temporary.value = false
         prefs.update { was }
     }
 
@@ -81,7 +85,7 @@ class ReportUiTest {
                 CabooseTheme(look.value) {
                     val cfg = LocalConfiguration.current; val m = answer.value
                     if (m == null) SettingsPanes(Win(cfg.screenWidthDp, cfg.screenHeightDp, scale), vm, start = "", onBack = {}, onServer = {})
-                    else key(m.id) { Column(Modifier.fillMaxSize().background(C.bg)) { ScreenBar(Report.TITLE, calm = true, leading = { IconBtn(Ic.Back, "Back") {} }); ReportPage(m) } }
+                    else key(m.id, temporary.value) { Column(Modifier.fillMaxSize().background(C.bg)) { ScreenBar(Report.TITLE, calm = true, leading = { IconBtn(Ic.Back, "Back") {} }); ReportPage(m, temporary = temporary.value) } }
                 }
             }
         }
@@ -142,5 +146,21 @@ class ReportUiTest {
         page.onNodeWithText("Send by mail").assertIsNotEnabled()
         page.runOnIdle { answer.value = msg }
         page.onNodeWithText("Wrong amount.").assertExists()
+    }
+
+    @Test fun aTemporaryAnswerDraftIsNotSaved() {
+        show(1f)
+        val msg = Message(id = 9, conversationId = "temp", role = "assistant", content = "Temporary answer text.", createdAt = 0, model = "lfm3-8b")
+        page.runOnIdle { temporary.value = true; answer.value = msg }
+        page.onNodeWithContentDescription("What is wrong with the answer?").performScrollTo().performTextInput("Temp draft.")
+        page.onNodeWithText("Temp draft.").assertExists()
+        page.runOnIdle {
+            assertNull(ReportDrafts.of(ctx).load(ReportDrafts.key(msg)))
+            assertFalse(File(ctx.noBackupFilesDir, "report-drafts.json").exists())
+        }
+        page.runOnIdle { answer.value = null }
+        page.onNodeWithContentDescription("What is wrong with the answer?").assertDoesNotExist()
+        page.runOnIdle { answer.value = msg }
+        page.onNodeWithText("Temp draft.").assertDoesNotExist()
     }
 }

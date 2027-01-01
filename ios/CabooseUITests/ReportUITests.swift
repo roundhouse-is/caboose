@@ -90,6 +90,28 @@ final class ReportUITests: ScreenTest {
         openReport()
         XCTAssert(!app.buttons["Send by mail"].isEnabled)
     }
+
+    /// Answer report drafts from a temporary chat are never saved to disk.
+    func testTemporaryAnswerDraftIsNotSaved() {
+        server.add(.words("The turntable is 23 m long."))
+        open()
+        app.switches["Temporary chat"].tap()
+        seen("Nothing is saved")
+        say("How long is the turntable?")
+        seen("23 m long")
+        app.buttons["More"].tap()
+        app.buttons["Report this answer"].tap()
+        XCTAssert(app.navigationBars["Report"].waitForExistence(timeout: patience))
+        let field = app.textFields["What is wrong with the answer?"]
+        field.tap()
+        field.typeText("Draft from temp chat.")
+        app.buttons["Close"].tap()
+        XCTAssert(app.navigationBars["Report"].waitForNonExistence(timeout: patience))
+        app.buttons["More"].tap()
+        app.buttons["Report this answer"].tap()
+        XCTAssert(app.navigationBars["Report"].waitForExistence(timeout: patience))
+        XCTAssert((app.textFields["What is wrong with the answer?"].value as? String ?? "").isEmpty)
+    }
 }
 
 /// Pictures of the row in Settings and of the page, light and dark, normal and largest text.
