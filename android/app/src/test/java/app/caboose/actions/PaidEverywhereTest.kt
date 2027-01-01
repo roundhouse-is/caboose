@@ -56,9 +56,9 @@ class PaidEverywhereTest {
         this.paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = "Quill Books", at = at, text = "Bill of Quill Books", place = FolderMail.IN, readAt = at, paper = FolderMail.CAMERA))
         step = folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", sourceId = this@PaidEverywhereTest.paper, at = at, plan = FolderBill.write(i)))).single()
     }
-    private suspend fun card(amount: String = "84.00", number: String? = "QB 77", noted: Boolean = false, paidOn: String? = null, reminder: Long = 0) {
+    private suspend fun card(amount: String = "84.00", number: String? = "QB 77", noted: Boolean = false, paidOn: String? = null, reminder: Long = 0, payee: String = "Quill Books") {
         db.dao().upsert(Conversation("paid", "Bill", 1_000, 1_000))
-        card = db.dao().insert(BillNote(Bill(payee = "Quill Books", amount = amount, currency = "EUR", due = "$today", reference = number), paidOn = paidOn, reminder = reminder, keptIn = if (noted) f else 0, keptPaper = if (noted) paper else 0).row("paid", 1_000, null))
+        card = db.dao().insert(BillNote(Bill(payee = payee, amount = amount, currency = "EUR", due = "$today", reference = number), paidOn = paidOn, reminder = reminder, keptIn = if (noted) f else 0, keptPaper = if (noted) paper else 0).row("paid", 1_000, null))
     }
     private suspend fun rows() = ActionsStore.snapshot(ctx, db, gates = emptyList(), mailAccounts = emptyList()).rows
     private suspend fun kinds() = rows().map { it.input.kind }
@@ -227,20 +227,54 @@ class PaidEverywhereTest {
         undo!!()
         assertEquals(true, case().open)
     }
+    @Test fun standaloneSplitBillCardMatchesShareClosesAndQuiets() = runBlocking {
+        val i = FolderBill.Info(
+            payee = "Lantern Law", amount = "1840.00", currency = "EUR", due = "$today",
+            reference = "LL-205", number = "LL-205", section = "one_off", how = "model",
+            totalAmount = "1840.00", ownerShare = "150.00", ownerShareCurrency = "EUR",
+            shareStated = true, insurerInvolved = true, insurerName = "ClearGuard Legal",
+        )
+        val at = System.currentTimeMillis() - 86_400_000
+        val remindAt = today.plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val remId = Reminders.add(ctx, PlainReminder(text = "A bill is due", at = remindAt))
+        f = folders.insert(Folder(name = "Your bills", state = Folder.KEPT, kind = Folder.BILLS, createdAt = at, checkedAt = at, seenAt = at))
+        paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = "Lantern Law", at = at, text = "Bill", place = FolderMail.IN, readAt = at, paper = FolderMail.CAMERA))
+        step = folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", sourceId = paper, at = at, plan = FolderBill.write(i)))).single()
+        card(amount = "150.00", number = "LL-205", noted = false, reminder = remId, payee = "Lantern Law")
+        assertEquals(listOf(ActionKind.FOLDER_STEP), kinds())
+        assertEquals(1, morning().size)
+        assertEquals(emptySet<Long>(), BillPaid.quiet(db))
+        val undo = BillPaid.tell(ctx, note())
+        assertNotNull(undo)
+        assertEquals(false, case().open)
+        assertEquals(true, closed())
+        assertEquals(0, rows().size)
+        assertEquals(setOf(remId), BillPaid.quiet(db))
+        undo!!()
+        assertEquals(true, case().open)
+        assertEquals(false, closed())
+        assertEquals(1, rows().size)
+        assertEquals(emptySet<Long>(), BillPaid.quiet(db))
+        db.dao().update(note().copy(bill = note().bill.copy(currency = "USD")).on(db.dao().message(card)!!))
+        assertEquals(BillPaid.Say.unknown, BillPaid.shelf(ctx).of(note()).say)
+    }
     @Test fun unstatedAndMismatchedShareBlockTellAndSuppressFullSumRows() = runBlocking {
         for (i in listOf(
             FolderBill.Info("Lantern Law", "1840.00", "EUR", "$today", reference = "LL-409", number = "LL-409", totalAmount = "1840.00", insurerInvolved = true, shareStated = false),
             FolderBill.Info("Lantern Law", "1840.00", "EUR", "$today", reference = "LL-411", number = "LL-411", totalAmount = "1840.00", ownerShare = "150.00", ownerShareCurrency = "USD", insurerInvolved = true, shareStated = true),
         )) {
             val at = System.currentTimeMillis() - 86_400_000
+            val remindAt = today.plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+            val remId = Reminders.add(ctx, PlainReminder(text = "A bill is due", at = remindAt))
             f = folders.insert(Folder(name = "Your bills", state = Folder.KEPT, kind = Folder.BILLS, createdAt = at, checkedAt = at, seenAt = at))
             paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = "Lantern Law", at = at, text = "Bill", place = FolderMail.IN, readAt = at, paper = FolderMail.CAMERA))
             step = folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", sourceId = paper, at = at, plan = FolderBill.write(i)))).single()
-            card(amount = "1840.00", number = i.number, noted = true)
+            card(amount = "1840.00", number = i.number, noted = true, reminder = remId)
             assertNull(BillPaid.tell(ctx, note()))
             assertTrue(case().open)
             assertEquals(emptyList<ActionRow>(), rows())
             assertEquals(emptyList<String>(), morning())
+            assertEquals(setOf(remId), BillPaid.quiet(db))
             tidy()
         }
     }

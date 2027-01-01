@@ -41,7 +41,17 @@ object BillPaid {
     class Book(val id: Long, val open: Boolean, val cases: List<BillCase>, private val out: Map<Long, Gone> = emptyMap(), private val none: List<Pair<FolderBill.Info, Gone>> = emptyList(), /** The papers whose word that they are paid was taken back. */ private val denied: Set<Long> = emptySet(), /** The papers that are in the folder. */ private val inside: Set<Long> = emptySet()) {
         private val papers = HashMap<Long, Pair<BillCase, Long>>()
         private val sums = HashMap<Pair<Long, String>, MutableList<Pair<BillCase, CasePaper>>>()
-        init { for (c in cases) for (p in c.papers) { papers.putIfAbsent(p.mail, c to p.step); BillTotals.cents(p.info.amount)?.let { sums.getOrPut(it to p.info.due) { ArrayList() } += c to p } } }
+        init {
+            for (c in cases) {
+                val shareCents = if (c.info.isSplitShare) BillTotals.cents(c.info.payableAmount) else null
+                for (p in c.papers) {
+                    papers.putIfAbsent(p.mail, c to p.step)
+                    val amountCents = BillTotals.cents(p.info.amount)
+                    amountCents?.let { sums.getOrPut(it to p.info.due) { ArrayList() } += c to p }
+                    if (shareCents != null && shareCents != amountCents) sums.getOrPut(shareCents to p.info.due) { ArrayList() } += c to p
+                }
+            }
+        }
 
         fun of(card: BillLink.Card): Answer {
             fun said(c: BillCase, step: Long) = Answer(if (c.open) Say.open else Say.paid, c, step, id, open, c.papers.any { it.step in denied })
@@ -50,7 +60,7 @@ object BillPaid {
             // A word about the paper alone does not close its bill, which another paper may have brought.
             if (own != null && own.why != Why.out) return nothing(own)
             val sum = BillTotals.cents(card.info.amount) ?: return own?.let(::nothing) ?: Answer()
-            val found = sums[sum to card.info.due].orEmpty().filter { (_, p) -> same(card.info, p.info) }.distinctBy { it.first.id }
+            val found = sums[sum to card.info.due].orEmpty().filter { (c, p) -> same(card.info, p.info, c.info) }.distinctBy { it.first.id }
             if (found.isNotEmpty()) return found.singleOrNull()?.let { (c, p) -> said(c, p.step) } ?: Answer()
             if (own != null) return nothing(own)
             // A card that was taken out of Your bills by itself is still one to pay.
@@ -79,12 +89,16 @@ object BillPaid {
      * has to be that of the bill: what a transfer names can be the number of the customer, which two contracts share, so it counts only with the
      * number of the bill in it. Without one it only may be the same bill, as for [BillJoin.COPY]. [BillLink] is less strict, as it only locks.
      */
-    fun same(card: FolderBill.Info, paper: FolderBill.Info): Boolean {
+    fun same(card: FolderBill.Info, paper: FolderBill.Info, effective: FolderBill.Info = paper): Boolean {
         fun key(s: String) = BillJoin.key(s).uppercase()
         val number = key(card.reference); val own = key(paper.number); val named = own.isNotEmpty() && (number == own || number == key(paper.reference) && names(card.reference, own))
         fun fits(a: String, b: String) = a.isEmpty() || b.isEmpty() || a == b
-        return named && card.due.isNotEmpty() && card.due == paper.due && BillTotals.cents(card.amount).let { it != null && it == BillTotals.cents(paper.amount) } && BillJoin.sender(card, paper) &&
-            fits(key(card.account), key(paper.account)) && fits(card.currency.uppercase(), paper.currency.uppercase())
+        val sum = BillTotals.cents(card.amount) ?: return false
+        val matchesPaper = sum == BillTotals.cents(paper.amount)
+        val matchesShare = effective.isSplitShare && sum == BillTotals.cents(effective.payableAmount)
+        val paperCurrency = if (matchesShare && !matchesPaper) effective.payableCurrency else paper.currency
+        return named && card.due.isNotEmpty() && card.due == paper.due && (matchesPaper || matchesShare) && BillJoin.sender(card, paper) &&
+            fits(key(card.account), key(paper.account)) && fits(card.currency.uppercase(), paperCurrency.uppercase())
     }
 
     /** Whether [own], the number of a bill, stands in the words of a transfer. The 12 of a small shop is not in its customer number 4125. */
@@ -190,6 +204,11 @@ object BillPaid {
     /** The reminders of cards whose bill needs none any more. They stay planned and say nothing, so they are back when the bill is open again. */
     suspend fun quiet(db: AppDb): Set<Long> {
         val l = cards(db).filter { it.reminder > 0L }.ifEmpty { return emptySet() }; val shelf = shelf(db.folders())
-        return l.filter { shelf.of(it).closed(it.paidOn) }.map { it.reminder }.toSet()
+        return l.filter {
+            val a = shelf.of(it)
+            a.closed(it.paidOn) ||
+                a.bill?.info?.let { i -> i.unstatedShare || i.shareCurrencyMismatch || i.isInsurerPaysAll || i.isRefundCase } == true ||
+                a.bill?.insurerReminder != null
+        }.map { it.reminder }.toSet()
     }
 }
