@@ -34,15 +34,18 @@ final class Health2dShotsUITests: ScreenTest {
 
     private func runAppearance(size: String) {
         launch("people", size: size, at: "People")
+        tap("Care team")
         XCTAssertTrue(on("Abkl\u{00e4}rung eines Muttermals").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-people-\($0)-\(size)") }
         launch("people", size: size, at: "Your doctors")
+        tap("Care team")
         let away = on("Away 4 to 15 Jan, the practice's page says")
         for _ in 0..<8 where !(away.waitForExistence(timeout: 2) && away.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(away.isHittable)
         lightAndDark { shot("ios-people-away-\($0)-\(size)") }
 
         launch("people-empty", size: size, at: "People")
+        tap("Care team")
         XCTAssertTrue(on("Find a doctor").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-people-empty-\($0)-\(size)") }
 
@@ -76,10 +79,12 @@ final class Health2dShotsUITests: ScreenTest {
         }
 
         launch("find-running", size: size, at: "doctor-search")
+        tap("Care team")
         XCTAssertTrue(on("Reading hautsite.example").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-find-running-\($0)-\(size)") }
 
         launch("cards", size: size, at: "doctors")
+        tap("Care team")
         XCTAssertTrue(on("found \u{00B7} 3").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-cards-sort-\($0)-\(size)") }
         // A found doctor is a folded row now; DoctorsNotForMeUITests opens one.
@@ -89,18 +94,22 @@ final class Health2dShotsUITests: ScreenTest {
         lightAndDark { shot("ios-cards-\($0)-\(size)-end") }
 
         launch("no-results", size: size, at: "no-doctors@end")
+        tap("Care team")
         XCTAssertTrue(on("No dermatologists found").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-no-results-\($0)-\(size)") }
         if size == "largest" {
             launch("no-results", size: size, at: "no-doctors")
+            tap("Care team")
             XCTAssertTrue(app.buttons["Try any insurance"].waitForExistence(timeout: patience))
             lightAndDark { shot("ios-no-results-\($0)-\(size)-end") }
         }
 
         launch("referral-paper", size: size, at: "paper:Arztbrief Praxis Beispiel")
+        tap("Documents")
         XCTAssertTrue(on("Arztbrief Praxis Beispiel").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-referral-paper-\($0)-\(size)") }
         launch("referral-paper", size: size, at: "paper:Arztbrief Praxis Beispiel@end")
+        tap("Documents")
         XCTAssertTrue(app.buttons.matching(contains("Find a dermatologist")).firstMatch.waitForExistence(timeout: patience))
         lightAndDark { shot("ios-referral-paper-\($0)-\(size)-find") }
     }

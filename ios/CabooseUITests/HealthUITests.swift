@@ -29,8 +29,11 @@ final class HealthUITests: ScreenTest {
         tap("Start Your health")
         tap("Start")
         seen("Medicines")
+        seen("Conditions & findings")
+        tap("Conditions & findings")
         seen("Diagnoses")
-        // Navigate back to New folder and verify the row now offers Your health.
+        // Navigate back to Overview, then Chats, then New folder and verify the row now offers Your health.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         tap("New folder")
         seen("Your health")
@@ -41,6 +44,7 @@ final class HealthUITests: ScreenTest {
         launchSeed("start")
         tap("Start Your health")
         tap("Start")
+        tap("Medicines")
         tap("Add a medicine")
         tap("Type it")
 
@@ -51,9 +55,12 @@ final class HealthUITests: ScreenTest {
         tap("Save")
 
         seen("Order by")
+        tap("More for Ramipril")
         tap("Order now")
         seen("Order Ramipril")
         tap("I ordered")
+        seen("Pick up by")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         seen("Redeem Ramipril")
     }
 
@@ -130,7 +137,7 @@ final class HealthUITests: ScreenTest {
     func testYourTurnDateWrapsWithoutTruncationAtLargestText() async throws {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         launchSeed("page")
-        seen("Your turn")
+        seen("Today & next")
 
         let title = app.staticTexts["Order Ramipril"].firstMatch
         let date = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Order by ' OR label BEGINSWITH 'Pick up by ' OR label BEGINSWITH 'Collect by '")).firstMatch
@@ -157,6 +164,7 @@ final class HealthUITests: ScreenTest {
     }
     func testPracticePartShowsNoticesAndRemind() {
         launchSeed("practice")
+        tap("Care team")
         seen("Praxis Beispiel")
         reach("The practice")
         reach("Closed 24 Dec to 2 Jan")

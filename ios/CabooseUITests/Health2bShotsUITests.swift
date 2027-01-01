@@ -111,18 +111,21 @@ final class Health2b2ShotsUITests: ScreenTest {
 
         launch("redeem-ask", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
+        tap("Medicines")
         let askEl = app.staticTexts["How do you redeem a prescription?"]
         XCTAssertTrue(scrollTo(askEl))
         lightAndDark { shot("ios-redeem-ask-\($0)-\(size)") }
 
         launch("redeem", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
+        tap("Medicines")
         let openEl = app.buttons["Open the E-Rezept app"]
         XCTAssertTrue(scrollTo(openEl))
         lightAndDark { shot("ios-redeem-app-\($0)-\(size)") }
 
         launch("redeem-card", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
+        tap("Medicines")
         let cardEl = app.staticTexts["Take your card to the pharmacy."]
         XCTAssertTrue(scrollTo(cardEl))
         lightAndDark { shot("ios-redeem-card-\($0)-\(size)") }
@@ -176,6 +179,7 @@ final class Health2b3ShotsUITests: ScreenTest {
     private func run2b3(size: String) {
         launch("covered", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
+        tap("Documents")
         let coveredLine = app.staticTexts["Barcodes are hidden before upload."]
         XCTAssertTrue(scrollTo(coveredLine))
         lightAndDark { shot("ios-covered-\($0)-\(size)") }

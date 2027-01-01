@@ -331,6 +331,7 @@ final class ActionsDesk {
                             folderName: f.shown,
                             snoozedUntil: snoozed,
                             detail: plan.line ?? "",
+                            primaryButton: stage == "collect" ? HealthWords.collected : HealthWords.iOrdered,
                             target: .healthMedicine(folderId: f.id, entryId: e.id, stage: stage)
                         )
                     )

@@ -308,4 +308,38 @@ import Testing
         let meta = HealthHub.explainPaperMeta(ref: ref, mails: [paper], entries: [makeFinding(1, mail: 42, words: "Disc bulge", date: "2026-12-30")], zone: zone)
         #expect(meta == "MRI lower back \u{00B7} 30 Dec 2026")
     }
+
+    @Test func shortCourseDerivesEndFromDurationDaysAndWrittenOrBegan() {
+        let paper = makePaper(10, subject: "er.pdf", day: "2026-12-20")
+        let erShort = makeMed(1, mail: 10, name: "Ibuprofen", course: HealthOrders.courseShortTerm, written: "2026-12-20", durationDays: 7)
+        let manualShort = makeMed(2, mail: 0, name: "Cefuroxim", course: HealthOrders.courseShortTerm, began: "2026-12-25", durationDays: 5)
+        let care = makeCare(3, mail: 10, kind: "follow_up", words: "Check ankle", due: "2026-12-26")
+
+        #expect(HealthHub.effectiveEndDay(HealthOrders.parseInfo(erShort))?.iso == "2026-12-26")
+        #expect(HealthHub.effectiveEndDay(HealthOrders.parseInfo(manualShort))?.iso == "2026-12-29")
+        #expect(!HealthHub.isEnded(erShort, told: FolderTold(), today: Day("2026-12-26")!))
+        #expect(HealthHub.isEnded(erShort, told: FolderTold(), today: Day("2026-12-27")!))
+        #expect(!HealthHub.isEnded(manualShort, told: FolderTold(), today: Day("2026-12-29")!))
+        #expect(HealthHub.isEnded(manualShort, told: FolderTold(), today: Day("2026-12-30")!))
+
+        let state = FolderState([paper], [erShort, care], zone: zone)
+        let ep = HealthHub.activeEpisodes(state: state, told: FolderTold())[0]
+        #expect(!HealthHub.shouldPromptArchive(ep, told: FolderTold(), today: Day("2026-12-26")!))
+        #expect(HealthHub.shouldPromptArchive(ep, told: FolderTold(), today: Day("2026-12-27")!))
+    }
+
+    @Test func todayAndNextIncludesPatientNameAndMedReadingNoteMentionsReview() {
+        let today = Day("2026-12-30")!
+        let patient = FolderEntry(kind: .person, label: "patient", value: "Mum", quote: "Mum", mail: 0, at: .now, confirmed: true)
+        let med = makeMed(1, mail: 10, name: "Ramipril", course: HealthOrders.courseOngoing, perDay: 1, pack: 28, began: "2026-12-10")
+        let state = FolderState([], [patient, med], zone: zone, today: today)
+        let items = HealthHub.todayAndNext(state: state, told: FolderTold(), region: "DE", closed: [], trips: [], today: today)
+        if case .medicine(_, let plan, _) = items.first {
+            #expect(plan.turnTitle == "Order Ramipril for Mum")
+        } else {
+            Issue.record("expected medicine action item")
+        }
+        #expect(HealthWords.medReadingNote.contains("Review from papers"))
+        #expect(!HealthWords.medReadingNote.contains("Check these"))
+    }
 }

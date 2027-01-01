@@ -1,360 +1,5 @@
 import SwiftUI
 
-/// The Check these part of a health folder page, hidden when empty.
-struct HealthCheckPart: View {
-    let folder: Folder
-    let state: FolderState
-    let onKeep: (FolderEntry) -> Void
-    let onNotRight: (FolderEntry) -> Void
-    let onOpenPaper: (FolderMail) -> Void
-
-    private var waiting: [FolderEntry] {
-        state.given.filter {
-            !$0.gone && ($0.kind == .medicine || $0.kind == .diagnosis) && $0.doubt == .awaits && !$0.confirmed
-        }
-    }
-
-    var body: some View {
-        if !waiting.isEmpty {
-            Stencil(HealthWords.checkTheseTitle)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 24)
-                .accessibilityAddTraits(.isHeader)
-                .plainRow()
-                .listRowSeparator(.hidden)
-
-            Text(HealthWords.checkTheseIntro)
-                .voice(.small, Ink.soft)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 4)
-                .plainRow()
-                .listRowSeparator(.hidden)
-
-            ForEach(waiting) { entry in
-                checkRow(entry)
-                    .plainRow()
-            }
-        }
-    }
-
-    private func rowTitle(_ e: FolderEntry) -> String {
-        if e.kind == .medicine {
-            let matchesKept = state.medicines.contains {
-                $0.id != e.id && $0.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == e.value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            }
-            if matchesKept {
-                return HealthWords.againFrom(e.value, HealthRead.shortDate(Day(e.at, .current)))
-            }
-            let info = HealthOrders.parseInfo(e)
-            let name = [e.value, e.words].filter { !$0.isEmpty }.joined(separator: " ")
-            if info.asNeeded { return "\(name), \(HealthWords.asNeeded.lowercased())" }
-            if let pd = info.perDay {
-                let pdText = pd == floor(pd) ? "\(Int(pd))" : "\(pd)"
-                return "\(name), \(pdText) a day"
-            }
-            return name
-        } else {
-            let info = HealthRead.parseInfo(e)
-            let cert = HealthRead.certaintyText(info.certainty)
-            return [e.value, info.code, cert].filter { !$0.isEmpty }.joined(separator: ", ")
-        }
-    }
-
-    private func checkRow(_ e: FolderEntry) -> some View {
-        let paper = state.mail(e)
-        return VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(rowTitle(e)).voice(.strong)
-                    .fixedSize(horizontal: false, vertical: true)
-                if e.kind == .diagnosis, !e.words.isBlank {
-                    Text(HealthWords.translationPrefix(e.words)).voice(.small, Ink.soft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let paper {
-                    Text(FolderWords.subject(paper)).voice(.small, Ink.soft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .multilineTextAlignment(.leading)
-            Wrap(gap: 10) {
-                Button(HealthWords.keep) { onKeep(e) }
-                    .buttonStyle(OutlineButton())
-                    .accessibilityLabel("\(HealthWords.keep): \(e.value)")
-                Button(HealthWords.notRight) { onNotRight(e) }
-                    .buttonStyle(OutlineButton())
-                    .accessibilityLabel("\(HealthWords.notRight): \(e.value)")
-                if let paper {
-                    Button(HealthWords.openItsPaper) { onOpenPaper(paper) }
-                        .buttonStyle(WordButton(color: Ink.text))
-                        .accessibilityLabel("\(HealthWords.openItsPaper): \(e.value)")
-                }
-            }
-        }
-        .padding(.vertical, 8)
-        .padding(.trailing, 8)
-    }
-}
-
-/// The Medicines part of a health folder page.
-struct HealthMedicinesPart: View {
-    let folder: Folder
-    let state: FolderState
-    let open: Bool
-    let region: String
-    /// The medicine the Your turn card above already acts on; its row has no buttons of its own.
-    var cardMedicine: FolderEntry.ID? = nil
-    let onAdd: () -> Void
-    let onEdit: (FolderEntry) -> Void
-    let onOrder: (FolderEntry) -> Void
-    let onOrdered: (FolderEntry) -> Void
-    let onCollected: (FolderEntry) -> Void
-    let onPractice: () -> Void
-    let onLink: (FolderEntry) -> Void
-
-    @Environment(AppModel.self) private var app
-    @ScaledMetric(relativeTo: .body) private var body17: CGFloat = 17
-    @State private var redeemNote = ""
-
-    var body: some View {
-        let closed = HealthOrders.closed(state.given), trips = app.folders.work.away(folder, state)
-        let rows = HealthOrders.sorted(state.medicines, region: region, closed: closed, trips: trips)
-        Stencil(HealthWords.medicinesTitle)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 24)
-            .accessibilityAddTraits(.isHeader)
-            .plainRow()
-            .listRowSeparator(.hidden)
-
-        if rows.isEmpty {
-            Text(HealthWords.medicinesEmpty)
-                .voice(.body, Ink.soft)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 8)
-                .plainRow()
-                .listRowSeparator(.hidden)
-        } else {
-            ForEach(rows) { entry in
-                medicineRow(entry, trips)
-                    .plainRow()
-            }
-        }
-
-        if open {
-            ButtonPairView {
-                Button(HealthWords.addMedicine, action: onAdd).buttonStyle(OutlineButton(fill: true))
-                if HealthOrders.practice(in: state.given) == nil {
-                    Button(HealthWords.addYourPractice, action: onPractice).buttonStyle(OutlineButton(fill: true))
-                }
-            }
-            .padding(.top, 8)
-            .padding(.trailing, 8)
-            .plainRow()
-            .listRowSeparator(.hidden)
-        }
-    }
-
-    private func medicineRow(_ e: FolderEntry, _ trips: [HealthOrders.Away]) -> some View {
-        let closed = HealthOrders.closed(state.given)
-        let info = HealthOrders.parseInfo(e)
-        let plan = HealthOrders.plan(name: e.value, info: info, region: region, closed: closed, trips: trips)
-        let title = [e.value, e.words].filter { !$0.isEmpty }.joined(separator: " ")
-        let subtitle = HealthOrders.rowSubtitle(info: info, plan: plan, region: region, closed: closed)
-        let spoken = HealthOrders.spokenRow(name: e.value, strength: e.words, info: info, plan: plan, region: region)
-        let past = plan.turnDue.map { $0 < Day(.now, .current) } ?? false
-
-        return VStack(alignment: .leading, spacing: 8) {
-            Button { if open { onEdit(e) } } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).voice(.strong)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if past, let splitIdx = ["Order by", "Pick up by", "Collect by"].compactMap({ subtitle.range(of: $0)?.lowerBound }).min() {
-                        let before = String(subtitle[..<splitIdx])
-                        let due = String(subtitle[splitIdx...])
-                        (Text(before).foregroundStyle(Ink.soft) + Text(due).font(Voice.strong.font(body17)).foregroundStyle(Ink.redText))
-                            .voice(.body)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text(subtitle).voice(.body, Ink.soft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if info.stage != "collect" || region.uppercased() != "DE", let line = plan.line {
-                        Text(line).voice(.small, Ink.soft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let linkText = linkedText(info) {
-                        Text(linkText).voice(.small, Ink.soft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(spoken)
-
-            if open, linkedText(info) == nil, !state.diagnoses.isEmpty {
-                Button(HealthWords.linkIt) { onLink(e) }
-                    .buttonStyle(OutlineButton())
-                    .accessibilityLabel("\(HealthWords.linkIt): \(e.value)")
-            }
-
-            if open, plan.turnDue != nil, e.id != cardMedicine {
-                if info.stage == "collect" {
-                    if region.uppercased() == "DE" {
-                        let choice = HealthRedeem.ios(saved: app.settings.rxRedeem)
-                        VStack(alignment: .leading, spacing: 8) {
-                            if !choice.line.isEmpty {
-                                Text(choice.line).voice(.small, Ink.soft)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            if !redeemNote.isEmpty {
-                                Text(redeemNote).voice(.small, Ink.soft)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            switch choice.state {
-                            case .ask:
-                                ButtonPairView {
-                                    Button(HealthWords.withMyCard) {
-                                        app.settings.rxRedeem = "card"
-                                        redeemNote = ""
-                                    }
-                                    .buttonStyle(OutlineButton(fill: true))
-                                    Button(HealthWords.inApp) {
-                                        UIApplication.shared.open(HealthRedeem.gematikURL, options: [.universalLinksOnly: true]) { ok in
-                                            Task { @MainActor in
-                                                if ok {
-                                                    app.settings.rxRedeem = "app"
-                                                    redeemNote = ""
-                                                } else {
-                                                    app.settings.rxRedeem = "card"
-                                                    redeemNote = HealthWords.noERezeptAppIOS
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .buttonStyle(OutlineButton(fill: true))
-                                }
-                            case .app:
-                                Button(HealthWords.openERezeptApp) {
-                                    UIApplication.shared.open(HealthRedeem.gematikURL, options: [.universalLinksOnly: true]) { ok in
-                                        if !ok {
-                                            Task { @MainActor in
-                                                app.settings.rxRedeem = "card"
-                                                redeemNote = HealthWords.noERezeptAppIOS
-                                            }
-                                        }
-                                    }
-                                }
-                                .buttonStyle(OutlineButton())
-                            case .card:
-                                EmptyView()
-                            }
-                            Button(HealthWords.collected) { onCollected(e) }
-                                .buttonStyle(OutlineButton())
-                                .accessibilityLabel("\(HealthWords.collected) \(e.value)")
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Button(HealthWords.collected) { onCollected(e) }
-                            .buttonStyle(OutlineButton())
-                            .accessibilityLabel("\(HealthWords.collected) \(e.value)")
-                    }
-                } else {
-                    Pair {
-                        Button(HealthWords.orderNow) { onOrder(e) }
-                            .buttonStyle(MainButton())
-                            .accessibilityLabel("\(HealthWords.orderNow): \(e.value)")
-                        Button(HealthWords.iOrdered) { onOrdered(e) }
-                            .buttonStyle(OutlineButton())
-                            .accessibilityLabel("\(HealthWords.iOrdered): \(e.value)")
-                    }
-                }
-            }
-        }
-        .padding(.vertical, 6)
-        .padding(.trailing, 8)
-    }
-
-    private func linkedText(_ info: MedicineInfo) -> String? {
-        guard let link = info.links.first,
-              let diag = state.diagnoses.first(where: { $0.id == link.diagnosis }) else { return nil }
-        return HealthWords.forConditionLine(diag.value, HealthRead.linkLine(by: link.by, date: link.day))
-    }
-}
-
-/// The Diagnoses part of a health folder page.
-struct HealthDiagnosesPart: View {
-    let state: FolderState
-    let onTap: (HealthRead.DiagnosisRow) -> Void
-
-    var body: some View {
-        let rows = HealthRead.diagnosisRows(state.diagnoses)
-        Stencil(HealthWords.diagnosesTitle)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 24)
-            .accessibilityAddTraits(.isHeader)
-            .plainRow()
-            .listRowSeparator(.hidden)
-            .id(HealthWords.diagnosesTitle)
-
-        if rows.isEmpty {
-            Text(HealthWords.diagnosesEmpty)
-                .voice(.body, Ink.soft)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 8)
-                .plainRow()
-                .listRowSeparator(.hidden)
-        } else {
-            ForEach(rows) { row in
-                diagnosisRow(row)
-                    .plainRow()
-            }
-        }
-    }
-
-    private func linkedMedicines(for row: HealthRead.DiagnosisRow) -> [String] {
-        let ids = Set(row.entries.map(\.id))
-        return state.medicines.filter { med in
-            HealthOrders.parseInfo(med).links.contains { ids.contains($0.diagnosis) }
-        }.map(\.value)
-    }
-
-    private func diagnosisRow(_ row: HealthRead.DiagnosisRow) -> some View {
-        let meds = linkedMedicines(for: row)
-        return Button { onTap(row) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(row.words).voice(.strong)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !row.translation.isBlank {
-                    Text(HealthWords.translationPrefix(row.translation)).voice(.body, Ink.soft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !row.status.isBlank {
-                    Text(row.status).voice(.small, Ink.soft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let timeline = row.timeline {
-                    Text(timeline).voice(.small, Ink.soft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !meds.isEmpty {
-                    Text("\(HealthWords.medicinesLabel): \(meds.joined(separator: ", "))").voice(.small, Ink.soft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .padding(.vertical, 8)
-            .padding(.trailing, 8)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// Detail sheet for a diagnosis row: chronic toggle (only when not letter-marked), Open its paper, and optional Explain the letter.
 struct DiagnosisDetailSheet: View {
     let row: HealthRead.DiagnosisRow
@@ -562,12 +207,17 @@ struct UrgentCallStrip: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                     : AnyLayout(HStackLayout(spacing: 8))
                 layout {
-                    ForEach(callRows, id: \.self) { row in
+                    ForEach(Array(callRows.enumerated()), id: \.element) { idx, row in
                         if let phone = row.phone {
                             let url = URL(string: "tel:\(phone)")
                             if let url, UIApplication.shared.canOpenURL(url) {
-                                Button(HealthWords.callNumber(phone)) { openURL(url) }
-                                    .buttonStyle(MainButton())
+                                if idx == 0 {
+                                    Button(HealthWords.callNumber(phone)) { openURL(url) }
+                                        .buttonStyle(MainButton())
+                                } else {
+                                    Button(HealthWords.callNumber(phone)) { openURL(url) }
+                                        .buttonStyle(OutlineButton())
+                                }
                             } else {
                                 Text("\(row.label): \(phone)")
                                     .voice(.strong, Ink.redText)
@@ -643,11 +293,12 @@ struct ExplainReportCard: View {
     }
 
     private func header(meta: String) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text(meta)
-                .voice(.label, Ink.soft)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        Wrap(gap: 8) {
+            if !meta.isEmpty {
+                Text(meta)
+                    .voice(.label, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if ref.leads {
                 Button(HealthWords.openPaper, action: openExactPaper)
                     .buttonStyle(OutlineButton(inline: true))
@@ -658,17 +309,7 @@ struct ExplainReportCard: View {
     private func fallbackCard(_ p: ExplainParse.Parsed) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if !paperMeta.isEmpty || ref.leads {
-                Wrap(gap: 8) {
-                    if !paperMeta.isEmpty {
-                        Text(paperMeta)
-                            .voice(.label, Ink.soft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if ref.leads {
-                        Button(HealthWords.openPaper, action: openExactPaper)
-                            .buttonStyle(OutlineButton(inline: true))
-                    }
-                }
+                header(meta: paperMeta)
                 Rule()
             }
             if !p.fallbackText.isEmpty {
@@ -684,8 +325,10 @@ struct ExplainReportCard: View {
         let disclosureSections = p.sections.filter { $0.key != "bottom_line" && $0.key != "at_a_glance" }
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                header(meta: paperMeta)
-                Rule()
+                if !paperMeta.isEmpty || ref.leads {
+                    header(meta: paperMeta)
+                    Rule()
+                }
 
                 if let bottom = p.bottomLine {
                     Text(bottom.heading)
@@ -1093,6 +736,9 @@ struct MedicineEditSheet: View {
         if isShort {
             info.durationDays = Int(durationDays.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0 > 0 ? $0 : nil }
             info.endDate = hasEndDate ? Day(endDate, .current).iso : ""
+            if info.began.isEmpty && info.written.isEmpty {
+                info.began = Day(began, .current).iso
+            }
         } else {
             info.durationDays = nil
             info.endDate = ""

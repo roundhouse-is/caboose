@@ -33,7 +33,9 @@ final class DoctorsNotForMeUITests: ScreenTest {
 
     func testNotForMeAndMyDoctor() {
         launch(at: "doctors")
+        tap("Care team")
         let varga = row("Dr Ines Varga")
+        for _ in 0..<8 where !varga.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(varga.waitForExistence(timeout: patience))
         XCTAssertTrue(on("Dr Otto Brenner").exists, "the far one is in the last row")
         varga.tap()
@@ -59,14 +61,18 @@ final class DoctorsNotForMeUITests: ScreenTest {
     func testShots() {
         for (size, look) in [("normal", "light"), ("largest", "dark")] {
             launch(size: size, at: "doctors")
-            XCTAssertTrue(row("Dr Ines Varga").waitForExistence(timeout: patience))
+            tap("Care team")
+            let varga = row("Dr Ines Varga")
+            for _ in 0..<8 where !varga.exists { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(varga.waitForExistence(timeout: patience))
             switchLook(look)
             shot("iphone-doctors-folded-\(size)-\(look)")
-            row("Dr Ines Varga").tap()
+            varga.tap()
             XCTAssertTrue(app.buttons["Not for me: Dr Ines Varga"].waitForExistence(timeout: patience))
             screenAtRest()
             shot("iphone-doctors-opened-\(size)-\(look)")
             launch(size: size, at: "Your doctors")
+            tap("Care team")
             XCTAssertTrue(on("Hausarztpraxis Lind").waitForExistence(timeout: patience))
             switchLook(look)
             shot("iphone-your-doctors-\(size)-\(look)")

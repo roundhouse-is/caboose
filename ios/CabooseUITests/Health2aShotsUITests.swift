@@ -40,6 +40,7 @@ final class Health2aShotsUITests: ScreenTest {
         func tag(_ look: String) -> String { "\(look)-\(size)" }
 
         launch("practice", size: size)
+        tap("Care team")
         reach("The practice")
         reach("Flu jabs: ask at the desk")
         lightAndDark { shot("practice-part-\(tag($0))") }
@@ -67,6 +68,7 @@ final class Health2aShotsUITests: ScreenTest {
         lightAndDark { shot("medicine-editor-end-\(tag($0))") }
 
         launch("page", size: size, region: "DE")
+        tap("Medicines")
         reach("Pick up by")
         lightAndDark { shot("medicine-collect-\(tag($0))") }
     }

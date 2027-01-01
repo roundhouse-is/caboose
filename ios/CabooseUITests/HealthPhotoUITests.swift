@@ -45,6 +45,7 @@ final class HealthPhotoUITests: ScreenTest {
 
     /// Opens the three ways and takes the photo, which the seeded camera gives at once.
     private func photograph(_ tag: String) {
+        tap("Medicines")
         tap("Add a medicine")
         seen("Take a photo"); seen("Choose a picture or file"); seen("Type it")
         shot("ios-med-choice-\(tag)")

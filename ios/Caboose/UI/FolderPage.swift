@@ -67,6 +67,7 @@ private final class Once<Key: Equatable, Value> {
 /// Where one matter stands. Everything on it but the sentences on top is made by the app from the checked entries.
 struct FolderPage: View {
     let id: UUID
+    let healthDest: HealthDest?
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var phase
@@ -197,7 +198,6 @@ struct FolderPage: View {
     @State private var rolePerson: FolderEntry?
     @State private var bookingEntry: FolderEntry?
     @State private var findDoctorTarget: FindDoctorTarget?
-    @State private var healthDest: HealthDest?
     @State private var reviewEditingMedicine: FolderEntry?
     private struct FindDoctorTarget: Identifiable { let id = UUID(); var kind = "" }
     /// Add a doctor, or one of Your doctors to change.
@@ -222,7 +222,7 @@ struct FolderPage: View {
     /// Where the notice that opened the page led, so its row stays on view.
     @State private var opened: FolderSpot.Part?
 
-    init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
+    init(id: UUID, healthDest: HealthDest? = nil) { self.id = id; self.healthDest = healthDest; _found = Query(filter: #Predicate { $0.id == id }) }
     /// The questions asked from the box at the foot, see docs/design/folder-work.md.
     private var asking: FolderAsking { router.asking(id) }
     private var folder: Folder? { found.first }
@@ -244,7 +244,7 @@ struct FolderPage: View {
         medCamera = false; medFiles = false; reviewingMedicine = false; linkingMedicine = nil
         editingPractice = false; selectedDiagnosis = nil; addingPerson = false
         rolePerson = nil; bookingEntry = nil; findDoctorTarget = nil; doctorTarget = nil; instead = nil
-        healthDest = nil; reviewEditingMedicine = nil
+        reviewEditingMedicine = nil
         addReceipt = false; whereOpen = false; connecting = false; statementPick = false; statementState = nil
         if app.shop.tracking == id { app.shop.tracking = nil }
         if app.shop.findResult != nil { app.shop.findResult = nil }
@@ -293,7 +293,7 @@ struct FolderPage: View {
         }
     }
     private static let top = "top"
-    private var boxed: Bool { asks(folder) && !picking }
+    private var boxed: Bool { healthDest == nil && asks(folder) && !picking }
     /// The bring summaries of the folder, for the one decision question that joins lines with one meaning.
     private var bringLines: [String] {
         // The page of Your bills says nothing of what to bring, and reading the terms of many hundred bills at every drawing takes long.
@@ -338,7 +338,9 @@ struct FolderPage: View {
 
     var body: some View {
         let base = Group {
-            if isHealthLocked, let folder {
+            if let healthDest {
+                healthDestination(healthDest)
+            } else if isHealthLocked, let folder {
                 lockedGate(folder)
             } else {
                 list.listStyle(.plain).scrollContentBackground(.hidden).cutAbove(box: boxed).grounded(over: boxed)
@@ -491,25 +493,27 @@ struct FolderPage: View {
                 },
                 onKeepBoth: { if let f = folder { desk.word(f) { $0.keepBothTerms(f, c.first.entry.id, c.second.entry.id) } } })
         }
-        VStack(spacing: 0) {
-            healthSheets(shopSheets(base)).modifier(PeopleSheets(folder: folder, book: people ?? People.Book([], today: Day(.now, .current)), ask: $peopleAsk, say: { said, undo in back = Back(said: said, undo: undo) },
-                                                                added: { router.path.append(.people(PeoplePlace(folder: id, what: .person($0)))) })).passing {
-                if picking {} else if let back {
-                    UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } }, gone: { self.back = nil })
-                } else if let relookLine {
-                    UndoBar(said: relookLine, undo: undoRelook, gone: { relookSeen = true })
+        healthSubLock(
+            folderWorkHost(
+                VStack(spacing: 0) {
+                    healthSheets(shopSheets(base)).modifier(PeopleSheets(folder: folder, book: people ?? People.Book([], today: Day(.now, .current)), ask: $peopleAsk, say: { said, undo in back = Back(said: said, undo: undo) },
+                                                                        added: { router.path.append(.people(PeoplePlace(folder: id, what: .person($0)))) })).passing {
+                        if picking || healthDest != nil {} else if let back {
+                            UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } }, gone: { self.back = nil })
+                        } else if let relookLine {
+                            UndoBar(said: relookLine, undo: undoRelook, gone: { relookSeen = true })
+                        }
+                    }
+                    if picking {
+                        FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } }, onCancel: { picking = false; picked = [] })
+                    }
                 }
-            }
-            if picking {
-                FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } }, onCancel: { picking = false; picked = [] })
-            }
-        }
-            .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: boxed, placeholder: folder?.isHealth == true ? HealthWords.askAboutYourHealth : "Message"))
+            )
             .modifier(RetakesPaper(folder: folder, state: $retake) { swap in
                 guard let folder else { return }
                 back = Back(said: "The new picture is in, and the poor one is out") { Task { await desk.act(folder) { await $0.undo(folder, mails: swap.undo) } } }
             })
-            .navigationTitle(folder.map(pageTitle) ?? "Folder").toolbarTitleDisplayMode(.inline).toolbar { bar }
+            .navigationTitle(healthDest.map(healthDestTitle) ?? (folder.map(pageTitle) ?? "Folder")).toolbarTitleDisplayMode(.inline).toolbar { bar }
             .toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .background(Ink.ground.ignoresSafeArea(edges: .bottom))
             .onAppear(perform: appeared)
@@ -521,7 +525,7 @@ struct FolderPage: View {
             }
             .onDisappear {
                 onScreen = false
-                if let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
+                if healthDest == nil, let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
             }
             .onChange(of: folder?.turns, initial: true) { show() }
             // A ticket that is cancelled, or stands after all, takes its train along.
@@ -540,8 +544,10 @@ struct FolderPage: View {
             }
             .onChange(of: phase, initial: true) {
                 if phase == .active {
-                    if let folder, folder.isHealth { app.lock.screenShowed(onScreen ? screenToken : nil); desk.readPracticeIfDue(folder) }
-                    desk.look(id)
+                    if healthDest == nil {
+                        if let folder, folder.isHealth { app.lock.screenShowed(onScreen ? screenToken : nil); desk.readPracticeIfDue(folder) }
+                        desk.look(id)
+                    }
                     Task { await ask() }
                 }
             }
@@ -558,6 +564,21 @@ struct FolderPage: View {
             }
             .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
             .environment(\.underLock, folder?.isHealth == true)
+        )
+    }
+    @ViewBuilder private func folderWorkHost<V: View>(_ content: V) -> some View {
+        if healthDest == nil {
+            content.modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: boxed, placeholder: folder?.isHealth == true ? HealthWords.askAboutYourHealth : "Message"))
+        } else {
+            content
+        }
+    }
+    @ViewBuilder private func healthSubLock<V: View>(_ content: V) -> some View {
+        if healthDest != nil {
+            content.underLock(folder?.isHealth != false, page: true)
+        } else {
+            content
+        }
     }
     private func shopSheets<V: View>(_ content: V) -> some View {
         content
@@ -608,9 +629,6 @@ struct FolderPage: View {
                         }
                     }
                 }
-            }
-            .navigationDestination(item: $healthDest) { dest in
-                healthDestination(dest)
             }
             .choices($addingMedicine, HealthWords.addMedicine) { medicineWays }
             .modifier(PageCamera(open: $medCamera, take: medicineShot, failed: { back = Back(said: "The camera did not work. Try again.", undo: nil) }, refused: $medCameraOff))
@@ -725,6 +743,7 @@ struct FolderPage: View {
     }
     private func appeared() {
         onScreen = true
+        if healthDest != nil { return }
         if let folder, folder.isBills {
             desk.syncBillsReadStatus(folder.id)
             if desk.openWhere == folder.id { desk.openWhere = nil; whereOpen = true }
@@ -948,7 +967,7 @@ struct FolderPage: View {
         remind = r
         quiet = desk.busy[id]?.runs == true ? nil : r.open(.silence).flatMap { w.looked(folder, $0) ? $0 : nil }
         // Only the card that stands on the page is seen: its clock can be behind when Caboose comes back, and another page can lie over it.
-        if phase == .active { desk.seen(folder, card: onScreen ? nextCard(folder, now: cardNow) : nil); if r.next != nil || !r.due.isEmpty || !r.coming.isEmpty { Task { await router.askNoticesIfDue() } } }
+        if phase == .active, healthDest == nil { desk.seen(folder, card: onScreen ? nextCard(folder, now: cardNow) : nil); if r.next != nil || !r.due.isEmpty || !r.coming.isEmpty { Task { await router.askNoticesIfDue() } } }
     }
     private func ask() async {
         leave = await Notices.center.settings()?.status
@@ -996,18 +1015,20 @@ struct FolderPage: View {
         }
     }
     @ToolbarContentBuilder private var bar: some ToolbarContent {
-        if picking || titleHidden, let folder {
-            ToolbarItem(placement: .principal) {
-                Text(pageTitle(folder)).voice(.strong).lineLimit(1)
+        if healthDest == nil {
+            if picking || titleHidden, let folder {
+                ToolbarItem(placement: .principal) {
+                    Text(pageTitle(folder)).voice(.strong).lineLimit(1)
+                }
+            } else if !(type.isAccessibilitySize && folder.map(ticketDesk)?.deck.visible == true) {
+                ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
             }
-        } else if !(type.isAccessibilitySize && folder.map(ticketDesk)?.deck.visible == true) {
-            ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
-        }
-        if !adds.isEmpty, !picking {
-            ToolbarItem(placement: .topBarTrailing) { Button("Add") { if people?.people.isEmpty == true { peopleAsk = PeopleAsk(what: .person) } else { addRequest = AddRequest(choice: .menu) } }.tint(Ink.text) }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            if let folder, folder.state != .removed, !isHealthLocked { Button("More for this folder", systemImage: "ellipsis") { more = true }.tint(Ink.text) }
+            if !adds.isEmpty, !picking {
+                ToolbarItem(placement: .topBarTrailing) { Button("Add") { if people?.people.isEmpty == true { peopleAsk = PeopleAsk(what: .person) } else { addRequest = AddRequest(choice: .menu) } }.tint(Ink.text) }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                if let folder, folder.state != .removed, !isHealthLocked { Button("More for this folder", systemImage: "ellipsis") { more = true }.tint(Ink.text) }
+            }
         }
     }
     private func lockedGate(_ f: Folder) -> some View {
@@ -1662,7 +1683,7 @@ struct FolderPage: View {
                     open: open,
                     region: HealthRegion.current,
                     trips: desk.work.away(f, state),
-                    onNavigate: { healthDest = $0 },
+                    onNavigate: { router.path.append(.health(HealthPlace(folder: f.id, dest: $0))) },
                     onOrder: { orderingMedicine = $0 },
                     onOrdered: { markMedicineOrdered(f, $0) },
                     onCollected: { markMedicineCollected(f, $0) },
@@ -2109,6 +2130,18 @@ struct FolderPage: View {
         let was = desk.work.restoreEpisode(f, sourceId: sourceId)
         back = Back(said: "Restored") { desk.work.restoreArchivedEpisodes(f, was) }
     }
+    private func healthDestTitle(_ dest: HealthDest) -> String {
+        switch dest {
+        case .review: HealthWords.reviewFromPapers
+        case .medicines: HealthWords.medicinesTitle
+        case .conditions: HealthWords.conditionsAndFindings
+        case .careTeam: HealthWords.careTeam
+        case .documents: HealthWords.documents
+        case .episode(let sourceId):
+            isHealthLocked ? HealthWords.yourHealth : (HealthHub.allConfirmedEpisodes(state: state).first { $0.sourceId == sourceId }?.title ?? HealthWords.activeEpisode)
+        case .pastEpisodes: HealthWords.pastEpisodes
+        }
+    }
     @ViewBuilder private func healthDestination(_ dest: HealthDest) -> some View {
         if let f = folder, f.isHealth, !isHealthLocked {
             let open = f.state == .kept
@@ -2264,12 +2297,13 @@ struct FolderPage: View {
                     folder: f,
                     state: state,
                     open: open,
-                    onOpenEpisode: { healthDest = .episode($0) },
-                    onRestore: { restoreEpisode(f, $0) }
+                    onOpenEpisode: { router.path.append(.health(HealthPlace(folder: f.id, dest: .episode($0)))) },
+                    onRestore: { restoreEpisode(f, $0) },
+                    undoBar: healthUndoBar
                 )
             }
-        } else if let f = folder, isHealthLocked {
-            lockedGate(f)
+        } else if folder != nil, isHealthLocked {
+            Ink.ground
         }
     }
     /// A new question about the folder, in the sheet over the page. Nothing is sent.

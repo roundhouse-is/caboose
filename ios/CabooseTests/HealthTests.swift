@@ -302,11 +302,13 @@ import Testing
         let orderRow = try #require(collected.first { $0.id == "folder:\(f.id.uuidString):med:\(e.id):order" })
         #expect(orderRow.kind == .folderStep)
         #expect(orderRow.title == "Order Ramipril")
+        #expect(orderRow.primaryButton == HealthWords.iOrdered)
         #expect(orderRow.dueDay?.iso == "2026-12-14")
         #expect(orderRow.detail.isEmpty)
 
         let board = ActionRules.build(collected, today: today)
         let actionRow = try #require(board.rows.first { $0.id == orderRow.id })
+        #expect(actionRow.button == HealthWords.iOrdered)
         let actions = ActionsDesk(laterStore: laterStore)
         let undoOrder = try #require(actions.done(actionRow, store: app.store, folders: desk, today: today))
 
@@ -324,6 +326,8 @@ import Testing
         )
         let redeemRow = try #require(collectedDE.first { $0.id == "folder:\(f.id.uuidString):med:\(e.id):collect" })
         #expect(redeemRow.title == "Redeem Ramipril")
+        #expect(redeemRow.primaryButton == HealthWords.collected)
+        #expect(ActionRules.build(collectedDE, today: today).rows.first { $0.id == redeemRow.id }?.button == HealthWords.collected)
         #expect(redeemRow.detail == "Take your card to the pharmacy, or use your E-Rezept app.")
 
         let collectedGB = ActionsDesk.collect(
@@ -340,6 +344,7 @@ import Testing
         )
         let gbRow = try #require(collectedGB.first { $0.id == "folder:\(f.id.uuidString):med:\(e.id):collect" })
         #expect(gbRow.title == "Collect Ramipril")
+        #expect(gbRow.primaryButton == HealthWords.collected)
         #expect(gbRow.detail.isEmpty)
 
         undoOrder()

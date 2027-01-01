@@ -53,6 +53,7 @@ extension Router {
         case .pack: .trip
         case .folders, .tidy(nil): .folders
         case .folder(let id), .work(let id), .tidy(.some(let id)): ReportPlace(kind: app.store.folder(id)?.kindName ?? "", shop: app.store.shopPage(for: id)?.role ?? "")
+        case .health(let p): ReportPlace(kind: app.store.folder(p.folder)?.kindName ?? "", shop: app.store.shopPage(for: p.folder)?.role ?? "")
         }
     }
 }

@@ -31,7 +31,7 @@ nonisolated enum HealthWords {
     static let medType = "Type it"
     static let medTypeNote = "Fill in the name and the dose yourself"
     static let medReading = "Reading the picture"
-    static let medReadingNote = "Your server reads it, and this iPhone reads the numbers once more. What is found also waits in Check these."
+    static let medReadingNote = "Your server reads it, and this iPhone reads the numbers once more. What is found also waits in Review from papers."
     static let medReview = "Check what was read"
     static let medReviewNote = "Read from your picture, which is kept in Papers. Check every field before you save."
     static let medPrescriber = "Prescribed by"

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Sub-destinations pushed from the calm health overview hub.
-enum HealthDest: Hashable, Identifiable {
+nonisolated enum HealthDest: Hashable, Identifiable, Sendable {
     case review
     case medicines
     case conditions
@@ -11,6 +11,12 @@ enum HealthDest: Hashable, Identifiable {
     case pastEpisodes
 
     var id: Self { self }
+}
+
+/// Route payload for a pushed health sub-destination.
+nonisolated struct HealthPlace: Hashable, Sendable {
+    let folder: UUID
+    let dest: HealthDest
 }
 
 /// Calm overview hub shown on a health folder's main page (#538, #539, #540).
@@ -89,6 +95,7 @@ struct HealthOverviewHub: View {
         }
 
         if !actions.isEmpty {
+            let primaryActionId = open ? actions.first(where: { $0.due <= today })?.id : nil
             Stencil(HealthWords.todayAndNext)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 20)
@@ -99,7 +106,7 @@ struct HealthOverviewHub: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(actions) { item in
-                    actionCard(item, today: today)
+                    actionCard(item, today: today, isPrimary: item.id == primaryActionId)
                 }
             }
             .padding(.top, 4)
@@ -177,7 +184,7 @@ struct HealthOverviewHub: View {
         return parts.joined(separator: " \u{00B7} ")
     }
 
-    @ViewBuilder private func actionCard(_ item: HealthHub.ActionItem, today: Day) -> some View {
+    @ViewBuilder private func actionCard(_ item: HealthHub.ActionItem, today: Day, isPrimary: Bool) -> some View {
         switch item {
         case .medicine(let entry, let plan, let due):
             let info = HealthOrders.parseInfo(entry)
@@ -200,18 +207,30 @@ struct HealthOverviewHub: View {
                 }
                 if open {
                     if isCollect {
-                        Button(HealthWords.collected) { onCollected(entry) }
-                            .buttonStyle(OutlineButton())
-                            .accessibilityLabel("\(HealthWords.collected): \(entry.value)")
+                        if isPrimary {
+                            Button(HealthWords.collected) { onCollected(entry) }
+                                .buttonStyle(MainButton())
+                                .accessibilityLabel("\(HealthWords.collected): \(entry.value)")
+                        } else {
+                            Button(HealthWords.collected) { onCollected(entry) }
+                                .buttonStyle(OutlineButton())
+                                .accessibilityLabel("\(HealthWords.collected): \(entry.value)")
+                        }
                     } else {
                         ActionPair {
                             Button(HealthWords.iOrdered) { onOrdered(entry) }
                                 .buttonStyle(OutlineButton(fill: true))
                                 .accessibilityLabel("\(HealthWords.iOrdered): \(entry.value)")
                         } main: {
-                            Button(HealthWords.orderNow) { onOrder(entry) }
-                                .buttonStyle(MainButton())
-                                .accessibilityLabel("\(HealthWords.orderNow): \(entry.value)")
+                            if isPrimary {
+                                Button(HealthWords.orderNow) { onOrder(entry) }
+                                    .buttonStyle(MainButton())
+                                    .accessibilityLabel("\(HealthWords.orderNow): \(entry.value)")
+                            } else {
+                                Button(HealthWords.orderNow) { onOrder(entry) }
+                                    .buttonStyle(OutlineButton(fill: true))
+                                    .accessibilityLabel("\(HealthWords.orderNow): \(entry.value)")
+                            }
                         }
                     }
                 }
@@ -857,7 +876,9 @@ struct HealthMedicinesPage: View {
                     .buttonStyle(WordButton(color: Ink.text))
             }
 
-            if open, !isPast, HealthOrders.repeats(info), plan.turnDue != nil {
+            let isCollect = info.stage == "collect"
+            let isDue = plan.turnDue.map { $0 <= today } ?? false
+            if open, !isPast, HealthOrders.repeats(info), (isCollect || isDue) {
                 ongoingActions(e, info: info)
             }
         }
@@ -925,22 +946,16 @@ struct HealthMedicinesPage: View {
                     .accessibilityLabel("\(HealthWords.collected): \(e.value)")
             }
         } else {
-            ActionPair {
-                Button(HealthWords.iOrdered) { onOrdered(e) }
-                    .buttonStyle(OutlineButton(fill: true))
-                    .accessibilityLabel("\(HealthWords.iOrdered): \(e.value)")
-            } main: {
-                Button(HealthWords.orderNow) { onOrder(e) }
-                    .buttonStyle(MainButton())
-                    .accessibilityLabel("\(HealthWords.orderNow): \(e.value)")
-            }
+            Button(HealthWords.orderNow) { onOrder(e) }
+                .buttonStyle(OutlineButton())
+                .accessibilityLabel("\(HealthWords.orderNow): \(e.value)")
         }
     }
 
     private func rowSubtitle(_ e: FolderEntry, info: MedicineInfo, course: String, plan: HealthOrders.OrderPlan, closed: [HealthOrders.Closed], today: Day, isPast: Bool) -> String {
         if isPast {
             let status = course == HealthOrders.courseShortTerm ? HealthWords.finished : HealthWords.stopped
-            if let end = Day(info.endDate) {
+            if let end = HealthHub.effectiveEndDay(info) {
                 return "\(status) \u{00B7} \(HealthRead.shortDate(end))"
             }
             return status
@@ -956,6 +971,14 @@ struct HealthMedicinesPage: View {
         var out: [Choice] = [
             Choice(label: HealthWords.edit, icon: "pencil") { onEdit(e) },
         ]
+        if !isPast, HealthOrders.repeats(info) {
+            if info.stage == "collect" {
+                out.append(Choice(label: HealthWords.collected, icon: "checkmark.circle") { onCollected(e) })
+            } else {
+                out.append(Choice(label: HealthWords.orderNow, icon: "envelope") { onOrder(e) })
+                out.append(Choice(label: HealthWords.iOrdered, icon: "checkmark.circle") { onOrdered(e) })
+            }
+        }
         if !state.diagnoses.isEmpty {
             out.append(Choice(label: HealthWords.linkIt, icon: "link") { onLink(e) })
         }
@@ -1494,7 +1517,7 @@ struct HealthEpisodePage: View {
                     } else if let progress {
                         Text(HealthWords.courseProgress(day: progress.day, total: progress.total))
                             .voice(.small, Ink.soft)
-                    } else if let end = Day(info.endDate) {
+                    } else if let end = HealthHub.effectiveEndDay(info) {
                         Text(HealthWords.endsOn(HealthRead.shortDate(end)))
                             .voice(.small, Ink.soft)
                     }
@@ -1583,36 +1606,46 @@ struct HealthPastEpisodesPage: View {
     let open: Bool
     let onOpenEpisode: (Int) -> Void
     let onRestore: (Int) -> Void
+    let undoBar: AnyView?
 
     var body: some View {
         let past = HealthHub.pastEpisodes(state: state, told: folder.told)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if past.isEmpty {
-                    Text(HealthWords.episodesEmpty)
-                        .voice(.body, Ink.soft)
-                } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(past.enumerated()), id: \.element.sourceId) { idx, ep in
-                            if idx > 0 { Rule() }
-                            Pair {
-                                GoRow(title: HealthHub.episodeSummaryTitle(ep), line: HealthWords.archived) {
-                                    onOpenEpisode(ep.sourceId)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if past.isEmpty {
+                        Text(HealthWords.episodesEmpty)
+                            .voice(.body, Ink.soft)
+                    } else {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(past.enumerated()), id: \.element.sourceId) { idx, ep in
+                                if idx > 0 { Rule() }
+                                Pair {
+                                    GoRow(title: HealthHub.episodeSummaryTitle(ep), line: HealthWords.archived) {
+                                        onOpenEpisode(ep.sourceId)
+                                    }
+                                    if open {
+                                        Button(HealthWords.restoreEpisode) { onRestore(ep.sourceId) }
+                                            .buttonStyle(WordButton(color: Ink.text))
+                                    }
                                 }
-                                if open {
-                                    Button(HealthWords.restoreEpisode) { onRestore(ep.sourceId) }
-                                        .buttonStyle(WordButton(color: Ink.text))
-                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
                         }
+                        .card(Ink.edge)
                     }
-                    .card(Ink.edge)
                 }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .scrollIndicators(.visible)
+
+            if let undoBar {
+                undoBar
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
         }
         .grounded()
         .navigationTitle(HealthWords.pastEpisodes)

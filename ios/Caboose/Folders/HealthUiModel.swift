@@ -215,11 +215,18 @@ nonisolated enum HealthHub {
         let entries: [FolderEntry]
     }
 
+    static func effectiveEndDay(_ info: MedicineInfo) -> Day? {
+        if let end = Day(info.endDate) { return end }
+        guard let start = Day(info.began) ?? Day(info.written),
+              let days = info.durationDays, days > 0 else { return nil }
+        return start.plus(days: days - 1)
+    }
+
     static func isEnded(_ e: FolderEntry, told: FolderTold, today: Day) -> Bool {
         if told.endedMedicines.contains(e.id) { return true }
         let info = HealthOrders.parseInfo(e)
         let course = HealthOrders.effectiveCourse(info)
-        if course == HealthOrders.courseShortTerm, let end = Day(info.endDate), end < today {
+        if course == HealthOrders.courseShortTerm, let end = effectiveEndDay(info), end < today {
             return true
         }
         return false
@@ -289,7 +296,7 @@ nonisolated enum HealthHub {
 
         for e in HealthOrders.sorted(state.medicines, region: region, closed: closed, trips: trips) where !ended.contains(e.id) {
             let info = HealthOrders.parseInfo(e)
-            let p = HealthOrders.plan(name: e.value, info: info, region: region, closed: closed, trips: trips)
+            let p = HealthOrders.plan(name: e.value, info: info, region: region, closed: closed, patient: state.patient, trips: trips)
             guard let due = p.turnDue, p.turnTitle != nil else { continue }
             items.append(.medicine(entry: e, plan: p, due: due))
         }

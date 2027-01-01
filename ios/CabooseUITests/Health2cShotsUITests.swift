@@ -149,12 +149,14 @@ final class Health2c3ShotsUITests: ScreenTest {
         lightAndDark { shot("ios-bring-first-\($0)-\(size)") }
 
         launch("bring-busy", size: size)
+        tap("Documents")
         let busyLine = app.staticTexts["Reading 2 of 5"]
         for _ in 0..<12 where !busyLine.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(busyLine.waitForExistence(timeout: 4))
         lightAndDark { shot("ios-bring-busy-\($0)-\(size)") }
 
         launch("bring", size: size)
+        tap("Documents")
         let summary = app.staticTexts["2 papers added. 1 was already here."]
         for _ in 0..<12 where !(summary.exists && summary.isHittable && summary.frame.maxY < app.frame.height - 20) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(summary.waitForExistence(timeout: 4))
@@ -166,14 +168,16 @@ final class Health2c3ShotsUITests: ScreenTest {
 
         launch("page-diagnoses", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
+        tap("Conditions & findings")
         let diagRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Arterielle Hypertonie")).firstMatch
-        // The page opens at Diagnoses. A swipe before it is drawn goes past them.
+        // Swipe gently until the diagnosis row is visible.
         _ = diagRow.waitForExistence(timeout: patience)
         for _ in 0..<16 where !(diagRow.exists && diagRow.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(diagRow.waitForExistence(timeout: 4))
         lightAndDark { shot("ios-page-diagnoses-\($0)-\(size)") }
 
         launch("missing", size: size)
+        tap("Documents")
         let missingLine = app.staticTexts["The file is no longer on this iPhone. Caboose still has its words."]
         for _ in 0..<12 where !missingLine.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(missingLine.waitForExistence(timeout: 4))
