@@ -178,6 +178,32 @@ import Testing
         #expect(info.ownerShare == "84.00")
         #expect(info.ownerShareCurrency == "EUR")
 
+        // Unpaid invoice with verified refund_quote and no share_quote keeps insurer metadata matching Android.
+        let refundOnlyText = "Harbour Clinic\nInvoice HC-99\nTotal due: 420.00 EUR\nDue date: 2027-01-20\nMediSafe Health reimburses 336.00 EUR after you pay."
+        let refundOnlyQuote = "MediSafe Health reimburses 336.00 EUR after you pay."
+        let refundOnlyPaper = paper(4, refundOnlyText, at: sentAt)
+        let refundOnlyRaw = """
+        {"entries":[{"mail":"1","kind":"bill","label":"invoice","value":"Invoice","quote":"Total due: 420.00 EUR","payee":"Harbour Clinic","amount":"420.00 EUR","currency":"EUR","due":"2027-01-20","insurer_involved":"true","insurer_name":"MediSafe Health","refund_expected":"336.00 EUR","refund_insurer":"MediSafe Health","refund_quote":"\(refundOnlyQuote)","refund_state":"expected"}]}
+        """
+        let refundOnlyRead = try #require(FolderRead.parsed(refundOnlyRaw, [FolderRead.Piece(mail: refundOnlyPaper, text: refundOnlyText)], zone: zone))
+        let refundOnlySaid = BillPaper.read(refundOnlyRead, paper: refundOnlyPaper.id, text: refundOnlyText)
+        let refundOnlyBill = try #require(FolderBill.read(refundOnlyText, today: day, said: refundOnlySaid))
+        let refundOnlyInfo = try #require(FolderBill.merge(refundOnlyPaper, refundOnlyRead, refundOnlyBill, refundOnlySaid).compactMap(FolderBill.of).first)
+        #expect(refundOnlyInfo.paidFull == false)
+        #expect(refundOnlyInfo.cashPaid.isEmpty)
+        #expect(refundOnlyInfo.refundExpected.isEmpty)
+        #expect(refundOnlyInfo.refundCurrency.isEmpty)
+        #expect(refundOnlyInfo.refundInsurer.isEmpty)
+        #expect(refundOnlyInfo.refundQuote.isEmpty)
+        #expect(refundOnlyInfo.refundSourceMail == 0)
+        #expect(refundOnlyInfo.refundState.isEmpty)
+        #expect(refundOnlyInfo.insurerInvolved == true)
+        #expect(refundOnlyInfo.unstatedShare == true)
+        #expect(refundOnlyInfo.insurerName == "MediSafe Health")
+        #expect(refundOnlyInfo.totalAmount == "420.00")
+        #expect(refundOnlyInfo.shareQuote == refundOnlyQuote)
+        #expect(refundOnlyInfo.shareSourceMail == refundOnlyPaper.id)
+
         // Unpaid invoice with paid_full and hallucinated refund_quote must not emit cash_paid or refund_insurer.
         let badPaidFullRaw = """
         {"entries":[{"mail":"1","kind":"bill","label":"invoice","value":"Invoice","quote":"Total due: 420.00 EUR","payee":"Cedar Physio","amount":"420.00 EUR","currency":"EUR","due":"2027-01-15","paid_full":"true","refund_quote":"Not in text","cash_paid":"420.00 EUR","refund_insurer":"MediSafe Health","refund_state":"expected"}]}
@@ -307,6 +333,31 @@ import Testing
         #expect(said.shareQuote.isEmpty)
         let badQuote = try #require(read.first { $0.label == "share_quote" })
         #expect(badQuote.doubt == .compare)
+
+        // Direct BillPaper.read rejects unchecked standalone share_quote and refund_quote without containment.
+        let mainLine = "Total due: 1,840.00 EUR"
+        let fakeShareEntries = [
+            FolderEntry(kind: .bill, label: BillPaper.pay, words: "", value: "Invoice", quote: mainLine, mail: p.id, at: sentAt),
+            FolderEntry(kind: .bill, label: "share_quote", words: "", value: "Fabricated sentence", quote: mainLine, mail: p.id, at: sentAt),
+        ]
+        #expect(BillPaper.read(fakeShareEntries, paper: p.id, text: text).shareQuote.isEmpty)
+        let goodShareEntries = [
+            FolderEntry(kind: .bill, label: BillPaper.pay, words: "", value: "Invoice", quote: mainLine, mail: p.id, at: sentAt),
+            FolderEntry(kind: .bill, label: "share_quote", words: "", value: mainLine, quote: mainLine, mail: p.id, at: sentAt),
+        ]
+        #expect(BillPaper.read(goodShareEntries, paper: p.id, text: text).shareQuote == mainLine)
+        let paidLine = "Total paid: 1,840.00 EUR"
+        let paidText = "Lantern Law\nPaid invoice LL-408-Z\n\(paidLine)\nPaid on 2026-12-28"
+        let fakeRefundEntries = [
+            FolderEntry(kind: .bill, label: BillPaper.paid, words: "", value: "Paid invoice", quote: paidLine, mail: p.id, at: sentAt),
+            FolderEntry(kind: .bill, label: "refund_quote", words: "", value: "Fabricated sentence", quote: paidLine, mail: p.id, at: sentAt),
+        ]
+        #expect(BillPaper.read(fakeRefundEntries, paper: p.id, text: paidText).refundQuote.isEmpty)
+        let goodRefundEntries = [
+            FolderEntry(kind: .bill, label: BillPaper.paid, words: "", value: "Paid invoice", quote: paidLine, mail: p.id, at: sentAt),
+            FolderEntry(kind: .bill, label: "refund_quote", words: "", value: paidLine, quote: paidLine, mail: p.id, at: sentAt),
+        ]
+        #expect(BillPaper.read(goodRefundEntries, paper: p.id, text: paidText).refundQuote == paidLine)
     }
 
     @Test func refundAmountIsVerifiedAgainstItsOwnQuote() throws {

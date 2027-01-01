@@ -184,7 +184,7 @@ nonisolated enum BillPaper {
         if bools.contains(rawBool) {
             let q: String = {
                 if !shareQuote.isEmpty { return shareQuote }
-                if canRefund, !refundQuote.isEmpty { return refundQuote }
+                if !refundQuote.isEmpty { return refundQuote }
                 // Do not fall back to mainQuote when share_quote or refund_quote was supplied and failed verification.
                 if rawShareQuote.isEmpty, rawRefundQuote.isEmpty { return mainQuote }
                 return ""
@@ -193,7 +193,7 @@ nonisolated enum BillPaper {
         }
         let rawInsurerName = s("insurer_name")
         if !rawInsurerName.isEmpty {
-            let q = [shareQuote, mainQuote, canRefund ? refundQuote : ""].first { !$0.isEmpty && whole(rawInsurerName, $0) } ?? place("insurer_name", rawInsurerName, from, sent)
+            let q = [shareQuote, mainQuote, refundQuote].first { !$0.isEmpty && whole(rawInsurerName, $0) } ?? place("insurer_name", rawInsurerName, from, sent)
             if let q { extra.append(emit("insurer_name", rawInsurerName, q)) }
         }
         let rawShare = s("owner_share")
@@ -457,17 +457,19 @@ nonisolated enum BillPaper {
             if paidFull || (explicitRefundState == FolderBill.refundUnstated && !rawRefundState.quote.isEmpty) { return FolderBill.refundUnstated }
             return ""
         }()
-        let refundQuote = canRefund ? ([refundExpected.quote, rawRefundState.quote, rawPaidFull.quote, rawRefundQuote.quote].first { !$0.isEmpty } ?? "") : ""
+        let validRefundQuote = (!rawRefundQuote.value.isEmpty && FolderCheck.find(rawRefundQuote.quote, rawRefundQuote.value) != nil) ? rawRefundQuote.quote : ""
+        let refundQuote = canRefund ? ([refundExpected.quote, rawRefundState.quote, rawPaidFull.quote, validRefundQuote].first { !$0.isEmpty } ?? "") : ""
         let refundInsurer = canRefund ? rawRefundInsurer : Field()
         let isRefundFlow = canRefund && (paidFull || !refundState.isEmpty)
 
         let shareValid = !isRefundFlow && !rawOwnerShare.value.isEmpty && verifyMoneyInQuote(rawOwnerShare.value, rawOwnerShare.quote, allowZero: true, currencyHint: rawShareCur.value)
         let ownerShare = shareValid ? rawOwnerShare : Field()
         let shareCurrency = shareValid ? Field(value: currencyOfField(rawOwnerShare.value, hint: rawShareCur.value, in: rawOwnerShare.quote), quote: rawOwnerShare.quote) : Field()
+        let validShareQuote = (!rawShareQuote.value.isEmpty && FolderCheck.find(rawShareQuote.quote, rawShareQuote.value) != nil) ? rawShareQuote.quote : ""
         let shareQuote: String = {
             guard !isRefundFlow else { return "" }
             if !ownerShare.quote.isEmpty { return ownerShare.quote }
-            if !rawShareQuote.quote.isEmpty { return rawShareQuote.quote }
+            if !validShareQuote.isEmpty { return validShareQuote }
             return trues.contains(rawInsurerInvolved.value.lowercased()) ? rawInsurerInvolved.quote : ""
         }()
         let insurerInvolved = trues.contains(rawInsurerInvolved.value.lowercased()) || shareValid || isRefundFlow
