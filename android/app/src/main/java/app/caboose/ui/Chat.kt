@@ -101,8 +101,10 @@ import app.caboose.agent.ActCheck
 import app.caboose.agent.AnswerTag
 import app.caboose.agent.Fault
 import app.caboose.agent.SearchCheck
+import app.caboose.agent.RedactionEngine
 import app.caboose.agent.SendQueue
 import app.caboose.agent.TempChat
+import app.caboose.agent.TempChatPrivacy
 import app.caboose.agent.CardText
 import app.caboose.agent.SelfHelp
 import app.caboose.agent.UiShow
@@ -1178,7 +1180,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val formReading by vm.forms.reading.collectAsStateWithLifecycle()
     val shared by vm.paper
     val cannotSend = reading != null || bill != null || formReading != null || attachFault != null || (mode == "Image" && input.isBlank() && photos == attach.size) || (mode == "Audio" && input.length > AudioStore.MAX_CHARS) || (mode in SendQueue.needsGateway && away(SendQueue.job(mode)))
-    val activeTempSnap = if (temporary) tempPrivacy ?: app.caboose.agent.TempChatPrivacy.snapshot(tempSwitches, s) else null
+    val activeTempSnap = if (temporary) tempPrivacy ?: TempChatPrivacy.snapshot(tempSwitches, s) else null
     LaunchedEffect(temporary, s.searchBy) { if (temporary) vm.refreshTempPrivacy() }
     var showTempPrivacy by remember { mutableStateOf(false) }
     var pendingTempSend by remember { mutableStateOf<PendingTempSend?>(null) }
@@ -1686,7 +1688,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     }
                 }
                 if (temporary && attach.any { it is Attachment.Image }) {
-                    Text(app.caboose.agent.RedactionEngine.ATTACHMENT_IMAGE_NOTE, style = T.small.copy(fontSize = 12.sp), color = C.text2)
+                    Text(RedactionEngine.ATTACHMENT_IMAGE_NOTE, style = T.small.copy(fontSize = 12.sp), color = C.text2)
                 }
             } }
             OptionSlot(roomy && mode == "Image") { ImageCount(imageCount) { imageCount = it } }

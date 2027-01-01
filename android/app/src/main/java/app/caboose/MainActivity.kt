@@ -89,6 +89,7 @@ import app.caboose.scan.ScannerBuild
 import app.caboose.scan.ScanWords
 import app.caboose.agent.SelfHelp
 import app.caboose.agent.SelfHelpTail
+import app.caboose.agent.TempResidue
 import app.caboose.surfaces.Handoff
 import app.caboose.surfaces.IconMenu
 import app.caboose.surfaces.Links
@@ -397,11 +398,11 @@ class MainActivity : ComponentActivity() {
             CabooseTheme(settings.theme) {
                 val tempBg = C.bg.toArgb()
                 val tempFg = C.text2.toArgb()
-                val tempResidue by app.caboose.agent.TempResidue.state.collectAsStateWithLifecycle()
+                val tempResidue by TempResidue.state.collectAsStateWithLifecycle()
                 SideEffect { tempOverlay.setColors(tempBg, tempFg) }
                 LaunchedEffect(tempResidue.overlayVisible) { tempOverlay.sync(tempResidue.overlayVisible) }
                 LaunchedEffect(tempResidue.recentsHidden) {
-                    app.caboose.agent.TempResidue.syncRecentsProtection(this@MainActivity, tempResidue.recentsHidden)
+                    TempResidue.syncRecentsProtection(this@MainActivity, tempResidue.recentsHidden)
                 }
                 CopyShareWarningDialog(root = true)
                 val chat: ChatVm = viewModel()

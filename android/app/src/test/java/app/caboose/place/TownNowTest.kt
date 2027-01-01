@@ -13,6 +13,7 @@ import app.caboose.agent.ToolLevels
 import app.caboose.agent.buildTail
 import app.caboose.agent.callMessage
 import app.caboose.agent.resultMessage
+import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderChats
@@ -63,7 +64,7 @@ class TownNowTest {
     }
 
     @Test fun temporaryChatSuppressesTownUnlessToolsOnAndNotLocalOnly() = runBlocking {
-        val db = androidx.room.Room.inMemoryDatabaseBuilder(app, app.caboose.data.AppDb::class.java).allowMainThreadQueries().build()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(app, AppDb::class.java).allowMainThreadQueries().build()
         try {
             val defaultTemp = ContextEngine(app, db, temporary = true, tempSwitches = { TempChatSwitches() })
                 .tail("t1", "Hello", "", 0, here = true)

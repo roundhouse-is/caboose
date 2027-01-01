@@ -12,6 +12,7 @@ import app.caboose.MockWebServer
 import app.caboose.TestKeyStore
 import app.caboose.agent.Catalog
 import app.caboose.agent.SavedList
+import app.caboose.agent.SearchKind
 import app.caboose.agent.TempChat
 import app.caboose.agent.TempChatPrivacyState
 import app.caboose.agent.TempChatSwitches
@@ -263,7 +264,7 @@ class TempChatVmTest {
 
         val prevSearch = Prefs.get(app).value.searchBy
         try {
-            Prefs.get(app).update { it.copy(searchBy = app.caboose.agent.SearchKind.Searxng.id) }
+            Prefs.get(app).update { it.copy(searchBy = SearchKind.Searxng.id) }
             chat.refreshTempPrivacy()
             assertTrue(chat.tempPrivacy.value!!.statusLine.contains("SearXNG"))
         } finally {
