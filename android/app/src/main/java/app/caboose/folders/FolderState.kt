@@ -618,6 +618,7 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
                 return foreign(m) - older.flatMap(::foreign).toSet()
             }
             val travel = l.filter { it.kind == Leg.KIND }.mapNotNull { mail(it)?.sender }.toSet()
+            val flaggedKinds = setOf("step", "deadline", "appointment", "event")
             /** Oldest first, so that a number is known only when the one before it was not doubtful. */
             fun asked(e: FolderEntry, before: List<FolderEntry>): Boolean {
                 val m = mail(e); val money = l.filter { it.kind == "money" && together(it, e) }
@@ -683,7 +684,8 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
                         }
                     }
                 }
-                marked += e.copy(doubt = if (e.doubt == FolderEntry.COMPARE) e.doubt else if (asked(e, marked)) FolderEntry.NEW else if (asks) FolderEntry.ASKS else "", replacedBy = null)
+                val keepDoubt = e.doubt == FolderEntry.COMPARE || (e.doubt == FolderEntry.NEW && e.kind in flaggedKinds)
+                marked += e.copy(doubt = if (keepDoubt) e.doubt else if (asked(e, marked)) FolderEntry.NEW else if (asks) FolderEntry.ASKS else "", replacedBy = null)
             }
             // What the person wrote comes first where two say the same.
             val sure = marked.filter { it.sure && !health(it) && it.id !in follows && !absent(it, mail(it), l) }.sortedByDescending { it.mine }

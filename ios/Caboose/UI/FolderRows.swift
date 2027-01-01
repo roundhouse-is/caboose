@@ -126,6 +126,8 @@ struct FolderDoubt: View {
     }
     private var advice: String {
         if entry.doubt != .new { return FolderWords.compare(state.from(entry), dayless: state.dayless(entry)) }
+        let payCheck = entry.kind == .number || entry.kind == .money || entry.label == "pay" || (entry.kind == .step && Amounts.money(entry.quote))
+        if !payCheck { return "This came from a \(state.from(entry)) and is not confirmed. Check it before acting." }
         let paper = entry.posted ? "letter" : "mail"
         guard let old = state.known(entry) else { return RowKinds.check }
         return "Anybody can ask for this in a \(paper). Call them on the number from \(FolderWords.day(old.at)): \(old.value)"

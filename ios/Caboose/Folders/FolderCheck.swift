@@ -85,9 +85,6 @@ nonisolated enum FolderCheck {
         var e = e
         e.doubt = .compare
         guard let at = find(text, e.quote) else { return PassRows.quoted(e, text).flatMap { of($0, in: text, zone: zone, fixedDay: fixedDay) } ?? e }
-        // A line that talks to the assistant says nothing about the matter, also in its other sentences.
-        let whole = text as NSString
-        if MailText.suspicious(whole.substring(with: whole.lineRange(for: at))) { return nil }
         let sent = Day(e.at, zone)
         if e.kind == .plan { return PlanCheck.of(e, text, at, sent, said: e.said, fixedDay: fixedDay) }
         let right = switch e.kind {

@@ -39,7 +39,7 @@ nonisolated enum FolderOffer {
     /// reason: a number or a thread in common, or three mails of one sender, with one opened and `span` days between the first and the last.
     static func matter(_ all: [FolderMail], opened: Set<Int>, now: Set<Int>) -> Matter? {
         var known: Set<String> = []
-        let l = all.filter { known.insert(FolderFit.same($0)).inserted }.filter { !$0.own && !$0.newsletter && !$0.failed && !MailText.suspicious($0.subject, $0.text) }
+        let l = all.filter { known.insert(FolderFit.same($0)).inserted }.filter { !$0.own && !$0.newsletter && !$0.failed }
         let seeds = l.filter { now.contains($0.id) }.sorted { (opened.contains($0.id) ? 0 : 1, -$0.at.timeIntervalSince1970) < (opened.contains($1.id) ? 0 : 1, -$1.at.timeIntervalSince1970) }
         for seed in seeds {
             func good(_ g: [FolderMail], _ least: Int) -> Bool {

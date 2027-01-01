@@ -91,6 +91,8 @@ class FolderWork(
     internal val owes: suspend (kotlinx.serialization.json.JsonObject) -> FolderOwed.Said? = { null },
     /** Whether a sentence of the person asks the assistant to do something rather than say what goes on, by the decision model. Null when it has no answer. */
     internal val request: suspend (line: String) -> Boolean? = { null },
+    /** Whether a mail entry asks an assistant to act or is from an advert, by the decision model, see [FolderRead.reviewed]. Null when it has no answer. */
+    internal val mailCheck: suspend (FolderMail, FolderEntry) -> Boolean? = { _, _ -> null },
     /** Whether two words for a step ask for the same thing, by the decision model. Null when it has no answer. */
     internal val same: suspend (before: String, now: String) -> Boolean? = { _, _ -> null },
     /** Whether a later appointment or deadline is the same one moved, by the decision model. Null when it has no answer. */
@@ -284,13 +286,13 @@ class FolderWork(
     private fun same(l: List<FolderMail>) = l.distinctBy { FolderFit.same(it) }
 
     /**
-     * [l] with what the model says about each, for a folder like [f]. A mail that talks to assistants or has no words is not shown to it and
+     * [l] with what the model says about each, for a folder like [f]. A mail with no words is not shown to it and
      * stays unsure. A no would take a mail away that [others] or its number speak for, so there it needs a second opinion,
      * and with no text, such as a scan, it is not enough.
      */
     private suspend fun sort(f: TidyFolder, l: List<FolderMail>, others: List<FolderKey> = emptyList()): List<FolderMail> {
         val name = f.folder.shown; val has = FolderRead.has(f.mails); val here = FolderKey.of(f.mails)
-        val (ask, rest) = l.partition { !it.own && !it.failed && !MailText.suspicious(it.subject, it.text) && !FolderFit.wordless(it) }
+        val (ask, rest) = l.partition { !it.own && !it.failed && !FolderFit.wordless(it) }
         val m = model()
         // The start of a mail says what it is about. All senders share a request here: what it says is only a proposal to the rules.
         val per = ((m.room - has.length) / (SNIPPET + 350)).coerceIn(1, 30)
@@ -360,8 +362,8 @@ class FolderWork(
         progress("Reading the mail")
         val seed = row(l, if (mail.header.messageId.isBlank()) "inbox" else BOX, mail).copy(fits = "yes")
         val bare = seed.subject.replace(reply, "").trim().take(60).ifBlank { seed.senderName.ifBlank { seed.sender } }
-        // A mail that talks to assistants is not shown to one for this.
-        val (name, number) = if (seed.failed || MailText.suspicious(seed.subject, seed.text)) bare to "" else {
+        // A mail whose sender check failed is not shown to the model for this.
+        val (name, number) = if (seed.failed) bare to "" else {
             val m = model(); val input = FolderRead.input(bare, listOf(FolderRead.Piece(seed, FolderRead.fresh(seed.text).take(minOf(m.room, START)))), zone)
             (FolderRead.named(m.ask(FolderRead.nameAsk(language), input), seed) ?: FolderRead.named(m.ask(FolderRead.nameAsk(language), input), seed) ?: (bare to "")).let { (n, x) -> n.ifBlank { bare } to x }
         }
@@ -1542,7 +1544,11 @@ class FolderWork(
                 val got = answer() ?: run { clearReading(); answer() }
                 FolderRead.titles(raw, batch).forEach { (k, v) -> if (k !in titles) titles[k] = v }
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
-                if (got == null) lost += batch.map { it.mail.id } else TripNumbers.asked(FolderRead.own(FolderOwed.handed(FolderRead.turned(got, owner), batch.map { it.mail }, asks), batch, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(name, it)) }), needed).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
+                if (got == null) lost += batch.map { it.mail.id } else {
+                    val mailList = batch.map { it.mail }
+                    val owned = FolderRead.own(FolderOwed.handed(FolderRead.turned(got, owner), mailList, asks), batch, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(name, it)) })
+                    TripNumbers.asked(FolderRead.reviewed(owned, mailList, mailCheck), needed).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
+                }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
                 if (ready.isNotEmpty()) { val mailNow = dao.mailsOnce(id); dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), FolderPapers.counted(mailNow, had)) } } }
                 val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
@@ -2024,7 +2030,10 @@ class FolderWork(
             } catch (_: Throwable) { failed = true }
             if (failed) continue
             val got = if (parsed != null) TripTickets.onlyHint(parsed, hints) else emptyList()
-            val owned = if (got.isEmpty()) emptyList() else TripNumbers.asked(FolderRead.own(FolderOwed.handed(FolderRead.turned(got, owner), pieces.map { it.mail }, asks), pieces, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(f.shown, it)) }), needed)
+            val owned = if (got.isEmpty()) emptyList() else {
+                val mailList = pieces.map { it.mail }
+                TripNumbers.asked(FolderRead.reviewed(FolderRead.own(FolderOwed.handed(FolderRead.turned(got, owner), mailList, asks), pieces, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(f.shown, it)) }), mailList, mailCheck), needed)
+            }
             writing.withLock {
                 if (dao.one(id)?.state != Folder.KEPT) return@withLock
                 dao.updateMails(dao.mailsOnce(id).filter { it.id == source.id }.map { it.copy(hintAt = clock()) })

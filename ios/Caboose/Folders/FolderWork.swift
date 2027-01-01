@@ -81,6 +81,8 @@ struct FolderWork {
     var personal: (_ state: JSON) async -> Bool? = { _ in nil }
     /// Whether a sentence of the person asks the assistant to do something rather than say what goes on, by the decision model. Nil when it has no answer.
     var request: (_ line: String) async -> Bool? = { _ in nil }
+    /// Whether a mail entry asks an assistant to act or is from an advert, by the decision model, see `FolderRead.reviewed`. Nil when it has no answer.
+    var mailCheck: (_ mail: FolderMail, _ entry: FolderEntry) async -> Bool? = { _, _ in nil }
     /// Whether two words for a step ask for the same thing, by the decision model. Nil when it has no answer.
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
     /// Whether a later appointment or deadline is the same one moved, by the decision model. Nil when it has no answer.
@@ -182,12 +184,11 @@ struct FolderWork {
     /// What the senders of `key` and the person wrote to each other after the day `since`.
     private static func senders(_ key: FolderKey, since: String) throws -> [String] { try key.written.flatMap { try ImapSearch.forSender($0, after: since) } }
 
-    /// `l` with what the model says about each. A mail that talks to assistants is not shown to it and stays unsure.
-    /// `mails` and `entries` are what the folder has. A mail with no words is not shown either. A no would take a mail away that `others` or its
-    /// number speak for, so there it needs a second opinion.
+    /// `l` with what the model says about each. `mails` and `entries` are what the folder has. A mail with no words is not shown to it and stays unsure.
+    /// A no would take a mail away that `others` or its number speak for, so there it needs a second opinion.
     private func sort(_ name: String, _ l: [FolderMail], _ others: [FolderKey], in f: Folder? = nil, has mails: [FolderMail] = []) async throws -> [FolderMail] {
         let has = FolderRead.has(mails)
-        let asks = l.filter { !$0.own && !$0.failed && !MailText.suspicious($0.subject, $0.text) && !FolderFit.wordless($0) }, shown = Set(asks.map { [$0.box, $0.uid] })
+        let asks = l.filter { !$0.own && !$0.failed && !FolderFit.wordless($0) }, shown = Set(asks.map { [$0.box, $0.uid] })
         func unsure(_ m: FolderMail) -> FolderMail { var m = m; m.fits = .unsure; return m }
         var out = l.filter { !shown.contains([$0.box, $0.uid]) }.map { $0.own || $0.failed ? $0 : unsure($0) }
         guard !asks.isEmpty else { return out }
@@ -465,15 +466,13 @@ struct FolderWork {
         seed.fits = .yes
         let sender = seed.name.isBlank ? seed.sender : seed.name, short = String(Self.reply.replacing(seed.subject) { _ in "" }.trimmingCharacters(in: .whitespaces).prefix(60))
         let bare = short.isEmpty ? sender : short
-        // A mail that talks to assistants is not shown to one for this.
+        // A mail whose sender check failed is not shown to the model for this.
         if seed.failed { seed.place = .waits; seed.why = .failed; return try await offer(bare, [seed], []) }
         var name = bare
-        if !MailText.suspicious(seed.subject, seed.text) {
-            let m = try await model(), piece = FolderRead.Piece(mail: seed, text: String(FolderRead.fresh(seed.text).prefix(min(m.room, Self.start)))), input = FolderRead.input(bare, [piece], zone: zone)
-            var got = FolderRead.named(try await m.ask(FolderRead.nameAsk(language), input), seed)
-            if got == nil { got = FolderRead.named(try await m.ask(FolderRead.nameAsk(language), input), seed) }
-            if let got { name = got.name.isBlank ? bare : got.name; seed.number = got.number }
-        }
+        let m = try await model(), piece = FolderRead.Piece(mail: seed, text: String(FolderRead.fresh(seed.text).prefix(min(m.room, Self.start)))), input = FolderRead.input(bare, [piece], zone: zone)
+        var got = FolderRead.named(try await m.ask(FolderRead.nameAsk(language), input), seed)
+        if got == nil { got = FolderRead.named(try await m.ask(FolderRead.nameAsk(language), input), seed) }
+        if let got { name = got.name.isBlank ? bare : got.name; seed.number = got.number }
         progress("Looking for mails that belong to it")
         seed.place = .inside; seed.byPerson = true
         let start = FolderKey([seed]), others = others(), back = Day(seed.at, zone).plus(days: -Self.back)
@@ -1919,8 +1918,16 @@ struct FolderWork {
             }
             if failed { continue }
             let got = parsed.map { TripTickets.onlyHint($0, hints) } ?? []
-            let turned: [FolderEntry] = got.isEmpty ? [] : await TripNumbers.asked(await FolderRead.own(await FolderOwed.handed(await FolderRead.turned(got) { line, task in await owner(line, task) }, pieces.map(\.mail), { await asks($0) }), pieces,
-                                                              generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(cur.shown, e)) }), needed)
+            let turned: [FolderEntry]
+            if got.isEmpty {
+                turned = []
+            } else {
+                let mailList = pieces.map(\.mail)
+                let own = await FolderRead.own(await FolderOwed.handed(await FolderRead.turned(got) { line, task in await owner(line, task) }, mailList, { await asks($0) }), pieces,
+                                               generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(cur.shown, e)) })
+                let reviewed = await FolderRead.reviewed(own, mailList) { mail, entry in await mailCheck(mail, entry) }
+                turned = await TripNumbers.asked(reviewed, needed)
+            }
             guard let nowOpen = open(id) else { return }
             let existing = FolderPapers.counted(nowOpen.mails, nowOpen.entries)
             let fresh = turned.filter { e in !existing.contains { $0.kind == e.kind && $0.quote == e.quote && $0.label == e.label && $0.value == e.value && ($0.plan ?? "") == (e.plan ?? "") } }
@@ -3148,8 +3155,11 @@ struct FolderWork {
             try Task.checkCancellation()
             for p in batch { open[p.mail.id, default: 1] -= 1 }
             if let got {
-                let turned = await TripNumbers.asked(await FolderRead.own(await FolderOwed.handed(await FolderRead.turned(got) { line, task in await owner(line, task) }, batch.map(\.mail), { await asks($0) }), batch,
-                                                  generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(name, e)) }), needed)
+                let mailList = batch.map(\.mail)
+                let own = await FolderRead.own(await FolderOwed.handed(await FolderRead.turned(got) { line, task in await owner(line, task) }, mailList, { await asks($0) }), batch,
+                                               generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(name, e)) })
+                let reviewed = await FolderRead.reviewed(own, mailList) { mail, entry in await mailCheck(mail, entry) }
+                let turned = await TripNumbers.asked(reviewed, needed)
                 for e in turned { found[e.mail, default: []].append(e) }
             } else { lost.formUnion(batch.map(\.mail.id)) }
             let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }

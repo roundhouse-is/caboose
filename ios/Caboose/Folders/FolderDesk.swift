@@ -113,6 +113,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.generic = { [app] state in await app.decide([FolderRead.generic], state, seconds: FolderDesk.wait).chance(FolderRead.generic.name).map { $0 >= FolderRead.genericEnough } }
         w.personal = { [app] state in await app.decide([FolderRead.personal], state, seconds: FolderDesk.wait).chance(FolderRead.personal.name).map { $0 >= FolderRead.personalEnough } }
         w.request = { [app] line in await app.decide([FolderRead.request], FolderRead.asked(line), seconds: FolderDesk.wait).chance(FolderRead.request.name).map { $0 >= FolderRead.requestEnough } }
+        w.mailCheck = { [app] mail, entry in FolderRead.reviewed(await app.decide(FolderRead.reviewQuestions, FolderRead.reviewState(mail, entry), seconds: FolderDesk.wait)) }
         w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
         w.moved = { [app] a, b in await app.decide([FolderRead.moved], FolderRead.moved(a, b), seconds: FolderDesk.wait).chance(FolderRead.moved.name).map { $0 >= FolderRead.movedEnough } }
         w.creditor = { [app] facts in

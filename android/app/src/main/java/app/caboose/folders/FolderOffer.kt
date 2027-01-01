@@ -46,7 +46,7 @@ object FolderOffer {
      * good reason: a number or a thread in common, or three mails of one sender, with one opened and [SPAN] days between the first and the last.
      */
     fun matter(all: List<FolderMail>, opened: Set<Long>, now: Set<Long>): Matter? {
-        val l = all.distinctBy { FolderFit.same(it) }.filter { !it.own && !it.newsletter && !it.failed && !MailText.suspicious(it.subject, it.text) }
+        val l = all.distinctBy { FolderFit.same(it) }.filter { !it.own && !it.newsletter && !it.failed }
         for (seed in l.filter { it.id in now }.sortedWith(compareBy({ it.id !in opened }, { -it.at }))) {
             fun good(g: List<FolderMail>, least: Int) = g.size >= least && g.any { it.id in opened } && g.maxOf { it.at } - g.minOf { it.at } >= SPAN * 86_400_000L
             val number = numbers(seed.subject).firstOrNull { n -> l.count { FolderFit.has(it, n) } > 1 }.orEmpty()

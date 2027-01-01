@@ -111,6 +111,7 @@ object FolderDesk {
             FolderModel(b.part * 36 / 10) { system, user -> Rh(s).ask(pick.model, system, user, "folder", pick.intent, b.maxOut ?: 8_192, Tally(Int.MAX_VALUE)) }
         }, language = PersonLanguage.name(prefs()), cards = { app.caboose.letters.LetterKeep.told(ctx, it) },
             request = { line -> (Decide.of(prefs()).score(FolderRead.REQUEST, buildJsonObject { put("sentence", line) }, WAIT_MS, "interactive") as? Scored.Of)?.p()?.let { it >= FolderRead.REQUEST_ENOUGH } },
+            mailCheck = { mail, entry -> FolderRead.reviewed(Decide.of(prefs()).scores(FolderRead.reviewQuestions(), FolderRead.reviewState(mail, entry), WAIT_MS, "background")) },
             owner = { line, task -> (Decide.of(prefs()).score(FolderRead.OWNER, FolderRead.owner(line, task), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.OWNER_ENOUGH } },
             answered = { e, m -> (Decide.of(prefs()).score(FolderRead.ANSWERED_STEP, FolderRead.answeredStep(e, m), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.ANSWERED_ENOUGH } },
             asks = { line -> (Decide.of(prefs()).score(FolderOwed.ASKS, buildJsonObject { put("sentence", line) }, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderOwed.ASKS_ENOUGH } },

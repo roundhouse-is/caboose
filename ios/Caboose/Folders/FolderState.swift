@@ -753,6 +753,7 @@ nonisolated struct FolderState: Sendable {
     }
 
     private struct Settling {
+        private static let flaggedKinds: Set<FolderEntry.Kind> = [.step, .deadline, .appointment, .event]
         let all: [FolderEntry], mails: [FolderMail], zone: TimeZone, doubts: Doubts
         let sameTask: (FolderEntry, FolderEntry) -> Bool?
         /// What says the same as a word of the person, with the entry that holds in its place.
@@ -772,7 +773,7 @@ nonisolated struct FolderState: Sendable {
                 let asks = e.fix == nil && !e.confirmed && (e.kind == .plan ? booked(e, marked) : speaksAgainst(e, marked))
                 var e = e
                 e.replaced = nil
-                if e.doubt != .compare && e.doubt != .awaits { e.doubt = doubts.asked(e, marked) ? .new : asks ? .asks : nil }
+                if e.doubt != .compare && e.doubt != .awaits && !(e.doubt == .new && Self.flaggedKinds.contains(e.kind)) { e.doubt = doubts.asked(e, marked) ? .new : asks ? .asks : nil }
                 marked.append(e)
             }
             let sure = marked.filter { $0.sure && follows[$0.id] == nil && !FolderState.quiet($0, mails, all) }
