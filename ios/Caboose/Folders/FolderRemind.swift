@@ -623,7 +623,10 @@ nonisolated struct FolderRemind: Sendable {
     private var medical: Set<Int> { kept.medical { Set(BillCases.of(s, zone: s.zone, today: now.day).filter(\.medical).flatMap { c in c.papers.map(\.step) + [c.id] }) } }
     private func restReminderCase(_ e: FolderEntry) -> BillCase? {
         guard let g = s.groups.first(where: { $0.newest.id == e.id }),
-              g.isInsurerRestReminder({ s.paidBy(s.bills.first { b in b.0.id == $0.id }?.0 ?? e) != nil }),
+              g.isInsurerRestReminder({ item in
+                  guard let entry = s.bills.first(where: { b in b.0.id == item.id })?.0 else { return false }
+                  return s.paidBy(entry) != nil
+              }),
               let src = g.shareSource else { return nil }
         let info = BillJoin.Group.withInsurerShare(g.newest.info, from: src.info)
         var c = BillCases.case(g.newest.id, info, paid: nil, today: now.day, open: false)
