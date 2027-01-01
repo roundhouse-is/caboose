@@ -18,8 +18,8 @@ When at least one [standing watch](standing-watch.md) exists, **Watching** appea
 
 - **Your turn** shows watch items that need you (`ACTION`, `BLOCKED`, `FAILED`, and price drops) once, never repeated inside the **Watching** strip below it.
 - The **Watching** strip shows unread `FYI` updates (`NEW`) plus one summary count line (quiet, in **Your turn**, paused or past), **Add a watch**, and **All watches**.
-- **All watches** holds filter chips (`All`, `Pages & topics`, `Prices`, `Ended`) and groups watches into **Needs you**, **New updates**, **Quietly watching**, and **Paused & past**.
-- An immediate `ACTION` watch notice (for example at `08:12`) marks its morning key as already said, so the `08:20` watch digest carries only unsaid `FYI` updates and the `09:00` [notice of the morning](#the-notice-of-the-morning) skips it. Every watch notice on a locked screen hides names, sites, and quotes.
+- **All watches** groups watches into **Needs you**, **New updates**, **Quietly watching**, and **Paused & past**. When there are more than 5 watches or more than one type, filter chips (`All`, `Pages & topics`, `Prices`, `Ended`) appear (price watches stay under **Your shopping** in Slice 1 and join **All watches** in Slice 2).
+- An immediate `ACTION` watch notice (for example at `08:12`) marks its morning key as already said, so a later watch digest (for example at `08:20`) carries only unsaid `FYI` updates and the `09:00` [notice of the morning](#the-notice-of-the-morning) skips it. Every watch notice on a locked screen hides names, sites, and quotes.
 
 ## The list by day
 

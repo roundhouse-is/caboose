@@ -3,7 +3,7 @@ type: Log Entry
 title: "Standing watch approved design, usage, and architecture docs"
 description: "Added the approved standing watch design, user guide, and architecture docs, plus cross-links from Timetable, Watch by one tap, Scheduling, Storage, and Temporary chat."
 tags: [log, watching, design, usage, architecture, android, ios]
-kind: Documentation
+kind: Creation
 status: draft
 ---
 

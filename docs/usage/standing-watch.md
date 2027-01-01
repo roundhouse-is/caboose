@@ -41,7 +41,7 @@ Open **Timetable** on either Android or iPhone. **Watching** sits between **Your
 - **Nothing changed:** Zero notices and zero chat messages. Checking `"2 days ago"` changing to `"3 days ago"` or a new comment count is ignored.
 - **FYI update (`NEW`):** Appears in the compact **Watching** strip and **All watches**, and at most once a day in a quiet watch digest.
 - **Action needed (`ACTION`):** Appears once in **Your turn** (never repeated inside the **Watching** strip below it), with a quote from the source, **Done**, and **Open page**. If the quote names a deadline such as `"by 18 Jan"`, you can tap **Remind me 17 Jan** inside the watch detail view.
-- **All watches:** Shows filter chips (`All`, `Pages & topics`, `Prices`, `Ended`) and groups watches into **Needs you**, **New updates**, **Quietly watching**, and **Paused & past**.
+- **All watches:** Groups watches into **Needs you**, **New updates**, **Quietly watching**, and **Paused & past**. When there are more than 5 watches or more than one type, filter chips (`All`, `Pages & topics`, `Prices`, `Ended`) appear (price watches stay under **Your shopping** in Slice 1 and join **All watches** in Slice 2).
 - **Ask follow-ups:** Reply directly under an update card in chat, or tap **Ask about this** in watch details. If the watch started from a share chip or **Add a watch**, Caboose opens a new chat seeded with the watch goal and the verified quote.
 
 ## Notices and quiet hours
@@ -53,7 +53,7 @@ Open **Timetable** on either Android or iPhone. **Watching** sits between **Your
 | **Quiet** | No notices; check updates inside **All watches** |
 
 - **Quiet hours:** `22:00-07:00`.
-- **No duplicate morning rings:** An action that notifies immediately (for example at `08:12`) is not repeated in the `08:20` watch digest or the `09:00` morning notice (see [Timetable](timetable.md)).
+- **No duplicate morning rings:** An action that notifies immediately (for example at `08:12`) is not repeated in a later watch digest (for example at `08:20`) or the `09:00` morning notice (see [Timetable](timetable.md)).
 - **Locked screen:** Every watch notice hides names, sites, and quotes and reads `"An update from your watches. Unlock to view."`
 
 ## Controls
