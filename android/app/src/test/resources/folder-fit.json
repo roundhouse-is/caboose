@@ -620,6 +620,35 @@
    "others": [],
    "place": "in",
    "why": ""
+  },
+  {
+   "about": "A numbered mail from a company sender that the model rejects still asks",
+   "mail": {
+    "from": "counsel@hartmann-law.example",
+    "name": "Hartmann Law",
+    "subject": "Garden party",
+    "text": "Come by on Saturday. Ref KL-4471902.",
+    "fits": "no"
+   },
+   "sender": "counsel@hartmann-law.example",
+   "others": [],
+   "place": "waits",
+   "why": "unsure"
+  },
+  {
+   "about": "A threaded mail from a company sender that the model rejects still asks",
+   "mail": {
+    "from": "counsel@hartmann-law.example",
+    "name": "Hartmann Law",
+    "subject": "Garden party",
+    "text": "Come by on Saturday.",
+    "fits": "no",
+    "refs": "<first@m.example>"
+   },
+   "sender": "counsel@hartmann-law.example",
+   "others": [],
+   "place": "waits",
+   "why": "unsure"
   }
  ],
  "searched": [

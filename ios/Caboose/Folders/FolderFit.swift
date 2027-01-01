@@ -116,10 +116,12 @@ nonisolated enum FolderFit {
     /// Whether `m` has no subject and no words of its own, so nobody can say what it is about.
     static func wordless(_ m: FolderMail) -> Bool { Conversations.title(m.subject).isEmpty && FolderRead.fresh(m.text).isBlank }
 
-    /// Whether a no of the model takes `m` away without a question, though another folder has its sender, the number of the folder `here` is in
-    /// it, or it is of a `person` and names a number, such as a bill that they pass on.
+    /// Whether a no of the model would otherwise discard `m` without a question, though another folder has its sender, the number of the folder
+    /// `here` is in it, a `person` names a number, or a company sender stands in `here`.
     static func doubt(_ m: FolderMail, _ here: FolderKey, _ others: [FolderKey]) -> Bool {
-        others.contains { o in senders(m).contains { o.senders.contains($0) } } || here.numbers.contains { has(m, $0) } || !m.number.isEmpty && person(m)
+        let froms = senders(m)
+        return others.contains { o in froms.contains { o.senders.contains($0) } } || here.numbers.contains { has(m, $0) } ||
+            !m.number.isEmpty && person(m) || !person(m) && froms.contains(where: here.senders.contains)
     }
 
     /// Whether no rule has settled a mail: it waits, or another folder asks about it.
@@ -132,7 +134,7 @@ nonisolated enum FolderFit {
         if m.own { return (known ? .inside : .out, nil) }
         if m.failed { return (.waits, .failed) }
         if !froms.contains(where: here.senders.contains) { return (.waits, .sender) }
-        if known { return (.inside, nil) }
+        if known { return m.fits == .no && !person(m) ? (.waits, .unsure) : (.inside, nil) }
         if others.contains(where: { $0.numbers.contains { has(m, $0) } }) { return (.out, nil) }
         if !m.number.isEmpty, m.fits != .no || !person(m) { return two(m, others).flatMap { $0.place == .out ? $0 : nil } ?? (.waits, .number) }
         if m.newsletter || m.fits == .no { return (.out, nil) }

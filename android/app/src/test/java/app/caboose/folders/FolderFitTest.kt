@@ -165,4 +165,30 @@ class FolderFitTest {
         assertTrue("pat@gmail.com" in kept.senders && "new-vendor.example" in kept.senders)
         assertTrue("pat@gmail.com" in kept.written && "new-vendor.example" in kept.written)
     }
+
+    @Test fun aSingleFolderCompanySenderNoNeedsASecondLook() = runBlocking {
+        val zone = ZoneId.of("Europe/Berlin")
+        for ((second, want) in listOf(false to ("out" to ""), true to ("waits" to "unsure"), null to ("waits" to "unsure"))) {
+            var time = 1_798_800_000_000L
+            var couldCalls = 0
+            val dao = FakeFolders()
+            val box = Two.Box()
+            val work = FolderWork(
+                dao,
+                { listOf(Linked("1", "alex@post.example", MailStore(MapKv()), null) { box }) },
+                { FolderModel(5_000) { system, _ -> assertEquals(FolderRead.SORT, system); """{"mails":[{"mail":"1","fits":"no","number":""}]}""" } },
+                { time },
+                zone,
+                "English",
+                could = { q, _ -> couldCalls++; assertEquals(FolderRead.COULD, q); second },
+            )
+            val id = dao.insert(Folder(name = "Matter", state = Folder.KEPT, createdAt = time, checkedAt = time))
+            dao.insertMails(listOf(FolderMail(folderId = id, account = "1", box = "all", uid = 1, messageId = "<seed@m.example>", sender = "counsel@hartmann-law.example", senderName = "Hartmann Law", subject = "Contract", at = time, text = "Terms.", place = FolderMail.IN, byPerson = true, fits = "yes", foundAt = time, readAt = 1)))
+            time += FolderWork.LOOK_MS
+            box.items = listOf(Full(Header(5, "counsel@hartmann-law.example", "Hartmann Law", "Garden party", time, "<party@m.example>"), "alex@post.example", Parsed(emptyMap(), "Come by on Saturday.", emptyList(), emptyList())))
+            work.look(id)
+            assertEquals("second=$second calls could", 1, couldCalls)
+            assertEquals("second=$second place", want, dao.mailsOnce(id).single { it.messageId == "<party@m.example>" }.let { it.place to it.why })
+        }
+    }
 }

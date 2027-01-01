@@ -626,7 +626,8 @@ class FolderCasesTest {
 
     @Test fun whatTheModelRuledOutIsNotAskedAboutAgain() = following {
         mail += JsonObject(later.first { it.s("id") == "pictures" } + ("sort" to buildJsonObject { put("fits", "no") })).also { model.all = model.all.filter { m -> m.s("id") != "pictures" } + it }
-        repeat(2) { time += FolderWork.LOOK_MS; work.look(id); work.read(id) }
+        val w = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { b }) }, { FolderModel(5_000, model::reply) }, { time }, zone, "English", could = { _, _ -> false })
+        repeat(2) { time += FolderWork.LOOK_MS; w.look(id); w.read(id) }
         assertEquals(listOf(FolderRead.SORT), model.asked); dao.mailsOnce(id).single { it.foundAt > 0 }.let { assertEquals("out", it.place); assertEquals("none of its words are kept", "", it.text + it.subject + it.sender) }
     }
 

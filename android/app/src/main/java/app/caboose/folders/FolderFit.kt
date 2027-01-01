@@ -106,11 +106,14 @@ object FolderFit {
     fun wordless(m: FolderMail) = Conversations.title(m.subject).isEmpty() && FolderRead.fresh(m.text).isBlank()
 
     /**
-     * True when a no of the model takes [m] away without a question, though another folder has its sender, the number of the folder [here] is
-     * in it, or it is of a [person] and names a number, such as a bill that they pass on.
+     * True when a no of the model would otherwise discard [m] without a question, though another folder has its sender, the number of the folder
+     * [here] is in it, a [person] names a number, or a company sender stands in [here].
      */
-    fun doubt(m: FolderMail, here: FolderKey, others: List<FolderKey>) =
-        others.any { o -> senders(m).any { it in o.senders } } || here.numbers.any { has(m, it) } || m.number.isNotEmpty() && person(m)
+    fun doubt(m: FolderMail, here: FolderKey, others: List<FolderKey>): Boolean {
+        val froms = senders(m)
+        return others.any { o -> froms.any { it in o.senders } } || here.numbers.any { has(m, it) } ||
+            m.number.isNotEmpty() && person(m) || !person(m) && froms.any { it in here.senders }
+    }
 
     /** True for a mail that no rule has settled: it waits, or another folder asks about it. */
     fun open(m: FolderMail) = !m.byPerson && (m.place == WAITS || m.place == OUT && m.why == TWO)
@@ -123,7 +126,7 @@ object FolderFit {
             m.own -> (if (numbered || thread) IN else OUT) to ""
             m.failed -> WAITS to FAILED
             froms.none { it in here.senders } -> WAITS to SENDER
-            numbered || thread -> IN to ""
+            numbered || thread -> if (m.fits == "no" && !person(m)) WAITS to UNSURE else IN to ""
             others.any { o -> o.numbers.any { has(m, it) } } -> OUT to ""
             m.number.isNotEmpty() && !(m.fits == "no" && person(m)) -> two(m, others)?.takeIf { it.first == OUT } ?: (WAITS to NUMBER)
             m.newsletter || m.fits == "no" -> OUT to ""

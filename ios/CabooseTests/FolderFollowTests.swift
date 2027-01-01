@@ -126,7 +126,8 @@ extension FolderTests {
         let (f, folder) = try await following(), pictures = try named("pictures"), no = with(pictures, ("sort", .obj(("fits", .string("no")))))
         let m = model([], ten + [no])
         f.box.items.append(mail(11, pictures))
-        let w = FolderWork(store: f.store, mail: f.work.mail, model: { FolderModel(room: 5_000) { m.ask($0, $1) } }, now: { f.time }, zone: zone, language: "English")
+        var w = FolderWork(store: f.store, mail: f.work.mail, model: { FolderModel(room: 5_000) { m.ask($0, $1) } }, now: { f.time }, zone: zone, language: "English")
+        w.could = { _, _ in false }
         for _ in 0..<2 { f.time += FolderWork.pause; _ = try await w.look(folder.id); try await w.read(folder.id) }
         let one = try #require(folder.mails.first { $0.found != nil })
         #expect(m.asked == [FolderRead.sort] && one.place == .out && (one.text + one.subject + one.sender).isEmpty, "none of its words are kept")

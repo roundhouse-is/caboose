@@ -165,4 +165,32 @@ import Testing
         #expect(kept.senders.contains("pat@gmail.com") && kept.senders.contains("new-vendor.example"))
         #expect(kept.written.contains("pat@gmail.com") && kept.written.contains("new-vendor.example"))
     }
+
+    @Test func aSingleFolderCompanySenderNoNeedsASecondLook() async throws {
+        final class Counter { var value = 0 }
+        let cases: [(Bool?, FolderMail.Place, FolderMail.Why?)] = [(false, .out, nil), (true, .waits, .unsure), (nil, .waits, .unsure)]
+        for (second, wantPlace, wantWhy) in cases {
+            var time = Date(timeIntervalSince1970: 1_798_800_000)
+            let couldCalls = Counter()
+            let store = try Store.temporary()
+            var b = Mailbox("alex@post.example", Provider(name: "Other", imap: "i", smtp: "s"))
+            b.id = 1
+            let f = Folder(name: "Matter", at: time)
+            f.state = .kept; f.checked = time; store.context.insert(f)
+            var seed = FolderMail()
+            seed.id = f.numbered(); seed.box = 1; seed.uid = 1; seed.messageId = "<seed@m.example>"
+            seed.sender = "counsel@hartmann-law.example"; seed.name = "Hartmann Law"; seed.subject = "Contract"
+            seed.at = time; seed.text = "Terms."; seed.place = .inside; seed.byPerson = true; seed.fits = .yes; seed.found = time
+            f.mails = [seed]
+            try store.context.save()
+            time += 400
+            let party = Mail(uid: 5, from: "counsel@hartmann-law.example", name: "Hartmann Law", to: "alex@post.example", subject: "Garden party", date: time, id: "<party@m.example>", unread: false, parsed: Parsed(text: "Come by on Saturday.", links: []))
+            let box = FolderTests.Box([party], own: "alex@post.example")
+            var w = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }), model: { FolderModel(room: 5_000) { _, _ in "{\"mails\":[{\"mail\":\"1\",\"fits\":\"no\",\"number\":\"\"}]}" } }, now: { time }, zone: TimeZone(identifier: "Europe/Berlin")!, language: "English")
+            w.could = { q, _ in couldCalls.value += 1; #expect(q.name == FolderRead.could.name); return second }
+            _ = try await w.look(f.id)
+            let got = try #require(f.mails.first { $0.messageId == "<party@m.example>" })
+            #expect(couldCalls.value == 1 && got.place == wantPlace && got.why == wantWhy)
+        }
+    }
 }
