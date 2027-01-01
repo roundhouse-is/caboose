@@ -70,20 +70,61 @@ nonisolated enum FolderBill {
         var paymentMethod = ""
         /// Optional transaction/payment reference printed on a settled receipt, separate from the invoice number.
         var txId = ""
-        /// Whole bill amount and currency when insurer share or refund fields apply; blank on legacy single-payer bills (fall back to `amount` / `currency`).
-        var totalAmount = "", totalCurrency = ""
-        /// Explicitly stated owner share (e.g. `"150.00"`, or `"0.00"` when insurer pays all), its currency, verbatim quote sentence and source `FolderMail.id`. Never reused for refunds.
-        var ownerShare = "", ownerShareCurrency = "", ownerShareQuote = "", ownerShareMail = 0
-        /// `true` only when `ownerShare` was explicitly stated and verified against `ownerShareQuote` (or entered by the person).
-        var shareStated = false
-        /// `true` when the mail or paper explicitly states insurer involvement (policy, deductible, excess, Selbstbeteiligung, co-pay or reimbursement).
+        /// Whole bill sum when an insurer/co-pay split or full-pay refund applies; blank on legacy bills (use `wholeBill`).
+        var totalAmount = ""
+        /// Explicitly stated share the person pays (deductible, excess, Selbstbeteiligung, co-pay, retainer). Never inferred or calculated, and never reused for refunds.
+        var ownerShare = ""
+        /// Currency code of `ownerShare` as explicitly stated on the source text.
+        var ownerShareCurrency = ""
+        /// Verbatim sentence from the paper or mail stating `ownerShare` or insurer involvement.
+        var shareQuote = ""
+        /// Source `FolderMail.id` that states `ownerShare` or insurer involvement (0 when unknown or not stated).
+        var shareSourceMail = 0
+        /// True when a mail or paper indicates an insurer/third-party payer or deductible/excess/co-pay/retainer clause is involved.
         var insurerInvolved = false
-        /// Insurer name, verbatim quote and source `FolderMail.id` proving involvement (preserved even when share is unstated).
-        var insurerName = "", insurerQuote = "", insurerMail = 0
-        /// Kind of stated share: `deductible`, `excess`, `co_pay`, `insurer_all`, `owner_all`, `part`, or blank.
-        var shareKind = ""
-        /// Separate full-payment-then-refund state (cash paid, expected refund amount/currency/source/state). Never reuses `ownerShare`.
-        var refundExpected: BillInsurer.Refund?
+        /// True only when `ownerShare` was explicitly stated and verified against `shareQuote`.
+        var shareStated = false
+        /// Name of the insurer involved when printed on the paper or mail, else blank.
+        var insurerName = ""
+        /// True when the person paid the full bill upfront and expects an insurer refund. Stored separately from partial share fields.
+        var paidFull = false
+        /// Full cash amount paid upfront when `paidFull` is true. Never mixed with `ownerShare` or `refundExpected`.
+        var cashPaid = ""
+        /// Currency code of `cashPaid`.
+        var cashPaidCurrency = ""
+        /// Expected refund amount from the insurer when explicitly stated. Never reuses `ownerShare`.
+        var refundExpected = ""
+        /// Currency code of `refundExpected`.
+        var refundCurrency = ""
+        /// Insurer name expected to issue the refund, else blank.
+        var refundInsurer = ""
+        /// Verbatim sentence stating the full-payment/refund expectation.
+        var refundQuote = ""
+        /// Source `FolderMail.id` that states the refund expectation (0 when unknown or not stated).
+        var refundSourceMail = 0
+        /// Refund lifecycle state: blank (none), `FolderBill.refundExpected`, `FolderBill.refundUnstated`, or `FolderBill.refundReceived`.
+        var refundState = ""
+        /// Whole bill sum: `totalAmount` when set, else `amount` (keeps legacy bills unchanged).
+        var wholeBill: String { totalAmount.isEmpty ? amount : totalAmount }
+        /// True when an insurer/clause is involved and no verified owner share sum is stated (and not a paid-full refund case).
+        var unstatedShare: Bool { insurerInvolved && !shareStated && !paidFull && refundState.isEmpty }
+        /// True when both whole bill and stated owner share have explicit, differing currencies.
+        var shareCurrencyMismatch: Bool { shareStated && !currency.isEmpty && !ownerShareCurrency.isEmpty && currency.caseInsensitiveCompare(ownerShareCurrency) != .orderedSame }
+        /// Computed insurer rest when `shareStated` is true, not a refund-flow bill, both `wholeBill` and `ownerShare` parse as cents,
+        /// both currencies are non-empty and match, and owner share does not exceed whole bill. Never subtracts across currencies; returns blank otherwise.
+        var insurerRest: String {
+            guard shareStated, !paidFull, refundState.isEmpty,
+                  !currency.isEmpty, !ownerShareCurrency.isEmpty,
+                  currency.caseInsensitiveCompare(ownerShareCurrency) == .orderedSame,
+                  let totalCents = BillTotals.cents(wholeBill),
+                  let shareCents = BillTotals.cents(ownerShare),
+                  shareCents <= totalCents else { return "" }
+            return BillJoin.money(totalCents - shareCents)
+        }
+        /// Returns `shareQuote` only when unlocked, so locked medical bills keep treatment/diagnosis sentences hidden.
+        func visibleShareQuote(locked: Bool) -> String { locked ? "" : shareQuote }
+        /// Returns `refundQuote` only when unlocked, so locked medical bills keep treatment/diagnosis sentences hidden.
+        func visibleRefundQuote(locked: Bool) -> String { locked ? "" : refundQuote }
         /// Whom the bill is from, as it is shown.
         var from: String { named.isEmpty ? payee : named }
         /// All the ways to pay that stand on it, the best first: `account`, `code`, `link`, and always `paper`.
@@ -127,17 +168,61 @@ nonisolated enum FolderBill {
             alone = try c.decodeIfPresent(Bool.self, forKey: .alone) ?? false; money = try text(.money); named = try text(.named); beside = try c.decodeIfPresent(Bool.self, forKey: .beside) ?? false
             part = try c.decodeIfPresent(Int.self, forKey: .part) ?? 0; parts = try c.decodeIfPresent([Part].self, forKey: .parts) ?? []
             pdfHash = try text(.pdfHash); paymentMethod = try text(.paymentMethod); txId = try text(.txId)
-            totalAmount = try text(.totalAmount); totalCurrency = try text(.totalCurrency)
-            ownerShare = try text(.ownerShare); ownerShareCurrency = try text(.ownerShareCurrency); ownerShareQuote = try text(.ownerShareQuote)
-            ownerShareMail = try c.decodeIfPresent(Int.self, forKey: .ownerShareMail) ?? 0
-            shareStated = try c.decodeIfPresent(Bool.self, forKey: .shareStated) ?? false
+            totalAmount = try text(.totalAmount)
+            ownerShare = try text(.ownerShare); ownerShareCurrency = try text(.ownerShareCurrency)
+            shareQuote = try text(.shareQuote)
+            shareSourceMail = try c.decodeIfPresent(Int.self, forKey: .shareSourceMail) ?? 0
             insurerInvolved = try c.decodeIfPresent(Bool.self, forKey: .insurerInvolved) ?? false
-            insurerName = try text(.insurerName); insurerQuote = try text(.insurerQuote)
-            insurerMail = try c.decodeIfPresent(Int.self, forKey: .insurerMail) ?? 0
-            shareKind = try text(.shareKind)
-            refundExpected = try c.decodeIfPresent(BillInsurer.Refund.self, forKey: .refundExpected)
+            shareStated = try c.decodeIfPresent(Bool.self, forKey: .shareStated) ?? false
+            insurerName = try text(.insurerName)
+            paidFull = try c.decodeIfPresent(Bool.self, forKey: .paidFull) ?? false
+            cashPaid = try text(.cashPaid); cashPaidCurrency = try text(.cashPaidCurrency)
+            refundExpected = try text(.refundExpected); refundCurrency = try text(.refundCurrency)
+            refundInsurer = try text(.refundInsurer); refundQuote = try text(.refundQuote)
+            refundSourceMail = try c.decodeIfPresent(Int.self, forKey: .refundSourceMail) ?? 0
+            refundState = try text(.refundState)
         }
-        private enum Keys: String, CodingKey { case named, beside, part, parts, told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked, pdfHash, paymentMethod, txId, totalAmount, totalCurrency, ownerShare, ownerShareCurrency, ownerShareQuote, ownerShareMail, shareStated, insurerInvolved, insurerName, insurerQuote, insurerMail, shareKind, refundExpected }
+        /// Matches Android `encodeDefaults = false` for the new insurer fields so legacy bills re-encode without them.
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: Keys.self)
+            try c.encode(payee, forKey: .payee); try c.encode(amount, forKey: .amount); try c.encode(currency, forKey: .currency)
+            try c.encode(due, forKey: .due); try c.encode(counted, forKey: .counted); try c.encode(account, forKey: .account)
+            try c.encode(reference, forKey: .reference); try c.encode(section, forKey: .section); try c.encode(how, forKey: .how)
+            try c.encode(check, forKey: .check); try c.encode(why, forKey: .why); try c.encode(creditor, forKey: .creditor)
+            try c.encode(doctor, forKey: .doctor); try c.encode(treated, forKey: .treated)
+            try c.encode(kind, forKey: .kind); try c.encode(word, forKey: .word); try c.encode(number, forKey: .number)
+            try c.encode(names, forKey: .names); try c.encode(collector, forKey: .collector); try c.encode(lines, forKey: .lines)
+            try c.encode(join, forKey: .join); try c.encode(into, forKey: .into); try c.encode(ask, forKey: .ask); try c.encode(rule, forKey: .rule)
+            try c.encode(part, forKey: .part); try c.encode(parts, forKey: .parts); try c.encode(sub, forKey: .sub)
+            try c.encode(paper, forKey: .paper); try c.encode(paperWord, forKey: .paperWord); try c.encode(paid, forKey: .paid)
+            try c.encode(codes, forKey: .codes); try c.encode(link, forKey: .link); try c.encode(owed, forKey: .owed)
+            try c.encode(apart, forKey: .apart); try c.encode(refused, forKey: .refused); try c.encode(typed, forKey: .typed)
+            try c.encode(noDay, forKey: .noDay); try c.encodeIfPresent(held, forKey: .held); try c.encode(noPay, forKey: .noPay)
+            try c.encode(chosen, forKey: .chosen); try c.encode(billedTo, forKey: .billedTo); try c.encode(side, forKey: .side)
+            try c.encode(looked, forKey: .looked); try c.encode(marked, forKey: .marked); try c.encode(direct, forKey: .direct)
+            try c.encode(lock, forKey: .lock); try c.encode(told, forKey: .told); try c.encode(follows, forKey: .follows)
+            try c.encodeIfPresent(was, forKey: .was); try c.encode(alone, forKey: .alone); try c.encode(beside, forKey: .beside)
+            try c.encode(money, forKey: .money); try c.encode(named, forKey: .named)
+            try c.encode(pdfHash, forKey: .pdfHash); try c.encode(paymentMethod, forKey: .paymentMethod); try c.encode(txId, forKey: .txId)
+            if !totalAmount.isEmpty { try c.encode(totalAmount, forKey: .totalAmount) }
+            if !ownerShare.isEmpty { try c.encode(ownerShare, forKey: .ownerShare) }
+            if !ownerShareCurrency.isEmpty { try c.encode(ownerShareCurrency, forKey: .ownerShareCurrency) }
+            if !shareQuote.isEmpty { try c.encode(shareQuote, forKey: .shareQuote) }
+            if shareSourceMail != 0 { try c.encode(shareSourceMail, forKey: .shareSourceMail) }
+            if insurerInvolved { try c.encode(insurerInvolved, forKey: .insurerInvolved) }
+            if shareStated { try c.encode(shareStated, forKey: .shareStated) }
+            if !insurerName.isEmpty { try c.encode(insurerName, forKey: .insurerName) }
+            if paidFull { try c.encode(paidFull, forKey: .paidFull) }
+            if !cashPaid.isEmpty { try c.encode(cashPaid, forKey: .cashPaid) }
+            if !cashPaidCurrency.isEmpty { try c.encode(cashPaidCurrency, forKey: .cashPaidCurrency) }
+            if !refundExpected.isEmpty { try c.encode(refundExpected, forKey: .refundExpected) }
+            if !refundCurrency.isEmpty { try c.encode(refundCurrency, forKey: .refundCurrency) }
+            if !refundInsurer.isEmpty { try c.encode(refundInsurer, forKey: .refundInsurer) }
+            if !refundQuote.isEmpty { try c.encode(refundQuote, forKey: .refundQuote) }
+            if refundSourceMail != 0 { try c.encode(refundSourceMail, forKey: .refundSourceMail) }
+            if !refundState.isEmpty { try c.encode(refundState, forKey: .refundState) }
+        }
+        private enum Keys: String, CodingKey { case named, beside, part, parts, told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked, pdfHash, paymentMethod, txId, totalAmount, ownerShare, ownerShareCurrency, shareQuote, shareSourceMail, insurerInvolved, shareStated, insurerName, paidFull, cashPaid, cashPaidCurrency, refundExpected, refundCurrency, refundInsurer, refundQuote, refundSourceMail, refundState }
     }
     /// A part of a bill: its `amount`, the `day` it was paid and when the person said so, in ms.
     struct Part: Codable, Hashable, Sendable {
@@ -182,6 +267,9 @@ nonisolated enum FolderBill {
     static let account = "account", code = "code", link = "link", paper = "paper", amount = "amount", day = "day"
     /// The reasons of `Info.why`, besides `credit`, `collected` and `several` of `Bill.Kind` and `account`: two readings with other sums or currencies, a paper with several totals, and one with other sums that the one to pay does not explain, or with something paid before.
     static let readings = "readings", currency = "currency", totals = "totals", sums = "sums"
+    /// Refund lifecycle states stored in `Info.refundState`, kept separate from partial share fields.
+    static let refundExpected = "expected", refundUnstated = "unstated", refundReceived = "received"
+    static let refundStates: Set<String> = [refundExpected, refundUnstated, refundReceived]
     static let noAccount = "No account on the paper"
     /// The payment codes of the paper or mail `m`: those of its pages, and those that its text writes as a link.
     static func codes(_ m: FolderMail) -> [String] {
@@ -350,25 +438,28 @@ nonisolated enum FolderBill {
         if old.how == BillSections.person { i.section = old.section; i.how = old.how }
         i.named = old.named; i.beside = old.beside
         if old.typed.contains(currency), i.currency.isEmpty { i.currency = old.currency; i.typed.append(currency) }
-        if !i.insurerInvolved, old.insurerInvolved {
-            i.insurerInvolved = true
-            if i.insurerName.isEmpty { i.insurerName = old.insurerName }
-            if i.insurerQuote.isEmpty { i.insurerQuote = old.insurerQuote; i.insurerMail = old.insurerMail }
-            if i.totalAmount.isEmpty { i.totalAmount = i.amount }
-            if i.totalCurrency.isEmpty { i.totalCurrency = i.currency }
+        if !i.insurerInvolved, old.insurerInvolved { i.insurerInvolved = true }
+        if i.insurerName.isEmpty { i.insurerName = old.insurerName }
+        if i.totalAmount.isEmpty, i.insurerInvolved || old.insurerInvolved { i.totalAmount = old.totalAmount.isEmpty ? i.amount : old.totalAmount }
+        let newRefund = i.paidFull || !i.refundState.isEmpty
+        let oldRefund = old.paidFull || !old.refundState.isEmpty
+        let copyRefund = !newRefund && oldRefund && !i.shareStated
+        if copyRefund {
+            i.paidFull = old.paidFull
+            i.refundExpected = old.refundExpected; i.refundCurrency = old.refundCurrency
+            i.refundInsurer = old.refundInsurer; i.refundQuote = old.refundQuote
+            i.refundSourceMail = old.refundSourceMail; i.refundState = old.refundState
         }
-        if i.refundExpected == nil, let r = old.refundExpected {
-            i.refundExpected = r
-            if i.totalAmount.isEmpty { i.totalAmount = old.totalAmount.isEmpty ? i.amount : old.totalAmount }
-            if i.totalCurrency.isEmpty { i.totalCurrency = old.totalCurrency.isEmpty ? i.currency : old.totalCurrency }
+        if i.cashPaid.isEmpty, !old.cashPaid.isEmpty, !i.shareStated, i.paidFull || copyRefund {
+            i.cashPaid = old.cashPaid; i.cashPaidCurrency = old.cashPaidCurrency
         }
         if BillPaper.settled.contains(new.paper) { return i }
-        if !i.shareStated, i.refundExpected == nil, old.shareStated {
+        if !i.shareStated, !newRefund, !copyRefund, old.shareStated {
             i.ownerShare = old.ownerShare; i.ownerShareCurrency = old.ownerShareCurrency
-            i.ownerShareQuote = old.ownerShareQuote; i.ownerShareMail = old.ownerShareMail
-            i.shareStated = true; i.shareKind = old.shareKind
-            if i.totalAmount.isEmpty { i.totalAmount = old.totalAmount.isEmpty ? i.amount : old.totalAmount }
-            if i.totalCurrency.isEmpty { i.totalCurrency = old.totalCurrency.isEmpty ? i.currency : old.totalCurrency }
+            i.shareQuote = old.shareQuote; i.shareSourceMail = old.shareSourceMail
+            i.shareStated = true
+        } else if i.shareQuote.isEmpty, !newRefund, !copyRefund, !old.shareQuote.isEmpty {
+            i.shareQuote = old.shareQuote; i.shareSourceMail = old.shareSourceMail
         }
         if old.typed.contains(amount) { i.amount = old.amount; i.currency = old.currency; i.check = false; i.why = "" }
         if old.typed.contains(day) { i.due = old.due; i.counted = false } else if old.noDay, old.follows.isEmpty, i.due.isEmpty { i.noDay = true }
@@ -424,19 +515,30 @@ nonisolated enum FolderBill {
         o.noDay = i.noDay && b.due.isEmpty; o.check = i.check && b.check; o.why = b.check ? i.why : ""; o.codes += b.codes.filter { !i.codes.contains($0) }
         if let h = i.held, h.due.isEmpty { o.held?.due = b.due; o.held?.counted = b.counted }
         if o.parts.isEmpty { o.parts = b.parts }
-        if !o.insurerInvolved, b.insurerInvolved {
-            o.insurerInvolved = true
-            if o.totalAmount.isEmpty { o.totalAmount = b.totalAmount.isEmpty ? o.amount : b.totalAmount }
-            if o.totalCurrency.isEmpty { o.totalCurrency = b.totalCurrency.isEmpty ? o.currency : b.totalCurrency }
-        }
+        let iRefund = o.paidFull || !o.refundState.isEmpty
+        let bRefund = b.paidFull || !b.refundState.isEmpty
+        let copyShare = !o.shareStated && b.shareStated && !iRefund
+        let copyRefund = !iRefund && bRefund && !o.shareStated
+        let copyCash = o.cashPaid.isEmpty && !b.cashPaid.isEmpty && !o.shareStated && (o.paidFull || copyRefund)
+        let isInsurer = o.insurerInvolved || b.insurerInvolved
+        if isInsurer, o.totalAmount.isEmpty { o.totalAmount = b.totalAmount }
+        o.insurerInvolved = isInsurer
         if o.insurerName.isEmpty { o.insurerName = b.insurerName }
-        if o.insurerQuote.isEmpty { o.insurerQuote = b.insurerQuote; o.insurerMail = b.insurerMail }
-        if o.refundExpected == nil, let r = b.refundExpected {
-            o.refundExpected = r
-        } else if !o.shareStated, o.refundExpected == nil, b.shareStated {
+        if copyShare {
             o.ownerShare = b.ownerShare; o.ownerShareCurrency = b.ownerShareCurrency
-            o.ownerShareQuote = b.ownerShareQuote; o.ownerShareMail = b.ownerShareMail
-            o.shareStated = true; o.shareKind = b.shareKind
+            o.shareQuote = b.shareQuote; o.shareSourceMail = b.shareSourceMail
+            o.shareStated = true
+        } else if o.shareQuote.isEmpty, !iRefund, !copyRefund, !b.shareQuote.isEmpty {
+            o.shareQuote = b.shareQuote; o.shareSourceMail = b.shareSourceMail
+        }
+        if copyRefund {
+            o.paidFull = b.paidFull
+            o.refundExpected = b.refundExpected; o.refundCurrency = b.refundCurrency
+            o.refundInsurer = b.refundInsurer; o.refundQuote = b.refundQuote
+            o.refundSourceMail = b.refundSourceMail; o.refundState = b.refundState
+        }
+        if copyCash {
+            o.cashPaid = b.cashPaid; o.cashPaidCurrency = b.cashPaidCurrency
         }
         return o
     }
@@ -543,7 +645,41 @@ nonisolated enum FolderBill {
                         codes: settled ? [] : codes(paper), link: settled ? "" : own.isEmpty ? link : own,
                         noPay: settled ? "" : doubted ? paid : BillRead.noPay(paper.text)?.rawValue ?? "", billedTo: who(saidPaper?.billedTo.value ?? ""))
         info.marked = true
-        info = BillInsurer.apply(info, from: saidPaper?.insurer, totalAmount: info.amount, totalCurrency: info.currency)
+        if let sp = saidPaper, sp.insurerInvolved || sp.shareStated || sp.paidFull || !sp.refundState.isEmpty {
+            let refundFlow = sp.paidFull || !sp.refundState.isEmpty
+            let totalSplit = BillPaper.normalizeMoney(sp.totalAmount.value)
+            info.totalAmount = totalSplit.isEmpty ? info.amount : totalSplit
+            let shareOk = sp.shareStated && !refundFlow
+            let shareAmount = shareOk ? BillPaper.normalizeMoney(sp.ownerShare.value) : ""
+            let shareStated = shareOk && !shareAmount.isEmpty
+            info.ownerShare = shareStated ? shareAmount : ""
+            info.ownerShareCurrency = shareStated ? sp.shareCurrency.value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : ""
+            info.shareQuote = (shareStated || (sp.insurerInvolved && !refundFlow)) ? sp.shareQuote : ""
+            info.shareSourceMail = !info.shareQuote.isEmpty ? (FolderCheck.find(paper.text, info.shareQuote) != nil ? paper.id : (paper.part ?? paper.id)) : 0
+            info.insurerInvolved = true
+            info.shareStated = shareStated
+            info.insurerName = who(sp.insurerName.value)
+            info.paidFull = refundFlow && sp.paidFull
+            let cashAmount: String = {
+                guard refundFlow else { return "" }
+                let raw = BillPaper.normalizeMoney(sp.cashPaid.value)
+                if !raw.isEmpty { return raw }
+                return (sp.kind == BillPaper.receipt || sp.kind == BillPaper.paid) ? info.amount : ""
+            }()
+            info.cashPaid = cashAmount
+            info.cashPaidCurrency = {
+                guard refundFlow else { return "" }
+                if !sp.cashPaid.value.isEmpty { return sp.cashPaidCurrency.value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+                return !cashAmount.isEmpty ? info.currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : ""
+            }()
+            let refundAmt = refundFlow ? BillPaper.normalizeMoney(sp.refundExpected.value) : ""
+            info.refundExpected = refundAmt
+            info.refundCurrency = (refundFlow && !refundAmt.isEmpty) ? sp.refundCurrency.value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : ""
+            info.refundInsurer = refundFlow ? who(sp.refundInsurer.value) : ""
+            info.refundQuote = refundFlow ? sp.refundQuote : ""
+            info.refundSourceMail = !info.refundQuote.isEmpty ? (FolderCheck.find(paper.text, info.refundQuote) != nil ? paper.id : (paper.part ?? paper.id)) : 0
+            info.refundState = refundFlow ? sp.refundState : ""
+        }
         func entry(_ kind: FolderEntry.Kind, _ label: String, _ words: String, _ quote: String) -> FolderEntry {
             FolderEntry(kind: kind, label: label, words: words, quote: quote, mail: paper.id, at: paper.at)
         }

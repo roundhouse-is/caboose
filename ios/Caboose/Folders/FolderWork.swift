@@ -3286,10 +3286,7 @@ struct FolderWork {
                 default: checked = raw
                 }
                 // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
-                var saidPaper = BillPaper.read(checked, paper: m.id, text: m.text, mail: m.part != nil)
-                if isBills, let parent = m.part, let fromParent = found[parent], !fromParent.isEmpty {
-                    saidPaper.insurer = BillInsurer.read(checked + fromParent, paper: m.id, related: [parent])
-                }
+                let saidPaper = BillPaper.read(checked, paper: m.id, text: m.text, mail: m.part != nil)
                 if isBills, let paidRead = BillMail.readPaid(checked, mail: m, zone: zone) { pendingPaid.append(paidRead) }
                 let readBill = ((m.isPaper || isBills) && FolderPapers.terms(m)) ? FolderBill.read(m.text, today: Day(at, zone), said: saidPaper, codes: FolderBill.codes(m), alone: isBills) : nil
                 // A mail that is read again: what it gave before goes with the new answer, except a bill, what says that one was paid, and what the person put a word on.

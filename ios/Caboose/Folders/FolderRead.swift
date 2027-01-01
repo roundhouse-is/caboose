@@ -33,7 +33,7 @@ nonisolated enum FolderRead {
             BillPaper.reading + "\n",
             BillMail.reading + "\n",
             BillSubs.reading + "\n",
-            BillInsurer.reading + "\n",
+            BillPaper.insurerReading + "\n",
             "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. For paid expenses also merchant, day (YYYY-MM-DD) and paid_with (like card ending 4417) when printed. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n",
             "plan: one part of a journey, a stay or a table that is booked: a flight, a train, a hotel, a rental car, a restaurant, a ticket. Way out and way back are two, and so is each flight of a journey with a change. Never for an offer, an advert or something that can still be booked. It has fields of its own, taken from anywhere in that mail: ",
             "type: flight, train, bus, boat, stay, car, table, event or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. ",
@@ -516,8 +516,7 @@ nonisolated enum FolderRead {
             let sent = Day(pieces[n - 1].mail.at, zone), home = asked == BillSubs.kind ? BillSubs.home(o, n - 1, mails) : BillPaper.home(o, n - 1, mails, sent)
             let own = home == n - 1 ? o : .object((o.fields ?? []).filter { $0.key != "mail" } + [JSON.Field("mail", .string("\(home + 1)"))])
             let subs = BillSubs.entries(own, mails[home].text, sent)
-            let insurer = asked == BillSubs.kind ? [] : BillInsurer.entries(own, home, mails)
-            return (asked == BillSubs.kind ? [own] : BillPaper.entries(own, mails[home].text, sent, from: BillPaper.together(mails[home], mails))) + subs + insurer
+            return (asked == BillSubs.kind ? [own] : BillPaper.entries(own, mails[home].text, sent, from: BillPaper.together(mails[home], mails))) + subs
         }.compactMap { entry($0, pieces, zone) }.map { e -> FolderEntry in
             guard e.doubt == .compare, let m = pieces.first(where: { $0.mail.id == e.mail })?.mail, m.own, !answered.isEmpty, FolderCheck.picked(e, m.text, offers: answered.map { ($0.mail.text, Day($0.mail.at, zone)) }) else { return e }
             var x = e; x.doubt = nil; return x
@@ -582,7 +581,8 @@ nonisolated enum FolderRead {
             e.options = choices.isEmpty ? nil : choices
         }
         if kind == .appointment { e.place = place(o, m.text) }
-        return FolderCheck.of(e, in: m.text, zone: zone)
+        let checkText = kind == BillPaper.kind && BillPaper.insurerFields.contains(finalLabel) ? BillPaper.together(m, pieces.map(\.mail)) : m.text
+        return FolderCheck.of(e, in: checkText, zone: zone)
     }
 
     private static let idle: Set = ["offered", "offer", "pending", "unconfirmed"]
