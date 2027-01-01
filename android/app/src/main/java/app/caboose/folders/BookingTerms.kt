@@ -51,6 +51,22 @@ object BookingTerms {
         return house(a) && house(b) && !onePart(street(a), street(b)) && !onePlace(a, b) && !onePlace(b, a)
     }
 
+    /** True when [o] moves the place away from [old], including a town-only change without street addresses. */
+    fun movedPlace(old: Spot, o: Spot, company: String = ""): Boolean {
+        if (twoPlaces(old, o)) return true
+        if (!old.known || !o.known || onePlace(old, o) || onePlace(o, old)) return false
+        val oc = plain(old.code); val nc = plain(o.code)
+        if (oc.isNotEmpty() && nc.isNotEmpty()) return oc != nc
+        val firm = plain(company)
+        // A rental reminder may put the company name in the place field without repeating the town.
+        if (old.address.isBlank() && firm.isNotEmpty() && plain(old.name) == firm) return false
+        if (o.address.isBlank() && firm.isNotEmpty() && plain(o.name) == firm) return false
+        if (o.address.isBlank() && plain(o.name) == plain(old.name)) return false
+        if (old.address.isNotBlank() && o.address.isNotBlank() && ',' !in o.address && TripFrame.same(TripFrame.town(old), o.address)) return false
+        val ot = TripFrame.town(old); val nt = TripFrame.town(o)
+        return ot.isNotEmpty() && nt.isNotEmpty() && !TripFrame.same(ot, nt)
+    }
+
     /** True when [b] has the address [a], with the street too: "Selvhaven" is only the town of "9 Station Square, Selvhaven". */
     fun oneDesk(a: Spot, b: Spot): Boolean = b.address.isNotBlank() && onePlace(a, b) && onePart(street(a), street(b))
 

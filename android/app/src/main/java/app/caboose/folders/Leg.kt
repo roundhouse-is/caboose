@@ -16,10 +16,10 @@ data class Spot(val name: String = "", /** The three letters of an airport. */ v
     /** Where [address] was found when no mail gave it, such as the company's own site, and on which day. Blank: from the mail. */ val site: String = "", val seen: String = "",
     /** Where the phone's place lookup put [address], 0 when it did not. */ val lat: Double = 0.0, val lon: Double = 0.0) {
     /** [o], with what it leaves open from here. A newer word about the place itself counts for all of it. */
-    fun with(o: Spot): Spot {
-        // The telephone and the hours are those of the desk at the address.
-        val moved = BookingTerms.twoPlaces(this, o)
-        return Spot(o.name.ifEmpty { name }, o.code.ifEmpty { code }, o.terminal.ifEmpty { terminal }, o.gate.ifEmpty { gate }, o.address.ifEmpty { address }, o.phone.ifEmpty { if (moved) "" else phone }, o.zone.ifEmpty { zone }, o.hours.ifEmpty { if (moved) "" else hours })
+    fun with(o: Spot, company: String = ""): Spot {
+        // The address, telephone and hours are those of the desk at the old town or place.
+        val moved = BookingTerms.movedPlace(this, o, company)
+        return Spot(o.name.ifEmpty { name }, o.code.ifEmpty { code }, o.terminal.ifEmpty { terminal }, o.gate.ifEmpty { gate }, o.address.ifEmpty { if (moved) "" else address }, o.phone.ifEmpty { if (moved) "" else phone }, o.zone.ifEmpty { zone }, o.hours.ifEmpty { if (moved) "" else hours })
     }
     val known get() = name.isNotEmpty() || code.isNotEmpty() || address.isNotEmpty()
     /** The first line of [address], which is the street in most of them. */
@@ -105,7 +105,8 @@ data class Leg(
             n.notCovered -> n.coverQuote
             else -> coverQuote
         }
-        return n.copy(number = n.number.ifEmpty { number }, name = n.name.ifEmpty { name }, booking = if (both) "$booking, ${n.booking}" else n.booking.ifEmpty { booking }, from = from.with(n.from), to = to.with(n.to),
+        val company = name.ifEmpty { n.name }
+        return n.copy(number = n.number.ifEmpty { number }, name = n.name.ifEmpty { name }, booking = if (both) "$booking, ${n.booking}" else n.booking.ifEmpty { booking }, from = from.with(n.from, company), to = to.with(n.to, company),
             end = if (!sameStart && type != STAY) n.end else if (n.end.isEmpty()) end else FolderState.held(end, n.end), boards = n.boards.ifEmpty { if (sameStart) boards else "" }, closes = n.closes.ifEmpty { if (sameStart) closes else "" },
             people = if (both) Riders.once(people + n.people) else if (n.people.isEmpty()) people else n.people.map { p -> if (p.seat.isNotEmpty()) p else p.copy(seat = people.firstOrNull { plain(it.name) == plain(p.name) || Riders.same(it.name, p.name) }?.seat.orEmpty()) },
             notCovered = keepCover, coverQuote = quote)

@@ -39,6 +39,22 @@ nonisolated enum BookingTerms {
         return house(a) && house(b) && !onePart(street(a), street(b)) && !onePlace(a, b) && !onePlace(b, a)
     }
 
+    /// True when `o` moves the place away from `old`, including a town-only change without street addresses.
+    static func movedPlace(_ old: TripSpot, _ o: TripSpot, company: String = "") -> Bool {
+        if twoPlaces(old, o) { return true }
+        guard old.known, o.known, !onePlace(old, o), !onePlace(o, old) else { return false }
+        let oc = plain(old.code), nc = plain(o.code)
+        if !oc.isEmpty, !nc.isEmpty { return oc != nc }
+        let firm = plain(company)
+        // A rental reminder may put the company name in the place field without repeating the town.
+        if old.address.isBlank, !firm.isEmpty, plain(old.name) == firm { return false }
+        if o.address.isBlank, !firm.isEmpty, plain(o.name) == firm { return false }
+        if o.address.isBlank, plain(o.name) == plain(old.name) { return false }
+        if !old.address.isBlank, !o.address.isBlank, !o.address.contains(","), TripFrame.same(TripFrame.town(old), o.address) { return false }
+        let ot = TripFrame.town(old), nt = TripFrame.town(o)
+        return !ot.isEmpty && !nt.isEmpty && !TripFrame.same(ot, nt)
+    }
+
     /// True when `b` is written as the place `a`. Where `a` has an address only an address says so, "4 Harbour Road" and "4 Harbour Road,
     /// Selvhaven": branches of one company or in one town have one name. The name counts for an `a` without an address.
     static func onePlace(_ a: TripSpot, _ b: TripSpot) -> Bool {

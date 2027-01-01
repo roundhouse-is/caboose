@@ -10,11 +10,11 @@ nonisolated struct TripSpot: Hashable, Sendable {
     /// Where the phone's place lookup put `address`, 0 when it did not. Never in the plan text.
     var lat = 0.0, lon = 0.0
     /// `o`, with what it leaves open from here. A newer word about the place itself counts for all of it.
-    func with(_ o: TripSpot) -> TripSpot {
+    func with(_ o: TripSpot, company: String = "") -> TripSpot {
         func or(_ a: String, _ b: String) -> String { a.isEmpty ? b : a }
-        // The telephone and the hours are those of the desk at the address.
-        let moved = BookingTerms.twoPlaces(self, o)
-        return TripSpot(name: or(o.name, name), code: or(o.code, code), terminal: or(o.terminal, terminal), gate: or(o.gate, gate), address: or(o.address, address), phone: or(o.phone, moved ? "" : phone), zone: or(o.zone, zone), hours: or(o.hours, moved ? "" : hours))
+        // The address, telephone and hours are those of the desk at the old town or place.
+        let moved = BookingTerms.movedPlace(self, o, company: company)
+        return TripSpot(name: or(o.name, name), code: or(o.code, code), terminal: or(o.terminal, terminal), gate: or(o.gate, gate), address: or(o.address, moved ? "" : address), phone: or(o.phone, moved ? "" : phone), zone: or(o.zone, zone), hours: or(o.hours, moved ? "" : hours))
     }
     var known: Bool { !name.isEmpty || !code.isEmpty || !address.isEmpty }
     /// The first line of `address`, which is the street in most of them.
@@ -148,7 +148,8 @@ nonisolated struct Leg: Hashable, Sendable {
         out.number = n.number.isEmpty ? number : n.number
         out.name = n.name.isEmpty ? name : n.name
         out.booking = both ? "\(booking), \(n.booking)" : n.booking.isEmpty ? booking : n.booking
-        out.from = from.with(n.from); out.to = to.with(n.to)
+        let company = name.isEmpty ? n.name : name
+        out.from = from.with(n.from, company: company); out.to = to.with(n.to, company: company)
         out.end = !sameStart && type != Self.stay ? n.end : n.end.isEmpty ? end : FolderState.held(end, n.end)
         out.boards = n.boards.isEmpty ? (sameStart ? boards : "") : n.boards
         out.closes = n.closes.isEmpty ? (sameStart ? closes : "") : n.closes
