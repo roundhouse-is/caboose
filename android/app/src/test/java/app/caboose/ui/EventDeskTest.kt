@@ -47,7 +47,8 @@ class EventDeskTest {
     private lateinit var phone: PhoneCalendars; private var dav: DavServer? = null
     private val dao get() = AppDb.get(app).dao(); private var calls = 0
     private val said = ArrayList<String>(); private var desk = desk()
-    private fun desk() = EventDesk(app, CoroutineScope(Dispatchers.Unconfined), { AppDb.get(app) }, { said += it }) { _, _ -> }
+    private val fixedNow get() = ms("2026-12-28T12:00")
+    private fun desk() = EventDesk(app, CoroutineScope(Dispatchers.Unconfined), { AppDb.get(app) }, { said += it }, clock = { fixedNow }) { _, _ -> }
 
     @Before fun up() {
         TimeZone.setDefault(TimeZone.getTimeZone(zone)); TestKeyStore.install()
@@ -83,7 +84,7 @@ class EventDeskTest {
     private fun now(g: EventGroup) = desk.now.value[g.id]!!
     private fun there(g: EventGroup, i: Int = 0) = now(g).looked[g.events[i].key] as Looked.There
     private suspend fun tap(c: EventChange) { val g = group(); desk.save(g, listOf(g.events[0].key), c) }
-    private fun foot(g: EventGroup) = EventResults.did(g, true, System.currentTimeMillis(), zone)
+    private fun foot(g: EventGroup) = EventResults.did(g, true, fixedNow, zone)
 
     @Test fun eachTapIsSavedAndEachUndoTakesBackOne() = runBlocking {
         for (account in listOf(false, true)) {

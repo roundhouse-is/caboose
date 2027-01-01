@@ -17,6 +17,7 @@ import Foundation
     @ObservationIgnored private let read: (EventBack) async -> EventLook
     @ObservationIgnored private var queues: [String: (id: UUID, task: Task<Void, Never>)] = [:]
     @ObservationIgnored private var activeUndos: [String: Int] = [:]
+    @ObservationIgnored var clock: () -> Date = { .now }
     static let noReach = "The calendar of your mail account cannot be reached.", out = "Taken out", again = "Added again"
 
     init(_ chat: ChatModel, reach: (() -> CalendarChange.Reach)? = nil, read: ((EventBack) async -> EventLook)? = nil) {
@@ -98,7 +99,7 @@ import Foundation
         if !steps.isEmpty { await put(g, which, steps, again) }
     }
     private func fault(_ g: EventGroup, _ key: String, _ was: EventSeen, _ next: EventSeen?, _ why: String, _ again: @escaping () -> Void) {
-        let said = (next.map { EventResults.wanted(was, $0, .now, .current) + " is not saved." } ?? "It is still there.") + " " + why
+        let said = (next.map { EventResults.wanted(was, $0, clock(), .current) + " is not saved." } ?? "It is still there.") + " " + why
         set(g) { $0.saving = (activeUndos[g.id] ?? 0) > 0; $0.held = nil; $0.fault = Fault(key: key, said: said, again: again) }
     }
 
@@ -107,7 +108,7 @@ import Foundation
         let first = steps[0]
         do {
             let made = try await CalendarChange.write(steps, reach()).back
-            let words = first.now == nil ? Self.out : EventResults.saved(made[0].from ?? EventSeen(first.was), made[0].seen ?? EventSeen(first.was), .now, .current)
+            let words = first.now == nil ? Self.out : EventResults.saved(made[0].from ?? EventSeen(first.was), made[0].seen ?? EventSeen(first.was), clock(), .current)
             // An event keeps its place on the card also when one day of a series became an event of its own.
             await write(g, words, zip(keys, made).map { k, b in var b = b; b.instead = k == b.key ? nil : k; return b })
         } catch {

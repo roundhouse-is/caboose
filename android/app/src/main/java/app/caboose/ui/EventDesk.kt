@@ -36,7 +36,7 @@ data class EventCardNow(val looked: Map<String, Looked> = emptyMap(), val saving
 }
 
 /** The result cards of one chat: reads their events again, saves what is tapped at once, and takes back one step at a time. */
-internal class EventDesk(private val ctx: Context, private val scope: CoroutineScope, private val db: () -> AppDb, private val say: (String) -> Unit, /** Tells the kept turn and the steps what became of an undo. */ private val read: suspend (Written) -> Looked = { CalendarChange.look(ctx, it) }, private val anew: suspend (EventsOut, Message) -> Unit) {
+internal class EventDesk(private val ctx: Context, private val scope: CoroutineScope, private val db: () -> AppDb, private val say: (String) -> Unit, /** Tells the kept turn and the steps what became of an undo. */ private val read: suspend (Written) -> Looked = { CalendarChange.look(ctx, it) }, private val clock: () -> Long = System::currentTimeMillis, private val anew: suspend (EventsOut, Message) -> Unit) {
     private val _now = MutableStateFlow<Map<Long, EventCardNow>>(emptyMap())
     val now: StateFlow<Map<Long, EventCardNow>> = _now
     private class CardLock { val mutex = Mutex(); var refs = 0 }
@@ -98,7 +98,7 @@ internal class EventDesk(private val ctx: Context, private val scope: CoroutineS
     }
 
     private fun fault(g: EventGroup, key: String, was: Seen, now: Seen?, why: String, again: () -> Unit) =
-        set(g) { it.copy(saving = isUndoing(g.id), held = null, fault = EventCardNow.Fault(key, "${if (now == null) "It is still there." else EventResults.wanted(was, now, System.currentTimeMillis(), here) + " is not saved."} $why", again)) }
+        set(g) { it.copy(saving = isUndoing(g.id), held = null, fault = EventCardNow.Fault(key, "${if (now == null) "It is still there." else EventResults.wanted(was, now, clock(), here) + " is not saved."} $why", again)) }
 
     private suspend fun put(g: EventGroup, keys: List<String>, steps: List<EventStep>, again: () -> Unit) {
         set(g) { it.copy(saving = true) }
@@ -107,7 +107,7 @@ internal class EventDesk(private val ctx: Context, private val scope: CoroutineS
             catch (e: CancellationException) { set(g) { it.copy(saving = isUndoing(g.id)) }; throw e }
             catch (e: Exception) { return fault(g, keys[0], Seen.of(first.was, first.had), first.now?.let { Seen.of(it, first.remind ?: first.had) }, if (e.message == CalendarChange.NO_ANSWER) AWAY else e.message.orEmpty(), again) }
         steps.zip(made).forEach { (s, w) -> CalendarChange.told(s, w, here) }
-        val words = if (first.now == null) OUT else EventResults.saved(made[0].from!!, made[0].seen!!, System.currentTimeMillis(), here)
+        val words = if (first.now == null) OUT else EventResults.saved(made[0].from!!, made[0].seen!!, clock(), here)
         // An event keeps its place on the card also when one day of a series became an event of its own.
         val by = g.events.filter { it.key in keys }
         write(g, words, made.map { w -> w.copy(instead = by.firstOrNull { it.last.key == w.key || it.last.uid.isNotEmpty() && it.last.uid == w.uid }?.key?.takeIf { it != w.key }.orEmpty()) })

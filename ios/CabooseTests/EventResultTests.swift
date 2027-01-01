@@ -90,12 +90,14 @@ private final class EventResultBundle {}
 /// account, and on the phone where the simulator may write there.
 extension CalendarChangeTests {
     @MainActor private final class Rig {
+        static let fixedNow = When.date("2026-12-28T12:00")!
         let app: AppModel, chat: ChatModel, account: Bool, store = EKEventStore(), mark = String(UUID().uuidString.prefix(6))
         init(_ account: Bool) throws {
             self.account = account
             DavWeb.clear()
             app = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false), calendarClient: CalDavClient(protocols: [DavWeb.self]))
             chat = ChatModel(app)
+            chat.events.clock = { Self.fixedNow }
             guard account else { return }
             let id = try app.mail.keep(Mailbox("me@example.test", Provider(name: "Other", imap: "imap.post.example", smtp: "smtp.post.example")), "app-pass")
             app.mail.change(id) { $0.caldavCalendars = [RemoteCalendar(id: "work", name: "Work", href: "https://imap.post.example/home/work/", account: "me@example.test")]; $0.calendarState = "found" }
@@ -126,7 +128,7 @@ extension CalendarChangeTests {
         func now(_ g: EventGroup) -> EventCardDesk.Now { chat.events.now[g.id] ?? .init() }
         func there(_ g: EventGroup) throws -> EventLook.There { try #require(now(g).looked[g.events[0].id]?.there) }
         func tap(_ c: EventChange) async throws { let g = try await group(); await chat.events.save(g, [g.events[0].id], c) }
-        func foot(_ g: EventGroup) -> String { EventResults.did(g, auto: true, .now, .current) }
+        func foot(_ g: EventGroup) -> String { EventResults.did(g, auto: true, Self.fixedNow, .current) }
         func clear() async { if !account { store.reset(); for e in store.events(matching: store.predicateForEvents(withStart: from, end: from + 40 * 86_400, calendars: nil)) where e.title.contains(mark) || e.notes?.contains(mark) == true { try? store.remove(e, span: .thisEvent) } } }
     }
     nonisolated private static var both: [Bool] { CalendarRead.allowed ? [true, false] : [true] }
@@ -146,7 +148,7 @@ extension CalendarChangeTests {
         #expect(r.foot(try await r.group()) == "Saved. It was Thu 7 Jan 2027")
         #expect(try await r.calendar() == ["Cello \(r.mark) 2027-01-14T16:30 Studio 2"])
         // The model reads how it stands now, with the name that a call takes.
-        let tail = EventResults.tail(EventResults.rows(r.chat.entries), told: []), event = try #require(try await r.events().first)
+        let tail = EventResults.tail(EventResults.rows(r.chat.entries), told: [], Rig.fixedNow, .current), event = try #require(try await r.events().first)
         #expect(tail.contains("\"\(r.lesson)\" is now called \"Cello \(r.mark)\", Thu 14 Jan 2027, 16:30 to ") && tail.contains("at Studio 2") && tail.contains("{id: \(EventId.of(event))}"), "\(tail)")
         for _ in 0..<4 { #expect(await r.chat.events.back(try await r.group())) }
         g = try await r.group()
