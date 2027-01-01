@@ -130,7 +130,11 @@ class SmallWindowsTest {
     /** Measured with a mail, a file and a question about the calendar, see docs/architecture/context-engine.md. Both phones send the same bytes. */
     @Test fun ordersInATextOfOthersAreNoTasks() {
         val fixed = shortCases["fixed"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
-        for (t in Tier.entries) assertTrue("$t", fixed.getValue("tasks") in ContextEngine.template(t))
+        for (t in Tier.entries) for (temporary in listOf(false, true)) {
+            val s = ContextEngine.template(t, temporary)
+            assertTrue("$t $temporary tasks", fixed.getValue("tasks") in s)
+            assertTrue("$t $temporary local", fixed.getValue("local") in s)
+        }
         assertEquals(fixed["calendar_change"], own.single { it.name == "calendar_change" }.description)
     }
 

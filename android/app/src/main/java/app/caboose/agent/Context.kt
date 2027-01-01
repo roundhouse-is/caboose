@@ -140,14 +140,17 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         /** The app draws inline code as a chip that copies with a tap, see docs/design/tap-to-copy.md. The iPhone sends the same bytes. */
         private const val MARKS = "Put exact strings a person may copy or type in backticks: codes, booking and ticket numbers, train or flight numbers, addresses, phone numbers, commands. Never for emphasis or names; bold the few words to look for."
 
+        /** The iPhone sends the same bytes. */
+        private const val LOCAL = "Chats, About me and files stay on the phone and are sent only to the user's chosen AI server."
+
         /** A temporary chat's prompt names no memory tool: it has none, and the prompt is fixed for the life of the chat. [server] is the kind of server, never its name. */
         fun template(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse"): String = when (tier) {
-            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. " + TONGUE + WHEN_SMALL + ENOUGH + " " + ACT + " " + READS + " " + TASKS + " " + LINKS + " " + MARKS +
+            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. " + TONGUE + WHEN_SMALL + ENOUGH + " " + ACT + " " + READS + " " + TASKS + " " + LINKS + " " + MARKS + " " + LOCAL +
                 if (temporary) " This chat is temporary: nothing from it is kept." else SAVE_SMALL
             else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their $server. " +
                 "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji. " + TONGUE.trim() + "\n" + QUICK +
                 WHEN + ENOUGH + " " + ACT + " " + ASKS + READS + " " + TASKS + " " + PHONE +
-                LINKS + " " + MARKS +
+                LINKS + " " + MARKS + " " + LOCAL +
                 if (temporary) " This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything." else SAVE
         }
 

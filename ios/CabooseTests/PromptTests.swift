@@ -48,6 +48,15 @@ struct PromptTests {
         #expect(FolderTool.tool.description.contains("When none came with it, do not call this to look for one: search mail directly."))
     }
 
+    @Test func theSystemPromptSaysDataStaysOnThePhone() {
+        for tier in [Budget.Tier.minimal, .compact, .full] {
+            for temporary in [false, true] {
+                let s = Prompt.system(tier: tier, temporary: temporary, roundhouse: true, language: "English", instructions: "", memories: [])
+                #expect(s.contains("Chats, About me and files stay on the phone and are sent only to the user's chosen AI server."), "\(tier) \(temporary)")
+            }
+        }
+    }
+
     @Test func jsonIsWrittenInOrderAndEscaped() {
         #expect(JSON.obj(("b", .int(1)), ("a", .array([.null, .bool(true), .string("\"\\/\n\u{1}é😀")]))).encoded == #"{"b":1,"a":[null,true,"\"\\/\n\u0001é😀"]}"#)
     }

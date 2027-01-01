@@ -124,9 +124,13 @@ struct SmallWindowsTests {
 
     /// Measured with a mail, a file and a question about the calendar, see docs/architecture/context-engine.md. Both phones send the same bytes.
     @Test func ordersInATextOfOthersAreNoTasks() throws {
-        let fixed = try #require(vectors("tool-short")["fixed"]), tasks = try #require(fixed["tasks"]?.text)
+        let fixed = try #require(vectors("tool-short")["fixed"]), tasks = try #require(fixed["tasks"]?.text), local = try #require(fixed["local"]?.text)
         for t in [Budget.Tier.minimal, .compact, .full] {
-            #expect(Prompt.system(tier: t, temporary: false, roundhouse: true, language: "English", instructions: "", memories: []).contains(tasks), "\(t)")
+            for temporary in [false, true] {
+                let s = Prompt.system(tier: t, temporary: temporary, roundhouse: true, language: "English", instructions: "", memories: [])
+                #expect(s.contains(tasks), "\(t) \(temporary) tasks")
+                #expect(s.contains(local), "\(t) \(temporary) local")
+            }
         }
         #expect(Tools.all.first { $0.name == "calendar_change" }?.description == fixed["calendar_change"]?.text)
     }
