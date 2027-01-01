@@ -157,8 +157,16 @@ nonisolated enum ParcelLink {
         undo = (id, back)
         return back
     }
-    /// The person says that a parcel of an unknown sender is real. From then on it is one like any other.
-    func real(_ id: String) { change { $0.map { p in var p = p; if p.id == id { p.real = true }; return p } } }
+    /// The person says that a parcel of an unknown sender is real. From then on it is one like any other. The returned step takes it back.
+    @discardableResult func real(_ id: String) -> (() -> Void)? {
+        guard let was = one(id), !was.real else { return nil }
+        change { $0.map { p in var p = p; if p.id == id { p.real = true }; return p } }
+        let back = { [weak self] in
+            self?.change { $0.map { p in var p = p; if p.id == id { p.real = was.real }; return p } }
+        }
+        undo = (id, back)
+        return back
+    }
     /// The person has the whole `order`, so nothing of it waits any more. The returned step takes that back.
     @discardableResult func received(_ order: UUID, at: Date) -> () -> Void {
         let was = all.filter { $0.order == order.uuidString && $0.state == Parcel.waiting && !$0.unsure }
@@ -188,7 +196,12 @@ nonisolated enum ParcelLink {
     /// Takes back what the person said, also after a restart.
     func back(_ id: String) {
         if let undo, undo.id == id { self.undo = nil; return undo.act() }
-        guard let was = one(id), was.mine else { return }
+        guard let was = one(id) else { return }
+        if was.state == Parcel.waiting, !was.mine, was.real, was.trust == Parcel.unsure {
+            change { $0.map { p in var p = p; if p.id == id, p.state == Parcel.waiting, !p.mine, p.real, p.trust == Parcel.unsure { p.real = false }; return p } }
+            return
+        }
+        guard was.mine else { return }
         change { $0.map { p in var p = p; if p.id == id { p.state = Parcel.waiting; p.stateAt = 0; p.mine = false }; return p } }
         // Received is taken back too, when it was this parcel that made it so.
         if was.state == Parcel.picked, let f = UUID(uuidString: was.order), let page = app.store.shopPage(for: f), let at = page.receivedAt, at.timeIntervalSince1970 * 1000 >= Double(was.stateAt) - 1 {

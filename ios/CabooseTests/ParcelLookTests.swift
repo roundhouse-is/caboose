@@ -157,10 +157,18 @@ import UserNotifications
         let p = try #require(desk.all.first), now = Moment(try #require(Day(Self.later("2027-01-08"))), 600)
         func button() -> String? { ParcelDesk.rows(desk.all, now, "", zone).first?.primaryButton }
         #expect(button() == "Look" && ParcelPlan.notices(p, "", zone).isEmpty)
-        desk.real(p.id)
+        let undoReal = try #require(desk.real(p.id))
         let r = try #require(desk.one(p.id))
         #expect(button() == "Show number" && ParcelPlan.notices(r, "", zone).count == 2 && ParcelPlan.sender(r) == "You said that this one is real.")
-        // It stays so in the backup.
+        #expect(desk.real(p.id) == nil)
+        // Undo via back restores unsure, and the returned step does the same.
+        desk.back(p.id)
+        let reverted = try #require(desk.one(p.id))
+        #expect(!reverted.real && button() == "Look" && ParcelPlan.notices(reverted, "", zone).isEmpty)
+        _ = try #require(desk.real(p.id)); undoReal()
+        #expect(desk.one(p.id)?.real == false)
+        // Re-mark real for the backup check.
+        desk.real(p.id)
         #expect(try JSONDecoder().decode(ParcelCopy.self, from: JSONEncoder().encode(desk.copy())).parcels == [r])
     }
 

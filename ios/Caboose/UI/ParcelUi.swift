@@ -72,6 +72,21 @@ struct ParcelPage: View {
                         head(p.kind == Parcel.neighbour ? "At your neighbour" : title.isEmpty ? "Pick up your parcel" : title)
                         if p.kind != Parcel.neighbour { Button(ParcelPlan.show(p)) { code = true }.buttonStyle(MainButton()) }
                     }
+                    if waits, p.real, p.trust == Parcel.unsure {
+                        HStack(alignment: .center, spacing: 12) {
+                            Text("Marked as real")
+                                .voice(.small, Ink.ground)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("Undo") { app.parcels.back(p.id) }
+                                .buttonStyle(WordButton(color: Ink.ground))
+                                .frame(minHeight: 44)
+                                .accessibilityLabel("Undo, mark this parcel as not sure again")
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 2)
+                        .background(Ink.text, in: .rect(cornerRadius: 14))
+                    }
                     if !p.place.isEmpty || !p.address.isEmpty { place(p, now) }
                     if waits, !p.news.isEmpty { Text(ParcelPlan.news(p) + ". Open it to be sure.").voice(.strong) }
                     if waits, p.kind != Parcel.neighbour, !(unsure && (p.until.day.isEmpty || !p.asks.isEmpty)) {

@@ -161,8 +161,14 @@ object ParcelDesk {
     /** Another parcel of the same order still waits, so the order is not there as a whole. */
     private fun more(ctx: Context, p: Parcel) = p.order.isNotEmpty() && load(ctx).any { it.id != p.id && it.order == p.order && it.state == Parcel.WAITING && !it.unsure }
 
-    /** The person says that a parcel of an unknown sender is real. From then on it is one like any other. */
-    suspend fun real(ctx: Context, id: String) = change(ctx) { l -> l.map { if (it.id == id) it.copy(real = true) else it } }
+    /** The person says that a parcel of an unknown sender is real. From then on it is one like any other. The returned step takes it back. */
+    suspend fun real(ctx: Context, id: String): (suspend () -> Unit)? {
+        val was = one(ctx, id)?.takeIf { !it.real } ?: return null
+        change(ctx) { l -> l.map { if (it.id == id) it.copy(real = true) else it } }
+        val back: suspend () -> Unit = { change(ctx) { l -> l.map { if (it.id == id) it.copy(real = was.real) else it } } }
+        undo = id to back
+        return back
+    }
 
     /** The person has the whole [order], so nothing of it waits any more. The returned step takes that back. */
     suspend fun received(ctx: Context, order: Long, at: Long): suspend () -> Unit {
@@ -184,6 +190,10 @@ object ParcelDesk {
     suspend fun back(ctx: Context, id: String) {
         val was = one(ctx, id) ?: return
         undo?.takeIf { it.first == id }?.let { undo = null; it.second(); return }
+        if (was.state == Parcel.WAITING && !was.mine && was.real && was.trust == Parcel.UNSURE) {
+            change(ctx) { l -> l.map { if (it.id == id && it.state == Parcel.WAITING && !it.mine && it.real && it.trust == Parcel.UNSURE) it.copy(real = false) else it } }
+            return
+        }
         change(ctx) { l -> l.map { if (it.id == id && it.mine) it.copy(state = Parcel.WAITING, stateAt = 0, mine = false) else it } }
         // Received is taken back too, when it was this parcel that made it so.
         was.order.toLongOrNull()?.takeIf { was.state == Parcel.PICKED && ShopDesk.dao(ctx).page(it)?.receivedAt?.let { t -> t >= was.stateAt } == true }?.let { ShopDesk.dao(ctx).setReceived(it, 0); ActionsStore.bump() }

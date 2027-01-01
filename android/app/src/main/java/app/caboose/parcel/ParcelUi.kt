@@ -107,6 +107,16 @@ private fun ParcelPage(p: Parcel, atMail: Boolean, onClose: () -> Unit) = FullSc
                     if (p.kind != Parcel.NEIGHBOUR) PrimaryButton(ParcelPlan.show(p), Modifier.fillMaxWidth()) { ParcelDesk.open.value = ParcelDesk.Open(p.id, code = true) }
                 }
             }
+            if (p.state == Parcel.WAITING && p.real && p.trust == Parcel.UNSURE) {
+                Row(
+                    Modifier.fillMaxWidth().clip(CardShape).background(C.text).padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Marked as real", style = T.small, color = C.bg, modifier = Modifier.weight(1f))
+                    TextAction("Undo", C.bg, "Undo, mark this parcel as not sure again") { scope.launch { ParcelDesk.back(ctx, p.id) } }
+                }
+            }
             val place = p.place.isNotEmpty() || p.address().isNotEmpty()
             if (place) Panel { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (p.place.isNotEmpty()) Text(p.place, style = T.bold, color = C.text)

@@ -171,9 +171,17 @@ class ParcelLookTest {
         val c = raw("a name that the provider did not confirm"); use(box(full(c.s("raw")))) { c["answer"].toString() }; ParcelLook.look(app, now, services)
         val at = LocalDateTime.parse("2027-01-08T10:00"); fun rows() = ParcelRows.of(ParcelDesk.all(app), at.atZone(zone), "").single()
         val p = ParcelDesk.all(app).single(); assertEquals("Look", rows().primaryButton); assertEquals(0, ParcelPlan.notices(p, "", zone).size)
-        ParcelDesk.real(app, p.id); val r = ParcelDesk.one(app, p.id)!!
+        val undoReal = ParcelDesk.real(app, p.id)!!; val r = ParcelDesk.one(app, p.id)!!
         assertEquals("Show number", rows().primaryButton); assertEquals(2, ParcelPlan.notices(r, "", zone).size); assertEquals("You said that this one is real.", ParcelPlan.sender(r))
-        // It stays so in the backup.
+        assertNull(ParcelDesk.real(app, p.id))
+        // Undo via back restores unsure, and the returned step does the same.
+        ParcelDesk.back(app, p.id)
+        val reverted = ParcelDesk.one(app, p.id)!!
+        assertFalse(reverted.real); assertEquals("Look", rows().primaryButton); assertEquals(0, ParcelPlan.notices(reverted, "", zone).size)
+        ParcelDesk.real(app, p.id)!!; undoReal()
+        assertFalse(ParcelDesk.one(app, p.id)!!.real)
+        // Re-mark real for the backup check.
+        ParcelDesk.real(app, p.id)
         assertEquals(r, Json.decodeFromString(ParcelCopy.serializer(), Json.encodeToString(ParcelCopy.serializer(), ParcelDesk.copy(app))).parcels.single())
     }
     @Test fun `a linked picture goes to another host only after a tap`() = runBlocking {
