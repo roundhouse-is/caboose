@@ -52,8 +52,9 @@ class TripFollowTest {
         fun args(vararg a: Pair<String, String>) = buildJsonObject { a.forEach { (k, v) -> put(k, v) } }
         for (who in listOf("no", "", "VX 482")) {
             val said = runBlocking { def.run(args("to" to "Bremen Airport", PlaceTools.OWN_WAY to who), env()) }
-            assertTrue("$who: $said", said.startsWith("Not started: ") && "cannot follow a flight, a train or a person" in said && "user_on_way yes" in said)
+            assertTrue("$who: $said", said.startsWith("Not started: ") && "cannot follow a flight, a train or a person" in said && "user_on_way yes" in said && "Timetable" in said)
         }
+        assertTrue(def.description, "Timetable" in def.description)
         assertNotNull("it is asked for", ToolArgs.error(def, args("to" to "Bremen Airport"))); assertNull(ToolArgs.error(def, args("to" to "Bremen Airport", PlaceTools.OWN_WAY to "yes")))
         assertTrue(PlaceTools.theirs("Yes")); assertNull(TripFollow.trip.value)
         assertEquals("a person reads only the place", "to: Bremen Airport", ToolNames.args(args("to" to "Bremen Airport", PlaceTools.OWN_WAY to "yes").toString()))

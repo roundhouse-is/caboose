@@ -161,8 +161,9 @@ private final class Mute: NoticeCenter {
             c.submit("Tell me when Tom's flight is in Bern"); await c.wait()
             let step = try #require(c.entries.last?.steps.first)
             #expect(g.list.isEmpty && g.asked == 0 && step.decision == nil && step.state == .done && !step.receipted, "\(who)")
-            #expect(s.chats.last.map { $0.body.contains("cannot follow a flight, a train or a person") } == true)
+            #expect(s.chats.last.map { $0.body.contains("cannot follow a flight, a train or a person") && $0.body.contains("Timetable") } == true)
         }
+        #expect(NearTool.tool.description.contains("Timetable"))
         #expect(NearTool.theirs("Yes") && !NearTool.theirs("no"))
     }
 }
