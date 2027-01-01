@@ -105,7 +105,7 @@ import Testing
         let head = FolderAsk.about(w, news: "", checked: FolderWords.checked(at, now: at, zone: .current)) + "\n"
         let left = room - head.count - foot.count
         let page = FolderAsk.page(w, room: left - 1)
-        #expect(page.count <= left - 1, "page length \(page.count) > \(left - 1)")
+        #expect(!page.contains(HealthFacts.cut), "\(page)")
         for x in ["Metformin, 500 mg, 2 a day", "Simvastatin, 20 mg, 1 a day", "penicillin and hazelnuts"] { #expect(page.contains(x), "\(x) in \(page)") }
         var waiting = FolderMail(); waiting.id = 12; waiting.box = 1; waiting.uid = 12; waiting.sender = "post@clinic.example"; waiting.name = "Practice"; waiting.subject = "Follow-up"
         waiting.at = at.addingTimeInterval(12); waiting.text = "Please call."; waiting.place = .waits
