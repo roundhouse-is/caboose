@@ -112,6 +112,74 @@ struct TripNumbersTests {
         #expect(old.with(new, sameStart: true).end == "2027-03-10T11:20")
     }
 
+    /// A cancelled rental stays cancelled when folded with a later non-cancelled mail, while other bookings can rebook.
+    @Test func aCancelledRentalDoesNotReviveInLegWith() {
+        let carOld = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-88214", from: TripSpot(name: "Selvhaven"), end: "2027-03-13T18:00", cancelled: true)
+        let carNew = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-88214", from: TripSpot(name: "Selvhaven"), cancelled: false)
+        #expect(carOld.with(carNew, sameStart: true).cancelled)
+        let trainOld = Leg(type: Leg.train, number: "RE 12", booking: "T-1", from: TripSpot(name: "Selvhaven"), to: TripSpot(name: "Velmora"), cancelled: true)
+        var trainNew = trainOld; trainNew.cancelled = false
+        #expect(!trainOld.with(trainNew, sameStart: false).cancelled)
+    }
+
+    /// An extension keeps the original pick-up, records only the return change, and keeps both evidence quotes and sources.
+    @Test func aRentalExtensionKeepsBothQuotesAndOriginalStart() throws {
+        var m1 = FolderMail(id: 1, box: 1, uid: 1, sender: "bookings@kestrel-cars.example", name: "Kestrel Cars", subject: "Booking", at: at("2027-03-01"), text: ""); m1.place = .inside
+        var m2 = FolderMail(id: 2, box: 1, uid: 2, sender: "service@kestrel-cars.example", name: "Rental team", subject: "Extension", at: at("2027-03-12"), text: ""); m2.place = .inside
+        var m3 = FolderMail(id: 3, box: 1, uid: 3, sender: "service@kestrel-cars.example", name: "Rental team", subject: "Second extension", at: at("2027-03-14"), text: ""); m3.place = .inside
+        let ms = [m1, m2, m3]
+        var e1 = FolderEntry(kind: .plan, value: "2027-03-10T09:30", quote: "Pick-up 10 Mar 09:30", mail: 1, at: m1.at); e1.id = 10
+        e1.plan = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-88214", from: TripSpot(name: "Kestrel Cars", address: "4 Harbour Road, 7410 Selvhaven"), end: "2027-03-13T18:00").text
+        var e2 = FolderEntry(kind: .plan, value: "2027-03-13T18:00", quote: "Extended to 16 Mar 18:00", mail: 2, at: m2.at); e2.id = 11
+        e2.plan = Leg(type: Leg.car, booking: "KC-88214", from: TripSpot(name: "Selvhaven"), end: "2027-03-16T18:00").text
+        var e3 = FolderEntry(kind: .plan, value: "2027-03-16T18:00", quote: "Extended to 19 Mar 10:00", mail: 3, at: m3.at); e3.id = 12
+        e3.plan = Leg(type: Leg.car, booking: "KC-88214", from: TripSpot(name: "Selvhaven"), end: "2027-03-19T10:00").text
+        let state = FolderState(ms, FolderState.settle([e3, e2, e1], ms, zone: zone), zone: zone)
+        let stop = try #require(FolderTrip.of(state, zone, least: 1)?.stops.first)
+        #expect(stop.start == "2027-03-10T09:30")
+        #expect(stop.before == "")
+        #expect(stop.leg.end == "2027-03-19T10:00")
+        #expect(stop.endBefore == "2027-03-16T18:00")
+        #expect(state.chain(stop.entry).map(\.quote) == ["Pick-up 10 Mar 09:30", "Extended to 16 Mar 18:00", "Extended to 19 Mar 10:00"])
+        #expect(Set(state.chain(stop.entry).map(\.mail)) == Set([1, 2, 3]))
+    }
+
+    /// An unnumbered reminder goes to the active replacement booking instead of being cancelled by an earlier booking.
+    @Test func anUnnumberedReminderStaysLiveWithAnActiveReplacementRental() throws {
+        var m1 = FolderMail(id: 1, box: 1, uid: 1, sender: "bookings@kestrel-cars.example", name: "Kestrel Cars", subject: "Booking", at: at("2027-03-01"), text: ""); m1.place = .inside
+        var m2 = FolderMail(id: 2, box: 1, uid: 2, sender: "service@kestrel-cars.example", name: "Rental team", subject: "Cancelled", at: at("2027-03-05"), text: ""); m2.place = .inside
+        var m3 = FolderMail(id: 3, box: 1, uid: 3, sender: "bookings@kestrel-cars.example", name: "Kestrel Cars", subject: "New booking", at: at("2027-03-06"), text: ""); m3.place = .inside
+        var m4 = FolderMail(id: 4, box: 1, uid: 4, sender: "service@kestrel-cars.example", name: "Rental team", subject: "Reminder", at: at("2027-03-09"), text: ""); m4.place = .inside
+        let ms = [m1, m2, m3, m4]
+        var e1 = FolderEntry(kind: .plan, value: "2027-03-10T09:30", quote: "old", mail: 1, at: m1.at); e1.id = 10
+        e1.plan = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-88214", from: TripSpot(name: "Selvhaven"), end: "2027-03-13T18:00").text
+        var e2 = FolderEntry(kind: .plan, value: "2027-03-10", quote: "cancel", mail: 2, at: m2.at); e2.id = 11
+        e2.plan = Leg(type: Leg.car, booking: "KC-88214", cancelled: true).text
+        var e3 = FolderEntry(kind: .plan, value: "2027-03-10T09:30", quote: "new", mail: 3, at: m3.at); e3.id = 12
+        e3.plan = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-99001", from: TripSpot(name: "Selvhaven"), end: "2027-03-13T18:00").text
+        var e4 = FolderEntry(kind: .plan, value: "2027-03-10T09:30", quote: "reminder", mail: 4, at: m4.at); e4.id = 13
+        e4.plan = Leg(type: Leg.car, name: "Kestrel Cars", from: TripSpot(name: "Selvhaven")).text
+        let state = FolderState(ms, FolderState.settle([e1, e2, e3, e4], ms, zone: zone), zone: zone)
+        let stops = try #require(FolderTrip.of(state, zone, least: 1)?.stops)
+        #expect(stops.count == 2)
+        #expect(stops.first { $0.leg.booking == "KC-88214" }?.leg.cancelled == true)
+        #expect(stops.first { $0.leg.booking == "KC-99001" }?.leg.cancelled == false)
+    }
+
+    /// A post-return invoice dated on the day it was sent does not extend the rental return date.
+    @Test func aPostReturnInvoiceDoesNotExtendTheReturn() throws {
+        var m1 = FolderMail(id: 1, box: 1, uid: 1, sender: "bookings@kestrel-cars.example", name: "Kestrel Cars", subject: "Booking", at: at("2027-03-01"), text: ""); m1.place = .inside
+        var m2 = FolderMail(id: 2, box: 1, uid: 2, sender: "service@kestrel-cars.example", name: "Rental team", subject: "Invoice", at: at("2027-03-15"), text: ""); m2.place = .inside
+        let ms = [m1, m2]
+        var e1 = FolderEntry(kind: .plan, value: "2027-03-10T09:30", quote: "booking", mail: 1, at: m1.at); e1.id = 10
+        e1.plan = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-88214", from: TripSpot(name: "Selvhaven"), end: "2027-03-13T18:00").text
+        var e2 = FolderEntry(kind: .plan, value: "2027-03-15", quote: "invoice", mail: 2, at: m2.at); e2.id = 11
+        e2.plan = Leg(type: Leg.car, booking: "KC-88214", from: TripSpot(name: "Selvhaven")).text
+        let state = FolderState(ms, FolderState.settle([e1, e2], ms, zone: zone), zone: zone)
+        let stop = try #require(FolderTrip.of(state, zone, least: 1)?.stops.first)
+        #expect(stop.leg.end == "")
+    }
+
     @Test func anOrderNumberHasToLookLikeOne() {
         let l = doc["shapes"]?.items ?? []
         #expect(l.count > 30)

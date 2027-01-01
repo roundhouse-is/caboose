@@ -34,8 +34,11 @@ nonisolated enum RentalSame {
             if !l.from.known { l.from = TripSpot(name: l.name) }
             l.name = ""; now[e.id]?.plan = l.text
         }
+        keepCancelled(&now, all)
         func cars() -> [Car] { all.compactMap { e in now[e.id].flatMap { Car($0, mail($0)) } } }
         while let (id, by) = ended(cars(), now) { now[id]?.replaced = by }
+        attachAfterCancel(&now, all, mail)
+        extendRentals(&now, all, zone)
         let cars = cars()
         var left = cars.filter { $0.e.replaced == nil }.sorted { $0.before($1) }
         while !left.isEmpty {
@@ -75,6 +78,125 @@ nonisolated enum RentalSame {
         }
         return all.compactMap { now[$0.id] }
     }
+
+    /// A later non-cancelled mail linked behind a cancelled rental keeps the rental cancelled instead of reviving it.
+    private static func keepCancelled(_ now: inout [Int: FolderEntry], _ all: [FolderEntry]) {
+        let entries = all.compactMap { now[$0.id] }
+        let byHead = Dictionary(grouping: entries.filter { $0.kind == .plan && $0.sure && $0.replaced != nil }, by: { $0.replaced! })
+        for head in entries where head.kind == .plan && head.sure && head.replaced == nil && !head.mine {
+            guard var hLeg = Leg.of(head), hLeg.type == Leg.car, !hLeg.cancelled, hLeg.part.isEmpty else { continue }
+            let hasCancel = (byHead[head.id] ?? []).contains { $0.id != head.id && Leg.of($0).map { $0.type == Leg.car && $0.cancelled } == true }
+            if hasCancel { hLeg.cancelled = true; now[head.id]?.plan = hLeg.text }
+        }
+    }
+
+    /// An unlinked non-cancelled reminder sent after a rental was cancelled joins that cancelled chain unless it fits an active rental.
+    private static func attachAfterCancel(_ now: inout [Int: FolderEntry], _ all: [FolderEntry], _ mail: (FolderEntry) -> FolderMail?) {
+        func carEntries() -> [FolderEntry] { all.compactMap { now[$0.id] }.filter { $0.kind == .plan && $0.sure && Leg.of($0)?.type == Leg.car } }
+        func folded(_ head: FolderEntry, _ entries: [FolderEntry]) -> (String, Leg)? {
+            let chain = entries.filter { $0.replaced == head.id && $0.id != head.id }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } + [head]
+            var out: (String, Leg)?
+            for e in chain {
+                guard let l = Leg.of(e) else { continue }
+                guard let o = out else { out = (e.value, l); continue }
+                let next = e.value.isEmpty ? o.0 : FolderState.held(o.0, e.value)
+                out = (next, o.1.with(l, sameStart: e.value.isEmpty || Bookings.sameStart(next, o.0)))
+            }
+            return out
+        }
+        let pending = carEntries().filter { $0.replaced == nil && !$0.mine && Leg.of($0).map { !$0.cancelled && $0.part.isEmpty } == true }
+            .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        for r in pending {
+            guard let rLeg = Leg.of(r), let rDay = FolderCheck.date(r.value) else { continue }
+            let rLast = FolderCheck.date(rLeg.end).flatMap { $0 > rDay ? $0 : nil }, rMail = mail(r)
+            guard let rCar = Car(r, rMail) else { continue }
+            let entries = carEntries()
+            let active = entries.filter { $0.replaced == nil && $0.id != r.id }.compactMap { Car($0, mail($0)) }
+            let fitsActive = active.contains { u in
+                Leg.rank(u.e, r) > 0 || (u.e.mail == r.mail && u.e.message == r.message) || (!apart(u, rCar, active) && told(u, rCar))
+            }
+            if fitsActive { continue }
+            let matches = entries.filter { $0.replaced == nil && Leg.of($0).map { $0.cancelled && $0.part.isEmpty } == true }.filter { h in
+                let chain = entries.filter { $0.replaced == h.id && $0.id != h.id } + [h]
+                guard let cancelAt = chain.filter({ Leg.of($0)?.cancelled == true }).map(\.at).max(), r.at > cancelAt,
+                      !chain.contains(where: { $0.mail == r.mail && $0.message == r.message }),
+                      let (hStart, hLeg) = folded(h, entries) else { return false }
+                if !rLeg.booking.isEmpty, !hLeg.booking.isEmpty, !BookingTerms.sameBooking(hLeg.booking, rLeg.booking) { return false }
+                if !rLeg.name.isEmpty, !hLeg.name.isEmpty, !Firm.alike(hLeg.name, rLeg.name) { return false }
+                if BookingTerms.twoPlaces(hLeg.from, rLeg.from) || others(hLeg, rLeg) { return false }
+                var hEntry = h; hEntry.value = hStart; hEntry.plan = hLeg.text
+                if Leg.rank(hEntry, r) > 0 { return true }
+                guard let hDay = FolderCheck.date(hStart) else { return false }
+                let hLast = FolderCheck.date(hLeg.end).flatMap { $0 > hDay ? $0 : nil }
+                let hMails = chain.compactMap(mail)
+                let sameSender = rMail.map { rm in hMails.contains { Firm.oneSender($0, rm) } } ?? false
+                let named = (!hLeg.name.isEmpty && !rLeg.name.isEmpty && Firm.alike(hLeg.name, rLeg.name))
+                    || (rMail.map { !hLeg.name.isEmpty && (Firm.sent($0, hLeg.name) || Firm.named($0.text, hLeg.name)) } ?? false)
+                    || (!rLeg.name.isEmpty && hMails.contains { Firm.sent($0, rLeg.name) || Firm.named($0.text, rLeg.name) })
+                let sameSide = sameSender || named
+                let returnReminder = rLast == nil && hLast != nil && rDay == hLast && (!hLeg.last.known || !rLeg.from.known || BookingTerms.near(hLeg.last, rLeg.from)) && sameSide
+                let bareReminder = rLast == nil && rLeg.name.isEmpty && rLeg.booking.isEmpty && meet(hDay, hLast, rDay, rLast) && sameSide
+                return returnReminder || bareReminder
+            }
+            guard matches.count == 1, let match = matches.first else { continue }
+            var cancelledLeg = rLeg; cancelledLeg.cancelled = true
+            now[r.id]?.plan = cancelledLeg.text; now[r.id]?.replaced = nil
+            now[match.id]?.replaced = r.id
+            for e in all where now[e.id]?.replaced == match.id { now[e.id]?.replaced = r.id }
+        }
+    }
+
+    /// A same-rental extension keeps the earlier pick-up start and extends the return end instead of replacing the whole rental.
+    private static func extendRentals(_ now: inout [Int: FolderEntry], _ all: [FolderEntry], _ zone: TimeZone) {
+        let entries = all.compactMap { now[$0.id] }
+        let byHead = Dictionary(grouping: entries.filter { $0.kind == .plan && $0.sure && $0.replaced != nil }, by: { $0.replaced! })
+        for head in entries where head.kind == .plan && head.sure && head.replaced == nil {
+            guard let hLeg = Leg.of(head), hLeg.type == Leg.car, !hLeg.cancelled, hLeg.part.isEmpty else { continue }
+            let parts = (byHead[head.id] ?? []).filter { $0.id != head.id && Leg.of($0)?.type == Leg.car }
+            if parts.isEmpty { continue }
+            let chain = (parts + [head]).sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+            if chain.contains(where: { Leg.of($0)?.cancelled == true }) { continue }
+            var baseStart = "", baseEnd = ""
+            for e in chain {
+                guard var l = Leg.of(e), l.part.isEmpty, let day = FolderCheck.date(e.value) else { continue }
+                if baseStart.isEmpty { baseStart = e.value; baseEnd = l.end; continue }
+                let baseDay = FolderCheck.date(baseStart)!, baseEndDay = FolderCheck.date(baseEnd), mailDay = Day(e.at, zone)
+                let extEnd = (!e.mine && baseEndDay != nil && day > baseDay) ? extensionEnd(baseDay, baseEnd, baseEndDay!, e.value, day, l.end, mailDay) : nil
+                if let extEnd {
+                    now[e.id]?.value = baseStart
+                    if l.end.isEmpty { l.end = extEnd; now[e.id]?.plan = l.text }
+                    baseEnd = FolderState.held(baseEnd, extEnd)
+                } else {
+                    let nextStart = FolderState.held(baseStart, e.value)
+                    let sameStart = Bookings.sameStart(nextStart, baseStart)
+                    baseEnd = !sameStart ? l.end : (l.end.isEmpty ? baseEnd : FolderState.held(baseEnd, l.end))
+                    baseStart = nextStart
+                }
+            }
+        }
+    }
+
+    private static func extensionEnd(_ baseDay: Day, _ baseEnd: String, _ baseEndDay: Day, _ newStart: String, _ newDay: Day, _ newEnd: String, _ mailDay: Day) -> String? {
+        if let newEndDay = FolderCheck.date(newEnd) {
+            if newEndDay < newDay || !laterEnd(newEnd, baseEnd) { return nil }
+            let atEnd = newDay == baseEndDay || newDay == baseEndDay.plus(days: 1)
+            let midRental = mailDay >= baseDay && newDay < baseEndDay
+            let afterReturn = mailDay > baseEndDay && newDay > baseEndDay
+            return atEnd || midRental || afterReturn ? newEnd : nil
+        }
+        if !newEnd.isEmpty { return nil }
+        return newDay > baseEndDay && mailDay >= baseDay && newDay > mailDay ? newStart : nil
+    }
+
+    private static func laterEnd(_ newEnd: String, _ oldEnd: String) -> Bool {
+        guard let nd = FolderCheck.date(newEnd), let od = FolderCheck.date(oldEnd) else { return false }
+        if nd != od { return nd > od }
+        let nt = clock(newEnd), ot = clock(oldEnd)
+        guard let nt else { return false }
+        return ot.map { nt > $0 } ?? true
+    }
+
+    private static func clock(_ s: String) -> Int? { FolderCheck.time(s).map { $0.hour * 60 + $0.minute } ?? FolderTrip.clock(s) }
 
     /// A rental of `cars` whose other part was cancelled or moved so far that the two share nothing any more, with what took its place, or nil.
     /// That mail knew one number or one company and speaks of the whole rental.

@@ -31,8 +31,11 @@ object RentalSame {
             if (mail(e)?.let { Firm.sent(it, l.name) } == true) continue
             now[e.id] = e.copy(plan = l.copy(name = "", from = if (l.from.known) l.from else Spot(l.name)).text)
         }
+        keepCancelled(now)
         fun cars() = now.values.filter { it.kind == Leg.KIND && it.sure }.mapNotNull { e -> Leg.of(e)?.takeIf { it.type == Leg.CAR && !it.cancelled && it.part.isEmpty() && FolderCheck.date(e.value) != null }?.let { Car(e, it, mail(e)) } }
         while (true) { val (id, by) = ended(cars(), now) ?: break; now[id] = now.getValue(id).copy(replacedBy = by) }
+        attachAfterCancel(now, ::mail)
+        extendRentals(now, zone)
         val cars = cars()
         val heads = cars.filter { it.e.replacedBy == null }.sortedWith(compareBy({ it.e.at }, { it.e.id }))
         val left = heads.toMutableList()
@@ -65,6 +68,127 @@ object RentalSame {
             for (e in now.values.toList()) if (e.replacedBy in moved) now[e.id] = e.copy(replacedBy = head.e.id)
         }
         return now.values.toList()
+    }
+
+    /** A later non-cancelled mail linked behind a cancelled rental keeps the rental cancelled instead of reviving it. */
+    private fun keepCancelled(now: LinkedHashMap<Long, FolderEntry>) {
+        val byHead = now.values.filter { it.kind == Leg.KIND && it.sure && it.replacedBy != null }.groupBy { it.replacedBy!! }
+        for (head in now.values.toList()) {
+            if (head.kind != Leg.KIND || !head.sure || head.replacedBy != null || head.mine) continue
+            val hLeg = Leg.of(head)?.takeIf { it.type == Leg.CAR && !it.cancelled && it.part.isEmpty() } ?: continue
+            val hasCancel = byHead[head.id].orEmpty().any { it.id != head.id && Leg.of(it)?.let { l -> l.type == Leg.CAR && l.cancelled } == true }
+            if (hasCancel) now[head.id] = head.copy(plan = hLeg.copy(cancelled = true).text)
+        }
+    }
+
+    /** An unlinked non-cancelled reminder sent after a rental was cancelled joins that cancelled chain unless it fits an active rental. */
+    private fun attachAfterCancel(now: LinkedHashMap<Long, FolderEntry>, mail: (FolderEntry) -> FolderMail?) {
+        fun carEntries() = now.values.filter { it.kind == Leg.KIND && it.sure && Leg.of(it)?.type == Leg.CAR }
+        fun folded(head: FolderEntry, all: List<FolderEntry>): Pair<String, Leg>? {
+            val chain = all.filter { it.replacedBy == head.id && it.id != head.id }.sortedWith(compareBy({ it.at }, { it.id })) + head
+            var out: Pair<String, Leg>? = null
+            for (e in chain) {
+                val l = Leg.of(e) ?: continue
+                if (out == null) { out = e.value to l; continue }
+                val next = if (e.value.isEmpty()) out.first else FolderState.held(out.first, e.value)
+                out = next to out.second.with(l, e.value.isEmpty() || Bookings.sameStart(next, out.first))
+            }
+            return out
+        }
+        val pending = carEntries().filter { it.replacedBy == null && !it.mine && Leg.of(it)?.let { l -> !l.cancelled && l.part.isEmpty() } == true }
+            .sortedWith(compareBy({ it.at }, { it.id }))
+        for (r in pending) {
+            val rLeg = Leg.of(r) ?: continue
+            val rDay = FolderCheck.date(r.value) ?: continue
+            val rLast = FolderCheck.date(rLeg.end)?.takeIf { it > rDay }
+            val rMail = mail(r)
+            val rCar = Car(r, rLeg, rMail)
+            val all = carEntries()
+            val active = all.filter { it.replacedBy == null && it.id != r.id && Leg.of(it)?.let { l -> !l.cancelled && l.part.isEmpty() } == true && FolderCheck.date(it.value) != null }
+                .map { Car(it, Leg.of(it)!!, mail(it)) }
+            if (active.any { u -> Leg.rank(u.e, r) > 0 || (u.e.source == r.source && u.e.sourceId == r.sourceId) || (!apart(u, rCar, active) && told(u, rCar)) }) continue
+            val match = all.filter { it.replacedBy == null && Leg.of(it)?.let { l -> l.cancelled && l.part.isEmpty() } == true }.filter { h ->
+                val chain = all.filter { it.replacedBy == h.id && it.id != h.id } + h
+                val cancelAt = chain.filter { Leg.of(it)?.cancelled == true }.maxOf { it.at }
+                if (r.at <= cancelAt || chain.any { it.source == r.source && it.sourceId == r.sourceId }) return@filter false
+                val (hStart, hLeg) = folded(h, all) ?: return@filter false
+                if (rLeg.booking.isNotEmpty() && hLeg.booking.isNotEmpty() && !BookingTerms.sameBooking(hLeg.booking, rLeg.booking)) return@filter false
+                if (rLeg.name.isNotEmpty() && hLeg.name.isNotEmpty() && !Firm.alike(hLeg.name, rLeg.name)) return@filter false
+                if (BookingTerms.twoPlaces(hLeg.from, rLeg.from) || others(hLeg, rLeg)) return@filter false
+                val hEntry = h.copy(value = hStart, plan = hLeg.text)
+                if (Leg.rank(hEntry, r) > 0) return@filter true
+                val hDay = FolderCheck.date(hStart) ?: return@filter false
+                val hLast = FolderCheck.date(hLeg.end)?.takeIf { it > hDay }
+                val hMails = chain.mapNotNull(mail)
+                val sameSide = (hLeg.name.isNotEmpty() && rLeg.name.isNotEmpty() && Firm.alike(hLeg.name, rLeg.name)) ||
+                    (rMail != null && hMails.any { Firm.oneSender(it, rMail) }) ||
+                    (rMail != null && hLeg.name.isNotEmpty() && (Firm.sent(rMail, hLeg.name) || Firm.named(rMail.text, hLeg.name))) ||
+                    (rLeg.name.isNotEmpty() && hMails.any { Firm.sent(it, rLeg.name) || Firm.named(it.text, rLeg.name) })
+                val returnReminder = rLast == null && hLast != null && rDay == hLast && (!hLeg.last.known || !rLeg.from.known || BookingTerms.near(hLeg.last, rLeg.from)) && sameSide
+                val bareReminder = rLast == null && rLeg.name.isEmpty() && rLeg.booking.isEmpty() && meet(hDay, hLast, rDay, rLast) && sameSide
+                returnReminder || bareReminder
+            }.singleOrNull() ?: continue
+            now[r.id] = r.copy(plan = rLeg.copy(cancelled = true).text, replacedBy = null)
+            now[match.id] = match.copy(replacedBy = r.id)
+            for (x in now.values.toList()) if (x.replacedBy == match.id) now[x.id] = x.copy(replacedBy = r.id)
+        }
+    }
+
+    /** A same-rental extension keeps the earlier pick-up start and extends the return end instead of replacing the whole rental. */
+    private fun extendRentals(now: LinkedHashMap<Long, FolderEntry>, zone: ZoneId) {
+        val byHead = now.values.filter { it.kind == Leg.KIND && it.sure && it.replacedBy != null }.groupBy { it.replacedBy!! }
+        for (head in now.values.toList()) {
+            if (head.kind != Leg.KIND || !head.sure || head.replacedBy != null) continue
+            Leg.of(head)?.takeIf { it.type == Leg.CAR && !it.cancelled && it.part.isEmpty() } ?: continue
+            val parts = byHead[head.id]?.filter { it.id != head.id && Leg.of(it)?.type == Leg.CAR }.orEmpty()
+            if (parts.isEmpty()) continue
+            val chain = (parts + head).sortedWith(compareBy({ it.at }, { it.id }))
+            if (chain.any { Leg.of(it)?.cancelled == true }) continue
+            var baseStart = ""
+            var baseEnd = ""
+            for (e in chain) {
+                val l = Leg.of(e) ?: continue
+                if (l.part.isNotEmpty()) continue
+                val day = FolderCheck.date(e.value) ?: continue
+                if (baseStart.isEmpty()) { baseStart = e.value; baseEnd = l.end; continue }
+                val baseDay = FolderCheck.date(baseStart)!!
+                val baseEndDay = FolderCheck.date(baseEnd)
+                val mailDay = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
+                val extEnd = if (!e.mine && baseEndDay != null && day > baseDay) extensionEnd(baseDay, baseEnd, baseEndDay, e.value, day, l.end, mailDay) else null
+                if (extEnd != null) {
+                    val plan = if (l.end.isEmpty()) l.copy(end = extEnd).text else e.plan
+                    now[e.id] = e.copy(value = baseStart, plan = plan)
+                    baseEnd = FolderState.held(baseEnd, extEnd)
+                } else {
+                    val nextStart = FolderState.held(baseStart, e.value)
+                    val sameStart = Bookings.sameStart(nextStart, baseStart)
+                    baseEnd = if (!sameStart) l.end else if (l.end.isEmpty()) baseEnd else FolderState.held(baseEnd, l.end)
+                    baseStart = nextStart
+                }
+            }
+        }
+    }
+
+    private fun extensionEnd(baseDay: LocalDate, baseEnd: String, baseEndDay: LocalDate, newStart: String, newDay: LocalDate, newEnd: String, mailDay: LocalDate): String? {
+        val newEndDay = FolderCheck.date(newEnd)
+        if (newEndDay != null) {
+            if (newEndDay < newDay || !laterEnd(newEnd, baseEnd)) return null
+            val atEnd = newDay == baseEndDay || newDay == baseEndDay.plusDays(1)
+            val midRental = mailDay >= baseDay && newDay < baseEndDay
+            val afterReturn = mailDay > baseEndDay && newDay > baseEndDay
+            return if (atEnd || midRental || afterReturn) newEnd else null
+        }
+        if (newEnd.isNotEmpty()) return null
+        return if (newDay > baseEndDay && mailDay >= baseDay && newDay > mailDay) newStart else null
+    }
+
+    private fun laterEnd(newEnd: String, oldEnd: String): Boolean {
+        val nd = FolderCheck.date(newEnd) ?: return false
+        val od = FolderCheck.date(oldEnd) ?: return false
+        if (nd != od) return nd > od
+        val nt = FolderCheck.time(newEnd) ?: FolderTrip.clock(newEnd)
+        val ot = FolderCheck.time(oldEnd) ?: FolderTrip.clock(oldEnd)
+        return nt != null && (ot == null || nt > ot)
     }
 
     /**
