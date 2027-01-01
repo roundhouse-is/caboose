@@ -245,8 +245,38 @@ struct TripNumbersTests {
         let otherState = FolderState(otherMs, FolderState.settle([e1, e2, otherE3, e5], otherMs, zone: zone), zone: zone)
         let otherStops = try #require(FolderTrip.of(otherState, zone, least: 1)?.stops)
         #expect(otherStops.count == 2)
-        #expect(otherStops.first { $0.leg.booking == "KC-88214" }?.leg.cancelled == true)
+        let cancelled = try #require(otherStops.first { $0.leg.booking == "KC-88214" })
+        #expect(cancelled.leg.cancelled)
+        #expect(cancelled.start == "2027-03-10T09:30")
+        #expect(cancelled.leg.end == "2027-03-13T18:00")
         #expect(otherStops.first { $0.leg.booking == "LA-55102" }?.leg.cancelled == false)
+    }
+
+    /// An earlier bare reminder still attaches after a later numbered reminder closes a company-cancelled two-part rental.
+    @Test func anEarlierBareReminderAttachesAfterNumberedReminder() throws {
+        var m1 = FolderMail(id: 1, box: 1, uid: 1, sender: "bookings@kestrel-cars.example", name: "Kestrel Cars", subject: "Booking", at: at("2027-03-01"), text: ""); m1.place = .inside
+        var m2 = FolderMail(id: 2, box: 1, uid: 2, sender: "service@kestrel-cars.example", name: "Rental team", subject: "Contract", at: at("2027-03-02"), text: ""); m2.place = .inside
+        var m3 = FolderMail(id: 3, box: 1, uid: 3, sender: "service@kestrel-cars.example", name: "Rental team", subject: "Cancelled", at: at("2027-03-08"), text: ""); m3.place = .inside
+        var m4 = FolderMail(id: 4, box: 1, uid: 4, sender: "service@kestrel-cars.example", name: "Rental team", subject: "Reminder", at: at("2027-03-08").addingTimeInterval(6 * 3_600), text: ""); m4.place = .inside
+        var m5 = FolderMail(id: 5, box: 1, uid: 5, sender: "service@kestrel-cars.example", name: "Rental team", subject: "Numbered reminder", at: at("2027-03-09"), text: ""); m5.place = .inside
+        let ms = [m1, m2, m3, m4, m5]
+        var e1 = FolderEntry(kind: .plan, value: "2027-03-10T09:30", quote: "booking", mail: 1, at: m1.at); e1.id = 10
+        e1.plan = Leg(type: Leg.car, name: "Kestrel Cars", from: TripSpot(name: "Selvhaven"), end: "2027-03-13T18:00").text
+        var e2 = FolderEntry(kind: .plan, value: "2027-03-10", quote: "contract", mail: 2, at: m2.at); e2.id = 11
+        e2.plan = Leg(type: Leg.car, booking: "KC-88214", from: TripSpot(name: "Selvhaven")).text
+        var e3 = FolderEntry(kind: .plan, value: "2027-03-10", quote: "cancel", mail: 3, at: m3.at); e3.id = 12
+        e3.plan = Leg(type: Leg.car, name: "Kestrel Cars", cancelled: true).text
+        var e4 = FolderEntry(kind: .plan, value: "2027-03-10T09:30", quote: "bare", mail: 4, at: m4.at); e4.id = 13
+        e4.plan = Leg(type: Leg.car, from: TripSpot(name: "Selvhaven")).text
+        var e5 = FolderEntry(kind: .plan, value: "2027-03-10", quote: "numbered", mail: 5, at: m5.at); e5.id = 14
+        e5.plan = Leg(type: Leg.car, booking: "KC-88214", from: TripSpot(name: "Selvhaven")).text
+        let state = FolderState(ms, FolderState.settle([e1, e2, e3, e4, e5], ms, zone: zone), zone: zone)
+        let stops = try #require(FolderTrip.of(state, zone, least: 1)?.stops)
+        #expect(stops.count == 1)
+        #expect(stops[0].leg.cancelled)
+        #expect(stops[0].leg.booking == "KC-88214")
+        #expect(stops[0].start == "2027-03-10T09:30")
+        #expect(stops[0].leg.end == "2027-03-13T18:00")
     }
 
     /// A post-return invoice dated on the day it was sent does not extend the rental return date.

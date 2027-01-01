@@ -119,35 +119,50 @@ object RentalSame {
             val bareReminder = rLast == null && (rLeg.booking.isEmpty() || hLeg.booking.isEmpty()) && (rLeg.name.isEmpty() || hLeg.name.isEmpty()) && meet(hDay, hLast, rDay, rLast) && sameSide
             return returnReminder || bareReminder
         }
-        val pending = carEntries().filter { it.replacedBy == null && !it.mine && Leg.of(it)?.let { l -> !l.cancelled && l.part.isEmpty() } == true }
-            .sortedWith(compareBy({ it.at }, { it.id }))
-        for (r in pending) {
-            val rLeg = Leg.of(r) ?: continue
-            val rDay = FolderCheck.date(r.value) ?: continue
-            val rLast = FolderCheck.date(rLeg.end)?.takeIf { it > rDay }
-            val rMail = mail(r)
-            val rCar = Car(r, rLeg, rMail)
-            val all = carEntries()
-            val match = all.filter { it.replacedBy == null && Leg.of(it)?.let { l -> l.cancelled && l.part.isEmpty() } == true }
-                .filter { matchesCancel(r, rLeg, rDay, rLast, rMail, it, all) }
-                .singleOrNull() ?: continue
-            val active = all.filter { it.replacedBy == null && it.id != r.id && Leg.of(it)?.let { l -> !l.cancelled && l.part.isEmpty() } == true }
-                .mapNotNull { h -> folded(chainOf(h, all))?.let { (s, l) -> if (!l.cancelled && l.part.isEmpty() && FolderCheck.date(s) != null) Car(h.copy(value = s, plan = l.text), l, mail(h)) else null } }
-            val fitsActive = active.any { u ->
-                val substantive = u.last != null || u.numbers.isNotEmpty() || u.e.mine
-                if (!substantive && matchesCancel(u.e, u.leg, u.day, u.last, u.mail, match, all)) return@any false
-                val returnConflict = (rLeg.booking.isNotEmpty() && u.leg.booking.isNotEmpty() && !BookingTerms.sameBooking(u.leg.booking, rLeg.booking)) ||
-                    (rLeg.name.isNotEmpty() && u.leg.name.isNotEmpty() && !Firm.alike(u.leg.name, rLeg.name)) ||
-                    (u.leg.last.known && rLeg.from.known && !BookingTerms.near(u.leg.last, rLeg.from)) ||
-                    others(u.leg, rLeg)
-                val returnFits = rLast == null && u.last != null && rDay == u.last && !returnConflict && told(u, rCar)
-                Leg.rank(u.e, r) > 0 || (u.e.source == r.source && u.e.sourceId == r.sourceId) || (!apart(u, rCar, active) && told(u, rCar)) || returnFits
+        while (true) {
+            var changed = false
+            val pending = carEntries().filter { it.replacedBy == null && !it.mine && Leg.of(it)?.let { l -> !l.cancelled && l.part.isEmpty() } == true }
+                .sortedWith(compareBy({ it.at }, { it.id }))
+            for (r in pending) {
+                val rawLeg = Leg.of(r) ?: continue
+                val all = carEntries()
+                val rChain = chainOf(r, all)
+                if (rChain.any { it.mine }) continue
+                val (rStart, rLeg) = folded(rChain) ?: continue
+                if (rLeg.cancelled || rLeg.part.isNotEmpty()) continue
+                val rDay = FolderCheck.date(rStart) ?: continue
+                val rLast = FolderCheck.date(rLeg.end)?.takeIf { it > rDay }
+                val rMail = mail(r)
+                val rEntry = r.copy(value = rStart, plan = rLeg.text)
+                val rCar = Car(rEntry, rLeg, rMail)
+                val match = all.filter { it.replacedBy == null && Leg.of(it)?.let { l -> l.cancelled && l.part.isEmpty() } == true }
+                    .filter { matchesCancel(rEntry, rLeg, rDay, rLast, rMail, it, all) }
+                    .singleOrNull() ?: continue
+                val active = all.filter { it.replacedBy == null && it.id != r.id && Leg.of(it)?.let { l -> !l.cancelled && l.part.isEmpty() } == true }
+                    .mapNotNull { h -> folded(chainOf(h, all))?.let { (s, l) -> if (!l.cancelled && l.part.isEmpty() && FolderCheck.date(s) != null) Car(h.copy(value = s, plan = l.text), l, mail(h)) else null } }
+                val fitsActive = active.any { u ->
+                    val substantive = u.last != null || u.numbers.isNotEmpty() || u.e.mine
+                    if (!substantive && matchesCancel(u.e, u.leg, u.day, u.last, u.mail, match, all)) return@any false
+                    val returnConflict = (rLeg.booking.isNotEmpty() && u.leg.booking.isNotEmpty() && !BookingTerms.sameBooking(u.leg.booking, rLeg.booking)) ||
+                        (rLeg.name.isNotEmpty() && u.leg.name.isNotEmpty() && !Firm.alike(u.leg.name, rLeg.name)) ||
+                        (u.leg.last.known && rLeg.from.known && !BookingTerms.near(u.leg.last, rLeg.from)) ||
+                        others(u.leg, rLeg)
+                    val returnFits = rLast == null && u.last != null && rDay == u.last && !returnConflict && told(u, rCar)
+                    Leg.rank(u.e, rEntry) > 0 || (u.e.source == r.source && u.e.sourceId == r.sourceId) || (!apart(u, rCar, active) && told(u, rCar)) || returnFits
+                }
+                if (fitsActive) continue
+                val hStart = folded(chainOf(match, all).filter { it.id !in attached })?.first
+                val hDay = hStart?.let(FolderCheck::date)
+                val value = if (rLast == null && hStart != null && hDay != null) {
+                    if (rDay == hDay) FolderState.held(hStart, r.value) else hStart
+                } else r.value
+                now[r.id] = r.copy(value = value, plan = rawLeg.copy(cancelled = true).text, replacedBy = null)
+                now[match.id] = match.copy(replacedBy = r.id)
+                for (x in now.values.toList()) if (x.replacedBy == match.id) now[x.id] = x.copy(replacedBy = r.id)
+                attached += r.id
+                changed = true
             }
-            if (fitsActive) continue
-            now[r.id] = r.copy(plan = rLeg.copy(cancelled = true).text, replacedBy = null)
-            now[match.id] = match.copy(replacedBy = r.id)
-            for (x in now.values.toList()) if (x.replacedBy == match.id) now[x.id] = x.copy(replacedBy = r.id)
-            attached += r.id
+            if (!changed) break
         }
     }
 
