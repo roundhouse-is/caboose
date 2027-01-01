@@ -38,4 +38,8 @@ object Modes {
             if (history.any { it.role == "assistant" && it.kind == "image" }) add("image_generate")
             if (app.caboose.docs.DocTool.refs(history).isNotEmpty()) add(app.caboose.docs.DocTool.NAME) }
     }
+
+    /** Filters mode-suggested tool names against temporary chat privacy switches. */
+    fun filterExtra(extra: Set<String>, switches: TempChatSwitches?): Set<String> =
+        if (switches == null) extra else extra.filterTo(LinkedHashSet()) { TempChat.allowsTool(it, switches) }
 }

@@ -94,7 +94,9 @@ object PageReading {
         fun kagiSignedIn(): Boolean = KagiExtract.signedIn(settings)
         suspend fun kagiRead(url: String): String? = KagiExtract.read(url, settings)
         suspend fun freeRead(kind: SearchKind, url: String): String? = PageReaders.read(kind, settings.searchLogin(kind), url)
+        suspend fun freeRead(kind: SearchKind, url: String, ephemeral: Boolean, proxyUrl: String): String? = freeRead(kind, url)
         suspend fun phone(url: String): Web.Page = Web.page(url)
+        suspend fun phone(url: String, ephemeral: Boolean, proxyUrl: String): Web.Page = phone(url)
         /** The address of a point on a map, from the phone. */
         suspend fun near(spot: app.caboose.place.Spot): app.caboose.place.Place? = null
         suspend fun browser(url: String): BrowserOutcome = BrowserOutcome.Nothing
@@ -109,6 +111,10 @@ object PageReading {
     private class AndroidHost(private val ctx: Context) : Host {
         override val settings: Settings get() = app.caboose.data.Prefs.get(ctx).value
         override fun saveRests(rests: Map<String, SearchRest>, last: Map<String, Long>) { app.caboose.data.Prefs.get(ctx).update { it.copy(searchRests = rests, searchLast = last) } }
+        override suspend fun freeRead(kind: SearchKind, url: String, ephemeral: Boolean, proxyUrl: String): String? =
+            PageReaders.read(kind, settings.searchLogin(kind), url, ephemeral = ephemeral, proxyUrl = proxyUrl)
+        override suspend fun phone(url: String, ephemeral: Boolean, proxyUrl: String): Web.Page =
+            Web.page(url, ephemeral = ephemeral, proxyUrl = proxyUrl)
         override suspend fun near(spot: app.caboose.place.Spot) = app.caboose.place.Position.place(ctx, spot)
         override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String {
             val msgs = JsonArray(listOf(
@@ -282,9 +288,16 @@ object PageReading {
     }
 
     /** The page at [url], read by the phone first, then its browser, then the public readers. A page that gave words stops the chain when its words are not the article: long running text is then given with [Web.Page.doubt], anything else is unread. At most two judge calls are made. */
-    suspend fun read(url: String, h: Host? = null, judge: Boolean = true): Web.Page {
+    suspend fun read(
+        url: String,
+        h: Host? = null,
+        judge: Boolean = true,
+        allowReaderFallbacks: Boolean = true,
+        ephemeral: Boolean = false,
+        proxyUrl: String = "",
+    ): Web.Page {
         app.caboose.place.MapPlaces.page(url) { (h ?: host)?.near(it) }?.let { return it }
-        val host = h ?: host ?: return Web.page(url)
+        val host = h ?: host ?: return Web.page(url, ephemeral = ephemeral, proxyUrl = proxyUrl)
         var refusal: PageAnswered? = null
         var emptyPage: Web.Page? = null
         var rejected = false
@@ -323,7 +336,7 @@ object PageReading {
         }
         fun spent() = judge && judgeCalls >= 2
         try {
-            val p = host.phone(url)
+            val p = host.phone(url, ephemeral = ephemeral, proxyUrl = proxyUrl)
             note(p)
             if (Web.hasWords(p.text) || p.cut) {
                 wordsSeen = true
@@ -368,7 +381,7 @@ object PageReading {
         if (spent()) return end()
         // A link with a long token in its query goes on without the query only if the page still opens; else it stays on the phone.
         withoutQuery(url)?.let { clean ->
-            val p = try { host.phone(clean) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val p = try { host.phone(clean, ephemeral = ephemeral, proxyUrl = proxyUrl) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             if (p != null) {
                 note(p)
                 if (Web.hasWords(p.text) || p.cut) {
@@ -377,6 +390,7 @@ object PageReading {
             }
             return end()
         }
+        if (!allowReaderFallbacks) return end()
         val s = host.settings
         var rests = s.searchRests.filterValues { it.until > host.now() }.toMutableMap()
         val last = s.searchLast.toMutableMap()
@@ -393,7 +407,7 @@ object PageReading {
             val r = rests[kind.id]
             if (r != null && r.until > host.now()) continue
             try {
-                val text = host.freeRead(kind, url) ?: throw SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
+                val text = host.freeRead(kind, url, ephemeral = ephemeral, proxyUrl = proxyUrl) ?: throw SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
                 if (text.isBlank()) throw SearchFault("its answer had no words", kind = SearchFaultKind.Fault)
                 rests.remove(kind.id); last[kind.id] = host.now(); host.saveRests(rests.toMap(), last.toMap())
                 val p = Web.Page(url, titleOf(text, url), text.trim(), emptyList(), false, readBy = kind.label)

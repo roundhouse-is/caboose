@@ -3,6 +3,7 @@ package app.caboose.agent
 import app.caboose.data.SearchLogin
 import app.caboose.net.Http
 import app.caboose.net.McpClient
+import app.caboose.net.PrivacyHeaders
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -31,21 +32,21 @@ object PageReaders {
     private val picks = ConcurrentHashMap<String, Pair<String, String>>()
     internal fun reset() = picks.clear()
 
-    suspend fun read(kind: SearchKind, login: SearchLogin, url: String): String {
+    suspend fun read(kind: SearchKind, login: SearchLogin, url: String, ephemeral: Boolean = false, proxyUrl: String = ""): String {
         if (!app.caboose.net.ServerKey.fits(login.key)) throw SearchFault(app.caboose.net.ServerKey.BAD_WHY, refused = true, kind = SearchFaultKind.KeyRefused)
         val text = when (kind) {
-            SearchKind.Parallel, SearchKind.Exa -> mcp(kind, login, url)
-            SearchKind.Firecrawl -> firecrawl(login, url)
+            SearchKind.Parallel, SearchKind.Exa -> mcp(kind, login, url, ephemeral = ephemeral, proxyUrl = proxyUrl)
+            SearchKind.Firecrawl -> firecrawl(login, url, ephemeral = ephemeral, proxyUrl = proxyUrl)
             else -> throw SearchFault("it cannot read pages", kind = SearchFaultKind.Other)
         }
         if (text.isBlank()) throw SearchFault("its answer had no words", kind = SearchFaultKind.Fault)
         return text.trim()
     }
 
-    private suspend fun mcp(kind: SearchKind, login: SearchLogin, url: String): String {
+    private suspend fun mcp(kind: SearchKind, login: SearchLogin, url: String, ephemeral: Boolean = false, proxyUrl: String = ""): String {
         val base = login.url.ifBlank { kind.base }.trim().trimEnd('/')
         val hasKey = login.key.isNotBlank()
-        val client = McpClient(base, login.key, http = http)
+        val client = McpClient(base, login.key, http = http, ephemeral = ephemeral, proxyUrl = proxyUrl)
         val (tool, field, array) = choice(kind, client)
         val args = buildJsonObject {
             val v: kotlinx.serialization.json.JsonElement = if (array) buildJsonArray { add(JsonPrimitive(url)) } else JsonPrimitive(url)
@@ -74,15 +75,18 @@ object PageReaders {
         return Triple(tool.name, field, array)
     }
 
-    private suspend fun firecrawl(login: SearchLogin, url: String): String {
+    private suspend fun firecrawl(login: SearchLogin, url: String, ephemeral: Boolean = false, proxyUrl: String = ""): String {
         val base = (login.url.ifBlank { SearchKind.Firecrawl.base }).trim().trimEnd('/')
         val body = buildJsonObject { put("url", url); put("formats", buildJsonArray { add(JsonPrimitive("markdown")) }) }
         val rq = Request.Builder().url(base + "/v2/scrape")
             .header("User-Agent", WebSearch.AGENT).header("Accept", "application/json")
-            .apply { if (login.key.isNotBlank()) header("Authorization", "Bearer ${login.key}") }
+            .apply {
+                if (login.key.isNotBlank()) header("Authorization", "Bearer ${login.key}")
+                PrivacyHeaders.applyTo(this, ephemeral = ephemeral, roundhouse = false)
+            }
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         return try {
-            http.newCall(rq).whole { r ->
+            PrivacyHeaders.clientFor(http, proxyUrl, ephemeral).newCall(rq).whole { r ->
                 val text = withContext(Dispatchers.IO) { r.body.string() }
                 SearchProvider.statusFault(SearchKind.Firecrawl, r.code, r.headers, text, login.key.isNotBlank())?.let { throw it }
                 val root = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: throw SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)

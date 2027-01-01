@@ -103,6 +103,10 @@ class ToolEnv(
     val part: Boolean = false,
     /** The run was stopped by the system before and goes on in its chat, see [StepBook]. */
     val resumed: Boolean = false,
+    /** Per-chat switches for a temporary chat. Null for ordinary chats. */
+    val tempSwitches: TempChatSwitches? = null,
+    /** RAM-only redaction session for a temporary chat. Null for ordinary chats. */
+    val redactor: RedactionSession? = null,
 ) {
     /** Pictures that a tool of a service sent. They go to the model with the result, see [pictureMessage]. */
     val gotPictures = mutableListOf<KeptToolPicture>()
@@ -128,9 +132,9 @@ class ToolEnv(
     /** Said once the change of the call is made, see [ToolStep.acted]. */
     suspend fun acted() = step { it.copy(acted = true) }
     /** The same for a part of a job, which is shown less of a result and asks nobody anything. [step] hears what its call found. */
-    fun within(chars: Int, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, tools, false, window, chars, alone = alone, part = true)
+    fun within(chars: Int, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, tools, false, window, chars, alone = alone, part = true, tempSwitches = tempSwitches, redactor = redactor)
     /** The same for its browser, which asks the person like that of the chat. [own] are the tools of the part. */
-    fun browsing(chars: Int, lane: PartLane, own: List<ToolDef>, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, own, attended, window, chars, lane = lane, alone = alone, part = true)
+    fun browsing(chars: Int, lane: PartLane, own: List<ToolDef>, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, own, attended, window, chars, lane = lane, alone = alone, part = true, tempSwitches = tempSwitches, redactor = redactor)
     fun mediaDir(): File = TempChat.mediaDir(ctx.filesDir, tempDir)
 }
 
@@ -260,9 +264,20 @@ object Builtins {
     val all: List<ToolDef> = listOf(
         ToolDef("web_search", "web.search", SEARCH_TEXT,
             obj("query" to "What to search for", "place" to SEARCH_PLACE, "country" to SEARCH_COUNTRY, required = listOf("query")), "read", "auto", "Built in") { a, env ->
-                val by = Searching.of(env.prefs.value, { rests, last -> env.prefs.update { it.copy(searchRests = rests, searchLast = last) } })
-                val r = SearchPlace.resolve(a.str("query"), a.str("place"), a.str("country"), SearchWhere.phone(env.prefs.value.language)) { app.caboose.place.Position.places(env.ctx, it) }
-                search(r.query, by, env, r.where)
+                val sw = env.tempSwitches
+                if (sw != null && (!sw.webSearch || sw.localOnly)) {
+                    "Error: Web search is off for this temporary chat."
+                } else {
+                    val ephemeral = env.temporary
+                    val proxyUrl = if (ephemeral) env.prefs.value.tempProxyUrl else ""
+                    val activeRedactor = if (sw?.redact == true) env.redactor else null
+                    val rawQuery = activeRedactor?.redactSearchQuery(a.str("query"), enabled = true) ?: a.str("query")
+                    val rawPlace = if (activeRedactor != null) "" else a.str("place")
+                    val by = Searching.of(env.prefs.value, { rests, last -> env.prefs.update { it.copy(searchRests = rests, searchLast = last) } }, ephemeral = ephemeral, proxyUrl = proxyUrl)
+                    val r = SearchPlace.resolve(rawQuery, rawPlace, a.str("country"), SearchWhere.phone(env.prefs.value.language)) { app.caboose.place.Position.places(env.ctx, it) }
+                    val safeQuery = activeRedactor?.redactSearchQuery(r.query, enabled = true) ?: r.query
+                    search(safeQuery, by, env, r.where)
+                }
             },
         ToolDef(WebPages.NAME, "web.fetch", "Open and read a web page or website as text. Use it first when the user gives an address. A long page comes in parts: use search to find a place in it.",
             obj("url" to "The address, such as https://trains.example/times. https:// may be left out", "search" to "Words to find on a long page, in its language", "parts" to "Parts to read, like 5 or 3-9", required = listOf("url")),
@@ -371,13 +386,20 @@ object Builtins {
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */
-class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false, private val tempDir: File? = null) {
+class ToolRegistry(
+    private val ctx: Context,
+    private val db: AppDb = AppDb.get(ctx),
+    private val temporary: Boolean = false,
+    private val tempDir: File? = null,
+    private val tempSwitches: (() -> TempChatSwitches)? = null,
+    private val redactor: RedactionSession? = null,
+) {
     private val prefs = Prefs.get(ctx)
     private val auth = McpAuth.get(ctx)
     private val servers = shared(auth, db)
-    val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
+    val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir, tempSwitches = tempSwitches?.invoke(), redactor = redactor)
 
-    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", outside: Outside? = null, noted: Boolean? = null, before: List<ToolStep> = emptyList(), beforeCalls: List<KeptCall> = emptyList(), resumed: Boolean = false, show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, outside = outside, noted = noted, alone = !attended, before = before, beforeCalls = beforeCalls, resumed = resumed)
+    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", outside: Outside? = null, noted: Boolean? = null, before: List<ToolStep> = emptyList(), beforeCalls: List<KeptCall> = emptyList(), resumed: Boolean = false, show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, outside = outside, noted = noted, alone = !attended, before = before, beforeCalls = beforeCalls, resumed = resumed, tempSwitches = tempSwitches?.invoke(), redactor = redactor)
 
     fun forget(id: Long) = servers.forget(id)
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)
@@ -405,7 +427,9 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
                 else -> true
             }
         }.toMutableList()
-        for ((s, tools) in servers.forChat(chat, db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) { auth.needsSignIn(it.url) }) {
+        val activeSwitches = if (temporary) tempSwitches?.invoke() else null
+        val allowExternalServers = activeSwitches == null || (activeSwitches.researchAndTools && !activeSwitches.localOnly)
+        if (allowExternalServers) for ((s, tools) in servers.forChat(chat, db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) { auth.needsSignIn(it.url) }) {
             tools.forEach { t ->
                 list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name, reads = t.readOnly && !t.destructive) { a, env ->
                     val client = servers.client(s)
@@ -434,7 +458,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
             if (app.caboose.folders.DoctorTool.available(health, app.caboose.folders.DoctorTool.searchOn(ctx), carried)) list += app.caboose.folders.DoctorTool.def
             list += app.caboose.computer.ComputerTools.of(ctx, chat)
         }
-        return TempChat.offer(list, temporary)
+        return TempChat.offer(list, temporary, activeSwitches)
     }
 
     fun perm(t: ToolDef): String = ToolLevels.of(prefs.value, t)

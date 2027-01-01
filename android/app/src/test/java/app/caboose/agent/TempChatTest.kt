@@ -123,4 +123,41 @@ class TempChatTest {
         for (p in listOf("/cache/share-1", "/cache/pdf/p_1.jpg", "/cache/camera/cam_1.jpg")) assertEquals(File(p), TempChat.draftCopy(c, p))
         for (p in listOf("/data/files/media/up_1.jpg", "/cache/temp/c1/cam_1.jpg", "/sdcard/share-1", "/cache/audio/clip.wav", null)) assertNull(p, TempChat.draftCopy(c, p))
     }
+
+    @Test fun switchesGateSearchPageReadingAndToolsWhileKeepingLocalTools() {
+        val defaults = TempChatSwitches(webSearch = true, pageReading = false, researchAndTools = false, localOnly = false)
+        val defaultNames = TempChat.offer(everything, true, defaults).map { it.name }
+        assertTrue("web_search" in defaultNames)
+        assertTrue("code_run" in defaultNames)
+        assertTrue("ui_show" in defaultNames)
+        assertTrue("device_info" in defaultNames)
+        assertFalse("web_fetch" in defaultNames)
+        assertFalse("open_url" in defaultNames)
+        assertFalse("alarm_set" in defaultNames)
+        assertFalse("image_generate" in defaultNames)
+        assertTrue(defaultNames.none { it in TempChat.memoryTools })
+
+        val webOff = defaults.copy(webSearch = false)
+        assertFalse("web_search" in TempChat.offer(everything, true, webOff).map { it.name })
+
+        val pagesOn = defaults.copy(pageReading = true)
+        assertTrue("web_fetch" in TempChat.offer(everything, true, pagesOn).map { it.name })
+
+        val toolsOn = defaults.copy(researchAndTools = true)
+        val toolsNames = TempChat.offer(everything, true, toolsOn).map { it.name }
+        assertTrue("alarm_set" in toolsNames)
+        assertTrue("image_generate" in toolsNames)
+        assertTrue(toolsNames.none { it in TempChat.memoryTools })
+
+        val localOnly = TempChatSwitches(webSearch = true, pageReading = true, researchAndTools = true, localOnly = true, localOnlyAvailable = true)
+        val localNames = TempChat.offer(everything, true, localOnly).map { it.name }
+        assertEquals(listOf("code_run", "device_info", "ui_show"), localNames)
+    }
+
+    @Test fun researchRequiresBothToolsAndWebSearchSwitches() {
+        val withResearch = everything + Fixtures.tool("research")
+        assertFalse("research" in TempChat.offer(withResearch, true, TempChatSwitches(webSearch = true, researchAndTools = false)).map { it.name })
+        assertFalse("research" in TempChat.offer(withResearch, true, TempChatSwitches(webSearch = false, researchAndTools = true)).map { it.name })
+        assertTrue("research" in TempChat.offer(withResearch, true, TempChatSwitches(webSearch = true, researchAndTools = true)).map { it.name })
+    }
 }

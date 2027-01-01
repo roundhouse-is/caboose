@@ -240,9 +240,27 @@ suspend fun <T> Call.whole(read: suspend (Response) -> T): T = coroutineScope {
 }
 
 /** Client for one server, a Roundhouse gateway or another with OpenAI-compatible paths. [label] names it in errors, and is blank while there is only one. */
-class Rh(private val sv: ModelServer, label: String = "", private val quietMs: Long = 5_000, /** How long to wait before each new try with a service that has no room now. */ private val waits: List<Long> = listOf(1_000, 4_000)) {
+class Rh(
+    private val sv: ModelServer,
+    label: String = "",
+    private val quietMs: Long = 5_000,
+    /** How long to wait before each new try with a service that has no room now. */
+    private val waits: List<Long> = listOf(1_000, 4_000),
+    /** True for temporary chats: sends ephemeral/no-log preference headers and applies [proxyUrl] when configured. */
+    private val ephemeral: Boolean = false,
+    private val proxyUrl: String = "",
+) {
     /** The server that does [job]. Work that names no job is chat work. */
-    constructor(s: Settings, job: ModelJob = ModelJob.Chat, quietMs: Long = 5_000) : this(s.of(job), s.label(job), quietMs)
+    constructor(
+        s: Settings,
+        job: ModelJob = ModelJob.Chat,
+        quietMs: Long = 5_000,
+        ephemeral: Boolean = false,
+        proxyUrl: String = "",
+    ) : this(s.of(job), s.label(job), quietMs, ephemeral = ephemeral, proxyUrl = proxyUrl)
+
+    private val httpClient: OkHttpClient get() = PrivacyHeaders.clientFor(Http.client, proxyUrl, ephemeral)
+    private val freshClient: OkHttpClient get() = PrivacyHeaders.clientFor(Http.fresh, proxyUrl, ephemeral)
 
     private val base get() = sv.url.trimEnd('/')
     /** The limit for a short answer of [model], see [app.caboose.agent.roomy]. */
@@ -266,7 +284,9 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         val key = if (login) token ?: ChatGptAccounts.here.token(sv.id) else sv.key
         if (!ServerKey.fits(key)) throw RhException(ServerKey.BAD, 401)
         if (key.isNotBlank()) b.header("Authorization", "Bearer $key")
-    }.own("intent", "interactive").session(NO_CHAT)
+    }.own("intent", "interactive").session(NO_CHAT).also {
+        PrivacyHeaders.applyTo(it, ephemeral = ephemeral, roundhouse = !login && Catalog.lists.value[sv.id]?.roundhouse != false)
+    }
 
     /** The header of a service that wants one stable id per chat. A chat sets its own; what belongs to no chat has one fixed id. */
     private fun Request.Builder.session(id: String) = sv.service?.session?.ifEmpty { null }?.let { header(it, id) } ?: this
@@ -304,9 +324,9 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }, code, msg)
 
     /** The model list as the server writes it. */
-    suspend fun page(): String = Http.fresh.newCall(req(sv.listPath).get().build()).await().reading { if (!it.isSuccessful) fail(it); withContext(Dispatchers.IO) { it.body.string() } }
+    suspend fun page(): String = freshClient.newCall(req(sv.listPath).get().build()).await().reading { if (!it.isSuccessful) fail(it); withContext(Dispatchers.IO) { it.body.string() } }
     suspend fun models(): List<RhModel> {
-        val r = Http.fresh.newCall(req(sv.listPath).get().build()).await()
+        val r = freshClient.newCall(req(sv.listPath).get().build()).await()
         r.reading {
             if (!it.isSuccessful) fail(it)
             return parseModels(withContext(Dispatchers.IO) { it.body.string() })
@@ -324,7 +344,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }
 
     private suspend fun listed(): Checked = try {
-        Http.fresh.newCall(req(sv.listPath).get().build()).await().reading { r ->
+        freshClient.newCall(req(sv.listPath).get().build()).await().reading { r ->
             when {
                 // Ollama says this to anyone who does not use the name of its own computer. A server that wants a key says so.
                 r.code == 403 && sv.key.isBlank() && withContext(Dispatchers.IO) { r.body.string() }.isBlank() -> Checked.Shut
@@ -345,7 +365,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** [look] for a server that was signed in to. */
     private suspend fun account(): Checked = try {
-        signed { Http.fresh.newCall(req(sv.listPath, it).get().build()).await() }.reading { r ->
+        signed { freshClient.newCall(req(sv.listPath, it).get().build()).await() }.reading { r ->
             when {
                 r.code == 401 -> Checked.Refused
                 r.code == 403 -> notAllowed(r)
@@ -375,7 +395,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** A page beside the API, or null when it is not there. */
     private suspend fun page(path: String, body: JsonObject? = null): String? = try {
-        Http.fresh.newCall(req(path).apply { if (body == null) get() else post(body.toString().toRequestBody("application/json".toMediaType())) }.build()).whole { r -> if (r.isSuccessful) withContext(Dispatchers.IO) { r.body.string() } else null }
+        freshClient.newCall(req(path).apply { if (body == null) get() else post(body.toString().toRequestBody("application/json".toMediaType())) }.build()).whole { r -> if (r.isSuccessful) withContext(Dispatchers.IO) { r.body.string() } else null }
     } catch (e: CancellationException) { throw e } catch (e: IOException) { currentCoroutineContext().ensureActive(); null }
 
     /** Which image models cannot draw from words, or null when this server does not say. The answer is free and nothing waits long for it. */
@@ -402,7 +422,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     /** One of the questions above, which may have to wait for a model. */
     private suspend fun ask(path: String, body: JsonObject) {
         val conn = Connected()
-        val call = Http.client.newCall(req(path).tag(Connected::class.java, conn).post(body.toString().toRequestBody("application/json".toMediaType())).build())
+        val call = httpClient.newCall(req(path).tag(Connected::class.java, conn).post(body.toString().toRequestBody("application/json".toMediaType())).build())
         watched(call) { heard, lost ->
             val r = try { call.await() } catch (e: IOException) { throw if (conn.yes && !lost()) e else unreachable(e) }
             r.reading { heard(); if (!it.isSuccessful) fail(it); withContext(Dispatchers.IO) { it.body.string() } }
@@ -417,12 +437,12 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         if (sv.key.isBlank()) return Checked.NeedsKey
         val usage = sv.service?.usage.orEmpty()
         val code = when {
-            sv.service == Service.OpenRouter -> if (OpenRouter.account(Http.fresh, sv.url, sv.key).signedOut) 401 else 200
-            usage.isNotEmpty() -> Http.fresh.newCall(req(usage).get().build()).await().reading { r ->
+            sv.service == Service.OpenRouter -> if (OpenRouter.account(freshClient, sv.url, sv.key).signedOut) 401 else 200
+            usage.isNotEmpty() -> freshClient.newCall(req(usage).get().build()).await().reading { r ->
                 if (r.code == 403) return withContext(Dispatchers.IO) { r.body.string() }.let { if (KeyReason.placed(it)) Checked.NotAllowed(Reason.quote(Reason.of(it))) else Checked.NoPlan }
                 r.code
             }
-            else -> Http.fresh.newCall(req(ModelJob.Chat).post("""{"model":"","messages":[]}""".toRequestBody("application/json".toMediaType())).build()).await().reading { it.code }
+            else -> freshClient.newCall(req(ModelJob.Chat).post("""{"model":"","messages":[]}""".toRequestBody("application/json".toMediaType())).build()).await().reading { it.code }
         }
         return if (code == 401) Checked.Refused else null
     }
@@ -560,7 +580,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             .own("intent", intent).session(session)
             .header("Accept", "text/event-stream")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        val call = Http.client.newCall(rq)
+        val call = httpClient.newCall(rq)
         watched(call) { heard, lost ->
         val resp = try { call.await() } catch (e: IOException) { throw if (conn.yes && !lost()) e else unreachable(e) }
         resp.reading { r ->
@@ -707,7 +727,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         for (wait in waits + null) try {
             return signed { token ->
                 val conn = Connected()
-                val call = Http.client.newCall(req(sv.path(ModelJob.Chat), token).tag(Connected::class.java, conn).header("Accept", "text/event-stream").post(body).build())
+                val call = httpClient.newCall(req(sv.path(ModelJob.Chat), token).tag(Connected::class.java, conn).header("Accept", "text/event-stream").post(body).build())
                 watched(call) { heard, lost ->
                     val r = try { call.await() } catch (e: IOException) { throw if (conn.yes && !lost()) e else unreachable(e) }
                     heard()
@@ -728,7 +748,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         trace(model, messages, tools, session, intent)
         val body = ResponsesBody.of(model, messages, tools, toolChoice, grouped = false).toString().toRequestBody("application/json".toMediaType())
         val conn = Connected()
-        val call = Http.client.newCall(req(sv.responsesPath).tag(Connected::class.java, conn).own("session", session).own("intent", intent).session(session).header("Accept", "text/event-stream").post(body).build())
+        val call = httpClient.newCall(req(sv.responsesPath).tag(Connected::class.java, conn).own("session", session).own("intent", intent).session(session).header("Accept", "text/event-stream").post(body).build())
         watched(call) { heard, lost ->
             val r = try { call.await() } catch (e: IOException) { throw if (conn.yes && !lost()) e else unreachable(e) }
             r.reading { heard(); read(it, heard, lost, onEvent) }
@@ -786,8 +806,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         if (sv.computer != null) return ComputerAsServer.look(sv) is Checked.Listed
         val conn = Connected()
         // No token for this: any answer will do.
-        if (login) return try { Http.fresh.newCall(Request.Builder().url(base + sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
-        return try { Http.fresh.newCall(req(sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
+        if (login) return try { freshClient.newCall(Request.Builder().url(base + sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
+        return try { freshClient.newCall(req(sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
     }
 
     /**
@@ -798,13 +818,13 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         if (sv.computer != null) return reachable()
         val conn = Connected()
         val ask = if (login) Request.Builder().url(base + sv.listPath) else req(sv.listPath)
-        return try { Http.fresh.newCall(ask.tag(Connected::class.java, conn).get().build()).await().reading { it.code !in 502..504 } }
+        return try { freshClient.newCall(ask.tag(Connected::class.java, conn).get().build()).await().reading { it.code !in 502..504 } }
         catch (e: IOException) { conn.yes && e is java.io.InterruptedIOException }
     }
 
     suspend fun image(model: String, prompt: String, size: String = "1024x1024", seed: Long? = null): ByteArray {
         val body = buildJsonObject { put("model", model); put("prompt", prompt); /* Which sizes OpenRouter takes depends on the model, and it answers with the picture itself. */ if (sv.service != Service.OpenRouter) { put("size", size); put("n", 1); put("response_format", "b64_json") }; if (seed != null) put("seed", seed) }
-        val c = Http.client.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
+        val c = httpClient.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
         return send(c, req(ModelJob.Images).post(body.toString().toRequestBody("application/json".toMediaType()))) { picture(it) }
     }
 
@@ -822,7 +842,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** Changes the first of [images] as [words] say, with the others used for it. The size is left out, so the server keeps the shape of the picture. */
     suspend fun edit(model: String, images: List<ByteArray>, words: String, seed: Long? = null): ByteArray {
-        val c = Http.client.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
+        val c = httpClient.newBuilder().readTimeout(10, TimeUnit.MINUTES).build()
         if (sv.service == Service.OpenRouter) {
             val body = buildJsonObject {
                 put("model", model); put("prompt", words); if (seed != null) put("seed", seed)
@@ -838,7 +858,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** What the edits path answers to a request that holds no picture. */
     suspend fun editProbe(model: String): Int {
-        val c = Http.client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+        val c = httpClient.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
         return send(c, req(sv.edits).post(editForm(model).build())) { it.code }
     }
 
@@ -848,7 +868,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             .addFormDataPart("model", model).addFormDataPart("response_format", "json")
             .apply { if (lang.isNotEmpty()) addFormDataPart("language", lang) }
             .addFormDataPart("file", "speech.wav", wav.toRequestBody("audio/wav".toMediaType())).build()
-        val c = Http.client.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
+        val c = httpClient.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
         return send(c, req(ModelJob.Stt).post(form)) {
             if (!it.isSuccessful) fail(it)
             val j = withContext(Dispatchers.IO) { Json.parseToJsonElement(it.body.string()).jsonObject }
@@ -868,7 +888,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         val body = buildJsonObject { put("model", model); put("input", text); if (by != null) put("voice", by); put("response_format", "pcm")
             // llama.cpp makes the whole sound first unless it is asked for a stream.
             if (talks) { put("stream", true); put("stream_format", "audio") } }
-        val c = Http.client.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
+        val c = httpClient.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
         val conn = Connected()
         val rq = req(ModelJob.Tts).post(body.toString().toRequestBody("application/json".toMediaType()))
         val call = c.newCall(rq.tag(Connected::class.java, conn).build())
@@ -931,7 +951,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     /** The voices of [model]. Most servers have one list for all models, a known service lists them with each one. Empty when there is no such list or no answer. */
     suspend fun voices(model: String = ""): List<Voice> = if (sv.service != null || row(model)?.speaks == true) voicesOf(model).map { Voice(it) } else named("/v1/audio/voices")
     private suspend fun named(path: String): List<Voice> = try {
-        Http.fresh.newCall(req(path).get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
+        freshClient.newCall(req(path).get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
 
     internal companion object {

@@ -162,6 +162,8 @@ object Research {
         keep: suspend (ResearchKept) -> Unit = {},
         away: suspend () -> Boolean = { false },
         finish: String = "",
+        ephemeral: Boolean = false,
+        proxyUrl: String = "",
     ): Report = coroutineScope {
         // Only the time at work counts, also when the work was cut in between.
         val t0 = System.currentTimeMillis() - (kept?.spentMs ?: 0)
@@ -169,7 +171,7 @@ object Research {
         val resolved = if (chatModel.isNotBlank()) Use(s.of(ModelJob.Chat), chatModel) else Jobs.research(s)
         val model = resolved.model.ifBlank { s.chatModel }
         val server = resolved.server
-        val serverRh = Rh(server, s.label(server))
+        val serverRh = Rh(server, s.label(server), ephemeral = ephemeral, proxyUrl = proxyUrl)
         val deepModel = Catalog.lists.value[server.id]?.models?.firstOrNull { it.id == model }?.searches == true
         val id = java.lang.Long.toString(System.nanoTime(), 36)
         val session = "research-$id"
@@ -940,11 +942,18 @@ object Research {
     /** The `research` tool: the report goes back to the model, which answers from it, and is stored as a document of the chat. */
     suspend fun tool(question: String, env: ToolEnv): String {
         if (question.isBlank()) throw RhException("Give a question to research.")
+        if (env.tempSwitches != null && (!env.tempSwitches.researchAndTools || !env.tempSwitches.webSearch || env.tempSwitches.localOnly)) {
+            return "Error: Research is off for this temporary chat."
+        }
         if (env.plans && !env.prefs.value.autoMode && ToolLevels.of(env.prefs.value, env.tools.first { it.name == Wish.Report.tool }) == "ask") {
             env.show(AgentEvent.Plan(question))
             return PLANNED
         }
-        val by = Searching.of(env.prefs.value, { rests, last -> env.prefs.update { it.copy(searchRests = rests, searchLast = last) } })
+        val ephemeral = env.temporary
+        val proxyUrl = if (ephemeral) env.prefs.value.tempProxyUrl else ""
+        val allowReaders = env.tempSwitches?.readerFallbacks ?: true
+        val activeRedactor = if (env.tempSwitches?.redact == true) env.redactor else null
+        val by = Searching.of(env.prefs.value, { rests, last -> env.prefs.update { it.copy(searchRests = rests, searchLast = last) } }, ephemeral = ephemeral, proxyUrl = proxyUrl)
         val r = execute(
             s = env.prefs.value,
             question = question,
@@ -952,8 +961,11 @@ object Research {
             depth = ResearchDepth.Normal,
             b = ResearchDepth.Normal.budget(),
             progress = { p -> env.progress(p.stage) },
-            search = by::hits,
+            search = { q -> by.hits(activeRedactor?.redactSearchQuery(q, enabled = true) ?: q) },
+            fetch = { url -> PageReading.read(url, allowReaderFallbacks = allowReaders, ephemeral = ephemeral, proxyUrl = proxyUrl).facts() },
             told = by::notes,
+            ephemeral = ephemeral,
+            proxyUrl = proxyUrl,
         )
         env.step { it.copy(finds = r.opened.map { url -> FoundLinks.Found(url, FoundLinks.From.PAGE) }) }
         if (env.chat.isEmpty() || r.checkedClaims == 0) return r.text

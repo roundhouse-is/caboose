@@ -432,6 +432,68 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Fixed once the chat has its first message, see [setTemporary]. */
     val temporary = MutableStateFlow(false)
+    private val _tempSwitches = MutableStateFlow(TempChatSwitches())
+    /** Observable per-chat switches for temporary chats (empty defaults when not temporary). */
+    val tempSwitches: StateFlow<TempChatSwitches> = _tempSwitches
+    private val _tempPrivacy = MutableStateFlow<TempChatPrivacySnapshot?>(null)
+    /** Observable privacy snapshot for the active temporary chat header, status line, and sheets. */
+    val tempPrivacy: StateFlow<TempChatPrivacySnapshot?> = _tempPrivacy
+    private var tempPrivacyJob: Job? = null
+    private val _memorySummary = MutableStateFlow<MemorySummary?>(null)
+    /** Ordinary-chat memory summary for the Privacy sheet and Settings (#484). */
+    val memorySummary: StateFlow<MemorySummary?> = _memorySummary
+    private val memoryDesk by lazy { MemorySummaryDesk(saved, prefs) }
+
+    /** Per-chat draft redaction bundle before sending a temporary chat message (#480). */
+    data class TempRedactionDraft(val text: RedactionProposal, val attachments: Map<String, RedactionProposal>)
+
+    fun setTempWebSearch(on: Boolean) { temp?.privacy?.setWebSearch(on) }
+    fun setTempPageReading(on: Boolean) { temp?.privacy?.setPageReading(on) }
+    fun setTempResearchAndTools(on: Boolean) { temp?.privacy?.setResearchAndTools(on) }
+    fun setTempLocalOnly(on: Boolean): Boolean = temp?.privacy?.setLocalOnly(on) ?: false
+    fun setTempRedact(on: Boolean) { temp?.privacy?.setRedact(on) }
+    fun setTempReaderFallbacks(on: Boolean) { temp?.privacy?.setReaderFallbacks(on) }
+    fun setTempAttachmentRedact(id: String, on: Boolean) { temp?.privacy?.setAttachmentRedact(id, on) }
+    fun setTempProxyUrl(url: String): ProxyState = temp?.privacy?.setProxyUrl(url) ?: NetworkProxyConfig.parse(url)
+    fun applyPrivateMode() {
+        prefs.update { TempChatPrivacy.applyPrivateMode(it) }
+        temp?.privacy?.refresh()
+        refreshMemorySummary()
+    }
+
+    /** Proposes redactions for outgoing temporary-chat text and only attachments whose per-attachment toggle is ON. */
+    suspend fun prepareTempRedaction(text: String, attach: List<Attachment>): TempRedactionDraft {
+        val t = temp ?: return TempRedactionDraft(RedactionProposal(text, enabled = false, items = emptyList()), emptyMap())
+        val sw = t.privacy?.switches?.value ?: TempChatPrivacy.forChat(prefs.value)
+        val textProposal = t.redaction.propose(text, enabled = sw.redact)
+        val attProposals = LinkedHashMap<String, RedactionProposal>()
+        for (doc in attach.filterIsInstance<Attachment.Doc>()) {
+            if (sw.shouldRedactAttachment(doc.id)) {
+                attProposals[doc.id] = t.redaction.proposeAttachment(doc.id, doc.text.pages.joinToString("\n\n"), sw)
+            }
+        }
+        return TempRedactionDraft(textProposal, attProposals)
+    }
+
+    /** Records an approved proposal mapping in RAM only and returns outgoing text plus any opted-in attachment text. */
+    fun applyTempRedaction(draft: TempRedactionDraft): Pair<String, Map<String, String>> {
+        val t = temp ?: return draft.text.originalText to emptyMap()
+        val outgoing = t.redaction.apply(draft.text).outgoingText
+        val outAttachments = draft.attachments.mapValues { (_, prop) -> t.redaction.apply(prop).outgoingText }
+        return outgoing to outAttachments
+    }
+
+    /** Restores placeholders locally in RAM for display without mutating stored messages. */
+    fun restoreTempDisplayText(text: String): String = temp?.redaction?.restore(text) ?: text
+
+    fun refreshMemorySummary() {
+        viewModelScope.launch(Dispatchers.IO) { _memorySummary.value = memoryDesk.summary() }
+    }
+
+    /** Sets About me to Nothing and deletes all saved facts on this phone. Never touches temporary chat data. */
+    suspend fun resetOrdinaryMemory(): MemoryResetResult = withContext(Dispatchers.IO) {
+        memoryDesk.reset().also { _memorySummary.value = it.summary }
+    }
     /** Where this chat keeps files it makes: its own cache folder when temporary. */
     fun filesDir(): File = TempChat.mediaDir(ctx.filesDir, temp?.files?.dir)
     /** Where a file goes that is handed to another app: null for the usual place, a folder that goes with the chat for a temporary one. */
@@ -552,8 +614,27 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun newTemporaryChat() {
         moved = true; pickSkill(null); warmUp.stop()
         stash(); endTemporary()
-        val t = TempChat.start(ctx)
-        temp = t; tempAgent = Agent(ctx, t.db, temporary = true, tempDir = t.files.dir); temporary.value = true; store.value = t.db
+        val t = TempChat.start(ctx, prefs)
+        temp = t
+        tempAgent = Agent(
+            ctx,
+            t.db,
+            temporary = true,
+            tempDir = t.files.dir,
+            tempSwitches = { t.privacy?.switches?.value ?: TempChatPrivacy.forChat(prefs.value) },
+            redactor = t.redaction,
+        )
+        temporary.value = true; store.value = t.db
+        t.privacy?.let { p ->
+            _tempSwitches.value = p.switches.value
+            _tempPrivacy.value = p.snapshot.value
+            tempPrivacyJob = viewModelScope.launch {
+                p.snapshot.collect { snap ->
+                    _tempSwitches.value = snap.switches
+                    _tempPrivacy.value = snap
+                }
+            }
+        }
         convId.value = null; keep["chat"] = null; turn.value = Turn(temporary = true); quote.value = ""; about.value = ""
         show(Draft())
     }
@@ -577,6 +658,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** Drops the temporary chat: waits for its turn to stop so nothing writes to a closed database, then deletes it. */
     private fun endTemporary() {
         val t = temp ?: return
+        tempPrivacyJob?.cancel(); tempPrivacyJob = null
+        _tempPrivacy.value = null
+        _tempSwitches.value = TempChatPrivacy.forChat(prefs.value)
+        t.redaction.clear()
         stopReading(); attached.value.copies.forEach(::dropCopy)
         val jobs = turn.value.let { listOfNotNull(it.job, it.talk) }
         if (turn.value.talk?.isActive == true) LiveBus.commands.tryEmit(LiveCmd.End)
@@ -1855,6 +1940,9 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         stash(); speaker.stop()
         // The app is closing or its task is gone: the temporary chat goes with it, now and not on a timer. Answers of other chats go on.
         temp?.let { t ->
+            tempPrivacyJob?.cancel(); tempPrivacyJob = null
+            _tempPrivacy.value = null
+            t.redaction.clear()
             val jobs = turn.value.let { listOfNotNull(it.job, it.talk) }
             temp = null; jobs.forEach { it.cancel() }; t.files.discard()
             ContextEngine.scope.launch { jobs.joinAll(); t.discard() }

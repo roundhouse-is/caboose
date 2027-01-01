@@ -18,7 +18,12 @@ import java.time.ZonedDateTime
  *  - history is append-only; nothing slides. The chat is compacted once, late, into a summary
  *  - anything volatile (the time, memories that match this message) rides at the tail of the last user message
  */
-class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false) {
+class ContextEngine(
+    private val ctx: Context,
+    private val db: AppDb = AppDb.get(ctx),
+    private val temporary: Boolean = false,
+    private val tempSwitches: (() -> TempChatSwitches)? = null,
+) {
     private val dao = db.dao()
     private val prefs = Prefs.get(ctx)
     private val about = AboutDesk(db, { prefs.value })
@@ -64,7 +69,8 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         val mem = !temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline
         val own = if (temporary || mem) null else about.tail(convId, userText, system, room, asked)
         val known = own?.known ?: if (mem) recall.matches(userText).filter { it !in system } else emptyList()
-        return buildTail(userText, system, known, ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), here = if (here) app.caboose.place.TownNow.line(ctx, convId) else "", run = run, most = if (mem) MEM_MATCHES else known.size, note = own?.note.orEmpty())
+        val tempNote = if (temporary) TempChatPrivacy.tailNote(tempSwitches?.invoke()) else ""
+        return buildTail(userText, system, known, ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), here = if (here) app.caboose.place.TownNow.line(ctx, convId) else "", run = run, most = if (mem) MEM_MATCHES else known.size, note = own?.note.orEmpty()) + tempNote
     }
 
     /** What a realtime session gets once beside [system], since it hears the words of the person only after its tail went. */

@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import app.caboose.net.Http
+import app.caboose.net.PrivacyHeaders
 import app.caboose.net.RhException
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
@@ -92,15 +93,17 @@ object WebSearch {
     }
 
     /** The region of [where] in DuckDuckGo's own spelling; none when it has no such region. */
-    internal fun webRequest(q: String, where: SearchWhere): Request {
+    internal fun webRequest(q: String, where: SearchWhere, ephemeral: Boolean = false): Request {
         val form = FormBody.Builder().add("q", q)
         SearchParams.duck(where).takeIf { it.isNotEmpty() }?.let { form.add("kl", it) }
-        return Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", AGENT).post(form.build()).build()
+        return Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", AGENT).apply {
+            PrivacyHeaders.applyTo(this, ephemeral = ephemeral, roundhouse = false)
+        }.post(form.build()).build()
     }
 
-    internal suspend fun web(q: String, where: SearchWhere = SearchWhere.phone()): List<Builtins.Hit> {
-        val rq = webRequest(q, where)
-        return http.newCall(rq).whole { r ->
+    internal suspend fun web(q: String, where: SearchWhere = SearchWhere.phone(), ephemeral: Boolean = false, proxyUrl: String = ""): List<Builtins.Hit> {
+        val rq = webRequest(q, where, ephemeral = ephemeral)
+        return PrivacyHeaders.clientFor(http, proxyUrl, ephemeral).newCall(rq).whole { r ->
             if (r.code in 500..599) throw SearchRefused()
             val html = withContext(Dispatchers.IO) { r.body.string() }
             if (refused(r.code, html)) throw SearchRefused()
@@ -123,11 +126,14 @@ object WebSearch {
     }
 
     /** In the person's language, since a question finds little in another one. */
-    internal suspend fun wikipedia(q: String, language: String): List<Builtins.Hit> {
+    internal suspend fun wikipedia(q: String, language: String, ephemeral: Boolean = false, proxyUrl: String = ""): List<Builtins.Hit> {
         val url = "https://$language.wikipedia.org/w/api.php?action=query&list=search&format=json&formatversion=2".toHttpUrl().newBuilder()
             .addQueryParameter("srsearch", q.take(300)).addQueryParameter("srlimit", "$MAX").build()
         // The address rules of Wikipedia ask an app to name itself.
-        return http.newCall(Request.Builder().url(url).header("User-Agent", AGENT).build()).whole { r ->
+        val rq = Request.Builder().url(url).header("User-Agent", AGENT).apply {
+            PrivacyHeaders.applyTo(this, ephemeral = ephemeral, roundhouse = false)
+        }.build()
+        return PrivacyHeaders.clientFor(http, proxyUrl, ephemeral).newCall(rq).whole { r ->
             if (!r.isSuccessful) throw RhException("Wikipedia is unavailable (${r.code}).")
             parseWikipedia(withContext(Dispatchers.IO) { r.body.string() }, language)
         }

@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import app.caboose.docs.PdfWords
 import app.caboose.net.Http
+import app.caboose.net.PrivacyHeaders
 import app.caboose.net.RhException
 import app.caboose.net.whole
 import kotlinx.coroutines.Dispatchers
@@ -558,13 +559,16 @@ object Web {
             .callTimeout(25, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     }
 
-    suspend fun page(start: String): Page {
+    suspend fun page(start: String, ephemeral: Boolean = false, proxyUrl: String = ""): Page {
         var url = withContext(Dispatchers.IO) { Ssrf.check(start) }
         val via = mutableListOf(url.toString())
+        val http = PrivacyHeaders.clientFor(client, proxyUrl, ephemeral)
         var hops = 0
         while (true) {
-            val rq = Request.Builder().url(url).header("User-Agent", UA).header("Accept", "text/html,text/plain;q=0.9,*/*;q=0.5").get().build()
-            client.newCall(rq).whole { r ->
+            val rq = Request.Builder().url(url).header("User-Agent", UA).header("Accept", "text/html,text/plain;q=0.9,*/*;q=0.5").apply {
+                PrivacyHeaders.applyTo(this, ephemeral = ephemeral, roundhouse = false)
+            }.get().build()
+            http.newCall(rq).whole { r ->
                 if (r.code in setOf(301, 302, 303, 307, 308)) {
                     val loc = r.header("Location") ?: throw RhException("The page redirected nowhere.")
                     if (++hops > MAX_REDIRECTS) throw PageLoops()

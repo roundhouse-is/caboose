@@ -1,0 +1,262 @@
+{
+  "about": "Shared temporary-chat redaction vectors. All examples are invented. Both Android and iPhone run these cases.",
+  "detection": [
+    {
+      "name": "email",
+      "text": "Reply to nora.lind@example.test.",
+      "want": [
+        { "kind": "email", "original": "nora.lind@example.test", "placeholder": "[EMAIL_1]" }
+      ],
+      "outgoing": "Reply to [EMAIL_1]."
+    },
+    {
+      "name": "email_unicode",
+      "text": "Mail müller+note@café-example.test today.",
+      "want": [
+        { "kind": "email", "original": "müller+note@café-example.test", "placeholder": "[EMAIL_1]" }
+      ],
+      "outgoing": "Mail [EMAIL_1] today."
+    },
+    {
+      "name": "phone_intl",
+      "text": "Call +49 30 555 0194 now.",
+      "want": [
+        { "kind": "phone", "original": "+49 30 555 0194", "placeholder": "[PHONE_1]" }
+      ],
+      "outgoing": "Call [PHONE_1] now."
+    },
+    {
+      "name": "phone_cued_national",
+      "text": "Phone: (555) 010-2030 please.",
+      "want": [
+        { "kind": "phone", "original": "(555) 010-2030", "placeholder": "[PHONE_1]" }
+      ],
+      "outgoing": "Phone: [PHONE_1] please."
+    },
+    {
+      "name": "card_luhn",
+      "text": "Paid with 4111 1111 1111 1111 yesterday.",
+      "want": [
+        { "kind": "card", "original": "4111 1111 1111 1111", "placeholder": "[CARD_1]" }
+      ],
+      "outgoing": "Paid with [CARD_1] yesterday."
+    },
+    {
+      "name": "card_cued_invented",
+      "text": "Use card 4000 1234 5678 9010 for the test.",
+      "want": [
+        { "kind": "card", "original": "4000 1234 5678 9010", "placeholder": "[CARD_1]" }
+      ],
+      "outgoing": "Use card [CARD_1] for the test."
+    },
+    {
+      "name": "iban_invented",
+      "text": "Confirm DE12 0000 0000 0000 1234 56 please.",
+      "want": [
+        { "kind": "iban", "original": "DE12 0000 0000 0000 1234 56", "placeholder": "[IBAN_1]" }
+      ],
+      "outgoing": "Confirm [IBAN_1] please."
+    },
+    {
+      "name": "iban_gb",
+      "text": "Transfer to GB82 WEST 1234 5698 7654 32.",
+      "want": [
+        { "kind": "iban", "original": "GB82 WEST 1234 5698 7654 32", "placeholder": "[IBAN_1]" }
+      ],
+      "outgoing": "Transfer to [IBAN_1]."
+    },
+    {
+      "name": "account_number",
+      "text": "Check account 1234567890 and routing 021000021.",
+      "want": [
+        { "kind": "account", "original": "1234567890", "placeholder": "[ACCOUNT_1]" },
+        { "kind": "account", "original": "021000021", "placeholder": "[ACCOUNT_2]" }
+      ],
+      "outgoing": "Check account [ACCOUNT_1] and routing [ACCOUNT_2]."
+    },
+    {
+      "name": "tax_id_de_and_vat",
+      "text": "Steuer-ID 12 345 678 901 and VAT DE123456789.",
+      "want": [
+        { "kind": "tax_id", "original": "12 345 678 901", "placeholder": "[TAX_1]" },
+        { "kind": "tax_id", "original": "DE123456789", "placeholder": "[TAX_2]" }
+      ],
+      "outgoing": "Steuer-ID [TAX_1] and VAT [TAX_2]."
+    },
+    {
+      "name": "ssn_us_and_de",
+      "text": "SSN 123-45-6789 and 12 345678 A 123.",
+      "want": [
+        { "kind": "ssn", "original": "123-45-6789", "placeholder": "[SSN_1]" },
+        { "kind": "ssn", "original": "12 345678 A 123", "placeholder": "[SSN_2]" }
+      ],
+      "outgoing": "SSN [SSN_1] and [SSN_2]."
+    },
+    {
+      "name": "address_eu_unicode",
+      "text": "Ship to Müllerstraße 12, 10115 Ostrelde.",
+      "want": [
+        { "kind": "address", "original": "Müllerstraße 12, 10115 Ostrelde", "placeholder": "[ADDRESS_1]" }
+      ],
+      "outgoing": "Ship to [ADDRESS_1]."
+    },
+    {
+      "name": "address_en",
+      "text": "Meet at 742 Oak Lane, 94107 Riverton.",
+      "want": [
+        { "kind": "address", "original": "742 Oak Lane, 94107 Riverton", "placeholder": "[ADDRESS_1]" }
+      ],
+      "outgoing": "Meet at [ADDRESS_1]."
+    },
+    {
+      "name": "name_salutation_and_title",
+      "text": "Hi Nora Lind, ask Dr. Müller about the draft.",
+      "want": [
+        { "kind": "name", "original": "Nora Lind", "placeholder": "[NAME_1]" },
+        { "kind": "name", "original": "Müller", "placeholder": "[NAME_2]" }
+      ],
+      "outgoing": "Hi [NAME_1], ask Dr. [NAME_2] about the draft."
+    },
+    {
+      "name": "design_four_details",
+      "text": "Write a short note for Nora Lind (nora.lind@example.test) to confirm DE12 0000 0000 0000 1234 56 and +49 30 555 0194.",
+      "want": [
+        { "kind": "name", "original": "Nora Lind", "placeholder": "[NAME_1]" },
+        { "kind": "email", "original": "nora.lind@example.test", "placeholder": "[EMAIL_1]" },
+        { "kind": "iban", "original": "DE12 0000 0000 0000 1234 56", "placeholder": "[IBAN_1]" },
+        { "kind": "phone", "original": "+49 30 555 0194", "placeholder": "[PHONE_1]" }
+      ],
+      "outgoing": "Write a short note for [NAME_1] ([EMAIL_1]) to confirm [IBAN_1] and [PHONE_1]."
+    },
+    {
+      "name": "shared_words_no_false_positive",
+      "text": "Müller Café Straße 東京 👋 meeting on 2026-12-30 at 14:30 costs 42.50 euros.",
+      "want": [],
+      "outgoing": "Müller Café Straße 東京 👋 meeting on 2026-12-30 at 14:30 costs 42.50 euros."
+    }
+  ],
+  "overlap": [
+    {
+      "name": "priority_wins_over_length",
+      "text": "01234567890123456789",
+      "spans": [
+        { "kind": "name", "start": 0, "end": 18, "value": "012345678901234567" },
+        { "kind": "email", "start": 4, "end": 12, "value": "45678901" }
+      ],
+      "want": [
+        { "kind": "email", "start": 4, "end": 12 }
+      ]
+    },
+    {
+      "name": "longer_wins_on_equal_priority",
+      "text": "Nora Lind Berg",
+      "spans": [
+        { "kind": "name", "start": 0, "end": 9, "value": "Nora Lind" },
+        { "kind": "name", "start": 0, "end": 14, "value": "Nora Lind Berg" }
+      ],
+      "want": [
+        { "kind": "name", "start": 0, "end": 14 }
+      ]
+    },
+    {
+      "name": "email_beats_name_and_iban_beats_phone",
+      "text": "Contact nora.lind@example.test or DE12 0000 0000 0000 1234 56.",
+      "want": [
+        { "kind": "email", "original": "nora.lind@example.test" },
+        { "kind": "iban", "original": "DE12 0000 0000 0000 1234 56" }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "name": "keep_edit_remove",
+      "text": "For Nora Lind, mail nora.lind@example.test or call +49 30 555 0194.",
+      "overrides": [
+        { "kind": "name", "action": "edit", "placeholder": "[CLIENT]" },
+        { "kind": "email", "action": "keep" },
+        { "kind": "phone", "action": "remove" }
+      ],
+      "outgoing": "For [CLIENT], mail nora.lind@example.test or call .",
+      "applied": 1,
+      "kept": 1,
+      "removed": 1
+    },
+    {
+      "name": "off_switch_leaves_text_unchanged",
+      "text": "Write to nora.lind@example.test about DE12 0000 0000 0000 1234 56.",
+      "enabled": false,
+      "outgoing": "Write to nora.lind@example.test about DE12 0000 0000 0000 1234 56.",
+      "applied": 0
+    }
+  ],
+  "restore": [
+    {
+      "name": "reply_restores_locally",
+      "map": {
+        "[NAME_1]": { "kind": "name", "original": "Nora Lind" },
+        "[EMAIL_1]": { "kind": "email", "original": "nora.lind@example.test" },
+        "[IBAN_1]": { "kind": "iban", "original": "DE12 0000 0000 0000 1234 56" },
+        "[PHONE_1]": { "kind": "phone", "original": "+49 30 555 0194" }
+      },
+      "reply": "Hi [NAME_1], please confirm [IBAN_1]. Reply to [EMAIL_1] or [PHONE_1].",
+      "want": "Hi Nora Lind, please confirm DE12 0000 0000 0000 1234 56. Reply to nora.lind@example.test or +49 30 555 0194."
+    },
+    {
+      "name": "unknown_placeholder_untouched",
+      "map": {
+        "[NAME_1]": { "kind": "name", "original": "Nora Lind" }
+      },
+      "reply": "Hi [NAME_1], see [UNKNOWN_1].",
+      "want": "Hi Nora Lind, see [UNKNOWN_1]."
+    },
+    {
+      "name": "single_pass_no_double_expansion",
+      "map": {
+        "[NAME_1]": { "kind": "name", "original": "[EMAIL_1]" },
+        "[EMAIL_1]": { "kind": "email", "original": "nora.lind@example.test" }
+      },
+      "reply": "Hello [NAME_1].",
+      "want": "Hello [EMAIL_1]."
+    },
+    {
+      "name": "follow_up_reuses_placeholder",
+      "first": "For Nora Lind (nora.lind@example.test).",
+      "second": "Send reminder to Nora Lind about +49 30 555 0194.",
+      "want_second_outgoing": "Send reminder to [NAME_1] about [PHONE_1]."
+    }
+  ],
+  "attachments": [
+    {
+      "name": "default_off_does_not_redact",
+      "attachment_id": "att-pdf-1",
+      "toggle_on": false,
+      "extracted_text": "Account 1234567890 for Nora Lind (nora.lind@example.test).",
+      "want_enabled": false,
+      "want_outgoing": "Account 1234567890 for Nora Lind (nora.lind@example.test).",
+      "want_applied": 0
+    },
+    {
+      "name": "explicit_on_redacts_extracted_text",
+      "attachment_id": "att-pdf-2",
+      "toggle_on": true,
+      "extracted_text": "Account 1234567890 for Nora Lind (nora.lind@example.test).",
+      "want_enabled": true,
+      "want_outgoing": "Account [ACCOUNT_1] for [NAME_1] ([EMAIL_1]).",
+      "want_applied": 3
+    }
+  ],
+  "search_queries": [
+    {
+      "name": "redacts_outgoing_query_when_on",
+      "query": "invoice from nora.lind@example.test DE12 0000 0000 0000 1234 56",
+      "enabled": true,
+      "want": "invoice from [EMAIL_1] [IBAN_1]"
+    },
+    {
+      "name": "leaves_query_unchanged_when_off",
+      "query": "invoice from nora.lind@example.test DE12 0000 0000 0000 1234 56",
+      "enabled": false,
+      "want": "invoice from nora.lind@example.test DE12 0000 0000 0000 1234 56"
+    }
+  ]
+}

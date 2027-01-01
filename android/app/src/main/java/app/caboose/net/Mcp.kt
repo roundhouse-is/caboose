@@ -43,6 +43,9 @@ class McpClient(
     private val speaks: String = "",
     /** Told the version when it differs from [speaks], to keep it with the saved entry. */
     private val heard: (suspend (String) -> Unit)? = null,
+    /** True for temporary chats: sends ephemeral/no-log preference headers and applies [proxyUrl] when configured. */
+    private val ephemeral: Boolean = false,
+    private val proxyUrl: String = "",
 ) {
     /** The version this server speaks and what it offers, as [MODERN]'s `server/discover` said. [caps] is null when the version came from the saved entry. */
     private class Seen(val version: String, val caps: JsonObject?)
@@ -81,11 +84,12 @@ class McpClient(
                     heads.forEach { (k, v) -> header(k, v) }
                     if (key != null) header(key.header, key.value)
                     if (version == LEGACY) session?.let { header("Mcp-Session-Id", it) }
+                    PrivacyHeaders.applyTo(this, ephemeral = ephemeral, roundhouse = false)
                 }
                 .post(body.toString().toRequestBody("application/json".toMediaType())).build()
             // OkHttp drops Authorization when a redirect leaves the host, but not a custom header, so a custom key follows no redirect.
             val custom = key != null && !key.header.equals("Authorization", true)
-            val out = http.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).followRedirects(!custom).build().newCall(rb).whole { r ->
+            val out = PrivacyHeaders.clientFor(http, proxyUrl, ephemeral).newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).followRedirects(!custom).build().newCall(rb).whole { r ->
                 if (r.code == 401) challenge = r.headers("WWW-Authenticate")
                 if (r.code == 401 && auth != null && signedIn != null) {
                     if (attempt == 1) { auth.refused(); throw NeedsSignInException() }

@@ -14,6 +14,7 @@ import app.caboose.net.Reason
 import app.caboose.net.McpBearer
 import app.caboose.net.McpClient
 import app.caboose.net.NeedsSignInException
+import app.caboose.net.PrivacyHeaders
 import app.caboose.net.RhException
 import app.caboose.net.SpikeRowState
 import app.caboose.net.sentOn
@@ -282,11 +283,15 @@ class SearchProvider(
     http: OkHttpClient = client,
     private val bearer: McpBearer? = null,
     private val kagiMcpUrl: String = "",
+    /** True for temporary chats: sends ephemeral/no-log preference headers and applies [proxyUrl] when configured. */
+    private val ephemeral: Boolean = false,
+    private val proxyUrl: String = "",
 ) {
     private val baseText = login.url.ifBlank { kind.base }.trim().trimEnd('/')
     private val base: HttpUrl? = baseText.toHttpUrlOrNull()
     private val key = app.caboose.net.ServerKey.clean(login.key)
-    private val http = if (key.isEmpty()) http else http.newBuilder().sameHost().build()
+    private val baseHttp = if (key.isEmpty()) http else http.newBuilder().sameHost().build()
+    private val netHttp: OkHttpClient get() = PrivacyHeaders.clientFor(baseHttp, proxyUrl, ephemeral)
 
     /** [where]: the country and language the search leans to, by default the phone's. */
     suspend fun hits(query: String, where: SearchWhere = SearchWhere.phone()): List<Builtins.Hit> {
@@ -299,7 +304,7 @@ class SearchProvider(
         if (kind == SearchKind.Parallel || kind == SearchKind.Exa) return mcp(q)
         val rq = request(q, where)
         return try {
-            http.newCall(rq).whole { r ->
+            netHttp.newCall(rq).whole { r ->
                 val body = withContext(Dispatchers.IO) { r.body.string() }
                 val hasKey = key.isNotEmpty()
                 // The other services have one address, which nobody enters.
@@ -342,14 +347,14 @@ class SearchProvider(
     }
 
     private suspend fun duck(q: String, where: SearchWhere): List<Builtins.Hit> = try {
-        WebSearch.web(q, where).map { it.copy(service = SearchKind.DuckDuckGo.label) }
+        WebSearch.web(q, where, ephemeral = ephemeral, proxyUrl = proxyUrl).map { it.copy(service = SearchKind.DuckDuckGo.label) }
     } catch (e: SearchRefused) { throw SearchFault("it turned the phone away", kind = SearchFaultKind.TurnedAway)
     } catch (e: CancellationException) { throw e
     } catch (e: InterruptedIOException) { throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
     } catch (e: IOException) { throw if (offline(e)) SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true) else SearchFault("it could not be reached", kind = SearchFaultKind.Fault) }
 
     private suspend fun wiki(q: String, language: String): List<Builtins.Hit> = try {
-        WebSearch.wikipedia(q.take(300), WebSearch.wikiLanguage(language)).map { it.copy(service = SearchKind.Wikipedia.label) }
+        WebSearch.wikipedia(q.take(300), WebSearch.wikiLanguage(language), ephemeral = ephemeral, proxyUrl = proxyUrl).map { it.copy(service = SearchKind.Wikipedia.label) }
     } catch (e: CancellationException) { throw e
     } catch (e: InterruptedIOException) { throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
     } catch (e: RhException) {
@@ -366,7 +371,7 @@ class SearchProvider(
         if (!url.startsWith("http://") && !url.startsWith("https://")) throw SearchFault("its address is not valid", kind = SearchFaultKind.Other)
         val auth = bearer ?: throw SearchFault("it needs a key", kind = SearchFaultKind.Other)
         return try {
-            val client = McpClient(url, "", auth = auth, http = http)
+            val client = McpClient(url, "", auth = auth, http = baseHttp, ephemeral = ephemeral, proxyUrl = proxyUrl)
             val choice = mcpChoice(SearchKind.Kagi, client)
             val args = buildJsonObject {
                 if (choice.array) put(choice.field, buildJsonArray { add(q) }) else put(choice.field, q)
@@ -411,7 +416,7 @@ class SearchProvider(
         if (!url.startsWith("http://") && !url.startsWith("https://")) throw SearchFault("its address is not valid", kind = SearchFaultKind.Other)
         val hasKey = key.isNotEmpty()
         return try {
-            val client = McpClient(url, key, http = http)
+            val client = McpClient(url, key, http = baseHttp, ephemeral = ephemeral, proxyUrl = proxyUrl)
             val choice = mcpChoice(SearchKind.of(kind.id), client)
             val args = buildJsonObject {
                 if (choice.array) put(choice.field, buildJsonArray { add(q) }) else put(choice.field, q)
@@ -462,6 +467,7 @@ class SearchProvider(
         if (key.isNotEmpty()) header("Authorization", "Bearer $key")
         if (kind == SearchKind.Tavily) { if (key.isEmpty()) header("X-Tavily-Access-Mode", "keyless") else removeHeader("X-Tavily-Access-Mode") }
         if (kind == SearchKind.Brave && key.isNotEmpty()) { header("X-Subscription-Token", key); removeHeader("Authorization") }
+        PrivacyHeaders.applyTo(this, ephemeral = ephemeral, roundhouse = false)
         return this
     }
     private fun post(base: HttpUrl, body: JsonObject, path: String = "/search") = Request.Builder().url(base.newBuilder().addPathSegments(path.trim('/')).build()).signed()
@@ -701,6 +707,8 @@ class Searching(
     private val call: (suspend (SearchKind, SearchLogin, String, SearchWhere) -> List<Builtins.Hit>)? = null,
     private val kagiBearer: McpBearer? = null,
     private val kagiMcpUrl: String = "",
+    private val ephemeral: Boolean = false,
+    private val proxyUrl: String = "",
 ) {
     @Volatile var failure: String? = null
     @Volatile var trace: SearchTrace? = null
@@ -712,7 +720,7 @@ class Searching(
     private suspend fun ask(k: SearchKind, q: String, where: SearchWhere): List<Builtins.Hit> {
         val login = s.searchLogin(k)
         return (call?.invoke(k, login, q, where)
-            ?: SearchProvider(k, login, bearer = if (k == SearchKind.Kagi) kagiBearer else null, kagiMcpUrl = kagiMcpUrl).hits(q, where)).filterNot { PageKinds.isAd(it.url) }
+            ?: SearchProvider(k, login, bearer = if (k == SearchKind.Kagi) kagiBearer else null, kagiMcpUrl = kagiMcpUrl, ephemeral = ephemeral, proxyUrl = proxyUrl).hits(q, where)).filterNot { PageKinds.isAd(it.url) }
     }
 
     /** [where]: by default the phone's region and the person's language. */
@@ -885,7 +893,12 @@ class Searching(
     }
 
     companion object {
-        fun of(s: Settings, save: (Map<String, SearchRest>, Map<String, Long>) -> Unit = { _, _ -> }, now: () -> Long = System::currentTimeMillis): Searching =
-            Searching(s, save, now, kagiBearer = KagiSignIn.bearerIfSignedIn())
+        fun of(
+            s: Settings,
+            save: (Map<String, SearchRest>, Map<String, Long>) -> Unit = { _, _ -> },
+            now: () -> Long = System::currentTimeMillis,
+            ephemeral: Boolean = false,
+            proxyUrl: String = "",
+        ): Searching = Searching(s, save, now, kagiBearer = KagiSignIn.bearerIfSignedIn(), ephemeral = ephemeral, proxyUrl = proxyUrl)
     }
 }

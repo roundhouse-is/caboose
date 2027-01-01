@@ -113,15 +113,24 @@ private class TurnRoute(val base: String) {
 private class Asked(val text: String, val served: String?, val finish: String?)
 
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */
-class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false, private val tempDir: java.io.File? = null) {
+class Agent(
+    private val ctx: Context,
+    private val db: AppDb = AppDb.get(ctx),
+    private val temporary: Boolean = false,
+    private val tempDir: java.io.File? = null,
+    private val tempSwitches: (() -> TempChatSwitches)? = null,
+    private val redactor: RedactionSession? = null,
+) {
     internal fun filesDir(): java.io.File = TempChat.mediaDir(ctx.filesDir, tempDir)
     private val prefs = Prefs.get(ctx)
-    private val registry = ToolRegistry(ctx, db, temporary, tempDir)
+    private val effectiveSwitches: (() -> TempChatSwitches)? =
+        if (temporary) ({ tempSwitches?.invoke() ?: TempChatPrivacy.forChat(prefs.value) }) else null
+    private val registry = ToolRegistry(ctx, db, temporary, tempDir, effectiveSwitches, redactor)
     /** Nothing of this chat outlives it, so it cannot hold work that runs on later. */
     private val passing = temporary || tempDir != null
     fun registry() = registry
 
-    private val engine = ContextEngine(ctx, db, temporary)
+    private val engine = ContextEngine(ctx, db, temporary, effectiveSwitches)
     /** The window each chat was last sent with, so a switch to one with less room compacts first. Not kept across restarts: the 85% rule still guards the send. */
     private val ctxSeen = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val memo: Sensor.Memo by lazy { if (temporary) TempChat.Memo() else Sensor.PrefsMemo(ctx) }
@@ -384,7 +393,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             // For this one turn only, chats run on the server that was asked for. Its list, its key and what was learned about it are used.
             s = if (server == null || model == null) usual else usual.choose(ModelJob.Chat, model, server)
             elsewhere = s.of(ModelJob.Chat).id != usual.of(ModelJob.Chat).id
-            rh = Rh(s)
+            rh = Rh(s, ephemeral = temporary, proxyUrl = if (temporary) usual.tempProxyUrl else "")
             dao = db.dao()
             conv = dao.conversation(conversationId)
             wantsImage = lastUser != null
@@ -424,15 +433,23 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 val (t, _) = splitDocs(m.content)
                 t + DocMessage.kept(m.content, TempChat.mediaDir(ctx.filesDir, tempDir)).joinToString("") { (_, words) -> "\n" + words }
             }.orEmpty()
+            val activeSwitches = effectiveSwitches?.invoke()
+            if (activeSwitches?.localOnly == true && !activeSwitches.localOnlyAvailable) {
+                throw RhException("Local-only mode needs an on-device chat model.")
+            }
             capsNow = Caps.of(s)
             skillsOn = capsNow.skills && SkillPrefs.get(ctx).on.value && !temporary
             // Not in the registry: this tool belongs to a chat that started with it, and only one with the user in front of it.
-            lane = if ((action == Action.Main || inChat) && interactive && capsNow.tools) ScreenLane.tools(ctx, conversationId, history.none { it.role == "assistant" }, temporary) else emptyList()
+            val allowScreenLane = activeSwitches == null || (activeSwitches.researchAndTools && !activeSwitches.localOnly)
+            lane = if (allowScreenLane && (action == Action.Main || inChat) && interactive && capsNow.tools) ScreenLane.tools(ctx, conversationId, history.none { it.role == "assistant" }, temporary) else emptyList()
             // A chat with a small window carries the tool for files only once it has one. A large one has it from the start, so its tool block never changes.
             files = DocTool.refs(history)
             made = docs.found()
-            offered = offer(registry.all(conversationId) + lane, capsNow, action, budget, skillsOn, files.isNotEmpty() || made.refs.isNotEmpty(), chats = action == Action.Main || inChat || oneOff, interactive)
-                .let { app.caboose.surfaces.RunTools.hold(it, only) }
+            offered = TempChat.offer(
+                offer(registry.all(conversationId) + lane, capsNow, action, budget, skillsOn, files.isNotEmpty() || made.refs.isNotEmpty(), chats = action == Action.Main || inChat || oneOff, interactive),
+                temporary,
+                activeSwitches,
+            ).let { app.caboose.surfaces.RunTools.hold(it, only) }
             usable = if (toolsState == Tri.No && !protocol) emptyList() else offered.filter { registry.enabled(it) && registry.perm(it) != "off" }
             val askMissingMail = !temporary && capsNow.tools && action == Action.Main && app.caboose.mail.MailHub.accounts(ctx).all.isEmpty() && app.caboose.suggestions.SuggestionRules.mayConsider(usual.suggestionLedger, app.caboose.suggestions.SuggestionKind.Mail, usual.suggestionsOn, System.currentTimeMillis())
             // Only a list that has something in it is worth a question; its line rides in the tail, never in the prompt.
@@ -444,7 +461,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             hasFile = wantsImage || history.lastOrNull { it.role == "user" }?.let { it.kind == "image" || splitDocs(it.content).second.isNotEmpty() || app.caboose.docs.DocMessage.gone(it.content) } == true
             // Nothing else is asked for a spoken turn, so there the question goes out only when a name has to be told from the same word elsewhere: a number and the folder of the chat are sure.
             val askFolders = (if (mayFolders && decider != null) FolderTail.asks(ctx, dao, conversationId, userTexts.lastOrNull().orEmpty(), hasFile) else emptyList()).let { l -> if (action == Action.Live && l.none { it.about }) emptyList() else l }
-            val given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.mail.MailTools.given(usable) + FolderTool.given(ctx, usable) + app.caboose.calendar.CalendarRead.given(usable)
+            val given = Modes.filterExtra(Modes.extra(history), activeSwitches) + made.tools + only.orEmpty() + app.caboose.mail.MailTools.given(usable) + FolderTool.given(ctx, usable) + app.caboose.calendar.CalendarRead.given(usable)
             // A spoken turn does not wait for a look at every missing tool: it took 2.8 seconds of silence for each question and added nothing. The model has `more_tools`.
             sensed = if (usable.isEmpty() && !askHealth && !askNoted && askFolders.isEmpty() || warm && history.isEmpty() && action != Action.Live) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = given, decider = decider, askMissingMail = askMissingMail, gated = gated, askPlaces = notForMe.isNotEmpty(), askHealth = askHealth, askNoted = askNoted, folders = askFolders, askTools = Decide.model(usual) == null || !spoken && !(warm && action == Action.Live))
             if (!warm && sensed.needsMail) emit(AgentEvent.MissingConnection(app.caboose.connections.OfferKind.Mail))

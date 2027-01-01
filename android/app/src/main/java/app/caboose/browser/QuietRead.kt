@@ -82,7 +82,7 @@ object QuietRead {
         override val chat get() = env.lane?.key ?: env.chat
         override val attended get() = env.attended
         override val room get() = minOf(WebPages.room(env), Budget.forCtx(env.window).toolResultChars)
-        override val mayRead get() = env.prefs.value.let { (it.toolOn[WebPages.NAME] ?: true) && (it.toolPerm[WebPages.NAME] ?: "auto") == "auto" }
+        override val mayRead get() = env.prefs.value.let { (it.toolOn[WebPages.NAME] ?: true) && (it.toolPerm[WebPages.NAME] ?: "auto") == "auto" } && (env.tempSwitches?.let { it.pageReading && !it.localOnly } ?: true)
         override val privateTask get() = env.temporary || env.prefs.value.privateBrowser
         override fun busy(job: Job?) = Browser.of(job) != null
         override suspend fun found(url: String) = app.caboose.agent.FoundLinks.inChat(env).pick(url) != null

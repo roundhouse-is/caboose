@@ -60,15 +60,23 @@ object WebPages {
     private val further = Regex("\"(search|parts)\"\\s*:")
 
     suspend fun read(a: JsonObject, room: Int, env: ToolEnv? = null): String {
+        if (env?.tempSwitches != null && (!env.tempSwitches.pageReading || env.tempSwitches.localOnly)) {
+            return "Error: Page reading is off for this temporary chat."
+        }
         fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         val url = address(Ssrf.whole(s("url"))); val search = s("search"); val parts = s("parts")
         if (PageKinds.isResults(url)) return RESULTS
         if (isAbsent(url)) return "Error: $AGAIN"
         val priv = env != null && (env.temporary || env.prefs.value.privateBrowser)
+        val allowReaders = env?.tempSwitches?.readerFallbacks ?: true
+        val ephemeral = env?.temporary == true
+        val proxyUrl = if (ephemeral) env?.prefs?.value?.tempProxyUrl.orEmpty() else ""
         // Without a place to look for, the page is wanted as it is now.
-        val p = (if (search.isEmpty() && parts.isEmpty()) null else known(url)) ?: try { page(url) } catch (e: PageAnswered) {
+        val p = (if (search.isEmpty() && parts.isEmpty()) null else known(url)) ?: try {
+            page(url, allowReaderFallbacks = allowReaders, ephemeral = ephemeral, proxyUrl = proxyUrl)
+        } catch (e: PageAnswered) {
             if (env != null && url.isNotBlank()) env.step { it.copy(readPage = app.caboose.browser.ReadPageCard.failed(url, e.status, e.message.orEmpty(), privateTask = priv)) }
-            if (e.page != null) return missing(e, url, search, room)
+            if (e.page != null) return missing(e, url, search, room, allowReaderFallbacks = allowReaders, ephemeral = ephemeral, proxyUrl = proxyUrl)
             throw if (e.status in shut) RhException("${e.message} $BROWSER") else e
         } catch (e: PageUnread) {
             if (env != null && url.isNotBlank()) env.step { it.copy(readPage = app.caboose.browser.ReadPageCard.failed(url, detail = e.reason, privateTask = priv)) }
@@ -121,8 +129,16 @@ object WebPages {
     }
 
     /** The page as it is now. It stays for the passages a model asks for next. Without [judge] its words are used as they are (the front page of a missing address). */
-    internal suspend fun page(url: String, judge: Boolean = true): Web.Page = address(url).let { u ->
-        try { PageReading.read(u, judge = judge).also { keep(u, it) } } catch (e: RhException) { throw e } catch (e: java.io.IOException) {
+    internal suspend fun page(
+        url: String,
+        judge: Boolean = true,
+        allowReaderFallbacks: Boolean = true,
+        ephemeral: Boolean = false,
+        proxyUrl: String = "",
+    ): Web.Page = address(url).let { u ->
+        try {
+            PageReading.read(u, judge = judge, allowReaderFallbacks = allowReaderFallbacks, ephemeral = ephemeral, proxyUrl = proxyUrl).also { keep(u, it) }
+        } catch (e: RhException) { throw e } catch (e: java.io.IOException) {
             // A request that was cancelled ends as an IOException too.
             currentCoroutineContext().ensureActive()
             throw RhException(unreached(e))
@@ -141,11 +157,21 @@ object WebPages {
      * An address that does not exist, mostly one the model made up. The site says more than a number: such a page often has the opening hours
      * or the search of the site on it, and the menu of the front page has the address that was meant.
      */
-    internal suspend fun missing(e: PageAnswered, url: String, search: String, room: Int): String {
+    internal suspend fun missing(
+        e: PageAnswered,
+        url: String,
+        search: String,
+        room: Int,
+        allowReaderFallbacks: Boolean = true,
+        ephemeral: Boolean = false,
+        proxyUrl: String = "",
+    ): String {
         if (absent.size > 200) absent.clear()
         absent[url] = System.currentTimeMillis()
         val p = e.page!!; val root = url.toHttpUrlOrNull()?.resolve("/")?.toString()
-        val front = if (root == null || root == url) null else known(root) ?: try { page(root, judge = false) } catch (c: CancellationException) { throw c } catch (_: Exception) { null }
+        val front = if (root == null || root == url) null else known(root) ?: try {
+            page(root, judge = false, allowReaderFallbacks = allowReaderFallbacks, ephemeral = ephemeral, proxyUrl = proxyUrl)
+        } catch (c: CancellationException) { throw c } catch (_: Exception) { null }
         val said = p.text.take(room / 4).let { if (it.isBlank()) "" else "\n\nThe site shows this instead:\n$it" }
         val links = SiteLinks.best((front?.every.orEmpty() + p.every).filterNot { isAbsent(it.url) }, SiteLinks.words(search + " " + url.substringAfter("://").substringAfter('/', "")), room / 3)
         return "Error: ${e.message} $GUESS" + if (said.isEmpty() && links.isEmpty()) "" else "\n" + WebText.wrap(NAME, (said + SiteLinks.text(links, "Addresses that this site has:")).trim())

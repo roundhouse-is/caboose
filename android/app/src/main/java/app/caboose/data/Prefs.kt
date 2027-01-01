@@ -246,6 +246,10 @@ data class Settings(
     val aboutGone: Map<String, Long> = emptyMap(),
     /** Automatically look up unknown non-delicate merchants using only merchant name and country code. ON by default. */
     val resolveMerchantsAuto: Boolean = true,
+    /** Remembered per-person choice for web search in new temporary chats. Phone-local, starts ON. */
+    val tempWebSearch: Boolean = true,
+    /** Optional user-controlled HTTP/HTTPS/SOCKS5 proxy URL for temporary chats. Phone-local, not in backups. */
+    val tempProxyUrl: String = "",
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -464,6 +468,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         aboutOff = sp.getBoolean("aboutOff", false), aboutCount = sp.getBoolean("aboutCount", true),
         aboutGone = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("aboutGone", "").orEmpty()) }.getOrDefault(emptyMap()),
         resolveMerchantsAuto = sp.getBoolean("resolveMerchantsAuto", true),
+        tempWebSearch = sp.getBoolean("tempWebSearch", true),
+        tempProxyUrl = sp.getString("tempProxyUrl", "") ?: "",
         newsSeen = if (fresh()) version else sp.getString("newsSeen", "").orEmpty(),
     )
 
@@ -492,6 +498,8 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("rxApp", n.rxApp).putString("rxAppName", n.rxAppName)
             .putString("bringServer", n.bringServer).putString("newsSeen", n.newsSeen).putBoolean("aboutOff", n.aboutOff).putBoolean("aboutCount", n.aboutCount).putString("aboutGone", Json.encodeToString(n.aboutGone))
             .putBoolean("resolveMerchantsAuto", n.resolveMerchantsAuto)
+            .putBoolean("tempWebSearch", n.tempWebSearch)
+            .putString("tempProxyUrl", n.tempProxyUrl)
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)

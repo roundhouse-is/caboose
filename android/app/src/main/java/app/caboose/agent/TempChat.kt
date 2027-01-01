@@ -3,7 +3,10 @@ package app.caboose.agent
 import android.content.Context
 import androidx.room.Room
 import app.caboose.data.AppDb
+import app.caboose.data.Prefs
 import app.caboose.data.Settings
+import app.caboose.docs.DocTool
+import app.caboose.documents.DocWrite
 import app.caboose.mem.MemHub
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,12 +25,42 @@ object TempChat {
     /** Every tool that reads or writes long-term memory, local or Nowledge Mem, or reads the saved chats. */
     val memoryTools: Set<String> = setOf("memory_save", "memory_search", PastChats.NAME) + MemTools.names
 
+    /** Strictly local tools allowed even when research and external tools are off or local-only mode is on. */
+    val localTools: Set<String> = setOf("code_run", DocTool.NAME, DocWrite.NAME, UiShow.NAME, "device_info")
+
+    /** Web search tool gated by [TempChatSwitches.webSearch]. */
+    val webSearchTools: Set<String> = setOf("web_search")
+
+    /** Page reading and browsing tools gated by [TempChatSwitches.pageReading]. */
+    val pageReadingTools: Set<String> = setOf(WebPages.NAME, "open_url") + app.caboose.browser.BrowserTools.names
+
+    /** Research tools gated by [TempChatSwitches.researchAndTools] and [TempChatSwitches.webSearch]. */
+    val researchTools: Set<String> = setOf("research")
+
     /** A chat can change its kind until its first message makes it ([chat] is its id). After that its store and its prompt are fixed. */
     fun canSwitch(chat: String?, busy: Boolean) = chat == null && !busy
 
     /** The tools a chat may carry. Order is kept. */
     fun offer(defs: List<ToolDef>, temporary: Boolean): List<ToolDef> =
         if (temporary) defs.filterNot { it.name in memoryTools } else defs
+
+    /** The tools a temporary chat may carry under per-chat [switches]. Memory tools are always excluded; order is kept. */
+    fun offer(defs: List<ToolDef>, temporary: Boolean, switches: TempChatSwitches?): List<ToolDef> {
+        if (!temporary) return defs
+        if (switches == null) return offer(defs, true)
+        return defs.filter { def -> allowsTool(def.name, switches) }
+    }
+
+    /** Whether [name] may be offered in a temporary chat with [switches]. */
+    fun allowsTool(name: String, switches: TempChatSwitches): Boolean {
+        if (name in memoryTools) return false
+        if (name in localTools) return true
+        if (switches.localOnly) return false
+        if (name in webSearchTools) return switches.webSearch
+        if (name in pageReadingTools) return switches.pageReading
+        if (name in researchTools) return switches.researchAndTools && switches.webSearch
+        return switches.researchAndTools
+    }
 
     /** Nowledge Mem is read or written only by a saved chat with the global switch on. */
     fun memActive(s: Settings, temporary: Boolean) = !temporary && MemHub.active(s)
@@ -59,9 +92,15 @@ object TempChat {
         f.parentFile == cache && f.name.startsWith(SHARED) || f.parentFile == File(cache, PAGES) || f.parentFile == File(cache, CAMERA)
     }
 
-    /** One temporary chat: its in-memory database and its cache folder. [discard] removes both. */
-    class Session(val db: AppDb, val files: Files) {
+    /** One temporary chat: its in-memory database, cache folder, switches, and RAM-only redaction map. [discard] removes all. */
+    class Session(
+        val db: AppDb,
+        val files: Files,
+        val privacy: TempChatPrivacyState? = null,
+        val redaction: RedactionSession = RedactionSession(),
+    ) {
         fun discard() {
+            redaction.clear()
             files.discard()
             runCatching { db.close() }
         }
@@ -78,6 +117,12 @@ object TempChat {
     private const val UNREAD_MS = 10_000L
 
     fun start(ctx: Context): Session = Session(memoryDb(ctx), Files(File(ctx.cacheDir, ROOT).resolve("c${System.nanoTime()}")))
+
+    fun start(ctx: Context, prefs: Prefs): Session = Session(
+        db = memoryDb(ctx),
+        files = Files(File(ctx.cacheDir, ROOT).resolve("c${System.nanoTime()}")),
+        privacy = TempChatPrivacyState.forPrefs(prefs),
+    )
 
     /** The files of one temporary chat, all under one folder so that one delete removes them. */
     class Files(val dir: File) {
