@@ -324,7 +324,8 @@ private final class Here {}
         let now = Int64(Date().timeIntervalSince1970), yesterday = now - 86_400, bankSignedIn = now - 2 * 86_400
         let greeting = ComputerHello(contract: .init(oldest: 1, newest: 3), app: "0.4.0", computer: "c-1", name: "Studio", language: "en", standing: .in, can: can)
         let standingURL = try #require(Bundle(for: Here.self).url(forResource: "standing", withExtension: "json", subdirectory: "computer"))
-        let baseState = try #require(try #require(JSON.parse(String(contentsOf: standingURL, encoding: .utf8)))["state"])
+        let standing = try #require(JSON.parse(String(contentsOf: standingURL, encoding: .utf8)))
+        let baseState = try #require(standing["state"])
         func laid(_ under: JSON?, _ over: JSON) -> JSON {
             guard case .object(let old)? = under, case .object(let new) = over, over["type"] == nil else { return over }
             return .object(old.filter { o in !new.contains { $0.key == o.key } } + new.map { n in .init(n.key, laid(under?[n.key], n.value)) })
