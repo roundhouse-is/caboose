@@ -738,7 +738,7 @@ nonisolated enum HealthOrders {
             let pb = plan(name: b.value, info: ib, region: region, closed: closed, trips: trips)
             func rank(_ i: MedicineInfo, _ p: OrderPlan) -> (Int, String) {
                 if let due = p.turnDue { return (0, due.iso) }
-                if i.asNeeded { return (1, "") }
+                if effectiveCourse(i) == courseAsNeeded { return (1, "") }
                 return (2, "")
             }
             let ra = rank(ia, pa), rb = rank(ib, pb)

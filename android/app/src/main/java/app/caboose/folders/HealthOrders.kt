@@ -137,7 +137,7 @@ object HealthOrders {
             COURSE_SHORT_TERM -> COURSE_SHORT_TERM
             COURSE_UNKNOWN -> COURSE_UNKNOWN
             COURSE_ONGOING -> COURSE_ONGOING
-            else -> if (info.end_date.isNotBlank() || info.duration_days.isNotBlank()) COURSE_SHORT_TERM else ""
+            else -> if (info.end_date.isNotBlank() || (info.duration_days.trim().toIntOrNull() ?: 0) > 0) COURSE_SHORT_TERM else ""
         }
     }
 

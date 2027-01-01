@@ -113,4 +113,55 @@ class HealthReadFlowTest {
         assertEquals(listOf(existing), dao.entriesOnce(fid).map { it.id })
         assertTrue(paper !in FolderTold.of(dao.one(fid)!!).health)
     }
+
+    @Test fun waitingShortOrUnknownTwinDoesNotDisableLegacyRepeatingMedicine() = runBlocking {
+        val dao = FakeFolders()
+        val fid = dao.insert(Folder(name = "Your health", state = Folder.KEPT, createdAt = 1000, kind = Folder.HEALTH))
+        val at = LocalDate.parse("2026-12-29").atStartOfDay(zone).toInstant().toEpochMilli()
+        val ids = dao.insertEntries(listOf(
+            FolderEntry(
+                folderId = fid, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "Added by you",
+                source = FolderEntry.ADDED, at = at, fix = FolderEntry.MINE,
+                plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = "2026-11-24")),
+            ),
+            FolderEntry(
+                folderId = fid, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "Ramipril 5 mg 1-0-0 für 7 Tage",
+                source = FolderEntry.MAIL, sourceId = 1, at = at, doubt = FolderEntry.AWAITS,
+                plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", course = HealthOrders.COURSE_SHORT_TERM, duration_days = "7", end_date = "2027-01-05", duration_quote = "für 7 Tage")),
+            ),
+            FolderEntry(
+                folderId = fid, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "Ramipril 5 mg 1-0-0",
+                source = FolderEntry.MAIL, sourceId = 2, at = at, doubt = FolderEntry.AWAITS,
+                plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", course = HealthOrders.COURSE_UNKNOWN, duration_quote = "unclear")),
+            ),
+            FolderEntry(
+                folderId = fid, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "Ramipril 5 mg 1-0-0 Dauermedikation",
+                source = FolderEntry.MAIL, sourceId = 3, at = at, doubt = FolderEntry.AWAITS,
+                plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", course = HealthOrders.COURSE_ONGOING, duration_quote = "Dauermedikation")),
+            ),
+        ))
+        val work = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> "" } }, { at }, zone, "English")
+
+        work.keepEntry(fid, ids[1])
+        var kept = HealthOrders.parseInfo(dao.entriesOnce(fid).single { it.id == ids[0] })
+        assertEquals("", kept.course)
+        assertEquals("", kept.duration_days)
+        assertEquals("", kept.end_date)
+        assertEquals("", kept.duration_quote)
+        assertTrue(HealthOrders.repeats(kept))
+
+        work.keepEntry(fid, ids[2])
+        kept = HealthOrders.parseInfo(dao.entriesOnce(fid).single { it.id == ids[0] })
+        assertEquals("", kept.course)
+        assertEquals("", kept.duration_quote)
+        assertTrue(HealthOrders.repeats(kept))
+
+        work.keepEntry(fid, ids[3])
+        kept = HealthOrders.parseInfo(dao.entriesOnce(fid).single { it.id == ids[0] })
+        assertEquals(HealthOrders.COURSE_ONGOING, kept.course)
+        assertEquals("", kept.duration_days)
+        assertEquals("", kept.end_date)
+        assertEquals("Dauermedikation", kept.duration_quote)
+        assertTrue(HealthOrders.repeats(kept))
+    }
 }

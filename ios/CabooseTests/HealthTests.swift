@@ -217,6 +217,16 @@ import Testing
         }
     }
 
+    @Test func sortedPlacesCourseAsNeededBeforeMissingPackOrDose() {
+        var dueInfo = MedicineInfo(); dueInfo.perDay = 1; dueInfo.pack = 28; dueInfo.began = "2026-11-24"; dueInfo.course = HealthOrders.courseOngoing
+        var prnInfo = MedicineInfo(); prnInfo.asNeeded = false; prnInfo.course = HealthOrders.courseAsNeeded
+        var missingInfo = MedicineInfo(); missingInfo.perDay = 1; missingInfo.course = HealthOrders.courseOngoing
+        let due = FolderEntry(id: 1, kind: .medicine, words: "5 mg", value: "Zeta", quote: "Zeta 5 mg", mail: 0, at: .now, confirmed: true, plan: HealthOrders.encode(dueInfo))
+        let prn = FolderEntry(id: 2, kind: .medicine, words: "100 mcg", value: "Mid", quote: "Mid 100 mcg", mail: 0, at: .now, confirmed: true, plan: HealthOrders.encode(prnInfo))
+        let missing = FolderEntry(id: 3, kind: .medicine, words: "10 mg", value: "Alpha", quote: "Alpha 10 mg", mail: 0, at: .now, confirmed: true, plan: HealthOrders.encode(missingInfo))
+        #expect(HealthOrders.sorted([missing, prn, due], region: "GB").map(\.value) == ["Zeta", "Mid", "Alpha"])
+    }
+
     @Test func orderWordsMatchAllSharedVectors() throws {
         let cases = try #require(doc["words"]?["cases"]?.items)
         for c in cases {
@@ -577,7 +587,7 @@ import Testing
             let label = s(c, "name")
             let papers = (c["papers"]?.items ?? []).map { p in
                 let d = Day(s(p, "at"))!
-                return FolderMail(id: p["id"]?.count ?? 0, box: 0, uid: 0, subject: s(p, "subject"), at: Moment(d, 720).date(zone), text: "x", place: .inside, title: s(p, "title").isEmpty ? nil : s(p, "title"), paper: .doc)
+                return FolderMail(id: p["id"]?.count ?? 0, box: 0, uid: 0, subject: s(p, "subject"), at: Moment(d, 720).date(zone), text: "x", place: .inside, title: s(p, "title").isEmpty ? nil : s(p, "title"), paper: .document)
             }
             let entries = (c["entries"]?.items ?? []).enumerated().map { idx, e in
                 let kindRaw = s(e, "kind")

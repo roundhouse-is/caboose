@@ -102,7 +102,7 @@ object HealthRead {
     /** True when wording states conditional urgent or red-flag precautions that must never become a task. */
     fun isSafetyNet(text: String): Boolean = text.isNotBlank() && safetyNetPattern.containsMatchIn(text)
 
-    /** Resolves a medicine's course from extracted fields. Finite duration, ER/discharge without explicit long-term text, and unclear values default to short_term. */
+    /** Resolves a medicine's course from extracted fields. Ongoing requires explicit long-term wording in verified quote or duration_quote; finite duration and unclear values default to short_term. */
     fun resolveCourse(
         rawCourse: String,
         asNeeded: Boolean,
@@ -116,9 +116,8 @@ object HealthRead {
         if (asNeeded || norm == HealthOrders.COURSE_AS_NEEDED) return HealthOrders.COURSE_AS_NEEDED
         if (durationDays != null || endDate != null || norm == HealthOrders.COURSE_SHORT_TERM) return HealthOrders.COURSE_SHORT_TERM
         if (norm == HealthOrders.COURSE_ONGOING) {
-            val isVisit = paperKind == "er_report" || paperKind == "discharge"
             val explicitLong = longTermHint.containsMatchIn(durationQuote) || longTermHint.containsMatchIn(quote)
-            return if (isVisit && !explicitLong) HealthOrders.COURSE_SHORT_TERM else HealthOrders.COURSE_ONGOING
+            return if (explicitLong) HealthOrders.COURSE_ONGOING else HealthOrders.COURSE_SHORT_TERM
         }
         if (norm == HealthOrders.COURSE_UNKNOWN) return HealthOrders.COURSE_UNKNOWN
         return HealthOrders.COURSE_SHORT_TERM
@@ -261,16 +260,16 @@ object HealthRead {
             val name = if (nameRaw.isNotEmpty() && stands(quote, nameRaw)) nameRaw else ""
             val strengthRaw = str(m, "strength")
             val strength = if (strengthRaw.isNotEmpty() && stands(quote, strengthRaw)) strengthRaw else ""
+            val asNeeded = bool(m, "as_needed") || str(m, "course").equals(HealthOrders.COURSE_AS_NEEDED, ignoreCase = true)
             val doseRaw = str(m, "dose_words")
             val doseKept = doseRaw.takeIf { it.isNotEmpty() && stands(quote, it) }.orEmpty()
             val doseSum = doseKept.takeIf { it.isNotEmpty() }?.let(::doseSum)
             val modelPer = str(m, "per_day")
-            val perDay = when {
+            val perDay = if (asNeeded) null else when {
                 doseSum != null -> doseSum
                 modelPer.isNotEmpty() && (tokenStands(quote, modelPer) || stands(quote, modelPer)) -> parseNumber(modelPer)
                 else -> null
             }?.stripTrailingZeros()
-            val asNeeded = bool(m, "as_needed") || str(m, "course").equals(HealthOrders.COURSE_AS_NEEDED, ignoreCase = true)
             val packRaw = str(m, "pack")
             val pack = if (packRaw.isNotEmpty() && (tokenStands(quote, packRaw) || stands(quote, packRaw))) (parseNumber(packRaw)?.stripTrailingZeros()?.toPlainString() ?: packRaw) else null
             val durationQuoteRaw = str(m, "duration_quote")

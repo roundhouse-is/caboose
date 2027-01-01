@@ -441,6 +441,31 @@
           "turn": null,
           "row_line": "1 a day. Short course, 5 days"
         }
+      },
+      {
+        "name": "legacy blank course with duration_days 0 stays repeating",
+        "region": "GB",
+        "medicine": {
+          "name": "Ramipril",
+          "strength": "5 mg",
+          "per_day": 1,
+          "pack": 28,
+          "began": "2026-11-24",
+          "duration_days": 0,
+          "stage": "order"
+        },
+        "expect": {
+          "effective_course": "",
+          "repeats": true,
+          "runs_out": "2026-12-21",
+          "order_by": "2026-12-14",
+          "early": "2026-12-09",
+          "turn": {
+            "title": "Order Ramipril",
+            "due": "2026-12-14"
+          },
+          "row_line": "1 a day. Order by Mon 14 Dec"
+        }
       }
     ]
   },
@@ -959,6 +984,119 @@
               "due": null
             }
           ],
+          "referrals": []
+        }
+      },
+      {
+        "name": "empty paper_kind with unquoted ongoing defaults to short_term and as_needed clears per_day",
+        "page": "Praxis Dr. Beispiel\nKöln, 30.12.2026\nPantoprazol 40 mg 1-0-0\nIbuprofen 400 mg 1-0-1 bei Bedarf",
+        "said": {
+          "letter_date": "2026-12-30",
+          "date_quote": "Köln, 30.12.2026",
+          "paper_kind": "",
+          "medicines": [
+            {
+              "name": "Pantoprazol",
+              "strength": "40 mg",
+              "dose_words": "1-0-0",
+              "course": "ongoing",
+              "quote": "Pantoprazol 40 mg 1-0-0"
+            },
+            {
+              "name": "Ibuprofen",
+              "strength": "400 mg",
+              "dose_words": "1-0-1",
+              "course": "as_needed",
+              "quote": "Ibuprofen 400 mg 1-0-1 bei Bedarf"
+            }
+          ],
+          "diagnoses": []
+        },
+        "expect": {
+          "date": "2026-12-30",
+          "paper_kind": "",
+          "medicines": [
+            {
+              "name": "Pantoprazol",
+              "strength": "40 mg",
+              "per_day": 1,
+              "as_needed": false,
+              "pack": null,
+              "links": [],
+              "course": "short_term",
+              "duration_days": null
+            },
+            {
+              "name": "Ibuprofen",
+              "strength": "400 mg",
+              "per_day": null,
+              "as_needed": true,
+              "pack": null,
+              "links": [],
+              "course": "as_needed",
+              "duration_days": null
+            }
+          ],
+          "diagnoses": [],
+          "findings": [],
+          "care_steps": [],
+          "referrals": []
+        }
+      },
+      {
+        "name": "letter paper_kind requires explicit long-term wording for ongoing course",
+        "page": "Praxis Dr. Beispiel\nKöln, 30.12.2026\nPantoprazol 40 mg 1-0-0\nRamipril 5 mg 1-0-0 Dauermedikation",
+        "said": {
+          "letter_date": "2026-12-30",
+          "date_quote": "Köln, 30.12.2026",
+          "paper_kind": "letter",
+          "medicines": [
+            {
+              "name": "Pantoprazol",
+              "strength": "40 mg",
+              "dose_words": "1-0-0",
+              "course": "ongoing",
+              "quote": "Pantoprazol 40 mg 1-0-0"
+            },
+            {
+              "name": "Ramipril",
+              "strength": "5 mg",
+              "dose_words": "1-0-0",
+              "course": "ongoing",
+              "duration_quote": "Dauermedikation",
+              "quote": "Ramipril 5 mg 1-0-0 Dauermedikation"
+            }
+          ],
+          "diagnoses": []
+        },
+        "expect": {
+          "date": "2026-12-30",
+          "paper_kind": "letter",
+          "medicines": [
+            {
+              "name": "Pantoprazol",
+              "strength": "40 mg",
+              "per_day": 1,
+              "as_needed": false,
+              "pack": null,
+              "links": [],
+              "course": "short_term",
+              "duration_days": null
+            },
+            {
+              "name": "Ramipril",
+              "strength": "5 mg",
+              "per_day": 1,
+              "as_needed": false,
+              "pack": null,
+              "links": [],
+              "course": "ongoing",
+              "duration_days": null
+            }
+          ],
+          "diagnoses": [],
+          "findings": [],
+          "care_steps": [],
           "referrals": []
         }
       }

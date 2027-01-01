@@ -266,7 +266,7 @@ nonisolated enum HealthCheck {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && safetyNetPattern.hit(text)
     }
 
-    /// Resolves a medicine's course from extracted fields. Finite duration, ER/discharge without explicit long-term text, and unclear values default to short_term.
+    /// Resolves a medicine's course from extracted fields. Ongoing requires explicit long-term wording in verified quote or duration_quote; finite duration and unclear values default to short_term.
     static func resolveCourse(
         rawCourse: String,
         asNeeded: Bool,
@@ -280,9 +280,8 @@ nonisolated enum HealthCheck {
         if asNeeded || norm == HealthOrders.courseAsNeeded { return HealthOrders.courseAsNeeded }
         if durationDays != nil || endDate != nil || norm == HealthOrders.courseShortTerm { return HealthOrders.courseShortTerm }
         if norm == HealthOrders.courseOngoing {
-            let isVisit = paperKind == "er_report" || paperKind == "discharge"
             let explicitLong = longTermHint.hit(durationQuote) || longTermHint.hit(quote)
-            return isVisit && !explicitLong ? HealthOrders.courseShortTerm : HealthOrders.courseOngoing
+            return explicitLong ? HealthOrders.courseOngoing : HealthOrders.courseShortTerm
         }
         if norm == HealthOrders.courseUnknown { return HealthOrders.courseUnknown }
         return HealthOrders.courseShortTerm

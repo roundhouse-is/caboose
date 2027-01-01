@@ -1040,15 +1040,26 @@ class FolderWork(
             val existing = all.firstOrNull { it.kind == "medicine" && it.id != e.id && !it.gone && it.value.trim().lowercase() == name && it.sure }
             if (existing != null) {
                 val ei = HealthOrders.parseInfo(existing); val ni = HealthOrders.parseInfo(e)
+                val eiCourse = ei.course.trim().lowercase()
+                val niCourse = ni.course.trim().lowercase()
+                // Never demote a legacy blank-course repeating medicine or attach short-term duration fields to it.
+                val legacyRepeating = eiCourse.isEmpty() && HealthOrders.repeats(ei)
+                val copyShortDuration = !legacyRepeating && eiCourse != HealthOrders.COURSE_ONGOING && niCourse != HealthOrders.COURSE_ONGOING
+                val copyOngoingQuote = (legacyRepeating || eiCourse == HealthOrders.COURSE_ONGOING) && niCourse == HealthOrders.COURSE_ONGOING
+                val mergedCourse = when {
+                    eiCourse.isNotEmpty() -> ei.course
+                    legacyRepeating -> if (niCourse == HealthOrders.COURSE_ONGOING) HealthOrders.COURSE_ONGOING else ""
+                    else -> ni.course
+                }
                 val merged = ei.copy(
                     per_day = ei.per_day.ifBlank { ni.per_day },
                     as_needed = if (existing.mine) ei.as_needed else ni.as_needed || ei.as_needed,
                     pack = ei.pack.ifBlank { ni.pack },
                     links = (ei.links + ni.links).distinctBy { it.diagnosis to it.by },
-                    course = ei.course.ifBlank { ni.course },
-                    duration_days = ei.duration_days.ifBlank { ni.duration_days },
-                    end_date = ei.end_date.ifBlank { ni.end_date },
-                    duration_quote = ei.duration_quote.ifBlank { ni.duration_quote },
+                    course = mergedCourse,
+                    duration_days = if (copyShortDuration) ei.duration_days.ifBlank { ni.duration_days } else ei.duration_days,
+                    end_date = if (copyShortDuration) ei.end_date.ifBlank { ni.end_date } else ei.end_date,
+                    duration_quote = if (copyShortDuration || copyOngoingQuote) ei.duration_quote.ifBlank { ni.duration_quote } else ei.duration_quote,
                 )
                 val updated = existing.copy(words = existing.words.ifBlank { e.words }, plan = HealthOrders.encodeInfo(merged))
                 // Marked and not deleted, so that a second reading of its paper knows it and does not bring it back.

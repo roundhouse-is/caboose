@@ -1689,7 +1689,14 @@ struct FolderWork {
         if f.isHealth {
             if !todo.isEmpty {
                 progress(0, todo.count)
-                _ = try? await copy(id, todo)
+                do {
+                    _ = try await copy(id, todo)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    try Task.checkCancellation()
+                }
+                try Task.checkCancellation()
                 if let cur = open(id) {
                     let ids = Set(todo.map(\.id)), readAt = now()
                     cur.mails = cur.mails.map { old in
@@ -2850,10 +2857,26 @@ struct FolderWork {
             if keptInfo.perDay == nil, let pd = waitInfo.perDay { keptInfo.perDay = pd }
             if keptInfo.pack == nil, let pk = waitInfo.pack { keptInfo.pack = pk }
             if !keptInfo.asNeeded && waitInfo.asNeeded { keptInfo.asNeeded = true }
-            if keptInfo.course.isEmpty, !waitInfo.course.isEmpty { keptInfo.course = waitInfo.course }
-            if keptInfo.durationDays == nil, let dd = waitInfo.durationDays { keptInfo.durationDays = dd }
-            if keptInfo.endDate.isEmpty, !waitInfo.endDate.isEmpty { keptInfo.endDate = waitInfo.endDate }
-            if keptInfo.durationQuote.isEmpty, !waitInfo.durationQuote.isEmpty { keptInfo.durationQuote = waitInfo.durationQuote }
+            let keptCourse = keptInfo.course.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let waitCourse = waitInfo.course.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            // Never demote a legacy blank-course repeating medicine or attach short-term duration fields to it.
+            let legacyRepeating = keptCourse.isEmpty && HealthOrders.repeats(keptInfo)
+            let copyShortDuration = !legacyRepeating && keptCourse != HealthOrders.courseOngoing && waitCourse != HealthOrders.courseOngoing
+            let copyOngoingQuote = (legacyRepeating || keptCourse == HealthOrders.courseOngoing) && waitCourse == HealthOrders.courseOngoing
+            if keptCourse.isEmpty {
+                if legacyRepeating {
+                    if waitCourse == HealthOrders.courseOngoing { keptInfo.course = HealthOrders.courseOngoing }
+                } else if !waitInfo.course.isEmpty {
+                    keptInfo.course = waitInfo.course
+                }
+            }
+            if copyShortDuration {
+                if keptInfo.durationDays == nil, let dd = waitInfo.durationDays { keptInfo.durationDays = dd }
+                if keptInfo.endDate.isEmpty, !waitInfo.endDate.isEmpty { keptInfo.endDate = waitInfo.endDate }
+                if keptInfo.durationQuote.isEmpty, !waitInfo.durationQuote.isEmpty { keptInfo.durationQuote = waitInfo.durationQuote }
+            } else if copyOngoingQuote, keptInfo.durationQuote.isEmpty, !waitInfo.durationQuote.isEmpty {
+                keptInfo.durationQuote = waitInfo.durationQuote
+            }
             let haveLinks = Set(keptInfo.links.map(\.diagnosis))
             for link in waitInfo.links where !haveLinks.contains(link.diagnosis) {
                 keptInfo.links.append(link)
