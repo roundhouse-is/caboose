@@ -151,7 +151,7 @@ class HealthLockShotsTest {
             "chat-answers" -> page.onAllNodesWithText("penicillin", substring = true).fetchSemanticsNodes().isNotEmpty()
             "chats-locked" -> page.onAllNodesWithText(HealthWords.EXPLAIN_PLACEHOLDER).fetchSemanticsNodes().isNotEmpty()
             "chats-open" -> page.onAllNodesWithText(HealthWords.explainTitle("Arztbrief"), substring = true).fetchSemanticsNodes().isNotEmpty()
-            "health-page" -> page.onAllNodesWithText("MEDICINES").fetchSemanticsNodes().isNotEmpty() && page.onAllNodesWithText("Ramipril", substring = true).fetchSemanticsNodes().isNotEmpty()
+            "health-page" -> page.onAllNodesWithText(HealthWords.MEDICINES).fetchSemanticsNodes().isNotEmpty() && page.onAllNodesWithText("Ramipril", substring = true).fetchSemanticsNodes().isNotEmpty()
             else -> true
         }
         page.waitUntil(timeout) { shown() }

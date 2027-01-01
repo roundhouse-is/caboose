@@ -78,6 +78,7 @@ data class DiagnosisInfo(
     val chronic: String = "",
     val chronic_quote: String = "",
     val date: String = "",
+    val paper_kind: String = "",
 )
 
 /** The practice's phone, page and how it takes orders, kept in the plan of the person entry with label practice. */
@@ -216,7 +217,7 @@ object HealthOrders {
     fun parseDiagnosis(plan: String): DiagnosisInfo {
         if (plan.isBlank() || !plan.trimStart().startsWith('{')) return DiagnosisInfo()
         val o = runCatching { Json.parseToJsonElement(plan).jsonObject }.getOrNull() ?: return DiagnosisInfo()
-        return DiagnosisInfo(o.str("code"), o.str("certainty"), o.str("side"), o.str("chronic"), o.str("chronic_quote"), o.str("date"))
+        return DiagnosisInfo(o.str("code"), o.str("certainty"), o.str("side"), o.str("chronic"), o.str("chronic_quote"), o.str("date"), o.str("paper_kind"))
     }
 
     fun encodeDiagnosis(i: DiagnosisInfo): String = if (i == DiagnosisInfo()) "" else json.encodeToString(DiagnosisInfo.serializer(), i)

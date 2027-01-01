@@ -148,6 +148,7 @@ object HealthHub {
     private fun entryPaperKind(e: FolderEntry): String = when (e.kind) {
         "care_step", "safety_net" -> HealthOrders.parseCareStep(e).paper_kind
         "finding" -> HealthOrders.parseFinding(e).paper_kind
+        "diagnosis" -> HealthOrders.parseDiagnosis(e).paper_kind
         else -> ""
     }
 
@@ -328,8 +329,11 @@ object HealthHub {
             val keptActive = ep.sourceId in told.keptActiveEpisodes
             val shortMedsDone = ep.medicines.all { e ->
                 val info = HealthOrders.parseInfo(e)
-                val end = FolderCheck.date(info.end_date)
-                HealthOrders.isPast(info) || (end != null && end.isBefore(today))
+                val days = info.duration_days.trim().toIntOrNull()?.takeIf { it > 0 }
+                val baseStart = FolderCheck.date(info.written) ?: FolderCheck.date(info.began) ?: sourceDate(e, ep.paper, zone)
+                val effectiveEnd = FolderCheck.date(info.end_date)
+                    ?: if (baseStart != null && days != null) baseStart.plusDays((days - 1).toLong()) else null
+                HealthOrders.isPast(info) || (effectiveEnd != null && effectiveEnd.isBefore(today))
             }
             val followUps = ep.careSteps.filter { it.label == "follow_up" || it.label == "appointment" || it.label == "booked" }
             val followUpsDone = followUps.all { e ->

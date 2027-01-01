@@ -330,7 +330,7 @@ class Health2cShotsTest {
                             }
                         }
                         "page", "page-diagnoses" -> {
-                            FolderPage(pageFid, onBack = {})
+                            FolderPage(pageFid, at = "conditions", onBack = {})
                         }
                         "missing" -> {
                             Column(

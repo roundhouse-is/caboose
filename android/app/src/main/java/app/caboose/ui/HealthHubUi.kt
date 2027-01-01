@@ -169,6 +169,7 @@ internal fun HealthOverviewHub(
     }
 
     if (nextActions.isNotEmpty()) {
+        val firstPrimaryIndex = nextActions.indexOfFirst { it is HealthHub.NextAction.RepeatOrder && !it.collect }
         Part(HealthWords.TODAY_AND_NEXT) {
             nextActions.forEachIndexed { i, item ->
                 if (i > 0) Rule()
@@ -189,10 +190,12 @@ internal fun HealthOverviewHub(
                         is HealthHub.NextAction.RepeatOrder -> {
                             item.note?.takeIf { it.isNotBlank() && !item.collect }?.let { Text(it, style = T.small, color = C.text2) }
                             val label = if (item.collect) HealthWords.PICKED_UP else HealthWords.ORDER_NOW
-                            if (item.collect) {
+                            if (!item.collect && i == firstPrimaryIndex) {
+                                PrimaryButton(label, Modifier.heightIn(min = 48.dp)) { onOrderNow(item.entry) }
+                            } else if (item.collect) {
                                 OutlineButton(label, Modifier.heightIn(min = 48.dp)) { onCollected(item.entry) }
                             } else {
-                                PrimaryButton(label, Modifier.heightIn(min = 48.dp)) { onOrderNow(item.entry) }
+                                OutlineButton(label, Modifier.heightIn(min = 48.dp)) { onOrderNow(item.entry) }
                             }
                         }
                         is HealthHub.NextAction.FollowUp -> {
@@ -205,7 +208,7 @@ internal fun HealthOverviewHub(
                                     if (FolderReply.canReply(state, item.entry)) {
                                         OutlineButton("Reply", Modifier.heightIn(min = 48.dp)) { onAdminReply(item.entry) }
                                     }
-                                    OutlineButton(CoverPart.button(item.entry), Modifier.heightIn(min = 48.dp)) { onAdminDone(item.entry) }
+                                    OutlineButton(HealthWords.MARK_FINISHED, Modifier.heightIn(min = 48.dp)) { onAdminDone(item.entry) }
                                 }
                             }
                         }
@@ -785,7 +788,7 @@ internal fun ConditionsAndFindingsView(
     state: FolderState,
     files: List<FolderFile>,
     onOpenDiagnosis: (List<FolderEntry>) -> Unit,
-    onConvertCategory: (FolderEntry, String) -> Unit,
+    onConvertEntries: (List<FolderEntry>, String) -> Unit,
     onOpenPaper: (Long) -> Unit,
     onExplain: ((FolderMail, List<FolderFile>) -> Unit)?,
 ) {
@@ -806,10 +809,9 @@ internal fun ConditionsAndFindingsView(
             }
             diagRows.forEachIndexed { i, row ->
                 if (i > 0) Rule()
-                val primary = row.entries.first()
                 val linked = meds.filter { e -> HealthOrders.parseInfo(e).links.any { l -> row.entries.any { it.id == l.diagnosis } } }
                 val actions = listOf(
-                    MsgAction(HealthWords.MOVE_TO_FINDINGS) { onConvertCategory(primary, "finding") },
+                    MsgAction(HealthWords.MOVE_TO_FINDINGS) { onConvertEntries(row.entries, "finding") },
                 )
                 WithMenu(actions, "More for ${row.words}") { mod ->
                     Column(
@@ -852,7 +854,7 @@ internal fun ConditionsAndFindingsView(
                             Rule()
                             val info = HealthOrders.parseFinding(e)
                             val actions = listOfNotNull(
-                                MsgAction(HealthWords.MOVE_TO_DIAGNOSES) { onConvertCategory(e, "diagnosis") },
+                                MsgAction(HealthWords.MOVE_TO_DIAGNOSES) { onConvertEntries(listOf(e), "diagnosis") },
                                 if (g.sourceId > 0L) MsgAction(HealthWords.OPEN_PDF) { onOpenPaper(g.sourceId) } else null,
                             )
                             WithMenu(actions, "More for ${e.value.ifBlank { e.quote }}") { mod ->

@@ -138,7 +138,7 @@ class UnderLockUiTest {
     // MARK: the folder page
 
     @Test fun aPaperOfAHealthFolderIsGoneWhenTheLockShut() {
-        val id = withPaper(); show { FolderPage(id) {} }; open()
+        val id = withPaper(); show { FolderPage(id, at = "documents") {} }; open()
         tap("Arztbrief"); waits("the paper") { says("Close") }
         if (shots) inst.uiAutomation.takeScreenshot().let { b -> File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("android-paper-open.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         away(6, "android-paper-back-after-six")
@@ -146,7 +146,7 @@ class UnderLockUiTest {
         check(text(HealthWords.LOCKED_TITLE)) { "the page does not ask for the lock" }
     }
     @Test fun aPaperOfAHealthFolderStaysWithinTheFiveMinutes() {
-        val id = withPaper(); show { FolderPage(id) {} }; open()
+        val id = withPaper(); show { FolderPage(id, at = "documents") {} }; open()
         tap("Arztbrief"); waits("the paper") { says("Close") }
         away(4); check(says("Close")) { "the paper closed too early" }
     }

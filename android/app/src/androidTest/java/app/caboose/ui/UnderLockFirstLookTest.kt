@@ -88,7 +88,7 @@ class UnderLockFirstLookTest {
         }
         main { AppLock.unlock(ctx) }
         ActivityScenario.launch(ComponentActivity::class.java).use { s ->
-            s.onActivity { a -> a.setContent { CabooseTheme("light") { Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { FolderPage(id) {} } } } }
+            s.onActivity { a -> a.setContent { CabooseTheme("light") { Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { FolderPage(id, at = "documents") {} } } } }
             tap("Arztbrief"); waits("the paper in front") { "Close" in seen() && WindowInspector.getGlobalWindowViews().let { it.size > 1 && it.last().hasWindowFocus() } }; onScreen(); shot("android-first-1-paper-open")
             s.moveToState(Lifecycle.State.CREATED)
             val before = AppLock.clock; AppLock.clock = { before() + 6 * 60_000L }

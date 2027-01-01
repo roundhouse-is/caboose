@@ -100,7 +100,8 @@ class Health2aShotsTest {
             CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
                 CabooseTheme(theme) {
                     when (screen) {
-                        "practice-part", "medicine-row" -> FolderPage(folderId) {}
+                        "practice-part" -> FolderPage(folderId, at = "care") {}
+                        "medicine-row" -> FolderPage(folderId, at = "medicines") {}
                         "medicine-editor" -> if (med != null) MedicineSheet(folderId, state, med, "US", LocalDate.now(), {}, { _, _, _ -> }, {}, {}, {})
                         "order-sheet" -> if (med != null) OrderNowSheet(med, state, "DE", LocalDate.now(), onClose = {}, onOrdered = {})
                         "practice-find-results", "practice-find-page" -> PracticeSheet(onClose = {}, current = null, folderId = folderId, canSearch = true, onSaved = { _, _ -> }, seededHits = hits, previewFn = { pv }, usePage = { _, _, _, _, _ -> })

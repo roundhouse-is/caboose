@@ -194,14 +194,43 @@ class Health2eShotsTest {
         }, also = { _, _ -> listOf("-end" to { scrollBottom(inSheet = true) }) })
     }
 
+    private fun openHealthView(target: String) {
+        val backDesc = "Back to ${HealthWords.TITLE}"
+        if (page.onAllNodesWithContentDescription(backDesc).fetchSemanticsNodes().isNotEmpty()) {
+            page.onNodeWithContentDescription(backDesc).performClick()
+            page.waitForIdle()
+        }
+        page.waitUntil(8_000) { page.onAllNodesWithText(target).fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText(target).performScrollTo().performClick()
+        page.waitForIdle()
+    }
+
     @Test fun booked() {
         shoot("booked", "booked", before = {
+            if (page.onAllNodesWithText("Timeline").fetchSemanticsNodes().isEmpty()) {
+                openHealthView(HealthWords.DOCUMENTS)
+            }
             page.waitUntil(8_000) { page.onAllNodesWithText("Appointment with Dr Lena Beispiel", substring = true).fetchSemanticsNodes().isNotEmpty() }
             scrollTop()
-        }, endAt = { _, _ -> HealthWords.SET_ROLE }, also = { _, _ ->
+        }, endAt = { _, _ ->
+            if (page.onAllNodesWithText(HealthWords.SET_ROLE).fetchSemanticsNodes().isEmpty()) {
+                openHealthView(HealthWords.CARE_TEAM)
+            }
+            HealthWords.SET_ROLE
+        }, also = { _, _ ->
             listOf(
-                "-timeline" to { bringTop("Timeline", inSheet = false) },
-                "-people" to { bringTop("Dr Lena Beispiel", inSheet = false, exact = true) },
+                "-timeline" to {
+                    if (page.onAllNodesWithText("Timeline").fetchSemanticsNodes().isEmpty()) {
+                        openHealthView(HealthWords.DOCUMENTS)
+                    }
+                    bringTop("Timeline", inSheet = false)
+                },
+                "-people" to {
+                    if (page.onAllNodesWithText(HealthWords.SET_ROLE).fetchSemanticsNodes().isEmpty()) {
+                        openHealthView(HealthWords.CARE_TEAM)
+                    }
+                    bringTop("Dr Lena Beispiel", inSheet = false, exact = true)
+                },
             )
         })
     }

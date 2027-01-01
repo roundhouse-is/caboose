@@ -573,6 +573,7 @@ object HealthEpisodes {
     private fun entryPaperKind(e: FolderEntry): String = when (e.kind) {
         "care_step", "safety_net" -> HealthOrders.parseCareStep(e).paper_kind
         "finding" -> HealthOrders.parseFinding(e).paper_kind
+        "diagnosis" -> HealthOrders.parseDiagnosis(e).paper_kind
         else -> ""
     }
 

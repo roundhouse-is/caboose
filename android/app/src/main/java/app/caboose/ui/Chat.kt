@@ -1364,7 +1364,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         }
                         m.kind == "audio" -> AudioRow(m, m.id in making, m.conversationId.takeIf { !temporary }, vm::sharing) { vm.remakeAudio(m) }
                         m.role == "user" -> CompositionLocalProvider(LocalPrivacy provides privacy) { UserRow(m, vm) { viewImage = it } }
-                        else if (m.id == firstExplainAssistant && explainInfo != null && m.kind != "error") {
+                        m.id == firstExplainAssistant && explainInfo != null && m.kind != "error" -> {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 AnswerMark()
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

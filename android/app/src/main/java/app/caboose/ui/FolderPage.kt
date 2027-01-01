@@ -246,6 +246,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     // Where the person is in Your bills stays while a mail or a paper of it is open over the page.
     val billsPath = rememberSaveable(id) { mutableStateOf("") }; val billsNav = remember(id) { BillsNav(billsPath) }
+    var healthView by rememberSaveable(id) { mutableStateOf(HealthHub.VIEW_OVERVIEW) }
+    var reviewSelectedRaw by rememberSaveable(id) { mutableStateOf("") }
+    val reviewSelected = remember(reviewSelectedRaw) {
+        reviewSelectedRaw.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+    }
+    fun setReviewSelected(ids: Set<Long>) { reviewSelectedRaw = ids.joinToString(",") }
     LaunchedEffect(id, read?.kind, read?.createdAt, open != null, billsNav.at) {
         val f0 = read?.takeIf { it.createdAt >= 0 } ?: return@LaunchedEffect
         LastPages.at(when { open != null -> ReportPlace.MAIL; isBills && billsNav.at.startsWith("bill:") -> ReportPlace.BILL; else -> ReportPlace.ofFolder(f0.kind, shopDao.page(id)?.role.orEmpty()) })
@@ -390,12 +396,6 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     fun compare(c: AgreementTerms.TermConflict) = AppLockUi.unlocked(ctx, under(c.first.entry) || under(c.second.entry), PrivateWords.UNLOCK) { termCompare = c }
     var medSheet by rememberSaveable { mutableStateOf<Long?>(null) }
     var medAdd by rememberSaveable { mutableStateOf(false) }
-    var healthView by rememberSaveable(id) { mutableStateOf(HealthHub.VIEW_OVERVIEW) }
-    var reviewSelectedRaw by rememberSaveable(id) { mutableStateOf("") }
-    val reviewSelected = remember(reviewSelectedRaw) {
-        reviewSelectedRaw.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
-    }
-    fun setReviewSelected(ids: Set<Long>) { reviewSelectedRaw = ids.joinToString(",") }
     var reviewEditing by remember { mutableStateOf<FolderEntry?>(null) }
     var reviewExcerpt by remember { mutableStateOf<FolderEntry?>(null) }
     fun addMedicine() { if (readsMedicinePictures(ctx)) medAdd = true else medSheet = 0L }
@@ -763,6 +763,15 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 val episodeViews = remember(state.mails, state.health, healthTold, today) {
                     HealthHub.episodeViews(state.mails, state.health, healthTold, today, ZoneId.systemDefault())
                 }
+                val requestedEpisodeId = if (healthView.startsWith(HealthHub.VIEW_EPISODE_PREFIX)) {
+                    healthView.removePrefix(HealthHub.VIEW_EPISODE_PREFIX).toLongOrNull()
+                } else null
+                LaunchedEffect(entriesRead != null, mailsRead != null, requestedEpisodeId, episodeViews) {
+                    if (healthView.startsWith(HealthHub.VIEW_EPISODE_PREFIX) && entriesRead != null && mailsRead != null) {
+                        val match = requestedEpisodeId != null && episodeViews.any { it.episode.sourceId == requestedEpisodeId }
+                        if (!match) healthView = HealthHub.VIEW_OVERVIEW
+                    }
+                }
                 when {
                     healthView == HealthHub.VIEW_REVIEW -> ReviewFromPapersBody(
                         groups = reviewGroupsNow,
@@ -827,11 +836,11 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                             state = state,
                             files = files,
                             onOpenDiagnosis = { diagnosisSheet = it },
-                            onConvertCategory = { e, target ->
+                            onConvertEntries = { list, target ->
                                 val msg = if (target == "finding") HealthWords.CATEGORY_CHANGED_FINDING else HealthWords.CATEGORY_CHANGED_DIAGNOSIS
                                 away(msg) { w ->
-                                    val old = w.convertCategory(id, e.id, target)
-                                    if (old == null) null else ({ it.restoreEntry(id, old) })
+                                    val old = w.convertCategories(id, list.map { it.id }, target)
+                                    if (old.isEmpty()) null else ({ it.undo(id, entries = old) })
                                 }
                             },
                             onOpenPaper = { pid -> if (pid > 0L) see(pid) },
@@ -917,8 +926,6 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                                     FolderDesk.word(ctx, id) { w -> w.setEpisodeState(id, epView.episode.sourceId, archived = false, keptActive = true); Unit }
                                 },
                             )
-                        } else {
-                            healthView = HealthHub.VIEW_OVERVIEW
                         }
                     }
                     healthView == HealthHub.VIEW_DOCUMENTS -> Unit
@@ -1329,12 +1336,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             onChronic = { on -> diagnosisSheet = null; FolderDesk.word(ctx, id) { it.chronicDiagnosis(id, fresh.map { e -> e.id }, on); Unit } },
             onOpenPaper = { diagnosisSheet = null; paperEntry?.let { see(it.sourceId) } },
             onExplain = paper?.let { p -> { onExplain(p, files) } },
-            onConvertToFinding = fresh.firstOrNull()?.let { firstDiag ->
+            onConvertToFinding = fresh.takeIf { it.isNotEmpty() }?.let { group ->
                 {
                     diagnosisSheet = null
                     away(HealthWords.CATEGORY_CHANGED_FINDING) { w ->
-                        val old = w.convertCategory(id, firstDiag.id, "finding")
-                        if (old == null) null else ({ it.restoreEntry(id, old) })
+                        val old = w.convertCategories(id, group.map { it.id }, "finding")
+                        if (old.isEmpty()) null else ({ it.undo(id, entries = old) })
                     }
                 }
             })
@@ -1347,7 +1354,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             onSaveMedicine = { entry, nextInfo ->
                 reviewEditing = null
                 away(HealthWords.MED_SAVED) { w ->
-                    val old = w.saveHealth(id, entry, HealthOrders.encodeInfo(nextInfo), entry.words, entry.value)
+                    val old = w.editWaitingHealth(id, entry, HealthOrders.encodeInfo(nextInfo))
                     if (old == null) null else ({ it.restoreEntry(id, old) })
                 }
             },

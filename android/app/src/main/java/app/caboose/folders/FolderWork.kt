@@ -1108,23 +1108,36 @@ class FolderWork(
         old
     }
 
-    /** Converts a health entry between diagnosis and finding, keeping the user's choice sticky across re-reads. */
-    suspend fun convertCategory(id: Long, entryId: Long, toKind: String): FolderEntry? = writing.withLock {
-        if (toKind != "diagnosis" && toKind != "finding") return@withLock null
-        val old = dao.entriesOnce(id).firstOrNull { it.id == entryId && !it.gone } ?: return@withLock null
-        if (old.kind == toKind) return@withLock null
+    /** Converts a health entry between diagnosis and finding. Waiting items stay waiting; kept items stick across re-reads. */
+    suspend fun convertCategory(id: Long, entryId: Long, toKind: String): FolderEntry? =
+        convertCategories(id, listOf(entryId), toKind).firstOrNull()
+
+    /** Converts multiple health entries between diagnosis and finding atomically, returning prior rows for Undo. */
+    suspend fun convertCategories(id: Long, entryIds: List<Long>, toKind: String): List<FolderEntry> = writing.withLock {
+        if (toKind != "diagnosis" && toKind != "finding") return@withLock emptyList()
+        if (entryIds.isEmpty()) return@withLock emptyList()
+        val targetSet = entryIds.toSet()
+        val olds = dao.entriesOnce(id).filter { it.id in targetSet && !it.gone && it.kind != toKind }
+        if (olds.isEmpty()) return@withLock emptyList()
         val now = clock()
-        val nextPlan = if (toKind == "finding") {
-            val d = HealthOrders.parseDiagnosis(old)
-            HealthOrders.encodeFinding(FindingInfo(side = d.side, date = d.date))
-        } else {
-            val fn = HealthOrders.parseFinding(old)
-            HealthOrders.encodeDiagnosis(DiagnosisInfo(side = fn.side, date = fn.date))
+        val updated = olds.map { old ->
+            val nextPlan = if (toKind == "finding") {
+                val d = HealthOrders.parseDiagnosis(old)
+                HealthOrders.encodeFinding(FindingInfo(side = d.side, date = d.date, paper_kind = d.paper_kind))
+            } else {
+                val fn = HealthOrders.parseFinding(old)
+                HealthOrders.encodeDiagnosis(DiagnosisInfo(side = fn.side, date = fn.date, paper_kind = fn.paper_kind))
+            }
+            val keepWaiting = old.doubt == FolderEntry.AWAITS && !old.confirmed && !old.mine
+            if (keepWaiting) {
+                old.copy(kind = toKind, plan = nextPlan, doubt = FolderEntry.AWAITS, confirmed = false, fix = "", fixedAt = 0L)
+            } else {
+                old.copy(kind = toKind, plan = nextPlan, fix = FolderEntry.MINE, fixedAt = now)
+            }
         }
-        val next = old.copy(kind = toKind, plan = nextPlan, fix = FolderEntry.MINE, fixedAt = now)
-        dao.updateEntries(listOf(next))
+        dao.updateEntries(updated)
         settled(id)
-        old
+        olds
     }
 
     /** Marks a health follow_up or appointment care_step as booked, leaving it out of Today & next. */
@@ -1199,6 +1212,15 @@ class FolderWork(
             fix = FolderEntry.MINE, fixedAt = now, was = old.was.ifEmpty { old.value.ifBlank { old.words } }, doubt = "",
             source = if (old.source == FolderEntry.ADDED) FolderEntry.ADDED else old.source,
         )
+        dao.updateEntries(listOf(updated)); settled(id)
+        old
+    }
+
+    /** Edits an unconfirmed review entry without committing it, so keepEntries handles confirmation and duplicate merges. */
+    suspend fun editWaitingHealth(id: Long, e: FolderEntry, plan: String): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == e.id && !it.gone } ?: return@withLock null
+        if (old.doubt != FolderEntry.AWAITS || old.confirmed || old.mine) return@withLock null
+        val updated = old.copy(plan = plan, doubt = FolderEntry.AWAITS, confirmed = false, fix = "", fixedAt = 0L)
         dao.updateEntries(listOf(updated)); settled(id)
         old
     }

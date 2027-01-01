@@ -89,7 +89,7 @@ internal fun ExplainReportCard(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Urgent strip sits above Bottom line only when model line 1 starts with Urgent:.
         parsed.urgent?.let { reason ->
-            UrgentCallStrip(reason = reason, region = region, onCall = onCall)
+            UrgentCallStrip(reason = reason, region = region, onCall = onCall, onOpenReport = onOpenReport)
         }
 
         if (!parsed.structured) {
@@ -346,7 +346,12 @@ private fun ExplainDisclosureRow(
 }
 
 @Composable
-internal fun UrgentCallStrip(reason: String, region: String, onCall: (String) -> Unit) {
+internal fun UrgentCallStrip(
+    reason: String,
+    region: String,
+    onCall: (String) -> Unit,
+    onOpenReport: (() -> Unit)? = null,
+) {
     val rows = remember(region) { HealthWords.explainCard(region) }
     Panel(border = C.accent, fill = C.redBg) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -357,6 +362,10 @@ internal fun UrgentCallStrip(reason: String, region: String, onCall: (String) ->
             Text(reason, style = T.bold, color = C.text)
             rows.forEach { (label, number) ->
                 CallRow(label, number, onCall)
+            }
+            Text(HealthWords.EXPLAIN_NOTE, style = T.small, color = C.text)
+            if (onOpenReport != null) {
+                OutlineButton(HealthWords.OPEN_THE_REPORT, Modifier.heightIn(min = 48.dp)) { onOpenReport() }
             }
         }
     }

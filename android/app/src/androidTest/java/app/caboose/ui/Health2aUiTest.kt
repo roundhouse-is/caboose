@@ -140,7 +140,7 @@ class Health2aUiTest {
         }
         val parsed = runBlocking { HealthOrders.parsePractice(dao.entriesOnce(id).first { it.kind == "person" }) }
         assertEquals("robots", parsed.fault)
-        show(scale = 1f) { FolderPage(id, at = "medicines") {} }
+        show(scale = 1f) { FolderPage(id, at = "care") {} }
         page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.ROBOTS_REFUSED).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText(HealthWords.ROBOTS_REFUSED).assertExists()
         page.onAllNodesWithText("Flu jabs: ask at the desk").assertCountEquals(0)

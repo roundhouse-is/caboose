@@ -4262,5 +4262,119 @@
         ]
       }
     ]
+  },
+  "lifecycle": {
+    "how": "Persisted health hub JSON field names, past-course lifecycle rules, short-course archive end derivation, and saved explanation link markers shared by Android and iOS.",
+    "today": "2027-01-01",
+    "persisted_fields": {
+      "medicine": ["course", "duration_days", "end_date", "duration_quote", "status", "ended"],
+      "told": ["archivedEpisodes", "keptActiveEpisodes", "hiddenSafetyNets"],
+      "explanation_link_key": "explains"
+    },
+    "past_courses": [
+      {
+        "name": "finished short course has no repeat turn",
+        "region": "DE",
+        "medicine": {
+          "value": "Ibuprofen",
+          "words": "600 mg",
+          "per_day": "3",
+          "pack": "20",
+          "began": "2026-12-20",
+          "course": "short_term",
+          "duration_days": "7",
+          "status": "finished",
+          "ended": "2026-12-26"
+        },
+        "expect": {
+          "is_past": true,
+          "repeats": false,
+          "has_turn": false,
+          "row_line": "Finished \u00B7 26 Dec 2026",
+          "group": "past"
+        }
+      },
+      {
+        "name": "stopped ongoing medicine leaves repeat orders",
+        "region": "DE",
+        "medicine": {
+          "value": "Ramipril",
+          "words": "5 mg",
+          "per_day": "1",
+          "pack": "28",
+          "began": "2026-12-01",
+          "course": "ongoing",
+          "status": "stopped",
+          "ended": "2026-12-20"
+        },
+        "expect": {
+          "is_past": true,
+          "repeats": false,
+          "has_turn": false,
+          "row_line": "Stopped \u00B7 20 Dec 2026",
+          "group": "past"
+        }
+      },
+      {
+        "name": "ended date alone marks medicine past",
+        "region": "GB",
+        "medicine": {
+          "value": "Amoxicillin",
+          "words": "500 mg",
+          "per_day": "3",
+          "course": "short_term",
+          "status": "",
+          "ended": "2026-12-28"
+        },
+        "expect": {
+          "is_past": true,
+          "repeats": false,
+          "has_turn": false,
+          "row_line": "Finished \u00B7 28 Dec 2026",
+          "group": "past"
+        }
+      }
+    ],
+    "archive_short_courses": [
+      {
+        "name": "written plus duration_days finished before today offers archive",
+        "medicine": {
+          "course": "short_term",
+          "written": "2026-12-20",
+          "began": "",
+          "duration_days": "7",
+          "end_date": ""
+        },
+        "expect_offer_archive": true
+      },
+      {
+        "name": "written plus duration_days still active does not offer archive",
+        "medicine": {
+          "course": "short_term",
+          "written": "2026-12-29",
+          "began": "",
+          "duration_days": "7",
+          "end_date": ""
+        },
+        "expect_offer_archive": false
+      },
+      {
+        "name": "began plus duration_days ending today does not offer archive",
+        "medicine": {
+          "course": "short_term",
+          "written": "",
+          "began": "2026-12-26",
+          "duration_days": "7",
+          "end_date": ""
+        },
+        "expect_offer_archive": false
+      }
+    ],
+    "explanation_links": [
+      {"data": "{\"explains\":42}", "expect_paper_id": 42},
+      {"data": "{\"explains\":0}", "expect_paper_id": 0},
+      {"data": "{\"other\":1}", "expect_paper_id": null},
+      {"data": "", "expect_paper_id": null}
+    ]
   }
 }

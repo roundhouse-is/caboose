@@ -184,7 +184,7 @@ object HealthBuild {
                         pages = listOf(page("praxis-weiher.example", mapOf("name" to "Praxis am Weiher", "address" to "Weiherweg 9, Seefeld-Nord"))))
                     seedCard(fid, varga); seedCard(fid, markt); seedCard(fid, brenner); seedCard(fid, far)
                     DoctorDesk.states.value = mapOf(fid to DoctorDesk.Status(running = false, done = 4, total = 4, spec = DoctorDesk.Spec(kind = "gp", town = "Altbruck", region = "DE", insurance = "public", depth = 6)))
-                    out = Opened(folderId = fid, at = if (mode == "doctors-add") "add-doctor" else "")
+                    out = Opened(folderId = fid, at = if (mode == "doctors-add") "add-doctor" else "care")
                 }
                 "people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE || it.name == "Your health" }.forEach { fdao.drop(it.id) }
@@ -201,17 +201,17 @@ object HealthBuild {
                         val preferred = seedPeople(fid)
                         if (mode == "role") { out = Opened(folderId = fid, at = "role:$preferred") }
                     }
-                    if (mode == "people" || mode == "people-empty") out = Opened(folderId = fid, at = "")
+                    if (mode == "people" || mode == "people-empty") out = Opened(folderId = fid, at = "care")
                     if (mode == "person-add") out = Opened(folderId = fid, at = at)
                     if (mode == "find-start" || mode == "find-referral") out = Opened(folderId = fid, at = at)
                     if (mode == "find-running") {
                         DoctorDesk.states.value = mapOf(fid to DoctorDesk.Status(running = true, done = 1, total = 4, line = "Reading hautsite.example...", spec = DoctorDesk.Spec(kind = "dermatologist", town = "Köln", region = "DE", insurance = "public", depth = 6)))
-                        out = Opened(folderId = fid)
+                        out = Opened(folderId = fid, at = "care")
                     }
                     if (mode == "no-results") {
                         DoctorDesk.states.value = mapOf(fid to DoctorDesk.Status(running = false, noResults = HealthWords.noDoctors("dermatologists", "public"),
                             spec = DoctorDesk.Spec(kind = "dermatologist", town = "Köln", region = "DE", insurance = "public", depth = 6)))
-                        out = Opened(folderId = fid)
+                        out = Opened(folderId = fid, at = "care")
                     }
                     if (mode == "cards") {
                         val full = DoctorFind.CandidateInfo(
@@ -237,9 +237,9 @@ object HealthBuild {
                                 lists = mapOf("insurance" to listOf("private", "self_pay"), "languages" to listOf("German"), "booking" to listOf("mail")))),
                             )
                         seedCard(fid, full); seedCard(fid, sparse); seedCard(fid, closed)
-                        out = Opened(folderId = fid)
+                        out = Opened(folderId = fid, at = "care")
                     }
-                    if (mode == "referral-paper") out = Opened(folderId = fid)
+                    if (mode == "referral-paper") out = Opened(folderId = fid, at = "documents")
                 }
                 "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE || it.name == "Your health" }.forEach { fdao.drop(it.id) }
@@ -286,7 +286,7 @@ object HealthBuild {
                             fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "appointment", label = "doctor", words = HealthWords.appointmentWith("Dr Lena Beispiel"),
                                 value = "${today}T23:59", quote = "Added by you", source = FolderEntry.ADDED, sourceId = 0, at = now,
                                 confirmed = true, fix = FolderEntry.MINE, fixedAt = now)))
-                            out = Opened(folderId = fid)
+                            out = Opened(folderId = fid, at = "documents")
                         }
                         else -> {
                             val status = when (mode) {
@@ -358,7 +358,7 @@ object HealthBuild {
                     diagnosis(fid, "Arterielle Hypertonie", "High blood pressure", "I10.90", "G", "", infoDate(-1), quote = "Arterielle Hypertonie I10.90 G", sourceId = p, sure = false)
                     fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(p))))
                     fdao.setSaid(fid, Folder.NONE)
-                    out = Opened(folderId = fid)
+                    out = Opened(folderId = fid, at = "review")
                 }
                 "turn" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE }.forEach { fdao.drop(it.id) }
@@ -415,7 +415,7 @@ object HealthBuild {
                     } else if (mode == "bring-busy") {
                         FolderDesk.bringState.value = mapOf(fid to FolderDesk.BringState(reading = 2, total = 5))
                     }
-                    out = Opened(folderId = fid)
+                    out = Opened(folderId = fid, at = "documents")
                 }
                 "missing" -> {
                     val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
@@ -423,7 +423,7 @@ object HealthBuild {
                     val mp = fdao.insertMail(FolderPapers.added(fid, FolderMail.SHARED, "Arztbrief Praxis Beispiel", at, "Praxis Beispiel\nRamipril 5 mg 1-0-0").copy(readAt = at, filesAt = at, file = 0L))
                     fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(mp))))
                     fdao.setSaid(fid, Folder.NONE)
-                    out = Opened(folderId = fid)
+                    out = Opened(folderId = fid, at = "documents")
                 }
                 "explain" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE }.forEach { fdao.drop(it.id) }

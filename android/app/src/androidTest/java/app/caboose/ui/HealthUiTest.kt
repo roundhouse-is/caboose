@@ -283,6 +283,9 @@ class HealthUiTest {
         }
         page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.EXPLAIN_URGENT_TITLE.uppercase()).fetchSemanticsNodes().isNotEmpty() }
         page.onAllNodesWithText(HealthWords.WHOM_TO_CALL).assertCountEquals(0)
+        page.onNodeWithText(HealthWords.EXPLAIN_NOTE).assertExists()
+        page.onNodeWithText(HealthWords.OPEN_THE_REPORT).assertExists()
+        page.onAllNodesWithText(HealthWords.call("112")).assertCountEquals(1)
     }
 
     @Test fun aLockedHealthFolderShowsNoContent() {
