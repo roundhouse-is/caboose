@@ -1,0 +1,93 @@
+{
+  "about": "Shared temporary-chat status line vectors. Both Android and iPhone run these cases.",
+  "cases": [
+    {
+      "name": "default_builtin",
+      "search_kind": "",
+      "web_search": true,
+      "page_reading": false,
+      "research_and_tools": false,
+      "local_only": false,
+      "redact": true,
+      "reader_fallbacks": false,
+      "want": "No save · Web on · Readers off · Tools off · Redact on"
+    },
+    {
+      "name": "default_searxng",
+      "search_kind": "searxng",
+      "web_search": true,
+      "page_reading": false,
+      "research_and_tools": false,
+      "local_only": false,
+      "redact": true,
+      "reader_fallbacks": false,
+      "want": "No save · Web on (SearXNG) · Readers off · Tools off · Redact on"
+    },
+    {
+      "name": "web_off",
+      "search_kind": "searxng",
+      "web_search": false,
+      "page_reading": false,
+      "research_and_tools": false,
+      "local_only": false,
+      "redact": true,
+      "reader_fallbacks": false,
+      "want": "No save · Web off · Tools off · Redact on"
+    },
+    {
+      "name": "readers_off_before_pages_on",
+      "search_kind": "searxng",
+      "web_search": true,
+      "page_reading": true,
+      "research_and_tools": false,
+      "local_only": false,
+      "redact": true,
+      "reader_fallbacks": false,
+      "want": "No save · Web on (SearXNG) · Readers off · Pages on · Tools off · Redact on"
+    },
+    {
+      "name": "pages_and_readers_and_tools_on_redact_off",
+      "search_kind": "searxng",
+      "web_search": true,
+      "page_reading": true,
+      "research_and_tools": true,
+      "local_only": false,
+      "redact": false,
+      "reader_fallbacks": true,
+      "want": "No save · Web on (SearXNG) · Pages on · Tools on · Redact off"
+    },
+    {
+      "name": "web_off_omits_readers_off",
+      "search_kind": "searxng",
+      "web_search": false,
+      "page_reading": true,
+      "research_and_tools": true,
+      "local_only": false,
+      "redact": true,
+      "reader_fallbacks": false,
+      "want": "No save · Web off · Pages on · Tools on · Redact on"
+    },
+    {
+      "name": "local_only_redact_on",
+      "search_kind": "searxng",
+      "web_search": true,
+      "page_reading": true,
+      "research_and_tools": true,
+      "local_only": true,
+      "redact": true,
+      "reader_fallbacks": false,
+      "want": "No save · Local only · Redact on"
+    },
+    {
+      "name": "local_only_redact_off",
+      "search_kind": "",
+      "web_search": false,
+      "page_reading": false,
+      "research_and_tools": false,
+      "local_only": true,
+      "redact": false,
+      "reader_fallbacks": false,
+      "want": "No save · Local only · Redact off"
+    }
+  ]
+}

@@ -65,6 +65,12 @@ object QuietRead {
         val mayRead: Boolean
         /** Private task: never consult saved cookies and start with an empty jar. */
         val privateTask: Boolean get() = false
+        /** Whether free/paid third-party reader fallbacks may be used for this read. */
+        val allowReaderFallbacks: Boolean get() = true
+        /** Whether ephemeral headers should be attached to page reads. */
+        val ephemeral: Boolean get() = false
+        /** Optional temporary-chat proxy URL. */
+        val proxyUrl: String get() = ""
         /** The reply [job] uses the browser already, or was stopped in it. */
         fun busy(job: Job?): Boolean
         /** The user may be signed in there, see [Browser.knows]. */
@@ -84,6 +90,9 @@ object QuietRead {
         override val room get() = minOf(WebPages.room(env), Budget.forCtx(env.window).toolResultChars)
         override val mayRead get() = env.prefs.value.let { (it.toolOn[WebPages.NAME] ?: true) && (it.toolPerm[WebPages.NAME] ?: "auto") == "auto" } && (env.tempSwitches?.let { it.pageReading && !it.localOnly } ?: true)
         override val privateTask get() = env.temporary || env.prefs.value.privateBrowser
+        override val allowReaderFallbacks get() = env.tempSwitches?.readerFallbacks ?: true
+        override val ephemeral get() = env.temporary
+        override val proxyUrl get() = if (env.temporary) env.prefs.value.tempProxyUrl else ""
         override fun busy(job: Job?) = Browser.of(job) != null
         override suspend fun found(url: String) = app.caboose.agent.FoundLinks.inChat(env).pick(url) != null
         override fun knows(url: String) = !privateTask && Browser.knows(env.ctx, url)
@@ -103,10 +112,12 @@ object QuietRead {
         val url = if (raw.startsWith(MailSecrets.PREFIX)) null else Ssrf.check(raw).toString()
         if (url != null && l.mayRead) {
             val job = currentCoroutineContext()[Job]
-            val page = if (l.busy(job) || again(l.chat, job, url) || (!priv && l.knows(url))) null else try { look(url) } catch (e: PageAnswered) {
+            val page = if (l.busy(job) || again(l.chat, job, url) || (!priv && l.knows(url))) null else try {
+                look(url, allowReaderFallbacks = l.allowReaderFallbacks, ephemeral = l.ephemeral, proxyUrl = l.proxyUrl)
+            } catch (e: PageAnswered) {
                 l.record(ReadPageCard.failed(url, e.status, e.message.orEmpty(), privateTask = priv))
                 if (e.page == null) throw e
-                return WebPages.missing(e, url, "", l.room)
+                return WebPages.missing(e, url, "", l.room, allowReaderFallbacks = l.allowReaderFallbacks, ephemeral = l.ephemeral, proxyUrl = l.proxyUrl)
             }
             if (page != null) {
                 keep(l.chat, Later(job, url, page.url, priv))
@@ -125,7 +136,9 @@ object QuietRead {
     internal suspend fun show(raw: String, l: Lane): String {
         val url = BrowserUrl.check(raw).toString()
         val head = BUTTON + if (l.attended) SHOWN else ALONE
-        val page = if (l.mayRead) try { look(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } else null
+        val page = if (l.mayRead) try {
+            look(url, allowReaderFallbacks = l.allowReaderFallbacks, ephemeral = l.ephemeral, proxyUrl = l.proxyUrl)
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { null } else null
         if ((page == null || !app.caboose.agent.FoundLinks.answered(url, page.url)) && !l.found(url)) return NOT_THERE
         return if (page == null) "$head Its text could not be read here." else told(head, page, l.room)
     }
@@ -134,7 +147,15 @@ object QuietRead {
     private fun again(chat: String, job: Job?, url: String) = at(chat)?.let { it.job === job && (it.asked == url || it.url == url) } == true
 
     /** Null when only a browser can show the page: it is empty, it refuses, or it wants a sign-in. */
-    internal suspend fun look(url: String): Web.Page? = try { WebPages.page(url).takeUnless { it.signIn || (it.text.isBlank() && !it.cut) } }
+    internal suspend fun look(
+        url: String,
+        allowReaderFallbacks: Boolean = true,
+        ephemeral: Boolean = false,
+        proxyUrl: String = "",
+    ): Web.Page? = try {
+        WebPages.page(url, allowReaderFallbacks = allowReaderFallbacks, ephemeral = ephemeral, proxyUrl = proxyUrl)
+            .takeUnless { it.signIn || (it.text.isBlank() && !it.cut) }
+    }
         catch (e: PageAnswered) { if (e.status in WebPages.shut) null else throw e } catch (_: PageLoops) { null } catch (_: PageUnread) { null }
 
     private fun told(head: String, p: Web.Page, room: Int) = head + "\n" + WebText.wrap(WebPages.NAME, WebPages.show(p, "", "", room - head.length - 80))

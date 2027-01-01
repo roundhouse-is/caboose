@@ -285,7 +285,7 @@ class Rh(
         if (!ServerKey.fits(key)) throw RhException(ServerKey.BAD, 401)
         if (key.isNotBlank()) b.header("Authorization", "Bearer $key")
     }.own("intent", "interactive").session(NO_CHAT).also {
-        PrivacyHeaders.applyTo(it, ephemeral = ephemeral, roundhouse = !login && Catalog.lists.value[sv.id]?.roundhouse != false)
+        PrivacyHeaders.applyTo(it, ephemeral = ephemeral, roundhouse = sv.service == null && !login && Catalog.lists.value[sv.id]?.roundhouse != false)
     }
 
     /** The header of a service that wants one stable id per chat. A chat sets its own; what belongs to no chat has one fixed id. */

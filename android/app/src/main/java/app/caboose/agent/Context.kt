@@ -69,8 +69,10 @@ class ContextEngine(
         val mem = !temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline
         val own = if (temporary || mem) null else about.tail(convId, userText, system, room, asked)
         val known = own?.known ?: if (mem) recall.matches(userText).filter { it !in system } else emptyList()
-        val tempNote = if (temporary) TempChatPrivacy.tailNote(tempSwitches?.invoke()) else ""
-        return buildTail(userText, system, known, ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), here = if (here) app.caboose.place.TownNow.line(ctx, convId) else "", run = run, most = if (mem) MEM_MATCHES else known.size, note = own?.note.orEmpty()) + tempNote
+        val sw = if (temporary) tempSwitches?.invoke() else null
+        val tempNote = if (temporary) TempChatPrivacy.tailNote(sw) else ""
+        val allowHere = here && (!temporary || (sw != null && !sw.localOnly && sw.researchAndTools))
+        return buildTail(userText, system, known, ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), here = if (allowHere) app.caboose.place.TownNow.line(ctx, convId) else "", run = run, most = if (mem) MEM_MATCHES else known.size, note = own?.note.orEmpty()) + tempNote
     }
 
     /** What a realtime session gets once beside [system], since it hears the words of the person only after its tail went. */
@@ -97,10 +99,11 @@ class ContextEngine(
         val s = prefs.value; val model = Catalog.helper() ?: s.chatModel
         val window = ContextWindow.of(ctx, s.url, model, Catalog.find(model))
         var text = prior.text
+        val proxyUrl = if (temporary) s.tempProxyUrl else ""
         // The rest of its window is for the summary so far and the new one.
         for (transcript in portions(cut.map { summaryLine(it) }, if (window > 0) window / 2 else 0)) {
             val sb = StringBuilder()
-            Rh(s).chat(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = b.maxOut) { sb.collect(it) }
+            Rh(s, ephemeral = temporary, proxyUrl = proxyUrl).chat(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = b.maxOut) { sb.collect(it) }
             text = sb.toString().trim().ifEmpty { return false }
         }
         val fresh = Survivors.skillsIn(cut.filter { it.role == "assistant" }.flatMap { m ->

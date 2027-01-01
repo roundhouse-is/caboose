@@ -4,21 +4,47 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.MockWebServer
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.FakePrefs
+import app.caboose.data.JobPick
+import app.caboose.data.McpServer
 import app.caboose.data.Memory
+import app.caboose.data.Message
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.data.SearchLogin
 import app.caboose.data.Settings
+import app.caboose.data.keep
+import app.caboose.browser.QuietRead
+import app.caboose.mail.MapKv
 import app.caboose.mail.PlainBox
+import app.caboose.net.ChatGpt
+import app.caboose.net.ChatGptAccount
+import app.caboose.net.ChatGptAccounts
+import app.caboose.net.McpClient
 import app.caboose.net.NetworkProxyConfig
 import app.caboose.net.PrivacyHeaders
 import app.caboose.net.ProxyState
+import app.caboose.net.Rh
 import app.caboose.net.RhException
+import app.caboose.net.Service
+import app.caboose.net.ServiceBuild
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.mockwebserver.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,8 +152,28 @@ class TempChatPrivacyTest {
         val extra = setOf("web_fetch", "alarm_set", "open_url", "document_read", "image_generate")
         assertEquals(extra, Modes.filterExtra(extra, null))
         assertEquals(setOf("document_read"), Modes.filterExtra(extra, TempChatSwitches()))
-        assertEquals(setOf("web_fetch", "open_url", "document_read"), Modes.filterExtra(extra, TempChatSwitches(pageReading = true)))
+        assertEquals(setOf("web_fetch", "document_read"), Modes.filterExtra(extra, TempChatSwitches(pageReading = true)))
+        assertEquals(extra, Modes.filterExtra(extra, TempChatSwitches(pageReading = true, researchAndTools = true)))
         assertEquals(setOf("document_read"), Modes.filterExtra(extra, TempChatSwitches(pageReading = true, researchAndTools = true, localOnly = true, localOnlyAvailable = true)))
+    }
+
+    @Test fun statusLineFollowsSharedCanonicalVectors() {
+        val vectors = Json.parseToJsonElement(
+            javaClass.getResource("/temp-chat-status.json")!!.readText(),
+        ).jsonObject
+        for (c in vectors["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val name = c["name"]!!.jsonPrimitive.contentOrNull.orEmpty()
+            val switches = TempChatSwitches(
+                webSearch = c["web_search"]!!.jsonPrimitive.boolean,
+                pageReading = c["page_reading"]!!.jsonPrimitive.boolean,
+                researchAndTools = c["research_and_tools"]!!.jsonPrimitive.boolean,
+                localOnly = c["local_only"]!!.jsonPrimitive.boolean,
+                redact = c["redact"]!!.jsonPrimitive.boolean,
+                readerFallbacks = c["reader_fallbacks"]!!.jsonPrimitive.boolean,
+            )
+            val kind = SearchKind.of(c["search_kind"]!!.jsonPrimitive.contentOrNull.orEmpty())
+            assertEquals(name, c["want"]!!.jsonPrimitive.contentOrNull.orEmpty(), TempChatPrivacy.statusLine(switches, kind))
+        }
     }
 
     @Test fun searchPrivacyCatalogRecommendsOwnSearxngAndMarksTermsUnverified() {
@@ -159,6 +205,11 @@ class TempChatPrivacyTest {
         val socks = NetworkProxyConfig.parse("socks5://127.0.0.1:9050")
         assertTrue(socks.valid)
         assertNotNull(socks.toJavaProxy())
+
+        val https = NetworkProxyConfig.parse("https://127.0.0.1:8443")
+        assertFalse(https.valid)
+        assertNull(https.toJavaProxy())
+        assertEquals("Use http:// or socks5://.", https.error)
 
         val missingPort = NetworkProxyConfig.parse("http://127.0.0.1")
         assertFalse(missingPort.valid)
@@ -275,6 +326,235 @@ class TempChatPrivacyTest {
         assertTrue(savedDb.dao().conversation("c-saved")!!.forgot)
         assertEquals(1, tempDb.dao().memoriesOnce().size)
         assertEquals(0, reset.summary.aboutFactCount)
-        assertEquals("Off", reset.summary.aboutStateLabel)
+        assertEquals("Nothing", reset.summary.aboutStateLabel)
+    }
+
+    @Test fun memoryResetWithMemOffStillReportsMemUntouchedAndNothing() = runBlocking {
+        val prefs = Prefs(FakePrefs(), PlainBox(), "1.0.0")
+        prefs.update { it.copy(aboutOff = false, aboutCount = true, memOn = false, memUrl = "") }
+        savedDb.dao().insert(Memory(text = "Prefers tea", source = "you", createdAt = 1))
+
+        val reset = MemorySummaryDesk(savedDb, prefs).reset()
+        assertEquals(1, reset.deletedCount)
+        assertTrue(reset.aboutSetToNothing)
+        assertTrue(reset.memUntouched)
+        assertTrue(reset.chatsUntouched)
+        assertEquals("Nothing", reset.summary.aboutStateLabel)
+        assertFalse(reset.summary.memEnabled)
+    }
+
+    @Test fun rhSendsEphemeralRoundhouseHeaderOnlyToRoundhouseServers() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val url = server.url("/").toString().trimEnd('/')
+            val rhBody = """{"data":[{"id":"m1","owned_by":"roundhouse"}]}"""
+            repeat(4) { server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(rhBody)) }
+
+            val prevAccounts = runCatching { ChatGptAccounts.here }.getOrNull()
+            val kv = MapKv()
+            val box = PlainBox()
+            val now = System.currentTimeMillis()
+            val account = ChatGptAccount(
+                client = "app_1",
+                subject = "user-1",
+                email = "sam@example.net",
+                server = "srv-login",
+                access = "tok-test",
+                scopes = setOf(ChatGpt.PLAN_SCOPE),
+                expiresAt = now + 3_600_000L,
+            )
+            kv.put("a:app_1", box.keep(Json.encodeToString(ChatGptAccount.serializer(), account)))
+            ServiceBuild.base = url
+            ChatGptAccounts.here = ChatGptAccounts(kv, box, now = { now })
+
+            val roundhouse = ModelServer("srv-rh", url, "RH", key = "k")
+            val openRouter = ModelServer("srv-or", Service.OpenRouter.api, "OR", key = "k")
+            val loginServer = ModelServer("srv-login", url, "Login", key = "k", login = "chatgpt")
+            val nonRh = ModelServer("srv-plain", url, "Plain", key = "k")
+            Catalog.put("srv-plain", SavedList(emptyList(), ListState.Full, roundhouse = false, url = url), keep = false)
+            try {
+                Rh(roundhouse, ephemeral = true).page()
+                val rhReq = server.takeRequest()
+                assertEquals("1", rhReq.getHeader(PrivacyHeaders.ROUNDHOUSE_EPHEMERAL))
+                assertEquals("no-store", rhReq.getHeader("Cache-Control"))
+
+                Rh(openRouter, ephemeral = true).page()
+                val orReq = server.takeRequest()
+                assertNull(orReq.getHeader(PrivacyHeaders.ROUNDHOUSE_EPHEMERAL))
+                assertEquals("no-store", orReq.getHeader("Cache-Control"))
+
+                Rh(loginServer, ephemeral = true).page()
+                val loginReq = server.takeRequest()
+                assertNull(loginReq.getHeader(PrivacyHeaders.ROUNDHOUSE_EPHEMERAL))
+                assertEquals("no-store", loginReq.getHeader("Cache-Control"))
+
+                Rh(nonRh, ephemeral = true).page()
+                val plainReq = server.takeRequest()
+                assertNull(plainReq.getHeader(PrivacyHeaders.ROUNDHOUSE_EPHEMERAL))
+                assertEquals("no-store", plainReq.getHeader("Cache-Control"))
+            } finally {
+                ServiceBuild.base = ""
+                prevAccounts?.let { ChatGptAccounts.here = it }
+                Catalog.forget("srv-rh")
+                Catalog.forget("srv-or")
+                Catalog.forget("srv-login")
+                Catalog.forget("srv-plain")
+            }
+        }
+    }
+
+    @Test fun agentFailsClosedOnLocalOnlyEvenWhenModelMarkedAvailable() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = Prefs.get(ctx)
+        val saved = prefs.value
+        MockWebServer().use { server ->
+            server.start()
+            val url = server.url("/").toString().trimEnd('/')
+            prefs.update {
+                it.copy(
+                    servers = listOf(ModelServer(ModelServer.FIRST, url, "Local", key = "k")),
+                    jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a")),
+                    onboarded = true,
+                )
+            }
+            try {
+                val switches = TempChatSwitches(localOnly = true, localOnlyAvailable = true)
+                val agent = Agent(ctx, tempDb, temporary = true, tempSwitches = { switches })
+                tempDb.dao().upsert(Conversation("c-local", "Local", 1, 1))
+                val msg = Message(conversationId = "c-local", role = "user", content = "Hello", createdAt = 1)
+                tempDb.dao().insert(msg)
+
+                agent.warm("c-local", listOf(msg))
+                assertEquals(0, server.requestCount)
+
+                val err = runCatching {
+                    agent.run("c-local", listOf(msg), null, useTools = true) {}
+                }.exceptionOrNull()
+                assertTrue(err is RhException)
+                assertEquals(0, server.requestCount)
+            } finally {
+                prefs.update { saved }
+            }
+        }
+    }
+
+    @Test fun delegateAndCompactSendEphemeralHeadersInTempChat() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = Prefs.get(ctx)
+        val saved = prefs.value
+        MockWebServer().use { server ->
+            server.start()
+            val url = server.url("/").toString().trimEnd('/')
+            val sse = "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}],\"model\":\"chat-a\"}\n\ndata: [DONE]\n\n"
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(sse))
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(sse))
+            prefs.update {
+                it.copy(
+                    servers = listOf(ModelServer(ModelServer.FIRST, url, "RH", key = "k")),
+                    jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a")),
+                    onboarded = true,
+                )
+            }
+            try {
+                val offEnv = ToolEnv(
+                    ctx, tempDb, prefs, {}, model = "chat-a", temporary = true,
+                    tempSwitches = TempChatSwitches(researchAndTools = false),
+                )
+                val refused = Delegate.run(buildJsonObject {
+                    put("tasks", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("Check: inspect page")) })
+                }, offEnv)
+                assertTrue(refused.startsWith("Error:"))
+                assertEquals(0, server.requestCount)
+
+                val onEnv = ToolEnv(
+                    ctx, tempDb, prefs, {}, model = "chat-a", temporary = true,
+                    tempSwitches = TempChatSwitches(researchAndTools = true),
+                )
+                Delegate.run(buildJsonObject {
+                    put("tasks", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("Check: answer briefly")) })
+                }, onEnv)
+                val subReq = server.takeRequest()
+                assertEquals("no-store", subReq.getHeader("Cache-Control"))
+                assertEquals("1", subReq.getHeader(PrivacyHeaders.ROUNDHOUSE_EPHEMERAL))
+
+                tempDb.dao().upsert(Conversation("c-sum", "Sum", 1, 1))
+                repeat(10) { i ->
+                    tempDb.dao().insert(Message(conversationId = "c-sum", role = if (i % 2 == 0) "user" else "assistant", content = "Turn $i words", createdAt = i.toLong()))
+                }
+                val compacted = ContextEngine(ctx, tempDb, temporary = true, tempSwitches = { TempChatSwitches() }).compact("c-sum", Budget.forCtx(16_000).copy(keepLast = 2))
+                assertTrue(compacted)
+                val sumReq = server.takeRequest()
+                assertEquals("no-store", sumReq.getHeader("Cache-Control"))
+                assertEquals("1", sumReq.getHeader(PrivacyHeaders.ROUNDHOUSE_EPHEMERAL))
+            } finally {
+                prefs.update { saved }
+            }
+        }
+    }
+
+    @Test fun quietReadForwardsEphemeralAndDisablesReaderFallbacks() = runBlocking {
+        val prevHost = PageReading.host
+        var freeCalled = false
+        MockWebServer().use { server ->
+            server.start()
+            val url = server.url("/article").toString()
+            server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "text/html").setBody("<title>Hi</title><body><p>Public article text for the test.</p></body>"))
+            PageReading.host = object : PageReading.Host {
+                override val settings: Settings = Settings()
+                override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String = ""
+                override suspend fun image(url: String): ByteArray? = null
+                override fun isPublic(url: String): Boolean = true
+                override suspend fun freeRead(kind: SearchKind, url: String, ephemeral: Boolean, proxyUrl: String): String? {
+                    freeCalled = true
+                    return "fallback"
+                }
+                override suspend fun phone(url: String, ephemeral: Boolean, proxyUrl: String): Web.Page =
+                    if (url.endsWith("/blocked")) throw PageAnswered(403)
+                    else Web.page(url, ephemeral = ephemeral, proxyUrl = proxyUrl)
+                override suspend fun article(url: String, title: String, text: String): Boolean = true
+            }
+            try {
+                val lane = object : QuietRead.Lane {
+                    override val chat = "c-temp"
+                    override val attended = true
+                    override val room = 4_000
+                    override val mayRead = true
+                    override val allowReaderFallbacks = false
+                    override val ephemeral = true
+                    override fun busy(job: Job?) = false
+                    override fun knows(url: String) = false
+                    override suspend fun browse(raw: String) = "browser:$raw"
+                }
+                val readOut = QuietRead.open(url, lane)
+                assertTrue(readOut.startsWith(QuietRead.READ))
+                val req = server.takeRequest()
+                assertEquals("no-store", req.getHeader("Cache-Control"))
+                assertEquals("1", req.getHeader("DNT"))
+
+                val blockedOut = QuietRead.open(server.url("/blocked").toString(), lane)
+                assertTrue(blockedOut.startsWith("browser:"))
+                assertFalse(freeCalled)
+            } finally {
+                PageReading.host = prevHost
+            }
+        }
+    }
+
+    @Test fun serverToolsRecreatesClientWhenProxyKeyChanges() {
+        var currentProxy = ""
+        val created = mutableListOf<String>()
+        val tools = ServerTools(
+            connect = { s -> created += currentProxy; McpClient(s.url, "", ephemeral = true, proxyUrl = currentProxy) },
+            report = { _, _ -> },
+            key = { currentProxy },
+        )
+        val srv = McpServer(id = 1L, name = "Demo", url = "https://mcp.example.test", token = "")
+        val first = tools.client(srv)
+        val same = tools.client(srv)
+        assertSame(first, same)
+        currentProxy = "http://127.0.0.1:8080"
+        val rotated = tools.client(srv)
+        assertTrue(first !== rotated)
+        assertEquals(listOf("", "http://127.0.0.1:8080"), created)
     }
 }

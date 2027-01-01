@@ -260,14 +260,19 @@ object Delegate {
     suspend fun run(a: JsonObject, env: ToolEnv): String {
         val tasks = tasks(a)
         if (tasks.isEmpty()) throw RhException("Give at least one task.")
+        env.tempSwitches?.let { sw ->
+            if (sw.localOnly || !sw.researchAndTools) return "Error: Research and tools are off for this temporary chat."
+        }
         val s = env.prefs.value
+        val ephemeral = env.temporary
+        val proxyUrl = if (ephemeral) s.tempProxyUrl else ""
         val pick = Router.pick(Action.Background, s, env.model)
         // A worker must be able to call tools; if the one for short jobs cannot, it uses the chat's model.
         val model = if (Catalog.find(pick.model)?.let { Router.mayTool(it) } == false) env.model.ifBlank { s.chatModel } else pick.model
         val b = SubBudget.of(Budget.forCtx(Catalog.find(model)?.ctx ?: 0))
         val skills = !env.temporary && app.caboose.skills.SkillPrefs.get(env.ctx).on.value && Caps.of(Catalog.models, s).skills
         val tools = PartTools.of(env.tools, { s.toolPerm[it.name] ?: it.defaultPerm }, { s.toolOn[it.name] ?: true }, env.carries).filter { skills || it.name != app.caboose.skills.SkillTool.NAME }
-        val rh = Rh(s)
+        val rh = Rh(s, ephemeral = ephemeral, proxyUrl = proxyUrl)
         // A program at home does one thing after the other anyway, and says so to nobody.
         val home = HomeStart.program(s.of(ModelJob.Chat), model) != null
         val day = "\n\nToday is " + java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", java.util.Locale.ENGLISH)) + "."

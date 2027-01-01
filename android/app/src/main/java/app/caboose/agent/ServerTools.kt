@@ -35,8 +35,10 @@ class ServerTools(
     private val now: () -> Long = System::currentTimeMillis,
     /** Told of the address of a server that the user acted on. */
     private val acted: (String) -> Unit = {},
+    /** Extra cache key (such as temporary-chat proxy URL) so changing it recreates the client. */
+    private val key: (McpServer) -> String = { "" },
 ) {
-    private class Held(val url: String, val token: String, val client: McpClient)
+    private class Held(val url: String, val token: String, val ctxKey: String, val client: McpClient)
     private val clients = ConcurrentHashMap<Long, Held>()
     private val lists = ConcurrentHashMap<Long, List<McpTool>>()
     private val failed = ConcurrentHashMap<Long, Long>()
@@ -48,8 +50,9 @@ class ServerTools(
     /** Per chat and server: the name of one whose key or sign-in did not open for the last message, and why. */
     private val shut = ConcurrentHashMap<Pair<String, Long>, Pair<String, String>>()
 
-    fun client(s: McpServer): McpClient =
-        clients.compute(s.id) { _, h -> h?.takeIf { it.url == s.url && it.token == s.token } ?: Held(s.url, s.token, connect(s)) }!!.client
+    fun client(s: McpServer): McpClient = key(s).let { k ->
+        clients.compute(s.id) { _, h -> h?.takeIf { it.url == s.url && it.token == s.token && it.ctxKey == k } ?: Held(s.url, s.token, k, connect(s)) }!!.client
+    }
 
     /** The user changed, refreshed or signed out of this server: the next message of every chat sees it as it then is. */
     fun forget(id: Long) { acts.merge(id, 1, Int::plus); clients.remove(id)?.let { acted(it.url) }; lists.remove(id); failed.remove(id) }

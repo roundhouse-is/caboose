@@ -141,17 +141,29 @@ class TempChatTest {
         assertFalse("web_search" in TempChat.offer(everything, true, webOff).map { it.name })
 
         val pagesOn = defaults.copy(pageReading = true)
-        assertTrue("web_fetch" in TempChat.offer(everything, true, pagesOn).map { it.name })
+        val pagesNames = TempChat.offer(everything, true, pagesOn).map { it.name }
+        assertTrue("web_fetch" in pagesNames)
+        assertFalse("open_url" in pagesNames)
+        assertTrue(app.caboose.browser.BrowserTools.names.none { it in pagesNames })
 
         val toolsOn = defaults.copy(researchAndTools = true)
         val toolsNames = TempChat.offer(everything, true, toolsOn).map { it.name }
         assertTrue("alarm_set" in toolsNames)
         assertTrue("image_generate" in toolsNames)
+        assertTrue("open_url" in toolsNames)
+        assertTrue(app.caboose.browser.BrowserTools.names.all { it in toolsNames })
+        assertFalse(app.caboose.notforme.NotForMeTool.NAME in toolsNames)
         assertTrue(toolsNames.none { it in TempChat.memoryTools })
 
         val localOnly = TempChatSwitches(webSearch = true, pageReading = true, researchAndTools = true, localOnly = true, localOnlyAvailable = true)
         val localNames = TempChat.offer(everything, true, localOnly).map { it.name }
         assertEquals(listOf("code_run", "device_info", "ui_show"), localNames)
+    }
+
+    @Test fun notForMeIsExcludedFromTemporaryChats() {
+        assertTrue(app.caboose.notforme.NotForMeTool.NAME in TempChat.memoryTools)
+        val allOn = TempChatSwitches(webSearch = true, pageReading = true, researchAndTools = true, localOnly = false)
+        assertFalse(app.caboose.notforme.NotForMeTool.NAME in TempChat.offer(everything, true, allOn).map { it.name })
     }
 
     @Test fun researchRequiresBothToolsAndWebSearchSwitches() {

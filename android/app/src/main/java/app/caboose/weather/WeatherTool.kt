@@ -149,7 +149,7 @@ object WeatherTool {
             // Only offer what the chat has: the web path needs a web search it may use.
             env.tools.firstOrNull { it.name == "web_search" }?.let { search -> WebSource(
                 search = { q -> search.run(kotlinx.serialization.json.buildJsonObject { put("query", JsonPrimitive(q)) }, env.within(4_000)) },
-                read = { url -> app.caboose.agent.WebPages.read(kotlinx.serialization.json.buildJsonObject { put("url", JsonPrimitive(url)); put("search", JsonPrimitive("weather forecast today")) }, 4_000) },
+                read = { url -> app.caboose.agent.WebPages.read(kotlinx.serialization.json.buildJsonObject { put("url", JsonPrimitive(url)); put("search", JsonPrimitive("weather forecast today")) }, 4_000, env) },
             ) })
         return answer(place, env.attended, AndroidPhone(env), sources, Instant.now(), show = { card -> env.step { it.copy(weather = card) } }, progress = env.progress)
     }

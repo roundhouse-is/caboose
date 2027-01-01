@@ -25,7 +25,7 @@ data class ProxyState(
     fun toJavaProxy(): Proxy? {
         if (!valid) return null
         val type = when (scheme) {
-            "http", "https" -> Proxy.Type.HTTP
+            "http" -> Proxy.Type.HTTP
             "socks", "socks5" -> Proxy.Type.SOCKS
             else -> return null
         }
@@ -38,9 +38,9 @@ data class ProxyState(
     }
 }
 
-/** Validates and builds optional HTTP/SOCKS proxy settings without logging credentials. */
+/** Validates and builds optional HTTP/SOCKS5 proxy settings without logging credentials. */
 object NetworkProxyConfig {
-    private val supported = setOf("http", "https", "socks", "socks5")
+    private val supported = setOf("http", "socks", "socks5")
 
     fun parse(raw: String): ProxyState {
         val text = raw.trim()
@@ -57,7 +57,7 @@ object NetworkProxyConfig {
             return ProxyState(
                 configured = true,
                 scheme = scheme,
-                error = "Use http://, https://, or socks5://.",
+                error = "Use http:// or socks5://.",
                 statusLine = "Unsupported scheme",
                 ipNote = ProxyState.NO_PROXY_IP_NOTE,
             )

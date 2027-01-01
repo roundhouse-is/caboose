@@ -382,6 +382,15 @@ class Agent(
 
         private suspend fun prepare(): Boolean {
             usual = prefs.value
+            val activeSwitches = effectiveSwitches?.invoke()
+            // Fail closed before any remote chat, warmup, or decider request when Local only is enabled.
+            if (activeSwitches?.localOnly == true) {
+                if (warm) return false
+                throw RhException(
+                    if (activeSwitches.localOnlyAvailable) "Local-only mode is on, and no on-device chat model runner is available yet."
+                    else activeSwitches.localOnlyReason.ifBlank { "Local-only mode needs an on-device chat model." },
+                )
+            }
             // A chat under the lock gives nothing to the server while the lock is shut.
             if (!temporary) {
                 val folder = HealthChats.healthFolder(ctx, conversationId)
@@ -410,7 +419,7 @@ class Agent(
             home = HomeStart.program(s.of(ModelJob.Chat), useModel) != null
             prof = list?.models?.firstOrNull { it.id == useModel }
             unrestrained = list?.check(useModel)?.unrestrained == true
-            decider = if (warm) null else Decide.model(usual)
+            decider = if (warm || activeSwitches?.localOnly == true) null else Decide.model(usual)
             oneOff = action == Action.Second
             gated = !oneOff && unrestrained && decider != null
             // The gateway's window when it reports one, else what the last overflow showed. Unknown stays small.
@@ -433,10 +442,6 @@ class Agent(
                 val (t, _) = splitDocs(m.content)
                 t + DocMessage.kept(m.content, TempChat.mediaDir(ctx.filesDir, tempDir)).joinToString("") { (_, words) -> "\n" + words }
             }.orEmpty()
-            val activeSwitches = effectiveSwitches?.invoke()
-            if (activeSwitches?.localOnly == true && !activeSwitches.localOnlyAvailable) {
-                throw RhException("Local-only mode needs an on-device chat model.")
-            }
             capsNow = Caps.of(s)
             skillsOn = capsNow.skills && SkillPrefs.get(ctx).on.value && !temporary
             // Not in the registry: this tool belongs to a chat that started with it, and only one with the user in front of it.
@@ -1470,6 +1475,7 @@ class Agent(
 
     /** Compacts a saved chat that is past the working size of the model [action] would use, so that its next turn does not have to. */
     suspend fun prepare(conversationId: String, action: Action) {
+        if (effectiveSwitches?.invoke()?.localOnly == true) return
         val s = prefs.value; val model = Router.pick(action, s).model
         val budget = Budget.forCtx(ContextWindow.of(ctx, s.url, model, Catalog.find(model)), seen = ReadSpeed.of(ctx, s.url, model))
         val c = db.dao().conversation(conversationId) ?: return
@@ -1500,6 +1506,15 @@ class Agent(
      */
     suspend fun once(def: ToolDef, step: ToolStep, chat: String, all: List<ToolDef>, auto: Boolean, voice: Boolean, emit: suspend (AgentEvent) -> Unit): Pair<ToolStep, String> {
         fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
+        effectiveSwitches?.invoke()?.takeIf { it.localOnly }?.let { sw ->
+            return no(
+                step.copy(
+                    status = "failed",
+                    result = if (sw.localOnlyAvailable) "Local-only mode is on, and no on-device chat model runner is available yet."
+                    else sw.localOnlyReason.ifBlank { "Local-only mode needs an on-device chat model." },
+                ),
+            )
+        }
         val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g -> EventZones.settle(def.name, Unsaid.drop(def.name, g), { EventZones.texts(db, chat) }, zoned(prefs.value)) } ?: return no(step.copy(status = "failed", result = "Bad arguments."))
         ToolArgs.error(def, given)?.let { return no(step.copy(status = "failed", result = it)) }
         ReminderChange.already(ctx, def.name, given)?.let { return step.copy(status = "done", result = it) to it }

@@ -248,7 +248,7 @@ data class Settings(
     val resolveMerchantsAuto: Boolean = true,
     /** Remembered per-person choice for web search in new temporary chats. Phone-local, starts ON. */
     val tempWebSearch: Boolean = true,
-    /** Optional user-controlled HTTP/HTTPS/SOCKS5 proxy URL for temporary chats. Phone-local, not in backups. */
+    /** Optional user-controlled HTTP/SOCKS5 proxy URL for temporary chats. Excluded from Caboose backups. */
     val tempProxyUrl: String = "",
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)

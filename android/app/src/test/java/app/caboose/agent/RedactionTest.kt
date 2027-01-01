@@ -177,4 +177,25 @@ class RedactionTest {
         assertTrue(session.isEmpty)
         assertEquals("Hi [NAME_1]", session.restore("Hi [NAME_1]"))
     }
+
+    @Test fun bracketedCustomPlaceholderRestoresButPlainWordEditDoesNot() {
+        assertTrue(RedactionEngine.isPlaceholderToken("[NAME_1]"))
+        assertTrue(RedactionEngine.isPlaceholderToken("[CLIENT]"))
+        assertFalse(RedactionEngine.isPlaceholderToken("the client"))
+        assertFalse(RedactionEngine.isPlaceholderToken("[]"))
+        assertFalse(RedactionEngine.isPlaceholderToken("prefix [CLIENT]"))
+
+        val base = RedactionEngine.proposeLocal("Note for Nora Lind.")
+        val item = base.items.single()
+
+        val bracketed = base.editPlaceholder(item.id, "[CLIENT]").apply()
+        assertEquals("Note for [CLIENT].", bracketed.outgoingText)
+        assertEquals("Nora Lind", bracketed.map.originalFor("[CLIENT]"))
+        assertEquals("Reply to Nora Lind.", RedactionEngine.restore("Reply to [CLIENT].", bracketed.map))
+
+        val plainWord = base.editPlaceholder(item.id, "the client").apply()
+        assertEquals("Note for the client.", plainWord.outgoingText)
+        assertTrue(plainWord.map.isEmpty)
+        assertEquals("Asked the client today.", RedactionEngine.restore("Asked the client today.", plainWord.map))
+    }
 }

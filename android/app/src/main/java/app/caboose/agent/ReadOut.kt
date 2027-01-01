@@ -152,7 +152,18 @@ object ReadOut {
             if (env != null && url.isNotBlank()) env.step { it.copy(readPage = card) }
             return PageFault(card.reason.ifBlank { "Could not read this page." }, WebPages.couldNot(url, detail.ifBlank { card.reason }))
         }
-        val w = try { words(WebPages.page(url), env) }
+        val ephemeral = env?.temporary == true
+        val w = try {
+            words(
+                WebPages.page(
+                    url,
+                    allowReaderFallbacks = env?.tempSwitches?.readerFallbacks ?: true,
+                    ephemeral = ephemeral,
+                    proxyUrl = if (ephemeral) env?.prefs?.value?.tempProxyUrl.orEmpty() else "",
+                ),
+                env,
+            )
+        }
             catch (e: PageAnswered) { throw failed(e.status, e.message.orEmpty()) }
             catch (e: PageUnread) { throw failed(0, e.reason) }
         if (Speakable.of(w.text).isBlank()) throw RhException("That page has no words to read.")

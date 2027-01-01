@@ -23,7 +23,7 @@ import java.io.File
  */
 object TempChat {
     /** Every tool that reads or writes long-term memory, local or Nowledge Mem, or reads the saved chats. */
-    val memoryTools: Set<String> = setOf("memory_save", "memory_search", PastChats.NAME) + MemTools.names
+    val memoryTools: Set<String> = setOf("memory_save", "memory_search", PastChats.NAME, app.caboose.notforme.NotForMeTool.NAME) + MemTools.names
 
     /** Strictly local tools allowed even when research and external tools are off or local-only mode is on. */
     val localTools: Set<String> = setOf("code_run", DocTool.NAME, DocWrite.NAME, UiShow.NAME, "device_info")
@@ -31,8 +31,8 @@ object TempChat {
     /** Web search tool gated by [TempChatSwitches.webSearch]. */
     val webSearchTools: Set<String> = setOf("web_search")
 
-    /** Page reading and browsing tools gated by [TempChatSwitches.pageReading]. */
-    val pageReadingTools: Set<String> = setOf(WebPages.NAME, "open_url") + app.caboose.browser.BrowserTools.names
+    /** Page reading tools gated by [TempChatSwitches.pageReading]. Browser and open_url actions require researchAndTools. */
+    val pageReadingTools: Set<String> = setOf(WebPages.NAME)
 
     /** Research tools gated by [TempChatSwitches.researchAndTools] and [TempChatSwitches.webSearch]. */
     val researchTools: Set<String> = setOf("research")

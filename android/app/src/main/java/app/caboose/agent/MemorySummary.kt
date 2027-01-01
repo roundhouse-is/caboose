@@ -68,7 +68,7 @@ class MemorySummaryDesk(
             activeDeletedCount = active,
             turnedDownDeletedCount = turnedDown,
             aboutSetToNothing = true,
-            memUntouched = after.memEnabled,
+            memUntouched = true,
             chatsUntouched = true,
             providerLimitNote = PROVIDER_LIMIT_NOTE,
             summary = after,
@@ -88,7 +88,7 @@ class MemorySummaryDesk(
             val turnedDownCount = memories.count { it.never }
             val aboutEnabled = !settings.aboutOff
             val aboutState = when {
-                settings.aboutOff -> "Off"
+                settings.aboutOff -> "Nothing"
                 settings.aboutCount -> "Chats, trips and bills"
                 else -> "Only what comes up in chats"
             }

@@ -396,7 +396,13 @@ class ToolRegistry(
 ) {
     private val prefs = Prefs.get(ctx)
     private val auth = McpAuth.get(ctx)
-    private val servers = shared(auth, db)
+    // Temporary chats get an isolated ServerTools so ephemeral headers and proxy settings never leak to or from ordinary chats.
+    private val servers = if (temporary) ServerTools(
+        { s -> McpClient(s.url, app.caboose.data.ServerSecret().need(s.token), auth.bearer(s.url), speaks = s.speaks, heard = { v -> db.dao().speaks(s.id, v) }, ephemeral = true, proxyUrl = prefs.value.tempProxyUrl) },
+        auth::report,
+        acted = auth::callForgotten,
+        key = { prefs.value.tempProxyUrl },
+    ) else shared(auth, db)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir, tempSwitches = tempSwitches?.invoke(), redactor = redactor)
 
     fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", outside: Outside? = null, noted: Boolean? = null, before: List<ToolStep> = emptyList(), beforeCalls: List<KeptCall> = emptyList(), resumed: Boolean = false, show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, outside = outside, noted = noted, alone = !attended, before = before, beforeCalls = beforeCalls, resumed = resumed, tempSwitches = tempSwitches?.invoke(), redactor = redactor)
@@ -432,6 +438,10 @@ class ToolRegistry(
         if (allowExternalServers) for ((s, tools) in servers.forChat(chat, db.dao().serversOnce().filter { it.enabled && it.permission != "off" }) { auth.needsSignIn(it.url) }) {
             tools.forEach { t ->
                 list += ToolDef(ToolLevels.toolName(s.name, t.name), "${s.name}/${t.name}", t.description.take(500), t.schema, "remote", ToolLevels.defaultPerm(s.permission), s.name, reads = t.readOnly && !t.destructive) { a, env ->
+                    val sw = env.tempSwitches
+                    if (sw != null && (sw.localOnly || !sw.researchAndTools)) {
+                        return@ToolDef "Error: Research and tools are off for this temporary chat."
+                    }
                     val client = servers.client(s)
                     val reply = try { client.callWithPictures(t.name, a) } catch (e: RhException) {
                         if (e.code == 401) auth.callRefused(s.url, t.name, client.challenge, e)

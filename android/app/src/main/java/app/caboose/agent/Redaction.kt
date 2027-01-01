@@ -155,7 +155,10 @@ data class RedactionProposal(
                 RedactionAction.Redact -> {
                     val token = item.placeholder.ifBlank { map.nextPlaceholder(item.kind) }
                     out = out.substring(0, item.start) + token + out.substring(item.end)
-                    map = map.put(item.kind, item.original, token)
+                    // Plain-word custom edits are not placeholders and must not corrupt future reply restoration.
+                    if (RedactionEngine.isPlaceholderToken(token)) {
+                        map = map.put(item.kind, item.original, token)
+                    }
                     replacements[token] = item.kind
                     applied++
                 }
@@ -444,6 +447,11 @@ object RedactionEngine {
         if (hasImages) add(ATTACHMENT_IMAGE_NOTE)
         if (hasPdfs) add(ATTACHMENT_PDF_NOTE)
     }.joinToString(" ")
+
+    private val placeholderTokenRegex = Regex("""^\[[^\[\]]+\]$""")
+
+    /** True when [token] uses bracketed placeholder syntax (such as `[NAME_1]` or `[CLIENT]`) safe for local restore. */
+    fun isPlaceholderToken(token: String): Boolean = placeholderTokenRegex.matches(token.trim())
 
     /** Canonical comparison key so the same detail reuses the same placeholder across turns. */
     fun normalizedKey(kind: RedactionKind, original: String): String {

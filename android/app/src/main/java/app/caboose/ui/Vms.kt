@@ -421,7 +421,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The person has started to type or to speak, so the computer at home can start to read. */
     private fun warm() {
         val s = prefs.value; val sv = s.of(ModelJob.Chat); val t = turn.value; val a = agent; val d = dao
-        if (mode.value != "Text" || skill.value != null || offline || HomeStart.program(sv, s.chatModel) == null && !app.caboose.computer.ComputerAsServer.warms(sv)) return
+        if (mode.value != "Text" || skill.value != null || offline || (temp != null && tempSwitches.value.localOnly) || HomeStart.program(sv, s.chatModel) == null && !app.caboose.computer.ComputerAsServer.warms(sv)) return
         val net = ctx.getSystemService(ConnectivityManager::class.java)
         if (net.getNetworkCapabilities(net.activeNetwork)?.let { c -> WarmUp.free(c::hasTransport) } != true) return
         warmUp.start(listOf(t, messages.value.lastOrNull()?.id, s.chatModel, sv.url)) { a.warm(t.chat.orEmpty(), t.chat?.let { d.messagesOnce(it) }.orEmpty()) }
@@ -432,7 +432,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Fixed once the chat has its first message, see [setTemporary]. */
     val temporary = MutableStateFlow(false)
-    private val _tempSwitches = MutableStateFlow(TempChatSwitches())
+    private val _tempSwitches = MutableStateFlow(TempChatPrivacy.forChat(prefs.value))
     /** Observable per-chat switches for temporary chats (empty defaults when not temporary). */
     val tempSwitches: StateFlow<TempChatSwitches> = _tempSwitches
     private val _tempPrivacy = MutableStateFlow<TempChatPrivacySnapshot?>(null)
@@ -718,8 +718,48 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     private class Here(val db: AppDb, val agent: Agent, val dir: File, val temp: Boolean, val turn: Turn, val skill: SkillFull?) { val dao = db.dao(); val live get() = turn.live }
     private fun here() = Here(temp?.db ?: saved, agent, filesDir(), temp != null, turn.value, skill.value)
 
+    private fun applyProposalToDoc(doc: Attachment.Doc, proposal: RedactionProposal, session: RedactionSession): Attachment.Doc {
+        val pages = doc.text.pages
+        if (pages.isEmpty()) return doc
+        val sep = "\n\n"
+        val joined = pages.joinToString(sep)
+        if (proposal.originalText != joined) {
+            val out = session.apply(proposal).outgoingText
+            return Attachment.Doc(doc.name, app.caboose.docs.DocText(doc.text.unit, listOf(out), 1, doc.text.scan, doc.text.pasted, doc.text.by, doc.text.mail), doc.id, doc.pdf)
+        }
+        val ranges = ArrayList<IntRange>(pages.size)
+        var pos = 0
+        for (p in pages) {
+            ranges += pos..(pos + p.length)
+            pos += p.length + sep.length
+        }
+        val spansBoundary = proposal.items.any { item -> ranges.none { item.start >= it.first && item.end <= it.last } }
+        if (spansBoundary) {
+            val out = session.apply(proposal).outgoingText
+            return Attachment.Doc(doc.name, app.caboose.docs.DocText(doc.text.unit, listOf(out), 1, doc.text.scan, doc.text.pasted, doc.text.by, doc.text.mail), doc.id, doc.pdf)
+        }
+        val outPages = pages.mapIndexed { idx, page ->
+            val r = ranges[idx]
+            val localItems = proposal.items
+                .filter { it.start >= r.first && it.end <= r.last }
+                .map { it.copy(start = it.start - r.first, end = it.end - r.first) }
+            if (localItems.isEmpty()) page
+            else session.apply(proposal.copy(originalText = page, items = localItems)).outgoingText
+        }
+        return Attachment.Doc(doc.name, app.caboose.docs.DocText(doc.text.unit, outPages, doc.text.total, doc.text.scan, doc.text.pasted, doc.text.by, doc.text.mail), doc.id, doc.pdf)
+    }
+
+    private fun redactDocLocally(doc: Attachment.Doc, session: RedactionSession, sw: TempChatSwitches): Attachment.Doc {
+        if (doc.text.pages.isEmpty()) return doc
+        val outPages = doc.text.pages.map { page ->
+            if (page.isBlank()) page
+            else session.apply(RedactionEngine.proposeAttachment(doc.id, page, sw, session.snapshot())).outgoingText
+        }
+        return Attachment.Doc(doc.name, app.caboose.docs.DocText(doc.text.unit, outPages, doc.text.total, doc.text.scan, doc.text.pasted, doc.text.by, doc.text.mail), doc.id, doc.pdf)
+    }
+
     /** Copies the photos of a message. When one cannot be read nothing is sent: the message goes back to the composer without it, and null is returned. */
-    private suspend fun savePhotos(typed: String, attach: List<Attachment>, mode: String, s: Here): List<String>? {
+    private suspend fun savePhotos(typed: String, attach: List<Attachment>, mode: String, s: Here, restore: Pair<String, List<Attachment>> = typed to attach): List<String>? {
         val docs = docsOf(attach)
         // An address in a mail is not one that the person typed, so writing to it is asked about.
         docs.filter { it.text.mail.isNotEmpty() }.forEach { d -> d.text.pages.forEach { app.caboose.mail.MailTaint.note(it) } }
@@ -735,7 +775,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         if (bad.isEmpty()) { attach.copies.forEach(::dropCopy); return paths }
         // On the main thread, so that it comes after the composer has cleared itself.
         withContext(Dispatchers.Main) {
-            val d = Draft(typed, mode, attach - bad.toSet()); drafts.back(attach.copies)
+            val d = Draft(restore.first, mode, restore.second - bad.toSet()); drafts.back(attach.copies)
             if (turn.value === s.turn) { if (written().empty) { show(d); quote.value = lastQuote } } else if (!s.temp && drafts.of(s.turn.chat).empty) drafts.put(s.turn.chat, d)
         }
         notice.tryEmit(photoNote(bad.size) + " Nothing was sent.")
@@ -767,27 +807,74 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
      * [ref] tags a typed message with the card it answers (`ui:`); Search and Phone tag themselves with `mode:`. [count] is for Make a picture.
      * [about] is the quote above the text box. It goes in front of the words, and only the composer sends one.
      */
-    fun send(text: String, attach: List<Attachment>, mode: String, ref: String? = null, count: Int = 1, about: String = "", title: String? = null, /** The cards of jobs that the old answer had. */ jobs: List<Long> = emptyList(), prepare: ((String) -> Unit)? = null): Boolean {
+    fun send(text: String, attach: List<Attachment>, mode: String, ref: String? = null, count: Int = 1, about: String = "", title: String? = null, /** The cards of jobs that the old answer had. */ jobs: List<Long> = emptyList(), redaction: TempRedactionDraft? = null, prepare: ((String) -> Unit)? = null): Boolean {
         val typed = text.trim()
         if (typed.isEmpty() && attach.isEmpty()) return false
         if (busy) return false
         quietEnds()
         talked = false; warmUp.stop()
         val docs = docsOf(attach)
-        val t = withDocs(Quote.join(about, typed), docs, if (docs.isEmpty()) 0 else window())
-        val photos = attach.any { it is Attachment.Image }
+        val tSession = temp
+        val sw = tSession?.let { it.privacy?.switches?.value ?: TempChatPrivacy.forChat(prefs.value) }
+        val rawQuoted = Quote.join(about, typed)
+        val safeTyped: String
+        val safeQuoted: String
+        val safeDocs: List<Attachment.Doc>
+        val safeAttach: List<Attachment>
+        if (tSession != null && sw != null) {
+            val pair = if (sw.redact) {
+                if (redaction != null) {
+                    if (redaction.text.originalText == rawQuoted) {
+                        val outQuoted = tSession.redaction.apply(redaction.text).outgoingText
+                        Quote.split(outQuoted).second.trim() to outQuoted
+                    } else {
+                        val outTyped = tSession.redaction.apply(redaction.text).outgoingText.trim()
+                        val outAbout = if (about.isBlank()) "" else tSession.redaction.apply(RedactionEngine.proposeLocal(about, tSession.redaction.snapshot(), enabled = true)).outgoingText
+                        outTyped to Quote.join(outAbout, outTyped)
+                    }
+                } else {
+                    val outTyped = if (typed.isBlank()) "" else tSession.redaction.apply(RedactionEngine.proposeLocal(typed, tSession.redaction.snapshot(), enabled = true)).outgoingText
+                    val outAbout = if (about.isBlank()) "" else tSession.redaction.apply(RedactionEngine.proposeLocal(about, tSession.redaction.snapshot(), enabled = true)).outgoingText
+                    outTyped to Quote.join(outAbout, outTyped)
+                }
+            } else {
+                typed to rawQuoted
+            }
+            safeTyped = pair.first
+            safeQuoted = pair.second
+            // Opted-in attachment redaction applies independently of the message-text redact toggle.
+            val redactedDocsById = LinkedHashMap<String, Attachment.Doc>()
+            safeDocs = docs.map { doc ->
+                if (!sw.shouldRedactAttachment(doc.id)) doc
+                else {
+                    val reviewed = redaction?.attachments?.get(doc.id)
+                    val updated = if (reviewed != null) applyProposalToDoc(doc, reviewed, tSession.redaction)
+                    else redactDocLocally(doc, tSession.redaction, sw)
+                    redactedDocsById[doc.id] = updated
+                    updated
+                }
+            }
+            safeAttach = attach.map { a -> if (a is Attachment.Doc) redactedDocsById[a.id] ?: a else a }
+        } else {
+            safeTyped = typed
+            safeQuoted = rawQuoted
+            safeDocs = docs
+            safeAttach = attach
+        }
+        val t = withDocs(safeQuoted, safeDocs, if (safeDocs.isEmpty()) 0 else window())
+        val photos = safeAttach.any { it is Attachment.Image }
         // The picture of the chat goes along with the photos. The labels over the text box said which one is changed.
         val pick = if (mode == "Image") changing(messages.value) else null
-        val turned = attach.filterIsInstance<Attachment.Image>().indexOfFirst { it.turned }.takeIf { it >= 0 }
+        val turned = safeAttach.filterIsInstance<Attachment.Image>().indexOfFirst { it.turned }.takeIf { it >= 0 }
         val tag = ref ?: when (mode) { "Search" -> Modes.ref(Modes.SEARCH); "Phone" -> Modes.ref(Modes.PHONE); "Image" -> ImageChange.ref(count, pick, photos || tapped.value != null, turned); else -> null }
-        val name = typed.ifBlank { docs.firstOrNull()?.name ?: "Photo" }
+        val name = safeTyped.ifBlank { safeDocs.firstOrNull()?.name ?: if (photos) "Photo" else "Message" }
         val s = here()
         if (mode == "Image") { if (needsGateway(ModelJob.Images)) return false; tapped.value = null }
-        else if (SendQueue.waits(offline, queue.value.filter { it.conversationId == convId.value }, System.currentTimeMillis())) return enqueue(s, name, t, typed, attach, mode, tag, title, prepare).also { if (it) used(about) }
-        used(about); drafts.hold(attach.copies)
+        else if (SendQueue.waits(offline, queue.value.filter { it.conversationId == convId.value }, System.currentTimeMillis())) return enqueue(s, name, t, safeTyped, safeAttach, mode, tag, title, prepare, restore = typed to attach).also { if (it) used(about) }
+        used(about); drafts.hold(safeAttach.copies)
         Turns.start(s.turn) {
             // A drawing never goes on without the photo it was to be made from.
-            val paths = savePhotos(typed, attach, mode, s) ?: return@start
+            val paths = savePhotos(safeTyped, safeAttach, mode, s, restore = typed to attach) ?: return@start
             val id = ensureConversation(s, title ?: name)
             prepare?.invoke(id)
             turn(s, id, t, paths, tag, if (mode == "Image") count else 0, jobs = jobs)
@@ -1053,12 +1140,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
 
-    private fun enqueue(s: Here, name: String, t: String, typed: String, attach: List<Attachment>, mode: String, tag: String?, title: String? = null, prepare: ((String) -> Unit)? = null): Boolean {
+    private fun enqueue(s: Here, name: String, t: String, typed: String, attach: List<Attachment>, mode: String, tag: String?, title: String? = null, prepare: ((String) -> Unit)? = null, restore: Pair<String, List<Attachment>> = typed to attach): Boolean {
         if (queue.value.size >= SendQueue.MAX) { notice.tryEmit(SendQueue.FULL); return false }
         drafts.hold(attach.copies)
         viewModelScope.launch(Dispatchers.IO) {
             enqueueing.withLock {
-                val paths = savePhotos(typed, attach, mode, s) ?: return@withLock
+                val paths = savePhotos(typed, attach, mode, s, restore = restore) ?: return@withLock
                 val id = ensureConversation(s, title ?: name)
                 prepare?.invoke(id)
                 s.db.queue().insert(QueuedMessage(conversationId = id, content = t, photos = paths.joinToString("\n"), ref = tag, typedAt = System.currentTimeMillis()))

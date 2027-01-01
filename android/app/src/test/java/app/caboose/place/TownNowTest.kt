@@ -5,8 +5,10 @@ import android.app.Application
 import android.location.LocationManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.agent.ContextEngine
 import app.caboose.agent.MemTools
 import app.caboose.agent.RtSetup
+import app.caboose.agent.TempChatSwitches
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.buildTail
 import app.caboose.agent.callMessage
@@ -58,6 +60,25 @@ class TownNowTest {
         assertEquals("The phone is in or near Selvhaven, Norway (12 minutes ago).", line())
         assertEquals("The phone is in or near Monaco (just now).", TownNow.words(TownNow.Town("Monaco", "Monaco"), 0))
         assertEquals("The phone is in or near Selvhaven (just now).", TownNow.words(TownNow.Town("Selvhaven", ""), 0))
+    }
+
+    @Test fun temporaryChatSuppressesTownUnlessToolsOnAndNotLocalOnly() = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(app, app.caboose.data.AppDb::class.java).allowMainThreadQueries().build()
+        try {
+            val defaultTemp = ContextEngine(app, db, temporary = true, tempSwitches = { TempChatSwitches() })
+                .tail("t1", "Hello", "", 0, here = true)
+            assertFalse("Selvhaven" in defaultTemp)
+
+            val localOnlyTemp = ContextEngine(app, db, temporary = true, tempSwitches = { TempChatSwitches(researchAndTools = true, localOnly = true, localOnlyAvailable = true) })
+                .tail("t2", "Hello", "", 0, here = true)
+            assertFalse("Selvhaven" in localOnlyTemp)
+
+            val toolsOnTemp = ContextEngine(app, db, temporary = true, tempSwitches = { TempChatSwitches(researchAndTools = true, localOnly = false) })
+                .tail("t3", "Hello", "", 0, here = true)
+            assertTrue("Selvhaven" in toolsOnTemp)
+        } finally {
+            db.close()
+        }
     }
     @Test fun aMoveOfAFewKilometresAsksForTheTownAgain() {
         line(); at = Fix(Spot(62.48, 6.15), 40f, 0); assertTrue("Selvhaven" in line()); assertEquals("one kilometre is the same town", 1, looked)

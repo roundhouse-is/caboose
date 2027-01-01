@@ -311,8 +311,8 @@ object TempChatPrivacy {
                     else -> "Web on"
                 },
             )
-            if (switches.pageReading) add("Pages on")
             if (switches.webSearch && !switches.readerFallbacks) add("Readers off")
+            if (switches.pageReading) add("Pages on")
             add(if (switches.researchAndTools) "Tools on" else "Tools off")
         }
         add(if (switches.redact) "Redact on" else "Redact off")
