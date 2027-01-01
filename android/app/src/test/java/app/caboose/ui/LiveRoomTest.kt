@@ -74,6 +74,14 @@ class LiveRoomTest {
         assertEquals(false to 100, followScrollStep(value = 100, lastAuto = 100, maxValue = 120, autoScrolling = false))
     }
 
+    @Test fun dialPlacementNeverClipsTopWhenStripIsCompressed() {
+        assertEquals(0, liveDialTop(strip = 80, high = 96, dialHeight = 96))
+        assertEquals(0, liveDialTop(strip = 96, high = 96, dialHeight = 120))
+        assertEquals(0, liveDialTop(strip = 96, high = 96, dialHeight = 96))
+        assertEquals(12, liveDialTop(strip = 120, high = 96, dialHeight = 96))
+        assertEquals(6, liveDialTop(strip = 120, high = 96, dialHeight = 108))
+    }
+
     /** Working row (56/72) and picture card (236 normal) keep word top and at least 3 lines (2 under 700). */
     @Test fun richRowsPreserveWordTopAndMinimumLines() {
         val work = LiveRoom.place(600f, 96f, 60f, 35f, 3, 0f, LiveRich.ROW)

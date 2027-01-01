@@ -134,7 +134,7 @@ internal fun LiveStage(
         val t = wordings.measure(Constraints.fixed(w, (at.words * density).toInt()))
         val strip = max(0, top - (LiveRoom.GAP * density).roundToInt())
         layout(w, h) {
-            if (shown) d.place(if (picture != null) 0 else lerp((w - d.width) / 2, 0, gone), if (picture != null) 0 else lerp(START_TOP.roundToPx(), max(0, strip - high) / 2, gone))
+            if (shown) d.place(if (picture != null) 0 else lerp((w - d.width) / 2, 0, gone), if (picture != null) 0 else lerp(START_TOP.roundToPx(), liveDialTop(strip, high, d.height), gone))
             g.place(if (shown && own > 0) own + gap else 0, (strip - g.height) / 2)
             t.place(0, top)
             if (at.rest > 0) r.place(0, h - p.height - (if (p.height > 0) (LiveRoom.GAP * density).roundToInt() else 0) - r.height)
@@ -168,6 +168,9 @@ internal fun ScrollsWithSign(modifier: Modifier = Modifier, content: @Composable
         layout(w.width, w.height + foot) { w.place(0, 0); s?.place(0, w.height - OVER.roundToPx()) }
     }
 }
+/** Top offset of the settled turntable inside [strip], never negative even when [dialHeight] exceeds [high]. */
+internal fun liveDialTop(strip: Int, high: Int, dialHeight: Int): Int = max(0, strip - max(high, dialHeight)) / 2
+
 /** Over the large turntable. */
 internal val START_TOP = 10.dp
 

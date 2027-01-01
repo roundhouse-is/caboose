@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -76,7 +77,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
 import android.view.HapticFeedbackConstants
 import kotlin.math.cos
 import kotlin.math.sin
@@ -111,19 +111,23 @@ internal fun Turntable(loud: () -> Float, phase: LivePhase, muted: Boolean, stil
     LaunchedEffect(Unit) { if (!still) enter.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
     val accent = C.accent
     val tap = if (tapOver != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Speak over the answer") { tapOver() } else Modifier
-    Box(Modifier.testTag("live-dial").then(tap).size(size).wrapContentSize(unbounded = true).size(Adaptive.DIAL_DP.dp).alpha(enter.value).scale((0.8f + 0.2f * enter.value) * (size / Adaptive.DIAL_DP.dp)).drawBehind {
-        val r = this.size.minDimension / 2; val now = look
-        rotate(now.turn.toFloat() + (1f - enter.value) * -120f) {
-            drawCircle(DarkC.line, r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
-            for (i in 0 until 24) {
-                val a = Math.toRadians(i * 15.0)
-                drawLine(DarkC.line, Offset(center.x + (r * 0.8f) * cos(a).toFloat(), center.y + (r * 0.8f) * sin(a).toFloat()), Offset(center.x + (r - 2.dp.toPx()) * cos(a).toFloat(), center.y + (r - 2.dp.toPx()) * sin(a).toFloat()), 3.dp.toPx())
+    Box(Modifier.testTag("live-dial").then(tap).size(size).alpha(enter.value).drawBehind {
+        val basePx = Adaptive.DIAL_DP.dp.toPx()
+        val k = (0.8f + 0.2f * enter.value) * (this.size.minDimension / basePx)
+        withTransform({ scale(k, k) }) {
+            val r = basePx / 2f; val now = look
+            rotate(now.turn.toFloat() + (1f - enter.value) * -120f) {
+                drawCircle(DarkC.line, r - 1.5.dp.toPx(), style = Stroke(2.dp.toPx()))
+                for (i in 0 until 24) {
+                    val a = Math.toRadians(i * 15.0)
+                    drawLine(DarkC.line, Offset(center.x + (r * 0.8f) * cos(a).toFloat(), center.y + (r * 0.8f) * sin(a).toFloat()), Offset(center.x + (r - 2.dp.toPx()) * cos(a).toFloat(), center.y + (r - 2.dp.toPx()) * sin(a).toFloat()), 3.dp.toPx())
+                }
             }
+            val red = if (still) 186.dp else 172.dp + 28.dp * now.ring.toFloat()
+            drawCircle(accent.copy(alpha = if (muted) 0.3f else 0.9f), (red / 2 - 1.5.dp).toPx(), style = Stroke(3.dp.toPx()))
+            drawCircle(DarkC.text, 87.dp.toPx(), style = Stroke(2.dp.toPx()))
+            for (b in now.boxes) drawRoundRect(if (b.red) accent else DarkC.text, center + Offset(b.x.dp.toPx(), b.y.dp.toPx()), Size(b.w.dp.toPx(), b.h.dp.toPx()), CornerRadius(if (b.round) minOf(2.0, b.h / 2).dp.toPx() else 0f))
         }
-        val red = if (still) 186.dp else 172.dp + 28.dp * now.ring.toFloat()
-        drawCircle(accent.copy(alpha = if (muted) 0.3f else 0.9f), (red / 2 - 1.5.dp).toPx(), style = Stroke(3.dp.toPx()))
-        drawCircle(DarkC.text, 87.dp.toPx(), style = Stroke(2.dp.toPx()))
-        for (b in now.boxes) drawRoundRect(if (b.red) accent else DarkC.text, center + Offset(b.x.dp.toPx(), b.y.dp.toPx()), Size(b.w.dp.toPx(), b.h.dp.toPx()), CornerRadius(if (b.round) minOf(2.0, b.h / 2).dp.toPx() else 0f))
     })
     if (still) Box(Modifier.padding(top = (LEVEL_DP - 8).dp).testTag("live-level").widthIn(max = size).width(200.dp).height(8.dp).clip(CircleShape).background(DarkC.line).drawBehind { drawRect(accent, size = Size(this.size.width * look.level.toFloat(), this.size.height)) })
 }
