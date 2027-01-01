@@ -77,6 +77,20 @@ import Testing
         #expect(FolderTail.meant("Which tablets do I take?", [w], own: nil).map(\.why) == [.shown])
     }
 
+    @Test func healthGuidanceKeepsInteractionAndExtraDoseRules() throws {
+        let doc = try vectors("health-facts")
+        #expect(HealthWords.fromHere == doc["from_here"]?.text)
+        #expect(HealthWords.fromHereSmall == doc["from_here_small"]?.text)
+        for p in [HealthWords.fromHere, HealthWords.fromHereSmall] {
+            let low = p.lowercased()
+            #expect(!low.contains("cannot tell"), "\(p)")
+            for need in ["safe or fine", "no known interaction", "pharmacy", "never \"safe\"", "missed", "extra dose", "plain no", "no double dose", "no more than prescribed", "leaflet", "not dangerous"] {
+                #expect(low.contains(need), "\(need) in \(p)")
+            }
+        }
+        #expect(HealthWords.fromHereSmall.count <= 800, "fromHereSmall length \(HealthWords.fromHereSmall.count)")
+    }
+
     /// What the start says goes where: a chat sends what it needs, and to a server that is not always the one that reads papers.
     @Test func theStartSaysWhatLeavesThePhone() throws {
         #expect(HealthWords.startServerLine("Example AI") == (try vectors("health-facts"))["start"]?.text)

@@ -59,6 +59,19 @@ class HealthFactsTest {
         for (x in listOf("Simvastatin, 20 mg, 1 a day", "Metformin, 500 mg, 2 a day", "penicillin and hazelnuts", HealthWords.FROM_HERE)) assertTrue("$x in $t", x in t)
     }
 
+    @Test fun healthGuidanceKeepsInteractionAndExtraDoseRules() {
+        assertEquals(doc["from_here"]!!.jsonPrimitive.content, HealthWords.FROM_HERE)
+        assertEquals(doc["from_here_small"]!!.jsonPrimitive.content, HealthWords.FROM_HERE_SMALL)
+        for (p in listOf(HealthWords.FROM_HERE, HealthWords.FROM_HERE_SMALL)) {
+            val low = p.lowercase()
+            assertFalse("cannot tell" in low)
+            for (need in listOf("safe or fine", "no known interaction", "pharmacy", "never \"safe\"", "missed", "extra dose", "plain no", "no double dose", "no more than prescribed", "leaflet", "not dangerous")) {
+                assertTrue("$need in $p", need in low)
+            }
+        }
+        assertTrue("FROM_HERE_SMALL length ${HealthWords.FROM_HERE_SMALL.length}", HealthWords.FROM_HERE_SMALL.length <= 800)
+    }
+
     /** What the start says goes where: a chat sends what it needs, and to a server that is not always the one that reads papers. */
     @Test fun theStartSaysWhatLeavesThePhone() = assertEquals(doc["start"]!!.jsonPrimitive.content, HealthWords.startLine("Example AI"))
 }
