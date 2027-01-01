@@ -29,6 +29,7 @@ private final class Here {}
         private var cuts: [Int]
         var its: ComputerHello
         let answer: Data, refuses: (() -> (any Error)?)?
+        var onDone: (@MainActor () async -> Void)?
         var now: ComputerState, stays = false, deaf = false
         /// What it says of an answer that it did not keep.
         var lost: ComputerWhy?
@@ -56,6 +57,7 @@ private final class Here {}
             var rest = Data(answer.dropFirst(from)); if let cut { rest = Data(rest.prefix(cut)) }
             while !rest.isEmpty { try await take(Data(rest.prefix(7))); rest = Data(rest.dropFirst(7)) }
             if cut != nil { throw URLError(.networkConnectionLost) }
+            await onDone?()
             return true
         }
     }
@@ -165,16 +167,13 @@ private final class Here {}
             let name = Comment(rawValue: c["name"]?.text ?? ""), kept = c["kept"]?.text
             if c["old"] == nil {
                 let computer = c["computer"]?.text ?? "Studio"
-                let by: String?
-                if computer.isEmpty {
-                    by = ComputerAsServer.signed(c["served"]?.text, computer)
-                } else {
-                    let says = c["served"]?.text.map { "\"model\":\"\($0)\"," } ?? "", body = "data: {\(says)\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
-                    _ = try server(line(answer: Data(body.utf8), named: computer)); let desk = desk
-                    let server = Server(url: ComputerAsServer.url("c-1"), key: "", name: computer, desks: { _ in desk }); var seen: String?
-                    for try await e in server.chat(ChatRequest(model: "answers", messages: hallo, session: "chat-1", maxOut: nil, intent: "interactive")) { if case .done(_, let m) = e { seen = m } }
-                    by = seen
-                }
+                let says = c["served"]?.text.map { "\"model\":\"\($0)\"," } ?? "", body = "data: {\(says)\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+                let keptLine = try line(answer: Data(body.utf8), named: computer.isEmpty ? nil : computer)
+                _ = try server(keptLine); let desk = try #require(self.desk)
+                // Disconnect mid-answer when unnamed so currentName exercises its fallback path through Server.chat.
+                if computer.isEmpty { keptLine.onDone = { _ = try? await desk.disconnect() } }
+                let server = Server(url: ComputerAsServer.url("c-1"), key: "", name: computer, desks: { _ in desk }); var by: String?
+                for try await e in server.chat(ChatRequest(model: "answers", messages: hallo, session: "chat-1", maxOut: nil, intent: "interactive")) { if case .done(_, let m) = e { by = m } }
                 #expect(by == kept, name)
             }
             let e = Entry(order: 0, role: .assistant, text: "Yes."); e.asked = "answers"; e.model = kept

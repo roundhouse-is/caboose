@@ -70,6 +70,7 @@ class ComputerChatTest {
         val answered = mutableListOf<String>(); val bodies = mutableListOf<String>(); val uses = mutableListOf<AskFor>(); val let = CompletableDeferred<String>(); var stays = false; var deaf = false; val begun = CompletableDeferred<Unit>()
         var now = state
         var helloNow: ComputerHello = hello
+        var onDone: (suspend () -> Unit)? = null
         /** What it says of an answer that it did not keep. */ var kept: ComputerWhy? = null
         override suspend fun changed() = Unit
         /** What the computer says of itself while the line is open. */ var news = emptyList<ComputerLive>(); val told = CompletableDeferred<Unit>()
@@ -92,6 +93,7 @@ class ComputerChatTest {
             // In small pieces, as a line brings them, also in the middle of a letter.
             for (piece in rest.take(cut ?: rest.size).chunked(7)) take(piece.toByteArray())
             if (cut != null) throw IOException("The line broke.")
+            onDone?.invoke()
             return true
         }
     }
@@ -193,9 +195,11 @@ class ComputerChatTest {
             if ("old" !in c) {
                 val computer = c["computer"]?.jsonPrimitive?.content ?: "Studio"
                 val says = c["served"]!!.jsonPrimitive.contentOrNull?.let { "\"model\":\"$it\"," }.orEmpty(); var by: String? = null
-                if (computer.isEmpty()) by = ComputerAsServer.signed(c["served"]!!.jsonPrimitive.contentOrNull, computer)
-                else Rh(sv.copy(name = computer)).also { rh(Keeping(answer = "data: {$says\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray()), named = computer) }
-                    .chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Done) by = it.model }
+                val line = Keeping(answer = "data: {$says\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray())
+                val target = Rh(sv.copy(name = computer)).also { rh(line, named = computer.ifEmpty { hello.name }) }
+                // Disconnect mid-answer when unnamed so currentName exercises its fallback path through Rh.chat.
+                if (computer.isEmpty()) { val desk = ComputerAsServer.desk("c-1")!!; line.onDone = { desk.disconnect() } }
+                target.chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Done) by = it.model }
                 assertEquals(name, kept, by)
             }
             val m = Message(conversationId = "c", role = "assistant", content = "Yes.", createdAt = 1, mediaPath = AnswerTag.by("answers"), model = kept)
