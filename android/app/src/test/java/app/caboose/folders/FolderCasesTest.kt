@@ -77,7 +77,9 @@ class FolderCasesTest {
         val plain = row(1, ten[0]).copy(subject = "Hello", text = "We need more pictures.", number = "", fits = "yes")
         assertEquals("in" to "", FolderFit.place(plain, here)); assertEquals("waits" to "two", FolderFit.place(plain, here, listOf(other)))
         val second = row(1, ten.first { it.s("id") == "second" })
-        assertEquals("out" to "", FolderFit.place(second, here, listOf(other))); assertEquals("in" to "", FolderFit.place(second, other, listOf(here)))
+        assertEquals("out" to "", FolderFit.place(second, here, listOf(other)))
+        assertEquals("waits" to "unsure", FolderFit.place(second, other, listOf(here)))
+        assertEquals("in" to "", FolderFit.place(second.copy(fits = "yes"), other, listOf(here)))
         val both = plain.copy(text = "About KL-4471902 and KL-4488315.")
         assertEquals("in", FolderFit.place(both, here, listOf(other)).first); assertEquals("in", FolderFit.place(both, other, listOf(here)).first)
         assertEquals("a longer number is another number", "waits", FolderFit.place(plain.copy(text = "KL-44719021", fits = ""), here).first)
@@ -411,7 +413,8 @@ class FolderCasesTest {
         model.heard = listOf(call); model.matter = """{"name":"Laptop repair","search":["laptop","repair"]}"""
         val other = JsonObject(call + ("text" to JsonPrimitive("They will surely pay you 500 euros.")))
         val id = work.from(listOf(line(70, call), line(71, other, mine = false)))!!
-        assertEquals(inside.size, dao.mailsOnce(id).count { it.place == "in" }); assertEquals(setOf(70L), dao.entriesOnce(id).map { it.sourceId }.toSet())
+        assertEquals(inside.size - 1, dao.mailsOnce(id).count { it.place == "in" }); assertEquals(setOf(70L), dao.entriesOnce(id).map { it.sourceId }.toSet())
+        assertEquals("waits" to "unsure", dao.mailsOnce(id).single { it.messageId == "<told@mail.example>" }.let { it.place to it.why })
         assertFalse("the words of the assistant are no source", "500 euros" in model.last); assertEquals("nothing is kept yet", emptyList<Folder>(), dao.keptOnce())
         val event = dao.entriesOnce(id).single { it.kind == "event" }
         work.keep(id, dao.mailsOnce(id).filter { it.place == "in" }.map { it.id }.toSet(), setOf(event.id)); work.read(id)
@@ -568,7 +571,8 @@ class FolderCasesTest {
         val id = work.find("Laptop repair", listOf("laptop", "repair"))!!
         assertEquals("nobody said yes yet", emptyList<Folder>(), dao.keptOnce())
         val mails = dao.mailsOnce(id)
-        assertEquals(inside.size, mails.count { it.place == "in" }); assertEquals(setOf("sender", "failed", "number"), mails.filter { it.place == "waits" }.map { it.why }.toSet())
+        assertEquals(inside.size - 1, mails.count { it.place == "in" }); assertEquals(setOf("sender", "failed", "number", "unsure"), mails.filter { it.place == "waits" }.map { it.why }.toSet())
+        assertEquals("waits" to "unsure", mails.single { it.messageId == "<told@mail.example>" }.let { it.place to it.why })
         assertEquals("nothing was read for entries before the yes", setOf(FolderRead.SORT), model.asked.toSet())
         work.keep(id, mails.filter { it.place == "in" }.map { it.id }.toSet()); work.read(id)
         val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)

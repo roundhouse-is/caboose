@@ -67,7 +67,9 @@ extension FolderTests {
         m.heard = answer([call]); m.matter = #"{"name":"Laptop repair","search":["laptop","repair"]}"#
         let other = ChatLine(id: UUID(), at: date(s(call, "date")), text: "They will surely pay you 500 euros.", mine: false)
         let f = try #require(try await w.from([line(mine, call), other]))
-        #expect(f.inside == inside.count && Set(f.entries.map(\.message)) == [mine] && !m.last.contains("500 euros") && store.folders.isEmpty, "nothing is kept yet")
+        #expect(f.inside == inside.count - 1 && Set(f.entries.map(\.message)) == [mine] && !m.last.contains("500 euros") && store.folders.isEmpty, "nothing is kept yet")
+        let told = f.mails.first { $0.messageId == "<told@mail.example>" }
+        #expect(told?.place == .waits && told?.why == .unsure)
         let event = try #require(f.entries.first { $0.kind == .event })
         w.keep(f, insiders(f), without: [event.id]); try await w.read(f.id)
         #expect(!f.entries.contains { $0.id == event.id } && state(f).promised?.value == "2027-01-08")

@@ -85,8 +85,10 @@ import Testing
         let maker: Set = ["kestrel-laptops.example"], here = FolderKey(senders: maker, numbers: ["KL-4471902"]), other = FolderKey(senders: maker, numbers: ["KL-4488315"])
         let plain = row(1, ten[0]) { $0.subject = "Hello"; $0.text = "We need more pictures."; $0.number = ""; $0.fits = .yes }
         #expect(FolderFit.place(plain, here) == (.inside, nil) && FolderFit.place(plain, here, [other]) == (.waits, .two))
-        let second = row(1, try named("second"))
-        #expect(FolderFit.place(second, here, [other]) == (.out, nil) && FolderFit.place(second, other, [here]) == (.inside, nil))
+        var second = row(1, try named("second"))
+        #expect(FolderFit.place(second, here, [other]) == (.out, nil) && FolderFit.place(second, other, [here]) == (.waits, .unsure))
+        second.fits = .yes
+        #expect(FolderFit.place(second, other, [here]) == (.inside, nil))
         var both = plain, longer = plain
         both.text = "About KL-4471902 and KL-4488315."; longer.text = "KL-44719021"; longer.fits = nil
         #expect(FolderFit.place(both, here, [other]).place == .inside && FolderFit.place(both, other, [here]).place == .inside)
@@ -377,7 +379,9 @@ import Testing
     @Test func fromTheSentenceToThePage() async throws {
         let store = try Store.temporary(), m = model(Self.well), w = work(m, store), f = try #require(try await w.find("Laptop repair", ["laptop", "repair"]))
         #expect(store.folders.isEmpty && f.state == .offer, "nobody said yes yet")
-        #expect(f.inside == inside.count && Set(f.mails.filter { $0.place == .waits }.map(\.why)) == [.sender, .failed, .number])
+        #expect(f.inside == inside.count - 1 && Set(f.mails.filter { $0.place == .waits }.map(\.why)) == [.sender, .failed, .number, .unsure])
+        let told = f.mails.first { $0.messageId == "<told@mail.example>" }
+        #expect(told?.place == .waits && told?.why == .unsure)
         #expect(Set(m.asked) == [FolderRead.sort], "nothing was read for entries before the yes")
         w.keep(f, insiders(f)); try await w.read(f.id)
         let state = FolderState(f.mails, f.entries, zone: zone), asked = m.asked.count
