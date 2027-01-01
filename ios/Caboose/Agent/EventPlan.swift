@@ -277,7 +277,7 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         if e.waits { l.append("The source says \(e.said), but the date is a \(Self.day(e.from).map { $0.formatted(Date.FormatStyle(timeZone: .gmt).weekday(.wide)) } ?? "different day"). Which day is it?") }
         if let z = e.zone, z.secondsFromGMT(for: e.span.start) != calendar.timeZone.secondsFromGMT(for: e.span.start) {
             var zCal = calendar; zCal.timeZone = z
-            l.append("Where it is: \(day(e.span.start, zCal)), \(e.span.start.formatted(Date.FormatStyle(timeZone: z).hour().minute()))")
+            l.append("Where it is: \(day(e.span.start, zCal)), \(When.clock(zCal.component(.hour, from: e.span.start), zCal.component(.minute, from: e.span.start)))")
         } else if e.from.count > 16, let here = When.date(String(e.from.prefix(16)), zone: calendar.timeZone), here != e.span.start, let d = Self.day(e.from) { l.append("Where it is: \(day(d, Self.plain)), \(e.from.dropFirst(11).prefix(5))") }
         if e.again, e.change == nil { l.append("This is already in your calendar.") }
         if let s = e.change { l += CalendarChange.checks(s) }
