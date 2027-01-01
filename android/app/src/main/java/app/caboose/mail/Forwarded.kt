@@ -273,7 +273,7 @@ object Forwarded {
             ?: return Found(Read(forwarded = hasPrefix), lines, bodyStart = -1, quoteDepth = 0)
         var (markerIdx, markerDepth, blk) = first
         if (blk == null) return Found(Read(forwarded = true), lines, bodyStart = markerIdx + 1, quoteDepth = markerDepth)
-        var current = blk
+        var current: Block = blk
         var hops = 0
         while (hops < 5 && prefix.containsMatchIn(current.read.subject)) {
             val next = findNext(lines, current.bodyStart, allowMarkerless = true)?.third ?: break

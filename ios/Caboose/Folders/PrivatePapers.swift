@@ -577,8 +577,16 @@ nonisolated enum PaperLock {
         let texts = live.map { BackupWords.body($0.sent) }.filter { !BackupWords.blank($0) }
         return hashes(files: files, texts: texts, data: live.map(\.words))
     }
+    private func names(of e: Entry) -> [String] {
+        var out: [String] = []
+        if let f = e.file { out.append(f) }
+        out.append(contentsOf: e.bill?.files ?? [])
+        out.append(contentsOf: e.form?.files ?? [])
+        out.append(contentsOf: e.letter?.media ?? [])
+        return out
+    }
     func hashes(of entries: [Entry]) -> Set<String> {
-        let files = entries.flatMap { e in ([e.file].compactMap(\.self) + (e.bill?.files ?? []) + (e.form?.files ?? []) + (e.letter?.media ?? [])).map { store.media.appending(path: $0) } }
+        let files = entries.flatMap { names(of: $0).map { store.media.appending(path: $0) } }
         return hashes(files: files).union(hashes(of: entries.flatMap(\.files)))
     }
     func hashes(of waiting: [Waiting]) -> Set<String> {
@@ -608,7 +616,7 @@ nonisolated enum PaperLock {
             }
         }
         for e in ((try? ctx.fetch(FetchDescriptor<Entry>())) ?? []) where !e.isDeleted {
-            for n in [e.file].compactMap(\.self) + (e.bill?.files ?? []) + (e.form?.files ?? []) + (e.letter?.media ?? []) { addFile(store.media.appending(path: n)) }
+            for n in names(of: e) { addFile(store.media.appending(path: n)) }
         }
         for w in ((try? ctx.fetch(FetchDescriptor<Waiting>())) ?? []) where !w.isDeleted {
             for n in w.photos { addFile(store.media.appending(path: n)) }
