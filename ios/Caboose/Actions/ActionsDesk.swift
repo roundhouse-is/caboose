@@ -703,7 +703,7 @@ final class ActionsDesk {
                let w = standing.first(where: { $0.id == checkIn.watchId }) {
                 let healthName = w.folderId.flatMap(store.folder).flatMap { $0.isHealth ? $0.shown : nil } ?? ""
                 out.append(ActionInput(
-                    id: "standingwatch:still:\(w.id.uuidString)",
+                    id: checkIn.morningKey,
                     kind: .watchCheckIn,
                     title: checkIn.title,
                     fromKind: "Watch",

@@ -105,6 +105,53 @@ nonisolated enum WatchFollowUp {
         case skip(reason: String)
     }
 
+    struct Availability: Equatable, Sendable {
+        var canLookDeeper: Bool
+        var hideLookDeeper: Bool
+        var reason: String
+    }
+
+    static func availability(
+        localOnly: Bool,
+        inheritsHealth: Bool,
+        officialUrl: String,
+        offline: Bool
+    ) -> Availability {
+        let trimmed = officialUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if inheritsHealth {
+            return Availability(
+                canLookDeeper: false,
+                hideLookDeeper: true,
+                reason: "Look deeper is off for watches linked to Your health."
+            )
+        }
+        if !trimmed.isEmpty {
+            let normalized = Web.whole(trimmed)
+            if !PageReading.isPublic(normalized) {
+                return Availability(
+                    canLookDeeper: false,
+                    hideLookDeeper: true,
+                    reason: "Look deeper is off for private or local links."
+                )
+            }
+        }
+        if localOnly {
+            return Availability(
+                canLookDeeper: false,
+                hideLookDeeper: false,
+                reason: "Look deeper is skipped while local-only mode is on."
+            )
+        }
+        if offline {
+            return Availability(
+                canLookDeeper: false,
+                hideLookDeeper: false,
+                reason: "Look deeper is unavailable while offline."
+            )
+        }
+        return Availability(canLookDeeper: true, hideLookDeeper: false, reason: "")
+    }
+
     static func canRun(
         mode: WatchFollowUpMode,
         level: WatchEventLevel,

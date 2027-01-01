@@ -83,7 +83,7 @@ struct TimetableView: View {
             }
         }
         .choices($menuOpen, "Timetable") {
-            [Choice(label: "Watches", icon: "eye") { router.path.append(.allWatches) }]
+            [Choice(label: "Watches", icon: "eye") { router.path.append(.allWatches(.all)) }]
         }
         .sheet(isPresented: $sheet) { RunSheet() }
         .safeAreaInset(edge: .top, spacing: 0) { if let mailBanner { TurnBanner(text: mailBanner) { self.mailBanner = nil } } }

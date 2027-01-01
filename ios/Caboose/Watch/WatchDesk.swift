@@ -815,8 +815,10 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
                 dedupSeenUrls: seenBefore,
                 dedupByUrl: true,
                 isPostRestore: false,
+                onOpen: onOpen,
                 today: today,
-                now: now
+                now: now,
+                zone: zone
             ))
             var updatedUrls = Set(watch.seenUrls)
             updatedUrls.formUnion(verifiedUrls)
@@ -1358,15 +1360,19 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
         onOpen: Bool = false,
         today: Day,
         now: Date,
-        zone: TimeZone = .current
+        zone: TimeZone = .current,
+        temporaryChat: Bool = false
     ) async {
-        let isOffline = offline || app.link == .down
+        let inheritsHealth = watch.folderId.flatMap(app.store.folder)?.isHealth == true
+        let primaryUrl = !event.url.isEmpty ? event.url : source.url
+        let isLocalOrPrivate = localOnly || inheritsHealth || (!primaryUrl.isEmpty && !PageReading.isPublic(primaryUrl))
+        let isOffline = offline || !app.network || app.link == .down
         let gate = WatchFollowUp.canRun(
             mode: watch.followUpMode,
             level: event.level,
             alreadyRan: event.followUp != nil,
-            localOnly: localOnly,
-            temporaryChat: app.store.temporary,
+            localOnly: isLocalOrPrivate,
+            temporaryChat: temporaryChat,
             offline: isOffline,
             capsAllowsWeb: followUpHook != nil || app.caps.tools,
             modelsLoaded: followUpHook != nil || app.list != nil
@@ -1386,8 +1392,6 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
             break
         }
 
-        let inheritsHealth = watch.folderId.flatMap(app.store.folder)?.isHealth == true
-        let primaryUrl = !event.url.isEmpty ? event.url : source.url
         let allowSearch = StandingWatchRules.maySearchPublicly(inheritsHealthLock: inheritsHealth, url: primaryUrl)
         let req = WatchFollowUpRequest(
             watchId: watch.id,

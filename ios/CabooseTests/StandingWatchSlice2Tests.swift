@@ -45,9 +45,18 @@ import UserNotifications
             now: now,
             zone: .gmt
         )
-        #expect(deal.state == .needsYou)
+        #expect(deal.state == .new)
+        #expect(deal.hasOpenDeal)
         #expect(deal.primaryLine.contains("Cheaper today"))
-        #expect(WatchUiRules.hubGroup(for: deal.state) == .needsYou)
+        #expect(WatchUiRules.hubGroup(for: deal.state) == .newUpdates)
+
+        let alertAndDeal = WatchUiRules.projectPriceWatch(
+            .init(id: id, name: "Orrin T3", state: "on", shoppingPaused: false, hasOpenDeal: true, hasAskedAlert: true, hasFault: false, summaryLine: "169 €"),
+            now: now,
+            zone: .gmt
+        )
+        #expect(alertAndDeal.state == .needsYou)
+        #expect(alertAndDeal.primaryLine == "A price alert mail to look at")
 
         let alert = WatchUiRules.projectPriceWatch(
             .init(id: id, name: "Orrin T3", state: "on", shoppingPaused: false, hasOpenDeal: false, hasAskedAlert: true, hasFault: false),
@@ -123,13 +132,25 @@ import UserNotifications
         let endedGroup = WatchUiRules.groupRows([page, fyi, p, pEnded], filter: .ended)
         #expect(endedGroup.flatMap(\.rows).map(\.title) == ["Bought kettle"])
 
-        // Timetable strip never repeats price watches as NEW rows.
+        // Timetable strip never repeats price watches as NEW rows and counts open deals under "in Your turn".
         let strip = WatchUiRules.stripSummary([page, fyi, p, pEnded])
         #expect(strip.unreadNewCount == 1)
         #expect(strip.newRows.map(\.title) == ["EU rules"])
         #expect(strip.quietCount == 2)
         #expect(strip.pausedOrPastCount == 1)
         #expect(strip.allButtonLabel == "All 4 watches")
+
+        let dealPrice = WatchUiRules.projectPriceWatch(.init(id: UUID(), name: "Orrin T3", state: "on", shoppingPaused: false, hasOpenDeal: true, hasAskedAlert: false, hasFault: false, summaryLine: "169 €"))
+        let dealStrip = WatchUiRules.stripSummary([page, dealPrice])
+        #expect(dealStrip.newRows.isEmpty)
+        #expect(dealStrip.quietCount == 1)
+        #expect(dealStrip.yourTurnCount == 1)
+        #expect(dealStrip.countLine == "1 quiet · 1 in Your turn")
+
+        // Matches shared watch-ui.json priceUnification.shopShortcut vectors.
+        #expect(WatchUiRules.shopShortcutSummary(activeCount: 1, cheaperCount: 1, paused: false, giftOnly: false) == "1 price watch in Watching · 1 cheaper today")
+        #expect(WatchUiRules.shopShortcutSummary(activeCount: 2, cheaperCount: 0, paused: true, giftOnly: false) == "2 price watches in Watching · Paused")
+        #expect(WatchUiRules.shopShortcutSummary(activeCount: 0, cheaperCount: 0, paused: false, giftOnly: true) == "Only gift ideas are watched. They stand in your gift lists.")
     }
 
     @Test func unifiedRowSummariesPreserveDealsGiftExclusionAndCap() throws {
@@ -168,7 +189,8 @@ import UserNotifications
         #expect(unified.rows.contains { $0.id == sw.id && !$0.isPrice })
         let priceRow = try #require(unified.rows.first { $0.isPrice })
         #expect(priceRow.id == pw.id)
-        #expect(priceRow.state == .needsYou)
+        #expect(priceRow.state == .new)
+        #expect(priceRow.hasOpenDeal)
         #expect(priceRow.typeLabel == "Price")
         #expect(!unified.rows.contains { $0.id == giftWatch.id })
 
@@ -348,15 +370,31 @@ import UserNotifications
         #expect(cardNote.followUpActionUrl == portal)
         #expect(cardNote.assistantSummary(zone: .gmt).contains(portal))
 
-        // localOnly and offline skip follow-up cleanly without invoking followUpHook.
+        // localOnly, offline, !app.network, health-locked, private URL, and temporaryChat skip cleanly.
         let (guardedApp, _) = try makeApp()
         var hookCalls = 0
         guardedApp.watching.followUpHook = { _ in hookCalls += 1; return nil }
+        let healthFolder = Folder(name: "Your health", at: now)
+        healthFolder.kindName = Folder.healthKind
+        healthFolder.stateName = "kept"
+        guardedApp.store.context.insert(healthFolder)
+
         let gw = StandingWatch(title: "Guarded", goal: "Delays", kind: .page, state: .on, followUpMode: .lookDeeper)
         let gs = WatchSource(watchId: gw.id, slot: .official, kind: .page, url: url)
         let gev1 = WatchEvent(watchId: gw.id, level: .action, title: "Update 1", quote: "Delayed", url: url)
         let gev2 = WatchEvent(watchId: gw.id, level: .action, title: "Update 2", quote: "Delayed", url: url)
-        guardedApp.store.context.insert(gw); guardedApp.store.context.insert(gs); guardedApp.store.context.insert(gev1); guardedApp.store.context.insert(gev2)
+        let gev3 = WatchEvent(watchId: gw.id, level: .action, title: "Update 3", quote: "Delayed", url: url)
+        let gev4 = WatchEvent(watchId: gw.id, level: .action, title: "Update 4", quote: "Delayed", url: url)
+        let hw = StandingWatch(title: "Clinic", goal: "Hours", kind: .page, state: .on, followUpMode: .lookDeeper, folderId: healthFolder.id)
+        let hs = WatchSource(watchId: hw.id, slot: .official, kind: .page, url: url)
+        let hev = WatchEvent(watchId: hw.id, level: .action, title: "Hours", quote: "New hours", url: url)
+        let lanUrl = "http://192.168.1.5/admin"
+        let pw = StandingWatch(title: "Router", goal: "Firmware", kind: .page, state: .on, followUpMode: .lookDeeper)
+        let ps = WatchSource(watchId: pw.id, slot: .official, kind: .page, url: lanUrl)
+        let pev = WatchEvent(watchId: pw.id, level: .action, title: "Update", quote: "New firmware", url: lanUrl)
+        for m in [gw, hw, pw] { guardedApp.store.context.insert(m) }
+        for m in [gs, hs, ps] { guardedApp.store.context.insert(m) }
+        for m in [gev1, gev2, gev3, gev4, hev, pev] { guardedApp.store.context.insert(m) }
         try guardedApp.store.context.save()
 
         guardedApp.watching.localOnly = true
@@ -369,7 +407,200 @@ import UserNotifications
         await guardedApp.watching.runFollowUpIfNeeded(watch: gw, event: gev2, source: gs, today: today, now: now, zone: .gmt)
         #expect(gev2.followUp?.status == .skipped)
         #expect(gev2.followUp?.skipReason == "offline")
+
+        guardedApp.watching.offline = false
+        guardedApp.network = false
+        await guardedApp.watching.runFollowUpIfNeeded(watch: gw, event: gev3, source: gs, today: today, now: now, zone: .gmt)
+        #expect(gev3.followUp?.status == .skipped)
+        #expect(gev3.followUp?.skipReason == "offline")
+
+        guardedApp.network = true
+        await guardedApp.watching.runFollowUpIfNeeded(watch: gw, event: gev4, source: gs, today: today, now: now, zone: .gmt, temporaryChat: true)
+        #expect(gev4.followUp?.status == .skipped)
+        #expect(gev4.followUp?.skipReason == "temporary_chat")
+
+        await guardedApp.watching.runFollowUpIfNeeded(watch: hw, event: hev, source: hs, today: today, now: now, zone: .gmt)
+        #expect(hev.followUp?.status == .skipped)
+        #expect(hev.followUp?.skipReason == "local_only")
+
+        await guardedApp.watching.runFollowUpIfNeeded(watch: pw, event: pev, source: ps, today: today, now: now, zone: .gmt)
+        #expect(pev.followUp?.status == .skipped)
+        #expect(pev.followUp?.skipReason == "local_only")
         #expect(hookCalls == 0)
+
+        // Availability rules hide look deeper for health/private URLs and disable for localOnly/offline.
+        let okAvail = WatchFollowUp.availability(localOnly: false, inheritsHealth: false, officialUrl: url, offline: false)
+        #expect(okAvail.canLookDeeper && !okAvail.hideLookDeeper && okAvail.reason.isEmpty)
+        let healthAvail = WatchFollowUp.availability(localOnly: false, inheritsHealth: true, officialUrl: url, offline: false)
+        #expect(!healthAvail.canLookDeeper && healthAvail.hideLookDeeper)
+        let lanAvail = WatchFollowUp.availability(localOnly: false, inheritsHealth: false, officialUrl: lanUrl, offline: false)
+        #expect(!lanAvail.canLookDeeper && lanAvail.hideLookDeeper)
+        let localAvail = WatchFollowUp.availability(localOnly: true, inheritsHealth: false, officialUrl: url, offline: false)
+        #expect(!localAvail.canLookDeeper && !localAvail.hideLookDeeper)
+        let offlineAvail = WatchFollowUp.availability(localOnly: false, inheritsHealth: false, officialUrl: url, offline: true)
+        #expect(!offlineAvail.canLookDeeper && !offlineAvail.hideLookDeeper)
+
+        // Store boundary updateSettings clamps lookDeeper to report for health and private URLs.
+        guardedApp.watching.updateSettings(hw.id, goal: "Hours", url: url, externalEnabled: false, query: "", notifyMode: .essential, followUpMode: .lookDeeper)
+        #expect(guardedApp.store.standingWatch(hw.id)?.followUpMode == .report)
+        guardedApp.watching.updateSettings(pw.id, goal: "Firmware", url: lanUrl, externalEnabled: false, query: "", notifyMode: .essential, followUpMode: .lookDeeper)
+        #expect(guardedApp.store.standingWatch(pw.id)?.followUpMode == .report)
+    }
+
+    @Test func legacySlice1WatchCopyEventWithoutFollowUpJsonDecodesCleanly() throws {
+        let legacyJson = #"""
+        {
+          "watches": [
+            {
+              "id": 1,
+              "title": "Kestrel Log",
+              "goal": "Delays",
+              "kind": "page",
+              "state": "on",
+              "notifyPolicy": "essential",
+              "followUpMode": "report",
+              "externalEnabled": false,
+              "snoozeUntil": 0,
+              "eventStartAt": 0,
+              "eventEndAt": 0,
+              "eventDayChecks": false,
+              "terminalState": "",
+              "chatId": null,
+              "folderId": 0,
+              "stillAt": 0,
+              "createdAt": 1798786800000,
+              "updatedAt": 1798786800000,
+              "lastAttemptedAt": 0,
+              "lastCheckedAt": 0,
+              "endedAt": 0,
+              "lastRunState": "",
+              "consecutiveFailures": 0,
+              "firstFailureAt": 0,
+              "toldSummariesJson": "[]",
+              "seenUrlsJson": "[]",
+              "seenFingerprintsJson": "[]"
+            }
+          ],
+          "sources": [
+            {
+              "id": 1,
+              "watchId": 1,
+              "slot": "official",
+              "kind": "page",
+              "url": "https://kestrel.example/log",
+              "query": "",
+              "discoveredFeedUrl": "",
+              "discoveredIndexUrl": "",
+              "state": "on",
+              "etag": "",
+              "lastModified": "",
+              "contentHash": "abc",
+              "sectionHashesJson": "{}",
+              "baselineSnapshot": "",
+              "seenItemIdsJson": "[]",
+              "goneSinceDay": "",
+              "consecutiveFailures": 0,
+              "firstFailureAt": 0,
+              "lastCheckedAt": 0,
+              "lastAttemptedAt": 0,
+              "lastFault": ""
+            }
+          ],
+          "events": [
+            {
+              "id": 1,
+              "watchId": 1,
+              "sourceId": 1,
+              "kind": "fyi",
+              "sourceKind": "official",
+              "title": "Legacy update",
+              "quote": "Batch 2 update",
+              "actionQuote": "",
+              "url": "https://kestrel.example/log",
+              "host": "kestrel.example",
+              "pageDate": "",
+              "checkedAt": 1798786900000,
+              "dueDay": "",
+              "dedupKey": "k1",
+              "fingerprint": "f1",
+              "morningKey": "watch:1:k1",
+              "readAt": 0,
+              "doneAt": 0,
+              "notifiedAt": 0
+            },
+            {
+              "id": 2,
+              "watchId": 1,
+              "sourceId": 1,
+              "kind": "fyi",
+              "sourceKind": "official",
+              "title": "Null followUp",
+              "checkedAt": 1798787000000,
+              "followUpJson": null
+            }
+          ]
+        }
+        """#
+        let decoded = try JSONDecoder().decode(WatchCopy.self, from: Data(legacyJson.utf8))
+        #expect(decoded.events.count == 2)
+        #expect(decoded.events[0].followUpJson.isEmpty)
+        #expect(decoded.events[1].followUpJson.isEmpty)
+
+        let restoredStore = try Store.temporary()
+        decoded.restore(into: restoredStore, folders: [], chats: [:], zone: .gmt)
+        let evs = restoredStore.allWatchEvents
+        #expect(evs.count == 2)
+        #expect(evs.allSatisfy { $0.followUp == nil })
+    }
+
+    @Test func externalSearchLegForwardsOnOpenAndZoneToFollowUp() async throws {
+        let (app, defaults) = try makeApp()
+        let plus14 = try #require(TimeZone(secondsFromGMT: 14 * 3600))
+        // 2027-01-10T20:00:00Z is 2027-01-11T10:00:00+14:00
+        let now = Date(timeIntervalSince1970: 1_799_611_200)
+        let articleUrl = "https://northline.example/articles/eu-battery-rules"
+        let snippet = "EU battery rule vote moved to 18 Jan 2027. Confirm your committee attendance by 18 Jan 2027 to vote."
+        var fetchedUrls: [String] = []
+        var capturedToday: Day?
+
+        app.watching.checker = WatchCheck(defaults: defaults) { req in
+            let u = req.url?.absoluteString ?? ""
+            fetchedUrls.append(u)
+            if u.hasSuffix("/robots.txt") {
+                return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data("User-agent: *\nDisallow: /\n".utf8), contentType: "text/plain")
+            }
+            return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data("<html><body><main><p>\(snippet)</p></main></body></html>".utf8), contentType: "text/html")
+        }
+        app.watching.searchHook = { _ in
+            WatchSearchOutcome(hits: [
+                WebHit(title: "EU battery delay", url: articleUrl, snippet: snippet, date: "2027-01-11")
+            ])
+        }
+        app.watching.evaluateHook = { _ in
+            WatchEvalAnswer(
+                summary: "Vote moved to 18 Jan",
+                title: "Vote moved to 18 Jan",
+                changeQuote: "EU battery rule vote moved to 18 Jan 2027.",
+                actionQuote: "Confirm your committee attendance by 18 Jan 2027 to vote.",
+                candidateUrl: articleUrl,
+                goalChance: 0.9,
+                actionChance: 0.8
+            )
+        }
+        app.watching.followUpHook = { req in
+            capturedToday = req.today
+            return WatchFollowUpResult(eventId: req.eventId.uuidString, status: .prepared, summary: "Checked.", ranAt: now.ms)
+        }
+
+        let w = StandingWatch(title: "EU battery rules", goal: "Vote date", kind: .topic, state: .on, followUpMode: .lookDeeper)
+        let s = WatchSource(watchId: w.id, slot: .external, kind: .search, query: "EU battery rules", lastCheckedAt: now.addingTimeInterval(-3600))
+        app.store.context.insert(w)
+        app.store.context.insert(s)
+        try app.store.context.save()
+
+        await app.watching.checkWatch(w.id, onOpen: true, now: now, zone: plus14)
+        #expect(fetchedUrls.contains(articleUrl))
+        #expect(capturedToday == Day("2027-01-11"))
     }
 
     // MARK: #551 WatchStill check-in (3m quiet / 6m old, once per window, Keep/Pause/Stop, quiet hours/locks)
@@ -424,12 +655,13 @@ import UserNotifications
         app.store.context.insert(watch)
         try app.store.context.save()
 
-        // ActionRules exposes Pause + Open watch + Stop watching on WatchStill check-ins.
-        #expect(ActionRules.menuFor(.watchCheckIn).contains("Pause"))
+        // ActionRules exposes Pause beside Keep watching, with Open watch and Stop watching in menu.
         #expect(ActionRules.defaultButton(.watchCheckIn) == "Keep watching")
-        #expect(ActionRules.secondButton(.watchCheckIn) == "Stop watching")
+        #expect(ActionRules.secondButton(.watchCheckIn) == "Pause")
+        #expect(ActionRules.menuFor(.watchCheckIn) == ["Open watch", "Stop watching"])
 
-        // ActionsDesk surfaces WatchStill check-in with matching copy.
+        // ActionsDesk surfaces WatchStill check-in with matching copy and morningKey id.
+        let expectedCheckIn = try #require(app.watching.checkIn(for: watch.id, today: today, zone: .gmt))
         let inputs = ActionsDesk.collect(
             store: app.store,
             remind: { _ in FolderRemind(FolderState([], []), FolderTold(), seen: nil, now: Moment(today, 10 * 60)) },
@@ -441,20 +673,22 @@ import UserNotifications
             today: today,
             zone: .gmt
         )
-        #expect(inputs.contains { $0.kind == .watchCheckIn && $0.detail == "No updates for 3 months. Still watching?" })
+        #expect(inputs.contains { $0.kind == .watchCheckIn && $0.id == expectedCheckIn.morningKey && $0.detail == "No updates for 3 months. Still watching?" })
 
         // Quiet hours block sending.
         kept.allowed = NoticeSettings(status: .authorized, previews: .never)
         #expect(!(await WatchBell.deliverCheckIn(desk: app.watching, defaults: defaults, now: quietNight, zone: .gmt)))
         #expect(kept.posted.isEmpty)
 
-        // Daytime sends once, redacted when previews == .never, and never duplicates the next day.
+        // Daytime sends once, redacted when previews == .never, marks both windowKey and morningKey, and never duplicates.
         #expect(await WatchBell.deliverCheckIn(desk: app.watching, defaults: defaults, now: daytime, zone: .gmt))
         #expect(kept.posted.count == 1)
         #expect(kept.posted[0].content.title == StandingWatchRules.lockedNoticeTitle)
         #expect(kept.posted[0].content.body == StandingWatchRules.lockedNoticeBody)
         #expect(WatchBell.isWatchNotice(kept.posted[0].identifier))
         #expect(WatchBell.watchId(from: kept.posted[0].identifier) == watch.id)
+        #expect(WatchBell.wasCheckInNotified(expectedCheckIn.windowKey, defaults: defaults))
+        #expect(WatchBell.saidKeys(today: today, defaults: defaults).contains(expectedCheckIn.morningKey))
         #expect(!(await WatchBell.deliverCheckIn(desk: app.watching, defaults: defaults, now: nextDay, zone: .gmt)))
         #expect(kept.posted.count == 1)
 
@@ -478,16 +712,18 @@ import UserNotifications
         undoStop()
         #expect(app.store.standingWatch(watch.id)?.state == .on)
 
-        // Notify mode .quiet suppresses notification while leaving in-app check-in active.
-        let (qApp, qDefaults) = try makeApp()
-        let qKept = KeptNotices()
-        qKept.allowed = NoticeSettings(status: .authorized, previews: .always)
-        Notices.center = qKept
-        let qw = StandingWatch(title: "Quiet blog", kind: .page, state: .on, notifyMode: .quiet, createdAt: created)
-        qApp.store.context.insert(qw)
-        try qApp.store.context.save()
-        #expect(!(await WatchBell.deliverCheckIn(desk: qApp.watching, defaults: qDefaults, now: daytime, zone: .gmt)))
-        #expect(qKept.posted.isEmpty)
-        #expect(qApp.watching.checkIn(for: qw.id, today: today, zone: .gmt) != nil)
+        // Notify modes .quiet and .actionOnly suppress check-in notifications while leaving in-app check-in active.
+        for silentMode in [WatchNotifyMode.quiet, .actionOnly] {
+            let (sApp, sDefaults) = try makeApp()
+            let sKept = KeptNotices()
+            sKept.allowed = NoticeSettings(status: .authorized, previews: .always)
+            Notices.center = sKept
+            let sw = StandingWatch(title: "Silent blog", kind: .page, state: .on, notifyMode: silentMode, createdAt: created)
+            sApp.store.context.insert(sw)
+            try sApp.store.context.save()
+            #expect(!(await WatchBell.deliverCheckIn(desk: sApp.watching, defaults: sDefaults, now: daytime, zone: .gmt)))
+            #expect(sKept.posted.isEmpty)
+            #expect(sApp.watching.checkIn(for: sw.id, today: today, zone: .gmt) != nil)
+        }
     }
 }

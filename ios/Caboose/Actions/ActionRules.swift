@@ -398,7 +398,8 @@ nonisolated enum ActionRules {
     static func secondButton(_ kind: ActionKind) -> String? {
         switch kind {
         case .orderLate, .orderMissing: "I have it"
-        case .watchStill, .watchCheckIn: "Stop watching"
+        case .watchStill: "Stop watching"
+        case .watchCheckIn: "Pause"
         case .watchAction: "Done"
         case .subscriptionCancel: "Keep it"
         case .gift: "No gift this year"
@@ -430,7 +431,7 @@ nonisolated enum ActionRules {
         case .pickup: ["Picked up", "Not my parcel", "Open mail"]
         case .watchAction: ["Done", "Open watch"]
         case .watchBlocked, .watchFailed: ["Open watch", "Stop watching"]
-        case .watchCheckIn: ["Pause", "Open watch", "Stop watching"]
+        case .watchCheckIn: ["Open watch", "Stop watching"]
         }
     }
 

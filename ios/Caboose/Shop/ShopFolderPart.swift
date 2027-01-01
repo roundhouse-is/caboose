@@ -152,58 +152,86 @@ struct ShopFolderPart: View {
         }
     }
 
-    /// The watches of the person. Hidden when empty (Decision 2); start a watch from `Add` in the bar.
+    /// Compact shortcut to Price watches in Watching -> Prices; hidden when empty.
     @ViewBuilder private func watching(_ gifts: [ShopGift]) -> some View {
-        let ofGifts = Set(gifts.filter { $0.state == ShopGift.idea && GiftLook.of($0.look).own }.compactMap(\.watchId)), all = app.store.priceWatches.filter(\.isOn), rows = all.filter { !ofGifts.contains($0.id) }
+        let ofGifts = Set(gifts.filter { $0.state == ShopGift.idea && GiftLook.of($0.look).own }.compactMap(\.watchId))
+        let all = app.store.priceWatches.filter(\.isOn)
+        let rows = all.filter { !ofGifts.contains($0.id) }
         if !all.isEmpty {
+            let states = rows.map { WatchState(app.store, $0) }
+            let cheaperCount = states.reduce(0) { total, state in
+                total + state.on.count { state.drops[$0.id] != nil }
+            }
+            let alertCount = states.count { state in
+                app.store.allShopAlerts.contains { alert in
+                    alert.state == "asked" && state.on.contains { $0.id == alert.watchId }
+                }
+            }
+            let looking = rows.contains { app.shop.watchLive[$0.id] != nil }
+            let summaryLine = WatchUiRules.shopShortcutSummary(
+                activeCount: rows.count,
+                cheaperCount: cheaperCount,
+                alertCount: alertCount,
+                paused: page.paused,
+                giftOnly: rows.isEmpty
+            )
             VStack(alignment: .leading, spacing: 8) {
-                Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
+                Stencil("Price watches", Ink.soft).accessibilityAddTraits(.isHeader)
                 if rows.isEmpty {
-                    Text(all.isEmpty ? "Nothing watched yet. Caboose tells you when a price drops." : "Only gift ideas are watched. They stand in your gift lists.")
-                        .voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(summaryLine)
+                        .voice(.body, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(rows) { w in
-                            if w.id != rows[0].id { Rule() }
-                            watchRow(WatchState(app.store, w))
+                    let shortcutBody = HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(summaryLine)
+                                .voice(.strong)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if looking {
+                                GiftLampLine(text: "Looking in shops", lamp: .amber)
+                            } else if cheaperCount > 0 {
+                                GiftLampLine(text: cheaperCount == 1 ? "Cheaper today" : "\(cheaperCount) cheaper today", lamp: .green)
+                            } else if alertCount > 0 {
+                                GiftLampLine(text: "A price alert mail to look at", lamp: .amber)
+                            } else {
+                                Text("Managed in Watching with your other watches.")
+                                    .voice(.small, Ink.soft)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if onAllWatches != nil {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Ink.soft)
+                                .accessibilityHidden(true)
                         }
                     }
-                    .card(Ink.edge)
+                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                    .multilineTextAlignment(.leading)
+                    .padding(14)
+                    .contentShape(.rect)
+
+                    if let onAllWatches {
+                        Button(action: onAllWatches) { shortcutBody }
+                            .buttonStyle(.plain)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityHint("Opens price watches in Watching")
+                            .card(Ink.edge)
+                    } else {
+                        shortcutBody
+                            .accessibilityElement(children: .combine)
+                            .card(Ink.edge)
+                    }
                 }
                 if open {
+                    if let onAllWatches, !rows.isEmpty {
+                        Button("Open in Watching", action: onAllWatches).buttonStyle(OutlineButton())
+                    }
                     Button("Add a watch", action: onAddWatch).buttonStyle(OutlineButton())
-                    if let onAllWatches { Button("All watches", action: onAllWatches).buttonStyle(OutlineButton()) }
-                    if !all.isEmpty { Button(page.paused ? "Watch again" : "Pause all watches") { app.shop.togglePauseWatches() }.buttonStyle(OutlineButton()) }
+                    Button(page.paused ? "Watch again" : "Pause all watches") { app.shop.togglePauseWatches() }.buttonStyle(OutlineButton())
                 }
             }
-        }
-    }
-
-    private func watchRow(_ s: WatchState) -> some View {
-        let w = s.watch, live = app.shop.watchLive[w.id], searchOn = app.shop.canSearch
-        return Button { onOpenWatch(w.id) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(w.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                switch s.shows(live: live != nil, searchOn: searchOn) {
-                case .looking: GiftLampLine(text: WatchRules.looking(live?.read ?? 0, live?.pages ?? 0), lamp: .amber)
-                case .items:
-                    Text(s.row).voice(.body).fixedSize(horizontal: false, vertical: true)
-                    let n = s.on.count { s.drops[$0.id] != nil }, fault = s.on.count == 1 ? WatchFaults.page(s.on[0]) : ""
-                    if n > 0 { GiftLampLine(text: n == 1 ? "Cheaper today" : "\(n) cheaper today", lamp: .green) }
-                    else if !fault.isEmpty { Text(fault).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
-                    else if !page.paused, let at = s.on.compactMap(\.checkedAt).max() { Text("Checked \(GiftPage.time(at.milliseconds, Day(.now, .current)))").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                default: Text(WatchFaults.row(s, searchOn: searchOn)).voice(.body).fixedSize(horizontal: false, vertical: true)
-                }
-                if app.store.allShopAlerts.contains(where: { a in a.state == "asked" && s.on.contains { $0.id == a.watchId } }) { GiftLampLine(text: "A price alert mail to look at", lamp: .amber) }
-                if page.paused { Text("Paused").voice(.small, Ink.soft) }
-            }
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).multilineTextAlignment(.leading)
-            .padding(14).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .contextMenu {
-            if open { Button("Stop watching", systemImage: "stop.circle") { onUndo("Stopped: \(WatchRules.short(w.name))", app.shop.stopWatch(w.id)) } }
         }
     }
 

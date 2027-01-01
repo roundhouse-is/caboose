@@ -81,6 +81,74 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
         var doneAt: Int = 0
         var notifiedAt: Int = 0
         var followUpJson: String = ""
+
+        init(
+            id: Int,
+            watchId: Int,
+            sourceId: Int = 0,
+            kind: String,
+            sourceKind: String,
+            title: String,
+            quote: String = "",
+            actionQuote: String = "",
+            url: String = "",
+            host: String = "",
+            pageDate: String = "",
+            checkedAt: Int,
+            dueDay: String = "",
+            dedupKey: String = "",
+            fingerprint: String = "",
+            morningKey: String = "",
+            readAt: Int = 0,
+            doneAt: Int = 0,
+            notifiedAt: Int = 0,
+            followUpJson: String = ""
+        ) {
+            self.id = id
+            self.watchId = watchId
+            self.sourceId = sourceId
+            self.kind = kind
+            self.sourceKind = sourceKind
+            self.title = title
+            self.quote = quote
+            self.actionQuote = actionQuote
+            self.url = url
+            self.host = host
+            self.pageDate = pageDate
+            self.checkedAt = checkedAt
+            self.dueDay = dueDay
+            self.dedupKey = dedupKey
+            self.fingerprint = fingerprint
+            self.morningKey = morningKey
+            self.readAt = readAt
+            self.doneAt = doneAt
+            self.notifiedAt = notifiedAt
+            self.followUpJson = followUpJson
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(Int.self, forKey: .id)
+            watchId = try c.decode(Int.self, forKey: .watchId)
+            sourceId = try c.decodeIfPresent(Int.self, forKey: .sourceId) ?? 0
+            kind = try c.decode(String.self, forKey: .kind)
+            sourceKind = try c.decode(String.self, forKey: .sourceKind)
+            title = try c.decode(String.self, forKey: .title)
+            quote = try c.decodeIfPresent(String.self, forKey: .quote) ?? ""
+            actionQuote = try c.decodeIfPresent(String.self, forKey: .actionQuote) ?? ""
+            url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+            host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
+            pageDate = try c.decodeIfPresent(String.self, forKey: .pageDate) ?? ""
+            checkedAt = try c.decode(Int.self, forKey: .checkedAt)
+            dueDay = try c.decodeIfPresent(String.self, forKey: .dueDay) ?? ""
+            dedupKey = try c.decodeIfPresent(String.self, forKey: .dedupKey) ?? ""
+            fingerprint = try c.decodeIfPresent(String.self, forKey: .fingerprint) ?? ""
+            morningKey = try c.decodeIfPresent(String.self, forKey: .morningKey) ?? ""
+            readAt = try c.decodeIfPresent(Int.self, forKey: .readAt) ?? 0
+            doneAt = try c.decodeIfPresent(Int.self, forKey: .doneAt) ?? 0
+            notifiedAt = try c.decodeIfPresent(Int.self, forKey: .notifiedAt) ?? 0
+            followUpJson = try c.decodeIfPresent(String.self, forKey: .followUpJson) ?? ""
+        }
     }
 
     var watches: [Watch] = []

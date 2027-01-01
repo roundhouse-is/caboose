@@ -225,6 +225,7 @@ struct YourTurnSection: View {
                 onPicked: { sayParcel(row, Parcel.picked) },
                 onNotMine: { sayParcel(row, Parcel.notMine) },
                 onPause: { pauseStandingWatch(row) },
+                onStop: { stopStandingWatch(row) },
                 onMail: { if case .pickup(let id, _, _) = row.input.target { app.parcels.open = .init(id: id, mail: true) } }
             )
         }
@@ -373,7 +374,8 @@ struct YourTurnSection: View {
     private func haveIt(_ row: ActionRow) {
         if row.kind == .gift { markGiftSkipped(row, said: "No gift this year"); return }
         if row.kind == .watchStill { stopStill(row); return }
-        if row.kind == .watchCheckIn || row.kind == .watchBlocked || row.kind == .watchFailed { stopStandingWatch(row); return }
+        if row.kind == .watchBlocked || row.kind == .watchFailed { stopStandingWatch(row); return }
+        if row.kind == .watchCheckIn { pauseStandingWatch(row); return }
         if row.kind == .watchAction { runDone(row); return }
         if row.kind == .subscriptionCancel {
             if let undo = router.actions.keepCancel(row, store: app.store) { onUndo(BillSubs.kept(row.title), undo) }
@@ -514,6 +516,7 @@ private struct YourTurnRowCard: View {
     let onPicked: () -> Void
     let onNotMine: () -> Void
     let onPause: () -> Void
+    let onStop: () -> Void
     let onMail: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -558,7 +561,7 @@ private struct YourTurnRowCard: View {
                 VStack(alignment: .leading, spacing: 10) {
                     info
                     ActionPair {
-                        Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
+                        Button(secondLabel, action: row.kind == .watchCheckIn ? onPause : onHaveIt).buttonStyle(OutlineButton())
                     } main: {
                         if row.kind == .gift {
                             Button(row.button, action: onPrimary).buttonStyle(MainButton())
@@ -602,7 +605,7 @@ private struct YourTurnRowCard: View {
                 Button("Pause", systemImage: "pause", action: onPause)
             }
             if row.menu.contains("Stop watching") {
-                Button("Stop watching", systemImage: "stop.circle", action: onHaveIt)
+                Button("Stop watching", systemImage: "stop.circle", action: row.kind == .watchCheckIn ? onStop : onHaveIt)
             }
             if row.menu.contains("Open watch") {
                 Button("Open watch", systemImage: "eye", action: onOpen)

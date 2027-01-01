@@ -1732,7 +1732,7 @@ struct FolderPage: View {
                 onOpenOrder: { router.path.append(.folder($0)) },
                 onAllOrders: { showAllOrders = true },
                 onOpenWatch: { router.path.append(.watch($0)) },
-                onAllWatches: { router.path.append(.allWatches) },
+                onAllWatches: { router.path.append(.allWatches(.prices)) },
                 addingIdea: $addingIdea,
                 onUndo: { said, undo in back = Back(said: said, undo: undo) },
                 onFoodRides: { foodRides = FoodRidesSpan() },

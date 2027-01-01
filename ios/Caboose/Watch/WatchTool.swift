@@ -227,7 +227,8 @@ extension WatchDesk {
         if !cleanTitle.isEmpty { watch.title = cleanTitle }
         watch.goal = goal.trimmingCharacters(in: .whitespacesAndNewlines)
         watch.notifyMode = notifyMode
-        watch.followUpMode = followUpMode
+        let isPrivateUrl = !cleanUrl.isEmpty && !PageReading.isPublic(cleanUrl)
+        watch.followUpMode = (isHealth || isPrivateUrl) ? .report : followUpMode
         watch.externalEnabled = allowExternal && !cleanUrl.isEmpty
         if watch.kind != .entity {
             if !cleanUrl.isEmpty && allowExternal { watch.kind = .compound }

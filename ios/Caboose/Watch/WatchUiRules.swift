@@ -333,6 +333,7 @@ nonisolated enum WatchUiRules {
         /// True when projected from an existing `PriceWatch` (no duplicate store or engine).
         var isPrice: Bool = false
         var priceBought: Bool = false
+        var hasOpenDeal: Bool = false
 
         var typeLabel: String { isPrice ? "Price" : kind.label }
     }
@@ -365,12 +366,12 @@ nonisolated enum WatchUiRules {
         } else if input.shoppingPaused {
             state = .paused
             line = "Paused. Zero background checks."
-        } else if input.hasOpenDeal {
-            state = .needsYou
-            line = input.summaryLine.isEmpty ? "Cheaper today · in Your turn" : "Cheaper today · \(input.summaryLine)"
         } else if input.hasAskedAlert {
             state = .needsYou
             line = "A price alert mail to look at"
+        } else if input.hasOpenDeal {
+            state = .new
+            line = input.summaryLine.isEmpty ? "Cheaper today" : "Cheaper today · \(input.summaryLine)"
         } else if input.allRobotsOrClosed {
             state = .onOpen
             line = input.summaryLine.isEmpty ? "Checks when you open Your shopping." : input.summaryLine
@@ -393,8 +394,24 @@ nonisolated enum WatchUiRules {
             primaryLine: line,
             createdAt: input.createdAt,
             isPrice: true,
-            priceBought: bought
+            priceBought: bought,
+            hasOpenDeal: input.hasOpenDeal
         )
+    }
+
+    static func shopShortcutSummary(activeCount: Int, cheaperCount: Int = 0, alertCount: Int = 0, paused: Bool = false, giftOnly: Bool = false) -> String {
+        if giftOnly || activeCount == 0 {
+            return "Only gift ideas are watched. They stand in your gift lists."
+        }
+        var parts = [activeCount == 1 ? "1 price watch in Watching" : "\(activeCount) price watches in Watching"]
+        if paused {
+            parts.append("Paused")
+        } else if cheaperCount > 0 {
+            parts.append("\(cheaperCount) cheaper today")
+        } else if alertCount > 0 {
+            parts.append(alertCount == 1 ? "1 alert to look at" : "\(alertCount) alerts to look at")
+        }
+        return parts.joined(separator: " · ")
     }
 
     /// Filter chips show ONLY when >5 watches or >1 watch type exist.
@@ -453,11 +470,11 @@ nonisolated enum WatchUiRules {
     }
 
     /// Compact Timetable Watching strip: shows ONLY unread `NEW` (FYI) rows, never repeating
-    /// `ACTION`/`BLOCKED`/`FAILED` rows that already live in `Your turn`.
+    /// `ACTION`/`BLOCKED`/`FAILED` rows or open price deals that already live in `Your turn`.
     static func stripSummary(_ rows: [RowSummary]) -> StripSummary {
         let visible = rows.filter { $0.state != .draft }
-        let newRows = visible.filter { $0.state == .new }.sorted { ($0.lastCheckedAt ?? $0.createdAt) > ($1.lastCheckedAt ?? $1.createdAt) }
-        let yourTurnCount = visible.filter { $0.state == .needsYou || $0.state == .blocked || $0.state == .failed }.count
+        let newRows = visible.filter { $0.state == .new && !($0.isPrice && $0.hasOpenDeal) }.sorted { ($0.lastCheckedAt ?? $0.createdAt) > ($1.lastCheckedAt ?? $1.createdAt) }
+        let yourTurnCount = visible.filter { $0.state == .needsYou || $0.state == .blocked || $0.state == .failed || ($0.isPrice && $0.state == .new && $0.hasOpenDeal) }.count
         let quietCount = visible.filter { $0.state == .reading || $0.state == .on || $0.state == .onOpen }.count
         let pausedOrPastCount = visible.filter { $0.state == .paused || $0.state == .snoozed || $0.state == .ended || $0.state == .archived }.count
         var parts: [String] = []

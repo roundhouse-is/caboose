@@ -108,7 +108,8 @@ enum WatchBell {
     }
 
     /// Delivers a calm `CHECK IN` notice for an open-ended watch (3m quiet / 6m old) once per window.
-    /// Respects global pause, `notifyMode == .quiet`, quiet hours (22:00-07:00), and locked/health redaction.
+    /// Respects global pause, `notifyMode == .essential` (silent for `.quiet` and `.actionOnly`),
+    /// quiet hours (22:00-07:00), and locked/health redaction.
     @MainActor
     @discardableResult
     static func deliverCheckIn(
@@ -123,7 +124,7 @@ enum WatchBell {
         guard !StandingWatchRules.isQuietHours(hour: hour) else { return false }
         guard let checkIn = desk.dueCheckIn(today: today, zone: zone),
               let watch = desk.watch(checkIn.watchId),
-              watch.notifyMode != .quiet else {
+              watch.notifyMode == .essential else {
             return false
         }
         guard !wasCheckInNotified(checkIn.windowKey, defaults: defaults),

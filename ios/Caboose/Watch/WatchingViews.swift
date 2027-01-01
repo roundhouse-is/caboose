@@ -61,7 +61,7 @@ struct TimetableWatchingSection: View {
                     Button("Add a watch") { adding = true }
                         .buttonStyle(OutlineButton())
                 } main: {
-                    Button(strip.allButtonLabel) { router.path.append(.allWatches) }
+                    Button(strip.allButtonLabel) { router.path.append(.allWatches(.all)) }
                         .buttonStyle(OutlineButton())
                 }
             }
@@ -81,14 +81,20 @@ struct TimetableWatchingSection: View {
 /// Pushed `All watches` hub screen with normal-case navigation title and Back button.
 /// Filter chips appear only when >5 watches or >1 type exist.
 struct AllWatchesView: View {
+    let initialFilter: WatchUiRules.WatchFilter
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var type
-    @State private var filter: WatchUiRules.WatchFilter = .all
+    @State private var filter: WatchUiRules.WatchFilter
     @State private var pastExpanded = false
     @State private var adding = false
     @State private var menuOpen = false
     @State private var undoItem: YourTurnUndo?
+
+    init(initialFilter: WatchUiRules.WatchFilter = .all) {
+        self.initialFilter = initialFilter
+        _filter = State(initialValue: initialFilter)
+    }
 
     var body: some View {
         let _ = app.watching.revision
@@ -334,6 +340,7 @@ struct WatchDetailView: View {
     @State private var replacingUrl = false
     @State private var replacementText = ""
     @State private var undoItem: YourTurnUndo?
+    @State private var copiedDraftId: String?
 
     var body: some View {
         let _ = app.watching.revision
@@ -456,11 +463,12 @@ struct WatchDetailView: View {
         let events = app.watching.events(of: watch.id)
         let partial = app.watching.isPartialFailure(watch.id)
         let healthInherited = app.watching.healthLocked(watch)
+        let checkIn = app.watching.checkIn(for: watch.id)
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 statusHeader(watch, partial: partial, healthInherited: healthInherited)
-                if let checkIn = app.watching.checkIn(for: watch.id) {
+                if let checkIn {
                     checkInCard(watch, checkIn: checkIn)
                 }
                 if !watch.goal.isEmpty {
@@ -470,7 +478,7 @@ struct WatchDetailView: View {
                     }
                 }
                 sourcesSection(watch, sources: srcs, partial: partial)
-                controlsSection(watch, sources: srcs)
+                controlsSection(watch, sources: srcs, hasCheckIn: checkIn != nil)
                 timelineSection(watch, events: events)
             }
             .padding(20)
@@ -599,7 +607,7 @@ struct WatchDetailView: View {
         }
     }
 
-    private func controlsSection(_ watch: StandingWatch, sources: [WatchSource]) -> some View {
+    private func controlsSection(_ watch: StandingWatch, sources: [WatchSource], hasCheckIn: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if watch.state == .draft {
                 Button("Start watching") {
@@ -634,15 +642,22 @@ struct WatchDetailView: View {
                     }
                 }
             } else {
-                Button(checking ? "Checking..." : "Check now") {
+                let runCheck = {
                     checking = true
                     Task {
                         await app.watching.checkNow(watch.id)
                         checking = false
                     }
                 }
-                .buttonStyle(MainButton())
-                .disabled(checking)
+                if hasCheckIn {
+                    Button(checking ? "Checking..." : "Check now", action: runCheck)
+                        .buttonStyle(OutlineButton())
+                        .disabled(checking)
+                } else {
+                    Button(checking ? "Checking..." : "Check now", action: runCheck)
+                        .buttonStyle(MainButton())
+                        .disabled(checking)
+                }
 
                 ActionPair {
                     Button(watch.state == .paused || watch.state == .snoozed ? "Resume" : "Pause") {
@@ -800,10 +815,8 @@ struct WatchDetailView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if let mailUrl = draft.mailtoURL {
                         ActionPair {
-                            Button("Copy draft") {
-                                let full = (draft.to.isEmpty ? "" : "To: \(draft.to)\n") + "Subject: \(draft.subject)\n\n\(draft.body)"
-                                UIPasteboard.general.string = full
-                                sayUndo("Draft copied") {}
+                            Button(copiedDraftId == event.id.uuidString ? "Copied" : "Copy draft") {
+                                copyDraft(draft, eventId: event.id)
                             }
                             .buttonStyle(OutlineButton())
                         } main: {
@@ -811,10 +824,8 @@ struct WatchDetailView: View {
                                 .buttonStyle(OutlineButton())
                         }
                     } else {
-                        Button("Copy draft") {
-                            let full = (draft.to.isEmpty ? "" : "To: \(draft.to)\n") + "Subject: \(draft.subject)\n\n\(draft.body)"
-                            UIPasteboard.general.string = full
-                            sayUndo("Draft copied") {}
+                        Button(copiedDraftId == event.id.uuidString ? "Copied" : "Copy draft") {
+                            copyDraft(draft, eventId: event.id)
                         }
                         .buttonStyle(OutlineButton())
                     }
@@ -825,6 +836,18 @@ struct WatchDetailView: View {
             }
         }
         .padding(.top, 2)
+    }
+
+    private func copyDraft(_ draft: PreparedMailDraft, eventId: UUID) {
+        let full = (draft.to.isEmpty ? "" : "To: \(draft.to)\n") + "Subject: \(draft.subject)\n\n\(draft.body)"
+        UIPasteboard.general.string = full
+        AccessibilityNotification.Announcement("Draft copied").post()
+        let token = eventId.uuidString
+        copiedDraftId = token
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            if copiedDraftId == token { copiedDraftId = nil }
+        }
     }
 
     private func sayUndo(_ message: String, _ undo: @escaping () -> Void) {
@@ -954,6 +977,7 @@ struct WatchCustomizeSheet: View {
 
     private var watch: StandingWatch? { app.watching.watch(watchId) }
     private var healthInherited: Bool { watch.map { app.watching.healthLocked($0) } == true }
+    private var isHealthFolder: Bool { watch?.folderId.flatMap(app.store.folder)?.isHealth == true }
 
     var body: some View {
         NavigationStack {
@@ -1001,20 +1025,32 @@ struct WatchCustomizeSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
+                        let avail = WatchFollowUp.availability(
+                            localOnly: app.watching.localOnly,
+                            inheritsHealth: isHealthFolder,
+                            officialUrl: url,
+                            offline: app.watching.offline || !app.network || app.link == .down
+                        )
+                        let shownFollowUp: WatchFollowUpMode = avail.hideLookDeeper ? .report : followUpMode
                         Stencil("Follow-up", Ink.soft)
                         Wrap(gap: 8) {
                             ForEach(WatchFollowUpMode.allCases, id: \.rawValue) { mode in
-                                Chip(text: WatchUiRules.followUpLabel(mode), on: followUpMode == mode) {
-                                    followUpMode = mode
+                                if !(mode == .lookDeeper && avail.hideLookDeeper) {
+                                    let disabled = mode == .lookDeeper && !avail.canLookDeeper
+                                    Chip(text: WatchUiRules.followUpLabel(mode), on: shownFollowUp == mode) {
+                                        followUpMode = mode
+                                    }
+                                    .disabled(disabled)
+                                    .opacity(disabled ? 0.5 : 1)
                                 }
                             }
                         }
-                        Text(WatchUiRules.followUpDescription(followUpMode))
+                        Text(WatchUiRules.followUpDescription(shownFollowUp))
                             .voice(.small, Ink.soft)
                             .fixedSize(horizontal: false, vertical: true)
-                        if app.watching.localOnly && followUpMode == .lookDeeper {
-                            Text("Look deeper is skipped while local-only mode is on.")
-                                .voice(.small, Ink.amberText)
+                        if !avail.reason.isEmpty {
+                            Text(avail.reason)
+                                .voice(.small, avail.hideLookDeeper ? Ink.soft : Ink.amberText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -1065,6 +1101,13 @@ struct WatchCustomizeSheet: View {
     }
 
     private func save() {
+        let avail = WatchFollowUp.availability(
+            localOnly: app.watching.localOnly,
+            inheritsHealth: isHealthFolder,
+            officialUrl: url,
+            offline: app.watching.offline || !app.network || app.link == .down
+        )
+        let savedFollowUp: WatchFollowUpMode = avail.hideLookDeeper ? .report : followUpMode
         app.watching.updateSettings(
             watchId,
             title: title,
@@ -1073,7 +1116,7 @@ struct WatchCustomizeSheet: View {
             externalEnabled: externalEnabled,
             query: query,
             notifyMode: notifyMode,
-            followUpMode: followUpMode
+            followUpMode: savedFollowUp
         )
         dismiss()
     }

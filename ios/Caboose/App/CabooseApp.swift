@@ -20,7 +20,7 @@ extension ChatModel: Hashable {
     var signingIn: Mailbox?
     var live: LiveModel?
     let app: AppModel
-    enum Page: Hashable { case files, timetable, run(Int), watch(UUID), allWatches, standingWatch(UUID), chat(ChatModel), form(FormPlace), folder(UUID), health(HealthPlace), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), billSeries(BillSeriesPlace), people(PeoplePlace), pack(UUID), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
+    enum Page: Hashable { case files, timetable, run(Int), watch(UUID), allWatches(WatchUiRules.WatchFilter), standingWatch(UUID), chat(ChatModel), form(FormPlace), folder(UUID), health(HealthPlace), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), billSeries(BillSeriesPlace), people(PeoplePlace), pack(UUID), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
     var path: [Page] = [] {
         didSet {
             let openChats = path.compactMap { if case .chat(let c) = $0 { c } else { nil } }
@@ -188,7 +188,7 @@ extension ChatModel: Hashable {
         }
     }
     @ViewBuilder static func pageView(_ page: Page, router: Router) -> some View {
-        switch page { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .form(let p): FormReviewPage(chat: p.chat, entryId: p.entryId); case .folder(let id): FolderPage(id: id); case .health(let p): FolderPage(id: p.folder, healthDest: p.dest).id(p); case .watch(let id): WatchPlaceView(id: id); case .allWatches: AllWatchesView(); case .standingWatch(let id): WatchDetailView(watchId: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .billSeries(let p): BillSeriesPage(place: p); case .people(let p): PeoplePage(place: p); case .pack(let id): PackPage(id: id).id(id); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) }
+        switch page { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .form(let p): FormReviewPage(chat: p.chat, entryId: p.entryId); case .folder(let id): FolderPage(id: id); case .health(let p): FolderPage(id: p.folder, healthDest: p.dest).id(p); case .watch(let id): WatchPlaceView(id: id); case .allWatches(let filter): AllWatchesView(initialFilter: filter); case .standingWatch(let id): WatchDetailView(watchId: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .billSeries(let p): BillSeriesPage(place: p); case .people(let p): PeoplePage(place: p); case .pack(let id): PackPage(id: id).id(id); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) }
     }
     /// From a notice.
     static func show(_ chat: String, about: [String] = []) {
@@ -197,9 +197,9 @@ extension ChatModel: Hashable {
         if chat.hasPrefix(MorningBell.front) { r.path = [.timetable]; r.granted += 1; return }
         if WatchBell.isWatchNotice(chat) {
             if let id = WatchBell.watchId(from: chat) {
-                r.path = [.timetable, .allWatches, .standingWatch(id)]
+                r.path = [.timetable, .allWatches(.all), .standingWatch(id)]
             } else {
-                r.path = [.timetable, .allWatches]
+                r.path = [.timetable, .allWatches(.all)]
             }
             r.granted += 1
             return
@@ -366,15 +366,8 @@ extension ChatModel: Hashable {
             // An order that is late or did not come costs nothing more tomorrow.
             case .shopOrderMail: return thing(nil, [], calm: true, place: i.fromName) { _ in row.title }
             case .standingWatch(let watchId, let eventId, _):
-                if row.kind == .watchCheckIn {
-                    guard let w = a.store.standingWatch(watchId),
-                          w.notifyMode != .quiet,
-                          !a.watching.allPaused,
-                          let checkIn = a.watching.checkIn(for: watchId, today: today, zone: .current),
-                          !WatchBell.wasCheckInNotified(checkIn.windowKey, defaults: a.defaults),
-                          !WatchBell.saidKeys(today: today, defaults: a.defaults).contains(checkIn.morningKey) else { return nil }
-                    return thing(nil, [today], once: true, from: today, place: i.fromName) { _ in row.title }
-                }
+                // Check-ins deliver exclusively via WatchBell.deliverCheckIn to prevent double rings.
+                if row.kind == .watchCheckIn { return nil }
                 guard row.kind == .watchAction,
                       let eventId,
                       let w = a.store.standingWatch(watchId),
