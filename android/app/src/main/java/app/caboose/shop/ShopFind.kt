@@ -57,16 +57,29 @@ object ShopFind {
         }
     }
 
-    suspend fun scan(ctx: Context, days: Int = 60, max: Int = 200, reach: app.caboose.folders.FolderWork.Reach = FolderWork.Reach(), folderId: Long = 0): Card {
+    suspend fun scan(
+        ctx: Context,
+        days: Int = 60,
+        max: Int = 200,
+        reach: app.caboose.folders.FolderWork.Reach = FolderWork.Reach(),
+        folderId: Long = 0,
+        purchaseGate: (suspend (FolderMail) -> ShopPurchase.Verdict)? = null,
+    ): Card {
         val work = FolderDesk.work(ctx)
         val model = work.model()
+        val gate: suspend (FolderMail) -> ShopPurchase.Verdict = purchaseGate ?: { m -> ShopLook.purchaseVerdict(ctx.applicationContext, m) }
         val since = java.time.LocalDate.now().minusDays(days.toLong()).toString()
         val terms = ShopLook.TERMS
-        val mails = work.candidates(terms, since, max, reach, folderId).filter { !it.own }.distinctBy { app.caboose.folders.FolderFit.same(it) }
+        val mails = work.candidates(terms, since, max, reach, folderId, readListHeaders = true).filter { !it.own }.distinctBy { app.caboose.folders.FolderFit.same(it) }
         val reads = ArrayList<ReadMail>()
         for (mail in mails) {
             val r = runCatching { ShopReader.read(work, mail) { system, user -> model.ask(system, user) } }.getOrNull() ?: continue
-            if (r.kind.isNotEmpty() && r.kind != "none") reads += r
+            if (r.kind.isEmpty() || r.kind == "none") continue
+            val verdict = gate(r.mail)
+            if (verdict == ShopPurchase.Verdict.HIDE) continue
+            val spend = r.accepted.mark == ShopPage.FOOD || r.accepted.mark == ShopPage.RIDE
+            if (r.kind != "carrier" && r.number.isBlank() && !spend && !ShopPurchase.allowsUnsure(r.mail, r.kind, r.number, r.item, verdict)) continue
+            reads += r
         }
         // A mail about an order is read once; one that names it again, a payment or a parcel, joins it rather than standing apart.
         val pieces = reads.mapIndexed { i, r -> OrderGroup.Piece(i.toString(), r.seller, r.number, r.item, day(r.mail.at), r.parcel, r.kind == "carrier", r.asks || r.mail.failed) }

@@ -138,13 +138,13 @@ object OrderRead {
         "paid.amount is the total the mail says was paid. words is one whole sentence of the mail. expected and return days are YYYY-MM-DD or days as the mail says. " +
         "invoice.link is a link printed in the mail. act is only for a carrier that asks the person to pay customs, pick up a parcel or sign for it, with its own words and day. " +
         "booking is travel for a ticket, seat or booking of a train, flight, bus, ferry, hotel or rental car, and event for a ticket to an event; those belong to trip folders and are no order, so kind is none. " +
-        "booking is subscription for a receipt or renewal of a subscription or membership, such as from an app store or a streaming service, and person for a mail a person wrote rather than a shop, a payment service or a carrier, such as about ending a contract; those are no order either, so kind is none. " +
+        "booking is subscription for a receipt, payment notice or renewal of a subscription, membership, cloud service, hosting, software service or ongoing bill, such as from an app store, streaming service or host, and person for a mail a person wrote rather than a shop, a payment service or a carrier, such as about ending a contract; those are no order either, so kind is none. " +
         "booking is parcel for a carrier's or parcel service's notice about a parcel, such as that it arrives today or was delivered; it is a delivery update of an order, not an order of its own. " +
         "booking is food for a meal or groceries made or brought the same day it was ordered, by a restaurant, a delivery service or a quick grocery service. " +
         "booking is ride for a trip taken the day it was paid: a taxi, a ride-hailing ride, a rented scooter or bike, or a local transit ticket for that day. " +
         "route is a ride's pick-up and drop-off as the mail prints them, else empty. Otherwise booking is none. shop is the company that sells, never the name of a person such as the one in the greeting, the traveller or the one who forwarded the mail, and never a payment service: its receipt names the shop that was paid, and that one is the shop. "+
         "paid_with is the payment service, such as a card network, a wallet or a bank transfer service, when the mail is a payment receipt or notice from it, and empty otherwise. When the mail does not name the shop that sells, shop is empty: never guess it, and never take it from the sender. " +
-        "asks is set when the mail asks for money, customs, a card, a new address or a sign-in. kind alert is a price alert mail from a comparison site or a shop, not an order."
+        "asks is set when the mail asks for money, customs, a card, a new address or a sign-in. kind is none for marketing, newsletters, promotional offers, sales, coupons or product launches, including forwarded ones; a forwarded order or invoice is still read by its original sender. kind alert is a price alert mail from a comparison site or a shop, not an order."
 
     /**
      * [rejected] is true when the mail is no order: the model said none, or it is a booking of travel or an event, a subscription or a

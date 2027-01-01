@@ -3,6 +3,7 @@ package app.caboose.shop
 import android.content.Context
 import androidx.room.withTransaction
 import app.caboose.data.AppDb
+import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
@@ -10,8 +11,11 @@ import app.caboose.folders.FolderFit
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderWork
 import app.caboose.mail.Mime
+import app.caboose.net.Decide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.time.Instant
 import java.time.ZoneId
 
@@ -84,6 +88,7 @@ object ShopLook {
     /** A test puts its own mailboxes and model here. */
     @Volatile var workFor: ((Context) -> FolderWork)? = null
     private const val PREF = "shop_look"
+    private const val RECHECK_PREF = "rechecked"
     private const val OVERLAP_DAYS = 2L
     private const val KEEP_SEEN_MS = 7 * 86_400_000L
     /** One list of search words for both phones, "Paket" included. Shared cases: `lookTerms`. */
@@ -129,6 +134,7 @@ object ShopLook {
         val now = System.currentTimeMillis()
         val prev = lastLook(app).takeIf { it > 0 } ?: shopping.createdAt
         if (now - prev < 60_000L) return
+        runCatching { recheckWaiting(app, shopping.id) }
         val work = workFor?.invoke(app) ?: FolderDesk.work(app)
         val model = try { work.model() } catch (_: Exception) { return }
         val since = since(prev)
@@ -166,6 +172,127 @@ object ShopLook {
         if (bad) WaitingJob.kick(app)
     }
 
+    private fun rechecked(ctx: Context): Set<String> =
+        kv(ctx).getStringSet(RECHECK_PREF, emptySet()).orEmpty().toSet()
+
+    private fun markRechecked(ctx: Context, keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        val next = rechecked(ctx).toMutableSet()
+        next.addAll(keys)
+        kv(ctx).edit().putStringSet(RECHECK_PREF, next).apply()
+    }
+
+    private fun gateKey(model: String, m: FolderMail): String = "${ShopPurchase.GATE_VERSION}:$model:${key(m)}"
+
+    /** Returns the decision model's purchase verdict for [mail], or [ShopPurchase.Verdict.UNKNOWN] when none is configured or reachable. */
+    internal suspend fun purchaseVerdict(ctx: Context, mail: FolderMail): ShopPurchase.Verdict {
+        val s = Prefs.get(ctx).value
+        if (Decide.model(s) == null) return ShopPurchase.Verdict.UNKNOWN
+        val got = runCatching {
+            Decide.of(s).scores(
+                buildJsonObject { put(Decide.ONE, Decide.choice(ShopPurchase.QUESTION, ShopPurchase.options)) },
+                ShopPurchase.state(mail),
+                FolderDesk.WAIT_MS,
+                "background",
+            )
+        }.getOrElse { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return ShopPurchase.Verdict.UNKNOWN
+        }
+        return ShopPurchase.judge(got)
+    }
+
+    /**
+     * Re-evaluates existing waiting mails in Your shopping with [ShopPurchase]. A clear no stays hidden without marking byPerson.
+     * When a hidden representative has collapsed siblings, the oldest sibling that is not a clear no is promoted.
+     */
+    internal suspend fun recheckWaiting(
+        ctx: Context,
+        shoppingId: Long,
+        purchaseGate: (suspend (FolderMail) -> ShopPurchase.Verdict)? = null,
+    ): Int {
+        val app = ctx.applicationContext
+        val model = Decide.model(Prefs.get(app).value)
+        if (purchaseGate == null && model == null) return 0
+        val folderDao = FolderDesk.dao(app)
+        val shopping = folderDao.one(shoppingId) ?: return 0
+        if (shopping.state != Folder.KEPT) return 0
+        val gate: suspend (FolderMail) -> ShopPurchase.Verdict = purchaseGate ?: { m -> purchaseVerdict(app, m) }
+        val checked = if (purchaseGate == null) rechecked(app) else emptySet()
+        val snapshot = folderDao.mailsOnce(shoppingId)
+        val waiting = snapshot.filter {
+            !it.isPaper && !it.byPerson && it.place == FolderMail.WAITS &&
+                (it.why == FolderFit.UNSURE || it.why == FolderFit.FAILED) &&
+                (purchaseGate != null || gateKey(model.orEmpty(), it) !in checked)
+        }
+        if (waiting.isEmpty()) return 0
+        val keepKeys = ArrayList<String>()
+        val verdicts = HashMap<Long, ShopPurchase.Verdict>()
+        for (rep in waiting) {
+            val v = gate(rep)
+            verdicts[rep.id] = v
+            if (purchaseGate == null && v == ShopPurchase.Verdict.KEEP) keepKeys += gateKey(model.orEmpty(), rep)
+            if (v == ShopPurchase.Verdict.HIDE) {
+                val sender = FolderFit.sender(rep.sender)
+                if (sender.isNotEmpty()) {
+                    val siblings = snapshot.filter {
+                        !it.isPaper && !it.byPerson && it.place == FolderMail.OUT &&
+                            it.why == "${FolderFit.GROUPED}${rep.why}" &&
+                            FolderFit.sender(it.sender) == sender
+                    }.sortedWith(compareBy({ it.at }, { it.id }))
+                    for (sib in siblings) {
+                        val sv = gate(sib)
+                        verdicts[sib.id] = sv
+                        if (purchaseGate == null && sv == ShopPurchase.Verdict.KEEP) keepKeys += gateKey(model.orEmpty(), sib)
+                        if (sv != ShopPurchase.Verdict.HIDE) break
+                    }
+                }
+            }
+        }
+        val hidingIds = waiting.filter { verdicts[it.id] == ShopPurchase.Verdict.HIDE }.map { it.id }.toSet()
+        var hidden = 0
+        val handledSibs = HashSet<Long>()
+        AppDb.get(app).withTransaction {
+            val curAll = folderDao.mailsOnce(shoppingId)
+            val curById = curAll.associateBy { it.id }
+            val updates = ArrayList<FolderMail>()
+            for (rep in waiting) {
+                if (rep.id !in hidingIds) continue
+                val cur = curById[rep.id] ?: continue
+                if (cur.byPerson || cur.place != FolderMail.WAITS || cur.why != rep.why) continue
+                updates += cur.copy(place = FolderMail.OUT, why = "")
+                hidden++
+                val sender = FolderFit.sender(cur.sender)
+                if (sender.isEmpty()) continue
+                val hasOtherRep = curAll.any {
+                    it.id !in hidingIds && !it.isPaper && it.place == FolderMail.WAITS &&
+                        it.why == cur.why && FolderFit.sender(it.sender) == sender
+                }
+                if (hasOtherRep) continue
+                val siblings = curAll.filter {
+                    !it.isPaper && !it.byPerson && it.place == FolderMail.OUT &&
+                        it.why == "${FolderFit.GROUPED}${cur.why}" &&
+                        FolderFit.sender(it.sender) == sender && it.id !in handledSibs
+                }.sortedWith(compareBy({ it.at }, { it.id }))
+                var promoted = false
+                for (sib in siblings) {
+                    val sv = verdicts[sib.id] ?: continue
+                    handledSibs += sib.id
+                    if (sv == ShopPurchase.Verdict.HIDE) {
+                        updates += sib.copy(place = FolderMail.OUT, why = "")
+                        hidden++
+                    } else if (!promoted) {
+                        updates += sib.copy(place = FolderMail.WAITS, why = cur.why)
+                        promoted = true
+                    }
+                }
+            }
+            if (updates.isNotEmpty()) folderDao.updateMails(updates.distinctBy { it.id })
+        }
+        if (purchaseGate == null) markRechecked(app, keepKeys)
+        return hidden
+    }
+
     /** Writes the reads into the kept orders: joins by number, parcel or shop and item, or makes new orders. */
     internal suspend fun applyReads(
         ctx: Context,
@@ -174,18 +301,31 @@ object ShopLook {
         now: Long,
         waitingId: Long? = null,
         commit: suspend () -> Unit = {},
+        purchaseGate: (suspend (FolderMail) -> ShopPurchase.Verdict)? = null,
     ) {
         val app = ctx.applicationContext
         val shopDao = ShopDesk.dao(app)
         if (waitingId != null && shopDao.waiting(waitingId) == null) return
+        val gate: suspend (FolderMail) -> ShopPurchase.Verdict = purchaseGate ?: { mail -> purchaseVerdict(app, mail) }
+        val allowed = ArrayList<ReadMail>()
+        val verdicts = ArrayList<ShopPurchase.Verdict>()
+        for (r in reads) {
+            val v = gate(r.mail)
+            if (v == ShopPurchase.Verdict.HIDE) continue
+            allowed += r
+            verdicts += v
+        }
         // Order work stays outside the database transaction: rest asks the model and writes from its own scope.
         ShopOrders.merge(app, shoppingId)
         val pages = shopDao.ordersOnce(shoppingId)
         val stored = pages.map { ShopOrders.piece(app, it) }
-        val unsure = reads.filter { it.mail.failed }
-        val sound = reads.filter { !it.mail.failed }
+        val unsure = ArrayList<ReadMail>()
+        val sound = ArrayList<Pair<ReadMail, ShopPurchase.Verdict>>()
+        for (i in allowed.indices) {
+            if (allowed[i].mail.failed) unsure += allowed[i] else sound += allowed[i] to verdicts[i]
+        }
         fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-        val pieces = sound.mapIndexed { i, r -> OrderGroup.Piece("n$i", r.seller, r.number, r.item, day(r.mail.at), r.parcel, r.kind == "carrier", r.asks) }
+        val pieces = sound.mapIndexed { i, (r, _) -> OrderGroup.Piece("n$i", r.seller, r.number, r.item, day(r.mail.at), r.parcel, r.kind == "carrier", r.asks) }
         val groups = OrderGroup.group(stored + pieces).groups
         // The orders to read, each with the first answers for its mails.
         val added = LinkedHashMap<Long, Map<Long, FirstReading>>()
@@ -199,23 +339,30 @@ object ShopLook {
                 val kept = g.ids.firstOrNull { !it.startsWith("n") }?.toLongOrNull()
                 if (kept != null) {
                     val page = pages.first { it.folderId == kept }
-                    if (page.number.isBlank() && g.number.isNotBlank()) shopDao.setOrder(kept, g.number, page.shop.ifBlank { news.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty() }, shoppingId)
+                    if (page.number.isBlank() && g.number.isNotBlank()) shopDao.setOrder(kept, g.number, page.shop.ifBlank { news.firstOrNull { it.first.sellerDomain.isNotBlank() }?.first?.sellerDomain.orEmpty() }, shoppingId)
                     val firsts = LinkedHashMap<Long, FirstReading>(added[kept].orEmpty())
-                    for (r in news) {
+                    for ((r, _) in news) {
                         val mailId = addToOrder(app, kept, r.mail, if (r.kind == "carrier") "parcel" else "", now)
                         if (mailId != null) r.first?.let { firsts[mailId] = it }
                     }
                     added[kept] = firsts
                     continue
                 }
-                val own = news.filter { it.kind != "carrier" }
+                val own = news.filter { it.first.kind != "carrier" }
                 if (own.isEmpty()) continue
                 // A meal or a ride often has no order number; the model's mark is enough for it to be kept, and Spend.of checks it after the read.
-                val spend = own.all { it.accepted.mark == ShopPage.FOOD || it.accepted.mark == ShopPage.RIDE }
-                if (g.number.isBlank() && !spend) { own.forEach { addUnsure(app, shoppingId, it.mail, FolderFit.UNSURE, now) }; continue }
-                val first = own.first()
-                val made = ShopOrders.write(app, shoppingId, g.shop.ifBlank { first.seller }, own.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty(), g.number,
-                    news.map { it.mail }, foundAt = now, itemName = g.item, firstReadings = news.map { it.first })
+                val spend = own.all { it.first.accepted.mark == ShopPage.FOOD || it.first.accepted.mark == ShopPage.RIDE }
+                if (g.number.isBlank() && !spend) {
+                    own.forEach { (r, v) ->
+                        if (ShopPurchase.allowsUnsure(r.mail, r.kind, r.number, r.item, v)) {
+                            addUnsure(app, shoppingId, r.mail, FolderFit.UNSURE, now)
+                        }
+                    }
+                    continue
+                }
+                val first = own.first().first
+                val made = ShopOrders.write(app, shoppingId, g.shop.ifBlank { first.seller }, own.firstOrNull { it.first.sellerDomain.isNotBlank() }?.first?.sellerDomain.orEmpty(), g.number,
+                    news.map { it.first.mail }, foundAt = now, itemName = g.item, firstReadings = news.map { it.first.first })
                 added[made.id] = made.first
             }
             if (waitingId != null) commit()
